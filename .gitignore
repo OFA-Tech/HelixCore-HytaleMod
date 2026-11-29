@@ -1,0 +1,24 @@
+### Gradle ###
+.gradle/
+build/
+.kotlin/
+
+### Hytale dev server (runServer) ###
+run/
+devserver/
+
+### IDEs ###
+.idea/
+*.iml
+out/
+.vscode/
+.classpath
+.project
+.settings/
+
+### Agent workspaces ###
+.superpowers/
+
+### OS ###
+.DS_Store
+Thumbs.db

@@ -1,0 +1,55 @@
+package net.ofatech.helixcore.domain.ports;
+
+import java.util.Optional;
+import java.util.Set;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
+
+/** The items a player carries in the game's own inventory. A player who is not in a world carries nothing. */
+public interface PlayerItems {
+
+    /**
+     * @param player the player
+     * @return the ids of the items in their armour slots
+     */
+    Set<String> worn(PlayerId player);
+
+    /**
+     * @param player the player
+     * @return the id of the item in their hand, if any
+     */
+    Optional<String> held(PlayerId player);
+
+    /**
+     * Takes the item out of the player's hand.
+     *
+     * @param player the player
+     * @return the item, or empty if their hand was empty
+     */
+    Optional<Stored> takeHeld(PlayerId player);
+
+    /**
+     * @param player the player
+     * @param slot an inventory slot, counted over the hotbar and then the storage
+     * @return the id of the item there, if any
+     */
+    Optional<String> bag(PlayerId player, int slot);
+
+    /**
+     * Takes the item out of an inventory slot.
+     *
+     * @param player the player
+     * @param slot an inventory slot, counted over the hotbar and then the storage
+     * @return the item, or empty if the slot was empty
+     */
+    Optional<Stored> takeBag(PlayerId player, int slot);
+
+    /**
+     * Gives an item back to the player.
+     *
+     * @param player the player
+     * @param item the item
+     * @return whether it was given; {@code false}, for example with a full inventory, leaves the item where it was
+     */
+    boolean give(PlayerId player, Stored item);
+}

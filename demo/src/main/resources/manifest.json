@@ -1,0 +1,28 @@
+{
+    "Group": "OFATech",
+    "Name": "HelixCoreDemo",
+    "Version": "0.1.0",
+    "Description": "Example abilities and a combo built on HelixCore.",
+    "Authors": [
+        {
+            "Name": "CaioMBA",
+            "Email": "caiombaraujo@gmail.com",
+            "Url": "https://github.com/CaioMBA"
+        }
+    ],
+    "Website": "https://github.com/OFA-Tech/HelixCore-HytaleMod",
+    "ServerVersion": ">=0.7.2 <0.8.0",
+    "Dependencies": {
+        "OFATech:HelixCore": "*",
+        "OFATech:ControlCore": ">=0.21.0"
+    },
+    "OptionalDependencies": {
+        
+    },
+    "DisabledByDefault": false,
+    "Main": "net.ofatech.helixdemo.Main",
+    "IncludesAssetPack": false,
+    "UpdateChecker": {
+        "CurseForge": ""
+    }
+}

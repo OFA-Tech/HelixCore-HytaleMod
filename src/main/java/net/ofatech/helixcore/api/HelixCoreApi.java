@@ -1,0 +1,124 @@
+package net.ofatech.helixcore.api;
+
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Entry point for other mods. Available once HelixCore finished {@code setup()}; declare {@code OFATech:HelixCore}
+ * in your manifest {@code Dependencies} so it loads first.
+ */
+public interface HelixCoreApi {
+
+    /** Version of this API contract (semantic versioning). */
+    String VERSION = "0.1.0";
+
+    /**
+     * @return the running API
+     * @throws IllegalStateException if HelixCore is not loaded or not set up yet
+     */
+    static HelixCoreApi get() {
+        return find().orElseThrow(() -> new IllegalStateException("HelixCore is not set up yet"));
+    }
+
+    /**
+     * @return the running API, or empty if HelixCore is not loaded or not set up yet
+     */
+    static Optional<HelixCoreApi> find() {
+        return Optional.ofNullable(Holder.RUNNING.get());
+    }
+
+    /**
+     * @return abilities and combos
+     */
+    AbilitiesApi abilities();
+
+    /**
+     * @return what sources give players: abilities, traits, species tags, energies and looks
+     */
+    PowersApi powers();
+
+    /**
+     * @return energies other than the game's Mana
+     */
+    EnergiesApi energies();
+
+    /**
+     * @return DNA, gene expression, species and races
+     */
+    GeneticsApi genetics();
+
+    /**
+     * @return skill trees, skill points, quests and signals
+     */
+    ProgressApi progress();
+
+    /**
+     * @return ropes, powered flight, effects and who a player looks at; what the ability kits are built from
+     */
+    MovementApi movement();
+
+    /**
+     * @return levels, experience, attributes and ranks
+     */
+    LevelsApi levels();
+
+    /**
+     * @return classes, jobs, titles: groups of options a player holds one of
+     */
+    ChoicesApi choices();
+
+    /**
+     * @return NPCs with powers, levels and tactics: bosses, ranked mobs
+     */
+    CreaturesApi creatures();
+
+    /**
+     * @return parties, guilds and clans whose members share perks
+     */
+    GroupsApi groups();
+
+    /**
+     * @return creatures a player owns and calls to their side
+     */
+    SummonsApi summons();
+
+    /**
+     * @return a shop paid with an energy used as a currency
+     */
+    ShopApi shop();
+
+    /**
+     * @return forms: shapes a player takes for a while
+     */
+    FormsApi forms();
+
+    /**
+     * @return items as a source of powers, and accessory slots
+     */
+    ItemsApi items();
+
+    /**
+     * @return running actions: what scripted abilities do
+     */
+    ActionsApi actions();
+
+    /**
+     * @return loading content written as JSON
+     */
+    PacksApi packs();
+
+    /** Where the running API is kept; only HelixCore itself publishes it. */
+    final class Holder {
+
+        static final AtomicReference<HelixCoreApi> RUNNING = new AtomicReference<>();
+
+        private Holder() {}
+
+        /**
+         * @param api the running API, or {@code null} at shutdown
+         */
+        public static void publish(HelixCoreApi api) {
+            RUNNING.set(api);
+        }
+    }
+}

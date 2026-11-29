@@ -1,0 +1,132 @@
+# Data packs: content as JSON
+
+Everything a mod registers in code can also be written as a JSON file, with one difference: a pack's abilities
+are made of **actions** instead of Java. Use code when an ability needs logic of its own; use a pack for the rest.
+
+- Put `.json` files in HelixCore's `packs` folder inside the server's mod data folder. They load at start, in
+  name order. A wrong entry is logged with where it is (`mypack.json: abilities[2]: ...`) and the rest still loads.
+- Or load one from your mod: `HelixCoreApi.get().packs().load("mypack", json)` returns the problems as a list.
+
+Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
+
+```json
+{
+  "energies":  [{"id": "blood", "name": "Blood", "max": 20, "perSecond": 0},
+                {"id": "gold", "name": "Gold", "max": 1000000, "startsEmpty": true}],
+  "leveling":  {"maxLevel": 100, "baseXp": 100, "growth": 1.1, "attributePoints": 3, "skillPoints": 1,
+                "xp": {"kill": 20, "kill:Wolf": 30, "quest:mypack:daily": 150}},
+  "attributes": [{"id": "mypack:strength", "name": "Strength", "max": 99,
+                  "scales": [{"trait": "helixcore:strength", "base": 0, "perPoint": 0.02}]}],
+  "ranks":     [{"id": "mypack:rank-s", "name": "S", "minLevel": 80, "gives": []}],
+  "choices":   [{"group": "class", "id": "mypack:necromancer", "name": "Necromancer", "open": false, "gives": []}],
+  "routines":  [{"quest": "mypack:daily", "every": 86400, "penalty": [{"do": "damage", "amount": 4}]}],
+  "offers":    [{"id": "mypack:potion", "name": "Potion", "price": {"energy": "gold", "amount": 50},
+                "gives": [{"do": "giveItem", "item": "Some_Game_Item_Id", "quantity": 1}]}],
+  "milestones": [{"id": "mypack:capture", "minLevel": 55, "choice": "mypack:goliath", "gives": [{"ability": "mypack:capture"}]}],
+  "reactions": [{"when": "quest:mypack:daily", "do": [{"do": "energy", "energy": "gold", "amount": 100}]},
+                {"when": "death", "do": [{"do": "energy", "energy": "gold", "amount": -50}]}],
+  "groupTypes": [{"id": "pack", "name": "Pack", "maxMembers": 0, "ranks": ["beta", "alpha"],
+                  "friendlyFire": true, "alliesProtected": true, "absentDays": 7}],
+  "groupPerks": [{"id": "mypack:pack-bonus", "name": "Pack Bonus", "type": "pack", "minLevel": 1, "minOnline": 0,
+                  "minNearby": 3, "radius": 64, "minRank": "alpha", "gives": [],
+                  "perNearby": [{"trait": "helixcore:strength", "perPoint": 0.05}], "nearbyCap": 5}],
+  "groups":    {"xp": {"kill": 5}, "share": {"kill": 48},
+                "loners": [{"trait": "helixcore:strength", "value": -0.1}]},
+  "creatures": [{"role": "Wolf_Alpha", "minLevel": 10, "maxLevel": 15,
+                 "gives": [{"trait": "helixcore:strength", "value": 0.5}],
+                 "perLevel": [{"trait": "helixcore:max-health", "perPoint": 8}],
+                 "tactics": [{"ability": "mypack:howl", "every": 12},
+                             {"ability": "mypack:frenzy", "every": 30, "healthBelow": 0.3}]}],
+  "summons":   [{"id": "mypack:shadow-wolf", "name": "Shadow Wolf", "role": "Wolf", "capturedFrom": "Wolf", "max": 3}],
+  "traits":    [{"id": "mypack:reach", "stacking": "add", "base": 0}],
+  "abilities": [{
+    "id": "mypack:shockwave", "name": "Shockwave", "category": "Storm", "group": "",
+    "activation": "press", "cooldown": 8, "maxMastery": 5,
+    "cost": {"energy": "mana", "amount": 30},
+    "onUse":  [{"do": "damage", "target": "around", "range": 5, "amount": 8},
+               {"do": "push", "target": "around", "range": 5, "speed": 12}],
+    "onOff": [], "onCombo": [], "onPerfectCombo": []
+  }],
+  "combos":   [{"id": "mypack:finisher", "result": "mypack:shockwave", "steps": [
+                 {"ability": "mypack:jab", "within": 0.6},
+                 {"ability": "mypack:kick", "within": 0.6, "perfect": [0.25, 0.45]}]}],
+  "genes":    [{"id": "mypack:lycanthropy", "dormant": true, "codominant": false, "alleles": [
+                 {"id": "wolf", "dominance": 1, "gives": [{"species": "werewolf"}]},
+                 {"id": "none"}]}],
+  "triggers": [{"gene": "mypack:lycanthropy", "state": "active", "when": "night"}],
+  "species":  [{"id": "mypack:werewolf", "name": "Werewolf", "tags": ["werewolf"]}],
+  "races":    [{"id": "mypack:lupine", "name": "Lupine", "genes": {
+                 "mypack:lycanthropy": {"fixed": ["wolf", "none"]},
+                 "mypack:eyes":        {"chosen": ["amber", "grey"]},
+                 "mypack:blood":       {"rolled": {"a": 3, "o": 1}}}}],
+  "trees":    [{"id": "mypack:pack", "name": "Pack", "nodes": [
+                 {"id": "howl", "name": "Howl", "cost": 2, "requires": [], "gives": [{"ability": "mypack:howl"}]}]}],
+  "quests":   [{"id": "mypack:hunt", "name": "Hunt", "skillPoints": 2, "gives": [],
+                "tasks": [{"signal": "ability:mypack:howl", "target": 3}]}],
+  "forms":    [{"id": "mypack:wolf", "name": "Wolf", "lasts": 60, "cooldown": 30,
+                "gives": [{"look": "model", "value": "Wolf"}, {"trait": "helixcore:move-speed", "value": 1.4}]}],
+  "slots":    [{"id": "ring", "name": "Ring", "count": 2}],
+  "items":    [{"item": "Some_Game_Item_Id", "slot": "ring", "gives": [{"energy": "willpower"}]},
+               {"item": "Some_Armor_Id", "where": "worn", "gives": [{"trait": "helixcore:flight", "value": 1}]}]
+}
+```
+
+## What `gives` can hold
+
+| Entry | Gives |
+|---|---|
+| `{"ability": "id"}` | the right to use an ability |
+| `{"trait": "id", "value": 1.5}` | a bonus to a trait |
+| `{"species": "tag"}` | a tag species are matched on |
+| `{"energy": "id"}` / `{"denyEnergy": "id"}` | an energy, or the loss of one |
+| `{"look": "eyes", "value": "Red"}` | a part of the player's appearance; `model` changes the whole body |
+
+## Actions
+
+`target` is `self` (the default), `looked-at`, `around` or `group` (the other members of the player's group);
+`range` is in blocks and only matters for the last three.
+
+| `do` | Other fields | Does |
+|---|---|---|
+| `damage` | `target`, `range`, `amount` | hurts the targets |
+| `heal` | `target`, `range`, `amount` | gives health back |
+| `effect` | `target`, `range`, `effect`, `time` | puts one of the game's entity effects on the targets |
+| `launch` | `forward`, `up` | throws the player along where they look and upwards, in blocks per second |
+| `push` | `target`, `range`, `speed` | pushes the targets away; a negative speed pulls them in |
+| `projectile` | `id` | shoots one of the game's projectile configs |
+| `particles` | `id` | shows one of the game's particle effects at the player |
+| `sound` | `id` | plays one of the game's sound events at the player |
+| `animation` | `id` | plays one of the player model's animations |
+| `energy` | `energy`, `amount` | adds to an energy; negative takes away |
+| `bonus` | `trait`, `value`, `time` | a trait bonus for a while |
+| `enterForm` / `leaveForm` | `form` | puts the player in a form, or ends it |
+| `signal` | `name`, `amount` | fires a signal for quests |
+| `xp` | `amount` | gives experience |
+| `unlock` | `choice` | unlocks a class, title or other option |
+| `giveItem` | `item`, `quantity` | gives one of the game's items |
+| `capture` | | captures a summon from what the player killed in the last 30 seconds |
+| `summon` / `dismiss` | `summon` | calls one of the player's summons, or sends them all away |
+| `enterInstance` / `leaveInstance` | `instance` | sends the player into a new copy of one of the game's instance worlds, or back |
+
+## Other fields
+
+- `leveling.xp` maps a signal to the experience one of it is worth. `growth` multiplies the experience needed
+  by each level. An attribute's bonus to a trait is `base + perPoint * points`: use `base` 1 for traits that
+  multiply, such as move speed.
+- A choice that is not `open` must be unlocked first (an `unlock` action, for example bought in the shop).
+- A routine's `every` is its period in seconds; the quest it names must be in a `quests` list.
+- An energy with `startsEmpty` is a currency: nobody starts with any.
+- A milestone gives from its level on; with a `choice` only while that class or title is chosen.
+- A reaction runs its actions for the player a signal fires for. HelixCore fires `kill`, `kill:<NPC role>`,
+  `kill:player`, `kill-level` (amount: the level of the creature killed), `death`, `level-up`, `level:<n>`,
+  `quest:<id>`, `quest-failed:<id>`, `ability:<id>`, `combo:<id>`, `form:<id>`, `choice:<id>`, `unlock:<id>`,
+  `buy:<id>` and `capture:<id>`.
+- A creature's abilities should be scripted ones: an NPC uses them by itself while it fights and pays no energy.
+
+- `activation`: `press` (default) or `toggle`. `stacking`: `add`, `multiply` or `max`.
+- `when` of a trigger: `night`, `day`, `sunlight`, `health-below:0.3` or `zone:7,19`. `state`: `active`,
+  `dormant` or `suppressed`.
+- An item's `where`: `held`, `worn`, `accessory` or `any`. With a `slot` it defaults to `accessory`, and the item
+  then fits that kind of slot.
+- Effect, projectile, particle, sound, model and item ids are the game's own. One that does not exist is logged
+  when the action runs; nothing else stops.

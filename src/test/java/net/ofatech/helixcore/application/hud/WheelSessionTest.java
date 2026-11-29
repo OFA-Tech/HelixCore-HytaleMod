@@ -1,0 +1,177 @@
+package net.ofatech.helixcore.application.hud;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.hud.WheelSession.Cell;
+import net.ofatech.helixcore.application.hud.WheelSession.View;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class WheelSessionTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    private final Map<PlayerId, PlayerAbilities> saved = new HashMap<>();
+    private final AbilityService abilities = new AbilityService(
+            new AbilityStore() {
+                @Override
+                public PlayerAbilities load(PlayerId player) {
+                    return saved.getOrDefault(player, PlayerAbilities.EMPTY);
+                }
+
+                @Override
+                public void save(PlayerId player, PlayerAbilities value) {
+                    saved.put(player, value);
+                }
+            },
+            new Energy() {
+                @Override
+                public double available(PlayerId player, String resource) {
+                    return 0;
+                }
+
+                @Override
+                public void spend(PlayerId player, String resource, double amount) {}
+            },
+            Clock.systemUTC());
+    private final WheelSession wheel = new WheelSession(ANA, abilities, Clock.systemUTC());
+
+    private void add(String id, Activation activation, String group, long cooldownSeconds) {
+        abilities.register(new Ability(id, activation) {
+            @Override
+            public String group() {
+                return group;
+            }
+
+            @Override
+            public Duration cooldown(AbilityInstance instance) {
+                return Duration.ofSeconds(cooldownSeconds);
+            }
+        });
+        abilities.grant(ANA, id);
+    }
+
+    private static List<String> labels(View view) {
+        return view.cells().stream().map(Cell::label).toList();
+    }
+
+    @BeforeEach
+    void setUp() {
+        add("blood:bite", Activation.PRESS, "", 30);
+        add("blood:mist", Activation.TOGGLE, "", 0);
+        add("magic:spark", Activation.PRESS, "Spells", 0);
+        add("magic:lunge", Activation.PRESS, "Arts", 0);
+    }
+
+    @Test
+    void anEmptyWheelSaysSo() {
+        View view = new WheelSession(PlayerId.of(UUID.randomUUID()), abilities, Clock.systemUTC()).view();
+
+        assertThat(view.cells()).isEmpty();
+        assertThat(view.info()).isEqualTo("You have no powers yet.");
+    }
+
+    @Test
+    void theFirstCategoryOpensWithItsPowersAndNoMiddleRingForOneGroup() {
+        View view = wheel.view();
+
+        assertThat(labels(view)).containsExactly("Blood", "Magic", "Bite", "Mist [off]");
+        assertThat(view.cells().get(0).chosen()).isTrue();
+        assertThat(view.cells().get(2).action()).isEqualTo("use:blood:bite");
+        assertThat(view.cells().get(2).assign()).isEqualTo("pick:blood:bite");
+    }
+
+    @Test
+    void aCategoryWithSeveralGroupsShowsTheMiddleRing() {
+        View magic = wheel.act("cat:Magic");
+
+        assertThat(labels(magic)).containsExactly("Blood", "Magic", "Arts", "Spells", "Lunge");
+
+        assertThat(labels(wheel.act("grp:Spells"))).containsExactly("Blood", "Magic", "Arts", "Spells", "Spark");
+    }
+
+    @Test
+    void anInstantPowerClosesTheWheelAndASwitchKeepsItOpen() {
+        View mistOn = wheel.act("use:blood:mist");
+        assertThat(mistOn.close()).isFalse();
+        assertThat(labels(mistOn)).contains("Mist [ON]");
+        assertThat(labels(wheel.act("use:blood:mist"))).contains("Mist [off]");
+
+        View bite = wheel.act("use:blood:bite");
+        assertThat(bite.close()).isTrue();
+        assertThat(labels(wheel.view())).contains("Bite (30s)");
+
+        View again = wheel.act("use:blood:bite");
+        assertThat(again.close()).isFalse();
+        assertThat(again.info()).isEqualTo("blood:bite is on cooldown.");
+    }
+
+    @Test
+    void rightClickingAPowerThenASlotPutsItThere() {
+        View picking = wheel.act("pick:blood:bite");
+        assertThat(picking.picking()).isTrue();
+        assertThat(picking.info()).isEqualTo("Pick a slot for Bite.");
+
+        View put = wheel.act("put:3");
+
+        assertThat(put.picking()).isFalse();
+        assertThat(put.info()).isEqualTo("Bite is in slot 3.");
+        assertThat(labels(put)).contains("3. Bite");
+        assertThat(abilities.of(ANA).slots()).isEqualTo(Map.of(3, "blood:bite"));
+
+        assertThat(wheel.act("put:4").picking())
+                .as("a slot click with nothing picked does nothing")
+                .isFalse();
+        assertThat(abilities.of(ANA).slots()).hasSize(1);
+        wheel.act("pick:blood:mist");
+        assertThat(wheel.act("cancel").picking()).isFalse();
+    }
+
+    @Test
+    void aLongGroupIsPagedTwelveAtATimeAndPagesWrapAround() {
+        for (int number = 1; number <= 14; number++) {
+            add("many:power-" + (char) ('a' + number - 1), Activation.PRESS, "", 0);
+        }
+
+        View first = wheel.act("cat:Many");
+        assertThat(first.pages()).isEqualTo(2);
+        assertThat(first.cells().stream().filter(cell -> cell.action().startsWith("use:")))
+                .hasSize(12);
+
+        View second = wheel.act("page:1");
+        assertThat(labels(second)).contains("Power M", "Power N").doesNotContain("Power A");
+
+        assertThat(labels(wheel.act("page:1"))).contains("Power A");
+        assertThat(labels(wheel.act("page:-1"))).contains("Power N");
+    }
+
+    @Test
+    void cellsOfARingSitEvenlyAroundTheCentreStartingAtTheTop() {
+        View view = wheel.view();
+        Cell blood = view.cells().get(0);
+        Cell magic = view.cells().get(1);
+        int centre = WheelSession.SIZE / 2;
+
+        assertThat(blood.x() + blood.width() / 2).isEqualTo(centre);
+        assertThat(blood.y()).isLessThan(centre);
+        assertThat(magic.x() + magic.width() / 2).isEqualTo(centre);
+        assertThat(magic.y()).isGreaterThan(centre);
+        assertThat(view.cells())
+                .allSatisfy(cell -> assertThat(cell.x()).isBetween(0, WheelSession.SIZE - cell.width()))
+                .allSatisfy(cell -> assertThat(cell.y()).isBetween(0, WheelSession.SIZE - cell.height()));
+    }
+}

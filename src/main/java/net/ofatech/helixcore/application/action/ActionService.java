@@ -1,0 +1,122 @@
+package net.ofatech.helixcore.application.action;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.ActionsApi;
+import net.ofatech.helixcore.api.ChoicesApi;
+import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.api.FormsApi;
+import net.ofatech.helixcore.api.LevelsApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.api.ProgressApi;
+import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.ports.ActionWorld;
+
+public final class ActionService implements ActionsApi {
+
+    private static final String BONUS = "bonus:";
+
+    private final ActionWorld world;
+    private final PowersApi powers;
+    private final EnergiesApi energies;
+    private final FormsApi forms;
+    private final ProgressApi progress;
+    private final LevelsApi levels;
+    private final ChoicesApi choices;
+    private final SummonsApi summons;
+    private final BiConsumer<String, Throwable> errors;
+    private final Clock clock;
+    /** When each timed trait bonus ends, by player then trait id; one bonus per trait, the newest replaces. */
+    private final Map<PlayerId, Map<String, Instant>> bonuses = new HashMap<>();
+
+    private final Map<String, List<List<Action>>> reactions = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public ActionService(
+            ActionWorld world,
+            PowersApi powers,
+            EnergiesApi energies,
+            FormsApi forms,
+            ProgressApi progress,
+            LevelsApi levels,
+            ChoicesApi choices,
+            SummonsApi summons,
+            BiConsumer<String, Throwable> errors,
+            Clock clock) {
+        this.world = world;
+        this.powers = powers;
+        this.energies = energies;
+        this.forms = forms;
+        this.progress = progress;
+        this.levels = levels;
+        this.choices = choices;
+        this.summons = summons;
+        this.errors = errors;
+        this.clock = clock;
+    }
+
+    @Override
+    public void run(PlayerId player, List<Action> actions) {
+        for (Action action : actions) {
+            try {
+                switch (action) {
+                    case Action.AddEnergy add -> energies.add(player, add.resource(), add.amount());
+                    case Action.Bonus bonus -> bonus(player, bonus);
+                    case Action.EnterForm enter -> forms.enter(player, enter.formId());
+                    case Action.LeaveForm leave -> forms.leave(player);
+                    case Action.Signal signal -> progress.signal(player, signal.name(), signal.amount());
+                    case Action.Xp xp -> levels.addXp(player, xp.amount());
+                    case Action.Summon summon -> summons.call(player, summon.summonId());
+                    case Action.Dismiss dismiss -> summons.dismiss(player);
+                    case Action.Capture capture -> summons.captureRecent(player);
+                    case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
+                    default -> world.run(player, action);
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not run " + action + " for " + player.value(), e);
+            }
+        }
+    }
+
+    @Override
+    public void on(String signal, List<Action> actions) {
+        reactions
+                .computeIfAbsent(signal, name -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .add(List.copyOf(actions));
+    }
+
+    /** Called for every signal fired: runs the reactions to it. */
+    public void onSignal(PlayerId player, String signal) {
+        reactions.getOrDefault(signal, List.of()).forEach(actions -> run(player, actions));
+    }
+
+    private synchronized void bonus(PlayerId player, Action.Bonus bonus) {
+        bonuses.computeIfAbsent(player, id -> new HashMap<>())
+                .put(bonus.traitId(), clock.instant().plus(bonus.time()));
+        powers.set(
+                player, BONUS + bonus.traitId(), List.of(new Contribution.TraitBonus(bonus.traitId(), bonus.value())));
+    }
+
+    /** Ends the timed bonuses whose time is up; called every second. */
+    public synchronized void tick() {
+        Instant now = clock.instant();
+        bonuses.forEach((player, byTrait) -> byTrait.entrySet().removeIf(entry -> {
+            if (now.isBefore(entry.getValue())) {
+                return false;
+            }
+            powers.set(player, BONUS + entry.getKey(), List.of());
+            return true;
+        }));
+    }
+
+    /** Drops the timed bonuses of a player who left. */
+    public synchronized void forget(PlayerId player) {
+        bonuses.remove(player);
+    }
+}

@@ -1,0 +1,54 @@
+package net.ofatech.helixcore.domain.model.genetics;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
+
+/**
+ * Everything saved about one character's genetics.
+ *
+ * @param genome the DNA
+ * @param expression the state of the genes that left their initial state, by gene id
+ * @param revealed dormant genes the player has discovered
+ * @param sire the player whose genes were last passed to this one, if any
+ * @param race the race preset the DNA started from, if any
+ */
+public record GeneticState(
+        Genome genome,
+        Map<String, Expression> expression,
+        Set<String> revealed,
+        Optional<UUID> sire,
+        Optional<String> race) {
+
+    public static final GeneticState EMPTY =
+            new GeneticState(Genome.EMPTY, Map.of(), Set.of(), Optional.empty(), Optional.empty());
+
+    public GeneticState {
+        expression = Map.copyOf(expression);
+        revealed = Set.copyOf(revealed);
+    }
+
+    public GeneticState withGenome(Genome next) {
+        return new GeneticState(next, expression, revealed, sire, race);
+    }
+
+    public GeneticState withExpression(String geneId, Expression state) {
+        Map<String, Expression> next = new HashMap<>(expression);
+        next.put(geneId, state);
+        return new GeneticState(genome, next, revealed, sire, race);
+    }
+
+    public GeneticState withRevealed(String geneId) {
+        Set<String> next = new HashSet<>(revealed);
+        next.add(geneId);
+        return new GeneticState(genome, expression, next, sire, race);
+    }
+
+    public GeneticState withSire(UUID giver) {
+        return new GeneticState(genome, expression, revealed, Optional.of(giver), race);
+    }
+}

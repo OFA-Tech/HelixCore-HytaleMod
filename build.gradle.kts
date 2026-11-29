@@ -1,0 +1,126 @@
+plugins {
+    java
+    `maven-publish`
+    id("com.azuredoom.hytale-tools") version "1.0.51"
+    id("com.diffplug.spotless") version "8.10.4"
+}
+
+fun prop(name: String): String = project.property(name).toString()
+
+group = prop("group")
+version = prop("version")
+
+java {
+    toolchain.languageVersion.set(JavaLanguageVersion.of(prop("java_version").toInt()))
+    withSourcesJar()
+    withJavadocJar()
+}
+
+hytaleTools {
+    javaVersion = prop("java_version").toInt()
+    hytaleVersion = prop("hytale_version")
+    manifestServerVersion = prop("manifestServerVersion")
+    manifestGroup = prop("manifest_group")
+    modId = prop("mod_id")
+    modDescription = prop("mod_description")
+    modUrl = prop("mod_url")
+    mainClass = prop("main_class")
+    modCredits = prop("mod_author")
+    manifestDependencies = prop("manifest_dependencies")
+    manifestOptionalDependencies = prop("manifest_opt_dependencies")
+    disabledByDefault = prop("disabled_by_default").toBoolean()
+    includesPack = prop("includes_pack").toBoolean()
+    patchline = prop("patchline")
+    injectServerJavadocsIntoSources = prop("injectServerJavadocsIntoSources").toBoolean()
+    generateAssetsBinary = prop("generateAssetsBinary").toBoolean()
+    findProperty("hytaleHomeOverride")?.let { hytaleHomeOverride = it.toString() }
+}
+
+repositories {
+    mavenCentral()
+}
+
+spotless {
+    java {
+        target("src/*/java/**/*.java", "demo/src/*/java/**/*.java")
+        palantirJavaFormat()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+dependencies {
+    // ControlCore is its own mod on the server, so it is not bundled.
+    compileOnly("net.ofatech:controlcore:${prop("controlcore_version")}")
+    testImplementation("net.ofatech:controlcore:${prop("controlcore_version")}")
+    // Loads ControlCore in the dev server (runServer) on the shared class path; vineMod would hide its classes.
+    vineImplementation("net.ofatech:controlcore:${prop("controlcore_version")}")
+
+    // Shipped by the Hytale server, so it is not bundled.
+    compileOnly("com.google.code.gson:gson:2.14.0")
+    testImplementation("com.google.code.gson:gson:2.14.0")
+
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.assertj:assertj-core:3.27.7")
+    testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-processing"))
+    if (providers.gradleProperty("strict").isPresent) {
+        options.compilerArgs.add("-Werror")
+    }
+}
+
+tasks.withType<Javadoc>().configureEach {
+    (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:-missing", "-quiet")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
+// The run directory holds the server's log lock files (run/logs/*.lck), which Windows will not let Gradle
+// hash while a server runs or after one crashed.
+tasks.matching { it.name == "prepareRunServer" }.configureEach {
+    doNotTrackState("The run directory contains locked server log files")
+}
+
+tasks.named<Jar>("jar") {
+    archiveBaseName.set(prop("mod_name"))
+    archiveVersion.set(prop("version"))
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("mod") {
+            artifactId = prop("mod_id").lowercase()
+            // Only the jars: the Hytale tooling adds a dev-only runtime dependency that mods must not inherit.
+            artifact(tasks.named("jar"))
+            artifact(tasks.named("sourcesJar"))
+            artifact(tasks.named("javadocJar"))
+            pom {
+                name.set(prop("mod_name"))
+                description.set(prop("mod_description"))
+                url.set(prop("mod_url"))
+                licenses {
+                    license { name.set(prop("mod_license")) }
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/${prop("github_repository")}")
+            credentials {
+                username = System.getenv("GITHUB_ACTOR")
+                password = System.getenv("GITHUB_TOKEN")
+            }
+        }
+    }
+}

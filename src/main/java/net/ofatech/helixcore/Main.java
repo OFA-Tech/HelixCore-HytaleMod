@@ -1,0 +1,865 @@
+package net.ofatech.helixcore;
+
+import com.hypixel.hytale.server.core.plugin.JavaPlugin;
+import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import java.util.function.ToDoubleBiFunction;
+import java.util.logging.Level;
+import javax.annotation.Nonnull;
+import net.ofatech.controlcore.api.ControlCoreApi;
+import net.ofatech.controlcore.api.PlayerDataApi;
+import net.ofatech.controlcore.domain.event.PlayerEnteredWorld;
+import net.ofatech.controlcore.domain.event.PlayerJoined;
+import net.ofatech.controlcore.domain.event.PlayerLeft;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.hud.HudElement;
+import net.ofatech.controlcore.domain.model.hud.ToastLevel;
+import net.ofatech.controlcore.domain.model.keys.KeyAction;
+import net.ofatech.controlcore.domain.model.keys.KeyBinds;
+import net.ofatech.controlcore.domain.model.settings.SettingId;
+import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.api.ActionsApi;
+import net.ofatech.helixcore.api.ChoicesApi;
+import net.ofatech.helixcore.api.CreaturesApi;
+import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.api.FormsApi;
+import net.ofatech.helixcore.api.GeneticsApi;
+import net.ofatech.helixcore.api.GroupsApi;
+import net.ofatech.helixcore.api.HelixCoreApi;
+import net.ofatech.helixcore.api.ItemsApi;
+import net.ofatech.helixcore.api.LevelsApi;
+import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.api.PacksApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.api.ProgressApi;
+import net.ofatech.helixcore.api.ShopApi;
+import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.action.ActionService;
+import net.ofatech.helixcore.application.creature.CreatureService;
+import net.ofatech.helixcore.application.genetics.GeneticsService;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.hud.SlotHudService;
+import net.ofatech.helixcore.application.hud.WheelSession;
+import net.ofatech.helixcore.application.item.EquipmentService;
+import net.ofatech.helixcore.application.power.EnergyService;
+import net.ofatech.helixcore.application.power.FormService;
+import net.ofatech.helixcore.application.power.PowerService;
+import net.ofatech.helixcore.application.progress.ChoiceService;
+import net.ofatech.helixcore.application.progress.LevelService;
+import net.ofatech.helixcore.application.progress.ProgressService;
+import net.ofatech.helixcore.application.progress.ShopService;
+import net.ofatech.helixcore.application.runtime.HelixCommands;
+import net.ofatech.helixcore.application.runtime.Versions;
+import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.power.Resource;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.model.progress.Choice;
+import net.ofatech.helixcore.domain.model.progress.Leveling;
+import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Routine;
+import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
+import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
+import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HxCommand;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAccessories;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItems;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePlayers;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleRacePicker;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSlotHud;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSummons;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitEffects;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitSystems;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWallClimb;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWheel;
+
+/** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
+public final class Main extends JavaPlugin {
+
+    private static final String CONTROLCORE_API = "2.6.0";
+    private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
+
+    public Main(@Nonnull JavaPluginInit init) {
+        super(init);
+    }
+
+    @Override
+    protected void setup() {
+        ControlCoreApi controlCore = ControlCoreApi.get();
+        // Checked before anything touches the newer API, so an old ControlCore gives one clear line, not a crash.
+        if (!Versions.atLeast(controlCore.apiVersion(), CONTROLCORE_API)) {
+            getLogger()
+                    .at(Level.SEVERE)
+                    .log("HelixCore is off: it needs ControlCore API " + CONTROLCORE_API
+                            + " (ControlCore 0.22.0 or later), this server has " + controlCore.apiVersion() + ".");
+            return;
+        }
+        controlCore.settings().setModName("helixcore", "HelixCore");
+        Clock clock = Clock.systemUTC();
+        PlayerDataApi data = controlCore.playerData();
+        BiConsumer<String, Throwable> errors = (message, error) ->
+                getLogger().at(Level.WARNING).withCause(error).log(message);
+
+        // Energies ask the powers who has what, and the powers are built from the abilities that spend energies.
+        AtomicReference<PowerService> powersLater = new AtomicReference<>();
+        // NPCs hold powers too. What they hold stays in memory: it must never reach the players' saved data.
+        HytaleActors actors = new HytaleActors();
+        java.util.function.Predicate<PlayerId> npc = holder -> actors.isNpc(holder.value());
+        NpcMemory<Resource.State> energyStore = new NpcMemory<>(
+                new JsonStateStore<>(data, "energies", Resource.State.class, Resource.State.EMPTY),
+                npc,
+                Resource.State.EMPTY);
+        EnergyService energies = new EnergyService(
+                new HytaleEnergy(),
+                energyStore,
+                (player, resource) -> powersLater.get().energies(player).contains(resource),
+                (player, resource) -> powersLater.get().deniedEnergies(player).contains(resource),
+                clock);
+        AbilityStore playerAbilities = new JsonAbilityStore(data);
+        Map<PlayerId, PlayerAbilities> npcAbilities = new java.util.concurrent.ConcurrentHashMap<>();
+        AbilityStore abilityStore = new AbilityStore() {
+            @Override
+            public PlayerAbilities load(PlayerId holder) {
+                return npc.test(holder) || npcAbilities.containsKey(holder)
+                        ? npcAbilities.getOrDefault(holder, PlayerAbilities.EMPTY)
+                        : playerAbilities.load(holder);
+            }
+
+            @Override
+            public void save(PlayerId holder, PlayerAbilities value) {
+                if (npc.test(holder) || npcAbilities.containsKey(holder)) {
+                    npcAbilities.put(holder, value);
+                } else {
+                    playerAbilities.save(holder, value);
+                }
+            }
+        };
+        // An NPC pays nothing for its abilities: it has no Mana bar and no energies of its own.
+        Energy abilityEnergy = new Energy() {
+            @Override
+            public double available(PlayerId holder, String resource) {
+                return npc.test(holder) ? Double.MAX_VALUE : energies.available(holder, resource);
+            }
+
+            @Override
+            public void spend(PlayerId holder, String resource, double amount) {
+                if (!npc.test(holder)) {
+                    energies.spend(holder, resource, amount);
+                }
+            }
+        };
+        AbilityService abilities = new AbilityService(abilityStore, abilityEnergy, clock);
+        PowerService powers = new PowerService(abilities, new HytaleTraitEffects(errors, actors::ref));
+        getEntityStoreRegistry().registerSystem(actors.tracker());
+        getEntityStoreRegistry().registerSystem(actors.fights());
+        powersLater.set(powers);
+        HytaleAppearance appearance = new HytaleAppearance(errors);
+        powers.onChange(player -> appearance.apply(player, powers.looks(player)));
+        powers.register(new Trait(HytaleTraitEffects.MAX_HEALTH, Trait.Stacking.ADD, 0));
+        powers.register(new Trait(HytaleTraitEffects.MAX_MANA, Trait.Stacking.ADD, 0));
+        powers.register(new Trait(HytaleTraitEffects.MAX_STAMINA, Trait.Stacking.ADD, 0));
+        powers.register(new Trait(HytaleTraitEffects.MOVE_SPEED, Trait.Stacking.MULTIPLY, 1));
+        powers.register(new Trait(HytaleTraitEffects.FLIGHT, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.FALL_IMMUNITY, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.WATER_BREATHING, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.STRENGTH, Trait.Stacking.ADD, 0));
+        powers.register(new Trait(HytaleTraitSystems.SECOND_CHANCE, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.MINING_HASTE, Trait.Stacking.ADD, 0));
+        powers.register(new Trait(HytaleTraitSystems.DARK_VISION, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.WALL_CLIMB, Trait.Stacking.MAX, 0));
+        HytaleMovement movement = new HytaleMovement(
+                player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS), powers::reapply, errors);
+        getEntityStoreRegistry().registerSystem(movement.system());
+        // Powered flight is its own source of fall immunity, so a flight kit needs no trait to be safe.
+        ToDoubleBiFunction<UUID, String> trait =
+                (uuid, id) -> id.equals(HytaleTraitSystems.FALL_IMMUNITY) && movement.isFlying(uuid)
+                        ? 1
+                        : powers.trait(PlayerId.of(uuid), id);
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Taken(trait, actors::idOf));
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Dealt(trait, actors::idOf));
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait));
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Mining(trait));
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.DarkVision(trait));
+        getEntityStoreRegistry()
+                .registerSystem(new HytaleWallClimb(
+                        trait,
+                        uuid -> movement.isFlying(uuid)
+                                || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
+        GeneticsService genetics =
+                new GeneticsService(new JsonGeneticsStore(data), powers, new HytaleFacts(), new SecureRandom(), clock);
+        ProgressService progress = new ProgressService(
+                new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
+                new JsonStateStore<>(data, "quests", Quest.State.class, Quest.State.EMPTY),
+                new JsonStateStore<>(data, "routines", Routine.State.class, Routine.State.EMPTY),
+                powers,
+                clock);
+        LevelService levels = new LevelService(
+                new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY), powers, progress);
+        progress.onSignal(levels::onSignal);
+        ChoiceService choices = new ChoiceService(
+                new JsonStateStore<>(data, "choices", Choice.State.class, Choice.State.EMPTY),
+                powers,
+                (player, signal) -> progress.signal(player, signal, 1));
+        abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
+        FormService forms = new FormService(powers, (player, signal) -> progress.signal(player, signal, 1), clock);
+        EquipmentService equipment = new EquipmentService(
+                new HytaleItems(errors),
+                new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
+                powers);
+        HytaleActions actionWorld = new HytaleActions(errors, actors);
+        getEntityStoreRegistry().registerSystem(actionWorld.system());
+        AtomicReference<CreatureService> creaturesLater = new AtomicReference<>();
+        HytaleSummons summonWorld = new HytaleSummons(errors);
+        SummonService summons = new SummonService(
+                summonWorld,
+                new JsonStateStore<>(data, "summons", Summon.State.class, Summon.State.EMPTY),
+                (player, signal) -> progress.signal(player, signal, 1),
+                clock);
+        progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
+        getEntityStoreRegistry()
+                .registerSystem(new HytaleSummons.Kills(
+                        (killer, victim, what) -> {
+                            PlayerId player = PlayerId.of(killer);
+                            progress.signal(player, "kill", 1);
+                            if (!what.isEmpty()) {
+                                progress.signal(player, "kill:" + what, 1);
+                            }
+                            // Worth experience by the level of what died, for creatures that have one.
+                            if (victim != null) {
+                                creaturesLater
+                                        .get()
+                                        .level(PlayerId.of(victim))
+                                        .ifPresent(level -> progress.signal(player, "kill-level", level));
+                            }
+                        },
+                        dead -> progress.signal(PlayerId.of(dead), "death", 1)));
+        getEntityStoreRegistry().registerSystem(summonWorld.assist());
+        ActionService actions = new ActionService(
+                actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
+        progress.onPenalty(actions::run);
+        progress.onSignal((player, signal, amount) -> actions.onSignal(player, signal));
+        levels.choices((player, choice) -> choices.of(player).active().containsValue(choice));
+        CreatureService creatures =
+                new CreatureService(powers, abilities, actors, new java.util.Random(), clock, holder -> {
+                    abilities.forget(holder);
+                    powers.forget(holder);
+                    forms.forget(holder);
+                    actions.forget(holder);
+                    actionWorld.forget(holder);
+                    npcAbilities.remove(holder);
+                    energies.forget(holder);
+                    energyStore.forget(holder);
+                });
+        creaturesLater.set(creatures);
+        actors.bind(
+                creatures::known,
+                (id, role) -> creatures.appeared(PlayerId.of(id), role),
+                id -> creatures.left(PlayerId.of(id)));
+        GroupService groups = new GroupService(
+                new JsonGroupStore(getDataDirectory().resolve("groups.json"), errors), powers, actors, clock);
+        progress.onSignal(groups::onSignal);
+        groups.echo(progress::signal);
+        actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
+        getEntityStoreRegistry()
+                .registerSystem(actors.protection(
+                        (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));
+        controlCore.scheduler().every(Duration.ofSeconds(5), groups::tick);
+        ShopService shop =
+                new ShopService(energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
+
+        SlotHudService hud = new SlotHudService(
+                abilities,
+                new HytaleSlotHud(errors),
+                (player, slot) -> slotKeys(controlCore, player, slot),
+                energies::summary,
+                clock);
+        abilities.onChange(hud::refresh);
+        // Registered with ControlCore so players turn it on and off with their other HUDs.
+        controlCore
+                .huds()
+                .register(HudElement.of("helixcore", "slots")
+                        .displayName("Ability slots")
+                        .describedAs("Your six ability slots with their keys, cooldowns and mastery.")
+                        .onShow(hud::show)
+                        .onHide(hud::hide));
+        controlCore.scheduler().every(Duration.ofSeconds(1), () -> {
+            hud.tick();
+            genetics.tick();
+            forms.tick();
+            actions.tick();
+            progress.tick();
+            creatures.tick();
+            equipment.tick();
+        });
+
+        // Sources keep their own state and give it again when the player comes back.
+        controlCore.events().subscribe(PlayerJoined.class, joined -> {
+            genetics.load(joined.player().id());
+            progress.load(joined.player().id());
+            equipment.refresh(joined.player().id());
+            levels.load(joined.player().id());
+            choices.load(joined.player().id());
+            groups.load(joined.player().id());
+        });
+        // The game puts movement settings back when a player enters a world, so traits are applied again.
+        controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
+            powers.reapply(entered.player().id());
+            appearance.apply(
+                    entered.player().id(), powers.looks(entered.player().id()));
+        });
+        controlCore.events().subscribe(PlayerLeft.class, left -> {
+            PlayerId player = left.player().id();
+            hud.hide(player);
+            abilities.forget(player);
+            powers.forget(player);
+            movement.forget(player);
+            appearance.forget(player);
+            energies.forget(player);
+            genetics.forget(player);
+            progress.forget(player);
+            forms.forget(player);
+            equipment.forget(player);
+            actions.forget(player);
+            actionWorld.forget(player);
+            levels.forget(player);
+            choices.forget(player);
+            summons.forget(player);
+            groups.forget(player);
+        });
+
+        for (int number = 1; number <= AbilitiesApi.SLOTS; number++) {
+            int slot = number;
+            // No default keys: the keys the server can see are all used by the game, so players choose their own.
+            controlCore
+                    .keymaps()
+                    .register(KeyAction.of("helixcore", "slot-" + slot)
+                            .displayName("Ability slot " + slot)
+                            .describedAs("Uses the ability you put in slot " + slot + " with /hx-slot.")
+                            .onPress(player -> abilities.useSlot(player, slot).onFailure(error -> {
+                                // A cooldown is refused silently: telling it on every press would be noise.
+                                if (!"Ability.OnCooldown".equals(error.code())) {
+                                    controlCore
+                                            .notifications()
+                                            .toast(
+                                                    player,
+                                                    "Ability slot " + slot,
+                                                    error.description(),
+                                                    ToastLevel.WARNING,
+                                                    2);
+                                }
+                            }))
+                            // Short enough for combos, long enough to drop a key's accidental double report.
+                            .repeatCooldown(Duration.ofMillis(50)));
+        }
+        HytaleWheel wheel = new HytaleWheel(player -> new WheelSession(player, abilities, clock), errors);
+        controlCore
+                .keymaps()
+                .register(KeyAction.of("helixcore", "wheel")
+                        .displayName("Skill wheel")
+                        .describedAs("Opens the wheel of all your powers; /hx-wheel does the same.")
+                        .onPress(wheel::open));
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-wheel", "Opens the wheel of all your powers", null, java.util.List.of(), (player, args) -> {
+                            wheel.open(player);
+                            return "Opening the skill wheel";
+                        }));
+        HytaleRacePicker picker =
+                new HytaleRacePicker((player, done) -> genetics.pick(player, done.raceId(), done.choices()), errors);
+        // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
+        controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
+            PlayerId player = entered.player().id();
+            if (genetics.of(player).genome().pairs().isEmpty()
+                    && !genetics.races().isEmpty()) {
+                picker.open(player, genetics.races());
+            }
+        });
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-race-pick",
+                        "Picks the race of a new character",
+                        null,
+                        java.util.List.of(),
+                        (player, args) -> {
+                            if (!genetics.of(player).genome().pairs().isEmpty()) {
+                                return "Your character already has its DNA.";
+                            }
+                            picker.open(player, genetics.races());
+                            return "Opening the race picker";
+                        }));
+        systemCommands(levels, choices, shop);
+        command(
+                "hx-group",
+                "Shows your group",
+                null,
+                java.util.List.of(),
+                (player, args) -> groups.of(player)
+                        .map(group ->
+                                group.name() + ": level " + groups.level(group) + ", " + group.xp() + " experience, "
+                                        + group.members().size() + " member(s)"
+                                        + (group.owner().equals(player.value()) ? "; you are the owner" : ""))
+                        .orElse("You are in no group."));
+        command("hx-group-create", "Founds a group", null, java.util.List.of("name"), (player, args) -> {
+            var made = groups.create(player, args.get(0));
+            return made.isSuccess()
+                    ? "You founded " + made.value().name() + "."
+                    : made.error().description();
+        });
+        command(
+                "hx-group-invite",
+                "Invites a player into your group",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(invited -> {
+                            var sent = groups.invite(player, invited);
+                            if (sent.isSuccess()) {
+                                controlCore
+                                        .notifications()
+                                        .toast(
+                                                invited,
+                                                "Group invitation",
+                                                "You were invited to "
+                                                        + sent.value().name() + ": /hx-group-accept",
+                                                ToastLevel.INFO,
+                                                6);
+                            }
+                            return sent.isSuccess()
+                                    ? "Invited " + args.get(0) + "."
+                                    : sent.error().description();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command("hx-group-accept", "Joins the group you were invited to", null, java.util.List.of(), (player, args) -> {
+            var joined = groups.accept(player);
+            return joined.isSuccess()
+                    ? "You joined " + joined.value().name() + "."
+                    : joined.error().description();
+        });
+        command("hx-group-leave", "Leaves your group", null, java.util.List.of(), (player, args) -> {
+            groups.leave(player);
+            return "You are in no group.";
+        });
+        groupCommand(
+                "hx-group-kick",
+                "Removes a member from your group",
+                (owner, other) -> groups.kick(owner, other, Duration.ZERO));
+        groupCommand(
+                "hx-group-exile",
+                "Removes a member and bars them for a week",
+                (owner, other) -> groups.kick(owner, other, Duration.ofDays(7)));
+        groupCommand("hx-group-transfer", "Hands your group to a member", groups::transfer);
+        groupCommand(
+                "hx-group-promote", "Moves a member one rank up", (owner, other) -> groups.promote(owner, other, true));
+        groupCommand(
+                "hx-group-demote",
+                "Moves a member one rank down",
+                (owner, other) -> groups.promote(owner, other, false));
+        groupCommand("hx-group-request", "Asks to join a player's group", groups::request);
+        groupCommand(
+                "hx-group-approve",
+                "Lets a player who asked join your group",
+                (owner, other) -> groups.answer(owner, other, true));
+        groupCommand("hx-group-ally", "Offers an alliance to a group's owner, or accepts theirs", groups::ally);
+        groupCommand("hx-group-unally", "Ends an alliance with a group's owner", groups::unally);
+        command(
+                "hx-group-open",
+                "Lets players ask to join your group: on or off",
+                null,
+                java.util.List.of("state"),
+                (player, args) -> {
+                    var changed = groups.open(player, args.get(0).equals("on"));
+                    return changed.isSuccess()
+                            ? changed.value().name()
+                                    + (changed.value().open() ? " takes requests." : " takes no requests.")
+                            : changed.error().description();
+                });
+        command("hx-group-disband", "Ends your group", null, java.util.List.of(), (player, args) -> {
+            var ended = groups.disband(player);
+            return ended.isSuccess()
+                    ? ended.value().name() + " is no more."
+                    : ended.error().description();
+        });
+        command("hx-summons", "Shows the summons you own", null, java.util.List.of(), (player, args) -> {
+            Map<String, Integer> owned = summons.owned(player);
+            return owned.isEmpty() ? "You own no summons." : "Your summons: " + owned;
+        });
+        command(
+                "hx-summon",
+                "Calls one of your summons; 'none' sends them away",
+                null,
+                java.util.List.of("summon"),
+                (player, args) -> {
+                    if (args.get(0).equals("none")) {
+                        summons.dismiss(player);
+                        return "Your summons are gone.";
+                    }
+                    var called = summons.call(player, args.get(0));
+                    return called.isSuccess()
+                            ? called.value().name() + " is at your side."
+                            : called.error().description();
+                });
+        command(
+                "hx-capture",
+                "Captures a summon from what you killed last",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    var captured = summons.captureRecent(player);
+                    return captured.isSuccess()
+                            ? "Arise: " + captured.value().name() + "."
+                            : captured.error().description();
+                });
+        command(
+                "hx-summon-give",
+                "Gives you a summon",
+                HelixCommands.ADMIN,
+                java.util.List.of("summon"),
+                (player, args) -> {
+                    var given = summons.give(player, args.get(0));
+                    return given.isSuccess()
+                            ? "You now own a " + given.value().name() + "."
+                            : given.error().description();
+                });
+        HytaleItems held = new HytaleItems(errors);
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-fit",
+                        "Lets the item in your hand go in a kind of accessory slot, until the server restarts",
+                        HelixCommands.ADMIN,
+                        java.util.List.of("slot"),
+                        (player, args) -> held.held(player)
+                                .map(item -> {
+                                    equipment.fit(item, args.get(0));
+                                    return item + " now fits the slot " + args.get(0) + ".";
+                                })
+                                .orElse("Hold the item first.")));
+        // The same moves as the page, for when its item slots misbehave: the held item goes in or comes out.
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-equip",
+                        "Puts the item in your hand in an accessory slot, for example: ring 1",
+                        null,
+                        java.util.List.of("slot", "number"),
+                        (player, args) -> accessory(args, (slot, index) -> equipment.equip(player, slot, index))));
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-unequip",
+                        "Gives back the item in an accessory slot, for example: ring 1",
+                        null,
+                        java.util.List.of("slot", "number"),
+                        (player, args) ->
+                                accessory(args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
+        HytaleAccessories accessories = new HytaleAccessories(equipment, errors);
+        controlCore
+                .keymaps()
+                .register(KeyAction.of("helixcore", "accessories")
+                        .displayName("Accessories")
+                        .describedAs("Opens your accessory slots; /hx-accessories does the same.")
+                        .onPress(accessories::open));
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-accessories", "Opens your accessory slots", null, java.util.List.of(), (player, args) -> {
+                            accessories.open(player);
+                            return "Opening your accessories";
+                        }));
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-form",
+                        "Puts you in a form; 'none' ends it",
+                        HelixCommands.ADMIN,
+                        java.util.List.of("form"),
+                        (player, args) -> {
+                            if (args.get(0).equals("none")) {
+                                forms.leave(player);
+                                return "You are yourself again.";
+                            }
+                            var entered = forms.enter(player, args.get(0));
+                            return entered.isSuccess()
+                                    ? "You are now in the form "
+                                            + entered.value().name() + "."
+                                    : entered.error().description();
+                        }));
+        new HelixCommands(abilities, powers, energies, genetics, progress, HytalePlayers::byName)
+                .register((name, description, permission, arguments, handler) -> getCommandRegistry()
+                        .registerCommand(new HxCommand(name, description, permission, arguments, handler)));
+
+        AtomicReference<PacksApi> packsLater = new AtomicReference<>();
+        HelixCoreApi api = new HelixCoreApi() {
+            @Override
+            public FormsApi forms() {
+                return forms;
+            }
+
+            @Override
+            public ItemsApi items() {
+                return equipment;
+            }
+
+            @Override
+            public ActionsApi actions() {
+                return actions;
+            }
+
+            @Override
+            public CreaturesApi creatures() {
+                return creatures;
+            }
+
+            @Override
+            public GroupsApi groups() {
+                return groups;
+            }
+
+            @Override
+            public SummonsApi summons() {
+                return summons;
+            }
+
+            @Override
+            public LevelsApi levels() {
+                return levels;
+            }
+
+            @Override
+            public ChoicesApi choices() {
+                return choices;
+            }
+
+            @Override
+            public ShopApi shop() {
+                return shop;
+            }
+
+            @Override
+            public PacksApi packs() {
+                return packsLater.get();
+            }
+
+            @Override
+            public AbilitiesApi abilities() {
+                return abilities;
+            }
+
+            @Override
+            public PowersApi powers() {
+                return powers;
+            }
+
+            @Override
+            public EnergiesApi energies() {
+                return energies;
+            }
+
+            @Override
+            public GeneticsApi genetics() {
+                return genetics;
+            }
+
+            @Override
+            public ProgressApi progress() {
+                return progress;
+            }
+
+            @Override
+            public MovementApi movement() {
+                return movement;
+            }
+        };
+        JsonPacks packs = new JsonPacks(api);
+        packsLater.set(packs);
+        HelixCoreApi.Holder.publish(api);
+        loadPacks(packs);
+    }
+
+    @Override
+    protected void shutdown() {
+        HelixCoreApi.Holder.publish(null);
+    }
+
+    // Every .json file in the mod's packs folder, in name order; a wrong entry is logged and the rest still loads.
+    private void loadPacks(PacksApi packs) {
+        java.nio.file.Path folder = getDataDirectory().resolve("packs");
+        try {
+            java.nio.file.Files.createDirectories(folder);
+            try (var files = java.nio.file.Files.list(folder)) {
+                for (java.nio.file.Path file : files.filter(
+                                path -> path.toString().endsWith(".json"))
+                        .sorted()
+                        .toList()) {
+                    String name = file.getFileName().toString();
+                    java.util.List<String> problems = packs.load(name, java.nio.file.Files.readString(file));
+                    problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
+                    getLogger()
+                            .at(Level.INFO)
+                            .log("Loaded data pack " + name + " with " + problems.size() + " problem(s)");
+                }
+            }
+        } catch (java.io.IOException e) {
+            getLogger().at(Level.WARNING).withCause(e).log("Could not read the data packs in " + folder);
+        }
+    }
+
+    // Level, attributes, classes and titles, and the shop, as chat commands.
+    private void systemCommands(LevelService levels, ChoiceService choices, ShopService shop) {
+        java.util.List<String> none = java.util.List.of();
+        command("hx-level", "Shows your level, rank and attributes", null, none, (player, args) -> {
+            Leveling.State state = levels.of(player);
+            StringBuilder line = new StringBuilder("Level " + state.level() + " (" + state.xp() + "/"
+                    + levels.leveling().xpToNext(state.level()) + " xp)");
+            levels.rank(player).ifPresent(rank -> line.append(", rank ").append(rank.name()));
+            line.append(" | attribute points: ").append(state.points());
+            levels.attributes()
+                    .forEach(attribute -> line.append(" | ")
+                            .append(attribute.name())
+                            .append(' ')
+                            .append(state.attributes().getOrDefault(attribute.id(), 0)));
+            return line.toString();
+        });
+        command(
+                "hx-attr",
+                "Puts attribute points in an attribute",
+                null,
+                java.util.List.of("attribute", "points"),
+                (player, args) -> {
+                    int points;
+                    try {
+                        points = Integer.parseInt(args.get(1));
+                    } catch (NumberFormatException e) {
+                        return "The points must be a whole number.";
+                    }
+                    var spent = levels.spend(player, args.get(0), points);
+                    return spent.isSuccess()
+                            ? args.get(0) + " is now "
+                                    + spent.value().attributes().get(args.get(0)) + "; "
+                                    + spent.value().points() + " points left."
+                            : spent.error().description();
+                });
+        command("hx-xp", "Gives you experience", HelixCommands.ADMIN, java.util.List.of("amount"), (player, args) -> {
+            try {
+                return "You are level "
+                        + levels.addXp(player, Long.parseLong(args.get(0))).level() + ".";
+            } catch (NumberFormatException e) {
+                return "The amount must be a whole number.";
+            }
+        });
+        command("hx-choices", "Shows the classes, titles and other options", null, none, (player, args) -> {
+            Choice.State state = choices.of(player);
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            for (Choice choice : choices.registered()) {
+                String mark = choice.id().equals(state.active().get(choice.group()))
+                        ? "chosen"
+                        : choice.open() || state.unlocked().contains(choice.id()) ? "available" : "locked";
+                lines.add(choice.group() + ": " + choice.name() + " (" + choice.id() + ", " + mark + ")");
+            }
+            return lines.isEmpty() ? "There is nothing to choose." : String.join(" | ", lines);
+        });
+        command(
+                "hx-choose",
+                "Makes an option your class, title or other choice",
+                null,
+                java.util.List.of("option"),
+                (player, args) -> {
+                    var chosen = choices.choose(player, args.get(0));
+                    return chosen.isSuccess()
+                            ? "You are now " + chosen.value().name() + "."
+                            : chosen.error().description();
+                });
+        command(
+                "hx-unlock",
+                "Unlocks an option for you",
+                HelixCommands.ADMIN,
+                java.util.List.of("option"),
+                (player, args) -> {
+                    var unlocked = choices.unlock(player, args.get(0));
+                    return unlocked.isSuccess()
+                            ? "Unlocked " + unlocked.value().name() + "."
+                            : unlocked.error().description();
+                });
+        command("hx-shop", "Shows what the shop sells", null, none, (player, args) -> {
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            shop.offers()
+                    .forEach(offer -> lines.add(offer.name() + " (" + offer.id() + "): "
+                            + (long) offer.price().amount() + " "
+                            + offer.price().resource()));
+            return lines.isEmpty() ? "The shop sells nothing." : String.join(" | ", lines);
+        });
+        command("hx-shop-buy", "Buys something from the shop", null, java.util.List.of("offer"), (player, args) -> {
+            var bought = shop.buy(player, args.get(0));
+            return bought.isSuccess()
+                    ? "Bought " + bought.value().name() + "."
+                    : bought.error().description();
+        });
+    }
+
+    private void command(
+            String name,
+            String description,
+            String permission,
+            java.util.List<String> arguments,
+            java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
+        getCommandRegistry().registerCommand(new HxCommand(name, description, permission, arguments, handler::apply));
+    }
+
+    // A group command that names another online player.
+    private void groupCommand(
+            String name,
+            String description,
+            java.util.function.BiFunction<PlayerId, PlayerId, net.ofatech.controlcore.domain.result.Result<Group>>
+                    action) {
+        command(
+                name,
+                description,
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            var done = action.apply(player, other);
+                            return done.isSuccess()
+                                    ? "Done: " + done.value().name() + "."
+                                    : done.error().description();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+    }
+
+    private static String accessory(
+            java.util.List<String> args,
+            java.util.function.BiFunction<String, Integer, net.ofatech.controlcore.domain.result.Result<String>> move) {
+        int number;
+        try {
+            number = Integer.parseInt(args.get(1));
+        } catch (NumberFormatException e) {
+            return "The slot number must be a whole number, starting at 1.";
+        }
+        var moved = move.apply(args.get(0), number - 1);
+        return moved.isSuccess()
+                ? "Moved " + moved.value() + "."
+                : moved.error().description();
+    }
+
+    private static String slotKeys(ControlCoreApi controlCore, PlayerId player, int slot) {
+        KeyBinds keys = controlCore.keymaps().keysFor(SettingId.of("helixcore:slot-" + slot), player);
+        return keys.isEmpty() ? "Slot " + slot : keys.toString();
+    }
+}

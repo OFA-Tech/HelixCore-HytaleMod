@@ -1,0 +1,255 @@
+package net.ofatech.helixcore.application.ability;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.combo.Combo;
+import net.ofatech.helixcore.domain.model.combo.ComboMatch;
+import net.ofatech.helixcore.domain.model.combo.ComboStep;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class AbilityServiceTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+    private static final Duration GAP = Duration.ofMillis(600);
+
+    private final List<String> log = new ArrayList<>();
+    private final FakeEnergy energy = new FakeEnergy();
+    private final MemoryStore store = new MemoryStore();
+    private final TestClock clock = new TestClock();
+    private AbilityService abilities = new AbilityService(store, energy, clock);
+
+    private final class Logged extends Ability {
+
+        private final Optional<Cost> cost;
+
+        Logged(String id, Activation activation, Cost cost) {
+            super(id, activation);
+            this.cost = Optional.ofNullable(cost);
+        }
+
+        @Override
+        public Optional<Cost> cost() {
+            return cost;
+        }
+
+        @Override
+        public void onUse(PlayerId player, AbilityUse use) {
+            log.add(id() + " " + use.kind());
+        }
+
+        @Override
+        public void onCombo(PlayerId player, ComboMatch match) {
+            log.add(id() + " COMBO" + (match.perfect() ? " PERFECT" : ""));
+        }
+    }
+
+    @BeforeEach
+    void register() {
+        register(abilities);
+        energy.amounts.put("mana", 100.0);
+    }
+
+    private void register(AbilityService service) {
+        service.register(new Logged("demo:jab", Activation.PRESS, null));
+        service.register(new Logged("demo:kick", Activation.PRESS, new Cost("mana", 30)));
+        service.register(new Logged("demo:aura", Activation.TOGGLE, null));
+        service.register(new Logged("demo:uppercut", Activation.PRESS, null));
+        service.register(new Combo(
+                "demo:finisher",
+                List.of(ComboStep.of("demo:jab", GAP), ComboStep.of("demo:jab", GAP), ComboStep.of("demo:kick", GAP)),
+                "demo:uppercut"));
+    }
+
+    @Test
+    void aCheckRefusesAUseButNeverTurningAToggleOff() {
+        register(abilities);
+        abilities.grant(ANA, "demo:aura");
+        abilities.use(ANA, "demo:aura");
+        abilities.beforeUse((player, ability) -> Optional.of("Silenced."));
+
+        assertThat(abilities.use(ANA, "demo:aura").isSuccess()).isTrue();
+        var refused = abilities.use(ANA, "demo:aura");
+        assertThat(refused.error().code()).isEqualTo("Ability.Refused");
+        assertThat(refused.error().description()).isEqualTo("Silenced.");
+        assertThat(abilities.of(ANA).instance("demo:aura").toggled()).isFalse();
+    }
+
+    @Test
+    void aPlayerUsesOnlyAbilitiesTheyWereGranted() {
+        assertThat(abilities.use(ANA, "demo:jab").error().code()).isEqualTo("Ability.NotOwned");
+        assertThat(abilities.grant(ANA, "demo:nope").error().code()).isEqualTo("Ability.Unknown");
+
+        abilities.grant(ANA, "demo:jab");
+
+        assertThat(abilities.use(ANA, "demo:jab").isSuccess()).isTrue();
+        assertThat(abilities.use(BO, "demo:jab").isSuccess()).isFalse();
+        assertThat(log).containsExactly("demo:jab PRESSED");
+    }
+
+    @Test
+    void aUseSpendsTheCostAndARefusedUseSpendsNothing() {
+        abilities.grant(ANA, "demo:kick");
+        energy.amounts.put("mana", 50.0);
+
+        assertThat(abilities.use(ANA, "demo:kick").isSuccess()).isTrue();
+        assertThat(abilities.use(ANA, "demo:kick").error().code()).isEqualTo("Ability.NotEnoughEnergy");
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(20.0);
+        assertThat(log).containsExactly("demo:kick PRESSED");
+    }
+
+    @Test
+    void aCompletedComboRunsItsResultAfterTheLastStepsOwnUse() {
+        abilities.grant(ANA, "demo:jab");
+        abilities.grant(ANA, "demo:kick");
+
+        abilities.use(ANA, "demo:jab");
+        clock.advance(200);
+        abilities.use(ANA, "demo:jab");
+        clock.advance(200);
+        abilities.use(ANA, "demo:kick");
+        clock.advance(200);
+        abilities.use(ANA, "demo:kick");
+
+        assertThat(log)
+                .containsExactly(
+                        "demo:jab PRESSED",
+                        "demo:jab PRESSED",
+                        "demo:kick PRESSED",
+                        "demo:uppercut COMBO",
+                        "demo:kick PRESSED");
+    }
+
+    @Test
+    void aRefusedStepDoesNotCompleteACombo() {
+        abilities.grant(ANA, "demo:jab");
+        abilities.use(ANA, "demo:jab");
+        abilities.use(ANA, "demo:jab");
+        abilities.grant(ANA, "demo:kick");
+        energy.amounts.put("mana", 0.0);
+
+        abilities.use(ANA, "demo:kick");
+        energy.amounts.put("mana", 100.0);
+        abilities.use(ANA, "demo:kick");
+
+        assertThat(log).containsExactly("demo:jab PRESSED", "demo:jab PRESSED", "demo:kick PRESSED");
+    }
+
+    @Test
+    void slotsRunTheAbilityAPlayerPutInThem() {
+        abilities.grant(ANA, "demo:aura");
+
+        assertThat(abilities.useSlot(ANA, 1).error().code()).isEqualTo("Ability.EmptySlot");
+        assertThat(abilities.setSlot(ANA, 1, "demo:jab").error().code()).isEqualTo("Ability.NotOwned");
+        assertThat(abilities.setSlot(ANA, 9, "demo:aura").error().code()).isEqualTo("Ability.NoSuchSlot");
+        assertThat(abilities.setSlot(ANA, 1, "demo:aura").isSuccess()).isTrue();
+
+        abilities.useSlot(ANA, 1);
+        abilities.useSlot(ANA, 1);
+
+        assertThat(log).containsExactly("demo:aura TOGGLED_ON", "demo:aura TOGGLED_OFF");
+    }
+
+    @Test
+    void revokingAnAbilityEmptiesItsSlotAndTurnsItsToggleOff() {
+        abilities.grant(ANA, "demo:aura");
+        abilities.setSlot(ANA, 2, "demo:aura");
+        abilities.use(ANA, "demo:aura");
+
+        abilities.revoke(ANA, "demo:aura");
+
+        assertThat(abilities.useSlot(ANA, 2).error().code()).isEqualTo("Ability.EmptySlot");
+        assertThat(abilities.of(ANA).granted()).isEmpty();
+        assertThat(log).containsExactly("demo:aura TOGGLED_ON", "demo:aura TOGGLED_OFF");
+    }
+
+    @Test
+    void stateSurvivesARestartAndAPlayerLeaving() {
+        abilities.grant(ANA, "demo:kick");
+        abilities.setSlot(ANA, 3, "demo:kick");
+        abilities.use(ANA, "demo:kick");
+        abilities.forget(ANA);
+
+        abilities = new AbilityService(store, energy, clock);
+        register(abilities);
+
+        assertThat(abilities.of(ANA).granted()).containsExactly("demo:kick");
+        assertThat(abilities.of(ANA).instances().get("demo:kick").mastery()).isZero();
+        assertThat(abilities.useSlot(ANA, 3).isSuccess()).isTrue();
+    }
+
+    private static final class FakeEnergy implements Energy {
+
+        final Map<String, Double> amounts = new HashMap<>();
+
+        @Override
+        public double available(PlayerId player, String resource) {
+            return amounts.getOrDefault(resource, 0.0);
+        }
+
+        @Override
+        public void spend(PlayerId player, String resource, double amount) {
+            amounts.merge(resource, -amount, Double::sum);
+        }
+    }
+
+    private static final class MemoryStore implements AbilityStore {
+
+        final Map<PlayerId, PlayerAbilities> saved = new HashMap<>();
+
+        @Override
+        public PlayerAbilities load(PlayerId player) {
+            return saved.getOrDefault(player, PlayerAbilities.EMPTY);
+        }
+
+        @Override
+        public void save(PlayerId player, PlayerAbilities abilities) {
+            saved.put(player, abilities);
+        }
+    }
+
+    private static final class TestClock extends Clock {
+
+        private Instant now = Instant.parse("2026-11-28T12:00:00Z");
+
+        void advance(long millis) {
+            now = now.plusMillis(millis);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+}

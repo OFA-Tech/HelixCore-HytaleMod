@@ -1,0 +1,265 @@
+# Using HelixCore from your mod
+
+HelixCore is a framework: it ships no content. Your mod registers abilities, genes, races, trees and quests in
+code, and HelixCore runs them. `demo/` in this repository is a complete, small example.
+
+## Setup
+
+`build.gradle.kts` (the same pattern as ControlCore):
+
+```kotlin
+dependencies {
+    compileOnly("net.ofatech:helixcore:0.1.0")
+    compileOnly("net.ofatech:controlcore:0.22.0")
+    vineImplementation("net.ofatech:helixcore:0.1.0")     // loads it in your dev server
+    vineImplementation("net.ofatech:controlcore:0.22.0")
+}
+```
+
+Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.22.0` in `Dependencies`. HelixCore publishes its API
+during its own `setup()`; use it from yours:
+
+```java
+HelixCoreApi.find().ifPresent(api -> { ... });   // empty if HelixCore turned itself off
+```
+
+Ids are `yourmod:name` everywhere. Players are ControlCore `PlayerId`s. Expected failures come back as ControlCore
+`Result`s with a code such as `Ability.OnCooldown`; nothing throws for a wrong id.
+
+## Abilities and combos (`api.abilities()`)
+
+Subclass `Ability` and override what it needs: `cooldown`, `cost`, `maxMastery`, `displayName`, `category` and
+`group` (where the skill wheel lists it), and the hooks `onUse` and `onCombo`.
+
+```java
+abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
+    public Duration cooldown(AbilityInstance instance) { return Duration.ofSeconds(3); }
+    public Optional<Cost> cost() { return Optional.of(new Cost("mana", 20)); }
+    public void onUse(PlayerId player, AbilityUse use) { /* your effect */ }
+});
+```
+
+- `PRESS` uses the ability once per press. `TOGGLE` turns it on and off; turning off is always allowed and its
+  cooldown starts then. There is no "held": the server is not told when a key is released.
+- Hooks run on a background thread. Touch the world only on the world's thread.
+- `instance.mastery()` grows by one per use up to `maxMastery()`; read it in `cooldown` or in your effect.
+- `abilities.beforeUse((player, ability) -> Optional.of("You are silenced."))` refuses uses (the use fails with
+  `Ability.Refused` and the player sees the reason); answer `Optional.empty()` to let one go on. Turning a toggle
+  off is never refused.
+- A combo is a list of steps, each with a time limit since the previous one and an optional "perfect" window.
+  Every press still does its own thing; completing the sequence also calls `onCombo` on the combo's result ability.
+
+```java
+abilities.register(new Combo("mymod:finisher",
+        List.of(ComboStep.of("mymod:jab", gap), ComboStep.of("mymod:jab", gap),
+                ComboStep.of("mymod:kick", gap).perfectBetween(Duration.ofMillis(250), Duration.ofMillis(450))),
+        "mymod:uppercut"));
+```
+
+## Powers: what sources give (`api.powers()`)
+
+Everything a player has comes from a source as a list of contributions. A source is replaced as a whole, and
+nothing is stored: set it again when the player joins.
+
+| Contribution | Gives |
+|---|---|
+| `AbilityGrant(abilityId)` | the right to use an ability |
+| `TraitBonus(traitId, value)` | a bonus to a trait |
+| `SpeciesTag(tag)` | a tag species are matched on |
+| `EnergyAccess(resource)` / `EnergyDenied(resource)` | an energy, or the loss of one (Mana included) |
+| `Look(feature, value)` | a part of the player's appearance |
+
+```java
+powers.set(playerId, "mymod:crown", List.of(new Contribution.TraitBonus("helixcore:max-health", 20)));
+powers.set(playerId, "mymod:crown", List.of());   // the crown came off
+```
+
+Built-in traits: `helixcore:max-health`, `max-mana`, `max-stamina` (added to the stat's maximum), `move-speed`
+(multiplier), `flight`, `fall-immunity`, `water-breathing` (on above zero), `strength` (damage dealt times one plus
+it), `second-chance` (a hit that would kill leaves a fifth of health, once every five minutes), `mining-haste`
+(block damage times one plus it), `dark-vision`, `wall-climb` (walk into a wall to go up, crouch to go down), and `helixcore:resistance-<damage cause id in lower case>` (damage taken times one minus it; negative is a
+weakness). Register your own with `powers.register(new Trait(id, stacking, base))` and read them with
+`powers.trait(player, id)`.
+
+Looks: the feature is a part of the game's player skin (`eyes`, `haircut`, `bodyCharacteristic` for the skin tone,
+`skinFeature`, `ears`, ...) or `scale`. A value without a dot recolours the player's own part (`Red`); a value with
+a dot replaces the part (`Horns_Ram.Black`). Colour ids must exist in the game's gradient sets.
+
+## Energies (`api.energies()`)
+
+`mana` is the game's own. Register others with a maximum and a rate per second (zero, positive or negative):
+
+```java
+energies.register(new Resource("blood", "Blood", 20, 0));
+energies.add(playerId, "blood", 5);   // fed
+```
+
+A player has a registered energy only while a source gives `EnergyAccess`. A new holder starts full.
+
+## Genetics (`api.genetics()`)
+
+- A `Gene` has alleles; each allele has a dominance and the contributions it gives while it shows. A character
+  carries two alleles per gene. The more dominant shows; equal ones, or a gene made `asCodominant()`, show both.
+- Expression is `ACTIVE`, `DORMANT` or `SUPPRESSED`. A gene made `startingDormant()` gives nothing and is hidden
+  from the player until revealed. `express` changes it for good, `expressFor` for a while, and a `GeneTrigger`
+  changes it while a condition holds (`atNight()`, `inSunlight()`, `healthBelow(0.3)`, `inZone(ids...)`).
+- A `Species` is a set of tags. A character is the species matching the most of their tags, so hybrids need no
+  special case. Nothing stores a species.
+- A `Race` is a preset for the starting DNA: each gene `Fixed`, `Rolled` from weights, or `Chosen` by the player: the race picker asks
+  for each one after the race.
+- DNA changes through `mutate`, `transmit` (which records the giver as sire) and `heir` + `adopt`.
+
+## Progress (`api.progress()`)
+
+- `SkillTree` nodes cost skill points, may require other nodes and give contributions. `addSkillPoints` pays.
+- A `Quest` has tasks, each a signal and a target count. `start` it, `signal` what happens, `claim` it when done
+  for its skill points and what it gives for good. HelixCore itself fires `ability:<id>` and `combo:<id>`.
+
+## Levels, attributes and ranks (`api.levels()`)
+
+Signals are worth experience; a full bar is a level; a level pays attribute points and skill points and fires
+`level-up` and `level:<n>`. Players put attribute points in attributes, which raise traits. A rank is held from
+a level on and is never stored.
+
+```java
+levels.configure(new Leveling(100, 100, 1.1, 3, 1));   // max level, first level's xp, growth, points per level
+levels.reward("kill", 20);                             // HelixCore fires kill and kill:<NPC role> or kill:player
+levels.register(new Leveling.Attribute("mymod:strength", "Strength", 99,
+        List.of(new Leveling.Attribute.Scaling("helixcore:strength", 0, 0.02))));
+levels.register(new Leveling.Rank("mymod:rank-s", "S", 80, List.of()));
+```
+
+## Classes, jobs and titles (`api.choices()`)
+
+A `Choice` is one option of a group a player holds one of at a time. `open` options can be chosen by anyone;
+the others after `unlock`. The chosen option of each group gives its contributions.
+
+## Daily quests (`api.progress()`)
+
+`progress.register(new Routine("mymod:daily", Duration.ofHours(24), penalty))` makes a registered quest come to
+every player by itself and start over each period. A player who had not finished it pays the penalty (a list of
+actions) and the signal `quest-failed:<id>` fires. Claiming any quest fires `quest:<id>`.
+
+## Shop (`api.shop()`)
+
+An `Offer` has a price in an energy and a list of actions to run for the buyer. Register the currency as an
+energy that starts empty (`new Resource("gold", "Gold", 1_000_000, 0).startingEmpty()`) and give players access
+to it with an `EnergyAccess` contribution.
+
+## Summons (`api.summons()`)
+
+A `Summon` is a creature a player owns a number of and calls to their side: its NPC role, how many one player
+can own, and optionally the NPC role it is captured from. After killing that role a player has 30 seconds to
+`captureRecent` (the `capture` action). `call` spawns one next to them; `dismiss` sends them away.
+
+The game has no built-in "fights for this player", so a summon is put on its owner's side with what the game
+does have: a shared spawn lineage (NPCs treat it as friendly) and the owner's target set as the summon's locked
+target. Whether a summon then fights depends on its NPC role; this is unverified.
+
+## Instances
+
+The `EnterInstance` action sends a player into a new copy of one of the game's instance worlds (a folder under
+`Server/Instances/` in an asset pack) and `LeaveInstance` brings them back. How long an instance lives is set in
+the instance's own world config.
+
+## Groups (`api.groups()`)
+
+A group has a type (its rules), a rank per member, experience from what members do, and perks members share.
+
+- A `Group.Type` sets the size limit, the ranks from lowest to the owner's, whether members can hurt each other,
+  whether allies are protected, and after how many days offline an owner loses the lead. `Group.Type.PARTY` is
+  always there.
+- Members join by an invitation (it holds for a minute) or, for a group that is `open`, by asking; the owner
+  answers. The owner can `kick` (with a ban, an exile: the banned are refused without being told why),
+  `promote`, `transfer` the lead and `disband`. When the owner leaves, the best-ranked member takes over.
+- Two owners who both call `ally` for each other ally their groups.
+- A `Group.Perk` can need a group type, a group level, members online, members nearby, a rank, and can grow
+  with the members nearby up to a cap. `loners` is what players in no group have.
+- `reward` makes a member's signal worth group experience; `share` also fires it for the members near them.
+- The action target `GROUP` reaches the other members in range: a roar that strengthens the pack.
+
+## NPCs with powers (`api.creatures()`)
+
+A `Creature` says what every NPC of a role is: its level range, what all of them have, traits that grow with
+the level, and tactics (which ability it uses every so many seconds, optionally only below a part of its
+health). Such an NPC is a holder of powers like a player: pass `PlayerId.of(itsEntityId)` to the powers,
+abilities, forms and actions APIs. What an NPC holds is kept in memory only and given again each time it enters
+the world; its abilities cost it no energy. Killing one fires `kill-level` with its level as the amount.
+
+Not for NPCs yet: genes, skill trees, quests, accessories and item powers, movement kits, and looks.
+
+## Reactions and milestones
+
+`api.actions().on("quest:mymod:daily", actions)` runs actions for a player whenever a signal fires for them:
+quest rewards, a death penalty, gold per kill. A `Leveling.Milestone` gives contributions from a level on, and
+with a choice only while that class or title is chosen: a class's skills unlocking at levels 55, 70 and 90.
+
+## Forms (`api.forms()`)
+
+A form is another shape a player takes for a while: a wolf, an alien, a suit powering up. While in it they have
+what it gives; a player is in one form at a time, and forms are not saved.
+
+```java
+forms.register(Form.of("mymod:wolf", "Wolf", List.of(
+                new Contribution.Look("model", "Wolf"),            // the whole body becomes that model
+                new Contribution.TraitBonus("helixcore:move-speed", 1.4)))
+        .lasting(Duration.ofSeconds(60))                           // ends by itself; leave it out for "until left"
+        .withCooldown(Duration.ofSeconds(30)));
+forms.enter(playerId, "mymod:wolf");   // Form.Unknown or Form.OnCooldown; fires the signal form:mymod:wolf
+forms.leave(playerId);
+```
+
+## Items and accessory slots (`api.items()`)
+
+An `ItemPower` is what an item gives while it is `HELD`, `WORN` (armour), in an `ACCESSORY` slot, or `ANY` of them.
+Accessory slots are extra equipment slots every player has; an item goes in a kind of slot only after `fit`.
+
+```java
+items.register(new AccessorySlot("ring", "Ring", 2));
+items.fit("Some_Game_Item_Id", "ring");
+items.register(new ItemPower("Some_Game_Item_Id", ItemPower.Where.ACCESSORY,
+        List.of(new Contribution.EnergyAccess("willpower"), new Contribution.AbilityGrant("mymod:construct"))));
+items.register(new ItemPower("Some_Armor_Id", ItemPower.Where.WORN,
+        List.of(new Contribution.TraitBonus("helixcore:flight", 1))));
+```
+
+Players open their slots with `/hx-accessories` or the "Accessories" key: a page with the accessory slots above
+their own items, as real item slots. Dragging an item onto a slot puts it on, dragging it back takes it off, and a
+double click does either. `/hx-equip <slot> <number>` and `/hx-unequip <slot> <number>` do the same with the item
+in hand. The item is kept whole (durability and other data) and is
+never dropped: it stays in its slot when the inventory is full. What a player carries is checked once a second.
+
+## Actions and scripted abilities (`api.actions()`)
+
+An `Action` is one thing an ability does, as data: `Damage`, `Heal`, `Effect`, `Launch`, `Push`, `Projectile`,
+`Particles`, `Sound`, `Animation`, `AddEnergy`, `Bonus`, `EnterForm`, `LeaveForm`, `Signal`. Those with a target
+reach `SELF`, the living thing `LOOKED_AT`, or every living thing `AROUND` the player. `ScriptedAbility` is an
+ability made only of actions:
+
+```java
+abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("mymod:shockwave", Activation.PRESS)
+        .cooldown(Duration.ofSeconds(8))
+        .cost(new Cost("mana", 30))
+        .onUse(List.of(new Action.Damage(Target.AROUND, 5, 8), new Action.Push(Target.AROUND, 5, 12)))));
+```
+
+`api.actions().run(player, actions)` runs them from your own ability's code.
+
+## Data packs (`api.packs()`)
+
+The same content as JSON instead of Java: see [packs.md](packs.md).
+
+## Kits (`api.kit`, built on `api.movement()`)
+
+Ready-made abilities you configure with numbers; subclass them to add a cost, a cooldown or effects.
+
+```java
+abilities.register(GrappleAbility.pull("mymod:hook", api.movement(), 30, 28));
+abilities.register(GrappleAbility.swing("mymod:web", api.movement(), 40));
+abilities.register(new FlightAbility("mymod:flight", api.movement(),
+        new MovementApi.Flight(2.5, true, 4, 12, "")));       // speed, breaks blocks, landing radius and damage
+abilities.register(new TransmitAbility("mymod:turn", api.movement(), api.genetics(), Set.of("mymod:vampirism"), 4));
+```
+
+Flight breaks blocks only for players with the permission node `ofatech.helixcore.flight.break`.
+`api.movement().particles(player, effectId)` shows one of the game's particle effects at a player.

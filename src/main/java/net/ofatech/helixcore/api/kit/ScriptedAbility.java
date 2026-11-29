@@ -1,0 +1,159 @@
+package net.ofatech.helixcore.api.kit;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.ActionsApi;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
+import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.combo.ComboMatch;
+
+/**
+ * An ability made of actions instead of code: a fireball is a projectile and a sound, a shockwave is damage and a
+ * push around the player. Data packs make these; code can too.
+ *
+ * <pre>{@code
+ * abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("mymod:shockwave", Activation.PRESS)
+ *         .cooldown(Duration.ofSeconds(8))
+ *         .cost(new Cost("mana", 30))
+ *         .onUse(List.of(new Action.Damage(Target.AROUND, 5, 8), new Action.Push(Target.AROUND, 5, 12)))));
+ * }</pre>
+ */
+public final class ScriptedAbility extends Ability {
+
+    /** Everything a scripted ability is: its numbers, its names and what it does. */
+    public static final class Spec {
+
+        private final String id;
+        private final Activation activation;
+        private String name = "";
+        private String category = "";
+        private String group = "";
+        private Duration cooldown = Duration.ZERO;
+        private Optional<Cost> cost = Optional.empty();
+        private double maxMastery;
+        private List<Action> onUse = List.of();
+        private List<Action> onOff = List.of();
+        private List<Action> onCombo = List.of();
+        private List<Action> onPerfectCombo = List.of();
+
+        public Spec(String id, Activation activation) {
+            this.id = id;
+            this.activation = activation;
+        }
+
+        /** The name players see; by default made from the id. */
+        public Spec name(String value) {
+            name = Guard.notNull(value, "name");
+            return this;
+        }
+
+        /** Where the skill wheel lists it; by default made from the id. */
+        public Spec category(String value) {
+            category = Guard.notNull(value, "category");
+            return this;
+        }
+
+        public Spec group(String value) {
+            group = Guard.notNull(value, "group");
+            return this;
+        }
+
+        public Spec cooldown(Duration value) {
+            cooldown = Guard.notNull(value, "cooldown");
+            return this;
+        }
+
+        public Spec cost(Cost value) {
+            cost = Optional.of(value);
+            return this;
+        }
+
+        public Spec maxMastery(double value) {
+            maxMastery = value;
+            return this;
+        }
+
+        /** What a press, or turning the toggle on, does. */
+        public Spec onUse(List<Action> actions) {
+            onUse = List.copyOf(actions);
+            return this;
+        }
+
+        /** What turning the toggle off does. */
+        public Spec onOff(List<Action> actions) {
+            onOff = List.copyOf(actions);
+            return this;
+        }
+
+        /** What completing a combo whose result is this ability does. */
+        public Spec onCombo(List<Action> actions) {
+            onCombo = List.copyOf(actions);
+            return this;
+        }
+
+        /** What a combo with perfect timing does on top of {@link #onCombo}. */
+        public Spec onPerfectCombo(List<Action> actions) {
+            onPerfectCombo = List.copyOf(actions);
+            return this;
+        }
+    }
+
+    private final ActionsApi actions;
+    private final Spec spec;
+
+    public ScriptedAbility(ActionsApi actions, Spec spec) {
+        super(spec.id, spec.activation);
+        this.actions = Guard.notNull(actions, "actions");
+        this.spec = spec;
+    }
+
+    @Override
+    public String displayName() {
+        return spec.name.isEmpty() ? super.displayName() : spec.name;
+    }
+
+    @Override
+    public String category() {
+        return spec.category.isEmpty() ? super.category() : spec.category;
+    }
+
+    @Override
+    public String group() {
+        return spec.group;
+    }
+
+    @Override
+    public Duration cooldown(AbilityInstance instance) {
+        return spec.cooldown;
+    }
+
+    @Override
+    public Optional<Cost> cost() {
+        return spec.cost;
+    }
+
+    @Override
+    public double maxMastery() {
+        return spec.maxMastery;
+    }
+
+    @Override
+    public void onUse(PlayerId player, AbilityUse use) {
+        actions.run(player, use.kind() == AbilityUse.Kind.TOGGLED_OFF ? spec.onOff : spec.onUse);
+    }
+
+    @Override
+    public void onCombo(PlayerId player, ComboMatch match) {
+        actions.run(player, spec.onCombo);
+        if (match.perfect()) {
+            actions.run(player, spec.onPerfectCombo);
+        }
+    }
+}

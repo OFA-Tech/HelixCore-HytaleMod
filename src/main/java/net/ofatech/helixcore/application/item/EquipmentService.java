@@ -1,0 +1,233 @@
+package net.ofatech.helixcore.application.item;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.ItemsApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
+import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
+import net.ofatech.helixcore.domain.ports.StateStore;
+
+public final class EquipmentService implements ItemsApi {
+
+    private static final String SOURCE = "items";
+
+    private final PlayerItems items;
+    private final StateStore<AccessorySlot.State> store;
+    private final PowersApi powers;
+    private final List<ItemPower> itemPowers = new CopyOnWriteArrayList<>();
+    private final Map<String, AccessorySlot> slots = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> fits = new ConcurrentHashMap<>();
+    private final Map<PlayerId, AccessorySlot.State> states = new ConcurrentHashMap<>();
+    /** What each online player carried at the last look, so powers are only set again when it changes. */
+    private final Map<PlayerId, Carried> seen = new HashMap<>();
+
+    private record Carried(Set<String> worn, Optional<String> held, Set<String> accessories) {}
+
+    public EquipmentService(PlayerItems items, StateStore<AccessorySlot.State> store, PowersApi powers) {
+        this.items = items;
+        this.store = store;
+        this.powers = powers;
+    }
+
+    @Override
+    public void register(ItemPower power) {
+        itemPowers.add(Guard.notNull(power, "power"));
+    }
+
+    @Override
+    public void register(AccessorySlot slot) {
+        slots.put(Guard.notNull(slot, "slot").id(), slot);
+    }
+
+    @Override
+    public void fit(String itemId, String slotId) {
+        fits.computeIfAbsent(Guard.notBlank(slotId, "slotId"), id -> ConcurrentHashMap.newKeySet())
+                .add(Guard.notBlank(itemId, "itemId"));
+    }
+
+    @Override
+    public List<AccessorySlot> slots() {
+        return List.copyOf(new TreeMap<>(slots).values());
+    }
+
+    @Override
+    public Map<String, String> accessories(PlayerId player) {
+        Map<String, String> ids = new TreeMap<>();
+        state(player).items().forEach((key, item) -> ids.put(key, item.itemId()));
+        return ids;
+    }
+
+    /**
+     * @param player the player
+     * @param slotKey a slot's key, such as {@code ring#0}
+     * @return the whole item in that slot, if any
+     */
+    public Optional<Stored> stored(PlayerId player, String slotKey) {
+        return Optional.ofNullable(state(player).items().get(slotKey));
+    }
+
+    @Override
+    public Result<String> equip(PlayerId player, String slotId, int index) {
+        return move(player, slotId, index, () -> items.held(player), () -> items.takeHeld(player));
+    }
+
+    /**
+     * Moves an item from the player's inventory into an accessory slot.
+     *
+     * @param bagSlot the inventory slot, counted over the hotbar and then the storage
+     * @return as {@link #equip}
+     */
+    public Result<String> equipFromBag(PlayerId player, int bagSlot, String slotId, int index) {
+        return move(player, slotId, index, () -> items.bag(player, bagSlot), () -> items.takeBag(player, bagSlot));
+    }
+
+    /**
+     * Moves an item from the player's inventory into the first free accessory slot it fits.
+     *
+     * @param bagSlot the inventory slot, counted over the hotbar and then the storage
+     * @return as {@link #equip}; {@code Accessory.DoesNotFit} when no free slot takes it
+     */
+    public synchronized Result<String> equipFromBag(PlayerId player, int bagSlot) {
+        Optional<String> item = items.bag(player, bagSlot);
+        if (item.isEmpty()) {
+            return Result.failure(Error.validation("Accessory.EmptyHand", "There is no item there."));
+        }
+        Stored probe = new Stored(item.get(), "");
+        for (AccessorySlot slot : slots()) {
+            for (int index = 0; index < slot.count(); index++) {
+                if (slot.put(index, probe, fits.getOrDefault(slot.id(), Set.of()), state(player))
+                        .isSuccess()) {
+                    return equipFromBag(player, bagSlot, slot.id(), index);
+                }
+            }
+        }
+        return Result.failure(Error.validation("Accessory.DoesNotFit", "That item goes in no free accessory slot."));
+    }
+
+    private synchronized Result<String> move(
+            PlayerId player,
+            String slotId,
+            int index,
+            Supplier<Optional<String>> look,
+            Supplier<Optional<Stored>> take) {
+        AccessorySlot slot = slotId == null ? null : slots.get(slotId);
+        if (slot == null) {
+            return Result.failure(Error.notFound("Accessory.NoSuchSlot", "There is no slot " + slotId + "."));
+        }
+        Optional<String> held = look.get();
+        if (held.isEmpty()) {
+            return Result.failure(Error.validation("Accessory.EmptyHand", "Hold the item you want to put on."));
+        }
+        // Checked on the id first, so an item that will be refused never leaves where it is.
+        Stored probe = new Stored(held.get(), "");
+        Set<String> fitting = fits.getOrDefault(slot.id(), Set.of());
+        Result<AccessorySlot.State> allowed = slot.put(index, probe, fitting, state(player));
+        if (!allowed.isSuccess()) {
+            return Result.failure(allowed.error());
+        }
+        Optional<Stored> taken = take.get();
+        if (taken.isEmpty()) {
+            return Result.failure(Error.validation("Accessory.EmptyHand", "Hold the item you want to put on."));
+        }
+        Result<AccessorySlot.State> next = slot.put(index, taken.get(), fitting, state(player));
+        if (!next.isSuccess()) {
+            // The item changed between the look and the take: hand it back.
+            items.give(player, taken.get());
+            return Result.failure(next.error());
+        }
+        change(player, next.value());
+        return Result.success(taken.get().itemId());
+    }
+
+    @Override
+    public synchronized Result<String> unequip(PlayerId player, String slotKey) {
+        AccessorySlot.State state = state(player);
+        Stored item = slotKey == null ? null : state.items().get(slotKey);
+        if (item == null) {
+            return Result.failure(Error.notFound("Accessory.EmptySlot", "That slot is empty."));
+        }
+        // Given back before it leaves the slot, so an item is never lost when giving fails.
+        if (!items.give(player, item)) {
+            return Result.failure(Error.conflict("Accessory.CannotGive", "Make room in your inventory first."));
+        }
+        Map<String, Stored> next = new HashMap<>(state.items());
+        next.remove(slotKey);
+        change(player, new AccessorySlot.State(next));
+        return Result.success(item.itemId());
+    }
+
+    /**
+     * Looks at what a player carries and sets what their items give, if it changed since the last look. Called
+     * every second and when a player joins.
+     */
+    public void refresh(PlayerId player) {
+        // Read outside the lock: asking the game waits for the player's world thread.
+        Carried now = new Carried(
+                Set.copyOf(items.worn(player)),
+                items.held(player),
+                Set.copyOf(accessories(player).values()));
+        synchronized (this) {
+            if (now.equals(seen.put(player, now))) {
+                return;
+            }
+        }
+        List<Contribution> gives = new ArrayList<>();
+        for (ItemPower power : itemPowers) {
+            boolean counts = switch (power.where()) {
+                case HELD -> now.held().filter(power.itemId()::equals).isPresent();
+                case WORN -> now.worn().contains(power.itemId());
+                case ACCESSORY -> now.accessories().contains(power.itemId());
+                case ANY ->
+                    now.held().filter(power.itemId()::equals).isPresent()
+                            || now.worn().contains(power.itemId())
+                            || now.accessories().contains(power.itemId());
+            };
+            if (counts) {
+                gives.addAll(power.gives());
+            }
+        }
+        powers.set(player, SOURCE, gives);
+    }
+
+    /** Looks at every online player; called every second. */
+    public void tick() {
+        Set<PlayerId> online;
+        synchronized (this) {
+            online = new HashSet<>(seen.keySet());
+        }
+        online.forEach(this::refresh);
+    }
+
+    /** Drops what is kept in memory for a player who left; their accessories stay saved. */
+    public synchronized void forget(PlayerId player) {
+        states.remove(player);
+        seen.remove(player);
+    }
+
+    private AccessorySlot.State state(PlayerId player) {
+        return states.computeIfAbsent(player, store::load);
+    }
+
+    private void change(PlayerId player, AccessorySlot.State next) {
+        states.put(player, next);
+        store.save(player, next);
+        refresh(player);
+    }
+}

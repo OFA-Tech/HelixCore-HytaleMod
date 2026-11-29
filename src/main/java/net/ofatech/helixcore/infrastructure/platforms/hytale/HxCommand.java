@@ -1,0 +1,58 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.server.core.Message;
+import com.hypixel.hytale.server.core.command.system.AbstractCommand;
+import com.hypixel.hytale.server.core.command.system.CommandContext;
+import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
+import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
+import javax.annotation.Nonnull;
+import net.ofatech.controlcore.domain.model.PlayerId;
+
+/** A player-only chat command with text arguments that answers with one line. */
+public final class HxCommand extends AbstractCommand {
+
+    private final List<RequiredArg<String>> arguments = new ArrayList<>();
+    private final BiFunction<PlayerId, List<String>, String> handler;
+
+    /**
+     * @param name the command, without {@code /}
+     * @param description shown in the command list
+     * @param permission the node needed to run it, or {@code null} for everyone
+     * @param argumentNames the required text arguments, in order
+     * @param handler answers for the player who ran the command, given the argument values
+     */
+    @SuppressWarnings("this-escape")
+    public HxCommand(
+            String name,
+            String description,
+            String permission,
+            List<String> argumentNames,
+            BiFunction<PlayerId, List<String>, String> handler) {
+        super(name, description);
+        this.handler = handler;
+        for (String argument : argumentNames) {
+            arguments.add(withRequiredArg(argument, argument, ArgTypes.STRING));
+        }
+        if (permission == null) {
+            requireNoPermission();
+        } else {
+            requirePermission(permission);
+        }
+    }
+
+    @Override
+    protected CompletableFuture<Void> execute(@Nonnull CommandContext context) {
+        if (!context.isPlayer()) {
+            context.sendMessage(Message.raw("Only players can run this command."));
+        } else {
+            List<String> values = arguments.stream().map(context::get).toList();
+            context.sendMessage(
+                    Message.raw(handler.apply(PlayerId.of(context.sender().getUuid()), values)));
+        }
+        return CompletableFuture.completedFuture(null);
+    }
+}

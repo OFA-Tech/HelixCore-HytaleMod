@@ -1,0 +1,558 @@
+package net.ofatech.helixcore.infrastructure.persistence;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.guard.DomainException;
+import net.ofatech.helixcore.api.HelixCoreApi;
+import net.ofatech.helixcore.api.PacksApi;
+import net.ofatech.helixcore.api.kit.ScriptedAbility;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.combo.Combo;
+import net.ofatech.helixcore.domain.model.combo.ComboStep;
+import net.ofatech.helixcore.domain.model.creature.Creature;
+import net.ofatech.helixcore.domain.model.genetics.Gene;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
+import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Form;
+import net.ofatech.helixcore.domain.model.power.Resource;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.model.progress.Choice;
+import net.ofatech.helixcore.domain.model.progress.Leveling;
+import net.ofatech.helixcore.domain.model.progress.Offer;
+import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Routine;
+import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.summon.Summon;
+
+/** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: docs/packs.md. */
+public final class JsonPacks implements PacksApi {
+
+    private final HelixCoreApi api;
+
+    /**
+     * @param api where the pack's content is registered
+     */
+    public JsonPacks(HelixCoreApi api) {
+        this.api = api;
+    }
+
+    @Override
+    public List<String> load(String name, String json) {
+        List<String> problems = new ArrayList<>();
+        JsonObject pack;
+        try {
+            pack = JsonParser.parseString(json).getAsJsonObject();
+        } catch (JsonParseException | IllegalStateException e) {
+            return List.of(name + ": not a JSON object (" + e.getMessage() + ")");
+        }
+        // Slots before items, energies and traits before what uses them; the rest is looked up by id when used.
+        each(
+                pack,
+                "energies",
+                name,
+                problems,
+                o -> api.energies()
+                        .register(new Resource(
+                                text(o, "id"),
+                                text(o, "name"),
+                                number(o, "max"),
+                                number(o, "perSecond", 0),
+                                flag(o, "startsEmpty"))));
+        if (pack.has("leveling")) {
+            try {
+                JsonObject o = pack.getAsJsonObject("leveling");
+                api.levels()
+                        .configure(new Leveling(
+                                (int) number(o, "maxLevel", Leveling.DEFAULT.maxLevel()),
+                                (long) number(o, "baseXp", Leveling.DEFAULT.baseXp()),
+                                number(o, "growth", Leveling.DEFAULT.growth()),
+                                (int) number(o, "attributePoints", Leveling.DEFAULT.attributePoints()),
+                                (int) number(o, "skillPoints", Leveling.DEFAULT.skillPoints())));
+                if (o.has("xp")) {
+                    o.getAsJsonObject("xp")
+                            .entrySet()
+                            .forEach(reward -> api.levels()
+                                    .reward(reward.getKey(), reward.getValue().getAsLong()));
+                }
+            } catch (RuntimeException e) {
+                problems.add(name + ": leveling: " + e.getMessage());
+            }
+        }
+        each(pack, "attributes", name, problems, o -> {
+            List<Leveling.Attribute.Scaling> scales = new ArrayList<>();
+            for (JsonElement element : array(o, "scales")) {
+                JsonObject scale = element.getAsJsonObject();
+                scales.add(new Leveling.Attribute.Scaling(
+                        text(scale, "trait"), number(scale, "base", 0), number(scale, "perPoint")));
+            }
+            api.levels()
+                    .register(
+                            new Leveling.Attribute(text(o, "id"), text(o, "name"), (int) number(o, "max", 99), scales));
+        });
+        each(
+                pack,
+                "ranks",
+                name,
+                problems,
+                o -> api.levels()
+                        .register(new Leveling.Rank(
+                                text(o, "id"), text(o, "name"), (int) number(o, "minLevel", 1), gives(o))));
+        each(
+                pack,
+                "milestones",
+                name,
+                problems,
+                o -> api.levels()
+                        .register(new Leveling.Milestone(
+                                text(o, "id"),
+                                (int) number(o, "minLevel", 1),
+                                o.has("choice") ? Optional.of(text(o, "choice")) : Optional.empty(),
+                                gives(o))));
+        each(pack, "reactions", name, problems, o -> api.actions().on(text(o, "when"), actions(o, "do")));
+        each(
+                pack,
+                "choices",
+                name,
+                problems,
+                o -> api.choices()
+                        .register(new Choice(
+                                text(o, "group"), text(o, "id"), text(o, "name"), flag(o, "open"), gives(o))));
+        each(
+                pack,
+                "groupTypes",
+                name,
+                problems,
+                o -> api.groups()
+                        .register(new Group.Type(
+                                text(o, "id"),
+                                text(o, "name"),
+                                (int) number(o, "maxMembers", 0),
+                                texts(o, "ranks"),
+                                flag(o, "friendlyFire"),
+                                !o.has("alliesProtected") || flag(o, "alliesProtected"),
+                                (int) number(o, "absentDays", 0))));
+        each(
+                pack,
+                "groupPerks",
+                name,
+                problems,
+                o -> api.groups()
+                        .register(new Group.Perk(
+                                text(o, "id"),
+                                text(o, "name"),
+                                o.has("type") ? Optional.of(text(o, "type")) : Optional.empty(),
+                                (int) number(o, "minLevel", 1),
+                                (int) number(o, "minOnline", 0),
+                                (int) number(o, "minNearby", 0),
+                                number(o, "radius", 0),
+                                text(o, "minRank", ""),
+                                gives(o),
+                                scalings(o, "perNearby"),
+                                (int) number(o, "nearbyCap", 0))));
+        if (pack.has("groups")) {
+            try {
+                JsonObject o = pack.getAsJsonObject("groups");
+                if (o.has("xp")) {
+                    o.getAsJsonObject("xp")
+                            .entrySet()
+                            .forEach(reward -> api.groups()
+                                    .reward(reward.getKey(), reward.getValue().getAsLong()));
+                }
+                if (o.has("share")) {
+                    o.getAsJsonObject("share")
+                            .entrySet()
+                            .forEach(shared -> api.groups()
+                                    .share(shared.getKey(), shared.getValue().getAsDouble()));
+                }
+                if (o.has("loners")) {
+                    JsonObject loners = new JsonObject();
+                    loners.add("gives", o.get("loners"));
+                    api.groups().loners(gives(loners));
+                }
+            } catch (RuntimeException e) {
+                problems.add(name + ": groups: " + e.getMessage());
+            }
+        }
+        each(pack, "creatures", name, problems, o -> {
+            List<Creature.Tactic> tactics = new ArrayList<>();
+            for (JsonElement element : array(o, "tactics")) {
+                JsonObject tactic = element.getAsJsonObject();
+                tactics.add(new Creature.Tactic(
+                        text(tactic, "ability"), seconds(tactic, "every"), number(tactic, "healthBelow", 1)));
+            }
+            int minLevel = (int) number(o, "minLevel", 1);
+            api.creatures()
+                    .register(new Creature(
+                            text(o, "role"),
+                            minLevel,
+                            (int) number(o, "maxLevel", minLevel),
+                            gives(o),
+                            scalings(o, "perLevel"),
+                            tactics));
+        });
+        each(
+                pack,
+                "summons",
+                name,
+                problems,
+                o -> api.summons()
+                        .register(new Summon(
+                                text(o, "id"),
+                                text(o, "name"),
+                                text(o, "role"),
+                                o.has("capturedFrom") ? Optional.of(text(o, "capturedFrom")) : Optional.empty(),
+                                (int) number(o, "max", 1))));
+        each(
+                pack,
+                "routines",
+                name,
+                problems,
+                o -> api.progress()
+                        .register(new Routine(text(o, "quest"), seconds(o, "every"), actions(o, "penalty"))));
+        each(pack, "offers", name, problems, o -> {
+            JsonObject price = o.getAsJsonObject("price");
+            api.shop()
+                    .register(new Offer(
+                            text(o, "id"),
+                            text(o, "name"),
+                            new Cost(text(price, "energy"), number(price, "amount")),
+                            actions(o, "gives")));
+        });
+        each(
+                pack,
+                "traits",
+                name,
+                problems,
+                o -> api.powers()
+                        .register(new Trait(
+                                text(o, "id"),
+                                Trait.Stacking.valueOf(
+                                        text(o, "stacking", "add").toUpperCase(Locale.ROOT)),
+                                number(o, "base", 0))));
+        each(pack, "abilities", name, problems, o -> api.abilities().register(ability(o)));
+        each(pack, "combos", name, problems, o -> api.abilities().register(combo(o)));
+        each(pack, "genes", name, problems, o -> api.genetics().register(gene(o)));
+        each(
+                pack,
+                "triggers",
+                name,
+                problems,
+                o -> api.genetics()
+                        .register(new GeneTrigger(
+                                text(o, "gene"),
+                                Gene.Expression.valueOf(
+                                        text(o, "state", "active").toUpperCase(Locale.ROOT)),
+                                condition(text(o, "when")))));
+        each(
+                pack,
+                "species",
+                name,
+                problems,
+                o -> api.genetics()
+                        .register(new Species(text(o, "id"), text(o, "name"), new LinkedHashSet<>(texts(o, "tags")))));
+        each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
+        each(pack, "trees", name, problems, o -> api.progress().register(tree(o)));
+        each(pack, "quests", name, problems, o -> api.progress().register(quest(o)));
+        each(
+                pack,
+                "forms",
+                name,
+                problems,
+                o -> api.forms()
+                        .register(new Form(
+                                text(o, "id"),
+                                text(o, "name"),
+                                gives(o),
+                                o.has("lasts") ? Optional.of(seconds(o, "lasts")) : Optional.empty(),
+                                o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO)));
+        each(
+                pack,
+                "slots",
+                name,
+                problems,
+                o -> api.items()
+                        .register(new AccessorySlot(text(o, "id"), text(o, "name"), (int) number(o, "count", 1))));
+        each(pack, "items", name, problems, o -> {
+            if (o.has("slot")) {
+                api.items().fit(text(o, "item"), text(o, "slot"));
+            }
+            if (o.has("gives")) {
+                api.items()
+                        .register(new ItemPower(
+                                text(o, "item"),
+                                ItemPower.Where.valueOf(text(o, "where", o.has("slot") ? "accessory" : "any")
+                                        .toUpperCase(Locale.ROOT)),
+                                gives(o)));
+            }
+        });
+        return problems;
+    }
+
+    private ScriptedAbility ability(JsonObject o) {
+        ScriptedAbility.Spec spec = new ScriptedAbility.Spec(
+                        text(o, "id"),
+                        Activation.valueOf(text(o, "activation", "press").toUpperCase(Locale.ROOT)))
+                .name(text(o, "name", ""))
+                .category(text(o, "category", ""))
+                .group(text(o, "group", ""))
+                .maxMastery(number(o, "maxMastery", 0))
+                .onUse(actions(o, "onUse"))
+                .onOff(actions(o, "onOff"))
+                .onCombo(actions(o, "onCombo"))
+                .onPerfectCombo(actions(o, "onPerfectCombo"));
+        if (o.has("cooldown")) {
+            spec.cooldown(seconds(o, "cooldown"));
+        }
+        if (o.has("cost")) {
+            JsonObject cost = o.getAsJsonObject("cost");
+            spec.cost(new Cost(text(cost, "energy"), number(cost, "amount")));
+        }
+        return new ScriptedAbility(api.actions(), spec);
+    }
+
+    private static Combo combo(JsonObject o) {
+        List<ComboStep> steps = new ArrayList<>();
+        for (JsonElement element : array(o, "steps")) {
+            JsonObject step = element.getAsJsonObject();
+            ComboStep made = ComboStep.of(text(step, "ability"), seconds(step, "within"));
+            if (step.has("perfect")) {
+                JsonArray window = step.getAsJsonArray("perfect");
+                made = made.perfectBetween(
+                        millis(window.get(0).getAsDouble()),
+                        millis(window.get(1).getAsDouble()));
+            }
+            steps.add(made);
+        }
+        return new Combo(text(o, "id"), steps, text(o, "result"));
+    }
+
+    private static Gene gene(JsonObject o) {
+        List<Gene.Allele> alleles = new ArrayList<>();
+        for (JsonElement element : array(o, "alleles")) {
+            JsonObject allele = element.getAsJsonObject();
+            alleles.add(new Gene.Allele(text(allele, "id"), (int) number(allele, "dominance", 0), gives(allele)));
+        }
+        return new Gene(
+                text(o, "id"),
+                alleles,
+                flag(o, "codominant"),
+                flag(o, "dormant") ? Gene.Expression.DORMANT : Gene.Expression.ACTIVE);
+    }
+
+    private static Race race(JsonObject o) {
+        Map<String, Race.Locus> loci = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonElement> entry : o.getAsJsonObject("genes").entrySet()) {
+            JsonObject locus = entry.getValue().getAsJsonObject();
+            if (locus.has("fixed")) {
+                List<String> pair = texts(locus, "fixed");
+                loci.put(entry.getKey(), new Race.Fixed(pair.get(0), pair.get(pair.size() - 1)));
+            } else if (locus.has("rolled")) {
+                Map<String, Integer> weights = new LinkedHashMap<>();
+                locus.getAsJsonObject("rolled")
+                        .entrySet()
+                        .forEach(weight ->
+                                weights.put(weight.getKey(), weight.getValue().getAsInt()));
+                loci.put(entry.getKey(), new Race.Rolled(weights));
+            } else if (locus.has("chosen")) {
+                loci.put(entry.getKey(), new Race.Chosen(texts(locus, "chosen")));
+            } else {
+                throw new DomainException("gene " + entry.getKey() + " needs fixed, rolled or chosen");
+            }
+        }
+        return new Race(text(o, "id"), text(o, "name"), loci);
+    }
+
+    private static SkillTree tree(JsonObject o) {
+        List<SkillTree.Node> nodes = new ArrayList<>();
+        for (JsonElement element : array(o, "nodes")) {
+            JsonObject node = element.getAsJsonObject();
+            nodes.add(new SkillTree.Node(
+                    text(node, "id"),
+                    text(node, "name"),
+                    (int) number(node, "cost", 1),
+                    Set.copyOf(texts(node, "requires")),
+                    gives(node)));
+        }
+        return new SkillTree(text(o, "id"), text(o, "name"), nodes);
+    }
+
+    private static Quest quest(JsonObject o) {
+        List<Quest.Task> tasks = new ArrayList<>();
+        for (JsonElement element : array(o, "tasks")) {
+            JsonObject task = element.getAsJsonObject();
+            tasks.add(new Quest.Task(text(task, "signal"), (int) number(task, "target", 1)));
+        }
+        return new Quest(text(o, "id"), text(o, "name"), tasks, (int) number(o, "skillPoints", 0), gives(o));
+    }
+
+    private static GeneTrigger.Condition condition(String when) {
+        String[] parts = when.split(":", 2);
+        return switch (parts[0]) {
+            case "night" -> GeneTrigger.Condition.atNight();
+            case "day" -> GeneTrigger.Condition.atNight().not();
+            case "sunlight" -> GeneTrigger.Condition.inSunlight();
+            case "health-below" -> GeneTrigger.Condition.healthBelow(Double.parseDouble(parts[1]));
+            case "zone" ->
+                GeneTrigger.Condition.inZone(Arrays.stream(parts[1].split(","))
+                        .mapToInt(id -> Integer.parseInt(id.trim()))
+                        .toArray());
+            default ->
+                throw new DomainException(
+                        "when must be night, day, sunlight, health-below:<0 to 1> or zone:<ids>, not " + when);
+        };
+    }
+
+    private static List<Contribution> gives(JsonObject o) {
+        List<Contribution> gives = new ArrayList<>();
+        for (JsonElement element : array(o, "gives")) {
+            JsonObject g = element.getAsJsonObject();
+            if (g.has("ability")) {
+                gives.add(new Contribution.AbilityGrant(text(g, "ability")));
+            } else if (g.has("trait")) {
+                gives.add(new Contribution.TraitBonus(text(g, "trait"), number(g, "value")));
+            } else if (g.has("species")) {
+                gives.add(new Contribution.SpeciesTag(text(g, "species")));
+            } else if (g.has("energy")) {
+                gives.add(new Contribution.EnergyAccess(text(g, "energy")));
+            } else if (g.has("denyEnergy")) {
+                gives.add(new Contribution.EnergyDenied(text(g, "denyEnergy")));
+            } else if (g.has("look")) {
+                gives.add(new Contribution.Look(text(g, "look"), text(g, "value")));
+            } else {
+                throw new DomainException("gives needs ability, trait, species, energy, denyEnergy or look: " + g);
+            }
+        }
+        return gives;
+    }
+
+    private static List<Leveling.Attribute.Scaling> scalings(JsonObject o, String key) {
+        List<Leveling.Attribute.Scaling> scales = new ArrayList<>();
+        for (JsonElement element : array(o, key)) {
+            JsonObject scale = element.getAsJsonObject();
+            scales.add(new Leveling.Attribute.Scaling(
+                    text(scale, "trait"), number(scale, "base", 0), number(scale, "perPoint")));
+        }
+        return scales;
+    }
+
+    private static List<Action> actions(JsonObject o, String key) {
+        List<Action> actions = new ArrayList<>();
+        for (JsonElement element : array(o, key)) {
+            JsonObject a = element.getAsJsonObject();
+            Action.Target target = Action.Target.valueOf(
+                    text(a, "target", "self").replace('-', '_').toUpperCase(Locale.ROOT));
+            double range = number(a, "range", 0);
+            actions.add(
+                    switch (text(a, "do")) {
+                        case "damage" -> new Action.Damage(target, range, number(a, "amount"));
+                        case "heal" -> new Action.Heal(target, range, number(a, "amount"));
+                        case "effect" -> new Action.Effect(target, range, text(a, "effect"), seconds(a, "time"));
+                        case "launch" -> new Action.Launch(number(a, "forward", 0), number(a, "up", 0));
+                        case "push" -> new Action.Push(target, range, number(a, "speed"));
+                        case "projectile" -> new Action.Projectile(text(a, "id"));
+                        case "particles" -> new Action.Particles(text(a, "id"));
+                        case "sound" -> new Action.Sound(text(a, "id"));
+                        case "animation" -> new Action.Animation(text(a, "id"));
+                        case "energy" -> new Action.AddEnergy(text(a, "energy"), number(a, "amount"));
+                        case "bonus" -> new Action.Bonus(text(a, "trait"), number(a, "value"), seconds(a, "time"));
+                        case "enterForm" -> new Action.EnterForm(text(a, "form"));
+                        case "leaveForm" -> new Action.LeaveForm();
+                        case "summon" -> new Action.Summon(text(a, "summon"));
+                        case "dismiss" -> new Action.Dismiss();
+                        case "capture" -> new Action.Capture();
+                        case "enterInstance" -> new Action.EnterInstance(text(a, "instance"));
+                        case "leaveInstance" -> new Action.LeaveInstance();
+                        case "giveItem" -> new Action.GiveItem(text(a, "item"), (int) number(a, "quantity", 1));
+                        case "xp" -> new Action.Xp((long) number(a, "amount"));
+                        case "unlock" -> new Action.Unlock(text(a, "choice"));
+                        case "signal" -> new Action.Signal(text(a, "name"), (int) number(a, "amount", 1));
+                        default -> throw new DomainException("unknown action " + text(a, "do"));
+                    });
+        }
+        return actions;
+    }
+
+    // One wrong entry is reported with where it is and does not stop the rest.
+    private static void each(
+            JsonObject pack, String key, String name, List<String> problems, Consumer<JsonObject> register) {
+        JsonArray entries;
+        try {
+            entries = array(pack, key);
+        } catch (RuntimeException e) {
+            problems.add(name + ": " + key + " must be a list");
+            return;
+        }
+        for (int index = 0; index < entries.size(); index++) {
+            try {
+                register.accept(entries.get(index).getAsJsonObject());
+            } catch (RuntimeException e) {
+                problems.add(name + ": " + key + "[" + index + "]: " + e.getMessage());
+            }
+        }
+    }
+
+    private static JsonArray array(JsonObject o, String key) {
+        return o.has(key) ? o.getAsJsonArray(key) : new JsonArray();
+    }
+
+    private static String text(JsonObject o, String key) {
+        if (!o.has(key)) {
+            throw new DomainException("missing \"" + key + "\"");
+        }
+        return o.get(key).getAsString();
+    }
+
+    private static String text(JsonObject o, String key, String otherwise) {
+        return o.has(key) ? o.get(key).getAsString() : otherwise;
+    }
+
+    private static List<String> texts(JsonObject o, String key) {
+        List<String> texts = new ArrayList<>();
+        array(o, key).forEach(element -> texts.add(element.getAsString()));
+        return texts;
+    }
+
+    private static double number(JsonObject o, String key) {
+        if (!o.has(key)) {
+            throw new DomainException("missing \"" + key + "\"");
+        }
+        return o.get(key).getAsDouble();
+    }
+
+    private static double number(JsonObject o, String key, double otherwise) {
+        return o.has(key) ? o.get(key).getAsDouble() : otherwise;
+    }
+
+    private static boolean flag(JsonObject o, String key) {
+        return o.has(key) && o.get(key).getAsBoolean();
+    }
+
+    private static Duration seconds(JsonObject o, String key) {
+        return millis(number(o, key));
+    }
+
+    private static Duration millis(double seconds) {
+        return Duration.ofMillis(Math.round(seconds * 1000));
+    }
+}

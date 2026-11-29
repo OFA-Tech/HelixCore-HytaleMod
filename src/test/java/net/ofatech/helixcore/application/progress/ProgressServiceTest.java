@@ -1,0 +1,173 @@
+package net.ofatech.helixcore.application.progress;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.api.PlayerDataApi;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.power.PowerService;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class ProgressServiceTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    private final Map<String, String> data = new HashMap<>();
+    private final PlayerDataApi playerData = new PlayerDataApi() {
+        @Override
+        public Optional<String> get(PlayerId player, String modId, String key) {
+            return Optional.ofNullable(data.get(player + "|" + key));
+        }
+
+        @Override
+        public void put(PlayerId player, String modId, String key, String value) {
+            data.put(player + "|" + key, value);
+        }
+
+        @Override
+        public void remove(PlayerId player, String modId, String key) {
+            data.remove(player + "|" + key);
+        }
+    };
+    private AbilityService abilities;
+    private PowerService powers;
+    private ProgressService progress;
+
+    @BeforeEach
+    void start() {
+        abilities = new AbilityService(
+                new AbilityStore() {
+                    @Override
+                    public PlayerAbilities load(PlayerId player) {
+                        return PlayerAbilities.EMPTY;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, PlayerAbilities value) {}
+                },
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 0;
+                    }
+
+                    @Override
+                    public void spend(PlayerId player, String resource, double amount) {}
+                },
+                Clock.systemUTC());
+        powers = new PowerService(abilities, (player, values) -> {});
+        powers.register(new Trait("demo:health", Trait.Stacking.ADD, 0));
+        progress = new ProgressService(
+                new JsonStateStore<>(playerData, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
+                new JsonStateStore<>(playerData, "quests", Quest.State.class, Quest.State.EMPTY),
+                powers);
+        progress.register(new SkillTree(
+                "demo:hunter",
+                "Hunter",
+                List.of(
+                        new SkillTree.Node("tough", "Tough", 2, Set.of(), List.of(new TraitBonus("demo:health", 10))),
+                        new SkillTree.Node(
+                                "pounce", "Pounce", 3, Set.of("tough"), List.of(new AbilityGrant("demo:pounce"))))));
+        progress.register(new Quest(
+                "demo:first-hunt",
+                "First hunt",
+                List.of(new Quest.Task("demo:fed", 3), new Quest.Task("ability:demo:pounce", 1)),
+                4,
+                List.of(new TraitBonus("demo:health", 5))));
+    }
+
+    @Test
+    void nodesAreBoughtInOrderWithEnoughPointsAndOnlyOnce() {
+        assertThat(progress.buy(ANA, "demo:nope", "tough").error().code()).isEqualTo("Skills.UnknownTree");
+        assertThat(progress.buy(ANA, "demo:hunter", "nope").error().code()).isEqualTo("Skills.UnknownNode");
+        assertThat(progress.buy(ANA, "demo:hunter", "tough").error().code()).isEqualTo("Skills.NotEnoughPoints");
+
+        progress.addSkillPoints(ANA, 5);
+        assertThat(progress.buy(ANA, "demo:hunter", "pounce").error().code()).isEqualTo("Skills.MissingRequirement");
+        assertThat(progress.buy(ANA, "demo:hunter", "tough").isSuccess()).isTrue();
+        assertThat(progress.buy(ANA, "demo:hunter", "tough").error().code()).isEqualTo("Skills.AlreadyBought");
+        assertThat(progress.buy(ANA, "demo:hunter", "pounce").isSuccess()).isTrue();
+
+        assertThat(progress.skills(ANA))
+                .isEqualTo(new SkillTree.State(0, Set.of("demo:hunter/tough", "demo:hunter/pounce")));
+        assertThat(powers.trait(ANA, "demo:health")).isEqualTo(10);
+        assertThat(abilities.of(ANA).granted()).containsExactly("demo:pounce");
+    }
+
+    @Test
+    void aQuestCountsOnlyOnceStartedAndNeverPastItsTargets() {
+        progress.signal(ANA, "demo:fed", 2);
+        assertThat(progress.quests(ANA)).isEqualTo(Quest.State.EMPTY);
+        assertThat(progress.start(ANA, "demo:nope").error().code()).isEqualTo("Quests.Unknown");
+
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 2);
+        progress.signal(ANA, "demo:fed", -1);
+        assertThat(progress.quests(ANA).progress()).isEqualTo(Map.of("demo:first-hunt", Map.of("demo:fed", 2)));
+        progress.signal(ANA, "demo:fed", 5);
+        progress.signal(ANA, "demo:other", 1);
+        progress.signal(ANA, "demo:fed", -3);
+
+        assertThat(progress.quests(ANA).progress()).isEqualTo(Map.of("demo:first-hunt", Map.of("demo:fed", 3)));
+        assertThat(progress.claim(ANA, "demo:first-hunt").error().code()).isEqualTo("Quests.NotDone");
+    }
+
+    @Test
+    void claimingAFinishedQuestPaysOnce() {
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 3);
+        progress.signal(ANA, "ability:demo:pounce", 1);
+
+        assertThat(progress.claim(ANA, "demo:first-hunt").isSuccess()).isTrue();
+        assertThat(progress.claim(ANA, "demo:first-hunt").error().code()).isEqualTo("Quests.AlreadyClaimed");
+
+        assertThat(progress.skills(ANA).points()).isEqualTo(4);
+        assertThat(powers.trait(ANA, "demo:health")).isEqualTo(5);
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 1);
+        assertThat(progress.quests(ANA).claimed()).containsExactly("demo:first-hunt");
+    }
+
+    @Test
+    void progressSurvivesARestartAndComesBackWhenThePlayerJoins() {
+        progress.addSkillPoints(ANA, 3);
+        progress.buy(ANA, "demo:hunter", "tough");
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 2);
+        SkillTree.State skills = progress.skills(ANA);
+        Quest.State quests = progress.quests(ANA);
+
+        start();
+        assertThat(powers.trait(ANA, "demo:health")).isZero();
+        progress.load(ANA);
+
+        assertThat(progress.skills(ANA)).isEqualTo(skills);
+        assertThat(progress.quests(ANA)).isEqualTo(quests);
+        assertThat(powers.trait(ANA, "demo:health")).isEqualTo(10);
+    }
+
+    @Test
+    void unreadableSavedProgressIsKeptAside() {
+        playerData.put(ANA, "helixcore", "skills", "[broken");
+
+        assertThat(progress.skills(ANA)).isEqualTo(SkillTree.State.EMPTY);
+        assertThat(playerData.get(ANA, "helixcore", "skills.broken")).contains("[broken");
+    }
+}

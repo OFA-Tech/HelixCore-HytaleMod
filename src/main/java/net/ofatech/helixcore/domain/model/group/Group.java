@@ -1,0 +1,211 @@
+package net.ofatech.helixcore.domain.model.group;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.guard.DomainException;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
+
+/**
+ * Players who belong together: a party, a pack, a clan, a coven. A group has a type that sets its rules, a rank
+ * for every member, experience gathered from what its members do, and perks its members share.
+ *
+ * @param id unique id; it stays the same when the owner changes
+ * @param name the name players see
+ * @param type the id of its {@link Type}
+ * @param owner the member who leads it
+ * @param ranks every member with their rank, the owner included
+ * @param xp all the experience the group gathered
+ * @param allies the ids of the groups it is allied with
+ * @param banned players who may not join, with the second (since 1970) their ban ends
+ * @param open whether players may ask to join it
+ * @param ownerSeen the second (since 1970) the owner was last online, for handing the lead on when they stay away
+ */
+public record Group(
+        String id,
+        String name,
+        String type,
+        UUID owner,
+        Map<UUID, String> ranks,
+        long xp,
+        Set<String> allies,
+        Map<UUID, Long> banned,
+        boolean open,
+        long ownerSeen) {
+
+    /**
+     * The rules of a kind of group.
+     *
+     * @param id unique id, for example {@code pack}
+     * @param name the name players see
+     * @param maxMembers the most members one group can have; 0 for no limit
+     * @param ranks the ranks from lowest to highest; new members get the first, the owner the last
+     * @param friendlyFire whether members can hurt each other
+     * @param alliesProtected whether members of allied groups cannot be hurt
+     * @param absentDays after how many days offline the owner loses the lead to the best-ranked member who has
+     *     been in the group longest; 0 for never
+     */
+    public record Type(
+            String id,
+            String name,
+            int maxMembers,
+            List<String> ranks,
+            boolean friendlyFire,
+            boolean alliesProtected,
+            int absentDays) {
+
+        /** A plain party: eight members, no hurting each other, three ranks. */
+        public static final Type PARTY =
+                new Type("party", "Party", 8, List.of("member", "officer", "leader"), false, true, 0);
+
+        public Type {
+            Guard.notBlank(id, "id");
+            Guard.notBlank(name, "name");
+            ranks = List.copyOf(Guard.notNull(ranks, "ranks"));
+            if (ranks.isEmpty() || maxMembers < 0 || absentDays < 0) {
+                throw new DomainException("Group type " + id + " needs at least one rank and no negative numbers");
+            }
+        }
+
+        public String lowestRank() {
+            return ranks.get(0);
+        }
+
+        public String ownerRank() {
+            return ranks.get(ranks.size() - 1);
+        }
+
+        /**
+         * @param rank a rank's name
+         * @return how high it is, from 0; a rank this type does not have counts as the lowest
+         */
+        public int height(String rank) {
+            return Math.max(0, ranks.indexOf(rank));
+        }
+    }
+
+    /**
+     * Something members of a group have while the group and the member qualify.
+     *
+     * @param id unique id, for example {@code mymod:pack-tactics}
+     * @param name the name players see
+     * @param type the type of group it belongs to; empty for every type
+     * @param minLevel the group level it opens at
+     * @param minOnline how many members must be online
+     * @param minNearby how many other members must be within {@code radius} of the member
+     * @param radius how near "nearby" is, in blocks
+     * @param minRank the lowest rank that gets it; empty for every member
+     * @param gives what a qualifying member has
+     * @param perNearby traits that grow with the other members nearby: the bonus is
+     *     {@code base + perPoint * nearby}, with nearby counted up to {@code nearbyCap}
+     * @param nearbyCap the most nearby members that count for {@code perNearby}
+     */
+    public record Perk(
+            String id,
+            String name,
+            Optional<String> type,
+            int minLevel,
+            int minOnline,
+            int minNearby,
+            double radius,
+            String minRank,
+            List<Contribution> gives,
+            List<Scaling> perNearby,
+            int nearbyCap) {
+
+        /** A perk for every type that only looks at the group's level and how many members are online. */
+        public Perk(String id, String name, int minLevel, int minOnline, List<Contribution> gives) {
+            this(id, name, Optional.empty(), minLevel, minOnline, 0, 0, "", gives, List.of(), 0);
+        }
+
+        public Perk {
+            Guard.notBlank(id, "id");
+            Guard.notBlank(name, "name");
+            Guard.notNull(type, "type");
+            Guard.notNull(minRank, "minRank");
+            gives = List.copyOf(Guard.notNull(gives, "gives"));
+            perNearby = List.copyOf(Guard.notNull(perNearby, "perNearby"));
+        }
+
+        /** Whether who is near a member matters for this perk, so it has to be looked at again as they move. */
+        public boolean proximity() {
+            return minNearby > 0 || !perNearby.isEmpty();
+        }
+    }
+
+    /** A new group with only its owner. */
+    public Group(String id, String name, Type type, UUID owner, long now) {
+        this(id, name, type.id(), owner, Map.of(owner, type.ownerRank()), 0, Set.of(), Map.of(), false, now);
+    }
+
+    public Group {
+        Guard.notBlank(id, "id");
+        Guard.notBlank(name, "name");
+        Guard.notNull(owner, "owner");
+        // Gson leaves missing fields null.
+        type = type == null || type.isBlank() ? Type.PARTY.id() : type;
+        ranks = ranks == null ? Map.of() : Map.copyOf(ranks);
+        allies = allies == null ? Set.of() : Set.copyOf(allies);
+        banned = banned == null ? Map.of() : Map.copyOf(banned);
+    }
+
+    public Set<UUID> members() {
+        return ranks.keySet();
+    }
+
+    public Group withRank(UUID member, String rank) {
+        Map<UUID, String> next = new HashMap<>(ranks);
+        next.put(member, rank);
+        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen);
+    }
+
+    public Group withoutMember(UUID member) {
+        Map<UUID, String> next = new HashMap<>(ranks);
+        next.remove(member);
+        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen);
+    }
+
+    /** Hands the lead to a member: they get the owner's rank and the old owner the one just below it. */
+    public Group withOwner(UUID next, Type rules, long now) {
+        Map<UUID, String> changed = new HashMap<>(ranks);
+        if (changed.containsKey(owner)) {
+            changed.put(owner, rules.ranks().get(Math.max(0, rules.ranks().size() - 2)));
+        }
+        changed.put(next, rules.ownerRank());
+        return new Group(id, name, type, next, changed, xp, allies, banned, open, now);
+    }
+
+    public Group withXp(long more) {
+        return new Group(id, name, type, owner, ranks, xp + Math.max(0, more), allies, banned, open, ownerSeen);
+    }
+
+    public Group withAlly(String groupId, boolean allied) {
+        Set<String> next = new HashSet<>(allies);
+        if (allied) {
+            next.add(groupId);
+        } else {
+            next.remove(groupId);
+        }
+        return new Group(id, name, type, owner, ranks, xp, next, banned, open, ownerSeen);
+    }
+
+    public Group withBan(UUID player, long until) {
+        Map<UUID, Long> next = new HashMap<>(banned);
+        next.put(player, until);
+        return new Group(id, name, type, owner, ranks, xp, allies, next, open, ownerSeen);
+    }
+
+    public Group withOpen(boolean next) {
+        return new Group(id, name, type, owner, ranks, xp, allies, banned, next, ownerSeen);
+    }
+
+    public Group withOwnerSeen(long now) {
+        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, now);
+    }
+}

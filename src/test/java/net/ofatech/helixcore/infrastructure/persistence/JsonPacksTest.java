@@ -1,0 +1,223 @@
+package net.ofatech.helixcore.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.HelixCoreApi;
+import net.ofatech.helixcore.api.kit.ScriptedAbility;
+import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
+import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Action.Target;
+import net.ofatech.helixcore.domain.model.combo.Combo;
+import net.ofatech.helixcore.domain.model.genetics.Gene;
+import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
+import net.ofatech.helixcore.domain.model.power.Contribution.EnergyAccess;
+import net.ofatech.helixcore.domain.model.power.Contribution.Look;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Form;
+import net.ofatech.helixcore.domain.model.power.Resource;
+import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import org.junit.jupiter.api.Test;
+
+class JsonPacksTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    /** Every argument list given to a register, fit or run call, in order. */
+    private final List<List<Object>> calls = new ArrayList<>();
+
+    private final JsonPacks packs = new JsonPacks(recorder(HelixCoreApi.class));
+
+    // A stand-in for the whole API: asking it for a part gives another stand-in, and every other call is kept.
+    @SuppressWarnings("unchecked")
+    private <T> T recorder(Class<T> type) {
+        return (T) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            if (method.getReturnType().isInterface() && args == null) {
+                return recorder(method.getReturnType());
+            }
+            calls.add(List.of(args));
+            return null;
+        });
+    }
+
+    private <T> T only(Class<T> type) {
+        List<T> found = calls.stream()
+                .flatMap(List::stream)
+                .filter(type::isInstance)
+                .map(type::cast)
+                .toList();
+        assertThat(found).as(type.getSimpleName()).hasSize(1);
+        return found.get(0);
+    }
+
+    @Test
+    void aPackRegistersWhatCodeWould() {
+        List<String> problems = packs.load("demo.json", """
+                {
+                  "energies": [{"id": "blood", "name": "Blood", "max": 20}],
+                  "abilities": [{
+                    "id": "demo:shockwave", "name": "Shockwave", "category": "Storm",
+                    "cooldown": 8, "cost": {"energy": "mana", "amount": 30}, "maxMastery": 5,
+                    "onUse": [
+                      {"do": "damage", "target": "around", "range": 5, "amount": 8},
+                      {"do": "push", "target": "around", "range": 5, "speed": 12},
+                      {"do": "bonus", "trait": "demo:speed", "value": 1.5, "time": 4}
+                    ],
+                    "onPerfectCombo": [{"do": "enterForm", "form": "demo:wolf"}]
+                  }],
+                  "combos": [{"id": "demo:finisher", "result": "demo:shockwave", "steps": [
+                    {"ability": "demo:jab", "within": 0.6},
+                    {"ability": "demo:kick", "within": 0.6, "perfect": [0.25, 0.45]}
+                  ]}],
+                  "genes": [{"id": "demo:wolf", "dormant": true, "alleles": [
+                    {"id": "wolf", "dominance": 1, "gives": [{"species": "werewolf"}, {"energy": "blood"}]},
+                    {"id": "none"}
+                  ]}],
+                  "races": [{"id": "demo:lupine", "name": "Lupine", "genes": {
+                    "demo:wolf": {"fixed": ["wolf", "none"]},
+                    "demo:eyes": {"chosen": ["amber", "grey"]},
+                    "demo:blood": {"rolled": {"a": 3, "o": 1}}
+                  }}],
+                  "trees": [{"id": "demo:pack", "name": "Pack", "nodes": [
+                    {"id": "howl", "name": "Howl", "cost": 2, "gives": [{"ability": "demo:howl"}]},
+                    {"id": "alpha", "name": "Alpha", "requires": ["howl"], "gives": [{"trait": "demo:speed", "value": 1.2}]}
+                  ]}],
+                  "quests": [{"id": "demo:hunt", "name": "Hunt", "skillPoints": 2,
+                    "tasks": [{"signal": "ability:demo:howl", "target": 3}]}],
+                  "forms": [{"id": "demo:wolf", "name": "Wolf", "lasts": 30, "cooldown": 60,
+                    "gives": [{"look": "model", "value": "Wolf"}]}],
+                  "slots": [{"id": "ring", "name": "Ring", "count": 2}],
+                  "items": [{"item": "demo:power_ring", "slot": "ring", "gives": [{"ability": "demo:construct"}]}]
+                }
+                """);
+
+        assertThat(problems).isEmpty();
+        assertThat(only(Resource.class)).isEqualTo(new Resource("blood", "Blood", 20, 0));
+
+        ScriptedAbility ability = only(ScriptedAbility.class);
+        assertThat(ability.id()).isEqualTo("demo:shockwave");
+        assertThat(ability.activation()).isEqualTo(Activation.PRESS);
+        assertThat(ability.displayName()).isEqualTo("Shockwave");
+        assertThat(ability.category()).isEqualTo("Storm");
+        assertThat(ability.cooldown(AbilityInstance.FRESH)).isEqualTo(Duration.ofSeconds(8));
+        assertThat(ability.cost()).contains(new Cost("mana", 30));
+        assertThat(ability.maxMastery()).isEqualTo(5);
+        calls.clear();
+        ability.onUse(ANA, new AbilityUse(AbilityInstance.FRESH, AbilityUse.Kind.PRESSED, Optional.empty()));
+        assertThat(calls)
+                .containsExactly(List.of(
+                        ANA,
+                        List.of(
+                                new Action.Damage(Target.AROUND, 5, 8),
+                                new Action.Push(Target.AROUND, 5, 12),
+                                new Action.Bonus("demo:speed", 1.5, Duration.ofSeconds(4)))));
+    }
+
+    @Test
+    void theRestOfAPackReadsAsItsModel() {
+        packs.load("demo.json", """
+                {
+                  "combos": [{"id": "demo:finisher", "result": "demo:shockwave", "steps": [
+                    {"ability": "demo:jab", "within": 0.6},
+                    {"ability": "demo:kick", "within": 0.6, "perfect": [0.25, 0.45]}
+                  ]}],
+                  "genes": [{"id": "demo:wolf", "dormant": true, "alleles": [
+                    {"id": "wolf", "dominance": 1, "gives": [{"species": "werewolf"}, {"energy": "blood"}]},
+                    {"id": "none"}
+                  ]}],
+                  "races": [{"id": "demo:lupine", "name": "Lupine", "genes": {
+                    "demo:wolf": {"fixed": ["wolf", "none"]},
+                    "demo:eyes": {"chosen": ["amber", "grey"]},
+                    "demo:blood": {"rolled": {"a": 3, "o": 1}}
+                  }}],
+                  "trees": [{"id": "demo:pack", "name": "Pack", "nodes": [
+                    {"id": "howl", "name": "Howl", "cost": 2, "gives": [{"ability": "demo:howl"}]},
+                    {"id": "alpha", "name": "Alpha", "requires": ["howl"], "gives": [{"trait": "demo:speed", "value": 1.2}]}
+                  ]}],
+                  "quests": [{"id": "demo:hunt", "name": "Hunt", "skillPoints": 2,
+                    "tasks": [{"signal": "ability:demo:howl", "target": 3}]}],
+                  "forms": [{"id": "demo:wolf", "name": "Wolf", "lasts": 30, "cooldown": 60,
+                    "gives": [{"look": "model", "value": "Wolf"}]}],
+                  "slots": [{"id": "ring", "name": "Ring", "count": 2}],
+                  "items": [{"item": "demo:power_ring", "slot": "ring", "gives": [{"ability": "demo:construct"}]}]
+                }
+                """);
+
+        Combo combo = only(Combo.class);
+        assertThat(combo.result()).isEqualTo("demo:shockwave");
+        assertThat(combo.steps().get(1).maxGap()).isEqualTo(Duration.ofMillis(600));
+        assertThat(combo.steps().get(1).perfect()).isPresent();
+        assertThat(combo.steps().get(0).perfect()).isEmpty();
+
+        Gene gene = only(Gene.class);
+        assertThat(gene.initial()).isEqualTo(Gene.Expression.DORMANT);
+        assertThat(gene.alleles().get(0).gives())
+                .containsExactly(
+                        new net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag("werewolf"),
+                        new EnergyAccess("blood"));
+        assertThat(gene.alleles().get(1).dominance()).isZero();
+
+        assertThat(only(Race.class).loci())
+                .containsOnly(
+                        Map.entry("demo:wolf", new Race.Fixed("wolf", "none")),
+                        Map.entry("demo:eyes", new Race.Chosen(List.of("amber", "grey"))),
+                        Map.entry("demo:blood", new Race.Rolled(Map.of("a", 3, "o", 1))));
+
+        SkillTree tree = only(SkillTree.class);
+        assertThat(tree.nodes().get(0))
+                .isEqualTo(new SkillTree.Node("howl", "Howl", 2, Set.of(), List.of(new AbilityGrant("demo:howl"))));
+        assertThat(tree.nodes().get(1))
+                .isEqualTo(new SkillTree.Node(
+                        "alpha", "Alpha", 1, Set.of("howl"), List.of(new TraitBonus("demo:speed", 1.2))));
+
+        assertThat(only(Quest.class))
+                .isEqualTo(
+                        new Quest("demo:hunt", "Hunt", List.of(new Quest.Task("ability:demo:howl", 3)), 2, List.of()));
+        assertThat(only(Form.class))
+                .isEqualTo(new Form(
+                        "demo:wolf",
+                        "Wolf",
+                        List.of(new Look("model", "Wolf")),
+                        Optional.of(Duration.ofSeconds(30)),
+                        Duration.ofSeconds(60)));
+        assertThat(only(AccessorySlot.class)).isEqualTo(new AccessorySlot("ring", "Ring", 2));
+        assertThat(only(ItemPower.class))
+                .isEqualTo(new ItemPower(
+                        "demo:power_ring", ItemPower.Where.ACCESSORY, List.of(new AbilityGrant("demo:construct"))));
+        assertThat(calls).contains(List.of("demo:power_ring", "ring"));
+    }
+
+    @Test
+    void aWrongEntryIsReportedWithWhereItIsAndTheRestStillLoads() {
+        List<String> problems = packs.load("bad.json", """
+                {
+                  "energies": [{"id": "rage", "name": "Rage"}, {"id": "chi", "name": "Chi", "max": 50, "perSecond": 1}],
+                  "abilities": [{"id": "demo:x", "onUse": [{"do": "explode"}]}],
+                  "forms": "wolf"
+                }
+                """);
+
+        assertThat(problems)
+                .containsExactly(
+                        "bad.json: energies[0]: missing \"max\"",
+                        "bad.json: abilities[0]: unknown action explode",
+                        "bad.json: forms must be a list");
+        assertThat(only(Resource.class)).isEqualTo(new Resource("chi", "Chi", 50, 1));
+        assertThat(packs.load("worse.json", "[]")).hasSize(1);
+    }
+}

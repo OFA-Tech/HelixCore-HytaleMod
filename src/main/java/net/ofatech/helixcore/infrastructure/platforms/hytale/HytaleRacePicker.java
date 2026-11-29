@@ -1,0 +1,137 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
+import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
+import com.hypixel.hytale.server.core.Message;
+import com.hypixel.hytale.server.core.entity.entities.Player;
+import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
+import com.hypixel.hytale.server.core.ui.builder.EventData;
+import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
+import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import javax.annotation.Nonnull;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.hud.RacePick;
+import net.ofatech.helixcore.domain.model.genetics.Race;
+
+/** The page a new character picks their race on: one button per race, then per option of each gene to choose. */
+public final class HytaleRacePicker {
+
+    private static final String LAYOUT = "Pages/HelixCore/RacePicker.ui";
+    private static final String ROW = "Pages/HelixCore/RaceRow.ui";
+    private static final String LIST = "#List";
+
+    private final BiFunction<PlayerId, RacePick.Done, String> pick;
+    private final BiConsumer<String, Throwable> errors;
+
+    /**
+     * @param pick gives a player the race they picked and answers with one line to show them
+     * @param errors receives what went wrong while opening or picking
+     */
+    public HytaleRacePicker(BiFunction<PlayerId, RacePick.Done, String> pick, BiConsumer<String, Throwable> errors) {
+        this.pick = pick;
+        this.errors = errors;
+    }
+
+    /**
+     * @param player who picks
+     * @param races the races to offer, in the order to show them
+     */
+    public void open(PlayerId player, List<Race> races) {
+        HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
+            try {
+                Player component = store.getComponent(entity, Player.getComponentType());
+                if (component != null) {
+                    component
+                            .getPageManager()
+                            .openCustomPage(entity, store, new Page(playerRef, player, new RacePick(races)));
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not open the race picker of " + playerRef.getUsername(), e);
+            }
+            return null;
+        });
+    }
+
+    private final class Page extends InteractiveCustomUIPage<Event> {
+
+        private final PlayerId player;
+        private final RacePick session;
+
+        Page(PlayerRef playerRef, PlayerId player, RacePick session) {
+            super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
+            this.player = player;
+            this.session = session;
+        }
+
+        @Override
+        public void build(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull UICommandBuilder commands,
+                @Nonnull UIEventBuilder events,
+                @Nonnull Store<EntityStore> store) {
+            commands.append(LAYOUT);
+            draw(commands, events, session.view());
+        }
+
+        @Override
+        public void handleDataEvent(
+                @Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store, @Nonnull Event event) {
+            try {
+                if (event.option == null) {
+                    close();
+                    return;
+                }
+                Optional<RacePick.Done> done = session.click(event.option);
+                if (done.isPresent()) {
+                    playerRef.sendMessage(Message.raw(pick.apply(player, done.get())));
+                    close();
+                } else {
+                    UICommandBuilder commands = new UICommandBuilder();
+                    UIEventBuilder events = new UIEventBuilder();
+                    draw(commands, events, session.view());
+                    sendUpdate(commands, events, false);
+                }
+            } catch (RuntimeException e) {
+                errors.accept("The race picker of " + playerRef.getUsername() + " failed on " + event.option, e);
+                close();
+            }
+        }
+
+        private static void draw(UICommandBuilder commands, UIEventBuilder events, RacePick.View view) {
+            commands.set("#Info.Text", view.info());
+            commands.clear(LIST);
+            for (int index = 0; index < view.options().size(); index++) {
+                String button = LIST + "[" + index + "] #Button";
+                commands.append(LIST, ROW);
+                commands.set(button + ".Text", view.options().get(index).label());
+                events.addEventBinding(
+                        CustomUIEventBindingType.Activating,
+                        button,
+                        EventData.of(Event.OPTION, view.options().get(index).id()));
+            }
+        }
+    }
+
+    /** What a click sends back: the id of the button. */
+    public static final class Event {
+
+        static final String OPTION = "Option";
+        static final BuilderCodec<Event> CODEC = BuilderCodec.builder(Event.class, Event::new)
+                .append(new KeyedCodec<>(OPTION, Codec.STRING), (event, value) -> event.option = value, e -> e.option)
+                .add()
+                .build();
+
+        private String option;
+    }
+}

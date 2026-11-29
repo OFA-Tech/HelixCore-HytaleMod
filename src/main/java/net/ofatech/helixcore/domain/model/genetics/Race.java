@@ -1,0 +1,60 @@
+package net.ofatech.helixcore.domain.model.genetics;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.ofatech.controlcore.domain.guard.DomainException;
+import net.ofatech.controlcore.domain.guard.Guard;
+
+/**
+ * A preset a player picks to start a character: it only decides the DNA they begin with. What they are afterwards
+ * follows from that DNA and whatever changes it later.
+ *
+ * @param id unique id, for example {@code mymod:vampire}
+ * @param name the name players see
+ * @param loci how each gene of the starting DNA is filled, by gene id
+ */
+public record Race(String id, String name, Map<String, Locus> loci) {
+
+    /** How one gene of a new character is filled. */
+    public sealed interface Locus {}
+
+    /** Always these two alleles. */
+    public record Fixed(String first, String second) implements Locus {}
+
+    /**
+     * Each of the two alleles is drawn on its own from weighted options, so rare alleles can hide in a character.
+     *
+     * @param weights the chance weight of each allele id; weights must be positive
+     */
+    public record Rolled(Map<String, Integer> weights) implements Locus {
+
+        public Rolled {
+            weights = Map.copyOf(new LinkedHashMap<>(Guard.notNull(weights, "weights")));
+            if (weights.isEmpty() || weights.values().stream().anyMatch(weight -> weight <= 0)) {
+                throw new DomainException("A rolled gene needs options with positive weights");
+            }
+        }
+    }
+
+    /**
+     * The player picks one of the options and carries it twice; the first option is used when they pick nothing.
+     *
+     * @param options the allele ids to pick from
+     */
+    public record Chosen(List<String> options) implements Locus {
+
+        public Chosen {
+            options = List.copyOf(Guard.notNull(options, "options"));
+            if (options.isEmpty()) {
+                throw new DomainException("A chosen gene needs at least one option");
+            }
+        }
+    }
+
+    public Race {
+        Guard.notBlank(id, "id");
+        Guard.notBlank(name, "name");
+        loci = Map.copyOf(Guard.notNull(loci, "loci"));
+    }
+}

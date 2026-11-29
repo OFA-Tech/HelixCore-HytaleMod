@@ -1,0 +1,200 @@
+package net.ofatech.helixcore.application.item;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
+import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.item.ItemPower.Where;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
+import net.ofatech.helixcore.domain.ports.StateStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class EquipmentServiceTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    private final Set<String> worn = new HashSet<>();
+    private final List<Stored> given = new ArrayList<>();
+    private final Map<PlayerId, AccessorySlot.State> saved = new HashMap<>();
+    private final List<List<Contribution>> set = new ArrayList<>();
+    private final Map<Integer, Stored> bag = new HashMap<>();
+    private Stored hand;
+    private boolean canGive = true;
+    private EquipmentService equipment;
+
+    @BeforeEach
+    void start() {
+        PlayerItems items = new PlayerItems() {
+            @Override
+            public Set<String> worn(PlayerId player) {
+                return worn;
+            }
+
+            @Override
+            public Optional<String> held(PlayerId player) {
+                return Optional.ofNullable(hand).map(Stored::itemId);
+            }
+
+            @Override
+            public Optional<Stored> takeHeld(PlayerId player) {
+                Optional<Stored> taken = Optional.ofNullable(hand);
+                hand = null;
+                return taken;
+            }
+
+            @Override
+            public Optional<String> bag(PlayerId player, int slot) {
+                return Optional.ofNullable(bag.get(slot)).map(Stored::itemId);
+            }
+
+            @Override
+            public Optional<Stored> takeBag(PlayerId player, int slot) {
+                return Optional.ofNullable(bag.remove(slot));
+            }
+
+            @Override
+            public boolean give(PlayerId player, Stored item) {
+                if (canGive) {
+                    given.add(item);
+                }
+                return canGive;
+            }
+        };
+        PowersApi powers = (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("set")) {
+                        @SuppressWarnings("unchecked")
+                        List<Contribution> gives = (List<Contribution>) args[2];
+                        set.add(gives);
+                    }
+                    return null;
+                });
+        equipment = new EquipmentService(
+                items,
+                new StateStore<>() {
+                    @Override
+                    public AccessorySlot.State load(PlayerId player) {
+                        return saved.getOrDefault(player, AccessorySlot.State.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, AccessorySlot.State state) {
+                        saved.put(player, state);
+                    }
+                },
+                powers);
+        equipment.register(new AccessorySlot("ring", "Ring", 2));
+        equipment.fit("demo:power_ring", "ring");
+        equipment.register(
+                new ItemPower("demo:power_ring", Where.ACCESSORY, List.of(new AbilityGrant("demo:construct"))));
+        equipment.register(new ItemPower("demo:suit", Where.WORN, List.of(new TraitBonus("demo:flight", 1))));
+        equipment.register(new ItemPower("demo:blade", Where.HELD, List.of(new TraitBonus("demo:strength", 2))));
+    }
+
+    @Test
+    void whatIsWornAndHeldGivesItsPowersAndOnlyAChangeSetsThemAgain() {
+        worn.add("demo:suit");
+        hand = new Stored("demo:blade", "{}");
+
+        equipment.refresh(ANA);
+        equipment.tick();
+
+        assertThat(set).containsExactly(List.of(new TraitBonus("demo:flight", 1), new TraitBonus("demo:strength", 2)));
+
+        worn.clear();
+        equipment.tick();
+
+        assertThat(set).hasSize(2);
+        assertThat(set.get(1)).containsExactly(new TraitBonus("demo:strength", 2));
+    }
+
+    @Test
+    void aSuitInTheHandOrARingOnTheBodyGivesNothing() {
+        worn.add("demo:power_ring");
+        hand = new Stored("demo:suit", "{}");
+
+        equipment.refresh(ANA);
+
+        assertThat(set).containsExactly(List.of());
+    }
+
+    @Test
+    void anAccessoryLeavesTheHandGivesItsPowerIsSavedAndComesBackAsItWas() {
+        hand = new Stored("demo:power_ring", "{\"durability\":7}");
+
+        assertThat(equipment.equip(ANA, "ring", 1).value()).isEqualTo("demo:power_ring");
+
+        assertThat(hand).isNull();
+        assertThat(equipment.accessories(ANA)).containsExactly(Map.entry("ring#1", "demo:power_ring"));
+        assertThat(saved.get(ANA).items()).containsKey("ring#1");
+        assertThat(set.get(set.size() - 1)).containsExactly(new AbilityGrant("demo:construct"));
+
+        assertThat(equipment.unequip(ANA, "ring#1").value()).isEqualTo("demo:power_ring");
+
+        assertThat(given).containsExactly(new Stored("demo:power_ring", "{\"durability\":7}"));
+        assertThat(equipment.accessories(ANA)).isEmpty();
+        assertThat(set.get(set.size() - 1)).isEmpty();
+    }
+
+    @Test
+    void aRefusedItemNeverLeavesTheHand() {
+        assertThat(equipment.equip(ANA, "ring", 0).error().code()).isEqualTo("Accessory.EmptyHand");
+        hand = new Stored("demo:blade", "{}");
+
+        assertThat(equipment.equip(ANA, "ring", 0).error().code()).isEqualTo("Accessory.DoesNotFit");
+        assertThat(equipment.equip(ANA, "belt", 0).error().code()).isEqualTo("Accessory.NoSuchSlot");
+        assertThat(equipment.equip(ANA, "ring", 2).error().code()).isEqualTo("Accessory.NoSuchSlot");
+        assertThat(hand).isNotNull();
+
+        hand = new Stored("demo:power_ring", "{}");
+        equipment.equip(ANA, "ring", 0);
+        hand = new Stored("demo:power_ring", "{}");
+
+        assertThat(equipment.equip(ANA, "ring", 0).error().code()).isEqualTo("Accessory.SlotTaken");
+        assertThat(hand).isNotNull();
+    }
+
+    @Test
+    void anItemFromTheInventoryGoesToTheFirstFreeSlotItFits() {
+        equipment.register(new AccessorySlot("belt", "Belt", 1));
+        bag.put(3, new Stored("demo:power_ring", "{}"));
+        bag.put(4, new Stored("demo:power_ring", "{}"));
+        bag.put(5, new Stored("demo:power_ring", "{}"));
+        bag.put(6, new Stored("demo:blade", "{}"));
+
+        assertThat(equipment.equipFromBag(ANA, 3).isSuccess()).isTrue();
+        assertThat(equipment.equipFromBag(ANA, 4).isSuccess()).isTrue();
+
+        assertThat(equipment.accessories(ANA)).containsOnlyKeys("ring#0", "ring#1");
+        assertThat(equipment.equipFromBag(ANA, 5).error().code()).isEqualTo("Accessory.DoesNotFit");
+        assertThat(equipment.equipFromBag(ANA, 6).error().code()).isEqualTo("Accessory.DoesNotFit");
+        assertThat(equipment.equipFromBag(ANA, 9).error().code()).isEqualTo("Accessory.EmptyHand");
+        assertThat(bag).containsOnlyKeys(5, 6);
+    }
+
+    @Test
+    void anItemThatCannotBeGivenBackStaysInItsSlot() {
+        hand = new Stored("demo:power_ring", "{}");
+        equipment.equip(ANA, "ring", 0);
+        canGive = false;
+
+        assertThat(equipment.unequip(ANA, "ring#0").error().code()).isEqualTo("Accessory.CannotGive");
+        assertThat(equipment.unequip(ANA, "ring#5").error().code()).isEqualTo("Accessory.EmptySlot");
+        assertThat(equipment.accessories(ANA)).containsKey("ring#0");
+    }
+}

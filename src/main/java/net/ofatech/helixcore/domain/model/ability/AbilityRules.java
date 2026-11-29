@@ -1,0 +1,46 @@
+package net.ofatech.helixcore.domain.model.ability;
+
+import java.time.Instant;
+import java.util.Optional;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+
+/** Decides whether a key press may use an ability, and what the use changes. Pure: it reads no clock or store. */
+public final class AbilityRules {
+
+    private AbilityRules() {}
+
+    /**
+     * Uses an ability once.
+     *
+     * @param ability the ability
+     * @param instance the player's current state of it
+     * @param energy how much the player has of the resource the ability costs; ignored if it costs nothing
+     * @param now the moment of the press
+     * @return the use, or {@code Ability.OnCooldown} / {@code Ability.NotEnoughEnergy}
+     */
+    public static Result<AbilityUse> use(Ability ability, AbilityInstance instance, double energy, Instant now) {
+        if (instance.toggled()) {
+            // Turning off is always allowed, so a player without energy is never stuck with a toggle on.
+            AbilityInstance off = new AbilityInstance(instance.mastery(), now.plus(ability.cooldown(instance)), false);
+            return Result.success(new AbilityUse(off, AbilityUse.Kind.TOGGLED_OFF, Optional.empty()));
+        }
+        if (now.isBefore(instance.cooldownUntil())) {
+            return Result.failure(Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+        }
+        Optional<Cost> cost = ability.cost();
+        if (cost.isPresent() && energy < cost.get().amount()) {
+            return Result.failure(Error.conflict(
+                    "Ability.NotEnoughEnergy",
+                    ability.id() + " needs " + cost.get().amount() + " "
+                            + cost.get().resource() + "."));
+        }
+        double mastery = Math.min(ability.maxMastery(), instance.mastery() + 1);
+        boolean toggle = ability.activation() == Activation.TOGGLE;
+        AbilityInstance used = toggle
+                ? new AbilityInstance(mastery, instance.cooldownUntil(), true)
+                : new AbilityInstance(mastery, now.plus(ability.cooldown(instance)), false);
+        return Result.success(
+                new AbilityUse(used, toggle ? AbilityUse.Kind.TOGGLED_ON : AbilityUse.Kind.PRESSED, cost));
+    }
+}

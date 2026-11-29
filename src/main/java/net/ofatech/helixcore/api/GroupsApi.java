@@ -1,0 +1,201 @@
+package net.ofatech.helixcore.api;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.progress.Leveling;
+
+/**
+ * Groups: parties, packs, clans, covens. Get it with {@link HelixCoreApi#groups()}.
+ *
+ * <pre>{@code
+ * groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 7));
+ * groups.reward("kill", 5);                 // a member's kill is worth 5 group experience
+ * groups.share("kill", 48);                 // and counts for members within 48 blocks too
+ * groups.register(new Group.Perk("mymod:pack-bonus", "Pack Bonus", Optional.of("pack"), 1, 0, 3, 64, "alpha",
+ *         List.of(), List.of(new Scaling("helixcore:strength", 0, 0.05)), 5));   // +5% per beta near the alpha
+ * }</pre>
+ *
+ * A player is in one group at a time. Groups, their ranks, alliances and bans are saved; invitations and
+ * requests are not. Every failure comes back with a code starting with {@code Group.}.
+ */
+public interface GroupsApi {
+
+    /** How long an invitation or a request to join holds, in seconds. */
+    int INVITE_SECONDS = 60;
+
+    /**
+     * Registers a type of group; registering the same id again replaces it. {@link Group.Type#PARTY} is always
+     * there.
+     *
+     * @param type the type
+     */
+    void register(Group.Type type);
+
+    /**
+     * Registers a perk; registering the same id again replaces it.
+     *
+     * @param perk the perk
+     */
+    void register(Group.Perk perk);
+
+    /**
+     * Sets what players who are in no group have, such as a lone wolf's penalty.
+     *
+     * @param gives what they have while in no group
+     */
+    void loners(List<Contribution> gives);
+
+    /**
+     * Sets how groups level up from their experience; until this is called {@link Leveling#DEFAULT} applies. Only
+     * the curve is used: a group level pays no points.
+     *
+     * @param leveling the curve
+     */
+    void configure(Leveling leveling);
+
+    /**
+     * Makes a signal fired for a member worth group experience, times its amount.
+     *
+     * @param signal the signal's name
+     * @param xp the experience for one; zero or less stops rewarding it
+     */
+    void reward(String signal, long xp);
+
+    /**
+     * Makes a signal fired for a member also fire for the members near them: a kill that counts for the party, a
+     * quest step shared in a dungeon.
+     *
+     * @param signal the signal's name
+     * @param radius how near the other members must be, in blocks; zero or less stops sharing it
+     */
+    void share(String signal, double radius);
+
+    /**
+     * Founds a party.
+     *
+     * @return the group, or {@code Group.AlreadyInOne} or {@code Group.BadName}
+     */
+    Result<Group> create(PlayerId owner, String name);
+
+    /**
+     * Founds a group of a type.
+     *
+     * @return the group, or {@code Group.UnknownType}, {@code Group.AlreadyInOne} or {@code Group.BadName}
+     */
+    Result<Group> create(PlayerId owner, String typeId, String name);
+
+    /**
+     * Invites a player into the owner's group for {@link #INVITE_SECONDS}.
+     *
+     * @return the group, or {@code Group.NotOwner}, {@code Group.Full}, {@code Group.AlreadyInOne} or
+     *     {@code Group.Refused} (the player is banned; the reason is not told)
+     */
+    Result<Group> invite(PlayerId owner, PlayerId invited);
+
+    /**
+     * Joins the group the player was invited to.
+     *
+     * @return the group, or {@code Group.NoInvitation}, {@code Group.Full} or {@code Group.AlreadyInOne}
+     */
+    Result<Group> accept(PlayerId invited);
+
+    /**
+     * Asks to join the group of a member, if that group is open to requests. The owner answers with
+     * {@link #answer}.
+     *
+     * @return the group, or {@code Group.NotInOne} (that player has no group), {@code Group.Closed},
+     *     {@code Group.Full}, {@code Group.AlreadyInOne} or {@code Group.Refused}
+     */
+    Result<Group> request(PlayerId player, PlayerId member);
+
+    /**
+     * Answers a request to join.
+     *
+     * @param approve whether the player joins
+     * @return the group, or {@code Group.NotOwner}, {@code Group.NoInvitation} (no such request),
+     *     {@code Group.Full} or {@code Group.AlreadyInOne}
+     */
+    Result<Group> answer(PlayerId owner, PlayerId requester, boolean approve);
+
+    /**
+     * Lets players ask to join the owner's group, or stops it.
+     *
+     * @return the group, or {@code Group.NotOwner}
+     */
+    Result<Group> open(PlayerId owner, boolean open);
+
+    /**
+     * Takes a player out of their group. When the owner leaves, the best-ranked member who has been in it longest
+     * becomes the owner; the last member leaving ends the group.
+     */
+    void leave(PlayerId player);
+
+    /**
+     * Removes a member, and bars them from this group for a while if a ban is given (an exile).
+     *
+     * @param ban how long they may not come back; zero for a plain removal
+     * @return the group, or {@code Group.NotOwner} or {@code Group.NotMember}
+     */
+    Result<Group> kick(PlayerId owner, PlayerId member, Duration ban);
+
+    /**
+     * Hands the lead to a member; the old owner gets the rank just below the owner's.
+     *
+     * @return the group, or {@code Group.NotOwner} or {@code Group.NotMember}
+     */
+    Result<Group> transfer(PlayerId owner, PlayerId member);
+
+    /**
+     * Moves a member one rank up or down. The owner's rank is only given by {@link #transfer}.
+     *
+     * @param up whether the member goes up
+     * @return the group, or {@code Group.NotOwner}, {@code Group.NotMember} or {@code Group.NoSuchRank}
+     */
+    Result<Group> promote(PlayerId owner, PlayerId member, boolean up);
+
+    /**
+     * Ends the owner's group: every member is out of it and its alliances are gone.
+     *
+     * @return the group as it was, or {@code Group.NotOwner}
+     */
+    Result<Group> disband(PlayerId owner);
+
+    /**
+     * Offers an alliance to the group of another owner, or accepts the one they offered. Allied groups whose type
+     * protects allies cannot hurt each other.
+     *
+     * @return the other group; allied once both owners have called this for each other. {@code Group.NotOwner} if
+     *     either player does not own a group
+     */
+    Result<Group> ally(PlayerId owner, PlayerId otherOwner);
+
+    /**
+     * Ends an alliance.
+     *
+     * @return the other group, or {@code Group.NotOwner}
+     */
+    Result<Group> unally(PlayerId owner, PlayerId otherOwner);
+
+    /**
+     * @return whether these two may not hurt each other: members of one group whose type has no friendly fire,
+     *     or of allied groups whose types protect allies
+     */
+    boolean protectedFrom(PlayerId attacker, PlayerId target);
+
+    /**
+     * @param player the player
+     * @return the group they are in, if any
+     */
+    Optional<Group> of(PlayerId player);
+
+    /**
+     * @param group a group
+     * @return its level, from 1
+     */
+    int level(Group group);
+}

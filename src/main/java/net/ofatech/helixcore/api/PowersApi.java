@@ -1,0 +1,75 @@
+package net.ofatech.helixcore.api;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Trait;
+
+/**
+ * Powers: what sources give players while they apply. A source is anything with its own reason to give, such as
+ * a race, an item worn or a blessing; HelixCore's own sources are {@code genes}, {@code skills} and
+ * {@code quests}. Get it with {@link HelixCoreApi#powers()}.
+ *
+ * <pre>{@code
+ * powers.set(playerId, "mymod:crown", List.of(
+ *         new Contribution.AbilityGrant("mymod:command"),
+ *         new Contribution.TraitBonus("helixcore:max-health", 20)));
+ * powers.set(playerId, "mymod:crown", List.of()); // the crown came off
+ * }</pre>
+ */
+public interface PowersApi {
+
+    /**
+     * Registers a trait; registering the same id again replaces it.
+     *
+     * @param trait the trait
+     */
+    void register(Trait trait);
+
+    /**
+     * Replaces everything one source gives a player; an empty list removes the source. Not saved: set it again
+     * when the player joins.
+     *
+     * @param player the player
+     * @param source your source's name, for example {@code mymod:crown}
+     * @param contributions what the source gives now
+     */
+    void set(PlayerId player, String source, List<Contribution> contributions);
+
+    /**
+     * @param player the player
+     * @return everything every source gives the player now
+     */
+    List<Contribution> of(PlayerId player);
+
+    /**
+     * @param player the player
+     * @param traitId a trait's id
+     * @return the trait's value for the player; zero for an unregistered trait
+     */
+    double trait(PlayerId player, String traitId);
+
+    /**
+     * @param player the player
+     * @return the value of every registered trait for the player
+     */
+    Map<String, Double> traits(PlayerId player);
+
+    Set<String> speciesTags(PlayerId player);
+
+    Set<String> energies(PlayerId player);
+
+    /**
+     * @param player the player
+     * @return the energies a source takes from the player, which they cannot spend whatever else gives them
+     */
+    Set<String> deniedEnergies(PlayerId player);
+
+    /**
+     * @param player the player
+     * @return the player's appearance values by feature
+     */
+    Map<String, String> looks(PlayerId player);
+}

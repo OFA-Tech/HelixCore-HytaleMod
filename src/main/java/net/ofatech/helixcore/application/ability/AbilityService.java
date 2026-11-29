@@ -1,0 +1,313 @@
+package net.ofatech.helixcore.application.ability;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
+import net.ofatech.helixcore.domain.model.ability.AbilityRules;
+import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.combo.Combo;
+import net.ofatech.helixcore.domain.model.combo.ComboMatch;
+import net.ofatech.helixcore.domain.model.combo.ComboMatcher;
+import net.ofatech.helixcore.domain.model.combo.InputRecord;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+
+public final class AbilityService implements AbilitiesApi {
+
+    private static final int REMEMBERED_INPUTS = 8;
+
+    private final AbilityStore store;
+    private final Energy energy;
+    private final Clock clock;
+    private final Map<String, Ability> abilities = new ConcurrentHashMap<>();
+    private final Map<String, Combo> combos = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
+    private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
+    private final List<BiConsumer<PlayerId, String>> signals = new CopyOnWriteArrayList<>();
+    private final List<BiFunction<PlayerId, Ability, Optional<String>>> checks = new CopyOnWriteArrayList<>();
+
+    /** One online player's abilities and recent inputs; every change happens while holding its lock. */
+    private static final class Session {
+        /** What is saved; its grants are the ones given directly (commands, the API). */
+        PlayerAbilities saved;
+        /** Abilities given by a source such as genes or a skill tree; rebuilt by the source, never saved here. */
+        final Map<String, Set<String>> sourced = new HashMap<>();
+
+        List<InputRecord> inputs = List.of();
+
+        Session(PlayerAbilities saved) {
+            this.saved = saved;
+        }
+
+        boolean owns(String abilityId) {
+            return saved.granted().contains(abilityId)
+                    || sourced.values().stream().anyMatch(ids -> ids.contains(abilityId));
+        }
+
+        Set<String> owned() {
+            Set<String> all = new HashSet<>(saved.granted());
+            sourced.values().forEach(all::addAll);
+            return all;
+        }
+    }
+
+    public AbilityService(AbilityStore store, Energy energy, Clock clock) {
+        this.store = store;
+        this.energy = energy;
+        this.clock = clock;
+    }
+
+    @Override
+    public void register(Ability ability) {
+        abilities.put(Guard.notNull(ability, "ability").id(), ability);
+    }
+
+    @Override
+    public Optional<Ability> find(String abilityId) {
+        return Optional.ofNullable(abilityId == null ? null : abilities.get(abilityId));
+    }
+
+    @Override
+    public void register(Combo combo) {
+        combos.put(Guard.notNull(combo, "combo").id(), combo);
+    }
+
+    @Override
+    public Result<Ability> grant(PlayerId player, String abilityId) {
+        return known(abilityId).map(ability -> {
+            Session session = session(player);
+            synchronized (session) {
+                change(player, session, session.saved.withGranted(ability.id()));
+            }
+            return ability;
+        });
+    }
+
+    @Override
+    public void revoke(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            if (!session.saved.granted().contains(abilityId)) {
+                return;
+            }
+            Set<String> before = session.owned();
+            session.saved = session.saved.withGrant(abilityId, false);
+            lose(player, session, before);
+        }
+    }
+
+    /**
+     * Replaces the abilities one source gives a player. Abilities the player no longer has from any source leave
+     * their slots and, if they are toggles that are on, turn off. Not saved: the source calls this again when the
+     * player comes back.
+     *
+     * @param player the player
+     * @param source who gives them, for example {@code genes}
+     * @param abilityIds the abilities the source gives now; unknown ids are kept and work once registered
+     */
+    public void setSource(PlayerId player, String source, Set<String> abilityIds) {
+        Session session = session(player);
+        synchronized (session) {
+            Set<String> before = session.owned();
+            if (abilityIds.isEmpty()) {
+                session.sourced.remove(source);
+            } else {
+                session.sourced.put(source, Set.copyOf(abilityIds));
+            }
+            lose(player, session, before);
+        }
+    }
+
+    @Override
+    public Result<AbilityUse> use(PlayerId player, String abilityId) {
+        Result<Ability> known = known(abilityId);
+        if (!known.isSuccess()) {
+            return Result.failure(known.error());
+        }
+        Ability ability = known.value();
+        Session session = session(player);
+        synchronized (session) {
+            if (!session.owns(ability.id())) {
+                return Result.failure(notOwned(ability));
+            }
+            if (!session.saved.instance(ability.id()).toggled()) {
+                for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
+                    Optional<String> reason = check.apply(player, ability);
+                    if (reason.isPresent()) {
+                        session.inputs = List.of();
+                        return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
+                    }
+                }
+            }
+            Instant now = clock.instant();
+            Optional<Cost> cost = ability.cost();
+            double available =
+                    cost.map(c -> energy.available(player, c.resource())).orElse(0.0);
+            Result<AbilityUse> result = AbilityRules.use(ability, session.saved.instance(ability.id()), available, now);
+            if (!result.isSuccess()) {
+                // A refused press is not an input, so it cannot complete or continue a combo.
+                session.inputs = List.of();
+                return result;
+            }
+            AbilityUse use = result.value();
+            use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
+            change(player, session, session.saved.withInstance(ability.id(), use.instance()));
+            ability.onUse(player, use);
+            if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
+                signal(player, "ability:" + ability.id());
+                combo(player, session, new InputRecord(ability.id(), now));
+            }
+            return result;
+        }
+    }
+
+    @Override
+    public void beforeUse(BiFunction<PlayerId, Ability, Optional<String>> check) {
+        checks.add(Guard.notNull(check, "check"));
+    }
+
+    @Override
+    public Result<Ability> setSlot(PlayerId player, int slot, String abilityId) {
+        if (slot < 1 || slot > SLOTS) {
+            return Result.failure(Error.validation("Ability.NoSuchSlot", "Slots go from 1 to " + SLOTS + "."));
+        }
+        return known(abilityId).flatMap(ability -> {
+            Session session = session(player);
+            synchronized (session) {
+                if (!session.owns(ability.id())) {
+                    return Result.failure(notOwned(ability));
+                }
+                change(player, session, session.saved.withSlot(slot, ability.id()));
+                return Result.success(ability);
+            }
+        });
+    }
+
+    @Override
+    public Result<AbilityUse> useSlot(PlayerId player, int slot) {
+        String abilityId = of(player).slots().get(slot);
+        return abilityId == null
+                ? Result.failure(Error.notFound("Ability.EmptySlot", "Slot " + slot + " is empty."))
+                : use(player, abilityId);
+    }
+
+    @Override
+    public PlayerAbilities of(PlayerId player) {
+        Session session = session(player);
+        synchronized (session) {
+            return new PlayerAbilities(session.owned(), session.saved.instances(), session.saved.slots());
+        }
+    }
+
+    /**
+     * @param listener called with the player after every change to their abilities, on the thread that made it
+     */
+    public void onChange(Consumer<PlayerId> listener) {
+        listeners.add(listener);
+    }
+
+    /**
+     * @param listener called with the player and {@code ability:<id>} after an ability was used (not when a
+     *     toggle turns off) and {@code combo:<id>} after a combo was completed
+     */
+    public void onSignal(BiConsumer<PlayerId, String> listener) {
+        signals.add(listener);
+    }
+
+    private void signal(PlayerId player, String name) {
+        signals.forEach(listener -> listener.accept(player, name));
+    }
+
+    /** Drops what is kept in memory for a player who left; everything saved stays saved. */
+    public void forget(PlayerId player) {
+        sessions.remove(player);
+    }
+
+    public List<Ability> registered() {
+        return abilities.values().stream()
+                .sorted((a, b) -> a.id().compareTo(b.id()))
+                .toList();
+    }
+
+    /** Cleans up after grants were taken away: {@code before} is what the player owned until now. */
+    private void lose(PlayerId player, Session session, Set<String> before) {
+        PlayerAbilities next = session.saved;
+        Map<Ability, AbilityUse> turnedOff = new HashMap<>();
+        for (String id : before) {
+            if (session.owns(id)) {
+                continue;
+            }
+            next = next.withoutSlots(id);
+            Ability ability = abilities.get(id);
+            AbilityInstance instance = next.instance(id);
+            if (instance.toggled() && ability != null) {
+                AbilityUse off =
+                        AbilityRules.use(ability, instance, 0, clock.instant()).value();
+                next = next.withInstance(id, off.instance());
+                turnedOff.put(ability, off);
+            }
+        }
+        change(player, session, next);
+        turnedOff.forEach((ability, off) -> ability.onUse(player, off));
+    }
+
+    private void combo(PlayerId player, Session session, InputRecord input) {
+        session.inputs = ComboMatcher.remember(session.inputs, input, REMEMBERED_INPUTS);
+        List<Combo> possible = combos.values().stream()
+                .filter(combo -> combo.steps().stream().allMatch(step -> session.owns(step.input())))
+                .sorted((a, b) -> a.id().compareTo(b.id()))
+                .toList();
+        Optional<ComboMatch> match = ComboMatcher.match(session.inputs, possible);
+        if (match.isEmpty()) {
+            return;
+        }
+        if (!ComboMatcher.extendable(match.get().combo(), possible)) {
+            session.inputs = List.of();
+        }
+        signal(player, "combo:" + match.get().combo().id());
+        Ability result = abilities.get(match.get().combo().result());
+        if (result != null) {
+            result.onCombo(player, match.get());
+        }
+    }
+
+    private static Error notOwned(Ability ability) {
+        return Error.forbidden("Ability.NotOwned", "You do not have the ability " + ability.id() + ".");
+    }
+
+    private Result<Ability> known(String abilityId) {
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        return ability != null
+                ? Result.success(ability)
+                : Result.failure(Error.notFound("Ability.Unknown", "There is no ability " + abilityId + "."));
+    }
+
+    private Session session(PlayerId player) {
+        return sessions.computeIfAbsent(Guard.notNull(player, "player"), id -> new Session(store.load(id)));
+    }
+
+    private void change(PlayerId player, Session session, PlayerAbilities next) {
+        session.saved = next;
+        store.save(player, next);
+        listeners.forEach(listener -> listener.accept(player));
+    }
+}

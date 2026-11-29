@@ -1,0 +1,109 @@
+package net.ofatech.helixcore.api;
+
+import java.util.Optional;
+import java.util.function.BiFunction;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.combo.Combo;
+
+/**
+ * Abilities and combos: mods register them, players are granted them, put them in slots and use them with keys. Get
+ * it with {@link HelixCoreApi#abilities()}.
+ *
+ * <pre>{@code
+ * AbilitiesApi abilities = HelixCoreApi.get().abilities();
+ * abilities.register(new Fireball());
+ * abilities.grant(playerId, "mymod:fireball");
+ * }</pre>
+ */
+public interface AbilitiesApi {
+
+    /** How many ability slots a player has; slots are numbered from 1. */
+    int SLOTS = 6;
+
+    /**
+     * Registers an ability; registering the same id again replaces it and keeps players' state.
+     *
+     * @param ability the ability
+     */
+    void register(Ability ability);
+
+    /**
+     * @param abilityId an ability's id
+     * @return the registered ability, or empty
+     */
+    Optional<Ability> find(String abilityId);
+
+    /**
+     * Registers a combo; registering the same id again replaces it. A player can do a combo when they own the
+     * ability of every step. Its result must be a registered ability; it need not be owned.
+     *
+     * @param combo the combo
+     */
+    void register(Combo combo);
+
+    /**
+     * Lets a player use an ability.
+     *
+     * @param player the player
+     * @param abilityId the ability's id
+     * @return the ability, or {@code Ability.Unknown}
+     */
+    Result<Ability> grant(PlayerId player, String abilityId);
+
+    /**
+     * Takes an ability from a player: it leaves their slots and, if it is a toggle that is on, turns off. Their
+     * mastery is kept. Does nothing if they do not have it.
+     *
+     * @param player the player
+     * @param abilityId the ability's id
+     */
+    void revoke(PlayerId player, String abilityId);
+
+    /**
+     * Uses an ability as if the player pressed its key.
+     *
+     * @param player the player
+     * @param abilityId the ability's id
+     * @return the use, or {@code Ability.Unknown}, {@code Ability.NotOwned}, {@code Ability.Refused},
+     *     {@code Ability.OnCooldown} or {@code Ability.NotEnoughEnergy}
+     */
+    Result<AbilityUse> use(PlayerId player, String abilityId);
+
+    /**
+     * Lets a mod refuse uses: a silenced player, a no-magic area. Asked after the player is known to own the
+     * ability and before anything is spent. Turning a toggle off is never asked: it is always allowed.
+     *
+     * @param check answers with the reason to show the player, or empty to let the use go on; the use fails with
+     *     {@code Ability.Refused}
+     */
+    void beforeUse(BiFunction<PlayerId, Ability, Optional<String>> check);
+
+    /**
+     * Puts an ability in one of a player's slots.
+     *
+     * @param player the player
+     * @param slot the slot, from 1 to {@link #SLOTS}
+     * @param abilityId the ability's id
+     * @return the ability, or {@code Ability.NoSuchSlot}, {@code Ability.Unknown} or {@code Ability.NotOwned}
+     */
+    Result<Ability> setSlot(PlayerId player, int slot, String abilityId);
+
+    /**
+     * Uses the ability in a slot.
+     *
+     * @param player the player
+     * @param slot the slot, from 1 to {@link #SLOTS}
+     * @return the use, {@code Ability.EmptySlot}, or an error of {@link #use}
+     */
+    Result<AbilityUse> useSlot(PlayerId player, int slot);
+
+    /**
+     * @param player the player
+     * @return the player's granted abilities, their state and their slots
+     */
+    PlayerAbilities of(PlayerId player);
+}

@@ -1,0 +1,29 @@
+{
+    "Group": "OFATech",
+    "Name": "HelixCore",
+    "Version": "0.1.0",
+    "Description": "HelixCore, a Hytale framework for player powers, abilities, combos, genetics, skill trees and quests.",
+    "Authors": [
+        {
+            "Name": "CaioMBA",
+            "Email": "caiombaraujo@gmail.com",
+            "Url": "https://github.com/CaioMBA"
+        }
+    ],
+    "Website": "https://github.com/OFA-Tech/HelixCore-HytaleMod",
+    "ServerVersion": ">=0.7.2 <0.8.0",
+    "Dependencies": {
+        "Hytale:AssetModule": "*",
+        "Hytale:EntityModule": "*",
+        "OFATech:ControlCore": ">=0.21.0"
+    },
+    "OptionalDependencies": {
+        
+    },
+    "DisabledByDefault": false,
+    "Main": "net.ofatech.helixcore.Main",
+    "IncludesAssetPack": true,
+    "UpdateChecker": {
+        "CurseForge": ""
+    }
+}

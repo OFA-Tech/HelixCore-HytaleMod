@@ -1,0 +1,120 @@
+package net.ofatech.helixcore.application.progress;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.ChoicesApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.domain.model.progress.Choice;
+import net.ofatech.helixcore.domain.ports.StateStore;
+
+public final class ChoiceService implements ChoicesApi {
+
+    private static final String SOURCE = "choice:";
+
+    private final StateStore<Choice.State> store;
+    private final PowersApi powers;
+    private final BiConsumer<PlayerId, String> signal;
+    private final Map<String, Choice> choices = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Choice.State> states = new ConcurrentHashMap<>();
+
+    /**
+     * @param store where choices are saved
+     * @param powers where the chosen options give what they give
+     * @param signal receives {@code unlock:<id>} and {@code choice:<id>}
+     */
+    public ChoiceService(StateStore<Choice.State> store, PowersApi powers, BiConsumer<PlayerId, String> signal) {
+        this.store = store;
+        this.powers = powers;
+        this.signal = signal;
+    }
+
+    @Override
+    public void register(Choice choice) {
+        choices.put(Guard.notNull(choice, "choice").id(), choice);
+    }
+
+    public Collection<Choice> registered() {
+        return new TreeMap<>(choices).values();
+    }
+
+    @Override
+    public Result<Choice> unlock(PlayerId player, String choiceId) {
+        Result<Choice> known = known(choiceId);
+        boolean first = false;
+        synchronized (this) {
+            if (known.isSuccess() && !of(player).unlocked().contains(choiceId)) {
+                save(player, of(player).withUnlocked(choiceId));
+                first = true;
+            }
+        }
+        if (first) {
+            signal.accept(player, "unlock:" + choiceId);
+        }
+        return known;
+    }
+
+    @Override
+    public Result<Choice> choose(PlayerId player, String choiceId) {
+        Result<Choice> known = known(choiceId);
+        if (!known.isSuccess()) {
+            return known;
+        }
+        Choice choice = known.value();
+        synchronized (this) {
+            if (!choice.open() && !of(player).unlocked().contains(choice.id())) {
+                return Result.failure(
+                        Error.forbidden("Choice.Locked", "You have not unlocked " + choice.name() + " yet."));
+            }
+            save(player, of(player).withActive(choice.group(), choice.id()));
+            powers.set(player, SOURCE + choice.group(), choice.gives());
+        }
+        signal.accept(player, "choice:" + choice.id());
+        return known;
+    }
+
+    @Override
+    public synchronized void clear(PlayerId player, String group) {
+        if (of(player).active().containsKey(group)) {
+            save(player, of(player).withActive(group, null));
+            powers.set(player, SOURCE + group, List.of());
+        }
+    }
+
+    @Override
+    public Choice.State of(PlayerId player) {
+        return states.computeIfAbsent(Guard.notNull(player, "player"), store::load);
+    }
+
+    /** Gives a player who joined what their chosen options give. */
+    public synchronized void load(PlayerId player) {
+        of(player).active().forEach((group, id) -> {
+            Choice choice = choices.get(id);
+            powers.set(player, SOURCE + group, choice == null ? List.of() : choice.gives());
+        });
+    }
+
+    /** Drops what is kept in memory for a player who left. */
+    public void forget(PlayerId player) {
+        states.remove(player);
+    }
+
+    private Result<Choice> known(String choiceId) {
+        Choice choice = choiceId == null ? null : choices.get(choiceId);
+        return choice != null
+                ? Result.success(choice)
+                : Result.failure(Error.notFound("Choice.Unknown", "There is no option " + choiceId + "."));
+    }
+
+    private void save(PlayerId player, Choice.State next) {
+        states.put(player, next);
+        store.save(player, next);
+    }
+}

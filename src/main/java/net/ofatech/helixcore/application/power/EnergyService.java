@@ -1,0 +1,118 @@
+package net.ofatech.helixcore.application.power;
+
+import java.time.Clock;
+import java.util.Collection;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.domain.model.power.Resource;
+import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.StateStore;
+
+/**
+ * Every energy abilities can cost: registered ones are kept here per player, anything else (the game's Mana) is
+ * passed on to the game.
+ */
+public final class EnergyService implements Energy, EnergiesApi {
+
+    private final Energy game;
+    private final StateStore<Resource.State> store;
+    private final BiFunction<PlayerId, String, Boolean> has;
+    private final BiFunction<PlayerId, String, Boolean> denied;
+    private final Clock clock;
+    private final Map<String, Resource> resources = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Resource.State> states = new ConcurrentHashMap<>();
+
+    /**
+     * @param game the energies the game itself keeps, such as Mana
+     * @param store where players' energies are saved
+     * @param has whether a player currently has a registered energy
+     * @param denied whether an energy, the game's included, is taken from a player
+     * @param clock tells the time for regeneration
+     */
+    public EnergyService(
+            Energy game,
+            StateStore<Resource.State> store,
+            BiFunction<PlayerId, String, Boolean> has,
+            BiFunction<PlayerId, String, Boolean> denied,
+            Clock clock) {
+        this.denied = denied;
+        this.game = game;
+        this.store = store;
+        this.has = has;
+        this.clock = clock;
+    }
+
+    @Override
+    public void register(Resource resource) {
+        resources.put(Guard.notNull(resource, "resource").id(), resource);
+    }
+
+    public Collection<Resource> registered() {
+        return new TreeMap<>(resources).values();
+    }
+
+    @Override
+    public double available(PlayerId player, String resourceId) {
+        Resource resource = resources.get(resourceId);
+        if (denied.apply(player, resourceId)) {
+            return 0;
+        }
+        if (resource == null) {
+            return game.available(player, resourceId);
+        }
+        return has.apply(player, resourceId) ? resource.amount(state(player), clock.instant()) : 0;
+    }
+
+    @Override
+    public void spend(PlayerId player, String resourceId, double amount) {
+        if (resources.containsKey(resourceId)) {
+            add(player, resourceId, -amount);
+        } else {
+            game.spend(player, resourceId, amount);
+        }
+    }
+
+    @Override
+    public synchronized void add(PlayerId player, String resourceId, double amount) {
+        Resource resource = resources.get(resourceId);
+        if (resource != null && has.apply(player, resourceId)) {
+            Resource.State next = resource.changed(state(player), amount, clock.instant());
+            states.put(player, next);
+            store.save(player, next);
+        }
+    }
+
+    /**
+     * @param player the player
+     * @return the registered energies the player has, as one line such as {@code Blood 12/20 | Rage 40/100};
+     *     empty if they have none
+     */
+    public String summary(PlayerId player) {
+        StringBuilder line = new StringBuilder();
+        for (Resource resource : registered()) {
+            if (has.apply(player, resource.id()) && !denied.apply(player, resource.id())) {
+                line.append(line.isEmpty() ? "" : " | ")
+                        .append(resource.name())
+                        .append(' ')
+                        .append((int) available(player, resource.id()))
+                        .append('/')
+                        .append((int) resource.max());
+            }
+        }
+        return line.toString();
+    }
+
+    /** Drops what is kept in memory for a player who left. */
+    public void forget(PlayerId player) {
+        states.remove(player);
+    }
+
+    private Resource.State state(PlayerId player) {
+        return states.computeIfAbsent(player, store::load);
+    }
+}

@@ -1,0 +1,80 @@
+package net.ofatech.helixcore.domain.model.hud;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+
+/**
+ * What one ability slot shows on the HUD.
+ *
+ * @param slot the slot number, from 1
+ * @param key the keys that use the slot, as text
+ * @param name the ability's name; empty for an empty slot
+ * @param state what the slot can do right now
+ * @param secondsLeft whole seconds of cooldown left, rounded up; zero unless cooling down
+ * @param mastery the player's mastery of the ability, rounded down
+ */
+public record SlotView(int slot, String key, String name, State state, long secondsLeft, int mastery) {
+
+    /** What a slot can do right now. */
+    public enum State {
+        EMPTY,
+        READY,
+        /** A toggle that is on. */
+        ON,
+        COOLDOWN,
+        /** The slot holds an ability no mod registers any more. */
+        MISSING
+    }
+
+    /**
+     * Builds every slot of a player. Pure: it reads no clock or store.
+     *
+     * @param abilities the player's abilities
+     * @param find looks a registered ability up by id
+     * @param keys the key text of a slot number
+     * @param now the moment to show
+     * @param slots how many slots there are
+     * @return one view per slot, in order
+     */
+    public static List<SlotView> all(
+            PlayerAbilities abilities,
+            Function<String, Optional<Ability>> find,
+            IntFunction<String> keys,
+            Instant now,
+            int slots) {
+        List<SlotView> views = new ArrayList<>();
+        for (int slot = 1; slot <= slots; slot++) {
+            String id = abilities.slots().get(slot);
+            String key = keys.apply(slot);
+            if (id == null) {
+                views.add(new SlotView(slot, key, "", State.EMPTY, 0, 0));
+                continue;
+            }
+            Optional<Ability> ability = find.apply(id);
+            if (ability.isEmpty()) {
+                views.add(new SlotView(slot, key, id, State.MISSING, 0, 0));
+                continue;
+            }
+            AbilityInstance instance = abilities.instance(id);
+            int mastery = (int) instance.mastery();
+            String name = ability.get().displayName();
+            if (instance.toggled()) {
+                views.add(new SlotView(slot, key, name, State.ON, 0, mastery));
+            } else if (now.isBefore(instance.cooldownUntil())) {
+                long millis = Duration.between(now, instance.cooldownUntil()).toMillis();
+                views.add(new SlotView(slot, key, name, State.COOLDOWN, (millis + 999) / 1000, mastery));
+            } else {
+                views.add(new SlotView(slot, key, name, State.READY, 0, mastery));
+            }
+        }
+        return List.copyOf(views);
+    }
+}

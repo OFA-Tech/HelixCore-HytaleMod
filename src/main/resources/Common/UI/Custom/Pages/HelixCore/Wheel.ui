@@ -1,0 +1,99 @@
+$C = "../../Common.ui";
+
+@InfoStyle = (...$C.@DefaultLabelStyle, FontSize: 14, TextColor: #E8A93B, Wrap: true);
+
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  $C.@DecoratedContainer {
+    Anchor: (Width: 700);
+
+    #Title {
+      $C.@Title {
+        @Text = "Skill wheel";
+      }
+    }
+
+    #Content {
+      LayoutMode: Top;
+      Padding: (Full: 14);
+
+      Label #Info {
+        Text: "";
+        Style: @InfoStyle;
+        Anchor: (Height: 22, Bottom: 6);
+      }
+
+      Group #Cells {
+        Anchor: (Width: 640, Height: 640);
+      }
+
+      Group #Picker {
+        LayoutMode: Left;
+        Visible: false;
+        Anchor: (Height: 34, Top: 8);
+
+        $C.@SmallSecondaryTextButton #Put1 {
+          Text: "Slot 1";
+          Anchor: (Width: 88, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #Put2 {
+          Text: "Slot 2";
+          Anchor: (Width: 88, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #Put3 {
+          Text: "Slot 3";
+          Anchor: (Width: 88, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #Put4 {
+          Text: "Slot 4";
+          Anchor: (Width: 88, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #Put5 {
+          Text: "Slot 5";
+          Anchor: (Width: 88, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #Put6 {
+          Text: "Slot 6";
+          Anchor: (Width: 88, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #CancelPick {
+          Text: "Cancel";
+          Anchor: (Width: 88, Height: 32);
+        }
+      }
+
+      Group {
+        LayoutMode: Left;
+        Anchor: (Height: 34, Top: 8);
+
+        $C.@SmallSecondaryTextButton #Prev {
+          Text: "Previous page";
+          Anchor: (Width: 150, Height: 32, Right: 6);
+        }
+
+        $C.@SmallSecondaryTextButton #Next {
+          Text: "Next page";
+          Anchor: (Width: 150, Height: 32, Right: 6);
+        }
+
+        Group {
+          FlexWeight: 1;
+        }
+
+        $C.@SmallSecondaryTextButton #CloseButton {
+          Text: "Close";
+          Anchor: (Width: 120, Height: 32);
+        }
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

@@ -1,0 +1,313 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.component.AddReason;
+import com.hypixel.hytale.component.ArchetypeChunk;
+import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.ComponentAccessor;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.RemoveReason;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
+import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import javax.annotation.Nonnull;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.ports.ActorFacts;
+import net.ofatech.helixcore.domain.ports.Nearby;
+
+/**
+ * Who holds powers in the world: every player, and the NPCs whose role is a registered creature. NPCs are followed
+ * as they enter and leave the world, and everything that looks up a holder's entity goes through here, so the same
+ * code serves players and NPCs.
+ */
+public final class HytaleActors implements ActorFacts, Nearby {
+
+    private static final long FIGHT_MILLIS = 6000;
+
+    private final Map<UUID, Ref<EntityStore>> npcs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> fought = new ConcurrentHashMap<>();
+    private volatile Predicate<String> known = role -> false;
+    private volatile BiConsumer<UUID, String> appeared = (id, role) -> {};
+    private volatile Consumer<UUID> left = id -> {};
+
+    /**
+     * @param known whether NPCs of a role are creatures
+     * @param appeared called with the entity id and role of a creature that entered the world
+     * @param left called with the entity id of a creature that left it
+     */
+    public void bind(Predicate<String> known, BiConsumer<UUID, String> appeared, Consumer<UUID> left) {
+        this.known = known;
+        this.appeared = appeared;
+        this.left = left;
+    }
+
+    /**
+     * @param id a holder's id
+     * @return whether it is an NPC in the world, not a player; what an NPC holds is never saved
+     */
+    public boolean isNpc(UUID id) {
+        return npcs.containsKey(id);
+    }
+
+    /**
+     * @param id a holder's id
+     * @return the holder's entity, or {@code null} if it is not in a world
+     */
+    public Ref<EntityStore> ref(UUID id) {
+        Ref<EntityStore> npc = npcs.get(id);
+        if (npc != null) {
+            return npc.isValid() ? npc : null;
+        }
+        PlayerRef player = Universe.get().getPlayer(id);
+        Ref<EntityStore> entity = player == null ? null : player.getReference();
+        return entity == null || !entity.isValid() ? null : entity;
+    }
+
+    /**
+     * @param entity an entity
+     * @param accessor where to read its components
+     * @return the holder's id: a player's, or a followed NPC's; {@code null} for anything else
+     */
+    public UUID idOf(Ref<EntityStore> entity, ComponentAccessor<EntityStore> accessor) {
+        if (entity == null || !entity.isValid()) {
+            return null;
+        }
+        PlayerRef player = accessor.getComponent(entity, PlayerRef.getComponentType());
+        if (player != null) {
+            return player.getUuid();
+        }
+        if (npcs.isEmpty()) {
+            return null;
+        }
+        UUIDComponent id = accessor.getComponent(entity, UUIDComponent.getComponentType());
+        return id != null && npcs.containsKey(id.getUuid()) ? id.getUuid() : null;
+    }
+
+    @Override
+    public boolean fighting(PlayerId actor) {
+        return System.currentTimeMillis() - fought.getOrDefault(actor.value(), 0L) < FIGHT_MILLIS;
+    }
+
+    @Override
+    public double healthFraction(PlayerId actor) {
+        Ref<EntityStore> entity = ref(actor.value());
+        if (entity == null) {
+            return 1;
+        }
+        World world = entity.getStore().getExternalData().getWorld();
+        try {
+            return world.isInThread()
+                    ? health(entity)
+                    : CompletableFuture.supplyAsync(() -> health(entity), world).get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 1;
+        } catch (ExecutionException | TimeoutException e) {
+            return 1;
+        }
+    }
+
+    @Override
+    public Set<UUID> near(UUID center, Collection<UUID> others, double radius) {
+        Ref<EntityStore> middle = ref(center);
+        if (middle == null || others.isEmpty()) {
+            return Set.of();
+        }
+        World world = middle.getStore().getExternalData().getWorld();
+        try {
+            return world.isInThread()
+                    ? within(middle, others, radius)
+                    : CompletableFuture.supplyAsync(() -> within(middle, others, radius), world)
+                            .get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Set.of();
+        } catch (ExecutionException | TimeoutException e) {
+            return Set.of();
+        }
+    }
+
+    private Set<UUID> within(Ref<EntityStore> middle, Collection<UUID> others, double radius) {
+        Set<UUID> near = new HashSet<>();
+        TransformComponent here =
+                middle.isValid() ? middle.getStore().getComponent(middle, TransformComponent.getComponentType()) : null;
+        if (here == null) {
+            return near;
+        }
+        for (UUID other : others) {
+            Ref<EntityStore> entity = ref(other);
+            // Another world is never near, however close the numbers are.
+            TransformComponent there = entity == null || entity.getStore() != middle.getStore()
+                    ? null
+                    : entity.getStore().getComponent(entity, TransformComponent.getComponentType());
+            if (there != null && there.getPosition().distance(here.getPosition()) <= radius) {
+                near.add(other);
+            }
+        }
+        return near;
+    }
+
+    /**
+     * @param spared whether the first may not hurt the second, as members of one group or of allied groups
+     * @return the system that takes away such damage; register it once
+     */
+    public DamageEventSystem protection(java.util.function.BiPredicate<UUID, UUID> spared) {
+        return new Protection(spared);
+    }
+
+    private final class Protection extends DamageEventSystem {
+
+        private final java.util.function.BiPredicate<UUID, UUID> spared;
+
+        Protection(java.util.function.BiPredicate<UUID, UUID> spared) {
+            this.spared = spared;
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return PlayerRef.getComponentType();
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (!(damage.getSource() instanceof Damage.EntitySource source)) {
+                return;
+            }
+            PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
+            Ref<EntityStore> attacker = source.getRef();
+            PlayerRef hitter = attacker == null || !attacker.isValid()
+                    ? null
+                    : store.getComponent(attacker, PlayerRef.getComponentType());
+            if (hurt != null && hitter != null && spared.test(hitter.getUuid(), hurt.getUuid())) {
+                damage.setAmount(0);
+            }
+        }
+    }
+
+    private static double health(Ref<EntityStore> entity) {
+        EntityStatMap stats =
+                entity.isValid() ? entity.getStore().getComponent(entity, EntityStatMap.getComponentType()) : null;
+        EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
+        return health == null || health.getMax() <= 0 ? 1 : (double) health.get() / health.getMax();
+    }
+
+    /**
+     * @return the system that follows creatures entering and leaving the world; register it once
+     */
+    public RefSystem<EntityStore> tracker() {
+        return new Tracker();
+    }
+
+    /**
+     * @return the system that notes when a creature hurts something or is hurt; register it once
+     */
+    public DamageEventSystem fights() {
+        return new Fights();
+    }
+
+    private final class Tracker extends RefSystem<EntityStore> {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return NPCEntity.getComponentType();
+        }
+
+        @Override
+        public void onEntityAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull AddReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            NPCEntity npc = commands.getComponent(ref, NPCEntity.getComponentType());
+            UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
+            String role = npc == null ? null : npc.getNPCTypeId();
+            if (id == null || role == null || !known.test(role)) {
+                return;
+            }
+            npcs.put(id.getUuid(), ref);
+            appeared.accept(id.getUuid(), role);
+        }
+
+        @Override
+        public void onEntityRemove(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull RemoveReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            if (npcs.isEmpty()) {
+                return;
+            }
+            UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+            if (id != null && npcs.remove(id.getUuid()) != null) {
+                fought.remove(id.getUuid());
+                left.accept(id.getUuid());
+            }
+        }
+    }
+
+    private final class Fights extends DamageEventSystem {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return Query.and(EntityStatMap.getComponentType());
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (npcs.isEmpty()) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            UUIDComponent hurt = chunk.getComponent(index, UUIDComponent.getComponentType());
+            if (hurt != null && npcs.containsKey(hurt.getUuid())) {
+                fought.put(hurt.getUuid(), now);
+            }
+            if (damage.getSource() instanceof Damage.EntitySource source) {
+                Ref<EntityStore> attacker = source.getRef();
+                UUIDComponent hitter = attacker == null || !attacker.isValid()
+                        ? null
+                        : store.getComponent(attacker, UUIDComponent.getComponentType());
+                if (hitter != null && npcs.containsKey(hitter.getUuid())) {
+                    fought.put(hitter.getUuid(), now);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,119 @@
+package net.ofatech.helixcore.domain.model.ability;
+
+import java.time.Duration;
+import java.util.Optional;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.combo.ComboMatch;
+
+/**
+ * Something a player does with a key: one registered object per ability, shared by every player. What differs per
+ * player lives in an {@link AbilityInstance}. Subclass it and override what the ability needs; whether a use is
+ * allowed is decided by {@link AbilityRules}.
+ */
+public abstract class Ability {
+
+    private final String id;
+    private final Activation activation;
+
+    /**
+     * @param id unique id, {@code modId:name}, for example {@code demo:fireball}
+     * @param activation how a key press uses the ability
+     */
+    protected Ability(String id, Activation activation) {
+        this.id = Guard.notBlank(id, "id");
+        this.activation = Guard.notNull(activation, "activation");
+    }
+
+    public final String id() {
+        return id;
+    }
+
+    public final Activation activation() {
+        return activation;
+    }
+
+    /**
+     * The name players see.
+     *
+     * @return by default the id's name part in title case: {@code demo:fire-bolt} is "Fire Bolt"
+     */
+    public String displayName() {
+        return titleCase(id.substring(id.indexOf(':') + 1));
+    }
+
+    /**
+     * Where the skill wheel lists the ability: its inner ring.
+     *
+     * @return by default the id's mod part in title case: {@code demo:fire-bolt} is under "Demo"
+     */
+    public String category() {
+        return titleCase(id.contains(":") ? id.substring(0, id.indexOf(':')) : "Other");
+    }
+
+    /**
+     * A sub-list within the category, shown as the wheel's middle ring when a category has more than one.
+     *
+     * @return by default none
+     */
+    public String group() {
+        return "";
+    }
+
+    private static String titleCase(String text) {
+        StringBuilder name = new StringBuilder();
+        for (String word : text.split("[-_. ]+")) {
+            if (!word.isEmpty()) {
+                name.append(name.isEmpty() ? "" : " ")
+                        .append(Character.toUpperCase(word.charAt(0)))
+                        .append(word.substring(1));
+            }
+        }
+        return name.toString();
+    }
+
+    /**
+     * How long the ability cannot be used again: after a press, or after a toggle turns off.
+     *
+     * @param instance the player's state, for abilities that cool down faster with mastery
+     * @return the cooldown; none by default
+     */
+    public Duration cooldown(AbilityInstance instance) {
+        return Duration.ZERO;
+    }
+
+    /**
+     * What a press, or turning a toggle on, spends.
+     *
+     * @return the cost; nothing by default
+     */
+    public Optional<Cost> cost() {
+        return Optional.empty();
+    }
+
+    /**
+     * The highest mastery a player can reach; each use adds one.
+     *
+     * @return the maximum; zero (no mastery) by default
+     */
+    public double maxMastery() {
+        return 0;
+    }
+
+    /**
+     * Runs after an allowed use, with the cost already spent. Called on a background thread: move world work to
+     * the world's thread.
+     *
+     * @param player who used the ability
+     * @param use what the press did and the player's new state
+     */
+    public void onUse(PlayerId player, AbilityUse use) {}
+
+    /**
+     * Runs when a combo whose result is this ability is completed, after the last step's own {@link #onUse}.
+     *
+     * @param player who completed the combo
+     * @param match the combo, and whether its timing was perfect
+     */
+    public void onCombo(PlayerId player, ComboMatch match) {}
+}

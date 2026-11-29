@@ -1,0 +1,10 @@
+$C = "../../Common.ui";
+
+Group {
+  Anchor: (Left: 0, Top: 0, Width: 120, Height: 40);
+
+  $C.@SmallSecondaryTextButton #Button {
+    Text: "";
+    Anchor: (Full: 0);
+  }
+}

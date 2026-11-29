@@ -1,0 +1,164 @@
+package net.ofatech.helixcore.application.power;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
+import net.ofatech.helixcore.domain.model.power.Contribution.EnergyAccess;
+import net.ofatech.helixcore.domain.model.power.Contribution.Look;
+import net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.ports.TraitEffects;
+
+/**
+ * What every source currently gives every online player. Nothing here is saved: each source (genes, skill trees,
+ * other mods) keeps its own state and sets its contributions again when the player comes back.
+ */
+public final class PowerService implements PowersApi {
+
+    private final AbilityService abilities;
+    private final TraitEffects effects;
+    private final Map<String, Trait> traits = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Map<String, List<Contribution>>> sources = new ConcurrentHashMap<>();
+    private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
+
+    public PowerService(AbilityService abilities, TraitEffects effects) {
+        this.abilities = abilities;
+        this.effects = effects;
+    }
+
+    @Override
+    public void register(Trait trait) {
+        traits.put(Guard.notNull(trait, "trait").id(), trait);
+    }
+
+    @Override
+    public void set(PlayerId player, String source, List<Contribution> contributions) {
+        Guard.notBlank(source, "source");
+        List<Contribution> given = List.copyOf(contributions);
+        sources.compute(Guard.notNull(player, "player"), (id, bySource) -> {
+            Map<String, List<Contribution>> next = bySource == null ? new TreeMap<>() : new TreeMap<>(bySource);
+            if (given.isEmpty()) {
+                next.remove(source);
+            } else {
+                next.put(source, given);
+            }
+            return next;
+        });
+        Set<String> granted = new HashSet<>();
+        for (Contribution contribution : given) {
+            if (contribution instanceof AbilityGrant grant) {
+                granted.add(grant.abilityId());
+            }
+        }
+        abilities.setSource(player, source, granted);
+        effects.apply(player, traits(player));
+        listeners.forEach(listener -> listener.accept(player));
+    }
+
+    @Override
+    public List<Contribution> of(PlayerId player) {
+        List<Contribution> all = new ArrayList<>();
+        sources.getOrDefault(player, Map.of()).values().forEach(all::addAll);
+        return all;
+    }
+
+    @Override
+    public double trait(PlayerId player, String traitId) {
+        return traits(player).getOrDefault(traitId, 0.0);
+    }
+
+    @Override
+    public Map<String, Double> traits(PlayerId player) {
+        Map<String, List<Double>> bonuses = new HashMap<>();
+        for (Contribution contribution : of(player)) {
+            if (contribution instanceof TraitBonus bonus) {
+                bonuses.computeIfAbsent(bonus.traitId(), id -> new ArrayList<>())
+                        .add(bonus.value());
+            }
+        }
+        Map<String, Double> values = new TreeMap<>();
+        // A trait nobody registered still counts, its bonuses adding up from zero: that is how the resistance to
+        // each of the game's damage causes works without a registration per cause.
+        bonuses.forEach((id, given) ->
+                values.put(id, given.stream().mapToDouble(Double::doubleValue).sum()));
+        traits.values()
+                .forEach(trait -> values.put(trait.id(), trait.combine(bonuses.getOrDefault(trait.id(), List.of()))));
+        return values;
+    }
+
+    @Override
+    public Set<String> speciesTags(PlayerId player) {
+        Set<String> tags = new HashSet<>();
+        of(player).forEach(contribution -> {
+            if (contribution instanceof SpeciesTag tag) {
+                tags.add(tag.tag());
+            }
+        });
+        return tags;
+    }
+
+    @Override
+    public Set<String> energies(PlayerId player) {
+        Set<String> energies = new HashSet<>();
+        of(player).forEach(contribution -> {
+            if (contribution instanceof EnergyAccess access) {
+                energies.add(access.resource());
+            }
+        });
+        return energies;
+    }
+
+    @Override
+    public Set<String> deniedEnergies(PlayerId player) {
+        Set<String> denied = new HashSet<>();
+        of(player).forEach(contribution -> {
+            if (contribution instanceof Contribution.EnergyDenied energy) {
+                denied.add(energy.resource());
+            }
+        });
+        return denied;
+    }
+
+    @Override
+    public Map<String, String> looks(PlayerId player) {
+        // Sources are visited in name order, so when two set the same feature the later name wins, every time.
+        Map<String, String> looks = new TreeMap<>();
+        of(player).forEach(contribution -> {
+            if (contribution instanceof Look look) {
+                looks.put(look.feature(), look.value());
+            }
+        });
+        return looks;
+    }
+
+    /**
+     * @param listener called with the player after their contributions changed
+     */
+    public void onChange(Consumer<PlayerId> listener) {
+        listeners.add(listener);
+    }
+
+    /** Applies a player's traits to the game again, for when the game put something back to its default. */
+    public void reapply(PlayerId player) {
+        effects.apply(player, traits(player));
+    }
+
+    /** Drops what is kept in memory for a player who left. */
+    public void forget(PlayerId player) {
+        sources.remove(player);
+    }
+}

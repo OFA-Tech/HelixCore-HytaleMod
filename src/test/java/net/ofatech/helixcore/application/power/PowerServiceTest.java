@@ -1,0 +1,150 @@
+package net.ofatech.helixcore.application.power;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
+import net.ofatech.helixcore.domain.model.power.Contribution.EnergyAccess;
+import net.ofatech.helixcore.domain.model.power.Contribution.Look;
+import net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class PowerServiceTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    private final List<String> log = new ArrayList<>();
+    private final Map<PlayerId, PlayerAbilities> saved = new HashMap<>();
+    private final AbilityService abilities = new AbilityService(
+            new AbilityStore() {
+                @Override
+                public PlayerAbilities load(PlayerId player) {
+                    return saved.getOrDefault(player, PlayerAbilities.EMPTY);
+                }
+
+                @Override
+                public void save(PlayerId player, PlayerAbilities value) {
+                    saved.put(player, value);
+                }
+            },
+            new Energy() {
+                @Override
+                public double available(PlayerId player, String resource) {
+                    return 0;
+                }
+
+                @Override
+                public void spend(PlayerId player, String resource, double amount) {}
+            },
+            Clock.systemUTC());
+    private final List<Map<String, Double>> applied = new ArrayList<>();
+    private final PowerService powers = new PowerService(abilities, (player, values) -> applied.add(values));
+
+    @BeforeEach
+    void register() {
+        abilities.register(new Ability("demo:mist", Activation.TOGGLE) {
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("mist " + use.kind());
+            }
+        });
+        abilities.register(new Ability("demo:bite", Activation.PRESS) {});
+        powers.register(new Trait("demo:health", Trait.Stacking.ADD, 0));
+        powers.register(new Trait("demo:speed", Trait.Stacking.MULTIPLY, 1));
+        powers.register(new Trait("demo:flight", Trait.Stacking.MAX, 0));
+    }
+
+    @Test
+    void aSourceDeniesAnEnergyUntilItIsGone() {
+        powers.set(
+                ANA, "curse", List.of(new net.ofatech.helixcore.domain.model.power.Contribution.EnergyDenied("mana")));
+        assertThat(powers.deniedEnergies(ANA)).containsExactly("mana");
+
+        powers.set(ANA, "curse", List.of());
+        assertThat(powers.deniedEnergies(ANA)).isEmpty();
+    }
+
+    @Test
+    void whatSourcesGiveAddsUpAndEachSourceIsReplacedAsAWhole() {
+        powers.set(ANA, "genes", List.of(new TraitBonus("demo:health", 10), new TraitBonus("demo:speed", 1.2)));
+        powers.set(ANA, "skills", List.of(new TraitBonus("demo:health", 5), new TraitBonus("demo:speed", 1.5)));
+
+        assertThat(powers.trait(ANA, "demo:health")).isEqualTo(15);
+        assertThat(powers.trait(ANA, "demo:speed")).isCloseTo(1.8, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(powers.trait(ANA, "demo:flight")).isZero();
+
+        powers.set(ANA, "genes", List.of(new TraitBonus("demo:flight", 1)));
+
+        assertThat(powers.traits(ANA))
+                .containsEntry("demo:health", 5.0)
+                .containsEntry("demo:speed", 1.5)
+                .containsEntry("demo:flight", 1.0);
+        assertThat(applied.getLast()).isEqualTo(powers.traits(ANA));
+    }
+
+    @Test
+    void abilitiesFromASourceAreUsableAndLeaveWithIt() {
+        powers.set(ANA, "genes", List.of(new AbilityGrant("demo:mist"), new AbilityGrant("demo:bite")));
+        powers.set(ANA, "skills", List.of(new AbilityGrant("demo:bite")));
+        abilities.setSlot(ANA, 1, "demo:mist");
+        abilities.setSlot(ANA, 2, "demo:bite");
+        abilities.use(ANA, "demo:mist");
+
+        powers.set(ANA, "genes", List.of());
+
+        assertThat(abilities.of(ANA).granted()).containsExactly("demo:bite");
+        assertThat(abilities.of(ANA).slots()).isEqualTo(Map.of(2, "demo:bite"));
+        assertThat(log).containsExactly("mist TOGGLED_ON", "mist TOGGLED_OFF");
+        assertThat(saved.get(ANA).granted())
+                .as("sourced abilities are never saved as direct grants")
+                .isEmpty();
+    }
+
+    @Test
+    void tagsEnergiesAndLooksAreReadFromEverySource() {
+        powers.set(
+                ANA, "genes", List.of(new SpeciesTag("vampire"), new EnergyAccess("blood"), new Look("eyes", "red")));
+        powers.set(ANA, "rite", List.of(new SpeciesTag("werewolf"), new Look("eyes", "gold")));
+
+        assertThat(powers.speciesTags(ANA)).containsExactlyInAnyOrder("vampire", "werewolf");
+        assertThat(powers.energies(ANA)).containsExactly("blood");
+        assertThat(powers.looks(ANA)).isEqualTo(Map.of("eyes", "gold"));
+        assertThat(powers.of(ANA)).hasSize(5).hasOnlyElementsOfType(Contribution.class);
+    }
+
+    @Test
+    void aTraitNobodyRegisteredAddsUpFromZero() {
+        powers.set(ANA, "genes", List.of(new TraitBonus("helixcore:resistance-fire", -0.5)));
+        powers.set(ANA, "skills", List.of(new TraitBonus("helixcore:resistance-fire", 0.2)));
+
+        assertThat(powers.trait(ANA, "helixcore:resistance-fire"))
+                .isCloseTo(-0.3, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(powers.trait(ANA, "helixcore:resistance-ice")).isZero();
+    }
+
+    @Test
+    void aPlayerWhoLeftHasNothingUntilSourcesSetItAgain() {
+        powers.set(ANA, "genes", List.of(new TraitBonus("demo:health", 10)));
+
+        powers.forget(ANA);
+
+        assertThat(powers.trait(ANA, "demo:health")).isZero();
+    }
+}

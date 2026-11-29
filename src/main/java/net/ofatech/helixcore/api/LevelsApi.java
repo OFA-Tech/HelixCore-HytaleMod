@@ -1,0 +1,90 @@
+package net.ofatech.helixcore.api;
+
+import java.util.Optional;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.progress.Leveling;
+
+/**
+ * Levels, experience, attributes and ranks. Get it with {@link HelixCoreApi#levels()}.
+ *
+ * <pre>{@code
+ * levels.configure(new Leveling(100, 100, 1.1, 3, 1));
+ * levels.reward("kill", 10);                       // every kill is worth 10 experience
+ * levels.register(new Leveling.Attribute("mymod:strength", "Strength", 99,
+ *         List.of(new Leveling.Attribute.Scaling("helixcore:strength", 0, 0.02))));
+ * levels.register(new Leveling.Rank("mymod:rank-s", "S", 80, List.of()));
+ * }</pre>
+ *
+ * A level gained pays attribute points and skill points and fires the signals {@code level-up} and
+ * {@code level:<n>}.
+ */
+public interface LevelsApi {
+
+    /**
+     * Sets how players level up; until this is called {@link Leveling#DEFAULT} applies.
+     *
+     * @param leveling the curve and what a level pays
+     */
+    void configure(Leveling leveling);
+
+    /**
+     * Registers an attribute; registering the same id again replaces it and keeps the points players put in.
+     *
+     * @param attribute the attribute
+     */
+    void register(Leveling.Attribute attribute);
+
+    /**
+     * Registers a rank; registering the same id again replaces it.
+     *
+     * @param rank the rank
+     */
+    void register(Leveling.Rank rank);
+
+    /**
+     * Registers a milestone; registering the same id again replaces it.
+     *
+     * @param milestone the milestone
+     */
+    void register(Leveling.Milestone milestone);
+
+    /**
+     * Makes a signal worth experience each time it fires, times its amount. HelixCore fires {@code kill} and
+     * {@code kill:<what>}, {@code ability:<id>}, {@code combo:<id>}, {@code form:<id>} and {@code quest:<id>}.
+     *
+     * @param signal the signal's name
+     * @param xp the experience for one; zero or less stops rewarding it
+     */
+    void reward(String signal, long xp);
+
+    /**
+     * @param player the player
+     * @param xp experience to give; zero or less does nothing
+     * @return their level afterwards
+     */
+    Leveling.State addXp(PlayerId player, long xp);
+
+    /**
+     * Spends a player's attribute points.
+     *
+     * @param player the player
+     * @param attributeId where to put the points
+     * @param points how many
+     * @return their level afterwards, or {@code Levels.UnknownAttribute}, {@code Levels.NotEnoughPoints} or
+     *     {@code Levels.AttributeFull}
+     */
+    Result<Leveling.State> spend(PlayerId player, String attributeId, int points);
+
+    /**
+     * @param player the player
+     * @return their level, experience and attribute points
+     */
+    Leveling.State of(PlayerId player);
+
+    /**
+     * @param player the player
+     * @return the rank with the highest level they have reached, if any
+     */
+    Optional<Leveling.Rank> rank(PlayerId player);
+}

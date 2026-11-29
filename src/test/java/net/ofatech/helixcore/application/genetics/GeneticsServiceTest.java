@@ -1,0 +1,319 @@
+package net.ofatech.helixcore.application.genetics;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.api.PlayerDataApi;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.power.PowerService;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.genetics.Gene;
+import net.ofatech.helixcore.domain.model.genetics.Gene.Allele;
+import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
+import net.ofatech.helixcore.domain.model.genetics.Genome;
+import net.ofatech.helixcore.domain.model.genetics.Genome.Pair;
+import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
+import net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
+import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
+import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class GeneticsServiceTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+
+    private final TestClock clock = new TestClock();
+    private final Map<String, String> data = new HashMap<>();
+    private final PlayerDataApi playerData = new PlayerDataApi() {
+        @Override
+        public Optional<String> get(PlayerId player, String modId, String key) {
+            return Optional.ofNullable(data.get(player + "|" + key));
+        }
+
+        @Override
+        public void put(PlayerId player, String modId, String key, String value) {
+            data.put(player + "|" + key, value);
+        }
+
+        @Override
+        public void remove(PlayerId player, String modId, String key) {
+            data.remove(player + "|" + key);
+        }
+    };
+    private AbilityService abilities;
+
+    private boolean sunlight;
+    private final PlayerFacts facts = new PlayerFacts() {
+        @Override
+        public boolean inSunlight(PlayerId player) {
+            return sunlight;
+        }
+
+        @Override
+        public double healthFraction(PlayerId player) {
+            return 1;
+        }
+
+        @Override
+        public boolean night(PlayerId player) {
+            return !sunlight;
+        }
+    };
+    private PowerService powers;
+    private GeneticsService genetics;
+
+    @BeforeEach
+    void start() {
+        abilities = new AbilityService(
+                new AbilityStore() {
+                    @Override
+                    public PlayerAbilities load(PlayerId player) {
+                        return PlayerAbilities.EMPTY;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, PlayerAbilities value) {}
+                },
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 0;
+                    }
+
+                    @Override
+                    public void spend(PlayerId player, String resource, double amount) {}
+                },
+                clock);
+        powers = new PowerService(abilities, (player, values) -> {});
+        powers.register(new Trait("demo:strength", Trait.Stacking.ADD, 0));
+        genetics = new GeneticsService(new JsonGeneticsStore(playerData), powers, facts, new Random(5), clock);
+        genetics.register(Gene.of(
+                "demo:vampirism",
+                new Allele(
+                        "vampire",
+                        1,
+                        List.of(
+                                new SpeciesTag("vampire"),
+                                new AbilityGrant("demo:bite"),
+                                new TraitBonus("demo:strength", 4))),
+                new Allele("none", 0, List.of())));
+        genetics.register(Gene.of(
+                        "demo:lycanthropy",
+                        new Allele("wolf", 1, List.of(new SpeciesTag("werewolf"), new AbilityGrant("demo:howl"))),
+                        new Allele("none", 0, List.of()))
+                .startingDormant());
+        genetics.register(new Species("demo:vampire", "Vampire", Set.of("vampire")));
+        genetics.register(new Species("demo:hybrid", "Hybrid", Set.of("vampire", "werewolf")));
+        genetics.register(new Race(
+                "demo:vampire",
+                "Vampire",
+                Map.of(
+                        "demo:vampirism", new Race.Fixed("vampire", "vampire"),
+                        "demo:lycanthropy", new Race.Fixed("wolf", "none"))));
+        genetics.register(new Race("demo:human", "Human", Map.of("demo:vampirism", new Race.Fixed("none", "none"))));
+    }
+
+    @Test
+    void pickingARaceGivesWhatItsActiveGenesGiveAndHidesDormantOnes() {
+        assertThat(genetics.assign(ANA, "demo:nope", Map.of()).error().code()).isEqualTo("Genetics.UnknownRace");
+
+        genetics.assign(ANA, "demo:vampire", Map.of());
+
+        assertThat(abilities.of(ANA).granted()).containsExactly("demo:bite");
+        assertThat(powers.trait(ANA, "demo:strength")).isEqualTo(4);
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Vampire");
+        assertThat(genetics.visibleGenes(ANA)).containsExactly("demo:vampirism");
+        assertThat(genetics.of(ANA).race()).contains("demo:vampire");
+    }
+
+    @Test
+    void awakeningADormantGeneChangesTheSpeciesWithoutChangingTheDna() {
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        Genome before = genetics.of(ANA).genome();
+
+        genetics.reveal(ANA, "demo:lycanthropy");
+        assertThat(genetics.visibleGenes(ANA)).contains("demo:lycanthropy");
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Vampire");
+
+        genetics.express(ANA, "demo:lycanthropy", Expression.ACTIVE);
+
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+        assertThat(abilities.of(ANA).granted()).containsExactlyInAnyOrder("demo:bite", "demo:howl");
+        assertThat(genetics.of(ANA).genome()).isEqualTo(before);
+        assertThat(genetics.express(ANA, "demo:absent", Expression.ACTIVE)
+                        .error()
+                        .code())
+                .isEqualTo("Genetics.NotCarried");
+    }
+
+    @Test
+    void aTemporaryExpressionEndsByItself() {
+        genetics.assign(ANA, "demo:vampire", Map.of());
+
+        genetics.expressFor(ANA, "demo:lycanthropy", Expression.ACTIVE, Duration.ofSeconds(30));
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+        assertThat(genetics.expression(ANA, "demo:lycanthropy")).contains(Expression.ACTIVE);
+
+        clock.advance(29_000);
+        genetics.tick();
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+
+        clock.advance(1_000);
+        genetics.tick();
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Vampire");
+        assertThat(genetics.expression(ANA, "demo:lycanthropy")).contains(Expression.DORMANT);
+        assertThat(genetics.of(ANA).expression())
+                .as("nothing temporary is saved")
+                .isEmpty();
+    }
+
+    @Test
+    void aTriggerSwitchesAGeneWhileItsConditionHoldsAndSavesNothing() {
+        genetics.register(new GeneTrigger("demo:lycanthropy", Expression.ACTIVE, GeneTrigger.Condition.atNight()));
+        genetics.register(new GeneTrigger("demo:vampirism", Expression.SUPPRESSED, GeneTrigger.Condition.inSunlight()));
+        genetics.assign(ANA, "demo:vampire", Map.of());
+
+        genetics.tick();
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+
+        sunlight = true;
+        genetics.tick();
+        assertThat(genetics.species(ANA)).as("the sun silences both").isEmpty();
+        assertThat(genetics.expression(ANA, "demo:vampirism")).contains(Expression.SUPPRESSED);
+
+        genetics.expressFor(ANA, "demo:vampirism", Expression.ACTIVE, Duration.ofSeconds(10));
+        genetics.tick();
+        assertThat(genetics.species(ANA))
+                .as("a potion outranks the trigger")
+                .map(Species::name)
+                .contains("Vampire");
+
+        sunlight = false;
+        genetics.tick();
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+        assertThat(genetics.of(ANA).expression()).isEmpty();
+    }
+
+    @Test
+    void aBiteTurnsAHumanAndRecordsTheSire() {
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        genetics.assign(BO, "demo:human", Map.of());
+        assertThat(genetics.species(BO)).isEmpty();
+
+        genetics.transmit(ANA, BO, List.of("demo:vampirism"));
+
+        Pair pair = genetics.of(BO).genome().pairs().get("demo:vampirism");
+        assertThat(List.of(pair.first(), pair.second())).containsExactlyInAnyOrder("vampire", "none");
+        assertThat(genetics.species(BO)).map(Species::name).contains("Vampire");
+        assertThat(genetics.of(BO).sire()).contains(ANA.value());
+    }
+
+    @Test
+    void aPlayerPicksTheirOwnRaceOnlyOnce() {
+        assertThat(genetics.pick(ANA, "demo:nope")).isEqualTo("There is no race demo:nope.");
+        assertThat(genetics.pick(ANA, "demo:human")).isEqualTo("You are now of the race Human.");
+        assertThat(genetics.pick(ANA, "demo:vampire", Map.of())).isEqualTo("Your character already has its DNA.");
+        assertThat(genetics.of(ANA).race()).contains("demo:human");
+        assertThat(genetics.races()).extracting(race -> race.name()).containsExactly("Human", "Vampire");
+    }
+
+    @Test
+    void aPickCarriesTheAllelesThePlayerChose() {
+        genetics.register(
+                new Race("demo:open", "Open", Map.of("demo:vampirism", new Race.Chosen(List.of("none", "vampire")))));
+
+        genetics.pick(ANA, "demo:open", Map.of("demo:vampirism", "vampire"));
+
+        assertThat(genetics.of(ANA).genome().pairs().get("demo:vampirism").first())
+                .isEqualTo("vampire");
+    }
+
+    @Test
+    void mutationRewritesAGeneAndRefusesUnknownOnes() {
+        genetics.assign(ANA, "demo:human", Map.of());
+
+        assertThat(genetics.mutate(ANA, "demo:nope", "a", "b").error().code()).isEqualTo("Genetics.UnknownGene");
+        assertThat(genetics.mutate(ANA, "demo:vampirism", "vampire", "bat")
+                        .error()
+                        .code())
+                .isEqualTo("Genetics.UnknownAllele");
+        assertThat(genetics.mutate(ANA, "demo:vampirism", "vampire", "none").isSuccess())
+                .isTrue();
+
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Vampire");
+    }
+
+    @Test
+    void anHeirOfTwoPlayersCanBeAdopted() {
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        genetics.assign(BO, "demo:human", Map.of());
+
+        Genome child = genetics.heir(ANA, BO);
+        genetics.adopt(BO, child);
+
+        assertThat(child.pairs().get("demo:vampirism")).isEqualTo(new Pair("vampire", "none"));
+        assertThat(genetics.of(BO).genome()).isEqualTo(child);
+        assertThat(genetics.of(BO).race()).isEmpty();
+    }
+
+    @Test
+    void geneticsSurviveARestartAndComeBackWhenThePlayerJoins() {
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        genetics.express(ANA, "demo:lycanthropy", Expression.ACTIVE);
+        genetics.reveal(ANA, "demo:lycanthropy");
+        var saved = genetics.of(ANA);
+
+        start();
+        assertThat(abilities.of(ANA).granted()).isEmpty();
+        genetics.load(ANA);
+
+        assertThat(genetics.of(ANA)).isEqualTo(saved);
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+        assertThat(abilities.of(ANA).granted()).containsExactlyInAnyOrder("demo:bite", "demo:howl");
+    }
+
+    private static final class TestClock extends Clock {
+
+        private Instant now = Instant.parse("2026-11-28T12:00:00Z");
+
+        void advance(long millis) {
+            now = now.plusMillis(millis);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+}

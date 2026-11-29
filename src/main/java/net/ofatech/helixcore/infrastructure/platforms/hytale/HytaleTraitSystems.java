@@ -1,0 +1,363 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.component.ArchetypeChunk;
+import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.SystemGroup;
+import com.hypixel.hytale.component.dependency.Dependency;
+import com.hypixel.hytale.component.dependency.Order;
+import com.hypixel.hytale.component.dependency.SystemDependency;
+import com.hypixel.hytale.component.dependency.SystemGroupDependency;
+import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.EntityEventSystem;
+import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
+import com.hypixel.hytale.protocol.ColorLight;
+import com.hypixel.hytale.protocol.ComponentUpdateType;
+import com.hypixel.hytale.protocol.DynamicLightUpdate;
+import com.hypixel.hytale.server.core.event.events.ecs.BreathingCheckEvent;
+import com.hypixel.hytale.server.core.event.events.ecs.DamageBlockEvent;
+import com.hypixel.hytale.server.core.modules.entity.component.DynamicLight;
+import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageCalculatorSystems;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageCause;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems;
+import com.hypixel.hytale.server.core.modules.entity.tracker.EntityTrackerSystems;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
+import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+import java.util.function.ToDoubleBiFunction;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+
+/**
+ * The traits that act inside the game's own event pipeline, read each time they matter. Where each system sits in
+ * the damage pipeline follows AbilityAPI (CC0).
+ */
+public final class HytaleTraitSystems {
+
+    /** Damage of a cause is multiplied by one minus this; negative is a weakness. Followed by the cause's id. */
+    public static final String RESISTANCE = "helixcore:resistance-";
+
+    /** Above zero: no fall damage. */
+    public static final String FALL_IMMUNITY = "helixcore:fall-immunity";
+
+    /** Damage the player deals is multiplied by one plus this. */
+    public static final String STRENGTH = "helixcore:strength";
+
+    /** Above zero: the player breathes in fluids. */
+    public static final String WATER_BREATHING = "helixcore:water-breathing";
+
+    /** Above zero: a hit that would kill leaves a fifth of the player's health instead, once every five minutes. */
+    public static final String SECOND_CHANCE = "helixcore:second-chance";
+
+    /** Damage the player does to blocks is multiplied by one plus this. */
+    public static final String MINING_HASTE = "helixcore:mining-haste";
+
+    /** Above zero: the player sees in the dark. */
+    public static final String DARK_VISION = "helixcore:dark-vision";
+
+    /** Above zero: the player climbs full solid blocks by walking into them. */
+    public static final String WALL_CLIMB = "helixcore:wall-climb";
+
+    private HytaleTraitSystems() {}
+
+    /** Resistances, weaknesses and fall immunity of the player who is hit. */
+    public static final class Taken extends DamageEventSystem {
+
+        private static final float SECOND_CHANCE_HEALTH = 0.2f;
+        private static final long SECOND_CHANCE_COOLDOWN_MILLIS = 300_000;
+
+        private final ToDoubleBiFunction<UUID, String> traits;
+        private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who;
+        private final Map<UUID, Long> secondChanceReady = new ConcurrentHashMap<>();
+
+        public Taken(ToDoubleBiFunction<UUID, String> traits) {
+            this(traits, null);
+        }
+
+        /**
+         * @param traits a holder's value of a trait
+         * @param who the holder an entity is, so NPCs that hold powers resist too; {@code null} for players only
+         */
+        public Taken(
+                ToDoubleBiFunction<UUID, String> traits, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who) {
+            this.traits = traits;
+            this.who = who;
+        }
+
+        @Nonnull
+        @Override
+        public Set<Dependency<EntityStore>> getDependencies() {
+            DamageModule damage = DamageModule.get();
+            if (damage == null || damage.getGatherDamageGroup() == null || damage.getFilterDamageGroup() == null) {
+                return Set.of();
+            }
+            return Set.of(
+                    new SystemGroupDependency<>(Order.AFTER, damage.getGatherDamageGroup()),
+                    new SystemGroupDependency<>(Order.AFTER, damage.getFilterDamageGroup()),
+                    new SystemDependency<>(Order.AFTER, DamageCalculatorSystems.SequenceModifier.class),
+                    new SystemDependency<>(Order.BEFORE, DamageSystems.ApplyDamage.class));
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return who == null ? PlayerRef.getComponentType() : Query.and(EntityStatMap.getComponentType());
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
+            UUID uuid = player != null
+                    ? player.getUuid()
+                    : who == null ? null : who.apply(chunk.getReferenceTo(index), store);
+            DamageCause cause = DamageCause.getAssetMap().getAsset(damage.getDamageCauseIndex());
+            if (uuid == null || cause == null || cause.getId() == null) {
+                return;
+            }
+            if ("Fall".equals(cause.getId()) && traits.applyAsDouble(uuid, FALL_IMMUNITY) > 0) {
+                damage.setAmount(0);
+                return;
+            }
+            double resistance =
+                    traits.applyAsDouble(uuid, RESISTANCE + cause.getId().toLowerCase(Locale.ROOT));
+            if (resistance != 0) {
+                damage.setAmount((float) Math.max(0, damage.getAmount() * (1 - Math.min(1, resistance))));
+            }
+            secondChance(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), damage);
+        }
+
+        // A hit that would kill leaves the player at a fifth of their health instead, once per cooldown.
+        private void secondChance(UUID uuid, @Nullable EntityStatMap stats, Damage damage) {
+            EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
+            long now = System.currentTimeMillis();
+            if (health == null
+                    || health.getMax() <= 0
+                    || damage.getAmount() < health.get()
+                    || traits.applyAsDouble(uuid, SECOND_CHANCE) <= 0
+                    || now < secondChanceReady.getOrDefault(uuid, 0L)) {
+                return;
+            }
+            float left = SECOND_CHANCE_HEALTH * health.getMax();
+            if (health.get() > left) {
+                damage.setAmount(health.get() - left);
+            } else {
+                damage.setAmount(0);
+                stats.addStatValue(DefaultEntityStatTypes.getHealth(), left - health.get());
+            }
+            secondChanceReady.put(uuid, now + SECOND_CHANCE_COOLDOWN_MILLIS);
+        }
+    }
+
+    /** Mining haste: the damage a player does to blocks. */
+    public static final class Mining extends EntityEventSystem<EntityStore, DamageBlockEvent> {
+
+        private final ToDoubleBiFunction<UUID, String> traits;
+
+        public Mining(ToDoubleBiFunction<UUID, String> traits) {
+            super(DamageBlockEvent.class);
+            this.traits = traits;
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull DamageBlockEvent event) {
+            PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
+            double haste = player == null ? 0 : traits.applyAsDouble(player.getUuid(), MINING_HASTE);
+            if (haste != 0) {
+                event.setDamage((float) Math.max(0, event.getDamage() * (1 + haste)));
+            }
+        }
+
+        @Nullable
+        @Override
+        public Query<EntityStore> getQuery() {
+            return PlayerRef.getComponentType();
+        }
+    }
+
+    /**
+     * Dark vision: a light only the player sees, sent to their own viewer so others do not see them glow. Checked
+     * once a second.
+     */
+    public static final class DarkVision extends EntityTickingSystem<EntityStore> {
+
+        private static final ColorLight LIGHT = new ColorLight((byte) 48, (byte) 255, (byte) 255, (byte) 255);
+        private static final int EVERY_TICKS = 20;
+
+        private final ToDoubleBiFunction<UUID, String> traits;
+        private final Set<UUID> lit = ConcurrentHashMap.newKeySet();
+        private int tick;
+
+        public DarkVision(ToDoubleBiFunction<UUID, String> traits) {
+            this.traits = traits;
+        }
+
+        @Nullable
+        @Override
+        public SystemGroup<EntityStore> getGroup() {
+            return EntityTrackerSystems.QUEUE_UPDATE_GROUP;
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return PlayerRef.getComponentType();
+        }
+
+        @Override
+        public void tick(
+                float dt,
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            if (index == 0) {
+                tick = (tick + 1) % EVERY_TICKS;
+            }
+            Ref<EntityStore> entity = chunk.getReferenceTo(index);
+            PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
+            if (tick != 0 || player == null || entity == null || !entity.isValid()) {
+                return;
+            }
+            UUID uuid = player.getUuid();
+            // A real light the player carries wins: sending ours would replace it for them.
+            if (store.getComponent(entity, DynamicLight.getComponentType()) != null) {
+                lit.remove(uuid);
+                return;
+            }
+            EntityTrackerSystems.Visible visible =
+                    store.getComponent(entity, EntityTrackerSystems.Visible.getComponentType());
+            EntityTrackerSystems.EntityViewer self = visible == null ? null : visible.visibleTo.get(entity);
+            if (self == null || !self.visible.contains(entity)) {
+                return;
+            }
+            if (traits.applyAsDouble(uuid, DARK_VISION) > 0) {
+                if (lit.add(uuid) || visible.newlyVisibleTo.containsKey(entity)) {
+                    self.queueUpdate(entity, new DynamicLightUpdate(LIGHT));
+                }
+            } else if (lit.remove(uuid)) {
+                self.queueRemove(entity, ComponentUpdateType.DynamicLight);
+            }
+        }
+    }
+
+    /** Strength of the player who hits. */
+    public static final class Dealt extends DamageEventSystem {
+
+        private final ToDoubleBiFunction<UUID, String> traits;
+        private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who;
+
+        public Dealt(ToDoubleBiFunction<UUID, String> traits) {
+            this(traits, null);
+        }
+
+        /**
+         * @param traits a holder's value of a trait
+         * @param who the holder an entity is, so NPCs that hold powers hit harder too; {@code null} for players only
+         */
+        public Dealt(
+                ToDoubleBiFunction<UUID, String> traits, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who) {
+            this.traits = traits;
+            this.who = who;
+        }
+
+        @Nullable
+        @Override
+        public SystemGroup<EntityStore> getGroup() {
+            DamageModule damage = DamageModule.get();
+            return damage == null ? null : damage.getFilterDamageGroup();
+        }
+
+        @Nonnull
+        @Override
+        public Set<Dependency<EntityStore>> getDependencies() {
+            DamageModule damage = DamageModule.get();
+            return damage == null || damage.getGatherDamageGroup() == null
+                    ? Set.of()
+                    : Set.of(new SystemGroupDependency<>(Order.AFTER, damage.getGatherDamageGroup()));
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return Query.and(EntityStatMap.getComponentType());
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (!(damage.getSource() instanceof Damage.EntitySource source)) {
+                return;
+            }
+            Ref<EntityStore> attacker = source.getRef();
+            PlayerRef player = attacker == null || !attacker.isValid()
+                    ? null
+                    : store.getComponent(attacker, PlayerRef.getComponentType());
+            UUID uuid = player != null ? player.getUuid() : who == null ? null : who.apply(attacker, store);
+            if (uuid == null) {
+                return;
+            }
+            double strength = traits.applyAsDouble(uuid, STRENGTH);
+            if (strength != 0) {
+                damage.setAmount((float) Math.max(0, damage.getAmount() * (1 + strength)));
+            }
+        }
+    }
+
+    /** Water breathing. */
+    public static final class Breathing extends EntityEventSystem<EntityStore, BreathingCheckEvent> {
+
+        private final ToDoubleBiFunction<UUID, String> traits;
+
+        public Breathing(ToDoubleBiFunction<UUID, String> traits) {
+            super(BreathingCheckEvent.class);
+            this.traits = traits;
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull BreathingCheckEvent event) {
+            PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
+            if (event.getFluidId() != 0
+                    && player != null
+                    && traits.applyAsDouble(player.getUuid(), WATER_BREATHING) > 0) {
+                event.setCanBreathe(true);
+            }
+        }
+
+        @Nullable
+        @Override
+        public Query<EntityStore> getQuery() {
+            return PlayerRef.getComponentType();
+        }
+    }
+}
