@@ -9,8 +9,10 @@ architecture.
 been started: expect fixes after the first run, and use [docs/first-run.md](docs/first-run.md) to find them in a
 sensible order.
 
+- [Wiki](https://github.com/OFA-Tech/HelixCore-HytaleMod/wiki): guides for server owners, players and mod authors,
+  kept in `wiki/` and published by `.github/workflows/wiki.yml`
 - [Using HelixCore from your mod](docs/api.md)
-- [Data packs: content as JSON](docs/packs.md)
+- [Data packs: content as JSON](wiki/Data-Packs.md)
 - [First run: what to check, in order](docs/first-run.md)
 - [The plan and its status](docs/PLAN.md)
 - [What the Hytale server allows](docs/phase0-findings.md)

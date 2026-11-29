@@ -1,0 +1,109 @@
+# Commands
+
+Every command starts with `/hx-`. Words after a command are required. Ids are written `mod:name`, for example
+`helixdemo:bite`. A test in the repository fails if a command is missing from this page.
+
+## For everyone
+
+### Abilities
+
+| Command | Does |
+|---|---|
+| `/hx-abilities` | Lists the abilities, yours and your slots |
+| `/hx-slot <slot> <ability>` | Puts one of your abilities in a slot (1 to 6) |
+| `/hx-wheel` | Opens the wheel of all your powers |
+| `/hx-status` | Shows your species, traits and energies |
+
+### Races and genes
+
+| Command | Does |
+|---|---|
+| `/hx-races` | Lists the races |
+| `/hx-race-pick` | Opens the race page, for a character that has no race yet |
+| `/hx-genome` | Shows the genes you know you carry |
+
+### Progress
+
+| Command | Does |
+|---|---|
+| `/hx-level` | Shows your level, rank and attributes |
+| `/hx-attr <attribute> <points>` | Puts attribute points in an attribute |
+| `/hx-skills` | Shows your skill points and trees |
+| `/hx-buy <tree> <node>` | Buys a node of a skill tree |
+| `/hx-choices` | Shows the classes, titles and other options |
+| `/hx-choose <option>` | Makes an option your class, title or other choice |
+| `/hx-quests` | Shows the quests and your progress |
+| `/hx-quest-start <quest>` | Starts a quest |
+| `/hx-quest-claim <quest>` | Claims a finished quest |
+| `/hx-shop` | Shows what the shop sells |
+| `/hx-shop-buy <offer>` | Buys something from the shop |
+
+### Accessories
+
+| Command | Does |
+|---|---|
+| `/hx-accessories` | Opens your accessory slots |
+| `/hx-equip <slot> <number>` | Puts the item in your hand in an accessory slot, for example `ring 1` |
+| `/hx-unequip <slot> <number>` | Gives back the item in an accessory slot |
+
+### Summons
+
+| Command | Does |
+|---|---|
+| `/hx-summons` | Shows the summons you own |
+| `/hx-summon <summon>` | Calls one of your summons; `none` sends them away |
+| `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
+
+### Groups
+
+| Command | Does |
+|---|---|
+| `/hx-group` | Shows your group |
+| `/hx-group-create <name>` | Founds a group |
+| `/hx-group-invite <player>` | Invites a player; the invitation holds for a minute |
+| `/hx-group-accept` | Joins the group you were invited to |
+| `/hx-group-request <player>` | Asks to join that player's group, if it is open |
+| `/hx-group-leave` | Leaves your group |
+
+For the group's owner:
+
+| Command | Does |
+|---|---|
+| `/hx-group-approve <player>` | Lets a player who asked join |
+| `/hx-group-open <on\|off>` | Lets players ask to join, or stops it |
+| `/hx-group-kick <player>` | Removes a member |
+| `/hx-group-exile <player>` | Removes a member and bars them for a week |
+| `/hx-group-promote <player>` | Moves a member one rank up |
+| `/hx-group-demote <player>` | Moves a member one rank down |
+| `/hx-group-transfer <player>` | Hands the group to a member |
+| `/hx-group-ally <player>` | Offers an alliance to another group's owner, or accepts theirs |
+| `/hx-group-unally <player>` | Ends an alliance |
+| `/hx-group-disband` | Ends the group |
+
+## For admins
+
+These need the permission `ofatech.helixcore.admin`. They act on the player who types them.
+
+| Command | Does |
+|---|---|
+| `/hx-grant <ability>` | Gives you an ability |
+| `/hx-revoke <ability>` | Takes an ability you were granted |
+| `/hx-use <ability>` | Uses one of your abilities without a key |
+| `/hx-trait <trait> <value>` | Gives you a trait bonus until you leave; 0 takes it away |
+| `/hx-form <form>` | Puts you in a form; `none` ends it |
+| `/hx-race <race>` | Starts your character over as a race |
+| `/hx-gene-express <gene> <active\|dormant\|suppressed>` | Switches one of your genes |
+| `/hx-gene-reveal <gene>` | Reveals a dormant gene you carry |
+| `/hx-gene-mutate <gene> <first> <second>` | Rewrites the two alleles of one of your genes |
+| `/hx-transmit <player> <gene>` | Passes one of your genes to another player, as a bite does |
+| `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players |
+| `/hx-xp <amount>` | Gives you experience |
+| `/hx-points <points>` | Gives you skill points |
+| `/hx-unlock <option>` | Unlocks a class, title or other option for you |
+| `/hx-summon-give <summon>` | Gives you a summon |
+| `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
+
+## Keys
+
+"Ability slot 1" to "6", "Skill wheel" and "Accessories" are ControlCore key actions with no default keys. Bind
+them in ControlCore's key binds.

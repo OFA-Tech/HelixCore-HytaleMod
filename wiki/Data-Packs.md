@@ -3,7 +3,7 @@
 Everything a mod registers in code can also be written as a JSON file, with one difference: a pack's abilities
 are made of **actions** instead of Java. Use code when an ability needs logic of its own; use a pack for the rest.
 
-- Put `.json` files in HelixCore's `packs` folder inside the server's mod data folder. They load at start, in
+- Put `.json` files in `mods/OFATech_HelixCore/packs/`. They load at start, in
   name order. A wrong entry is logged with where it is (`mypack.json: abilities[2]: ...`) and the rest still loads.
 - Or load one from your mod: `HelixCoreApi.get().packs().load("mypack", json)` returns the problems as a list.
 

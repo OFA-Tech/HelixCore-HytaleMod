@@ -45,7 +45,7 @@ import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 
-/** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: docs/packs.md. */
+/** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: wiki/Data-Packs.md. */
 public final class JsonPacks implements PacksApi {
 
     private final HelixCoreApi api;

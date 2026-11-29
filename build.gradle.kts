@@ -82,6 +82,8 @@ tasks.withType<Javadoc>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // WikiTest reads the wiki pages, so a wiki edit must run the tests again.
+    inputs.dir("wiki").withPropertyName("wiki").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The run directory holds the server's log lock files (run/logs/*.lck), which Windows will not let Gradle

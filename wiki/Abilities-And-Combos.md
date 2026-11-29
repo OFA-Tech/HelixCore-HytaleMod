@@ -1,0 +1,65 @@
+# Abilities and combos
+
+`api.abilities()`
+
+## An ability
+
+Subclass `Ability` and override what it needs: `cooldown`, `cost`, `maxMastery`, `displayName`, `category` and
+`group` (where the skill wheel lists it), and the hooks `onUse` and `onCombo`.
+
+```java
+abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
+    public Duration cooldown(AbilityInstance instance) { return Duration.ofSeconds(3); }
+    public Optional<Cost> cost() { return Optional.of(new Cost("mana", 20)); }
+    public void onUse(PlayerId player, AbilityUse use) { /* your effect */ }
+});
+```
+
+- `PRESS` uses the ability once per press.
+- `TOGGLE` turns it on and off. Turning off is always allowed, and the cooldown starts then.
+- There is no "held" ability: the server is not told when a key is released.
+- `instance.mastery()` grows by one per use up to `maxMastery()`. Read it in `cooldown` or in your effect.
+- Hooks run on a background thread. Touch the world only on the world's thread.
+
+For an ability that only needs damage, pushes, effects and the like, use a scripted ability and write no hook:
+see [Actions and kits](Actions-And-Kits).
+
+## Who can use it
+
+A holder can use an ability only while a source gives it:
+
+```java
+powers.set(playerId, "mymod:wand", List.of(new Contribution.AbilityGrant("mymod:fireball")));
+```
+
+Genes, skill nodes, forms, items, classes and milestones give abilities the same way. Players put abilities in
+their six slots and use them with keys. Each use fires the signal `ability:<id>`.
+
+## Refusing a use
+
+```java
+abilities.beforeUse((player, ability) -> silenced(player) ? Optional.of("You are silenced.") : Optional.empty());
+```
+
+A refused use fails with `Ability.Refused` and the player sees the reason. Turning a toggle off is never refused.
+
+## Combos
+
+A combo is a list of steps, each with a time limit since the previous one and an optional "perfect" window.
+Every press still does its own thing; completing the sequence also calls `onCombo` on the combo's result ability,
+and fires `combo:<id>`.
+
+```java
+abilities.register(new Combo("mymod:finisher",
+        List.of(ComboStep.of("mymod:jab", gap), ComboStep.of("mymod:jab", gap),
+                ComboStep.of("mymod:kick", gap).perfectBetween(Duration.ofMillis(250), Duration.ofMillis(450))),
+        "mymod:uppercut"));
+```
+
+- Steps are abilities, not keys, so players can rebind without breaking a combo.
+- A step that fails (too late, on cooldown, no energy) breaks the chain. Nothing is refunded.
+- Timing is measured on the server, so network delay eats into the windows: keep them generous.
+
+## In a pack
+
+`abilities` and `combos` in a [data pack](Data-Packs).

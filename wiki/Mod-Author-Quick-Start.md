@@ -1,0 +1,84 @@
+# Mod author quick start
+
+HelixCore is a framework: it ships no content. Your mod registers abilities, genes, races, trees, quests and the
+rest, and HelixCore runs them, saves them and shows them. If your content needs no logic of its own, you can skip
+Java and write a [data pack](Data-Packs) instead.
+
+The repository's
+[`demo/`](https://github.com/OFA-Tech/HelixCore-HytaleMod/tree/main/demo) folder is a complete, small mod that uses
+only the public API.
+
+## 1. Add the dependency
+
+No release is published yet. These are the coordinates it will have; until then, build HelixCore yourself (see
+[Installing](Installing)).
+
+```kotlin
+dependencies {
+    compileOnly("net.ofatech:helixcore:0.1.0")
+    compileOnly("net.ofatech:controlcore:0.22.0")
+    vineImplementation("net.ofatech:helixcore:0.1.0")     // loads it in your dev server (runServer)
+    vineImplementation("net.ofatech:controlcore:0.22.0")
+}
+```
+
+Use `compileOnly`, never `implementation`: server owners install HelixCore once in `mods/`.
+
+## 2. Declare it in your manifest
+
+```properties
+manifest_dependencies = OFATech:HelixCore=*,OFATech:ControlCore=>=0.22.0
+```
+
+## 3. Use it
+
+HelixCore publishes its API during its own `setup()`. Use it from yours:
+
+```java
+HelixCoreApi.find().ifPresent(api -> {
+    api.energies().register(new Resource("blood", "Blood", 20, 0));
+    api.abilities().register(new Ability("mymod:fireball", Activation.PRESS) {
+        public Duration cooldown(AbilityInstance instance) { return Duration.ofSeconds(3); }
+        public Optional<Cost> cost() { return Optional.of(new Cost("mana", 20)); }
+        public void onUse(PlayerId player, AbilityUse use) { /* your effect */ }
+    });
+});
+```
+
+`find()` is empty when HelixCore turned itself off (ControlCore too old); `HelixCoreApi.get()` throws instead.
+
+## The rules that hold everywhere
+
+- **Ids** are `yourmod:name`.
+- **Holders** are ControlCore `PlayerId`s. An NPC is a holder too: `PlayerId.of(itsEntityId)`. See
+  [NPCs and summons](Creatures-And-Summons).
+- **Failures** you can expect come back as ControlCore `Result`s with a code such as `Ability.OnCooldown`. Nothing
+  throws for a wrong id.
+- **Sources.** Everything a holder has is the sum of what named sources give. You never "add an ability to a
+  player": you set what your source gives, and set it to nothing to take it back. See
+  [Powers, traits and energies](Powers-And-Traits).
+- **Signals.** Things that happen are fired as named signals, and quests, experience and reactions count them. See
+  [Signals](Signals).
+- **Threads.** Ability hooks run on a background thread. Touch the world only on the world's thread.
+
+## The API
+
+| `api.` | Page |
+|---|---|
+| `abilities()` | [Abilities and combos](Abilities-And-Combos) |
+| `powers()`, `energies()` | [Powers, traits and energies](Powers-And-Traits) |
+| `genetics()` | [Genetics and races](Genetics) |
+| `forms()`, `items()` | [Forms, items and accessories](Forms-And-Items) |
+| `actions()`, `movement()` | [Actions and kits](Actions-And-Kits) |
+| `levels()`, `choices()`, `progress()`, `shop()` | [Levels, classes, quests and shop](Progression) |
+| `groups()` | [Groups](Groups) |
+| `creatures()`, `summons()` | [NPCs and summons](Creatures-And-Summons) |
+| `packs()` | [Data packs](Data-Packs) |
+
+Every public type has Javadoc.
+
+## Testing in your dev server
+
+`./gradlew runServer` with the `vineImplementation` lines above loads HelixCore and ControlCore next to your mod.
+Join, `/op add <you>` in the console, then `/hx-abilities` lists what you registered and `/hx-grant <ability>`
+gives you one.

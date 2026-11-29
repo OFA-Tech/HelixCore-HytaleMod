@@ -1,0 +1,80 @@
+# Groups
+
+`api.groups()`
+
+Parties, packs, clans, covens. A player is in one group at a time. A group has a type (its rules), a rank per
+member, experience from what its members do, and perks its members share.
+
+```java
+groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 7));
+groups.reward("kill", 5);                 // a member's kill is worth 5 group experience
+groups.share("kill", 48);                 // and counts for members within 48 blocks too
+groups.register(new Group.Perk("mymod:pack-bonus", "Pack Bonus", Optional.of("pack"), 1, 0, 3, 64, "alpha",
+        List.of(), List.of(new Scaling("helixcore:strength", 0, 0.05)), 5));   // +5% per beta near the alpha
+```
+
+## Types
+
+A `Group.Type` sets, in order:
+
+| Field | Meaning |
+|---|---|
+| id, name | `pack`, "Pack" |
+| size limit | zero for none |
+| ranks | from the lowest to the owner's. New members get the lowest |
+| friendly fire | whether members can hurt each other |
+| allies protected | whether members of allied groups are spared too |
+| absent days | after how many days offline an owner loses the lead; zero for never |
+
+`Group.Type.PARTY` is always there, and is what `create(owner, name)` founds.
+
+## Joining and leaving
+
+- **Invitation**: `invite`, then `accept` within a minute.
+- **Request**: a group made `open` takes requests (`request`), and the owner answers (`answer`).
+- **Leaving**: when the owner leaves, the best-ranked member takes over. The last member leaving ends the group.
+- **Kick and exile**: `kick` with a ban bars the player from that group for a while. They are refused with
+  `Group.Refused` and are not told why.
+- `promote` moves a member one rank up or down. The owner's rank is only given by `transfer`.
+- `disband` ends the group and its alliances.
+
+## Alliances
+
+Two owners who both call `ally` for each other ally their groups. `protectedFrom(attacker, target)` answers
+whether one may not hurt the other; HelixCore takes that damage away itself.
+
+## Perks
+
+A `Group.Perk` gives contributions to members while its conditions hold. It can need:
+
+- a group type;
+- a group level;
+- a number of members online;
+- a number of members nearby, within a radius;
+- a rank.
+
+It can also grow with each member nearby, up to a cap. `loners(gives)` sets what players in no group have, such as
+a lone wolf's penalty.
+
+## Shared progress
+
+- `reward(signal, xp)` makes a member's signal worth group experience. `configure(leveling)` sets the curve;
+  `level(group)` reads the level.
+- `share(signal, radius)` also fires the signal for the members near them: a kill that counts for the whole party.
+- The action target `GROUP` reaches the other members in range: a roar that strengthens the pack. See
+  [Actions and kits](Actions-And-Kits).
+
+## What is saved
+
+Groups, ranks, alliances and bans are saved in `groups.json`. Invitations and requests are not. Every failure
+comes back with a code starting with `Group.`.
+
+## Left to your mod
+
+HelixCore gives the pieces, not these rules: leadership duels and votes, a group's type following what its leader
+is, costs paid from a shared pool, codes of conduct, and NPC members.
+
+## In a pack
+
+`groupTypes`, `groupPerks` and `groups` in a [data pack](Data-Packs). The commands are on the
+[Commands](Commands) page.

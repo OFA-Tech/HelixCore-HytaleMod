@@ -1,0 +1,51 @@
+# Installing
+
+## What you need
+
+- Hytale server **0.7.2 to 0.7.6**.
+- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.6.0** (ControlCore 0.22.0). If the
+  server's ControlCore is older, HelixCore writes one log line and turns itself off; nothing else breaks.
+- At least one content mod or [data pack](Data-Packs). HelixCore alone adds commands and screens but no powers.
+
+## Getting the jar
+
+There is no release yet. Build it from the repository:
+
+```
+./gradlew build
+```
+
+The jar is in `build/libs/`. Until ControlCore 0.22.0 is released, the build expects ControlCore's repository
+checked out next to HelixCore's, at `../ControlCore-HytaleMod`.
+
+## Installing it
+
+1. Put the ControlCore jar and the HelixCore jar in the server's `mods/` folder.
+2. Start the server. Each mod writes one line when it is enabled.
+3. Bind the keys: HelixCore's key actions have no default keys. See [For players](For-Players).
+
+## Where it keeps things
+
+Everything is under `mods/OFATech_HelixCore/`:
+
+| Path | Holds |
+|---|---|
+| `packs/` | Your [data packs](Data-Packs), read at start in name order |
+| `groups.json` | Groups, their ranks, alliances and bans |
+
+What each player has (DNA, slots, skills, quests, level, class, accessories, summons) is saved with ControlCore's
+player data. What NPCs have is never saved.
+
+Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updating.
+
+## Permissions
+
+| Node | Allows |
+|---|---|
+| `ofatech.helixcore.admin` | The admin [commands](Commands) |
+| `ofatech.helixcore.flight.break` | Breaking blocks while flying fast with a flight ability that allows it |
+
+## Trying it without a server of your own
+
+In the repository, `./gradlew :demo:runServer` starts a server with ControlCore, HelixCore and a small demo
+(vampires, a wolf form, levels, a shop, a summon).

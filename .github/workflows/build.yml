@@ -13,6 +13,16 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v6
+              with:
+                  path: HelixCore-HytaleMod
+
+            # shortcut: HelixCore needs ControlCore API 2.6.0, which is not released; settings.gradle.kts builds it
+            # from this sibling checkout. Remove this step once ControlCore 0.22.0 is published.
+            - uses: actions/checkout@v6
+              with:
+                  repository: OFA-Tech/ControlCore-HytaleMod
+                  ref: feat/api-2.6-helixcore-foundations
+                  path: ControlCore-HytaleMod
 
             - uses: actions/setup-java@v5
               with:
@@ -22,4 +32,5 @@ jobs:
             - uses: gradle/actions/setup-gradle@v5
 
             - name: Build, test and check architecture
+              working-directory: HelixCore-HytaleMod
               run: ./gradlew build -Pstrict

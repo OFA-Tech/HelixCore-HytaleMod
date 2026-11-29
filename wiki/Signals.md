@@ -1,0 +1,43 @@
+# Signals
+
+A signal is a name, a holder and an amount: "this happened to them, this many times". Quests count signals,
+levels and groups turn them into experience, and reactions run actions on them. Nothing else connects those
+systems, so anything that fires a signal works with all of them.
+
+## What HelixCore fires
+
+| Signal | When | Amount |
+|---|---|---|
+| `kill` | the holder killed something | 1 |
+| `kill:<NPC role>` | it was an NPC of that role | 1 |
+| `kill:player` | it was a player | 1 |
+| `kill-level` | it was a [creature](Creatures-And-Summons) with a level | that level |
+| `death` | the player died | 1 |
+| `ability:<id>` | an ability was used | 1 |
+| `combo:<id>` | a combo was completed | 1 |
+| `form:<id>` | a form was entered | 1 |
+| `level-up` | a level was gained | 1 |
+| `level:<n>` | level n was reached | 1 |
+| `quest:<id>` | a quest was claimed | 1 |
+| `quest-failed:<id>` | a daily quest ran out unfinished | 1 |
+| `choice:<id>` | a class, title or other option was chosen | 1 |
+| `unlock:<id>` | an option was unlocked | 1 |
+| `buy:<id>` | a shop offer was bought | 1 |
+| `capture:<id>` | a summon was captured | 1 |
+
+## Firing your own
+
+From code, `progress.signal(...)`; from an ability or a reaction, the `Signal` [action](Actions-And-Kits). Name
+them `yourmod:what`.
+
+## Using them
+
+| To | Use |
+|---|---|
+| count toward a quest | a quest task: a signal and a target count |
+| pay experience | `levels.reward(signal, xp)` |
+| pay group experience | `groups.reward(signal, xp)` |
+| count for group members nearby too | `groups.share(signal, radius)` |
+| run actions | `api.actions().on(signal, actions)` |
+
+All of these can be written in a [data pack](Data-Packs): `quests`, `leveling.xp`, `groups` and `reactions`.

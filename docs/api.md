@@ -247,7 +247,7 @@ abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("
 
 ## Data packs (`api.packs()`)
 
-The same content as JSON instead of Java: see [packs.md](packs.md).
+The same content as JSON instead of Java: see [Data packs](../wiki/Data-Packs.md).
 
 ## Kits (`api.kit`, built on `api.movement()`)
 
