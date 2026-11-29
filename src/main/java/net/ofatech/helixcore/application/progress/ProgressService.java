@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
@@ -18,8 +20,10 @@ import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 public final class ProgressService implements ProgressApi {
@@ -43,6 +47,16 @@ public final class ProgressService implements ProgressApi {
     private final Map<PlayerId, Routine.State> routineStates = new ConcurrentHashMap<>();
     private final List<SignalListener> listeners = new CopyOnWriteArrayList<>();
     private volatile BiConsumer<PlayerId, List<Action>> penalties = (player, actions) -> {};
+    private volatile Function<PlayerId, Requirement.Facts> requirements = player -> Requirement.Facts.NONE;
+    private volatile Energy wallet = new Energy() {
+        @Override
+        public double available(PlayerId player, String resource) {
+            return 0;
+        }
+
+        @Override
+        public void spend(PlayerId player, String resource, double amount) {}
+    };
 
     /** Hears every signal fired for a player. */
     @FunctionalInterface
@@ -156,6 +170,29 @@ public final class ProgressService implements ProgressApi {
         return new TreeMap<>(quests).values();
     }
 
+    /**
+     * Says who a player is, for the nodes that need more than other nodes: a level, a karma, a class.
+     *
+     * @param facts answers for a player
+     */
+    public void requirements(Function<PlayerId, Requirement.Facts> facts) {
+        requirements = facts;
+    }
+
+    /**
+     * @return who the player is, as nodes ask it
+     */
+    public Requirement.Facts facts(PlayerId player) {
+        return requirements.apply(player);
+    }
+
+    /**
+     * @return the registered tree with that id
+     */
+    public Optional<SkillTree> tree(String treeId) {
+        return Optional.ofNullable(treeId == null ? null : trees.get(treeId));
+    }
+
     @Override
     public synchronized void addSkillPoints(PlayerId player, int points) {
         if (points > 0) {
@@ -169,10 +206,66 @@ public final class ProgressService implements ProgressApi {
         if (tree == null) {
             return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
         }
-        return tree.buy(nodeId, skills(player)).onSuccess(next -> {
-            saveSkills(player, next);
+        Result<SkillTree.State> bought = take(player, tree, nodeId);
+        if (bought.isSuccess()) {
+            settle(player);
             syncSkills(player);
+        }
+        return bought.isSuccess() ? Result.success(skills(player)) : bought;
+    }
+
+    // Buys one node and pays its energy price; the caller settles the gates and gives what was bought.
+    private Result<SkillTree.State> take(PlayerId player, SkillTree tree, String nodeId) {
+        return tree.buy(nodeId, skills(player), facts(player)).onSuccess(next -> {
+            tree.node(nodeId)
+                    .flatMap(SkillTree.Node::price)
+                    .ifPresent(price -> wallet.spend(player, price.resource(), price.amount()));
+            saveSkills(player, next);
         });
+    }
+
+    /**
+     * Buys every gate that can be bought now, and the gates those open. Gates are nodes that buy themselves, so
+     * this runs after a purchase, when a player comes back, and when a tree is looked at.
+     */
+    public synchronized void settle(PlayerId player) {
+        boolean bought = false;
+        // A gate can open another; the number of nodes bounds the rounds.
+        for (int round = 0; round < 64; round++) {
+            boolean again = false;
+            for (SkillTree tree : trees()) {
+                for (SkillTree.Node node : tree.nodes()) {
+                    if (node.auto()
+                            && tree.rank(skills(player), node.id()) == 0
+                            && take(player, tree, node.id()).isSuccess()) {
+                        again = true;
+                    }
+                }
+            }
+            if (!again) {
+                break;
+            }
+            bought = true;
+        }
+        if (bought) {
+            syncSkills(player);
+        }
+    }
+
+    @Override
+    public synchronized void reveal(PlayerId player, String treeId, String nodeId) {
+        if (tree(treeId).flatMap(tree -> tree.node(nodeId)).isPresent()) {
+            saveSkills(player, skills(player).withRevealed(SkillTree.key(treeId, nodeId)));
+        }
+    }
+
+    /**
+     * Says where the energy price of a node is taken from.
+     *
+     * @param energies the player's energies
+     */
+    public void wallet(Energy energies) {
+        wallet = energies;
     }
 
     @Override
@@ -224,6 +317,7 @@ public final class ProgressService implements ProgressApi {
 
     /** Gives a player who joined what their bought nodes and claimed quests give. */
     public synchronized void load(PlayerId player) {
+        settle(player);
         syncSkills(player);
         syncQuests(player);
         routineStates.computeIfAbsent(player, routineStore::load);
@@ -257,7 +351,8 @@ public final class ProgressService implements ProgressApi {
         List<Contribution> gives = new ArrayList<>();
         for (SkillTree tree : trees()) {
             for (SkillTree.Node node : tree.nodes()) {
-                if (skills(player).bought().contains(SkillTree.key(tree.id(), node.id()))) {
+                // Every rank bought gives the node's gifts once more.
+                for (int rank = tree.rank(skills(player), node.id()); rank > 0; rank--) {
                     gives.addAll(node.gives());
                 }
             }

@@ -1,0 +1,157 @@
+package net.ofatech.helixcore.application.need;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.NeedsApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.power.EnergyService;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.need.Air;
+import net.ofatech.helixcore.domain.model.need.Breath;
+import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
+
+/**
+ * Drains and refills the needs of the players who are online, once a second, makes an empty one hurt, and knows
+ * who stands in air they cannot breathe. It keeps nothing of its own on disk: a meter is an energy, which the
+ * energies save, and breath is the game's.
+ */
+public final class NeedService implements NeedsApi {
+
+    /** Tells a player something once, such as that they are starving. */
+    @FunctionalInterface
+    public interface Warnings {
+
+        void post(PlayerId player, String title, String body);
+    }
+
+    private final EnergyService energies;
+    private final PowersApi powers;
+    private final BiConsumer<PlayerId, List<Action>> actions;
+    private final Warnings warnings;
+    private final Map<String, Need> needs = new ConcurrentHashMap<>();
+    private final Map<Integer, Air> zoneAir = new ConcurrentHashMap<>();
+    private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
+    // "player|energy" of every meter that is empty now, so the warning and the penalties are given once.
+    private final Set<String> empty = ConcurrentHashMap.newKeySet();
+    private final Map<String, Breath> breaths = new ConcurrentHashMap<>();
+    // Who stands in air their body cannot breathe; the game's breathing check reads it many times a second.
+    private final Set<PlayerId> choking = ConcurrentHashMap.newKeySet();
+    private final PlayerFacts facts;
+
+    /**
+     * @param energies the meters
+     * @param powers tells which energies a player has, and carries the penalties
+     * @param facts what the game knows about where a player stands
+     * @param actions runs what happens while a meter is empty
+     * @param warnings tells the player when a meter runs out
+     */
+    public NeedService(
+            EnergyService energies,
+            PowersApi powers,
+            PlayerFacts facts,
+            BiConsumer<PlayerId, List<Action>> actions,
+            Warnings warnings) {
+        this.energies = energies;
+        this.powers = powers;
+        this.actions = actions;
+        this.warnings = warnings;
+        this.facts = facts;
+    }
+
+    @Override
+    public void register(Need need) {
+        needs.put(need.energy(), need);
+    }
+
+    @Override
+    public void register(Breath breath) {
+        breaths.put(breath.id(), breath);
+    }
+
+    /**
+     * @return whether the air where the player stood at the last tick does not fit their body
+     */
+    public boolean choking(PlayerId player) {
+        return choking.contains(player);
+    }
+
+    @Override
+    public void air(int zone, Air air) {
+        zoneAir.put(zone, air);
+    }
+
+    /** Starts counting a player who joined. */
+    public void load(PlayerId player) {
+        online.add(player);
+    }
+
+    /** Drops what is kept for a player who left; their meters stay where they were. */
+    public void forget(PlayerId player) {
+        online.remove(player);
+        choking.remove(player);
+        empty.removeIf(key -> key.startsWith(player.value() + "|"));
+    }
+
+    /** Called every second. */
+    public void tick() {
+        for (PlayerId player : online) {
+            Set<String> has = powers.energies(player);
+            for (Need need : needs.values()) {
+                step(player, need, has.contains(need.energy()));
+            }
+            breathe(player);
+        }
+    }
+
+    private void breathe(PlayerId player) {
+        if (breaths.isEmpty()) {
+            return;
+        }
+        Air air = zoneAir.getOrDefault(facts.zone(player), Air.EARTH);
+        Breath failed = breaths.values().stream()
+                .filter(breath -> powers.trait(player, breath.id()) > 0 && !breath.fits(air))
+                .findFirst()
+                .orElse(null);
+        if (failed == null) {
+            choking.remove(player);
+        } else if (choking.add(player) && !failed.warning().isEmpty()) {
+            warnings.post(player, "Air", failed.warning());
+        }
+    }
+
+    private void step(PlayerId player, Need need, boolean has) {
+        String key = player.value() + "|" + need.energy();
+        String source = "need:" + need.energy();
+        if (has) {
+            boolean met = need.met().holds(player, facts);
+            energies.add(player, need.energy(), met ? need.refillPerSecond() : -need.drainPerSecond());
+        }
+        if (has && energies.available(player, need.energy()) <= 0) {
+            if (empty.add(key)) {
+                powers.set(player, source, need.penalties());
+                if (!need.warning().isEmpty()) {
+                    warnings.post(player, name(need), need.warning());
+                }
+            }
+            if (!need.whileEmpty().isEmpty()) {
+                actions.accept(player, need.whileEmpty());
+            }
+        } else if (empty.remove(key)) {
+            // Filled again, or the race changed and the body no longer has the need.
+            powers.set(player, source, List.of());
+        }
+    }
+
+    private String name(Need need) {
+        return energies.registered().stream()
+                .filter(resource -> resource.id().equals(need.energy()))
+                .map(resource -> resource.name())
+                .findFirst()
+                .orElse(need.energy());
+    }
+}

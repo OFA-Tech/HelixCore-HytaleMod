@@ -1,0 +1,169 @@
+$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// A skill tree: a window onto the map of its nodes on the left, the chosen node on the right.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 1310, Height: 790);
+    LayoutMode: Left;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Group {
+      Anchor: (Width: 750);
+      LayoutMode: Top;
+
+      Group {
+        LayoutMode: Left;
+        Anchor: (Height: 44);
+
+        Label #Title {
+          Text: "";
+          FlexWeight: 1;
+          Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, VerticalAlignment: Center);
+        }
+
+        Label #Progress {
+          Text: "";
+          Anchor: (Width: 120);
+          Style: (FontSize: 16, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: End, VerticalAlignment: Center);
+        }
+
+        Label #Points {
+          Text: "";
+          Anchor: (Width: 190);
+          Style: (FontSize: 14, TextColor: $K.@OnCover, HorizontalAlignment: End, VerticalAlignment: Center);
+        }
+      }
+
+      Group {
+        Anchor: (Width: 750, Height: 600);
+        Background: $K.@Panel;
+
+        Group #Lines {
+          Anchor: (Left: 0, Top: 0, Width: 750, Height: 600);
+        }
+
+        Group #Nodes {
+          Anchor: (Left: 0, Top: 0, Width: 750, Height: 600);
+        }
+      }
+
+      Group {
+        LayoutMode: Left;
+        Anchor: (Height: 40, Top: 10);
+
+        TextButton #PanLeft {
+          Text: "Left";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 110, Height: 40, Right: 6);
+        }
+
+        TextButton #PanUp {
+          Text: "Up";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 110, Height: 40, Right: 6);
+        }
+
+        TextButton #PanDown {
+          Text: "Down";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 110, Height: 40, Right: 6);
+        }
+
+        TextButton #PanRight {
+          Text: "Right";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 110, Height: 40, Right: 6);
+        }
+
+        Group {
+          FlexWeight: 1;
+        }
+
+        TextButton #Back {
+          Text: "Back";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 110, Height: 40);
+        }
+      }
+    }
+
+    Group {
+      Anchor: (Width: 18);
+    }
+
+    Group {
+      FlexWeight: 1;
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 26, Vertical: 22);
+
+      Label #DetailTitle {
+        Text: "";
+        Anchor: (Height: 36);
+        Style: (FontSize: 22, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      Label #DetailBody {
+        Text: "";
+        Anchor: (Height: 110, Bottom: 8);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
+      Label #Fact1 {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #Fact2 {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #Fact3 {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #Fact4 {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #Fact5 {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #Fact6 {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #Notice {
+        Text: "";
+        FlexWeight: 1;
+        Anchor: (Top: 12);
+        Style: (FontSize: 14, RenderBold: true, TextColor: $K.@Title, Wrap: true);
+      }
+
+      TextButton #Buy {
+        Text: "";
+        Visible: false;
+        Style: $K.@PrimaryStyle;
+        Anchor: (Height: 44);
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

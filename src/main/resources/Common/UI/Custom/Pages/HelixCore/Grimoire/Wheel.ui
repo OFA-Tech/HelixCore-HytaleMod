@@ -1,0 +1,184 @@
+$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// The skill wheel: three rings on the left, the power under the mouse on the right.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group {
+    Anchor: (Width: 1230, Height: 810);
+    LayoutMode: Left;
+
+    Group {
+      Anchor: (Width: 756);
+      LayoutMode: Top;
+
+      Group {
+        Anchor: (Width: 756, Height: 756);
+
+        Group {
+          Anchor: (Left: 0, Top: 0, Width: 756, Height: 756);
+          Background: "wheel_rings.png";
+        }
+
+        Group #Cells {
+          Anchor: (Left: 0, Top: 0, Width: 756, Height: 756);
+        }
+      }
+
+      Group {
+        LayoutMode: Left;
+        Anchor: (Height: 40, Top: 10);
+
+        Group {
+          FlexWeight: 1;
+        }
+
+        TextButton #Prev {
+          Text: "Previous page";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 170, Height: 40, Right: 8);
+        }
+
+        TextButton #Next {
+          Text: "Next page";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 170, Height: 40);
+        }
+
+        Group {
+          FlexWeight: 1;
+        }
+      }
+    }
+
+    Group {
+      Anchor: (Width: 30);
+    }
+
+    Group {
+      Anchor: (Width: 444, Height: 640);
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 26, Vertical: 22);
+
+      Label #DetailTitle {
+        Text: "";
+        Anchor: (Height: 36);
+        Style: (FontSize: 22, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      Label #DetailKind {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Muted, VerticalAlignment: Center);
+      }
+
+      Label #DetailHow {
+        Text: "";
+        Anchor: (Height: 30, Top: 10);
+        Style: (FontSize: 15, RenderBold: true, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #DetailCost {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      Label #DetailState {
+        Text: "";
+        Anchor: (Height: 30, Top: 10);
+        Style: (FontSize: 15, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      Label #DetailSlot {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Muted, VerticalAlignment: Center);
+      }
+
+      Label #DetailMastery {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, TextColor: $K.@Muted, VerticalAlignment: Center);
+      }
+
+      Label #DetailMode {
+        Text: "";
+        Anchor: (Height: 24);
+        Style: (FontSize: 14, RenderBold: true, TextColor: $K.@Ink, VerticalAlignment: Center);
+      }
+
+      TextButton #NextMode {
+        Text: "Next mode";
+        Visible: false;
+        Style: $K.@ButtonStyle;
+        Anchor: (Width: 160, Height: 38, Top: 4);
+      }
+
+      Label #Info {
+        Text: "";
+        FlexWeight: 1;
+        Anchor: (Top: 14);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
+      Group #Picker {
+        LayoutMode: LeftCenterWrap;
+        Visible: false;
+        Anchor: (Height: 132);
+
+        TextButton #Put1 {
+          Text: "Slot 1";
+          Style: $K.@PrimaryStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+
+        TextButton #Put2 {
+          Text: "Slot 2";
+          Style: $K.@PrimaryStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+
+        TextButton #Put3 {
+          Text: "Slot 3";
+          Style: $K.@PrimaryStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+
+        TextButton #Put4 {
+          Text: "Slot 4";
+          Style: $K.@PrimaryStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+
+        TextButton #Put5 {
+          Text: "Slot 5";
+          Style: $K.@PrimaryStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+
+        TextButton #Put6 {
+          Text: "Slot 6";
+          Style: $K.@PrimaryStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+
+        TextButton #CancelPick {
+          Text: "Cancel";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 124, Height: 40, Right: 6, Bottom: 6);
+        }
+      }
+
+      TextButton #CloseButton {
+        Text: "Close";
+        Style: $K.@ButtonStyle;
+        Anchor: (Height: 40, Top: 8);
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

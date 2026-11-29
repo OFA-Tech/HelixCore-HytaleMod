@@ -96,6 +96,52 @@ class AbilityServiceTest {
     }
 
     @Test
+    void anAbilityHasModesADailyLimitAndALockThatScreensCanAsk() {
+        abilities.register(new Ability("demo:bolt", Activation.PRESS) {
+            @Override
+            public List<String> modes() {
+                return List.of("Single", "Chain");
+            }
+
+            @Override
+            public int dailyUses() {
+                return 2;
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("bolt in " + mode(use.instance()));
+            }
+        });
+        abilities.grant(ANA, "demo:bolt");
+        abilities.grant(ANA, "demo:jab");
+
+        assertThat(abilities.mode(ANA, "demo:bolt"))
+                .as("the first mode until one is chosen")
+                .isEqualTo("Single");
+        assertThat(abilities.nextMode(ANA, "demo:bolt").value()).isEqualTo("Chain");
+        assertThat(abilities.nextMode(ANA, "demo:jab").error().code()).isEqualTo("Ability.NoModes");
+        abilities.use(ANA, "demo:bolt");
+        assertThat(abilities.nextMode(ANA, "demo:bolt").value())
+                .as("round to the first")
+                .isEqualTo("Single");
+        abilities.use(ANA, "demo:bolt");
+        assertThat(log).containsExactly("bolt in Chain", "bolt in Single");
+
+        assertThat(abilities.locked(ANA, "demo:bolt")).contains("Used 2 time(s) today");
+        assertThat(abilities.use(ANA, "demo:bolt").error().code()).isEqualTo("Ability.DailyLimit");
+        assertThat(abilities.locked(ANA, "demo:jab")).isEmpty();
+
+        clock.advance(24 * 60 * 60 * 1000L);
+        assertThat(abilities.locked(ANA, "demo:bolt")).as("a new day").isEmpty();
+        assertThat(abilities.use(ANA, "demo:bolt").isSuccess()).isTrue();
+
+        abilities.beforeUse((player, ability) ->
+                ability.id().equals("demo:jab") ? Optional.of("You are silenced") : Optional.empty());
+        assertThat(abilities.locked(ANA, "demo:jab")).contains("You are silenced");
+    }
+
+    @Test
     void aPlayerUsesOnlyAbilitiesTheyWereGranted() {
         assertThat(abilities.use(ANA, "demo:jab").error().code()).isEqualTo("Ability.NotOwned");
         assertThat(abilities.grant(ANA, "demo:nope").error().code()).isEqualTo("Ability.Unknown");

@@ -30,6 +30,8 @@ public final class ActionService implements ActionsApi {
     private final ProgressApi progress;
     private final LevelsApi levels;
     private final ChoicesApi choices;
+    private volatile BiConsumer<PlayerId, Action.Standing> standings = (player, standing) -> {};
+    private volatile BiConsumer<PlayerId, Action> afflictions = (player, action) -> {};
     private final SummonsApi summons;
     private final BiConsumer<String, Throwable> errors;
     private final Clock clock;
@@ -61,6 +63,24 @@ public final class ActionService implements ActionsApi {
         this.clock = clock;
     }
 
+    /**
+     * Says what moves a standing, such as karma, when an action asks for it.
+     *
+     * @param mover receives the player and the action
+     */
+    public void onStanding(BiConsumer<PlayerId, Action.Standing> mover) {
+        standings = mover;
+    }
+
+    /**
+     * Says what gives and cures afflictions when an action asks for it.
+     *
+     * @param handler receives the player and an {@link Action.Afflict} or {@link Action.Cure}
+     */
+    public void onAffliction(BiConsumer<PlayerId, Action> handler) {
+        afflictions = handler;
+    }
+
     @Override
     public void run(PlayerId player, List<Action> actions) {
         for (Action action : actions) {
@@ -76,6 +96,10 @@ public final class ActionService implements ActionsApi {
                     case Action.Dismiss dismiss -> summons.dismiss(player);
                     case Action.Capture capture -> summons.captureRecent(player);
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
+                    case Action.Standing standing -> standings.accept(player, standing);
+                    case Action.Afflict afflict -> afflictions.accept(player, afflict);
+                    case Action.Cure cure -> afflictions.accept(player, cure);
+                    case Action.Reveal reveal -> progress.reveal(player, reveal.treeId(), reveal.nodeId());
                     default -> world.run(player, action);
                 }
             } catch (RuntimeException e) {

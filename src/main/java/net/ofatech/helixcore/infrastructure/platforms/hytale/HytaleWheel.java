@@ -19,30 +19,35 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.application.hud.WheelSession;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 
 /**
- * Opens the skill wheel as a custom page. The rings are plain buttons placed around a circle by the server; all
- * the wheel's behaviour is in {@link WheelSession}.
+ * Opens the skill wheel as a custom page: categories and groups as chips on the two inner rings, powers as icon
+ * cells on the outer one, and the power under the mouse in a panel beside them. The cells are placed round the
+ * circle by the server; all the wheel's behaviour is in {@link WheelSession}.
  */
 public final class HytaleWheel {
 
-    private static final String LAYOUT = "Pages/HelixCore/Wheel.ui";
-    private static final String CELL = "Pages/HelixCore/WheelCell.ui";
     private static final String CELLS = "#Cells";
 
     private final Function<PlayerId, WheelSession> sessions;
+    private final Supplier<Theme> theme;
     private final BiConsumer<String, Throwable> errors;
 
     /**
      * @param sessions makes the wheel of a player who opens it
+     * @param theme the look to draw with, asked when the wheel opens
      * @param errors receives what went wrong while opening or drawing
      */
-    public HytaleWheel(Function<PlayerId, WheelSession> sessions, BiConsumer<String, Throwable> errors) {
+    public HytaleWheel(
+            Function<PlayerId, WheelSession> sessions, Supplier<Theme> theme, BiConsumer<String, Throwable> errors) {
         this.sessions = sessions;
+        this.theme = theme;
         this.errors = errors;
     }
 
@@ -70,6 +75,8 @@ public final class HytaleWheel {
     private final class Page extends InteractiveCustomUIPage<Event> {
 
         private final WheelSession session;
+        // Kept for the life of the page: a look changed while it is open would mix two sets of layouts.
+        private final Theme look = theme.get();
         private WheelSession.View shown;
 
         Page(PlayerRef playerRef, WheelSession session) {
@@ -83,7 +90,7 @@ public final class HytaleWheel {
                 @Nonnull UICommandBuilder commands,
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
-            commands.append(LAYOUT);
+            commands.append(look.layout("Wheel.ui"));
             for (int slot = 1; slot <= AbilitiesApi.SLOTS; slot++) {
                 click(events, "#Put" + slot, "put:" + slot);
             }
@@ -92,7 +99,7 @@ public final class HytaleWheel {
             click(events, "#Next", "page:1");
             click(events, "#CloseButton", "close");
             shown = session.view();
-            draw(commands, events, shown);
+            draw(commands, events, shown, look);
         }
 
         @Override
@@ -107,12 +114,12 @@ public final class HytaleWheel {
                 if (next.close()) {
                     close();
                 } else if (!next.equals(shown)) {
-                    // Hovering a cell that is already chosen changes nothing, and redrawing it under the mouse
+                    // Hovering a cell that is already shown changes nothing, and redrawing it under the mouse
                     // would report the hover again.
                     shown = next;
                     UICommandBuilder commands = new UICommandBuilder();
                     UIEventBuilder events = new UIEventBuilder();
-                    draw(commands, events, next);
+                    draw(commands, events, next, look);
                     sendUpdate(commands, events, false);
                 }
             } catch (RuntimeException e) {
@@ -121,7 +128,20 @@ public final class HytaleWheel {
             }
         }
 
-        private static void draw(UICommandBuilder commands, UIEventBuilder events, WheelSession.View view) {
+        private static void draw(UICommandBuilder commands, UIEventBuilder events, WheelSession.View view, Theme look) {
+            WheelSession.Detail detail = view.detail();
+            commands.set("#DetailTitle.Text", detail.title().isEmpty() ? "Skill wheel" : detail.title());
+            commands.set("#DetailKind.Text", detail.kind());
+            commands.set("#DetailHow.Text", detail.how());
+            commands.set("#DetailCost.Text", detail.cost());
+            commands.set("#DetailState.Text", detail.state());
+            commands.set("#DetailSlot.Text", detail.slot());
+            commands.set("#DetailMastery.Text", detail.mastery());
+            commands.set("#DetailMode.Text", detail.mode().isEmpty() ? "" : "Mode: " + detail.mode());
+            commands.set("#NextMode.Visible", !detail.mode().isEmpty());
+            if (!detail.mode().isEmpty()) {
+                click(events, "#NextMode", "mode:" + detail.id());
+            }
             commands.set("#Info.Text", view.info());
             commands.set("#Picker.Visible", view.picking());
             commands.set("#Prev.Visible", view.pages() > 1);
@@ -131,20 +151,32 @@ public final class HytaleWheel {
                 WheelSession.Cell cell = view.cells().get(index);
                 String row = CELLS + "[" + index + "]";
                 String button = row + " #Button";
-                commands.append(CELLS, CELL);
+                commands.append(CELLS, look.layout(cell.ring() == 2 ? "WheelCell.ui" : "WheelChip.ui"));
                 Anchor anchor = new Anchor();
                 anchor.setLeft(Value.of(cell.x()));
                 anchor.setTop(Value.of(cell.y()));
                 anchor.setWidth(Value.of(cell.width()));
                 anchor.setHeight(Value.of(cell.height()));
                 commands.setObject(row + ".Anchor", anchor);
-                commands.set(button + ".Text", cell.chosen() ? "[ " + cell.label() + " ]" : cell.label());
-                click(events, button, cell.action());
-                if (cell.assign().isEmpty()) {
-                    // The two inner rings also open on hover, as the wheel in SupernaturalBloodlines does.
-                    events.addEventBinding(
-                            CustomUIEventBindingType.MouseEntered, button, EventData.of(Event.ACTION, cell.action()));
+                if (cell.ring() == 2) {
+                    String icon = HytaleIcons.path(cell.icon(), 32);
+                    commands.set(row + " #Icon.Visible", !icon.isEmpty());
+                    if (!icon.isEmpty()) {
+                        commands.set(row + " #Icon.Background", icon);
+                    }
+                    commands.set(row + " #Label.Text", icon.isEmpty() ? cell.label() : "");
+                    commands.set(row + " #BadgeBox.Visible", !cell.badge().isEmpty());
+                    commands.set(row + " #Badge.Text", cell.badge());
                 } else {
+                    commands.set(button + ".Text", cell.label());
+                    commands.set(button + ".Disabled", cell.chosen());
+                }
+                click(events, button, cell.action());
+                if (!cell.hover().isEmpty()) {
+                    events.addEventBinding(
+                            CustomUIEventBindingType.MouseEntered, button, EventData.of(Event.ACTION, cell.hover()));
+                }
+                if (!cell.assign().isEmpty()) {
                     events.addEventBinding(
                             CustomUIEventBindingType.RightClicking, button, EventData.of(Event.ACTION, cell.assign()));
                 }

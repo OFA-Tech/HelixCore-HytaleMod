@@ -80,6 +80,32 @@ public final class HytaleFacts implements PlayerFacts {
     }
 
     @Override
+    public long day(PlayerId player) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
+                    return time == null
+                            ? 0L
+                            : Math.floorDiv(
+                                    time.getGameTime().getEpochSecond() - WorldTimeResource.ZERO_YEAR.getEpochSecond(),
+                                    (long) WorldTimeResource.SECONDS_PER_DAY);
+                },
+                0L);
+    }
+
+    @Override
+    public int moonPhase(PlayerId player) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
+                    return time == null ? 0 : time.getMoonPhase();
+                },
+                0);
+    }
+
+    @Override
     public boolean night(PlayerId player) {
         return HytalePlayers.ask(
                 player,

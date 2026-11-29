@@ -25,6 +25,7 @@ import net.ofatech.controlcore.domain.model.keys.KeyBinds;
 import net.ofatech.controlcore.domain.model.settings.SettingId;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.ActionsApi;
+import net.ofatech.helixcore.api.AfflictionsApi;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.CreaturesApi;
 import net.ofatech.helixcore.api.EnergiesApi;
@@ -35,19 +36,27 @@ import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.ItemsApi;
 import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.api.PacksApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.ShopApi;
+import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.hud.HubSession;
+import net.ofatech.helixcore.application.hud.HubTabs;
+import net.ofatech.helixcore.application.hud.NoticeService;
 import net.ofatech.helixcore.application.hud.SlotHudService;
+import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.application.hud.WheelSession;
 import net.ofatech.helixcore.application.item.EquipmentService;
+import net.ofatech.helixcore.application.need.AfflictionService;
+import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
 import net.ofatech.helixcore.application.power.PowerService;
@@ -55,19 +64,25 @@ import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
+import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -84,14 +99,17 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItems;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNotice;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePlayers;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleRacePicker;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSlotHud;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSummons;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitEffects;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitSystems;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTree;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWallClimb;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWheel;
 
@@ -118,6 +136,7 @@ public final class Main extends JavaPlugin {
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
         Clock clock = Clock.systemUTC();
+        AtomicReference<Theme> theme = new AtomicReference<>(Theme.GRIMOIRE);
         PlayerDataApi data = controlCore.playerData();
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
@@ -199,7 +218,11 @@ public final class Main extends JavaPlugin {
                         : powers.trait(PlayerId.of(uuid), id);
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Taken(trait, actors::idOf));
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Dealt(trait, actors::idOf));
-        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait));
+        AtomicReference<NeedService> needsLater = new AtomicReference<>();
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait, uuid -> {
+            NeedService needs = needsLater.get();
+            return needs != null && needs.choking(PlayerId.of(uuid));
+        }));
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Mining(trait));
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.DarkVision(trait));
         getEntityStoreRegistry()
@@ -207,8 +230,9 @@ public final class Main extends JavaPlugin {
                         trait,
                         uuid -> movement.isFlying(uuid)
                                 || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
+        HytaleFacts facts = new HytaleFacts();
         GeneticsService genetics =
-                new GeneticsService(new JsonGeneticsStore(data), powers, new HytaleFacts(), new SecureRandom(), clock);
+                new GeneticsService(new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
         ProgressService progress = new ProgressService(
                 new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
                 new JsonStateStore<>(data, "quests", Quest.State.class, Quest.State.EMPTY),
@@ -222,6 +246,49 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "choices", Choice.State.class, Choice.State.EMPTY),
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1));
+        StandingService standings = new StandingService(
+                new JsonStateStore<>(data, "standings", Standing.State.class, Standing.State.EMPTY));
+        progress.onSignal(standings::onSignal);
+        // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
+        progress.requirements(player -> new Requirement.Facts() {
+            @Override
+            public int level() {
+                return levels.of(player).level();
+            }
+
+            @Override
+            public double standing(String standingId) {
+                return standings.of(player, standingId);
+            }
+
+            @Override
+            public double trait(String traitId) {
+                return powers.trait(player, traitId);
+            }
+
+            @Override
+            public boolean chosen(String choiceId) {
+                return choices.of(player).active().containsValue(choiceId);
+            }
+
+            @Override
+            public double mastery(String abilityId) {
+                return abilities.of(player).instance(abilityId).mastery();
+            }
+
+            @Override
+            public double energy(String energyId) {
+                return energies.available(player, energyId);
+            }
+
+            @Override
+            public boolean owns(String treeId, String nodeId) {
+                return progress.tree(treeId)
+                        .map(tree -> tree.rank(progress.skills(player), nodeId) > 0)
+                        .orElse(false);
+            }
+        });
+        progress.wallet(energies);
         abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
         FormService forms = new FormService(powers, (player, signal) -> progress.signal(player, signal, 1), clock);
         EquipmentService equipment = new EquipmentService(
@@ -259,6 +326,7 @@ public final class Main extends JavaPlugin {
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
+        actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
         progress.onSignal((player, signal, amount) -> actions.onSignal(player, signal));
         levels.choices((player, choice) -> choices.of(player).active().containsValue(choice));
         CreatureService creatures =
@@ -289,11 +357,31 @@ public final class Main extends JavaPlugin {
         ShopService shop =
                 new ShopService(energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
 
+        NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
+        progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
+                .ifPresent(text -> notices.post(player, text[0], text[1])));
+
+        NeedService needs = new NeedService(energies, powers, facts, actions::run, notices::post);
+        needsLater.set(needs);
+        AfflictionService afflictions = new AfflictionService(
+                new JsonStateStore<>(data, "afflictions", Affliction.State.class, Affliction.State.EMPTY),
+                powers,
+                actions::run,
+                notices::post,
+                clock);
+        actions.onAffliction((player, action) -> {
+            if (action instanceof Action.Afflict afflict) {
+                afflictions.afflict(player, afflict.afflictionId());
+            } else if (action instanceof Action.Cure cure) {
+                afflictions.cure(player, cure.afflictionId());
+            }
+        });
+
         SlotHudService hud = new SlotHudService(
                 abilities,
-                new HytaleSlotHud(errors),
+                new HytaleSlotHud(theme::get, errors),
                 (player, slot) -> slotKeys(controlCore, player, slot),
-                energies::summary,
+                energies::bars,
                 clock);
         abilities.onChange(hud::refresh);
         // Registered with ControlCore so players turn it on and off with their other HUDs.
@@ -306,6 +394,9 @@ public final class Main extends JavaPlugin {
                         .onHide(hud::hide));
         controlCore.scheduler().every(Duration.ofSeconds(1), () -> {
             hud.tick();
+            notices.tick();
+            needs.tick();
+            afflictions.tick();
             genetics.tick();
             forms.tick();
             actions.tick();
@@ -320,6 +411,8 @@ public final class Main extends JavaPlugin {
             progress.load(joined.player().id());
             equipment.refresh(joined.player().id());
             levels.load(joined.player().id());
+            needs.load(joined.player().id());
+            afflictions.load(joined.player().id());
             choices.load(joined.player().id());
             groups.load(joined.player().id());
         });
@@ -345,8 +438,12 @@ public final class Main extends JavaPlugin {
             actionWorld.forget(player);
             levels.forget(player);
             choices.forget(player);
+            standings.forget(player);
             summons.forget(player);
             groups.forget(player);
+            notices.forget(player);
+            needs.forget(player);
+            afflictions.forget(player);
         });
 
         for (int number = 1; number <= AbilitiesApi.SLOTS; number++) {
@@ -373,7 +470,7 @@ public final class Main extends JavaPlugin {
                             // Short enough for combos, long enough to drop a key's accidental double report.
                             .repeatCooldown(Duration.ofMillis(50)));
         }
-        HytaleWheel wheel = new HytaleWheel(player -> new WheelSession(player, abilities, clock), errors);
+        HytaleWheel wheel = new HytaleWheel(player -> new WheelSession(player, abilities, clock), theme::get, errors);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "wheel")
@@ -584,6 +681,49 @@ public final class Main extends JavaPlugin {
                             accessories.open(player);
                             return "Opening your accessories";
                         }));
+        AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
+        HytaleHub hub = new HytaleHub(
+                player -> new HubSession(
+                        player,
+                        java.util.List.of(
+                                HubTabs.character(levels, choices, genetics, energies, standings),
+                                HubTabs.skills(
+                                        progress,
+                                        id -> abilities
+                                                .find(id)
+                                                .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                                                .orElse(id)),
+                                HubTabs.quests(progress),
+                                HubTabs.shop(shop, energies),
+                                HubTabs.group(groups, Main::nameOf),
+                                HubTabs.summons(summons))),
+                theme::get,
+                (page, player) -> {
+                    if (page.equals("wheel")) {
+                        wheel.open(player);
+                    } else if (page.startsWith("tree|")) {
+                        treeLater.get().open(player, page.substring(5));
+                    } else {
+                        accessories.open(player);
+                    }
+                },
+                errors);
+        treeLater.set(new HytaleTree(
+                (player, treeId) -> progress.tree(treeId).map(tree -> new TreeSession(player, tree, progress)),
+                theme::get,
+                hub::open,
+                errors));
+        controlCore
+                .keymaps()
+                .register(KeyAction.of("helixcore", "hub")
+                        .displayName("Character")
+                        .describedAs("Opens your character: level, skills, quests, shop, group and summons;"
+                                + " /hx-hub does the same.")
+                        .onPress(hub::open));
+        command("hx-hub", "Opens your character page", null, java.util.List.of(), (player, args) -> {
+            hub.open(player);
+            return "Opening your character";
+        });
         getCommandRegistry()
                 .registerCommand(new HxCommand(
                         "hx-form",
@@ -648,8 +788,28 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public StandingsApi standings() {
+                return standings;
+            }
+
+            @Override
+            public AfflictionsApi afflictions() {
+                return afflictions;
+            }
+
+            @Override
+            public NeedsApi needs() {
+                return needs;
+            }
+
+            @Override
             public ShopApi shop() {
                 return shop;
+            }
+
+            @Override
+            public void theme(Theme next) {
+                theme.set(java.util.Objects.requireNonNull(next, "theme"));
             }
 
             @Override
@@ -719,6 +879,48 @@ public final class Main extends JavaPlugin {
         } catch (java.io.IOException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not read the data packs in " + folder);
         }
+    }
+
+    // The name of a player for a member list; one who is offline has no name the server can ask for.
+    private static String nameOf(UUID player) {
+        var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player);
+        return online == null ? "Offline member" : online.getUsername();
+    }
+
+    // What a signal is worth telling the player in a notice: a title and a body, or nothing.
+    private static java.util.Optional<String[]> notice(
+            String signal,
+            PlayerId player,
+            LevelService levels,
+            ProgressService progress,
+            ChoiceService choices,
+            SummonService summons) {
+        String id = signal.substring(signal.indexOf(':') + 1);
+        if (signal.equals("level-up")) {
+            return java.util.Optional.of(new String[] {
+                "Level up", "You are now level " + levels.of(player).level() + "."
+            });
+        }
+        if (signal.startsWith("quest:") || signal.startsWith("quest-failed:")) {
+            String title = signal.startsWith("quest:") ? "Quest complete" : "Quest failed";
+            return progress.registeredQuests().stream()
+                    .filter(quest -> quest.id().equals(id))
+                    .findFirst()
+                    .map(quest -> new String[] {title, quest.name()});
+        }
+        if (signal.startsWith("unlock:")) {
+            return choices.registered().stream()
+                    .filter(choice -> choice.id().equals(id))
+                    .findFirst()
+                    .map(choice -> new String[] {"Unlocked", choice.name()});
+        }
+        if (signal.startsWith("capture:")) {
+            return summons.registered().stream()
+                    .filter(summon -> summon.id().equals(id))
+                    .findFirst()
+                    .map(summon -> new String[] {"Captured", summon.name()});
+        }
+        return java.util.Optional.empty();
     }
 
     // Level, attributes, classes and titles, and the shop, as chat commands.

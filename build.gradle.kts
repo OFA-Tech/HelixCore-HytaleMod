@@ -42,7 +42,7 @@ repositories {
 
 spotless {
     java {
-        target("src/*/java/**/*.java", "demo/src/*/java/**/*.java")
+        target("src/*/java/**/*.java")
         palantirJavaFormat()
         removeUnusedImports()
         trimTrailingWhitespace()

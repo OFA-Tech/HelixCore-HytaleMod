@@ -5,7 +5,25 @@
 ## An ability
 
 Subclass `Ability` and override what it needs: `cooldown`, `cost`, `maxMastery`, `displayName`, `category` and
-`group` (where the skill wheel lists it), and the hooks `onUse` and `onCombo`.
+`group` (where the skill wheel lists it), `icon`, and the hooks `onUse` and `onCombo`.
+
+`icon` is the picture of the ability in the HUD and the skill wheel. Return the name of one of HelixCore's
+pixel-art icons (`fang`, `bite`, `bolt`, `spark`, `shield`, `eye`, `claw`, `heart`, `boot`, `vial`, `sun`, `key`
+and about 115 more: the file names in `Common/UI/Custom/Pages/HelixCore/Icons/32`), or the path of your own
+square image relative to `Common/UI/Custom/`, such as `Pages/MyMod/Icons/storm.png`. With no icon, or a name
+HelixCore does not have, the ability's name is written instead.
+
+More an ability can say about itself:
+
+| Override | What it does |
+|---|---|
+| `modes()` | variants the player switches between, such as `Single` and `Chain`. In `onUse`, `mode(use.instance())` is the one chosen. Players switch in the skill wheel's panel or with `/hx-mode` |
+| `dailyUses()` | how often it may be used in one day of the server's clock |
+| `cost()` | an energy of yours, or the game's own `mana`, `stamina` or `health` |
+
+`abilities.beforeUse(check)` refuses a use for a reason of your own ("You are silenced"). The HUD and the wheel
+ask `abilities.locked(player, ability)` and draw a lock with that reason before the player presses anything; a
+reached daily limit locks an ability the same way.
 
 ```java
 abilities.register(new Ability("mymod:fireball", Activation.PRESS) {

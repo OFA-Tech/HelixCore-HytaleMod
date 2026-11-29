@@ -49,6 +49,15 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             };
         }
 
+        /** Holds while the game's own moon is in one of these phases, as the game numbers them. */
+        static Condition moonPhase(int... phases) {
+            int[] wanted = phases.clone();
+            return (player, facts) -> {
+                int phase = facts.moonPhase(player);
+                return java.util.Arrays.stream(wanted).anyMatch(one -> one == phase);
+            };
+        }
+
         default Condition and(Condition other) {
             return (player, facts) -> holds(player, facts) && other.holds(player, facts);
         }

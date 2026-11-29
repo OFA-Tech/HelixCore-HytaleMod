@@ -35,6 +35,9 @@ public final class ScriptedAbility extends Ability {
         private String name = "";
         private String category = "";
         private String group = "";
+        private String icon = "";
+        private List<String> modes = List.of();
+        private int dailyUses;
         private Duration cooldown = Duration.ZERO;
         private Optional<Cost> cost = Optional.empty();
         private double maxMastery;
@@ -57,6 +60,24 @@ public final class ScriptedAbility extends Ability {
         /** Where the skill wheel lists it; by default made from the id. */
         public Spec category(String value) {
             category = Guard.notNull(value, "category");
+            return this;
+        }
+
+        /** Its picture, as {@link Ability#icon()} describes; by default none. */
+        public Spec icon(String value) {
+            icon = Guard.notNull(value, "icon");
+            return this;
+        }
+
+        /** The variants a player switches between, as {@link Ability#modes()} describes; by default none. */
+        public Spec modes(List<String> value) {
+            modes = List.copyOf(Guard.notNull(value, "modes"));
+            return this;
+        }
+
+        /** How often it may be used in a day; zero, the default, for no limit. */
+        public Spec dailyUses(int value) {
+            dailyUses = value;
             return this;
         }
 
@@ -127,6 +148,21 @@ public final class ScriptedAbility extends Ability {
     @Override
     public String group() {
         return spec.group;
+    }
+
+    @Override
+    public String icon() {
+        return spec.icon;
+    }
+
+    @Override
+    public List<String> modes() {
+        return spec.modes;
+    }
+
+    @Override
+    public int dailyUses() {
+        return spec.dailyUses;
     }
 
     @Override

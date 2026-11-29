@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import java.util.function.ToDoubleBiFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -329,14 +330,24 @@ public final class HytaleTraitSystems {
         }
     }
 
-    /** Water breathing. */
+    /**
+     * Answers the game's question "can this player breathe here": yes in a fluid with water breathing, and no
+     * anywhere the air does not fit their body. The game then drains or refills its own breath bar.
+     */
     public static final class Breathing extends EntityEventSystem<EntityStore, BreathingCheckEvent> {
 
         private final ToDoubleBiFunction<UUID, String> traits;
+        private final Predicate<UUID> choking;
 
-        public Breathing(ToDoubleBiFunction<UUID, String> traits) {
+        /**
+         * @param traits a player's value of a trait
+         * @param choking whether the air where a player stands does not fit their body; asked every check, so it
+         *     must only look something up
+         */
+        public Breathing(ToDoubleBiFunction<UUID, String> traits, Predicate<UUID> choking) {
             super(BreathingCheckEvent.class);
             this.traits = traits;
+            this.choking = choking;
         }
 
         @Override
@@ -351,6 +362,8 @@ public final class HytaleTraitSystems {
                     && player != null
                     && traits.applyAsDouble(player.getUuid(), WATER_BREATHING) > 0) {
                 event.setCanBreathe(true);
+            } else if (player != null && event.canBreathe() && choking.test(player.getUuid())) {
+                event.setCanBreathe(false);
             }
         }
 

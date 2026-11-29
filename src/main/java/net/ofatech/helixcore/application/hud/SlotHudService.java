@@ -8,6 +8,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.hud.SlotView;
 import net.ofatech.helixcore.domain.ports.SlotHud;
 
@@ -21,24 +22,24 @@ public final class SlotHudService {
     /** What each player with the HUD on was last sent, so an unchanged HUD costs no packet. */
     private final Map<PlayerId, Shown> sent = new ConcurrentHashMap<>();
 
-    private final Function<PlayerId, String> status;
+    private final Function<PlayerId, List<BarView>> bars;
 
-    private record Shown(List<SlotView> slots, String status) {}
+    private record Shown(List<SlotView> slots, List<BarView> bars) {}
 
     /**
      * @param abilities where players' abilities are read from
      * @param hud draws the slots
      * @param keys the key text of a player's slot number
-     * @param status the line above a player's slots, such as their energies
+     * @param bars the bars above a player's slots, one for each of their energies
      * @param clock tells the time for cooldowns
      */
     public SlotHudService(
             AbilitiesApi abilities,
             SlotHud hud,
             BiFunction<PlayerId, Integer, String> keys,
-            Function<PlayerId, String> status,
+            Function<PlayerId, List<BarView>> bars,
             Clock clock) {
-        this.status = status;
+        this.bars = bars;
         this.abilities = abilities;
         this.hud = hud;
         this.keys = keys;
@@ -47,7 +48,7 @@ public final class SlotHudService {
 
     /** Turns the HUD on for a player and draws it. */
     public void show(PlayerId player) {
-        sent.put(player, new Shown(List.of(), ""));
+        sent.put(player, new Shown(List.of(), List.of()));
         refresh(player);
     }
 
@@ -66,10 +67,11 @@ public final class SlotHudService {
                     abilities::find,
                     slot -> keys.apply(id, slot),
                     clock.instant(),
-                    AbilitiesApi.SLOTS);
-            Shown now = new Shown(slots, status.apply(id));
+                    AbilitiesApi.SLOTS,
+                    ability -> abilities.locked(id, ability.id()).isPresent());
+            Shown now = new Shown(slots, bars.apply(id));
             if (!now.equals(before)) {
-                hud.show(id, now.slots(), now.status());
+                hud.show(id, now.slots(), now.bars());
             }
             return now;
         });

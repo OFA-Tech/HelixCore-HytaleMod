@@ -1,0 +1,12 @@
+$K = "Kit.ui";
+
+// One category or group on the inner rings. The chosen one is disabled, which the kit draws as selected.
+Group {
+  Anchor: (Left: 0, Top: 0, Width: 132, Height: 36);
+
+  TextButton #Button {
+    Text: "";
+    Style: $K.@TabStyle;
+    Anchor: (Full: 0);
+  }
+}

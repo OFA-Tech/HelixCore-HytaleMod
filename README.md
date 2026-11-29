@@ -66,11 +66,11 @@ ControlCore's Keymaps tab.
 ## Trying it in a dev server
 
 ```
-./gradlew :demo:runServer
+./gradlew runServer
 ```
 
-This starts a server with ControlCore, HelixCore and the demo, a small vampire example. Follow
-[docs/first-run.md](docs/first-run.md).
+This starts a server with ControlCore and HelixCore. HelixCore ships no content, so there is little to see until
+a content mod or a data pack is loaded. Follow [docs/first-run.md](docs/first-run.md).
 
 HelixCore turns itself off with one log line if the server's ControlCore is older than API 2.6.0.
 

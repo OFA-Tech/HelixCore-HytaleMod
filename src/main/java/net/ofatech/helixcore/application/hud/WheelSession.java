@@ -29,11 +29,12 @@ public final class WheelSession {
     public static final int PAGE = 12;
 
     /** The size of the square the rings are drawn in, and of a cell on each ring. */
-    public static final int SIZE = 640;
+    public static final int SIZE = 756;
 
-    private static final int CELL_HEIGHT = 40;
-    private static final int[] RADIUS = {95, 185, 280};
-    private static final int[] WIDTH = {100, 110, 120};
+    // The Skill Wheel W3 design at 3 pixels a texel: chips on the two inner rings, icon cells on the outer one.
+    private static final int[] RADIUS = {102, 207, 321};
+    private static final int[] WIDTH = {96, 132, 108};
+    private static final int[] HEIGHT = {36, 36, 108};
 
     /**
      * One clickable cell.
@@ -46,9 +47,51 @@ public final class WheelSession {
      * @param width the cell's width
      * @param height the cell's height
      * @param chosen whether this is the chosen category or group
+     * @param ring 0 for a category, 1 for a group, 2 for a power
+     * @param hover what to send back when the mouse enters it, or empty
+     * @param icon the power's picture as {@code Ability.icon()} gives it; empty if it has none
+     * @param badge what the power is doing, short: {@code ON}, {@code 30s}, or empty
      */
     public record Cell(
-            String label, String action, String assign, int x, int y, int width, int height, boolean chosen) {}
+            String label,
+            String action,
+            String assign,
+            int x,
+            int y,
+            int width,
+            int height,
+            boolean chosen,
+            int ring,
+            String hover,
+            String icon,
+            String badge) {}
+
+    /**
+     * The power under the mouse, for the side panel. Every text is empty until a power was pointed at.
+     *
+     * @param title its name
+     * @param kind its category and group
+     * @param how how it is used: pressed or switched
+     * @param cost what a use costs
+     * @param state what it is doing now
+     * @param slot the slot it is in
+     * @param mastery the player's mastery of it; empty if it has none
+     * @param mode the mode it is in; empty if it has no modes
+     * @param id the ability's id; empty when no power was pointed at
+     */
+    public record Detail(
+            String title,
+            String kind,
+            String how,
+            String cost,
+            String state,
+            String slot,
+            String mastery,
+            String mode,
+            String id) {
+
+        static final Detail NONE = new Detail("", "", "", "", "", "", "", "", "");
+    }
 
     /**
      * What the wheel shows.
@@ -58,8 +101,9 @@ public final class WheelSession {
      * @param picking whether the row of slots to put a power in is showing
      * @param pages how many pages the outer ring has
      * @param close whether the wheel should close now
+     * @param detail the power under the mouse
      */
-    public record View(String info, List<Cell> cells, boolean picking, int pages, boolean close) {}
+    public record View(String info, List<Cell> cells, boolean picking, int pages, boolean close, Detail detail) {}
 
     private record Entry(Ability ability, AbilityInstance instance, int slot) {}
 
@@ -70,6 +114,7 @@ public final class WheelSession {
     private String group = "";
     private int page;
     private String picking;
+    private String seen = "";
     private String info = "Click a power to use it. Right-click it to put it in a slot.";
 
     public WheelSession(PlayerId player, AbilitiesApi abilities, Clock clock) {
@@ -102,6 +147,13 @@ public final class WheelSession {
                 group = value;
                 page = 0;
             }
+        } else if (action.startsWith("see:")) {
+            seen = value;
+        } else if (action.startsWith("mode:")) {
+            Result<String> mode = abilities.nextMode(player, value);
+            info = mode.isSuccess()
+                    ? name(value) + " is now in the mode " + mode.value() + "."
+                    : mode.error().description();
         } else if (action.startsWith("page:")) {
             page += Integer.parseInt(value);
         } else if (action.startsWith("pick:")) {
@@ -152,7 +204,7 @@ public final class WheelSession {
         }
         List<Cell> cells = new ArrayList<>();
         if (tree.isEmpty()) {
-            return new View("You have no powers yet.", cells, false, 1, close);
+            return new View("You have no powers yet.", cells, false, 1, close, Detail.NONE);
         }
         if (!tree.containsKey(category)) {
             category = tree.keySet().iterator().next();
@@ -162,7 +214,7 @@ public final class WheelSession {
         List<String> categories = List.copyOf(tree.keySet());
         for (int index = 0; index < categories.size(); index++) {
             String name = categories.get(index);
-            cells.add(cell(0, index, categories.size(), name, "cat:" + name, "", name.equals(category)));
+            cells.add(cell(0, index, categories.size(), name, "cat:" + name, "", name.equals(category), "", ""));
         }
         Map<String, Map<String, Entry>> groups = tree.get(category);
         if (!groups.containsKey(group)) {
@@ -180,7 +232,9 @@ public final class WheelSession {
                         name.isEmpty() ? "General" : name,
                         "grp:" + name,
                         "",
-                        name.equals(group)));
+                        name.equals(group),
+                        "",
+                        ""));
             }
         }
         List<Entry> powers = List.copyOf(groups.get(group).values());
@@ -190,9 +244,23 @@ public final class WheelSession {
         for (int index = 0; index < shown.size(); index++) {
             Entry entry = shown.get(index);
             String id = entry.ability().id();
-            cells.add(cell(2, index, shown.size(), label(entry, now), "use:" + id, "pick:" + id, false));
+            cells.add(cell(
+                    2,
+                    index,
+                    shown.size(),
+                    label(entry, now),
+                    "use:" + id,
+                    "pick:" + id,
+                    false,
+                    entry.ability().icon(),
+                    badge(entry, now)));
         }
-        return new View(info, cells, picking != null, pages, close);
+        Detail detail = powers.stream()
+                .filter(entry -> entry.ability().id().equals(seen))
+                .findFirst()
+                .map(entry -> detail(entry, now))
+                .orElse(Detail.NONE);
+        return new View(info, cells, picking != null, pages, close, detail);
     }
 
     private static String label(Entry entry, Instant now) {
@@ -209,16 +277,63 @@ public final class WheelSession {
         return (entry.slot() > 0 ? entry.slot() + ". " : "") + entry.ability().displayName() + state;
     }
 
+    private String badge(Entry entry, Instant now) {
+        if (entry.instance().toggled()) {
+            return "ON";
+        }
+        if (now.isBefore(entry.instance().cooldownUntil())) {
+            return (Duration.between(now, entry.instance().cooldownUntil()).toMillis() + 999) / 1000 + "s";
+        }
+        return abilities.locked(player, entry.ability().id()).isPresent() ? "Lock" : "";
+    }
+
+    private Detail detail(Entry entry, Instant now) {
+        Ability ability = entry.ability();
+        String badge = badge(entry, now);
+        String state = badge.isEmpty()
+                ? "Ready"
+                : badge.equals("ON")
+                        ? "Switched on"
+                        : badge.equals("Lock")
+                                ? "Locked: "
+                                        + abilities.locked(player, ability.id()).orElse("")
+                                : "Cooling down, " + badge;
+        return new Detail(
+                ability.displayName(),
+                ability.group().isEmpty() ? ability.category() : ability.category() + " - " + ability.group(),
+                ability.activation() == Activation.TOGGLE ? "Toggle: stays on until used again" : "Press: used at once",
+                ability.cost()
+                        .map(cost -> "Costs " + (long) cost.amount() + " " + cost.resource())
+                        .orElse("No cost"),
+                state,
+                entry.slot() > 0 ? "In slot " + entry.slot() : "In no slot",
+                ability.maxMastery() > 0
+                        ? "Mastery " + (long) entry.instance().mastery() + " / " + (long) ability.maxMastery()
+                        : "",
+                ability.mode(entry.instance()),
+                ability.id());
+    }
+
     private String name(String abilityId) {
         return abilities.find(abilityId).map(Ability::displayName).orElse(abilityId);
     }
 
     /** Places a cell on a ring: the first at the top, the rest clockwise, evenly spaced. */
     private static Cell cell(
-            int ring, int index, int count, String label, String action, String assign, boolean chosen) {
+            int ring,
+            int index,
+            int count,
+            String label,
+            String action,
+            String assign,
+            boolean chosen,
+            String icon,
+            String badge) {
         double angle = 2 * Math.PI * index / count;
         int x = (int) Math.round(SIZE / 2.0 + RADIUS[ring] * Math.sin(angle) - WIDTH[ring] / 2.0);
-        int y = (int) Math.round(SIZE / 2.0 - RADIUS[ring] * Math.cos(angle) - CELL_HEIGHT / 2.0);
-        return new Cell(label, action, assign, x, y, WIDTH[ring], CELL_HEIGHT, chosen);
+        int y = (int) Math.round(SIZE / 2.0 - RADIUS[ring] * Math.cos(angle) - HEIGHT[ring] / 2.0);
+        // The two inner rings open on hover; a power shows itself in the side panel.
+        String hover = ring == 2 ? "see:" + action.substring(action.indexOf(':') + 1) : action;
+        return new Cell(label, action, assign, x, y, WIDTH[ring], HEIGHT[ring], chosen, ring, hover, icon, badge);
     }
 }

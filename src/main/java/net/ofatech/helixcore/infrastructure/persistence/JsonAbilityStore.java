@@ -30,7 +30,9 @@ public final class JsonAbilityStore implements AbilityStore {
     private record Saved(List<String> granted, Map<String, SavedInstance> instances, Map<Integer, String> slots) {}
 
     /** {@code cooldownUntil} is in milliseconds since 1970, or absent for an ability that never cooled down. */
-    private record SavedInstance(double mastery, Long cooldownUntil, boolean toggled) {}
+    // The last three are absent in data saved before modes and daily limits existed.
+    private record SavedInstance(
+            double mastery, Long cooldownUntil, boolean toggled, String mode, Long usesDay, Integer uses) {}
 
     @Override
     public PlayerAbilities load(PlayerId player) {
@@ -49,7 +51,10 @@ public final class JsonAbilityStore implements AbilityStore {
                                     instance.cooldownUntil() == null
                                             ? Instant.MIN
                                             : Instant.ofEpochMilli(instance.cooldownUntil()),
-                                    instance.toggled())));
+                                    instance.toggled(),
+                                    instance.mode(),
+                                    instance.usesDay() == null ? 0 : instance.usesDay(),
+                                    instance.uses() == null ? 0 : instance.uses())));
             return new PlayerAbilities(Set.copyOf(saved.granted()), instances, saved.slots());
         } catch (JsonParseException | NullPointerException e) {
             // Keep what could not be read, so the next save does not destroy it.
@@ -70,7 +75,10 @@ public final class JsonAbilityStore implements AbilityStore {
                                 instance.cooldownUntil().equals(Instant.MIN)
                                         ? null
                                         : instance.cooldownUntil().toEpochMilli(),
-                                instance.toggled())));
+                                instance.toggled(),
+                                instance.mode().isEmpty() ? null : instance.mode(),
+                                instance.uses() == 0 ? null : instance.usesDay(),
+                                instance.uses() == 0 ? null : instance.uses())));
         data.put(
                 player,
                 MOD,

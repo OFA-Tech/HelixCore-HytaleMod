@@ -1,7 +1,7 @@
 # Commands
 
 Every command starts with `/hx-`. Words after a command are required. Ids are written `mod:name`, for example
-`helixdemo:bite`. A test in the repository fails if a command is missing from this page.
+`mymod:fireball`. A test in the repository fails if a command is missing from this page.
 
 ## For everyone
 
@@ -11,7 +11,9 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-abilities` | Lists the abilities, yours and your slots |
 | `/hx-slot <slot> <ability>` | Puts one of your abilities in a slot (1 to 6) |
+| `/hx-mode <ability>` | Switches one of your abilities to its next mode |
 | `/hx-wheel` | Opens the wheel of all your powers |
+| `/hx-hub` | Opens your character page: level, skills, quests, shop, group and summons |
 | `/hx-status` | Shows your species, traits and energies |
 
 ### Races and genes

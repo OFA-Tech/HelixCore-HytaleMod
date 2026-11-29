@@ -1,0 +1,17 @@
+$K = "Kit.ui";
+
+// One straight piece of a line between two nodes. The server sets where it is and how long.
+Group {
+  Anchor: (Left: 0, Top: 0, Width: 6, Height: 6);
+
+  Group #Dim {
+    Anchor: (Full: 0);
+    Background: $K.@LineDim;
+  }
+
+  Group #Lit {
+    Anchor: (Full: 0);
+    Background: $K.@LineLit;
+    Visible: false;
+  }
+}

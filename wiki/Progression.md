@@ -34,8 +34,66 @@ and it gives its contributions while chosen.
 
 ## Skill trees
 
-`SkillTree` nodes cost skill points, may require other nodes, and give contributions for good.
-`progress.addSkillPoints` pays points; levels and quests pay them too. Bought nodes are never taken away.
+A `SkillTree` is a map of nodes bought with skill points. `progress.addSkillPoints` pays points; levels and quests
+pay them too. Bought nodes are never taken away. A player opens a tree from the Skills tab of the character page
+and sees its nodes with the lines between them; a tree larger than the window is moved through with four buttons,
+so a tree can be as large as you like.
+
+**A tree for every ability.** Give a tree the id of an ability and it is that ability's upgrades. There is no limit
+on trees or on nodes: one general tree, and one large tree per ability, work side by side.
+
+A node has:
+
+| Part | What it does |
+|---|---|
+| `cost` | skill points for one rank |
+| `requires` | nodes that must be bought first; the lines on the map |
+| `gives` | what the player has from then on: abilities, trait bonuses, energies. Given again for every rank |
+| `withRanks(n)` | it can be bought `n` times |
+| `withExcludes(ids)` | a fork: once this node is bought those can never be, and the other way round |
+| `withNeeds(list)` | what the player must be: a level, a karma, a class, a trait, a mastery |
+| `withDescription`, `withIcon` | what the panel says and the picture on the node |
+| `at(column, row)` | where it is on the map; left out, it goes one column after the nodes it requires |
+| `withPrice(cost)` | an energy one rank also costs, such as a currency or the game's `mana` |
+| `asGate()` | it buys itself as soon as it can be bought: a marker that a point was reached. Give it a cost of 0 |
+| `asHidden()` | nobody sees or can buy it until `progress.reveal(player, tree, node)` or the `reveal` action |
+| `withStats(lines)` | short facts shown in the panel, such as `Damage 8` or `Range 12 blocks` |
+
+An upgrade of an ability is usually a trait bonus the ability reads: the node gives `mymod:bolt.chains` +1, and
+the ability asks `powers.trait(player, "mymod:bolt.chains")` when it is used.
+
+```java
+progress.register(new SkillTree("mymod:melee", "Melee", List.of(
+        new SkillTree.Node("strike", "Strike", 1, Set.of(), List.of(new TraitBonus("mymod:melee.power", 1)))
+                .withRanks(3).withIcon("claw").withDescription("Hits harder with every rank."),
+        new SkillTree.Node("heal", "Karmic Healing", 2, Set.of("strike"), List.of(new AbilityGrant("mymod:heal")))
+                .withExcludes(Set.of("execute"))
+                .withNeeds(List.of(new Requirement.InStanding("mymod:karma", 50, 100, "Good Karma"))),
+        new SkillTree.Node("execute", "Execute", 2, Set.of("strike"), List.of(new AbilityGrant("mymod:execute")))
+                .withNeeds(List.of(new Requirement.InStanding("mymod:karma", -100, -50, "Evil Karma")))),
+        "mymod:strike"));                       // the ability this tree upgrades; leave out for a general tree
+```
+
+The requirements a node can carry: `Requirement.Level(min)`, `InStanding(standing, min, max, label)`,
+`HasTrait(trait, min, label)`, `Chosen(choice, label)` (a class or title), `Mastery(ability, min, label)` and
+`OwnsNode(tree, node, label)`, a node of another tree. The label is what the player reads, as "Requires Evil
+Karma".
+
+## Karma and other standings
+
+A `Standing` is a value a player's deeds move up and down between two ends, starting at zero: karma, honour, a
+faction's regard. `api.standings()`.
+
+```java
+standings.register(new Standing("mymod:karma", "Karma", -100, 100, List.of(
+        new Standing.Rank("Infamous", -100, -50), new Standing.Rank("Hero", 50, 100))));
+standings.reward("kill:Villager", "mymod:karma", -10);      // a signal moves it
+standings.add(player, "mymod:karma", 15);                    // or your code does
+```
+
+The `standing` [action](Actions-And-Kits) moves one from an ability, an item or a reaction. A standing shows on the
+Character tab with its value and rank. Nodes that need a range of it open and close as it moves, which is how a
+good path and an evil path of one tree unlock different powers. A node already bought stays bought.
 
 ## Quests
 

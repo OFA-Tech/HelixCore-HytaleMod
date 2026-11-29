@@ -44,6 +44,15 @@ public interface ProgressApi {
     SkillTree.State skills(PlayerId player);
 
     /**
+     * Shows a hidden node of a skill tree to a player, for good. Until then they neither see nor can buy it.
+     *
+     * @param player the player
+     * @param treeId the tree
+     * @param nodeId the hidden node; an unknown one is ignored
+     */
+    void reveal(PlayerId player, String treeId, String nodeId);
+
+    /**
      * Starts a quest for a player: from then on signals count toward it. Starting it again changes nothing.
      *
      * @param player the player

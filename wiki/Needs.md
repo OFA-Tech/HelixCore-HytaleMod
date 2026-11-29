@@ -1,0 +1,151 @@
+# Survival needs
+
+A race can need things to stay alive: food, water, air. A human hungers and breathes; a vampire does neither.
+`api.needs()`.
+
+## How a need works
+
+A need is a meter. The meter is an ordinary [energy](Powers-And-Traits), so it shows as a bar on the HUD and on
+the character page with no extra work. Every second:
+
+- while the need is **met**, the meter fills by `refillPerSecond`;
+- while it is not, it drains by `drainPerSecond`;
+- while it is **empty**, the player carries the need's penalties and its `whileEmpty` actions run. The warning is
+  shown once, when it runs out.
+
+**Who has a need is who has its energy.** Give the energy with a gene's allele, and the need follows the race. A
+character whose genes change (a bite, a serum) gains or loses the need with them.
+
+Register the energy with no regeneration of its own (`perSecond` 0): the need moves it.
+
+## Food and water
+
+Nothing in the world "meets" hunger; it only drains. Fill it with the `energy` action, from wherever your mod
+sees eating: an [item with powers](Forms-And-Items), an ability, or a reaction to a [signal](Signals).
+
+```java
+api.energies().register(new Resource("mymod:food", "Food", 100, 0));
+api.needs().register(Need.consumed("mymod:food", 100.0 / 1200)        // empty after 20 minutes
+        .withWarning("You are starving. Eat something.")
+        .withPenalties(List.of(new Contribution.TraitBonus("helixcore:max-health", -6))));
+
+// the gene that makes a body a living one
+new Gene.Allele("living", 0, List.of(new Contribution.EnergyAccess("mymod:food")));
+
+// eating: any signal can fill it
+api.actions().on("ability:mymod:eat", List.of(new Action.AddEnergy("mymod:food", 40)));
+```
+
+Prefer penalties to damage for food and water. A meter stays empty through a death, so damage would kill the
+player again as soon as they come back.
+
+## Air
+
+Breathing is not a meter of HelixCore's: it is the game's own breath, the bar a player sees under water. HelixCore
+only answers the game's question "can this player breathe here?". Where the answer is no, the game drains that
+bar and then drowns the player, exactly as it does under water; where it is yes again, the bar refills.
+
+Air is a mix of gases, each a share from 0 to 1. `Air.EARTH` is nitrogen 0.78, oxygen 0.21, argon 0.0093 and
+carbon-dioxide 0.0004, and it is the air everywhere unless you say otherwise.
+
+A `Breath` says what a body must find in the air. A player has it while the trait with the same id is above zero,
+so a race gives it through a gene:
+
+```java
+api.needs().register(new Breath("mymod:needs-oxygen", "oxygen", 0.16, 0.5, "You cannot breathe here."));
+
+// the gene that makes a body a breathing one
+new Gene.Allele("living", 0, List.of(new Contribution.TraitBonus("mymod:needs-oxygen", 1)));
+```
+
+That body needs air that is between 16% and 50% oxygen. A second `Breath` can make too much of a gas deadly:
+`new Breath("mymod:no-co2", "carbon-dioxide", 0, 0.05, "The air is foul.")`.
+
+Give a zone of the world its own air, for a planet, a cave of bad air or a sealed base:
+
+```java
+api.needs().air(12, new Air(Map.of("carbon-dioxide", 0.95, "nitrogen", 0.03, "argon", 0.02)));
+```
+
+Gas names are yours to choose; a species that breathes methane only needs a zone that has `methane`.
+
+A race that does not breathe at all takes the trait `helixcore:water-breathing` and no `Breath`: it never loses
+breath, under water or anywhere.
+
+## Afflictions
+
+An `Affliction` gets worse with time until it is cured: a venom, a curse, an infection. `api.afflictions()`.
+
+```java
+afflictions.register(new Affliction("mymod:venom", "Venom", List.of(
+        new Affliction.Stage("Bitten", Duration.ZERO, "You were bitten.", List.of(), List.of(), false),
+        new Affliction.Stage("Sick", Duration.ofMinutes(5), "The venom spreads.",
+                List.of(new Contribution.TraitBonus("helixcore:move-speed", -0.3)), List.of(), false),
+        new Affliction.Stage("Dying", Duration.ofMinutes(10), "",
+                List.of(), List.of(new Action.Damage(Action.Target.SELF, 0, 999)), true))));
+
+afflictions.afflict(player, "mymod:venom");     // or the action {"do": "afflict", "id": "mymod:venom"}
+afflictions.cure(player, "mymod:venom");        // or {"do": "cure", "id": "mymod:venom"}
+```
+
+Each stage begins a time after the player caught it, tells them once, makes them carry something while it lasts
+and can run actions as it begins. A stage that `ends` finishes the affliction. It goes on worsening while the
+player is offline.
+
+## Cycles: moons, weeks, seasons
+
+For the game's own moon, the condition `GeneTrigger.Condition.moonPhase(4)` holds during the phases you name, as
+the game numbers them.
+
+For a calendar of your own, a `Cycle` is a number of days with names for ranges of them, and each name is a
+condition:
+
+```java
+Cycle moon = new Cycle("mymod:moon", "Moon", 16, List.of(new Cycle.Phase("Full", 8, 8)));
+genetics.register(new GeneTrigger("mymod:lycanthropy", Expression.ACTIVE,
+        moon.during("Full").and(GeneTrigger.Condition.atNight())));
+```
+
+A cycle counts the days of the world the player is in, so everybody in a world shares its phase. Conditions work
+wherever a condition is taken: gene triggers and needs.
+
+## In a data pack
+
+```json
+"energies": [{"id": "mypack:food", "name": "Food", "max": 100, "perSecond": 0}],
+"needs": [
+  {"energy": "mypack:food", "drain": 0.083, "warning": "You are starving.",
+   "gives": [{"trait": "helixcore:max-health", "value": -6}]}
+],
+"breathing": [
+  {"id": "mypack:needs-oxygen", "gas": "oxygen", "least": 0.16, "most": 0.5,
+   "warning": "You cannot breathe here."}
+],
+"air": [
+  {"zone": 12, "gases": {"carbon-dioxide": 0.95, "nitrogen": 0.03, "argon": 0.02}}
+]
+```
+
+```json
+"cycles": [{"id": "mypack:moon", "name": "Moon", "days": 16, "phases": [{"name": "Full", "from": 8, "to": 8}]}],
+"afflictions": [{"id": "mypack:venom", "name": "Venom", "stages": [
+  {"name": "Bitten", "after": 0, "warning": "You were bitten."},
+  {"name": "Sick", "after": 300, "warning": "The venom spreads.",
+   "gives": [{"trait": "helixcore:move-speed", "value": -0.3}]},
+  {"name": "Dying", "after": 600, "ends": true, "onEnter": [{"do": "damage", "target": "self", "amount": 999}]}]}]
+```
+
+A `when` can also be `moon:<phases>` (the game's moon) or `phase:<cycle>,<name>` (a cycle of a pack loaded
+before).
+
+A need with a `when` (the same conditions as a gene trigger) fills by `refill` while it holds; without one, only
+consuming fills it. `gives` is what the player carries while the meter is empty, and `whileEmpty` a list of
+actions run every second.
+
+## Limits
+
+- Where a player may breathe is looked at once a second, so walking into bad air takes up to a second to count.
+- This has not been tried in the game yet: that the game asks its breathing question on land as well as in
+  water is read from its code, not seen.
+- HelixCore does not see the game's own eating and drinking. Your mod decides what fills a meter.
+- Only players have needs; NPCs do not.

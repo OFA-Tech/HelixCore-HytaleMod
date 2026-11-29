@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,6 +34,11 @@ import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.need.Affliction;
+import net.ofatech.helixcore.domain.model.need.Air;
+import net.ofatech.helixcore.domain.model.need.Breath;
+import net.ofatech.helixcore.domain.model.need.Cycle;
+import net.ofatech.helixcore.domain.model.need.Need;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Form;
 import net.ofatech.helixcore.domain.model.power.Resource;
@@ -41,14 +47,18 @@ import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Offer;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 
 /** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: wiki/Data-Packs.md. */
 public final class JsonPacks implements PacksApi {
 
     private final HelixCoreApi api;
+    // The cycles packs registered, by id, for the "phase" condition; a cycle may be in an earlier pack.
+    private final Map<String, Cycle> cycles = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * @param api where the pack's content is registered
@@ -251,6 +261,49 @@ public final class JsonPacks implements PacksApi {
                                         text(o, "stacking", "add").toUpperCase(Locale.ROOT)),
                                 number(o, "base", 0))));
         each(pack, "abilities", name, problems, o -> api.abilities().register(ability(o)));
+        each(pack, "cycles", name, problems, o -> {
+            List<Cycle.Phase> phases = new ArrayList<>();
+            for (JsonElement element : array(o, "phases")) {
+                JsonObject phase = element.getAsJsonObject();
+                phases.add(
+                        new Cycle.Phase(text(phase, "name"), (int) number(phase, "from"), (int) number(phase, "to")));
+            }
+            cycles.put(text(o, "id"), new Cycle(text(o, "id"), text(o, "name"), (int) number(o, "days"), phases));
+        });
+        each(pack, "afflictions", name, problems, o -> {
+            List<Affliction.Stage> stages = new ArrayList<>();
+            for (JsonElement element : array(o, "stages")) {
+                JsonObject stage = element.getAsJsonObject();
+                stages.add(new Affliction.Stage(
+                        text(stage, "name"),
+                        seconds(stage, "after"),
+                        text(stage, "warning", ""),
+                        gives(stage),
+                        actions(stage, "onEnter"),
+                        stage.has("ends") && stage.get("ends").getAsBoolean()));
+            }
+            api.afflictions().register(new Affliction(text(o, "id"), text(o, "name"), stages));
+        });
+        each(pack, "needs", name, problems, o -> api.needs().register(need(o)));
+        each(
+                pack,
+                "breathing",
+                name,
+                problems,
+                o -> api.needs()
+                        .register(new Breath(
+                                text(o, "id"),
+                                text(o, "gas"),
+                                number(o, "least", 0),
+                                number(o, "most", 1),
+                                text(o, "warning", ""))));
+        each(pack, "air", name, problems, o -> {
+            Map<String, Double> gases = new HashMap<>();
+            o.getAsJsonObject("gases")
+                    .entrySet()
+                    .forEach(gas -> gases.put(gas.getKey(), gas.getValue().getAsDouble()));
+            api.needs().air((int) number(o, "zone"), new Air(gases));
+        });
         each(pack, "combos", name, problems, o -> api.abilities().register(combo(o)));
         each(pack, "genes", name, problems, o -> api.genetics().register(gene(o)));
         each(
@@ -272,6 +325,25 @@ public final class JsonPacks implements PacksApi {
                 o -> api.genetics()
                         .register(new Species(text(o, "id"), text(o, "name"), new LinkedHashSet<>(texts(o, "tags")))));
         each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
+        each(pack, "standings", name, problems, o -> {
+            List<Standing.Rank> ranks = new ArrayList<>();
+            for (JsonElement element : array(o, "ranks")) {
+                JsonObject rank = element.getAsJsonObject();
+                ranks.add(new Standing.Rank(text(rank, "name"), number(rank, "from"), number(rank, "to")));
+            }
+            api.standings()
+                    .register(new Standing(
+                            text(o, "id"), text(o, "name"), number(o, "min", -100), number(o, "max", 100), ranks));
+            if (o.has("rewards")) {
+                o.getAsJsonObject("rewards")
+                        .entrySet()
+                        .forEach(reward -> api.standings()
+                                .reward(
+                                        reward.getKey(),
+                                        text(o, "id"),
+                                        reward.getValue().getAsDouble()));
+            }
+        });
         each(pack, "trees", name, problems, o -> api.progress().register(tree(o)));
         each(pack, "quests", name, problems, o -> api.progress().register(quest(o)));
         each(
@@ -316,6 +388,9 @@ public final class JsonPacks implements PacksApi {
                 .name(text(o, "name", ""))
                 .category(text(o, "category", ""))
                 .group(text(o, "group", ""))
+                .icon(text(o, "icon", ""))
+                .modes(texts(o, "modes"))
+                .dailyUses((int) number(o, "dailyUses", 0))
                 .maxMastery(number(o, "maxMastery", 0))
                 .onUse(actions(o, "onUse"))
                 .onOff(actions(o, "onOff"))
@@ -387,14 +462,59 @@ public final class JsonPacks implements PacksApi {
         List<SkillTree.Node> nodes = new ArrayList<>();
         for (JsonElement element : array(o, "nodes")) {
             JsonObject node = element.getAsJsonObject();
-            nodes.add(new SkillTree.Node(
-                    text(node, "id"),
-                    text(node, "name"),
-                    (int) number(node, "cost", 1),
-                    Set.copyOf(texts(node, "requires")),
-                    gives(node)));
+            SkillTree.Node made = new SkillTree.Node(
+                            text(node, "id"),
+                            text(node, "name"),
+                            (int) number(node, "cost", 1),
+                            Set.copyOf(texts(node, "requires")),
+                            gives(node))
+                    .withDescription(text(node, "description", ""))
+                    .withIcon(text(node, "icon", ""))
+                    .at((int) number(node, "x", -1), (int) number(node, "y", -1))
+                    .withRanks((int) number(node, "ranks", 1))
+                    .withExcludes(Set.copyOf(texts(node, "excludes")))
+                    .withNeeds(needs(node))
+                    .withStats(texts(node, "stats"));
+            if (node.has("price")) {
+                JsonObject price = node.getAsJsonObject("price");
+                made = made.withPrice(new Cost(text(price, "energy"), number(price, "amount")));
+            }
+            if (node.has("auto") && node.get("auto").getAsBoolean()) {
+                made = made.asGate();
+            }
+            if (node.has("hidden") && node.get("hidden").getAsBoolean()) {
+                made = made.asHidden();
+            }
+            nodes.add(made);
         }
-        return new SkillTree(text(o, "id"), text(o, "name"), nodes);
+        return new SkillTree(text(o, "id"), text(o, "name"), nodes, text(o, "ability", ""));
+    }
+
+    private static List<Requirement> needs(JsonObject node) {
+        List<Requirement> needs = new ArrayList<>();
+        for (JsonElement element : array(node, "needs")) {
+            JsonObject n = element.getAsJsonObject();
+            if (n.has("level")) {
+                needs.add(new Requirement.Level((int) number(n, "level")));
+            } else if (n.has("standing")) {
+                needs.add(new Requirement.InStanding(
+                        text(n, "standing"),
+                        number(n, "min", -Double.MAX_VALUE),
+                        number(n, "max", Double.MAX_VALUE),
+                        text(n, "label")));
+            } else if (n.has("trait")) {
+                needs.add(new Requirement.HasTrait(text(n, "trait"), number(n, "min", 1), text(n, "label")));
+            } else if (n.has("choice")) {
+                needs.add(new Requirement.Chosen(text(n, "choice"), text(n, "label")));
+            } else if (n.has("node")) {
+                needs.add(new Requirement.OwnsNode(text(n, "tree"), text(n, "node"), text(n, "label")));
+            } else if (n.has("mastery")) {
+                needs.add(new Requirement.Mastery(text(n, "mastery"), number(n, "min", 1), text(n, "label")));
+            } else {
+                throw new DomainException("a need must have level, standing, trait, choice, mastery or node");
+            }
+        }
+        return needs;
     }
 
     private static Quest quest(JsonObject o) {
@@ -406,20 +526,50 @@ public final class JsonPacks implements PacksApi {
         return new Quest(text(o, "id"), text(o, "name"), tasks, (int) number(o, "skillPoints", 0), gives(o));
     }
 
-    private static GeneTrigger.Condition condition(String when) {
+    // No "when" is a need only consuming fills, such as food; with one, it fills where the condition holds.
+    private Need need(JsonObject o) {
+        Need need = o.has("when")
+                ? new Need(
+                        text(o, "energy"),
+                        number(o, "drain", 0),
+                        number(o, "refill", 0),
+                        condition(text(o, "when")),
+                        "",
+                        List.of(),
+                        List.of())
+                : Need.consumed(text(o, "energy"), number(o, "drain", 0));
+        return need.withWarning(text(o, "warning", ""))
+                .withWhileEmpty(actions(o, "whileEmpty"))
+                .withPenalties(gives(o));
+    }
+
+    private GeneTrigger.Condition condition(String when) {
         String[] parts = when.split(":", 2);
         return switch (parts[0]) {
             case "night" -> GeneTrigger.Condition.atNight();
             case "day" -> GeneTrigger.Condition.atNight().not();
             case "sunlight" -> GeneTrigger.Condition.inSunlight();
             case "health-below" -> GeneTrigger.Condition.healthBelow(Double.parseDouble(parts[1]));
+            case "moon" ->
+                GeneTrigger.Condition.moonPhase(Arrays.stream(parts[1].split(","))
+                        .mapToInt(phase -> Integer.parseInt(phase.trim()))
+                        .toArray());
+            case "phase" -> {
+                String[] of = parts[1].split(",", 2);
+                Cycle cycle = cycles.get(of[0].trim());
+                if (cycle == null) {
+                    throw new DomainException("there is no cycle " + of[0].trim());
+                }
+                yield cycle.during(of[1].trim());
+            }
             case "zone" ->
                 GeneTrigger.Condition.inZone(Arrays.stream(parts[1].split(","))
                         .mapToInt(id -> Integer.parseInt(id.trim()))
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be night, day, sunlight, health-below:<0 to 1> or zone:<ids>, not " + when);
+                        "when must be night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases> or"
+                                + " phase:<cycle>,<name>, not " + when);
         };
     }
 
@@ -485,6 +635,10 @@ public final class JsonPacks implements PacksApi {
                         case "leaveInstance" -> new Action.LeaveInstance();
                         case "giveItem" -> new Action.GiveItem(text(a, "item"), (int) number(a, "quantity", 1));
                         case "xp" -> new Action.Xp((long) number(a, "amount"));
+                        case "standing" -> new Action.Standing(text(a, "id"), number(a, "amount"));
+                        case "reveal" -> new Action.Reveal(text(a, "tree"), text(a, "node"));
+                        case "afflict" -> new Action.Afflict(text(a, "id"));
+                        case "cure" -> new Action.Cure(text(a, "id"));
                         case "unlock" -> new Action.Unlock(text(a, "choice"));
                         case "signal" -> new Action.Signal(text(a, "name"), (int) number(a, "amount", 1));
                         default -> throw new DomainException("unknown action " + text(a, "do"));

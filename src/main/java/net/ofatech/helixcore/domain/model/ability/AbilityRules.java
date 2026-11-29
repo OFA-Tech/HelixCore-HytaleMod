@@ -22,11 +22,23 @@ public final class AbilityRules {
     public static Result<AbilityUse> use(Ability ability, AbilityInstance instance, double energy, Instant now) {
         if (instance.toggled()) {
             // Turning off is always allowed, so a player without energy is never stuck with a toggle on.
-            AbilityInstance off = new AbilityInstance(instance.mastery(), now.plus(ability.cooldown(instance)), false);
+            AbilityInstance off = new AbilityInstance(
+                    instance.mastery(),
+                    now.plus(ability.cooldown(instance)),
+                    false,
+                    instance.mode(),
+                    instance.usesDay(),
+                    instance.uses());
             return Result.success(new AbilityUse(off, AbilityUse.Kind.TOGGLED_OFF, Optional.empty()));
         }
         if (now.isBefore(instance.cooldownUntil())) {
             return Result.failure(Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+        }
+        long day = Math.floorDiv(now.getEpochSecond(), 86_400L);
+        int limit = ability.dailyUses();
+        if (limit > 0 && instance.usesOn(day) >= limit) {
+            return Result.failure(
+                    Error.conflict("Ability.DailyLimit", ability.id() + " can be used " + limit + " time(s) a day."));
         }
         Optional<Cost> cost = ability.cost();
         if (cost.isPresent() && energy < cost.get().amount()) {
@@ -37,9 +49,16 @@ public final class AbilityRules {
         }
         double mastery = Math.min(ability.maxMastery(), instance.mastery() + 1);
         boolean toggle = ability.activation() == Activation.TOGGLE;
-        AbilityInstance used = toggle
-                ? new AbilityInstance(mastery, instance.cooldownUntil(), true)
-                : new AbilityInstance(mastery, now.plus(ability.cooldown(instance)), false);
+        // Uses are only counted for an ability that has a limit, so the others keep the state they had.
+        long usesDay = limit > 0 ? day : instance.usesDay();
+        int uses = limit > 0 ? instance.usesOn(day) + 1 : instance.uses();
+        AbilityInstance used = new AbilityInstance(
+                mastery,
+                toggle ? instance.cooldownUntil() : now.plus(ability.cooldown(instance)),
+                toggle,
+                instance.mode(),
+                usesDay,
+                uses);
         return Result.success(
                 new AbilityUse(used, toggle ? AbilityUse.Kind.TOGGLED_ON : AbilityUse.Kind.PRESSED, cost));
     }

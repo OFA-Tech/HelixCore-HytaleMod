@@ -78,6 +78,31 @@ class WheelSessionTest {
     }
 
     @Test
+    void aPowerUnderTheMouseShowsInThePanelWithWhatItIsDoing() {
+        View open = wheel.view();
+        assertThat(open.detail().title()).as("nothing was pointed at yet").isEmpty();
+        Cell bite = open.cells().get(2);
+        assertThat(bite.ring()).isEqualTo(2);
+        assertThat(bite.hover()).isEqualTo("see:blood:bite");
+        assertThat(open.cells().get(0).hover()).as("a category opens on hover").isEqualTo("cat:Blood");
+
+        View seen = wheel.act("see:blood:mist");
+        assertThat(seen.detail().title()).isEqualTo("Mist");
+        assertThat(seen.detail().kind()).isEqualTo("Blood");
+        assertThat(seen.detail().how()).startsWith("Toggle");
+        assertThat(seen.detail().state()).isEqualTo("Ready");
+        assertThat(seen.detail().slot()).isEqualTo("In no slot");
+
+        View on = wheel.act("use:blood:mist");
+        assertThat(on.detail().state()).isEqualTo("Switched on");
+        assertThat(on.cells().get(3).badge()).isEqualTo("ON");
+
+        wheel.act("use:blood:bite");
+        assertThat(wheel.view().cells().get(2).badge()).isEqualTo("30s");
+        assertThat(wheel.act("see:blood:bite").detail().state()).isEqualTo("Cooling down, 30s");
+    }
+
+    @Test
     void anEmptyWheelSaysSo() {
         View view = new WheelSession(PlayerId.of(UUID.randomUUID()), abilities, Clock.systemUTC()).view();
 

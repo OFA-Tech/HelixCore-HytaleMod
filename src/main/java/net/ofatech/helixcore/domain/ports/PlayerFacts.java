@@ -25,6 +25,22 @@ public interface PlayerFacts {
 
     /**
      * @param player the player
+     * @return the day of the world they are in, counted from its beginning; 0 if unknown
+     */
+    default long day(PlayerId player) {
+        return 0;
+    }
+
+    /**
+     * @param player the player
+     * @return the phase of the game's own moon where they are, as the game numbers it; 0 if unknown
+     */
+    default int moonPhase(PlayerId player) {
+        return 0;
+    }
+
+    /**
+     * @param player the player
      * @return the id of the world-generation zone they stand in; {@code -1} if unknown or the world has no zones
      */
     default int zone(PlayerId player) {

@@ -40,7 +40,7 @@ Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
   "summons":   [{"id": "mypack:shadow-wolf", "name": "Shadow Wolf", "role": "Wolf", "capturedFrom": "Wolf", "max": 3}],
   "traits":    [{"id": "mypack:reach", "stacking": "add", "base": 0}],
   "abilities": [{
-    "id": "mypack:shockwave", "name": "Shockwave", "category": "Storm", "group": "",
+    "id": "mypack:shockwave", "name": "Shockwave", "category": "Storm", "group": "", "icon": "bolt",
     "activation": "press", "cooldown": 8, "maxMastery": 5,
     "cost": {"energy": "mana", "amount": 30},
     "onUse":  [{"do": "damage", "target": "around", "range": 5, "amount": 8},
@@ -59,8 +59,14 @@ Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
                  "mypack:lycanthropy": {"fixed": ["wolf", "none"]},
                  "mypack:eyes":        {"chosen": ["amber", "grey"]},
                  "mypack:blood":       {"rolled": {"a": 3, "o": 1}}}}],
-  "trees":    [{"id": "mypack:pack", "name": "Pack", "nodes": [
-                 {"id": "howl", "name": "Howl", "cost": 2, "requires": [], "gives": [{"ability": "mypack:howl"}]}]}],
+  "standings": [{"id": "mypack:karma", "name": "Karma", "min": -100, "max": 100,
+                 "ranks": [{"name": "Infamous", "from": -100, "to": -50}, {"name": "Hero", "from": 50, "to": 100}],
+                 "rewards": {"quest:mypack:hunt": 10}}],
+  "trees":    [{"id": "mypack:pack", "name": "Pack", "ability": "", "nodes": [
+                 {"id": "howl", "name": "Howl", "cost": 2, "requires": [], "gives": [{"ability": "mypack:howl"}],
+                  "description": "Call the pack.", "icon": "alpha_roar", "x": 0, "y": 0, "ranks": 1,
+                  "excludes": [], "needs": [{"level": 5},
+                                            {"standing": "mypack:karma", "min": 50, "label": "Good Karma"}]}]}],
   "quests":   [{"id": "mypack:hunt", "name": "Hunt", "skillPoints": 2, "gives": [],
                 "tasks": [{"signal": "ability:mypack:howl", "target": 3}]}],
   "forms":    [{"id": "mypack:wolf", "name": "Wolf", "lasts": 60, "cooldown": 30,
@@ -70,6 +76,17 @@ Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
                {"item": "Some_Armor_Id", "where": "worn", "gives": [{"trait": "helixcore:flight", "value": 1}]}]
 }
 ```
+
+An ability also takes `"modes": ["Single", "Chain"]` and `"dailyUses": 3`. A node also takes
+`"price": {"energy": "mypack:gold", "amount": 5}`, `"auto": true` (a gate that buys itself), `"hidden": true` and
+`"stats": ["Damage 8"]`; a `needs` entry can be `{"tree": id, "node": id, "label": text}`; and the action
+`{"do": "reveal", "tree": id, "node": id}` shows a hidden node.
+
+A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` and `name` are needed: `cost` is 1,
+`ranks` 1, and a node with no `x` and `y` is placed after the nodes it requires. A `needs` entry is one of
+`{"level": n}`, `{"standing": id, "min": a, "max": b, "label": text}`, `{"trait": id, "min": n, "label": text}`,
+`{"choice": id, "label": text}` or `{"mastery": abilityId, "min": n, "label": text}`. The action
+`{"do": "standing", "id": "mypack:karma", "amount": -10}` moves a standing.
 
 ## What `gives` can hold
 

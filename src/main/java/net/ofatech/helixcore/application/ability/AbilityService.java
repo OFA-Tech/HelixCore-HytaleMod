@@ -181,6 +181,55 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     @Override
+    public Optional<String> locked(PlayerId player, String abilityId) {
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        if (ability == null) {
+            return Optional.empty();
+        }
+        AbilityInstance instance = of(player).instance(ability.id());
+        if (instance.toggled()) {
+            return Optional.empty();
+        }
+        for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
+            Optional<String> reason = check.apply(player, ability);
+            if (reason.isPresent()) {
+                return reason;
+            }
+        }
+        long day = Math.floorDiv(clock.instant().getEpochSecond(), 86_400L);
+        return ability.dailyUses() > 0 && instance.usesOn(day) >= ability.dailyUses()
+                ? Optional.of("Used " + ability.dailyUses() + " time(s) today")
+                : Optional.empty();
+    }
+
+    @Override
+    public String mode(PlayerId player, String abilityId) {
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        return ability == null ? "" : ability.mode(of(player).instance(ability.id()));
+    }
+
+    @Override
+    public Result<String> nextMode(PlayerId player, String abilityId) {
+        return known(abilityId).flatMap(ability -> {
+            Session session = session(player);
+            synchronized (session) {
+                if (!session.owns(ability.id())) {
+                    return Result.failure(notOwned(ability));
+                }
+                List<String> modes = ability.modes();
+                if (modes.isEmpty()) {
+                    return Result.failure(
+                            Error.conflict("Ability.NoModes", ability.displayName() + " has only one mode."));
+                }
+                AbilityInstance instance = session.saved.instance(ability.id());
+                String next = modes.get((modes.indexOf(ability.mode(instance)) + 1) % modes.size());
+                change(player, session, session.saved.withInstance(ability.id(), instance.withMode(next)));
+                return Result.success(next);
+            }
+        });
+    }
+
+    @Override
     public void beforeUse(BiFunction<PlayerId, Ability, Optional<String>> check) {
         checks.add(Guard.notNull(check, "check"));
     }

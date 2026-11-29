@@ -70,6 +70,18 @@ public sealed interface Action {
     /** Gives the player experience. */
     record Xp(long amount) implements Action {}
 
+    /** Gives the player an affliction, such as a venom, from its beginning. */
+    record Afflict(String afflictionId) implements Action {}
+
+    /** Ends an affliction of the player. */
+    record Cure(String afflictionId) implements Action {}
+
+    /** Shows the player a hidden node of a skill tree. */
+    record Reveal(String treeId, String nodeId) implements Action {}
+
+    /** Moves one of the player's standings, such as karma; negative takes away. */
+    record Standing(String standingId, double amount) implements Action {}
+
     /** Unlocks an option of a group, such as a class or a title, for the player. */
     record Unlock(String choiceId) implements Action {}
 

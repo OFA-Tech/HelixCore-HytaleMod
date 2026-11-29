@@ -1,7 +1,7 @@
 # Using HelixCore from your mod
 
 HelixCore is a framework: it ships no content. Your mod registers abilities, genes, races, trees and quests in
-code, and HelixCore runs them. `demo/` in this repository is a complete, small example.
+code, and HelixCore runs them.
 
 ## Setup
 

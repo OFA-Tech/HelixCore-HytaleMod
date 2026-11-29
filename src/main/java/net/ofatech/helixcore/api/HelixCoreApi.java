@@ -2,6 +2,7 @@ package net.ofatech.helixcore.api;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 
 /**
  * Entry point for other mods. Available once HelixCore finished {@code setup()}; declare {@code OFATech:HelixCore}
@@ -103,9 +104,32 @@ public interface HelixCoreApi {
     ActionsApi actions();
 
     /**
+     * @return values a player's deeds move, such as karma
+     */
+    StandingsApi standings();
+
+    /**
+     * @return things that worsen with time until cured, such as a venom
+     */
+    AfflictionsApi afflictions();
+
+    /**
+     * @return what a race needs to survive: food, water, air
+     */
+    NeedsApi needs();
+
+    /**
      * @return loading content written as JSON
      */
     PacksApi packs();
+
+    /**
+     * Chooses the look of HelixCore's HUD and pages, for every player, from the next redraw: one of the three
+     * that ship with HelixCore, or a folder of a content mod's own asset pack. The last call wins.
+     *
+     * @param theme the look
+     */
+    void theme(Theme theme);
 
     /** Where the running API is kept; only HelixCore itself publishes it. */
     final class Holder {

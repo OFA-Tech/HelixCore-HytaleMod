@@ -47,5 +47,5 @@ Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updatin
 
 ## Trying it without a server of your own
 
-In the repository, `./gradlew :demo:runServer` starts a server with ControlCore, HelixCore and a small demo
-(vampires, a wolf form, levels, a shop, a summon).
+In the repository, `./gradlew runServer` starts a server with ControlCore and HelixCore. HelixCore ships no
+content: add a [data pack](Data-Packs) or a content mod to have races, powers and quests to try.
