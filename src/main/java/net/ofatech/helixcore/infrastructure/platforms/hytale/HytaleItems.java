@@ -111,6 +111,46 @@ public final class HytaleItems implements PlayerItems {
                 0);
     }
 
+    // The day an ageing item was first carried, kept on the item itself so that it goes on in a chest.
+    private static final String SINCE = "HelixCoreAgedSince";
+
+    @Override
+    public int age(
+            PlayerId player,
+            java.util.Map<String, net.ofatech.helixcore.domain.model.need.Aging.OfItem> rules,
+            long today) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    int turned = 0;
+                    try {
+                        ItemContainer all =
+                                InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                        for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
+                            ItemStack stack = all.getItemStack(slot);
+                            var rule = ItemStack.isEmpty(stack)
+                                    ? null
+                                    : rules.get(stack.getItemId().toLowerCase(java.util.Locale.ROOT));
+                            if (rule == null) {
+                                continue;
+                            }
+                            Long since = stack.getFromMetadataOrNull(SINCE, com.hypixel.hytale.codec.Codec.LONG);
+                            if (since == null) {
+                                all.setItemStackForSlot(
+                                        slot, stack.withMetadata(SINCE, com.hypixel.hytale.codec.Codec.LONG, today));
+                            } else if (today - since >= rule.days()) {
+                                all.setItemStackForSlot(slot, new ItemStack(rule.becomes(), stack.getQuantity()));
+                                turned++;
+                            }
+                        }
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not age the items of " + playerRef.getUsername(), e);
+                    }
+                    return turned;
+                },
+                0);
+    }
+
     @Override
     public boolean take(PlayerId player, String itemId, int count) {
         return HytalePlayers.ask(

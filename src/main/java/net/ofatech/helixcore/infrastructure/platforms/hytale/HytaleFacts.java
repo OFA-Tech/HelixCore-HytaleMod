@@ -87,6 +87,20 @@ public final class HytaleFacts implements PlayerFacts {
         return carried.applyAsInt(player, itemId);
     }
 
+    private volatile java.util.function.ToLongBiFunction<PlayerId, String> ages = (player, aging) -> 0;
+
+    /**
+     * @param ages tells one of a player's ages in days
+     */
+    public void ages(java.util.function.ToLongBiFunction<PlayerId, String> ages) {
+        this.ages = ages;
+    }
+
+    @Override
+    public long age(PlayerId player, String agingId) {
+        return ages.applyAsLong(player, agingId);
+    }
+
     @Override
     public boolean flag(String name) {
         return flags.test(name);

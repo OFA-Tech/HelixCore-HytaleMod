@@ -38,6 +38,7 @@ import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
+import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Cycle;
@@ -421,6 +422,38 @@ public final class JsonPacks implements PacksApi {
                 problems,
                 o -> api.homes()
                         .register(new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
+        each(pack, "aging", name, problems, o -> {
+            List<Aging.Stage> stages = new ArrayList<>();
+            for (JsonElement element : array(o, "stages")) {
+                JsonObject stage = element.getAsJsonObject();
+                stages.add(new Aging.Stage(
+                        text(stage, "name"),
+                        (long) number(stage, "after", 0),
+                        text(stage, "notice", ""),
+                        gives(stage),
+                        actions(stage, "onEnter")));
+            }
+            List<Aging.Growth> grows = new ArrayList<>();
+            for (JsonElement element : array(o, "grows")) {
+                JsonObject growth = element.getAsJsonObject();
+                grows.add(new Aging.Growth(text(growth, "trait"), number(growth, "perDay"), number(growth, "most")));
+            }
+            api.aging()
+                    .register(new Aging(
+                            text(o, "id"),
+                            text(o, "name"),
+                            o.has("playedDay") ? Optional.of(seconds(o, "playedDay")) : Optional.empty(),
+                            !o.has("keeps") || o.get("keeps").getAsBoolean(),
+                            stages,
+                            grows));
+        });
+        each(
+                pack,
+                "itemAging",
+                name,
+                problems,
+                o -> api.aging()
+                        .register(new Aging.OfItem(text(o, "item"), text(o, "becomes"), (int) number(o, "days", 1))));
         each(pack, "scrolls", name, problems, o -> scrolls.accept(text(o, "item"), text(o, "ability")));
         each(pack, "waypoints", name, problems, o -> {
             Optional<Cost> fee = Optional.empty();
@@ -667,6 +700,8 @@ public final class JsonPacks implements PacksApi {
                 needs.add(new Requirement.Chosen(text(n, "choice"), text(n, "label")));
             } else if (n.has("node")) {
                 needs.add(new Requirement.OwnsNode(text(n, "tree"), text(n, "node"), text(n, "label")));
+            } else if (n.has("aged")) {
+                needs.add(new Requirement.Aged(text(n, "aged"), (long) number(n, "days", 1), text(n, "label")));
             } else if (n.has("flag")) {
                 needs.add(new Requirement.WorldFlag(text(n, "flag"), text(n, "label")));
             } else if (n.has("mastery")) {
@@ -746,6 +781,10 @@ public final class JsonPacks implements PacksApi {
         return switch (parts[0]) {
             case "not" -> plain(parts[1]).not();
             case "flag" -> GeneTrigger.Condition.flag(parts[1].trim());
+            case "aged" -> {
+                String[] of = parts[1].split(",", 2);
+                yield GeneTrigger.Condition.aged(of[0].trim(), Long.parseLong(of[1].trim()));
+            }
             case "has-item" -> {
                 String[] of = parts[1].split(",", 2);
                 yield GeneTrigger.Condition.hasItem(of[0].trim(), of.length > 1 ? Integer.parseInt(of[1].trim()) : 1);
@@ -782,7 +821,7 @@ public final class JsonPacks implements PacksApi {
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be not:<when>, flag:<name>, has-item:<id>,<count>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
+                        "when must be not:<when>, aged:<id>,<days>, flag:<name>, has-item:<id>,<count>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
                                 + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
@@ -892,6 +931,7 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "age" -> new Action.Age(text(a, "id"), (long) number(a, "days", 1));
                         case "takeItem" -> new Action.TakeItem(text(a, "item"), (int) number(a, "quantity", 1));
                         case "discover" -> new Action.Discover(text(a, "waypoint"));
                         case "travel" -> new Action.Travel(text(a, "waypoint"));

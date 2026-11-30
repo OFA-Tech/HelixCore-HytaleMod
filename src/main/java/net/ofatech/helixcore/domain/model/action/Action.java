@@ -338,6 +338,14 @@ public sealed interface Action {
     record TakeItem(String itemId, int quantity) implements Action {}
 
     /**
+     * Makes one of the player's ages older or younger: an elder's blood, a draught of youth.
+     *
+     * @param agingId the age
+     * @param days how many days to add; negative to take them away
+     */
+    record Age(String agingId, long days) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

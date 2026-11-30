@@ -78,6 +78,12 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-places` | Lists the places you can travel to |
 | `/hx-travel <place>` | Travels to a place you have found; the Travel tab of `/hx-hub` does the same |
 
+### Ageing
+
+| Command | What it does |
+|---|---|
+| `/hx-age` | Tells you how old each thing about you is, and the stage it is in |
+
 ### Scrolls
 
 | Command | What it does |
@@ -164,6 +170,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
 | `/hx-discover <place>` | Marks a place as found by you |
 | `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
+| `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |

@@ -61,6 +61,15 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.items(player, itemId) >= count;
         }
 
+        /**
+         * @param agingId one of the player's ages
+         * @param days a number of days
+         * @return true once that age has reached it
+         */
+        static Condition aged(String agingId, long days) {
+            return (player, facts) -> facts.age(player, agingId) >= days;
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

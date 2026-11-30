@@ -139,6 +139,11 @@ public interface HelixCoreApi {
     HomesApi homes();
 
     /**
+     * @return things that grow older: what a player is, what is bonded to them, and the items they keep
+     */
+    AgingApi aging();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

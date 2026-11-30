@@ -42,6 +42,7 @@
         {"ability": "test:release"}, {"ability": "test:seal"}, {"ability": "test:payday"},
         {"trait": "test:needs-air", "value": 1},
         {"trait": "test:sunburn", "value": 1},
+        {"trait": "test:tester-age", "value": 1},
         {"trait": "helixcore:needs-invitation", "value": 1},
         {"trait": "helixcore:resistance-fire", "value": -0.5}
       ]}
@@ -228,6 +229,14 @@
   ],
   "homes": {"beds": ["Bed"], "doors": ["Door"]},
   "residents": [{"id": "test:elder", "name": "Elder", "role": "Kweebec_Elder"}],
+  "aging": [
+    {"id": "test:tester-age", "name": "Tester", "playedDay": 60,
+     "stages": [{"name": "New", "after": 0},
+                {"name": "Seasoned", "after": 2, "notice": "Two minutes a tester: seasoned.",
+                 "gives": [{"trait": "helixcore:strength", "value": 0.1}]}],
+     "grows": [{"trait": "helixcore:max-health", "perDay": 1, "most": 10}]}
+  ],
+  "itemAging": [{"item": "Ingredient_Fibre", "becomes": "Furniture_Crude_Torch", "days": 1}],
   "scrolls": [{"item": "Ingredient_Fibre", "ability": "test:crescent"}],
   "waypoints": [
     {"id": "test:origin", "name": "Origin", "world": "", "x": 0, "y": 120, "z": 0, "known": true},

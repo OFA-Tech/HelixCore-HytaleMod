@@ -67,6 +67,13 @@ public sealed interface Requirement {
         boolean owns(String treeId, String nodeId);
 
         /**
+         * @return one of the player's ages in days; zero where nobody knows
+         */
+        default long age(String agingId) {
+            return 0;
+        }
+
+        /**
          * @return whether a flag of the whole server is set; false where nobody knows
          */
         default boolean flag(String name) {
@@ -219,6 +226,31 @@ public sealed interface Requirement {
         @Override
         public Optional<String> unmet(Facts facts) {
             return facts.flag(name) ? Optional.empty() : Optional.of(text());
+        }
+
+        @Override
+        public String text() {
+            return "Requires " + label;
+        }
+    }
+
+    /**
+     * Needs one of the player's ages to have reached a number of days: an elder vampire, an old bond.
+     *
+     * @param agingId the age
+     * @param days how old it must be
+     * @param label what players read, such as {@code a hundred days a vampire}
+     */
+    record Aged(String agingId, long days, String label) implements Requirement {
+
+        public Aged {
+            Guard.notBlank(agingId, "agingId");
+            Guard.notBlank(label, "label");
+        }
+
+        @Override
+        public Optional<String> unmet(Facts facts) {
+            return facts.age(agingId) >= days ? Optional.empty() : Optional.of(text());
         }
 
         @Override

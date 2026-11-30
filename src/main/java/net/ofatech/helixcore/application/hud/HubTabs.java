@@ -72,7 +72,8 @@ public final class HubTabs {
             EnergyService energies,
             StandingService standings,
             net.ofatech.helixcore.application.need.AfflictionService afflictions,
-            net.ofatech.helixcore.application.need.NeedService needs) {
+            net.ofatech.helixcore.application.need.NeedService needs,
+            net.ofatech.helixcore.application.need.AgingService aging) {
         return new Simple(
                 "character",
                 "Character",
@@ -113,6 +114,9 @@ public final class HubTabs {
                                     full ? "At its maximum" : "No points to spend"));
                         }
                     }
+                    aging.current(player)
+                            .forEach((name, age) ->
+                                    cards.add(Card.show(Suit.GOLD, name, "", "It grows with you.", Mark.PLAIN, age)));
                     if (needs.choking(player)) {
                         cards.add(Card.show(Suit.RED, "Air", "", "You cannot breathe here.", Mark.LIVE, "Choking"));
                     }

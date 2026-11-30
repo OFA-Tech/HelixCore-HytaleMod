@@ -61,6 +61,21 @@ public interface PlayerItems {
     }
 
     /**
+     * Ages the items a player carries: one seen for the first time is marked with the day, and one that has
+     * been marked long enough becomes what it turns into.
+     *
+     * @param rules what ages, by item id in lower case
+     * @param today the day of the world
+     * @return how many stacks turned
+     */
+    default int age(
+            PlayerId player,
+            java.util.Map<String, net.ofatech.helixcore.domain.model.need.Aging.OfItem> rules,
+            long today) {
+        return 0;
+    }
+
+    /**
      * Takes items from what the player carries: all of them or none.
      *
      * @return whether they were taken

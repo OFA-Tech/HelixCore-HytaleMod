@@ -224,3 +224,61 @@ actions run every second.
   water is read from its code, not seen.
 - HelixCore does not see the game's own eating and drinking. Your mod decides what fills a meter.
 - Only players have needs; NPCs do not.
+
+## Ageing
+
+An **age** is something about a player that grows older: how long they have been a vampire, how long a
+symbiote has been bonded to them, how long they have held a throne. It runs while the player has the trait
+named by its id above zero, so whatever gives that trait is what ages:
+
+- a gene's allele gives it: the age of being that species;
+- a partner's bond gives it (see [partners](Creatures-And-Summons)): the age of the bond, counted while the
+  partner is out;
+- a one-holder power or a weapon stage gives it: how long it has been held or wielded.
+
+```json
+{"aging": [{"id": "mymod:vampire-age", "name": "Vampire", "keeps": true,
+   "stages": [{"name": "Fledgling", "after": 0},
+              {"name": "Elder", "after": 100, "notice": "A hundred nights have made you an elder.",
+               "gives": [{"ability": "mymod:mesmerise"}], "onEnter": [{"do": "xp", "amount": 500}]},
+              {"name": "Ancient", "after": 1000, "gives": [{"trait": "helixcore:strength", "value": 0.5}]}],
+   "grows": [{"trait": "helixcore:strength", "perDay": 0.002, "most": 0.5},
+             {"trait": "helixcore:resistance-fire", "perDay": -0.001, "most": -0.5}]}],
+ "genes": [{"id": "mymod:vampirism", "alleles": [{"id": "vampire", "gives": [
+   {"trait": "mymod:vampire-age", "value": 1}]}]}]}
+```
+
+- **Days** are days of the world since the age began, which go on while the player is away. With
+  `"playedDay": 1200` a day is instead that many seconds spent in the game with it, for a bond that only grows
+  with time together.
+- **Stages** give what they give while the age is in them, and a stage's notice and `onEnter` happen once, the
+  first time it is reached.
+- **Grows** adds to a trait with every day up to `most`; a negative `perDay` with a negative `most` is a
+  weakness that deepens with age.
+- **keeps** (true unless said) keeps the age while the trait is gone and goes on when it returns; with
+  `false` it starts over, for a bond that is broken.
+
+Ask for an age with the requirement `{"aged": id, "days": 100, "label": "a hundred nights a vampire"}` on a
+skill node or weapon stage, or the condition `"when": "aged:<id>,<days>"`. Change one with the action
+`{"do": "age", "id": id, "days": 50}`: an elder's blood, or with a negative number a draught of youth. In code:
+`api.aging().register(...)`, `age(player, id)` and `add(player, id, days)`. The signal
+`aged:<id>:<stage name>` fires on reaching a stage. `/hx-age` lists a player's ages, and they show on the
+character page.
+
+### Items that age
+
+An item can turn into another after enough days: wine that matures, cheese that ripens, meat that spoils.
+
+```json
+{"itemAging": [{"item": "Food_Wine_Young", "becomes": "Food_Wine_Aged", "days": 30},
+               {"item": "Food_Meat_Raw", "becomes": "Food_Meat_Rotten", "days": 3}]}
+```
+
+The days are counted from when a player first carried the item, and the mark is on the item itself, so it
+goes on ageing in a chest: cellar it, come back a month later, and it turns when you pick it up. Chain them
+for more than one step.
+
+Known limits: an item is marked and turned only while a player carries it, so one that never passes through
+a player's hands does not age, and one in a chest turns when it is next picked up, not in the chest. Marked
+items do not stack with unmarked ones or with ones marked on another day. Items are looked at every ten
+seconds.

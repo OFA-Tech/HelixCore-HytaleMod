@@ -43,6 +43,13 @@ public interface PlayerFacts {
     }
 
     /**
+     * @return one of the player's ages in days; zero if unknown
+     */
+    default long age(PlayerId player, String agingId) {
+        return 0;
+    }
+
+    /**
      * @return how many of an item the player carries; zero if unknown
      */
     default int items(PlayerId player, String itemId) {

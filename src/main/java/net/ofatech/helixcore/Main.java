@@ -61,6 +61,7 @@ import net.ofatech.helixcore.application.hud.WheelSession;
 import net.ofatech.helixcore.application.item.EquipmentService;
 import net.ofatech.helixcore.application.item.WeaponService;
 import net.ofatech.helixcore.application.need.AfflictionService;
+import net.ofatech.helixcore.application.need.AgingService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
@@ -87,6 +88,7 @@ import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
+import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Choice;
@@ -303,6 +305,8 @@ public final class Main extends JavaPlugin {
         progress.onSignal(standings::onSignal);
         // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
         AtomicReference<FlagService> flagsLater = new AtomicReference<>();
+        AtomicReference<AgingService> agingLater = new AtomicReference<>();
+        AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
         progress.requirements(player -> new Requirement.Facts() {
             @Override
             public int level() {
@@ -337,6 +341,11 @@ public final class Main extends JavaPlugin {
             @Override
             public boolean flag(String name) {
                 return flagsLater.get() != null && flagsLater.get().has(name);
+            }
+
+            @Override
+            public long age(String agingId) {
+                return agingLater.get() == null ? 0 : agingLater.get().age(player, agingId);
             }
 
             @Override
@@ -402,6 +411,43 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.conditions(facts);
+        AgingService aging = new AgingService(
+                new JsonStateStore<>(data, "aging", Aging.State.class, Aging.State.EMPTY),
+                powers,
+                facts,
+                new HytaleItems(errors),
+                actions::run,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> noticesLater.get().post(player, title, body));
+        agingLater.set(aging);
+        facts.ages(aging::age);
+        actions.onAge((player, age) -> aging.add(player, age.agingId(), age.days()));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> aging.forget(left.player().id()));
+        command(
+                "hx-age",
+                "Tells you how old each thing about you is",
+                null,
+                java.util.List.of(),
+                (player, args) -> aging.current(player).isEmpty()
+                        ? "Nothing about you is ageing."
+                        : aging.current(player).entrySet().stream()
+                                .map(entry -> entry.getKey() + ": " + entry.getValue())
+                                .collect(java.util.stream.Collectors.joining("; ")));
+        command(
+                "hx-age-add",
+                "Makes one of your ages older or younger by a number of days",
+                HelixCommands.ADMIN,
+                java.util.List.of("age", "days"),
+                (player, args) -> {
+                    try {
+                        aging.add(player, args.get(0), Long.parseLong(args.get(1)));
+                        return args.get(0) + " is now " + aging.age(player, args.get(0)) + " day(s) old.";
+                    } catch (NumberFormatException e) {
+                        return "The days must be a whole number.";
+                    }
+                });
         HytaleItems carried = new HytaleItems(errors);
         abilities.inventory(carried);
         facts.items(carried::count);
@@ -534,6 +580,8 @@ public final class Main extends JavaPlugin {
                 new ShopService(energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
 
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
+
+        noticesLater.set(notices);
         progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
                 .ifPresent(text -> notices.post(player, text[0], text[1])));
 
@@ -1073,6 +1121,14 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
+                "aging",
+                () -> com.hypixel.hytale.server.core.universe.Universe.get()
+                        .getPlayers()
+                        .forEach(online -> {
+                            PlayerId player = PlayerId.of(online.getUuid());
+                            onWorld.accept(player, () -> aging.tick(player));
+                        }));
+        ticks.put(
                 "homes",
                 () -> com.hypixel.hytale.server.core.universe.Universe.get()
                         .getPlayers()
@@ -1200,7 +1256,8 @@ public final class Main extends JavaPlugin {
                 player -> new HubSession(
                         player,
                         java.util.List.of(
-                                HubTabs.character(levels, choices, genetics, energies, standings, afflictions, needs),
+                                HubTabs.character(
+                                        levels, choices, genetics, energies, standings, afflictions, needs, aging),
                                 HubTabs.skills(
                                         progress,
                                         id -> abilities
@@ -1474,6 +1531,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.HomesApi homes() {
                 return homes;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.AgingApi aging() {
+                return aging;
             }
 
             @Override
