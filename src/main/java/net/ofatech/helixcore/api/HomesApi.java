@@ -1,43 +1,46 @@
 package net.ofatech.helixcore.api;
 
-import java.util.Optional;
+import java.util.List;
 import net.ofatech.controlcore.domain.model.PlayerId;
-import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.model.world.HomeRules;
+import net.ofatech.helixcore.domain.model.world.Resident;
 
 /**
- * Homes: a place that belongs to a player, with a list of who has been invited in. A holder of the trait
- * {@code helixcore:needs-invitation} cannot stay inside another player's home unless invited. HelixCore fires
- * the signals {@code home:enter}, {@code home:leave} and {@code home:refused}.
+ * Homes: a closed room becomes a player's home when they place the home block in it. No area is claimed; the
+ * room is whatever its walls enclose. Using the block says what the room still lacks. A holder of the trait
+ * {@code helixcore:needs-invitation} cannot stay inside another player's home unless invited, and a registered
+ * {@link Resident} moves into a home that has none. HelixCore fires the signals {@code home:made},
+ * {@code home:enter}, {@code home:leave}, {@code home:refused} and {@code resident:<id>}.
  */
 public interface HomesApi {
 
     /**
-     * Claims the cube around where a player stands as their home. A player has one home; claiming again moves
-     * it and keeps the guests.
+     * Says which block marks a home and what a room needs to be one. Until a marker is set, nobody can make a
+     * home.
      *
-     * @param radius how far it reaches along each axis, from 2 to 32 blocks
-     * @return the home, or {@code Homes.Radius}, {@code Homes.NoPlace}, or {@code Homes.Taken} where it would
-     *     reach into someone else's
+     * @param rules the rules
      */
-    Result<Home> claim(PlayerId player, int radius);
+    void rules(HomeRules rules);
 
     /**
-     * @return whether the player had a home to give up
+     * Registers a townsperson who moves into a home that has no one.
+     *
+     * @param resident the townsperson
      */
-    boolean release(PlayerId player);
+    void register(Resident resident);
 
     /**
-     * Invites a player into the owner's home, or takes the invitation back.
+     * Invites a player into every home of the owner, or takes the invitation back.
      *
      * @return whether the owner has a home
      */
     boolean invite(PlayerId owner, PlayerId guest, boolean invited);
 
     /**
-     * @return the player's home
+     * @return the player's homes
      */
-    Optional<Home> of(PlayerId player);
+    List<Home> of(PlayerId player);
 
     /**
      * @return what the home a player stands in is to them

@@ -124,31 +124,58 @@ what.
 
 ## Homes and thresholds
 
-A **home** is a cube of the world that belongs to a player, with a list of who has been invited in. A player
-claims one around where they stand with `/hx-home-claim <radius>`, invites with `/hx-home-invite <player>`, and
-has one home at a time. Homes cannot overlap, and they are kept in `homes.json` in the mod's data folder.
+A **home** is a closed room with a home block in it. Nobody claims an area: the home is whatever the walls
+enclose, the way Terraria judges a house.
 
-Powers react to homes in three ways.
+- The server picks the **home block**: any block of the game, set with `/hx-home-block <block id>`, the pack
+  entry `"homes": {"marker": id}` or `api.homes().rules(...)`. Until one is set there are no homes.
+- A player **places the home block in a room**. HelixCore follows the air out from the block until walls, floor
+  and roof stop it. If the room is closed, big enough and has what a home needs, it becomes theirs.
+- **Using the block** looks again and says what the room still lacks: "This room still needs a door, a light."
+- **Breaking the block** ends the home. Only its owner can break it.
+
+By default a room needs to be closed, to have 12 to 1500 blocks of space, a door and a light. A door counts
+as a wall, so the doorway is the threshold. Change what a room needs in a pack:
+
+```json
+{"homes": {"marker": "Furniture_Crude_Bed", "smallest": 20, "largest": 1500, "needs": [
+    {"name": "a door", "blocks": ["Door"], "count": 1},
+    {"name": "a light", "blocks": ["Torch", "Lantern", "Candle"], "count": 1},
+    {"name": "a table", "blocks": ["Table"], "count": 1},
+    {"name": "a chair", "blocks": ["Chair", "Stool"], "count": 1}]}}
+```
+
+`blocks` are parts of block ids, and anything standing in the room or set in its walls counts. A player can
+have several homes, one for each home block; an invitation is to the person, so it holds for all of them.
+
+### Who lives there
+
+A **resident** is a townsperson who moves into a home that has nobody: a merchant, a healer, a trainer. There
+is one of each on the server, each takes one room, and they come in the order they were registered. One can
+wait for a [flag](Progression) of the server, such as a boss beaten.
+
+```java
+api.homes().register(new Resident("mymod:merchant", "Merchant", "Merchant_Role", ""));
+api.homes().register(new Resident("mymod:wizard", "Wizard", "Wizard_Role", "floor-1-cleared"));
+```
+
+In a pack: `"residents": [{"id", "name", "role", "flag": ""}]`. The owner is told who moved in and gets the
+signal `resident:<id>`. A resident who dies leaves the room free and someone moves in again; one who strays is
+brought back. What a resident does (sells, heals, teaches) is the NPC role's own behaviour.
+
+### What powers do with homes
 
 - **The trait `helixcore:needs-invitation`**: a holder cannot stay in another player's home unless invited.
   They are put back where they last stood outside, told "You have not been invited in", and the signal
-  `home:refused` fires. Give it to a vampire's gene and the old rule holds. An invitation lasts until the owner
-  takes it back.
+  `home:refused` fires. Give it to a vampire's gene and the old rule holds. `/hx-home-invite <player>` invites;
+  the invitation lasts until the owner takes it back.
 - **Conditions**: `GeneTrigger.Condition.inHome("own")`, and `guest`, `uninvited`, `outside` or `any`; in a
-  pack `"when": "home:own"`. Use them for a gene that wakes at home, a weakness that bites in someone else's
-  house, or an `if` in an ability: a hearth blessing that only works at home.
-- **Signals**: `home:enter` and `home:leave`, for quests and reactions.
+  pack `"when": "home:own"`. For a gene that wakes at home, a weakness that bites in someone else's house, or
+  an `if` in an ability.
+- **Signals**: `home:made`, `home:enter` and `home:leave`, for quests and reactions.
 
-```json
-{"genes": [{"id": "mymod:vampirism", "alleles": [{"id": "vampire", "gives": [
-    {"trait": "helixcore:needs-invitation", "value": 1}]}]}],
- "weaknesses": [{"id": "mymod:trespass", "name": "Trespass", "when": "home:uninvited",
-    "warning": "This house rejects you.", "whileExposed": [{"do": "damage", "amount": 2}]}]}
-```
-
-`api.homes()` does the same from code: `claim`, `release`, `invite`, `of` and `standing`.
-
-Known limits: a home is a cube, not the shape of a building. The check runs once a second, so a holder gets a
-step or two inside before being put back, and what they can do in that moment (hit someone, grab an item) is
-not prevented. A home protects nothing else: it does not stop anyone breaking its blocks. Creatures are not
-kept out, only players.
+Known limits: a room is looked at when its home block is placed or used, not when a wall is knocked out later,
+so a home stays a home until the block is used again or broken. The threshold is checked once a second, so a
+holder gets a step or two inside before being put back. Anything that is not air stops the air, so a carpet
+on the floor is fine but tall grass in a doorway closes it. A home protects nothing else: anyone can still
+break its walls. Creatures are not kept out, only players.

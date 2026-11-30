@@ -58,6 +58,8 @@ import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.world.HomeRules;
+import net.ofatech.helixcore.domain.model.world.Resident;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
 
 /** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: wiki/Data-Packs.md. */
@@ -380,6 +382,32 @@ public final class JsonPacks implements PacksApi {
                                 text(o, "name"),
                                 gives(o),
                                 o.has("takenByKill") && o.get("takenByKill").getAsBoolean())));
+        if (pack.has("homes") && pack.get("homes").isJsonObject()) {
+            try {
+                JsonObject o = pack.getAsJsonObject("homes");
+                List<HomeRules.Need> needs = new ArrayList<>();
+                for (JsonElement element : array(o, "needs")) {
+                    JsonObject need = element.getAsJsonObject();
+                    needs.add(new HomeRules.Need(
+                            text(need, "name"), texts(need, "blocks"), (int) number(need, "count", 1)));
+                }
+                api.homes()
+                        .rules(new HomeRules(
+                                text(o, "marker"),
+                                (int) number(o, "smallest", HomeRules.OFF.smallest()),
+                                (int) number(o, "largest", HomeRules.OFF.largest()),
+                                o.has("needs") ? needs : HomeRules.OFF.needs()));
+            } catch (RuntimeException e) {
+                problems.add(name + ": homes: " + e.getMessage());
+            }
+        }
+        each(
+                pack,
+                "residents",
+                name,
+                problems,
+                o -> api.homes()
+                        .register(new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
         each(pack, "waypoints", name, problems, o -> {
             Optional<Cost> fee = Optional.empty();
             if (o.has("fee")) {

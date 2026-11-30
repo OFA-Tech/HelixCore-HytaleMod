@@ -59,10 +59,8 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 
 | Command | What it does |
 |---|---|
-| `/hx-home` | Tells you about your home and what the place you stand in is to you |
-| `/hx-home-claim <radius>` | Claims the space around you as your home, 2 to 32 blocks each way |
-| `/hx-home-release` | Gives up your home |
-| `/hx-home-invite <player>` | Invites a player into your home |
+| `/hx-home` | Tells you about your homes and what the room you stand in is to you |
+| `/hx-home-invite <player>` | Invites a player into your homes |
 | `/hx-home-uninvite <player>` | Takes back a player's invitation |
 
 ### Duels
@@ -159,6 +157,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
 | `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
 | `/hx-discover <place>` | Marks a place as found by you |
+| `/hx-home-block <block or none>` | Sets the block that marks a home; `none` turns homes off |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |

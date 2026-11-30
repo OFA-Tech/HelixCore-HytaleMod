@@ -64,3 +64,11 @@ protocol has it for the mouse (`MouseInteraction` carries `Pressed` and `Release
 probe prints every such packet. With the probe on, click and hold the left and right mouse buttons in normal
 play and let go: if lines `Mouse Left Released` and `Mouse Right Released` appear, held abilities can be built
 for mouse-bound slots. Nothing reports a keyboard key being let go.
+
+## Homes, with the test pack
+
+The test pack makes the crude bed the home block. Build a small closed room with a door and a torch, place a
+`Furniture_Crude_Bed` in it, and expect "This room is your home" and, a moment later, an Elder moving in. Use
+the bed in a room with a hole in it and expect to be told it is open somewhere. The Tester race needs an
+invitation: have a second player make a home, walk in, and expect to be put back outside until they
+`/hx-home-invite` you.

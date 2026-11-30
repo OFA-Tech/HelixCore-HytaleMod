@@ -1,12 +1,14 @@
 package net.ofatech.helixcore.application.progress;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
@@ -14,10 +16,13 @@ import net.ofatech.helixcore.api.HomesApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.model.world.HomeRules;
+import net.ofatech.helixcore.domain.model.world.Resident;
 import net.ofatech.helixcore.domain.ports.HomeStore;
 import net.ofatech.helixcore.domain.ports.Places;
+import net.ofatech.helixcore.domain.ports.Rooms;
 
-/** The homes there are, who may enter them, and keeping out those who may not. */
+/** The homes there are, who may enter them, who lives in them, and keeping out those who may not come in. */
 public final class HomeService implements HomesApi {
 
     /** Above zero: the holder cannot stay in another player's home unless invited in. */
@@ -25,84 +30,164 @@ public final class HomeService implements HomesApi {
 
     private static final long TOLD_EVERY_MILLIS = 5000;
 
-    private final Map<UUID, Home> homes = new HashMap<>();
+    // By Home.id(); every use is inside synchronized (this).
+    private final Map<String, Home> homes = new LinkedHashMap<>();
+    private final Map<String, Resident> residents = new LinkedHashMap<>();
     private final HomeStore store;
     private final Places places;
+    private final Rooms rooms;
     private final PowersApi powers;
     private final BiConsumer<PlayerId, String> signal;
     private final NeedService.Warnings notices;
-    // The home each player was last seen in, by its owner; and where each last stood outside every home.
-    private final Map<PlayerId, UUID> inside = new ConcurrentHashMap<>();
+    private final Predicate<String> flags;
+    private volatile HomeRules rules = HomeRules.OFF;
+    // The home each player was last seen in; and where each last stood outside every home.
+    private final Map<PlayerId, String> inside = new ConcurrentHashMap<>();
     private final Map<PlayerId, Home.Spot> lastOutside = new ConcurrentHashMap<>();
     private final Map<PlayerId, Long> told = new ConcurrentHashMap<>();
 
+    /**
+     * @param store keeps the homes between runs
+     * @param places tells where players stand, and moves them
+     * @param rooms looks at the blocks of a room, and keeps a townsperson in one
+     * @param powers tells who needs an invitation
+     * @param signal fires the signals of homes
+     * @param notices tells players what happened
+     * @param flags tells whether a flag of the server is set, for the townspeople who wait for one
+     */
     public HomeService(
             HomeStore store,
             Places places,
+            Rooms rooms,
             PowersApi powers,
             BiConsumer<PlayerId, String> signal,
-            NeedService.Warnings notices) {
+            NeedService.Warnings notices,
+            Predicate<String> flags) {
         this.store = store;
         this.places = places;
+        this.rooms = rooms;
         this.powers = powers;
         this.signal = signal;
         this.notices = notices;
-        store.load().forEach(home -> homes.put(home.owner(), home));
+        this.flags = flags;
+        store.load().forEach(home -> homes.put(home.id(), home));
     }
 
     @Override
-    public Result<Home> claim(PlayerId player, int radius) {
-        if (radius < 2 || radius > 32) {
-            return Result.failure(Error.conflict("Homes.Radius", "A home reaches 2 to 32 blocks from its centre."));
+    public void rules(HomeRules rules) {
+        this.rules = rules;
+    }
+
+    public HomeRules rules() {
+        return rules;
+    }
+
+    @Override
+    public synchronized void register(Resident resident) {
+        residents.put(resident.id(), resident);
+    }
+
+    /**
+     * Looks at the room around a home block a player placed or used, and makes it their home if it is one.
+     * Must be called on the thread of that world.
+     *
+     * @return the home, or {@code Homes.Lacking} with what the room still needs, or {@code Homes.Taken} for a
+     *     room that is someone else's
+     */
+    public Result<Home> settle(PlayerId player, String world, int x, int y, int z) {
+        HomeRules now = rules;
+        HomeRules.Room room = rooms.look(world, x, y, z, now.largest());
+        List<String> missing = now.missing(room);
+        if (!missing.isEmpty()) {
+            return Result.failure(
+                    Error.conflict("Homes.Lacking", "This room still needs " + String.join(", ", missing) + "."));
         }
-        Optional<Home.Spot> at = places.where(player);
-        if (at.isEmpty()) {
-            return Result.failure(Error.conflict("Homes.NoPlace", "You are nowhere a home can be."));
-        }
+        Home made;
         synchronized (this) {
-            Home before = homes.get(player.value());
-            Home home = new Home(
+            Home before = homes.get(Home.id(world, x, y, z));
+            if (before != null && !before.owner().equals(player.value())) {
+                return Result.failure(Error.conflict("Homes.Taken", "This home is someone else's."));
+            }
+            made = new Home(
                     player.value(),
-                    at.get().world(),
-                    Math.floor(at.get().x()) + 0.5,
-                    Math.floor(at.get().y()) + 0.5,
-                    Math.floor(at.get().z()) + 0.5,
-                    radius,
-                    before == null ? java.util.Set.of() : before.guests());
+                    world,
+                    x,
+                    y,
+                    z,
+                    room.radius(),
+                    before == null ? guestsOf(player.value()) : before.guests(),
+                    room.cells(),
+                    before == null ? "" : before.resident(),
+                    before == null ? "" : before.residentEntity());
             for (Home other : homes.values()) {
-                if (!other.owner().equals(player.value()) && other.overlaps(home)) {
-                    return Result.failure(Error.conflict("Homes.Taken", "That would reach into someone else's home."));
+                if (!other.id().equals(made.id()) && other.overlaps(made)) {
+                    return Result.failure(Error.conflict("Homes.Taken", "This room already has a home block."));
                 }
             }
-            homes.put(player.value(), home);
+            homes.put(made.id(), made);
             store.save(List.copyOf(homes.values()));
-            return Result.success(home);
+            if (before == null) {
+                signal.accept(player, "home:made");
+            }
         }
+        house(made);
+        return Result.success(made);
     }
 
-    @Override
-    public synchronized boolean release(PlayerId player) {
-        if (homes.remove(player.value()) == null) {
-            return false;
+    // A new home of a player has the guests of their other homes: an invitation is to the person, not the room.
+    private java.util.Set<UUID> guestsOf(UUID owner) {
+        return homes.values().stream()
+                .filter(home -> home.owner().equals(owner))
+                .findFirst()
+                .map(Home::guests)
+                .orElse(java.util.Set.of());
+    }
+
+    /**
+     * Called when a home block is broken.
+     *
+     * @return empty if no home stood there or its owner broke it, and it is a home no longer; else the reason
+     *     it may not be broken
+     */
+    public Optional<String> unsettle(PlayerId breaker, String world, int x, int y, int z) {
+        Home home;
+        synchronized (this) {
+            home = homes.get(Home.id(world, x, y, z));
+            if (home == null) {
+                return Optional.empty();
+            }
+            if (!home.owner().equals(breaker.value())) {
+                return Optional.of("This home is not yours to take down.");
+            }
+            homes.remove(home.id());
+            store.save(List.copyOf(homes.values()));
         }
-        store.save(List.copyOf(homes.values()));
-        return true;
+        if (!home.residentEntity().isEmpty()) {
+            rooms.dismiss(home.world(), UUID.fromString(home.residentEntity()));
+        }
+        return Optional.empty();
     }
 
     @Override
     public synchronized boolean invite(PlayerId owner, PlayerId guest, boolean invited) {
-        Home home = homes.get(owner.value());
-        if (home == null) {
-            return false;
+        boolean any = false;
+        for (Home home : List.copyOf(homes.values())) {
+            if (home.owner().equals(owner.value())) {
+                homes.put(home.id(), home.withGuest(guest.value(), invited));
+                any = true;
+            }
         }
-        homes.put(owner.value(), home.withGuest(guest.value(), invited));
-        store.save(List.copyOf(homes.values()));
-        return true;
+        if (any) {
+            store.save(List.copyOf(homes.values()));
+        }
+        return any;
     }
 
     @Override
-    public synchronized Optional<Home> of(PlayerId player) {
-        return Optional.ofNullable(homes.get(player.value()));
+    public synchronized List<Home> of(PlayerId player) {
+        return homes.values().stream()
+                .filter(home -> home.owner().equals(player.value()))
+                .toList();
     }
 
     @Override
@@ -117,15 +202,53 @@ public final class HomeService implements HomesApi {
         return homes.values().stream().filter(home -> home.holds(spot)).findFirst();
     }
 
+    // Moves the next townsperson without a home into this one, if it has nobody. On the world's thread.
+    private void house(Home home) {
+        Resident next;
+        synchronized (this) {
+            Home current = homes.get(home.id());
+            if (current == null || !current.resident().isEmpty()) {
+                return;
+            }
+            List<String> housed = homes.values().stream().map(Home::resident).toList();
+            next = residents.values().stream()
+                    .filter(resident -> !housed.contains(resident.id()))
+                    .filter(resident -> resident.flag().isEmpty() || flags.test(resident.flag()))
+                    .findFirst()
+                    .orElse(null);
+            if (next == null) {
+                return;
+            }
+        }
+        Optional<UUID> entity = rooms.settle(home.world(), home.x(), home.y(), home.z(), next.role());
+        if (entity.isEmpty()) {
+            return;
+        }
+        synchronized (this) {
+            Home current = homes.get(home.id());
+            if (current == null) {
+                rooms.dismiss(home.world(), entity.get());
+                return;
+            }
+            homes.put(home.id(), current.withResident(next.id(), entity.get().toString()));
+            store.save(List.copyOf(homes.values()));
+        }
+        PlayerId owner = PlayerId.of(home.owner());
+        notices.post(owner, next.name(), "has moved into your home.");
+        signal.accept(owner, "resident:" + next.id());
+    }
+
     /**
-     * Called every second for each online player: notices them crossing a threshold, and puts back outside
-     * those who need an invitation and have none.
+     * Called every second for each online player, on their world thread: notices them crossing a threshold,
+     * puts back outside those who need an invitation and have none, and sees to the townspeople of the homes
+     * they stand near.
      */
     public void watch(PlayerId player) {
         Optional<Home.Spot> spot = places.where(player);
         if (spot.isEmpty()) {
             return;
         }
+        tend(spot.get());
         Optional<Home> home = at(spot.get());
         if (home.isEmpty()) {
             lastOutside.put(player, spot.get());
@@ -136,7 +259,7 @@ public final class HomeService implements HomesApi {
         }
         if (home.get().standing(player.value()) == Home.Standing.UNINVITED
                 && powers.trait(player, NEEDS_INVITATION) > 0) {
-            // Back to where they last stood outside, if that is still outside; else to the nearest edge.
+            // Back to where they last stood outside, if that is still outside; else beyond the nearest wall.
             Home.Spot back = lastOutside.get(player);
             places.move(
                     player,
@@ -150,12 +273,48 @@ public final class HomeService implements HomesApi {
             }
             return;
         }
-        if (!home.get().owner().equals(inside.put(player, home.get().owner()))) {
+        if (!home.get().id().equals(inside.put(player, home.get().id()))) {
             signal.accept(player, "home:enter");
         }
     }
 
-    /** Drops what is kept in memory for a player who left; their home stays. */
+    // The homes near a player are loaded, so only there can a townsperson be looked for and trusted to be gone.
+    private void tend(Home.Spot near) {
+        List<Home> close;
+        synchronized (this) {
+            close = new ArrayList<>();
+            for (Home home : homes.values()) {
+                if (home.world().equals(near.world())
+                        && Math.abs(home.x() - near.x()) <= 24
+                        && Math.abs(home.y() - near.y()) <= 24
+                        && Math.abs(home.z() - near.z()) <= 24) {
+                    close.add(home);
+                }
+            }
+        }
+        for (Home home : close) {
+            if (home.resident().isEmpty()) {
+                house(home);
+            } else if (!rooms.keep(
+                    home.world(),
+                    home.x(),
+                    home.y(),
+                    home.z(),
+                    UUID.fromString(home.residentEntity()),
+                    home.radius() + 6)) {
+                // They died or were lost: the room is free, and someone moves in again.
+                synchronized (this) {
+                    Home current = homes.get(home.id());
+                    if (current != null) {
+                        homes.put(home.id(), current.withResident("", ""));
+                        store.save(List.copyOf(homes.values()));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Drops what is kept in memory for a player who left; their homes stay. */
     public void forget(PlayerId player) {
         inside.remove(player);
         lastOutside.remove(player);

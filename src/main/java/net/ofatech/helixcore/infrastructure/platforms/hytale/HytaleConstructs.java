@@ -284,7 +284,7 @@ public final class HytaleConstructs implements ConstructWorld {
                 alongX ? 0 : (look.z >= 0 ? 1 : -1));
     }
 
-    private static int block(World world, int x, int y, int z) {
+    static int block(World world, int x, int y, int z) {
         ChunkStore chunks = world.getChunkStore();
         Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(x, y, z);
         BlockSection blocks = section == null || !section.isValid()

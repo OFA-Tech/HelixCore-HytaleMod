@@ -118,6 +118,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleDrill;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHomes;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItems;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
@@ -1013,13 +1014,33 @@ public final class Main extends JavaPlugin {
                 (player, args) -> duels.giveUp(player) ? "You yield." : "You are not in a duel.");
         HytaleTravel places = new HytaleTravel(errors);
         powers.register(new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
+        HytaleHomes rooms = new HytaleHomes(errors, (player, line) -> notices.post(player, "Home", line));
         HomeService homes = new HomeService(
                 new JsonHomeStore(getDataDirectory().resolve("homes.json"), errors),
                 places,
+                rooms,
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1),
-                (player, title, body) -> notices.post(player, title, body));
+                (player, title, body) -> notices.post(player, title, body),
+                flags::has);
         facts.homes(player -> homes.standing(player).name().toLowerCase(java.util.Locale.ROOT));
+        HytaleHomes.Listener homeBlocks = new HytaleHomes.Listener() {
+            @Override
+            public String settled(PlayerId player, String world, int x, int y, int z) {
+                var made = homes.settle(player, world, x, y, z);
+                return made.isSuccess()
+                        ? "This room is your home: " + made.value().cells().size() + " blocks of space."
+                        : made.error().description();
+            }
+
+            @Override
+            public java.util.Optional<String> broken(PlayerId player, String world, int x, int y, int z) {
+                return homes.unsettle(player, world, x, y, z);
+            }
+        };
+        getEntityStoreRegistry().registerSystem(rooms.placed(() -> homes.rules().marker(), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.used(() -> homes.rules().marker(), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.broken(() -> homes.rules().marker(), homeBlocks));
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
                 "homes",
@@ -1033,29 +1054,8 @@ public final class Main extends JavaPlugin {
                 .events()
                 .subscribe(PlayerLeft.class, left -> homes.forget(left.player().id()));
         command(
-                "hx-home-claim",
-                "Claims the space around you as your home: /hx-home-claim <radius 2 to 32>",
-                null,
-                java.util.List.of("radius"),
-                (player, args) -> {
-                    try {
-                        var claimed = homes.claim(player, Integer.parseInt(args.get(0)));
-                        return claimed.isSuccess()
-                                ? "This is your home now, " + claimed.value().radius() + " blocks each way."
-                                : claimed.error().description();
-                    } catch (NumberFormatException e) {
-                        return "The radius must be a whole number.";
-                    }
-                });
-        command(
-                "hx-home-release",
-                "Gives up your home",
-                null,
-                java.util.List.of(),
-                (player, args) -> homes.release(player) ? "You have no home now." : "You have no home.");
-        command(
                 "hx-home-invite",
-                "Invites a player into your home",
+                "Invites a player into your homes",
                 null,
                 java.util.List.of("player"),
                 (player, args) -> HytalePlayers.byName(args.get(0))
@@ -1069,7 +1069,7 @@ public final class Main extends JavaPlugin {
                         .orElse("There is no player " + args.get(0) + " online."));
         command(
                 "hx-home-uninvite",
-                "Takes back a player's invitation into your home",
+                "Takes back a player's invitation into your homes",
                 null,
                 java.util.List.of("player"),
                 (player, args) -> HytalePlayers.byName(args.get(0))
@@ -1079,18 +1079,37 @@ public final class Main extends JavaPlugin {
                         .orElse("There is no player " + args.get(0) + " online."));
         command(
                 "hx-home",
-                "Tells you about your home and where you stand",
+                "Tells you about your homes and where you stand",
                 null,
                 java.util.List.of(),
                 (player, args) -> {
-                    String mine = homes.of(player)
-                            .map(home ->
-                                    "Your home is at " + (long) home.x() + " " + (long) home.y() + " " + (long) home.z()
-                                            + ", " + home.radius() + " blocks each way, with "
-                                            + home.guests().size() + " guest(s) invited.")
-                            .orElse("You have no home.");
+                    String marker = homes.rules().marker();
+                    String mine = homes.of(player).isEmpty()
+                            ? (marker.isEmpty()
+                                    ? "This server has no home block set."
+                                    : "You have no home. Place a " + marker + " in a closed room to make one.")
+                            : homes.of(player).size() + " home(s): "
+                                    + homes.of(player).stream()
+                                            .map(home -> home.x() + " " + home.y() + " " + home.z()
+                                                    + (home.resident().isEmpty()
+                                                            ? ""
+                                                            : " (" + home.resident() + " lives there)"))
+                                            .collect(java.util.stream.Collectors.joining("; "))
+                                    + ".";
                     return mine + " Here you are: "
                             + homes.standing(player).name().toLowerCase(java.util.Locale.ROOT) + ".";
+                });
+        command(
+                "hx-home-block",
+                "Sets the block that marks a home: /hx-home-block <block id, or none>",
+                HelixCommands.ADMIN,
+                java.util.List.of("block"),
+                (player, args) -> {
+                    String block = args.get(0).equalsIgnoreCase("none") ? "" : args.get(0);
+                    homes.rules(homes.rules().withMarker(block));
+                    return block.isEmpty()
+                            ? "Homes are off."
+                            : "A " + block + " placed in a closed room now makes a home.";
                 });
         TravelService travel = new TravelService(
                 new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),
