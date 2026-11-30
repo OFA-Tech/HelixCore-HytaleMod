@@ -483,6 +483,7 @@ public final class JsonPacks implements PacksApi {
                 .group(text(o, "group", ""))
                 .icon(text(o, "icon", ""))
                 .description(text(o, "description", ""))
+                .incantation(text(o, "incantation", ""))
                 .modes(texts(o, "modes"))
                 .charge(o.has("charge") ? charge(o.getAsJsonObject("charge")) : Charge.reaching(0))
                 .onCharge(actions(o, "onCharge"))
@@ -605,10 +606,12 @@ public final class JsonPacks implements PacksApi {
                 needs.add(new Requirement.Chosen(text(n, "choice"), text(n, "label")));
             } else if (n.has("node")) {
                 needs.add(new Requirement.OwnsNode(text(n, "tree"), text(n, "node"), text(n, "label")));
+            } else if (n.has("flag")) {
+                needs.add(new Requirement.WorldFlag(text(n, "flag"), text(n, "label")));
             } else if (n.has("mastery")) {
                 needs.add(new Requirement.Mastery(text(n, "mastery"), number(n, "min", 1), text(n, "label")));
             } else {
-                throw new DomainException("a need must have level, standing, trait, choice, mastery or node");
+                throw new DomainException("a need must have level, standing, trait, choice, mastery, flag or node");
             }
         }
         return needs;
@@ -681,6 +684,7 @@ public final class JsonPacks implements PacksApi {
         String[] parts = when.split(":", 2);
         return switch (parts[0]) {
             case "not" -> plain(parts[1]).not();
+            case "flag" -> GeneTrigger.Condition.flag(parts[1].trim());
             case "airborne",
                     "sneaking",
                     "sprinting",
@@ -712,7 +716,7 @@ public final class JsonPacks implements PacksApi {
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be not:<when>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
+                        "when must be not:<when>, flag:<name>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
                                 + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
@@ -813,6 +817,12 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "repeat" ->
+                            new Action.Repeat((int) number(a, "times", 2), seconds(a, "every"), actions(a, "actions"));
+                        case "after" -> new Action.After(seconds(a, "delay"), actions(a, "actions"));
+                        case "flag" ->
+                            new Action.Flag(
+                                    text(a, "name"), !a.has("on") || a.get("on").getAsBoolean());
                         case "order" ->
                             new Action.OrderPartners(
                                     Summon.Order.valueOf(text(a, "order").toUpperCase(Locale.ROOT)));

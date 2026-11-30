@@ -49,6 +49,12 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-uniques` | Lists the one-holder powers and who holds each |
 
+### The server's flags
+
+| Command | What it does |
+|---|---|
+| `/hx-flags` | Lists the flags of the server that are set |
+
 ### Training
 
 | Command | What it does |
@@ -126,6 +132,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points |
 | `/hx-unique-claim <power>` | Makes you the holder of a one-holder power |
 | `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
+| `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |

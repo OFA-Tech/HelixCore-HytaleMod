@@ -71,6 +71,21 @@ Any condition works: the ways of moving (`airborne`, `sneaking`, `sprinting`, `s
 `{"do": "if", "when": "airborne", "then": [actions], "else": [actions]}`, with `when` written as in a trigger and
 `not:<when>` for the opposite. An `if` inside a `then` works, for more than two cases.
 
+## Moves that take time
+
+`Action.Repeat` does a list of actions several times, a beat apart: a barrage, a volley, a pulse. `Action.After`
+does one after a wait: the blast that follows the wind-up.
+
+```java
+new Action.Repeat(12, Duration.ofMillis(120), List.of(new Action.Damage(Action.Target.LOOKED_AT, 4, 2)));   // ORA ORA
+new Action.After(Duration.ofSeconds(1), List.of(new Action.Damage(Action.Target.AROUND, 6, 20)));
+```
+
+A repeat runs 1 to 40 times, at least 50 milliseconds apart; a wait is up to a minute. Each run aims again, so a
+barrage follows where the player looks. In a pack: `{"do": "repeat", "times": 12, "every": 0.12, "actions":
+[...]}` and `{"do": "after", "delay": 1, "actions": [...]}`. Nothing stops a repeat once it has begun, not even
+the player's death; keep them short.
+
 ## Marks and statuses
 
 **Marks** are stacks one move builds on a target and another spends. A mark belongs to the fighter who placed

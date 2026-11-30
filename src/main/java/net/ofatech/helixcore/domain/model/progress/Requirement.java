@@ -65,6 +65,13 @@ public sealed interface Requirement {
 
         /** Whether the player has bought a node of any tree. */
         boolean owns(String treeId, String nodeId);
+
+        /**
+         * @return whether a flag of the whole server is set; false where nobody knows
+         */
+        default boolean flag(String name) {
+            return false;
+        }
     }
 
     /**
@@ -188,6 +195,30 @@ public sealed interface Requirement {
         @Override
         public Optional<String> unmet(Facts facts) {
             return facts.mastery(abilityId) >= min ? Optional.empty() : Optional.of(text());
+        }
+
+        @Override
+        public String text() {
+            return "Requires " + label;
+        }
+    }
+
+    /**
+     * Needs a flag of the whole server to be set: a floor cleared by anyone opens it to everyone.
+     *
+     * @param name the flag
+     * @param label what players read, such as {@code Floor 1 cleared}
+     */
+    record WorldFlag(String name, String label) implements Requirement {
+
+        public WorldFlag {
+            Guard.notBlank(name, "name");
+            Guard.notBlank(label, "label");
+        }
+
+        @Override
+        public Optional<String> unmet(Facts facts) {
+            return facts.flag(name) ? Optional.empty() : Optional.of(text());
         }
 
         @Override

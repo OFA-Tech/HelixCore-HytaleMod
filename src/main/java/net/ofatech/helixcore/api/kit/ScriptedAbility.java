@@ -38,6 +38,7 @@ public final class ScriptedAbility extends Ability {
         private String group = "";
         private String icon = "";
         private String description = "";
+        private String incantation = "";
         private List<String> modes = List.of();
         private int dailyUses;
         private Duration cooldown = Duration.ZERO;
@@ -65,6 +66,12 @@ public final class ScriptedAbility extends Ability {
         /** Where the skill wheel lists it; by default made from the id. */
         public Spec category(String value) {
             category = Guard.notNull(value, "category");
+            return this;
+        }
+
+        /** Words that use it when its owner says them in chat; by default none. */
+        public Spec incantation(String value) {
+            incantation = value;
             return this;
         }
 
@@ -185,6 +192,11 @@ public final class ScriptedAbility extends Ability {
     @Override
     public String description() {
         return spec.description;
+    }
+
+    @Override
+    public String incantation() {
+        return spec.incantation;
     }
 
     @Override

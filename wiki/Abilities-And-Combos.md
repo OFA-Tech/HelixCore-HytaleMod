@@ -125,3 +125,12 @@ While a player is part of the way through a combo, the HUD shows a bar above the
 finisher with the steps done (`Crescent  1/2`), that runs down with the time left to press the next step.
 `api.abilities().comboProgress(player)` gives the same to your own HUD. The HUD redraws when an ability is used
 and once a second, so the bar steps down rather than gliding.
+
+## Spoken abilities
+
+An ability with an **incantation** is used when its owner says the words in chat: a spell spoken aloud, a
+system call. Capitals, punctuation and extra spaces do not matter, so `System call! Generate thermal element.`
+matches `system call generate thermal element`. The words stay in chat for others to read. Everything else about
+the ability is the same: cost, cooldown, locks, combos. Set it with `incantation(...)` on a
+`ScriptedAbility.Spec`, by overriding `Ability.incantation()`, or with `"incantation"` in a pack. Two abilities
+with the same words: the one registered last answers.

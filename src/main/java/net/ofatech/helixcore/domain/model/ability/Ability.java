@@ -44,6 +44,16 @@ public abstract class Ability {
     }
 
     /**
+     * Words that use the ability when its owner says them in chat: a spell spoken aloud, a system call.
+     * Capitals, punctuation and extra spaces do not matter.
+     *
+     * @return the words, or empty for an ability that is not spoken
+     */
+    public String incantation() {
+        return "";
+    }
+
+    /**
      * @return a sentence or two about what the ability does, shown on the skill wheel; by default nothing
      */
     public String description() {

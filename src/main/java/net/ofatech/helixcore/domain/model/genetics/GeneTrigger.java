@@ -33,6 +33,14 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.moving(player, state);
         }
 
+        /**
+         * @param name a flag of the whole server
+         * @return true while it is set
+         */
+        static Condition flag(String name) {
+            return (player, facts) -> facts.flag(name);
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

@@ -67,6 +67,7 @@ import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.application.power.UniqueService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
+import net.ofatech.helixcore.application.progress.FlagService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
@@ -95,6 +96,7 @@ import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
@@ -292,6 +294,7 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "standings", Standing.State.class, Standing.State.EMPTY));
         progress.onSignal(standings::onSignal);
         // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
+        AtomicReference<FlagService> flagsLater = new AtomicReference<>();
         progress.requirements(player -> new Requirement.Facts() {
             @Override
             public int level() {
@@ -321,6 +324,11 @@ public final class Main extends JavaPlugin {
             @Override
             public double energy(String energyId) {
                 return energies.available(player, energyId);
+            }
+
+            @Override
+            public boolean flag(String name) {
+                return flagsLater.get() != null && flagsLater.get().has(name);
             }
 
             @Override
@@ -386,6 +394,44 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.conditions(facts);
+        actions.later((delay, work) -> fast.schedule(
+                guarded("delayed action", work), delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS));
+        FlagService flags = new FlagService(new FileFlagStore(getDataDirectory().resolve("flags.txt"), errors));
+        facts.flags(flags::has);
+        flagsLater.set(flags);
+        actions.onFlag((player, flag) -> flags.set(flag.name(), flag.on()));
+        // A flag raised is news for everyone online: quests can count it.
+        flags.onRaised(name -> com.hypixel.hytale.server.core.universe.Universe.get()
+                .getPlayers()
+                .forEach(online -> progress.signal(PlayerId.of(online.getUuid()), "flag:" + name, 1)));
+        command(
+                "hx-flags",
+                "Lists the flags of the server that are set",
+                null,
+                java.util.List.of(),
+                (player, args) -> flags.all().isEmpty() ? "No flags are set." : String.join(", ", flags.all()));
+        command(
+                "hx-flag",
+                "Sets or clears a flag of the server: /hx-flag <name> <on|off>",
+                HelixCommands.ADMIN,
+                java.util.List.of("name", "state"),
+                (player, args) ->
+                        flags.set(args.get(0), !args.get(1).equalsIgnoreCase("off")) ? "Done." : "Nothing changed.");
+        getEventRegistry()
+                .<String, com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent>registerAsyncGlobal(
+                        com.hypixel.hytale.event.EventPriority.LAST,
+                        com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent.class,
+                        future -> future.thenApply(event -> {
+                            // A spell spoken aloud: the words stay in chat, and the ability is used.
+                            try {
+                                if (!event.isCancelled() && event.getSender() != null) {
+                                    abilities.say(PlayerId.of(event.getSender().getUuid()), event.getContent());
+                                }
+                            } catch (RuntimeException e) {
+                                errors.accept("An incantation failed", e);
+                            }
+                            return event;
+                        }));
         actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
         actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
         abilities.beforeUse((player, ability) -> powers.trait(player, HytaleTraitSystems.SILENCED) > 0
@@ -1195,6 +1241,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.UniquesApi uniques() {
                 return uniques;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.FlagsApi flags() {
+                return flags;
             }
 
             @Override

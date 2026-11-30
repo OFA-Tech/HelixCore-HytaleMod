@@ -139,6 +139,20 @@ gave, and returns the skill points they cost. Energy prices are not returned, hi
 gate that can still open does so again at once. Sell it with the action `new Action.Respec(treeId)` (in a pack,
 `{"do": "respec", "tree": id}`) from a shop offer or a quest; admins have `/hx-respec <tree>`.
 
+## Progress the whole server shares
+
+A **flag** belongs to the server, not to a player: a floor cleared, a seal broken, an age begun. Set one with
+`api.flags().set("floor-1-cleared", true)` or the action `new Action.Flag("floor-1-cleared", true)` (from a boss
+quest's reward, say). Anything can ask for it:
+
+- a skill node, a weapon stage or any other requirement: `new Requirement.WorldFlag("floor-1-cleared", "Floor 1
+  cleared")`, in a pack `{"flag": "floor-1-cleared", "label": "Floor 1 cleared"}`;
+- a condition, for a gene trigger, a weakness or an `if`: `GeneTrigger.Condition.flag(name)`, in a pack
+  `"when": "flag:floor-1-cleared"`.
+
+When a flag goes from clear to set, every player online gets the signal `flag:<name>`, so a quest can count it.
+Flags are kept in `flags.txt` in the mod's data folder. `/hx-flags` lists them; admins set them with `/hx-flag`.
+
 ## Training drills
 
 A **drill** is a minigame played on a page, for points that pay an energy: training points, ki, coin. There are

@@ -50,6 +50,20 @@ public final class HytaleFacts implements PlayerFacts {
                 false);
     }
 
+    private volatile java.util.function.Predicate<String> flags = name -> false;
+
+    /**
+     * @param flags tells whether a flag of the whole server is set
+     */
+    public void flags(java.util.function.Predicate<String> flags) {
+        this.flags = flags;
+    }
+
+    @Override
+    public boolean flag(String name) {
+        return flags.test(name);
+    }
+
     /**
      * Runs work on the thread of the world a player is in, where asking about them costs no wait. Does nothing
      * for a player who is not in a world.

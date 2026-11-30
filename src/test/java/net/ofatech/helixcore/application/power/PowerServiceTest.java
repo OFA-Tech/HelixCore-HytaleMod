@@ -178,6 +178,37 @@ class PowerServiceTest {
     }
 
     @Test
+    void aFlagOfTheServerIsKeptTellsWhenItIsRaisedAndMeetsARequirement() {
+        java.util.Set<String> saved = new java.util.TreeSet<>(java.util.List.of("old"));
+        java.util.List<String> raised = new java.util.ArrayList<>();
+        var store = new net.ofatech.helixcore.domain.ports.FlagStore() {
+            @Override
+            public java.util.Set<String> load() {
+                return saved;
+            }
+
+            @Override
+            public void save(java.util.Set<String> flags) {
+                saved.clear();
+                saved.addAll(flags);
+            }
+        };
+        var flags = new net.ofatech.helixcore.application.progress.FlagService(store);
+        flags.onRaised(raised::add);
+
+        assertThat(flags.has("old")).as("kept from the last run").isTrue();
+        assertThat(flags.set("floor-1", true)).isTrue();
+        assertThat(flags.set("floor-1", true)).as("already set").isFalse();
+        assertThat(flags.set("old", false)).isTrue();
+        assertThat(raised).as("only a flag going up is news").containsExactly("floor-1");
+        assertThat(saved).containsExactly("floor-1");
+
+        var need = new net.ofatech.helixcore.domain.model.progress.Requirement.WorldFlag("floor-1", "Floor 1 cleared");
+        assertThat(need.unmet(net.ofatech.helixcore.domain.model.progress.Requirement.Facts.NONE))
+                .contains("Requires Floor 1 cleared");
+    }
+
+    @Test
     void marksBelongToWhoPlacedThemStackToAMaximumFadeAndAreSpentWhole() {
         net.ofatech.helixcore.domain.model.action.Marks<String> marks =
                 new net.ofatech.helixcore.domain.model.action.Marks<>();

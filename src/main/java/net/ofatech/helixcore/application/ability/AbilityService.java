@@ -42,6 +42,7 @@ public final class AbilityService implements AbilitiesApi {
     private final Energy energy;
     private final Clock clock;
     private final Map<String, Ability> abilities = new ConcurrentHashMap<>();
+    private final Map<String, String> incantations = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, Combo> combos = new ConcurrentHashMap<>();
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
@@ -85,6 +86,28 @@ public final class AbilityService implements AbilitiesApi {
     @Override
     public void register(Ability ability) {
         abilities.put(Guard.notNull(ability, "ability").id(), ability);
+        String words = spoken(ability.incantation());
+        if (!words.isEmpty()) {
+            incantations.put(words, ability.id());
+        }
+    }
+
+    /**
+     * Uses the ability whose incantation a player said, if they said one.
+     *
+     * @param said what the player wrote in chat
+     * @return the use, or empty if the words are no incantation
+     */
+    public Optional<Result<AbilityUse>> say(PlayerId player, String said) {
+        String abilityId = said == null ? null : incantations.get(spoken(said));
+        return abilityId == null ? Optional.empty() : Optional.of(use(player, abilityId));
+    }
+
+    // Capitals, punctuation and extra spaces do not matter in a spoken spell.
+    static String spoken(String words) {
+        return words.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim();
     }
 
     @Override

@@ -271,6 +271,50 @@ public sealed interface Action {
     record OrderPartners(net.ofatech.helixcore.domain.model.summon.Summon.Order order) implements Action {}
 
     /**
+     * Does a list of actions several times, a beat apart: a barrage of punches, a volley, a pulse. The first
+     * time is at once.
+     *
+     * @param times how many times, from 1 to 40
+     * @param every the time between two of them, at least 50 milliseconds
+     * @param actions what to do each time
+     */
+    record Repeat(int times, Duration every, java.util.List<Action> actions) implements Action {
+
+        public Repeat {
+            actions = java.util.List.copyOf(actions);
+            if (times < 1 || times > 40 || every.toMillis() < 50) {
+                throw new net.ofatech.controlcore.domain.guard.DomainException(
+                        "A repeat runs 1 to 40 times, at least 50 milliseconds apart");
+            }
+        }
+    }
+
+    /**
+     * Does a list of actions after a wait: the blast that follows the wind-up, the second stage of a move.
+     *
+     * @param delay how long to wait, up to a minute
+     * @param actions what to do then
+     */
+    record After(Duration delay, java.util.List<Action> actions) implements Action {
+
+        public After {
+            actions = java.util.List.copyOf(actions);
+            if (delay.isNegative() || delay.toSeconds() > 60) {
+                throw new net.ofatech.controlcore.domain.guard.DomainException("A wait is from nothing to a minute");
+            }
+        }
+    }
+
+    /**
+     * Sets or clears a flag of the whole server: a floor cleared, a seal broken, an age begun. Everyone's
+     * requirements and conditions can ask for it.
+     *
+     * @param name the flag
+     * @param on whether it is set
+     */
+    record Flag(String name, boolean on) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

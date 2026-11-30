@@ -119,6 +119,11 @@ public interface HelixCoreApi {
     UniquesApi uniques();
 
     /**
+     * @return flags of the whole server: the progress everyone shares
+     */
+    FlagsApi flags();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

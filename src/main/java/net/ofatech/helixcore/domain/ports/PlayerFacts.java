@@ -33,6 +33,13 @@ public interface PlayerFacts {
         return false;
     }
 
+    /**
+     * @return whether a flag of the whole server is set; {@code false} if unknown
+     */
+    default boolean flag(String name) {
+        return false;
+    }
+
     /** The farthest {@link #blockNear} looks, in blocks; a larger radius is cut to this. */
     int FARTHEST_BLOCK = 8;
 

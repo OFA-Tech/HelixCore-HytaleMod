@@ -42,6 +42,8 @@ public final class ActionService implements ActionsApi {
     private final Map<PlayerId, Map<String, Instant>> bonuses = new HashMap<>();
 
     private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
+    private volatile BiConsumer<java.time.Duration, Runnable> later = (delay, work) -> {};
+    private volatile BiConsumer<PlayerId, Action.Flag> flags = (player, flag) -> {};
     private volatile BiConsumer<PlayerId, Action> uniques = (player, action) -> {};
     private volatile net.ofatech.helixcore.domain.ports.PlayerFacts facts;
 
@@ -114,6 +116,21 @@ public final class ActionService implements ActionsApi {
     }
 
     /**
+     * @param scheduler runs work after a wait; without one, {@link Action.Repeat} runs once and
+     *     {@link Action.After} never
+     */
+    public void later(BiConsumer<java.time.Duration, Runnable> scheduler) {
+        later = scheduler;
+    }
+
+    /**
+     * @param handler receives the player and an {@link Action.Flag}
+     */
+    public void onFlag(BiConsumer<PlayerId, Action.Flag> handler) {
+        flags = handler;
+    }
+
+    /**
      * @param handler opens a drill, by id, for a player
      */
     public void onTraining(BiConsumer<PlayerId, String> handler) {
@@ -155,6 +172,14 @@ public final class ActionService implements ActionsApi {
                     case Action.Hurl hurl -> constructs.accept(player, hurl);
                     case Action.Claim claim -> uniques.accept(player, claim);
                     case Action.Renounce renounce -> uniques.accept(player, renounce);
+                    case Action.Repeat repeat -> {
+                        run(player, repeat.actions());
+                        for (int time = 1; time < repeat.times(); time++) {
+                            later.accept(repeat.every().multipliedBy(time), () -> run(player, repeat.actions()));
+                        }
+                    }
+                    case Action.After after -> later.accept(after.delay(), () -> run(player, after.actions()));
+                    case Action.Flag flag -> flags.accept(player, flag);
                     case Action.Train train -> training.accept(player, train.drillId());
                     case Action.Afflict afflict -> afflictions.accept(player, afflict);
                     case Action.Cure cure -> afflictions.accept(player, cure);
