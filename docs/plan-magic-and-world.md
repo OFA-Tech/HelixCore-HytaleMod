@@ -139,6 +139,31 @@ are independent of each other and of phases 1 to 8, except where said.*
 - **Held keys** (blocked): Naruto's wheel is held and let go, and its Susanoo grows while a key is held. Mouse
   buttons may be possible; keyboard keys are not reported being let go.
 
+## Phase 10: what the Black Clover mods need
+
+*Needed by: Clover Craft, Block Clover (both), Black Clover Republic (added 2026-11-30 after reading their
+pages). Independent parts, small unless said.*
+
+- **Spells that are discovered**: a pool of abilities a character can come to know, with a chance to learn one
+  on each use of another, raised by low health and by owning few. Today an ability is granted or it is not.
+- **Rerolls and rarity**: an action that rolls one gene again (a new grimoire, a new magic), and a rarity on an
+  allele that the race page and the hub can show.
+- **Countering magic**: actions that end what others made: `dispel` (statuses, marks and constructs in reach),
+  a trait that turns a part of a hit back on the attacker, and a trait that makes the holder's hits ignore
+  statuses given by abilities. Anti-magic, mirrors and seals are these three.
+- **Copying**: an action that grants, for a time, the ability last used on the player or by their target.
+- **A loadout for each form**: the ability slots a player set while in a form come back when they enter it
+  again, so each form has its own five skills.
+- **Traps and portals** (after phase 3): a ward that waits for someone to step on it, and a pair of places that
+  send whoever enters one to the other for a time.
+- **Mounts** (medium): a summon the owner rides, steering it; needs a look at what the game allows.
+- **More drills**: a third minigame kind for crafting-style play (cooking, forging), where the right items are
+  picked in order.
+
+Already covered and needing nothing: magic attributes rolled at the start, hybrids with two magics, squads with
+missions that refresh, several currencies, reputation and merit, titles, transformations opened by a meter,
+spirit and devil bonds, charged spells, guilds and a quest board.
+
 ## Order
 
 1, 2 and 3 first: they unlock the alchemy and witchcraft mods together. Then 4 and 5, which are small. Then 6.
