@@ -59,6 +59,20 @@ public final class HytaleFacts implements PlayerFacts {
         this.flags = flags;
     }
 
+    private volatile java.util.function.Function<PlayerId, String> homes = player -> "outside";
+
+    /**
+     * @param homes tells what the home a player stands in is to them
+     */
+    public void homes(java.util.function.Function<PlayerId, String> homes) {
+        this.homes = homes;
+    }
+
+    @Override
+    public String home(PlayerId player) {
+        return homes.apply(player);
+    }
+
     @Override
     public boolean flag(String name) {
         return flags.test(name);

@@ -134,6 +134,11 @@ public interface HelixCoreApi {
     TravelApi travel();
 
     /**
+     * @return homes: places that belong to players, with a list of who has been invited in
+     */
+    HomesApi homes();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

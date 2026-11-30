@@ -703,6 +703,7 @@ public final class JsonPacks implements PacksApi {
         return switch (parts[0]) {
             case "not" -> plain(parts[1]).not();
             case "flag" -> GeneTrigger.Condition.flag(parts[1].trim());
+            case "home" -> GeneTrigger.Condition.inHome(parts[1].trim());
             case "airborne",
                     "sneaking",
                     "sprinting",
@@ -734,7 +735,7 @@ public final class JsonPacks implements PacksApi {
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be not:<when>, flag:<name>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
+                        "when must be not:<when>, flag:<name>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
                                 + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);

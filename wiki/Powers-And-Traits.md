@@ -38,6 +38,7 @@ A trait is a number every holder has, summed from all sources.
 | `helixcore:second-chance` | a hit that would kill leaves a fifth of health, once every five minutes |
 | `helixcore:resistance-<damage cause>` | damage taken from that cause times one minus it; negative is a weakness. The cause id is in lower case |
 | `helixcore:invulnerable` | above zero: takes no damage at all |
+| `helixcore:needs-invitation` | above zero: cannot stay in another player's home unless invited |
 | `helixcore:silenced` | above zero: cannot use abilities |
 | `helixcore:guard`, `helixcore:pierce` | a guard stops whole hits from fighters whose pierce is lower |
 | `helixcore:weakness-to-<species tag>` | extra damage taken from anyone with that species tag: 0.5 is half as much again |
@@ -120,3 +121,34 @@ power. Give one from an ability, a quest or an altar with the action `new Action
 `new Action.Renounce(id)`. In a pack: `"uniques": [{"id", "name", "gives": [...], "takenByKill": true}]` and the
 actions `{"do": "claim", "unique": id}` and `{"do": "renounce", "unique": id}`. `/hx-uniques` shows who holds
 what.
+
+## Homes and thresholds
+
+A **home** is a cube of the world that belongs to a player, with a list of who has been invited in. A player
+claims one around where they stand with `/hx-home-claim <radius>`, invites with `/hx-home-invite <player>`, and
+has one home at a time. Homes cannot overlap, and they are kept in `homes.json` in the mod's data folder.
+
+Powers react to homes in three ways.
+
+- **The trait `helixcore:needs-invitation`**: a holder cannot stay in another player's home unless invited.
+  They are put back where they last stood outside, told "You have not been invited in", and the signal
+  `home:refused` fires. Give it to a vampire's gene and the old rule holds. An invitation lasts until the owner
+  takes it back.
+- **Conditions**: `GeneTrigger.Condition.inHome("own")`, and `guest`, `uninvited`, `outside` or `any`; in a
+  pack `"when": "home:own"`. Use them for a gene that wakes at home, a weakness that bites in someone else's
+  house, or an `if` in an ability: a hearth blessing that only works at home.
+- **Signals**: `home:enter` and `home:leave`, for quests and reactions.
+
+```json
+{"genes": [{"id": "mymod:vampirism", "alleles": [{"id": "vampire", "gives": [
+    {"trait": "helixcore:needs-invitation", "value": 1}]}]}],
+ "weaknesses": [{"id": "mymod:trespass", "name": "Trespass", "when": "home:uninvited",
+    "warning": "This house rejects you.", "whileExposed": [{"do": "damage", "amount": 2}]}]}
+```
+
+`api.homes()` does the same from code: `claim`, `release`, `invite`, `of` and `standing`.
+
+Known limits: a home is a cube, not the shape of a building. The check runs once a second, so a holder gets a
+step or two inside before being put back, and what they can do in that moment (hit someone, grab an item) is
+not prevented. A home protects nothing else: it does not stop anyone breaking its blocks. Creatures are not
+kept out, only players.

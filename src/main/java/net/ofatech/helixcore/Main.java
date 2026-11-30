@@ -69,6 +69,7 @@ import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.application.power.UniqueService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.FlagService;
+import net.ofatech.helixcore.application.progress.HomeService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
@@ -104,6 +105,7 @@ import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
 import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
 import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
@@ -1009,9 +1011,90 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of(),
                 (player, args) -> duels.giveUp(player) ? "You yield." : "You are not in a duel.");
+        HytaleTravel places = new HytaleTravel(errors);
+        powers.register(new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
+        HomeService homes = new HomeService(
+                new JsonHomeStore(getDataDirectory().resolve("homes.json"), errors),
+                places,
+                powers,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body));
+        facts.homes(player -> homes.standing(player).name().toLowerCase(java.util.Locale.ROOT));
+        // Each player's threshold is watched on their own world thread, where asking where they stand is free.
+        ticks.put(
+                "homes",
+                () -> com.hypixel.hytale.server.core.universe.Universe.get()
+                        .getPlayers()
+                        .forEach(online -> {
+                            PlayerId player = PlayerId.of(online.getUuid());
+                            onWorld.accept(player, () -> homes.watch(player));
+                        }));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> homes.forget(left.player().id()));
+        command(
+                "hx-home-claim",
+                "Claims the space around you as your home: /hx-home-claim <radius 2 to 32>",
+                null,
+                java.util.List.of("radius"),
+                (player, args) -> {
+                    try {
+                        var claimed = homes.claim(player, Integer.parseInt(args.get(0)));
+                        return claimed.isSuccess()
+                                ? "This is your home now, " + claimed.value().radius() + " blocks each way."
+                                : claimed.error().description();
+                    } catch (NumberFormatException e) {
+                        return "The radius must be a whole number.";
+                    }
+                });
+        command(
+                "hx-home-release",
+                "Gives up your home",
+                null,
+                java.util.List.of(),
+                (player, args) -> homes.release(player) ? "You have no home now." : "You have no home.");
+        command(
+                "hx-home-invite",
+                "Invites a player into your home",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(guest -> {
+                            if (!homes.invite(player, guest, true)) {
+                                return "You have no home.";
+                            }
+                            notices.post(guest, "Invitation", nameOf(player.value()) + " invites you in.");
+                            return args.get(0) + " may come in.";
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-home-uninvite",
+                "Takes back a player's invitation into your home",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(guest -> homes.invite(player, guest, false)
+                                ? args.get(0) + " is no longer invited."
+                                : "You have no home.")
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-home",
+                "Tells you about your home and where you stand",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    String mine = homes.of(player)
+                            .map(home ->
+                                    "Your home is at " + (long) home.x() + " " + (long) home.y() + " " + (long) home.z()
+                                            + ", " + home.radius() + " blocks each way, with "
+                                            + home.guests().size() + " guest(s) invited.")
+                            .orElse("You have no home.");
+                    return mine + " Here you are: "
+                            + homes.standing(player).name().toLowerCase(java.util.Locale.ROOT) + ".";
+                });
         TravelService travel = new TravelService(
                 new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),
-                new HytaleTravel(errors),
+                places,
                 energies,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body));
@@ -1339,6 +1422,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.TravelApi travel() {
                 return travel;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.HomesApi homes() {
+                return homes;
             }
 
             @Override

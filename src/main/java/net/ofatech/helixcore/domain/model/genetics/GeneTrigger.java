@@ -41,6 +41,17 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.flag(name);
         }
 
+        /**
+         * @param standing {@code own}, {@code guest}, {@code uninvited}, {@code outside}, or {@code any} for
+         *     standing in any home at all
+         * @return true while the home the player stands in is that to them
+         */
+        static Condition inHome(String standing) {
+            return (player, facts) -> standing.equals("any")
+                    ? !facts.home(player).equals("outside")
+                    : facts.home(player).equals(standing);
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

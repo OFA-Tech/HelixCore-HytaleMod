@@ -34,6 +34,15 @@ public interface PlayerFacts {
     }
 
     /**
+     * @param player the player
+     * @return what the home they stand in is to them: {@code outside}, {@code own}, {@code guest} or
+     *     {@code uninvited}; {@code outside} if unknown
+     */
+    default String home(PlayerId player) {
+        return "outside";
+    }
+
+    /**
      * @return whether a flag of the whole server is set; {@code false} if unknown
      */
     default boolean flag(String name) {

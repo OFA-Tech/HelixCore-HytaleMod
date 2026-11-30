@@ -55,6 +55,16 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-flags` | Lists the flags of the server that are set |
 
+### Homes
+
+| Command | What it does |
+|---|---|
+| `/hx-home` | Tells you about your home and what the place you stand in is to you |
+| `/hx-home-claim <radius>` | Claims the space around you as your home, 2 to 32 blocks each way |
+| `/hx-home-release` | Gives up your home |
+| `/hx-home-invite <player>` | Invites a player into your home |
+| `/hx-home-uninvite <player>` | Takes back a player's invitation |
+
 ### Duels
 
 | Command | What it does |
