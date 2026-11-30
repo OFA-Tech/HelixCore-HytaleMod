@@ -5,7 +5,7 @@ skill trees and quests. Built on [ControlCore](https://github.com/OFA-Tech/Contr
 architecture.
 
 **Status: written, not yet run in a server.** The rules and services are covered by tests
-(`./gradlew build -Pstrict`). Everything that touches Hytale itself compiles against server 0.7.6 but has never
+(`./gradlew build -Pstrict`). Everything that touches Hytale itself compiles against server 0.7.7 but has never
 been started: expect fixes after the first run, and use [docs/first-run.md](docs/first-run.md) to find them in a
 sensible order.
 

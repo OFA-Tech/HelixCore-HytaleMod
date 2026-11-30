@@ -5,7 +5,7 @@ NPCs abilities, combos, races with genetics, transformations, levels, classes, q
 with powers. HelixCore itself ships no content.
 
 > **Not yet played (0.1.0).** The rules are covered by tests and the server starts with HelixCore loaded, but
-> nothing a player does has been tried in a running game. Expect fixes. Requires Hytale server **0.7.2 to 0.7.6**
+> nothing a player does has been tried in a running game. Expect fixes. Requires Hytale server **0.7.2 to 0.7.7**
 > and [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API 2.6.0.
 
 ## Where to start

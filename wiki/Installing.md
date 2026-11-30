@@ -2,7 +2,7 @@
 
 ## What you need
 
-- Hytale server **0.7.2 to 0.7.6**.
+- Hytale server **0.7.2 to 0.7.7**.
 - [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.6.0** (ControlCore 0.22.0). If the
   server's ControlCore is older, HelixCore writes one log line and turns itself off; nothing else breaks.
 - At least one content mod or [data pack](Data-Packs). HelixCore alone adds commands and screens but no powers.
