@@ -58,6 +58,7 @@ import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
 
 /** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: wiki/Data-Packs.md. */
 public final class JsonPacks implements PacksApi {
@@ -379,6 +380,23 @@ public final class JsonPacks implements PacksApi {
                                 text(o, "name"),
                                 gives(o),
                                 o.has("takenByKill") && o.get("takenByKill").getAsBoolean())));
+        each(pack, "waypoints", name, problems, o -> {
+            Optional<Cost> fee = Optional.empty();
+            if (o.has("fee")) {
+                JsonObject cost = o.getAsJsonObject("fee");
+                fee = Optional.of(new Cost(text(cost, "energy"), number(cost, "amount")));
+            }
+            api.travel()
+                    .register(new Waypoint(
+                            text(o, "id"),
+                            text(o, "name"),
+                            text(o, "world", ""),
+                            number(o, "x"),
+                            number(o, "y"),
+                            number(o, "z"),
+                            fee,
+                            o.has("known") && o.get("known").getAsBoolean()));
+        });
         each(pack, "drills", name, problems, o -> {
             JsonObject pays = o.has("pays") ? o.getAsJsonObject("pays") : new JsonObject();
             api.training()
@@ -817,6 +835,8 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "discover" -> new Action.Discover(text(a, "waypoint"));
+                        case "travel" -> new Action.Travel(text(a, "waypoint"));
                         case "repeat" ->
                             new Action.Repeat((int) number(a, "times", 2), seconds(a, "every"), actions(a, "actions"));
                         case "after" -> new Action.After(seconds(a, "delay"), actions(a, "actions"));

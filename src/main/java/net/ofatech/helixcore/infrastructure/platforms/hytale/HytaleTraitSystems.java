@@ -164,6 +164,7 @@ public final class HytaleTraitSystems {
                 damage.setAmount(0);
                 return;
             }
+            duel(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), store, damage);
             if ("Fall".equals(cause.getId()) && traits.applyAsDouble(uuid, FALL_IMMUNITY) > 0) {
                 damage.setAmount(0);
                 return;
@@ -177,6 +178,34 @@ public final class HytaleTraitSystems {
         }
 
         // A hit that would kill leaves the player at a fifth of their health instead, once per cooldown.
+        /** Says how much of a hit between two players is done; a duel stops the blow that would kill. */
+        @FunctionalInterface
+        public interface Blows {
+            float allowed(UUID victim, UUID attacker, float amount, float health);
+        }
+
+        private volatile Blows blows = (victim, attacker, amount, health) -> amount;
+
+        /**
+         * @param blows asked about every hit one player lands on another
+         */
+        public void blows(Blows blows) {
+            this.blows = blows;
+        }
+
+        private void duel(UUID victim, @Nullable EntityStatMap stats, Store<EntityStore> store, Damage damage) {
+            EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
+            if (health == null || !(damage.getSource() instanceof Damage.EntitySource source)) {
+                return;
+            }
+            Ref<EntityStore> from = source.getRef();
+            PlayerRef attacker =
+                    from == null || !from.isValid() ? null : store.getComponent(from, PlayerRef.getComponentType());
+            if (attacker != null && !attacker.getUuid().equals(victim)) {
+                damage.setAmount(blows.allowed(victim, attacker.getUuid(), damage.getAmount(), health.get()));
+            }
+        }
+
         private void secondChance(UUID uuid, @Nullable EntityStatMap stats, Damage damage) {
             EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
             long now = System.currentTimeMillis();

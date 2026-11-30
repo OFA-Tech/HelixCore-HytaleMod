@@ -55,6 +55,21 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-flags` | Lists the flags of the server that are set |
 
+### Duels
+
+| Command | What it does |
+|---|---|
+| `/hx-duel <player>` | Challenges a player to a duel; nobody dies of one |
+| `/hx-duel-accept` | Accepts the duel you were challenged to |
+| `/hx-duel-yield` | Gives up the duel you are in |
+
+### Travel
+
+| Command | What it does |
+|---|---|
+| `/hx-places` | Lists the places you can travel to |
+| `/hx-travel <place>` | Travels to a place you have found; the Travel tab of `/hx-hub` does the same |
+
 ### Training
 
 | Command | What it does |
@@ -133,6 +148,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-unique-claim <power>` | Makes you the holder of a one-holder power |
 | `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
 | `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
+| `/hx-discover <place>` | Marks a place as found by you |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |

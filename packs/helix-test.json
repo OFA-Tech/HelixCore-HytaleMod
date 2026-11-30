@@ -221,6 +221,11 @@
      "gives": [{"trait": "helixcore:strength", "value": 0.1}]},
     {"id": "test:stand", "name": "Test Stand", "role": "Wolf", "max": 1, "leash": 6, "sharesDamage": 1}
   ],
+  "waypoints": [
+    {"id": "test:origin", "name": "Origin", "world": "", "x": 0, "y": 120, "z": 0, "known": true},
+    {"id": "test:far", "name": "Far Camp", "world": "", "x": 200, "y": 120, "z": 200,
+     "fee": {"energy": "test:coin", "amount": 50}}
+  ],
   "uniques": [
     {"id": "test:crown", "name": "Test Crown", "takenByKill": true,
      "gives": [{"trait": "helixcore:strength", "value": 0.5}]}

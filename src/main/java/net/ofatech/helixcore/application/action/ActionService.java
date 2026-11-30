@@ -42,6 +42,7 @@ public final class ActionService implements ActionsApi {
     private final Map<PlayerId, Map<String, Instant>> bonuses = new HashMap<>();
 
     private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
+    private volatile BiConsumer<PlayerId, Action> travel = (player, action) -> {};
     private volatile BiConsumer<java.time.Duration, Runnable> later = (delay, work) -> {};
     private volatile BiConsumer<PlayerId, Action.Flag> flags = (player, flag) -> {};
     private volatile BiConsumer<PlayerId, Action> uniques = (player, action) -> {};
@@ -131,6 +132,13 @@ public final class ActionService implements ActionsApi {
     }
 
     /**
+     * @param handler receives the player and an {@link Action.Discover} or {@link Action.Travel}
+     */
+    public void onTravel(BiConsumer<PlayerId, Action> handler) {
+        travel = handler;
+    }
+
+    /**
      * @param handler opens a drill, by id, for a player
      */
     public void onTraining(BiConsumer<PlayerId, String> handler) {
@@ -180,6 +188,8 @@ public final class ActionService implements ActionsApi {
                     }
                     case Action.After after -> later.accept(after.delay(), () -> run(player, after.actions()));
                     case Action.Flag flag -> flags.accept(player, flag);
+                    case Action.Discover discover -> travel.accept(player, discover);
+                    case Action.Travel journey -> travel.accept(player, journey);
                     case Action.Train train -> training.accept(player, train.drillId());
                     case Action.Afflict afflict -> afflictions.accept(player, afflict);
                     case Action.Cure cure -> afflictions.accept(player, cure);

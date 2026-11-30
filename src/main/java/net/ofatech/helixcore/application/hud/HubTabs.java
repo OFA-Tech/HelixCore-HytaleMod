@@ -439,6 +439,43 @@ public final class HubTabs {
                 });
     }
 
+    /** The places a player has found, each to travel to, and the ones still to find. */
+    public static Tab travel(net.ofatech.helixcore.application.progress.TravelService travel) {
+        return new Simple(
+                "travel",
+                "Travel",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (net.ofatech.helixcore.domain.model.world.Waypoint place : travel.registered()) {
+                        String fee = place.fee()
+                                .map(cost -> (long) cost.amount() + " " + cost.resource())
+                                .orElse("Free");
+                        if (travel.found(player, place)) {
+                            cards.add(
+                                    Card.press(Suit.BLUE, place.name(), fee, "", Mark.PLAIN, "Go", "go|" + place.id()));
+                        } else {
+                            cards.add(Card.show(Suit.BLUE, place.name(), "", "", Mark.LOCKED, "Not found yet"));
+                        }
+                    }
+                    return new Page(
+                            "Travel",
+                            cards.isEmpty() ? "There is nowhere to travel to." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    if (!action.startsWith("go|")) {
+                        return "";
+                    }
+                    var went = travel.travel(player, action.substring(3));
+                    return went.isSuccess()
+                            ? "On your way to " + went.value().name() + "."
+                            : went.error().description();
+                });
+    }
+
     /** The training drills there are, each to play. */
     public static Tab training(net.ofatech.helixcore.application.progress.TrainingService training) {
         return new Simple(

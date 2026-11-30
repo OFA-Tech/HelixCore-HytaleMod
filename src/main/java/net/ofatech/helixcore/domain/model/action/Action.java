@@ -315,6 +315,20 @@ public sealed interface Action {
     record Flag(String name, boolean on) implements Action {}
 
     /**
+     * Marks a place as found by the player, so they can travel to it.
+     *
+     * @param waypointId the place
+     */
+    record Discover(String waypointId) implements Action {}
+
+    /**
+     * Sends the player to a place they have found, for its fee: a teleport crystal, a gate.
+     *
+     * @param waypointId the place
+     */
+    record Travel(String waypointId) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

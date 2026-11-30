@@ -124,6 +124,16 @@ public interface HelixCoreApi {
     FlagsApi flags();
 
     /**
+     * @return duels: fights two players agree to, which nobody dies of
+     */
+    DuelsApi duels();
+
+    /**
+     * @return places players find and travel between
+     */
+    TravelApi travel();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

@@ -49,6 +49,7 @@ import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.creature.CreatureService;
+import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession;
@@ -73,6 +74,7 @@ import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.progress.TrainingService;
+import net.ofatech.helixcore.application.progress.TravelService;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
@@ -94,6 +96,7 @@ import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
@@ -123,6 +126,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSlotHud;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSummons;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitEffects;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitSystems;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTravel;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTree;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWallClimb;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWheel;
@@ -258,7 +262,8 @@ public final class Main extends JavaPlugin {
                 (uuid, id) -> id.equals(HytaleTraitSystems.FALL_IMMUNITY) && movement.isFlying(uuid)
                         ? 1
                         : powers.trait(PlayerId.of(uuid), id);
-        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Taken(trait, actors::idOf));
+        HytaleTraitSystems.Taken taken = new HytaleTraitSystems.Taken(trait, actors::idOf);
+        getEntityStoreRegistry().registerSystem(taken);
         HytaleTraitSystems.Dealt dealt =
                 new HytaleTraitSystems.Dealt(trait, actors::idOf, holder -> powers.speciesTags(PlayerId.of(holder)));
         getEntityStoreRegistry().registerSystem(dealt);
@@ -964,6 +969,83 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("power"),
                 (player, args) -> uniques.release(args.get(0)) ? "Released." : "Nobody holds " + args.get(0) + ".");
+        DuelService duels = new DuelService(
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                clock);
+        taken.blows((victim, attacker, amount, health) ->
+                duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health));
+        ticks.put("duels", duels::tick);
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> duels.forget(left.player().id()));
+        command(
+                "hx-duel",
+                "Challenges a player to a duel; nobody dies of one",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            var sent = duels.challenge(player, other);
+                            return sent.isSuccess()
+                                    ? "Challenge sent."
+                                    : sent.error().description();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-duel-accept",
+                "Accepts the duel you were challenged to",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    var begun = duels.accept(player);
+                    return begun.isSuccess()
+                            ? "The duel begins."
+                            : begun.error().description();
+                });
+        command(
+                "hx-duel-yield",
+                "Gives up the duel you are in",
+                null,
+                java.util.List.of(),
+                (player, args) -> duels.giveUp(player) ? "You yield." : "You are not in a duel.");
+        TravelService travel = new TravelService(
+                new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),
+                new HytaleTravel(errors),
+                energies,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body));
+        actions.onTravel((player, action) -> {
+            if (action instanceof Action.Discover discover) {
+                travel.discover(player, discover.waypointId());
+            } else if (action instanceof Action.Travel journey) {
+                var went = travel.travel(player, journey.waypointId());
+                if (!went.isSuccess()) {
+                    controlCore
+                            .notifications()
+                            .toast(player, "Travel", went.error().description(), ToastLevel.WARNING, 3);
+                }
+            }
+        });
+        command("hx-travel", "Travels to a place you have found", null, java.util.List.of("place"), (player, args) -> {
+            var went = travel.travel(player, args.get(0));
+            return went.isSuccess()
+                    ? "On your way to " + went.value().name() + "."
+                    : went.error().description();
+        });
+        command("hx-places", "Lists the places you can travel to", null, java.util.List.of(), (player, args) -> {
+            String found = travel.registered().stream()
+                    .filter(place -> travel.found(player, place))
+                    .map(place -> place.name() + " (" + place.id() + ")")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            return found.isEmpty() ? "You have found nowhere to travel to." : found;
+        });
+        command(
+                "hx-discover",
+                "Marks a place as found by you",
+                HelixCommands.ADMIN,
+                java.util.List.of("place"),
+                (player, args) -> travel.discover(player, args.get(0)) ? "Found." : "No such place, or you know it.");
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1001,7 +1083,8 @@ public final class Main extends JavaPlugin {
                                 HubTabs.summons(summons),
                                 HubTabs.constructs(designs),
                                 HubTabs.weapons(weapons, progress),
-                                HubTabs.training(training))),
+                                HubTabs.training(training),
+                                HubTabs.travel(travel))),
                 theme::get,
                 (page, player) -> {
                     if (page.equals("wheel")) {
@@ -1246,6 +1329,16 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.FlagsApi flags() {
                 return flags;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.DuelsApi duels() {
+                return duels;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.TravelApi travel() {
+                return travel;
             }
 
             @Override

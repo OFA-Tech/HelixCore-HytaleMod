@@ -153,6 +153,32 @@ quest's reward, say). Anything can ask for it:
 When a flag goes from clear to set, every player online gets the signal `flag:<name>`, so a quest can count it.
 Flags are kept in `flags.txt` in the mod's data folder. `/hx-flags` lists them; admins set them with `/hx-flag`.
 
+## Travel between places found
+
+A **waypoint** is a place a player can travel to once they have found it: a town's gate, a labyrinth's door.
+
+```java
+api.travel().register(new Waypoint("mymod:town-1", "Town of Beginnings", "", 120, 64, -30,
+        Optional.of(new Cost("mymod:col", 50)), false));
+api.travel().discover(player, "mymod:town-1");     // found: fires discover:mymod:town-1
+api.travel().travel(player, "mymod:town-1");       // pays the fee and teleports
+```
+
+The world is the game world's name, or empty for the one the traveller is in. The last argument makes a place
+known to everyone from the start. Find places with the action `new Action.Discover(id)`, from a quest, a zone's
+trigger or an item, and travel with `new Action.Travel(id)`: a teleport crystal is an item whose ability does
+that. Players also have the **Travel** tab of their character page, `/hx-places` and `/hx-travel <place>`. In a
+pack: `"waypoints": [{"id", "name", "world": "", "x", "y", "z", "fee": {"energy": id, "amount": 50},
+"known": false}]` and the actions `{"do": "discover", "waypoint": id}` and `{"do": "travel", "waypoint": id}`.
+
+## Duels
+
+A duel is a fight two players agree to, which nobody dies of: the blow that would have felled one of them
+leaves them a point of health and ends it. `/hx-duel <player>` challenges, `/hx-duel-accept` begins, and
+`/hx-duel-yield` gives up. A duel lasts five minutes at most, and leaving the server loses it. The winner gets
+the signal `duel:win` and the loser `duel:loss`, for quests, standings and experience. Hits from anyone else are
+not softened, and a duel changes nothing about whether the server allows players to hurt each other at all.
+
 ## Training drills
 
 A **drill** is a minigame played on a page, for points that pay an energy: training points, ki, coin. There are
