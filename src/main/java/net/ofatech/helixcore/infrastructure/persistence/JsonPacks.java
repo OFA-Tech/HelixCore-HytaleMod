@@ -24,6 +24,7 @@ import net.ofatech.helixcore.api.kit.ScriptedAbility;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Rite;
@@ -81,6 +82,14 @@ public final class JsonPacks implements PacksApi {
     }
 
     private volatile java.util.function.BiConsumer<String, String> scrolls = (item, ability) -> {};
+    private volatile java.util.function.Consumer<Discovery> discoveries = discovery -> {};
+
+    /**
+     * @param discoveries registers a pool of abilities that are discovered by fighting
+     */
+    public void discoveries(java.util.function.Consumer<Discovery> discoveries) {
+        this.discoveries = discoveries;
+    }
 
     /**
      * @param scrolls makes an item a scroll of an ability
@@ -437,6 +446,19 @@ public final class JsonPacks implements PacksApi {
                 problems.add(name + ": mixedRaces: must be a whole number");
             }
         }
+        each(
+                pack,
+                "discoveries",
+                name,
+                problems,
+                o -> discoveries.accept(new Discovery(
+                        text(o, "id"),
+                        text(o, "name"),
+                        texts(o, "pool"),
+                        number(o, "chance", 0.05),
+                        number(o, "desperate", 2),
+                        number(o, "novice", 2),
+                        (int) number(o, "noviceBelow", 3))));
         each(pack, "rites", name, problems, o -> {
             List<Rite.Ring> rings = new ArrayList<>();
             for (JsonElement element : array(o, "rings")) {
@@ -997,6 +1019,7 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "shake" -> new Action.Shake(target, range, text(a, "effect"), number(a, "intensity", 1));
                         case "age" -> new Action.Age(text(a, "id"), (long) number(a, "days", 1));
                         case "takeItem" -> new Action.TakeItem(text(a, "item"), (int) number(a, "quantity", 1));
                         case "discover" -> new Action.Discover(text(a, "waypoint"));

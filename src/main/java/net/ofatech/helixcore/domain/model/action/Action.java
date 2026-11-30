@@ -346,6 +346,17 @@ public sealed interface Action {
     record Age(String agingId, long days) implements Action {}
 
     /**
+     * Shakes the camera of the players it reaches: the weight of a blow, the rumble of a cast. Creatures have
+     * no camera and are passed over.
+     *
+     * @param target who it reaches; {@code SELF} for the player's own camera
+     * @param range how far, in blocks
+     * @param effectId the id of one of the game's camera effects, such as {@code Battleaxe_Bash}
+     * @param intensity how strong, 1 being the effect as the game made it
+     */
+    record Shake(Target target, double range, String effectId, double intensity) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

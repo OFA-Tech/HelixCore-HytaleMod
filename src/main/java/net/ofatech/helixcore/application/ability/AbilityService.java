@@ -473,6 +473,16 @@ public final class AbilityService implements AbilitiesApi {
         }
     }
 
+    /**
+     * @return whether a player has an ability now, granted to them or given by any source
+     */
+    public boolean owns(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            return session.owns(abilityId);
+        }
+    }
+
     @Override
     public void switchOff(PlayerId player, String abilityId) {
         Session session = session(player);

@@ -46,6 +46,7 @@ import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.ability.DiscoveryService;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
@@ -82,6 +83,7 @@ import net.ofatech.helixcore.application.progress.TravelService;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
@@ -309,6 +311,7 @@ public final class Main extends JavaPlugin {
         // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
         AtomicReference<FlagService> flagsLater = new AtomicReference<>();
         AtomicReference<AgingService> agingLater = new AtomicReference<>();
+        AtomicReference<DiscoveryService> discoveriesLater = new AtomicReference<>();
         AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
         progress.requirements(player -> new Requirement.Facts() {
             @Override
@@ -1356,6 +1359,25 @@ public final class Main extends JavaPlugin {
         controlCore
                 .events()
                 .subscribe(PlayerLeft.class, left -> rites.forget(left.player().id()));
+        DiscoveryService discoveries = new DiscoveryService(
+                new JsonStateStore<>(data, "discovered", Discovery.State.class, Discovery.State.EMPTY),
+                powers,
+                abilities::owns,
+                facts,
+                ability -> abilities
+                        .find(ability)
+                        .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                        .orElse(ability),
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                new java.util.Random());
+        discoveriesLater.set(discoveries);
+        progress.onSignal((player, signal, amount) -> discoveries.onSignal(player, signal));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> discoveries.load(joined.player().id()));
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1739,6 +1761,7 @@ public final class Main extends JavaPlugin {
         };
         JsonPacks packs = new JsonPacks(api);
         packs.scrolls(abilities::scroll);
+        packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);

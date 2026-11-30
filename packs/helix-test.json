@@ -50,6 +50,7 @@
         {"trait": "test:needs-air", "value": 1},
         {"trait": "test:sunburn", "value": 1},
         {"trait": "test:tester-age", "value": 1},
+        {"trait": "test:grimoire", "value": 1},
         {"trait": "helixcore:needs-invitation", "value": 1},
         {"trait": "helixcore:resistance-fire", "value": -0.5}
       ]}
@@ -136,6 +137,13 @@
      "activation": "press", "cooldown": 2, "items": [{"item": "Furniture_Crude_Torch", "count": 1}],
      "description": "Burns a torch you carry to hurt everything around you.",
      "onUse": [{"do": "damage", "target": "around", "range": 4, "amount": 5}]},
+    {"id": "test:ember", "name": "Ember", "category": "Combat", "group": "Discovered", "icon": "sun",
+     "activation": "press", "cooldown": 2, "description": "Found by fighting with Strike.",
+     "onUse": [{"do": "damage", "target": "looked_at", "range": 8, "amount": 5},
+               {"do": "shake", "target": "self", "effect": "Battleaxe_Bash", "intensity": 1}]},
+    {"id": "test:frost", "name": "Frost", "category": "Combat", "group": "Discovered", "icon": "drop",
+     "activation": "press", "cooldown": 2, "description": "Found by fighting with Strike.",
+     "onUse": [{"do": "damage", "target": "around", "range": 4, "amount": 4}]},
     {"id": "test:brand", "name": "Brand", "category": "Combat", "group": "Marks", "icon": "spark",
      "activation": "press", "cooldown": 1,
      "onUse": [{"do": "mark", "target": "looked_at", "range": 12, "mark": "test:brand", "stacks": 1, "max": 5, "time": 15}]},
@@ -240,6 +248,10 @@
   ],
   "homes": {"beds": ["Bed"], "doors": ["Door"]},
   "residents": [{"id": "test:elder", "name": "Elder", "role": "Kweebec_Elder"}],
+  "discoveries": [
+    {"id": "test:grimoire", "name": "Test Grimoire",
+     "pool": ["test:strike", "test:ember", "test:frost"], "chance": 0.5, "desperate": 2, "novice": 2, "noviceBelow": 3}
+  ],
   "rites": [
     {"id": "test:torch-ring", "name": "Torch Ring", "centre": "Torch",
      "rings": [{"block": "Torch", "radius": 2, "least": 3}],

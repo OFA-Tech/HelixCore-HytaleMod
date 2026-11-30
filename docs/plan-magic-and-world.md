@@ -144,7 +144,7 @@ are independent of each other and of phases 1 to 8, except where said.*
 *Needed by: Clover Craft, Block Clover (both), Black Clover Republic (added 2026-11-30 after reading their
 pages). Independent parts, small unless said.*
 
-- **Spells that are discovered**: a pool of abilities a character can come to know, with a chance to learn one
+- **Spells that are discovered** (done 2026-11-30): a pool of abilities a character can come to know, with a chance to learn one
   on each use of another, raised by low health and by owning few. Today an ability is granted or it is not.
 - **Rerolls and rarity**: an action that rolls one gene again (a new grimoire, a new magic), and a rarity on an
   allele that the race page and the hub can show.
@@ -160,9 +160,22 @@ pages). Independent parts, small unless said.*
 - **More drills**: a third minigame kind for crafting-style play (cooking, forging), where the right items are
   picked in order.
 
+- **Mixes that are weaker in each line**: an option on a mixed species to scale what its bloodlines give (half
+  of each, say), for servers that want a hybrid to trade depth for breadth.
+- **Camera shake on a hit or a cast** (done 2026-11-30, `Action.Shake`), and **a cinematic cut** for an
+  ultimate, from the game's camera sequences.
+
 Already covered and needing nothing: magic attributes rolled at the start, hybrids with two magics, squads with
 missions that refresh, several currencies, reputation and merit, titles, transformations opened by a meter,
 spirit and devil bonds, charged spells, guilds and a quest board.
+
+## What the game already has
+
+`docs/hytale-capabilities.md` lists what was found in the server on 2026-11-30. It changes how several phases
+should be built: wards, traps and thresholds on the game's trigger volumes and deployables; encounters and
+raids on its encounter manager and instances; mounts on its mount components; finding things on its map
+markers; the quest tracker perhaps on its own objectives. Hit-stop and screen effects other than camera shake
+were not found.
 
 ## Order
 

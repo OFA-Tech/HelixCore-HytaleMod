@@ -253,6 +253,23 @@ public final class HytaleActions implements ActionWorld {
                     }
                 }
             }
+            case Action.Shake shake -> {
+                var effect = com.hypixel.hytale.server.core.asset.type.camera.CameraEffect.getAssetMap()
+                        .getAsset(shake.effectId());
+                if (effect == null) {
+                    throw new IllegalArgumentException("The game has no camera effect " + shake.effectId());
+                }
+                List<Ref<EntityStore>> shaken = shake.target() == Target.SELF
+                        ? List.of(self)
+                        : targets(shake.target(), shake.range(), self, commands);
+                for (Ref<EntityStore> target : shaken) {
+                    PlayerRef watcher = commands.getComponent(target, PlayerRef.getComponentType());
+                    if (watcher != null) {
+                        watcher.getPacketHandler()
+                                .writeNoCache(effect.createCameraShakePacket((float) shake.intensity()));
+                    }
+                }
+            }
             case Action.Particles particles ->
                 ParticleUtil.spawnParticleEffect(particles.effectId(), position(self, commands), commands);
             case Action.Sound sound -> {

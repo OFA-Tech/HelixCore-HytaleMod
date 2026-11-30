@@ -151,3 +151,30 @@ the "Read scroll" key or `/hx-read`; the signal `scroll:<ability id>` fires.
 Two more pieces work with items: the action `new Action.TakeItem(itemId, quantity)` (in a pack
 `{"do": "takeItem", "item": id, "quantity": 1}`), and the condition `GeneTrigger.Condition.hasItem(itemId, n)`
 (in a pack `"when": "has-item:<id>,<n>"`), for an `if` that only goes on when the player carries something.
+
+## Abilities that are discovered
+
+Not every ability has to be given. A **discovery** is a pool of abilities a character comes to know by
+fighting: the spells of a grimoire that write themselves in as it is used.
+
+```json
+{"discoveries": [{"id": "mymod:fire-grimoire", "name": "Fire Grimoire",
+   "pool": ["mymod:ember", "mymod:fire-ball", "mymod:flame-wall", "mymod:inferno"],
+   "chance": 0.05, "desperate": 2, "novice": 2, "noviceBelow": 3}]}
+```
+
+It runs for a player while they have the trait named by its id above zero, so a gene's allele gives a mage
+their grimoire. Give them one ability of the pool to begin with. Each time they use an ability of the pool
+there is a `chance` they learn another of it. The chance is multiplied by `desperate` while they are under a
+third of their health, and by `novice` while they know fewer than `noviceBelow` of the pool. What they learn is
+kept for good, shown in a notice, and fires the signal `discovered:<ability id>`.
+
+For an ability that should only be found another way (a dungeon reward, a trial), leave it out of the pool and
+grant it from a quest or an item.
+
+## Camera shake
+
+`new Action.Shake(Action.Target.AROUND, 8, "Battleaxe_Bash", 1.5)` shakes the camera of every player in reach,
+and with `Action.Target.SELF` only the caster's. The id is one of the game's camera effects (the files under
+`Server/Camera/CameraEffect/` in its assets) and the last number is how strong, 1 being as the game made it.
+In a pack: `{"do": "shake", "target": "around", "range": 8, "effect": "Battleaxe_Bash", "intensity": 1.5}`.
