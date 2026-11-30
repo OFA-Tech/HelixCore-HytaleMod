@@ -584,6 +584,8 @@ public final class Main extends JavaPlugin {
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
 
         noticesLater.set(notices);
+
+        forms.upkeep(energies, (player, title, body) -> notices.post(player, title, body));
         progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
                 .ifPresent(text -> notices.post(player, text[0], text[1])));
 
@@ -679,6 +681,7 @@ public final class Main extends JavaPlugin {
         ticks.put("weapons", () -> weapons.tick(onWorld));
         ticks.put("genetics", genetics::tick);
         ticks.put("forms", forms::tick);
+        ticks.put("form upkeep", forms::pay);
         ticks.put("actions", actions::tick);
         ticks.put("progress", progress::tick);
         ticks.put("creatures", creatures::tick);

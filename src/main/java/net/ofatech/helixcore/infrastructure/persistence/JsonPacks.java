@@ -575,7 +575,12 @@ public final class JsonPacks implements PacksApi {
                                 text(o, "name"),
                                 gives(o),
                                 o.has("lasts") ? Optional.of(seconds(o, "lasts")) : Optional.empty(),
-                                o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO)));
+                                o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
+                                o.has("upkeep")
+                                        ? Optional.of(new Cost(
+                                                text(o.getAsJsonObject("upkeep"), "energy"),
+                                                number(o.getAsJsonObject("upkeep"), "amount")))
+                                        : Optional.empty())));
         each(
                 pack,
                 "slots",

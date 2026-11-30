@@ -88,3 +88,16 @@ weapons.register(new Weapon("mymod:zangetsu", "Zangetsu", "MyMod_Zangetsu",     
 
 A release is usually an ability of the first stage whose action is `release`, so the player presses a key to call
 the blade's name. A weapon with an empty item id is part of the body and always at hand.
+
+## Forms that cost to hold
+
+A form can cost an energy every second it is held: a transformation that burns ki, a rage that eats stamina.
+When it cannot be paid the form ends, its cooldown starts, and the player is told.
+
+```java
+api.forms().register(Form.of("mymod:super", "Super Form", gives).costing(new Cost("mymod:ki", 4)));
+```
+
+In a pack: `"upkeep": {"energy": "mymod:ki", "amount": 4}` on the form. A form can have both a time it lasts
+and an upkeep; whichever runs out first ends it. To make holding it cheaper with practice, give a trait that
+raises the energy's regeneration from a skill tree on the ability that enters the form.

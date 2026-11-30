@@ -199,6 +199,7 @@
   ],
   "forms": [
     {"id": "test:suit", "name": "Suit", "lasts": 30, "cooldown": 10,
+     "upkeep": {"energy": "test:focus", "amount": 5},
      "gives": [{"trait": "helixcore:move-speed", "value": 1.3},
                {"trail": "Ability_ChargedShot_Hand"}]}
   ],
