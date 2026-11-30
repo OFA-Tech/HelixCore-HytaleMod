@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.ability;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +23,8 @@ import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityRules;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.combo.Combo;
@@ -53,6 +56,9 @@ public final class AbilityService implements AbilitiesApi {
         final Map<String, Set<String>> sourced = new HashMap<>();
 
         List<InputRecord> inputs = List.of();
+
+        /** When each charged ability that is charging now was started; never saved. */
+        final Map<String, Instant> charging = new HashMap<>();
 
         Session(PlayerAbilities saved) {
             this.saved = saved;
@@ -160,15 +166,61 @@ public final class AbilityService implements AbilitiesApi {
             }
             Instant now = clock.instant();
             Optional<Cost> cost = ability.cost();
+            boolean charges = ability.activation() == Activation.CHARGE;
+            double charged = 0;
+            int tier = 0;
+            if (charges) {
+                AbilityInstance before = session.saved.instance(ability.id());
+                Instant since = session.charging.remove(ability.id());
+                if (since == null) {
+                    if (now.isBefore(before.cooldownUntil())) {
+                        session.inputs = List.of();
+                        return Result.failure(Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+                    }
+                    // The first press only starts the charge: nothing is spent and nothing counts as used yet.
+                    session.charging.put(ability.id(), now);
+                    AbilityUse started = new AbilityUse(before, AbilityUse.Kind.CHARGING, Optional.empty());
+                    listeners.forEach(listener -> listener.accept(player));
+                    ability.onUse(player, started);
+                    return Result.success(started);
+                }
+                Charge charge = ability.charge();
+                charged = Duration.between(since, now).toMillis() / 1000.0;
+                String failed = charge.cancelAfter() > 0 && charged > charge.cancelAfter()
+                        ? "Ability.ChargeLost"
+                        : charged < charge.fizzleBefore() ? "Ability.ChargeTooShort" : null;
+                if (failed != null) {
+                    session.inputs = List.of();
+                    listeners.forEach(listener -> listener.accept(player));
+                    return Result.failure(Error.conflict(
+                            failed,
+                            ability.displayName()
+                                    + (failed.endsWith("Lost") ? " was held too long." : " was let go too soon.")));
+                }
+                tier = charge.tier(charged);
+                double times = charge.tiers().get(tier).costTimes();
+                cost = cost.map(base -> new Cost(base.resource(), base.amount() * times));
+            }
             double available =
                     cost.map(c -> energy.available(player, c.resource())).orElse(0.0);
-            Result<AbilityUse> result = AbilityRules.use(ability, session.saved.instance(ability.id()), available, now);
+            Result<AbilityUse> result =
+                    AbilityRules.use(ability, session.saved.instance(ability.id()), available, now, cost);
             if (!result.isSuccess()) {
                 // A refused press is not an input, so it cannot complete or continue a combo.
                 session.inputs = List.of();
+                if (charges) {
+                    listeners.forEach(listener -> listener.accept(player));
+                }
                 return result;
             }
-            AbilityUse use = result.value();
+            AbilityUse use = charges
+                    ? new AbilityUse(
+                            result.value().instance(),
+                            AbilityUse.Kind.RELEASED,
+                            result.value().spent(),
+                            charged,
+                            tier)
+                    : result.value();
             use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
             change(player, session, session.saved.withInstance(ability.id(), use.instance()));
             ability.onUse(player, use);
@@ -176,7 +228,7 @@ public final class AbilityService implements AbilitiesApi {
                 signal(player, "ability:" + ability.id());
                 combo(player, session, new InputRecord(ability.id(), now));
             }
-            return result;
+            return Result.success(use);
         }
     }
 
@@ -200,6 +252,15 @@ public final class AbilityService implements AbilitiesApi {
         return ability.dailyUses() > 0 && instance.usesOn(day) >= ability.dailyUses()
                 ? Optional.of("Used " + ability.dailyUses() + " time(s) today")
                 : Optional.empty();
+    }
+
+    @Override
+    public Optional<Duration> charging(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            Instant since = session.charging.get(abilityId);
+            return since == null ? Optional.empty() : Optional.of(Duration.between(since, clock.instant()));
+        }
     }
 
     @Override

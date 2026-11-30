@@ -20,6 +20,16 @@ public final class AbilityRules {
      * @return the use, or {@code Ability.OnCooldown} / {@code Ability.NotEnoughEnergy}
      */
     public static Result<AbilityUse> use(Ability ability, AbilityInstance instance, double energy, Instant now) {
+        return use(ability, instance, energy, now, ability.cost());
+    }
+
+    /**
+     * The same, for a use whose cost is not the ability's plain one, such as a charge released at a tier.
+     *
+     * @param cost what this use costs
+     */
+    public static Result<AbilityUse> use(
+            Ability ability, AbilityInstance instance, double energy, Instant now, Optional<Cost> cost) {
         if (instance.toggled()) {
             // Turning off is always allowed, so a player without energy is never stuck with a toggle on.
             AbilityInstance off = new AbilityInstance(
@@ -40,7 +50,6 @@ public final class AbilityRules {
             return Result.failure(
                     Error.conflict("Ability.DailyLimit", ability.id() + " can be used " + limit + " time(s) a day."));
         }
-        Optional<Cost> cost = ability.cost();
         if (cost.isPresent() && energy < cost.get().amount()) {
             return Result.failure(Error.conflict(
                     "Ability.NotEnoughEnergy",

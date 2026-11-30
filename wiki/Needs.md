@@ -72,6 +72,81 @@ Gas names are yours to choose; a species that breathes methane only needs a zone
 A race that does not breathe at all takes the trait `helixcore:water-breathing` and no `Breath`: it never loses
 breath, under water or anywhere.
 
+## Weaknesses
+
+A weakness comes from a race like everything else: a gene's allele gives a trait. There are two kinds.
+
+**To what hits you.** These are plain traits, with no registration:
+
+```java
+new Gene.Allele("vampire", 1, List.of(
+        new Contribution.TraitBonus("helixcore:resistance-fire", -0.5),        // half as much again from fire
+        new Contribution.TraitBonus("helixcore:weakness-to-hunter", 0.5),      // from anyone tagged "hunter"
+        new Contribution.TraitBonus("helixcore:weakness-item-mymod_silver_sword", 1.0)));  // double from that blade
+new Gene.Allele("hunter", 1, List.of(
+        new Contribution.SpeciesTag("hunter"),
+        new Contribution.TraitBonus("helixcore:bane-vampire", 0.25)));         // a quarter more against vampires
+```
+
+The amounts of one hit add up, with strength. NPCs that hold powers have weaknesses and banes too.
+
+**To where you are.** A `Weakness` harms a body for as long as a condition holds: it warns once, runs actions
+every second and makes the body carry something, and all of it stops when the condition no longer holds.
+
+```java
+api.needs().register(new Weakness("mymod:sunburn", "Sunlight",
+        GeneTrigger.Condition.inSunlight(),
+        "The sun burns you.",
+        List.of(new Action.Damage(Action.Target.SELF, 0, 2)),                  // every second
+        List.of(new Contribution.TraitBonus("helixcore:strength", -0.5))));    // while exposed
+
+// who has it: the trait with the weakness's id
+new Contribution.TraitBonus("mymod:sunburn", 1);
+// what protects from it: anything that brings that trait back to zero, such as a ring
+new Contribution.TraitBonus("mymod:sunburn", -1);
+```
+
+The conditions are the ones gene triggers use, and in Java any of them combined with `and`, `or` and `not`:
+
+| Condition | In a pack | Holds while |
+|---|---|---|
+| `inSunlight()` | `sunlight` | it is day and the sky above is open |
+| `atNight()` | `night`, `day` | it is night (or not) |
+| `inZone(ids)` | `zone:3,4` | the player stands in one of those zones |
+| `healthBelow(0.3)` | `health-below:0.3` | health is under that part of its maximum |
+| `moonPhase(4)` | `moon:4` | the game's moon is in one of those phases |
+| `cycle.during("Full")` | `phase:mypack:moon,Full` | a calendar of yours is in that phase |
+| `nearBlock(id, radius)` | `near-block:Ore_Kryptonite,5` | a block of that kind is within that many blocks, 8 at most |
+| `nearItem(id, radius)` | `near-item:Kryptonite_Shard,6` | the player, or another player that near, carries the item in their hotbar or bag |
+
+Two classic ones:
+
+```java
+// A vampire in the sun: burns every second and is weaker, until in the shade.
+new Weakness("mymod:sunburn", "Sunlight", Condition.inSunlight(), "The sun burns you.",
+        List.of(new Action.Damage(Action.Target.SELF, 0, 2)),
+        List.of(new Contribution.TraitBonus("helixcore:strength", -0.5)));
+
+// A Kryptonian near kryptonite: in the ground, or in anybody's bag, their own included.
+new Weakness("mymod:kryptonite", "Kryptonite",
+        Condition.nearBlock("Ore_Kryptonite", 5).or(Condition.nearItem("Kryptonite_Shard", 6)),
+        "Kryptonite is near.",
+        List.of(new Action.Damage(Action.Target.SELF, 0, 1)),
+        List.of(new Contribution.TraitBonus("helixcore:strength", -1),      // no strength at all
+                new Contribution.TraitBonus("helixcore:flight", -1)));      // and grounded
+```
+
+A weakness can also take powers away while it lasts, as the second does: a negative bonus on the trait a power
+needs. For one that should grow worse the longer it lasts, have it give an [affliction](#afflictions) with the
+`afflict` action. A pack takes one condition per weakness, so the kryptonite above is two entries there. In a
+pack:
+
+```json
+"weaknesses": [{"id": "mypack:sunburn", "name": "Sunlight", "when": "sunlight", "warning": "The sun burns you.",
+                "whileExposed": [{"do": "damage", "target": "self", "amount": 2}],
+                "gives": [{"trait": "helixcore:strength", "value": -0.5}]}]
+```
+
 ## Afflictions
 
 An `Affliction` gets worse with time until it is cured: a venom, a curse, an infection. `api.afflictions()`.

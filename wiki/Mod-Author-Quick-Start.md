@@ -62,11 +62,11 @@ HelixCoreApi.find().ifPresent(api -> {
 | `api.` | Page |
 |---|---|
 | `abilities()` | [Abilities and combos](Abilities-And-Combos) |
-| `powers()`, `energies()` | [Powers, traits and energies](Powers-And-Traits) |
+| `powers()`, `energies()`, `meters()` | [Powers, traits, energies and meters](Powers-And-Traits) |
 | `genetics()` | [Genetics and races](Genetics) |
-| `needs()`, `afflictions()` | [Survival needs, afflictions and cycles](Needs) |
+| `needs()`, `afflictions()` | [Survival needs, weaknesses, afflictions and cycles](Needs) |
 | `standings()` | [Karma and other standings](Progression) |
-| `forms()`, `items()` | [Forms, items and accessories](Forms-And-Items) |
+| `forms()`, `items()`, `weapons()` | [Forms, items and evolving weapons](Forms-And-Items) |
 | `actions()`, `movement()` | [Actions and kits](Actions-And-Kits) |
 | `levels()`, `choices()`, `progress()`, `shop()` | [Levels, classes, quests and shop](Progression) |
 | `groups()` | [Groups](Groups) |

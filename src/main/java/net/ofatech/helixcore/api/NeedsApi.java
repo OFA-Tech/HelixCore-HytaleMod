@@ -3,6 +3,7 @@ package net.ofatech.helixcore.api;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Weakness;
 
 /**
  * What a race needs to survive. Food and water are meters that drain; see {@link Need}. Air uses the game's own
@@ -25,6 +26,14 @@ public interface NeedsApi {
      * @param breath the requirement
      */
     void register(Breath breath);
+
+    /**
+     * Registers something that harms a body while it is exposed to it, such as sunlight. A second weakness with
+     * the same id replaces the first.
+     *
+     * @param weakness the weakness
+     */
+    void register(Weakness weakness);
 
     /**
      * Says what there is to breathe in a zone of the world. Everywhere else the air is {@link Air#EARTH}. Under

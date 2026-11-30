@@ -70,6 +70,128 @@ public sealed interface Action {
     /** Gives the player experience. */
     record Xp(long amount) implements Action {}
 
+    /** The shapes a construct can take. */
+    enum Shape {
+        /** A wall two blocks ahead, as wide and as high as the size. */
+        WALL,
+        /** A square floor under the player's feet. */
+        PLATFORM,
+        /** A walkway two blocks wide ahead of the player, three times the size long, at foot level. */
+        BRIDGE,
+        /** A column two blocks ahead, as high as the size. */
+        PILLAR,
+        /** A hollow half sphere around the player, the size its radius. */
+        DOME
+    }
+
+    /**
+     * Conjures blocks in a shape in front of the player, which vanish again: a wall, a bridge, a dome. Only
+     * empty space is filled, and only the blocks that are still the construct's are taken away.
+     *
+     * @param shape the shape
+     * @param blockId the id of the kind of block, as the game names it
+     * @param size how large it is, from 1 to {@link #LARGEST}; anything else is brought into that range
+     * @param lasts how long it stays, up to {@link #LONGEST}
+     */
+    record Construct(Shape shape, String blockId, int size, Duration lasts) implements Action {
+
+        /** The largest size a construct can have. */
+        public static final int LARGEST = 6;
+
+        /** The longest a construct can stay. */
+        public static final Duration LONGEST = Duration.ofMinutes(2);
+
+        public Construct {
+            size = Math.max(1, Math.min(LARGEST, size));
+            lasts = lasts.compareTo(LONGEST) > 0 ? LONGEST : lasts.isNegative() ? Duration.ZERO : lasts;
+        }
+
+        /**
+         * Where the construct's blocks go. Pure: it knows nothing of the world.
+         *
+         * @param forwardX the way the player faces along x: -1, 0 or 1
+         * @param forwardZ the way the player faces along z: -1, 0 or 1; one of the two is zero
+         * @return each block as x, y and z counted from the block the player's feet are in
+         */
+        public java.util.List<int[]> cells(int forwardX, int forwardZ) {
+            // To the player's right, a quarter turn from forward.
+            int rightX = -forwardZ;
+            int rightZ = forwardX;
+            int half = size / 2;
+            java.util.List<int[]> cells = new java.util.ArrayList<>();
+            switch (shape) {
+                case WALL -> {
+                    for (int side = -half; side <= half; side++) {
+                        for (int up = 0; up < size; up++) {
+                            cells.add(new int[] {2 * forwardX + side * rightX, up, 2 * forwardZ + side * rightZ});
+                        }
+                    }
+                }
+                case PLATFORM -> {
+                    for (int x = -half; x <= half; x++) {
+                        for (int z = -half; z <= half; z++) {
+                            cells.add(new int[] {x, -1, z});
+                        }
+                    }
+                }
+                case BRIDGE -> {
+                    for (int ahead = 1; ahead <= size * 3; ahead++) {
+                        for (int side = 0; side <= 1; side++) {
+                            cells.add(
+                                    new int[] {ahead * forwardX + side * rightX, -1, ahead * forwardZ + side * rightZ});
+                        }
+                    }
+                }
+                case PILLAR -> {
+                    for (int up = 0; up < size; up++) {
+                        cells.add(new int[] {2 * forwardX, up, 2 * forwardZ});
+                    }
+                }
+                case DOME -> {
+                    for (int x = -size; x <= size; x++) {
+                        for (int y = 0; y <= size; y++) {
+                            for (int z = -size; z <= size; z++) {
+                                if (Math.round(Math.sqrt(x * x + y * y + z * z)) == size) {
+                                    cells.add(new int[] {x, y, z});
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return cells;
+        }
+    }
+
+    /**
+     * Conjures the construct the player designed and chose (see {@link Blueprint}), out of this block.
+     *
+     * @param blockId the id of the kind of block, as the game names it
+     * @param lasts how long it stays, up to {@link Construct#LONGEST}
+     */
+    record Design(String blockId, Duration lasts) implements Action {}
+
+    /**
+     * Lifts the creature or player the player looks at and holds it in front of them wherever they look, until
+     * a {@link Hurl}.
+     *
+     * @param range how far away it can be grabbed, in blocks
+     * @param distance how far in front of the player it is held, in blocks
+     */
+    record Grab(double range, double distance) implements Action {}
+
+    /** Throws what the player holds with a {@link Grab} the way they look; a speed of zero just lets go. */
+    record Hurl(double speed) implements Action {}
+
+    /** Unlocks the next stage of one of the player's evolving weapons, if it is ready. */
+    record Evolve(String weaponId) implements Action {}
+
+    /** Releases one of the player's evolving weapons one stage further. */
+    record Release(String weaponId) implements Action {}
+
+    /** Puts one of the player's evolving weapons back into its first stage. */
+    record Seal(String weaponId) implements Action {}
+
     /** Gives the player an affliction, such as a venom, from its beginning. */
     record Afflict(String afflictionId) implements Action {}
 

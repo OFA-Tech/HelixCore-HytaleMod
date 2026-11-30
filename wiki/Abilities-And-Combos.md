@@ -21,6 +21,30 @@ More an ability can say about itself:
 | `dailyUses()` | how often it may be used in one day of the server's clock |
 | `cost()` | an energy of yours, or the game's own `mana`, `stamina` or `health` |
 
+**Charged abilities.** An ability whose activation is `Activation.CHARGE` is two presses: the first starts
+gathering, the second lets go, and the time between them decides the tier. (The server is never told when a key
+is released, so a charge cannot be "hold and let go".) Its `charge()` says when each tier is reached and what it
+multiplies the cost by, and can add a timing window:
+
+```java
+abilities.register(new Ability("mymod:getsuga", Activation.CHARGE) {
+    public Optional<Cost> cost() { return Optional.of(new Cost("mymod:reiryoku", 100)); }
+    public Charge charge() {
+        return new Charge(List.of(
+                new Charge.Tier(0, 0.1),      // let go at once: a tenth of the cost
+                new Charge.Tier(1, 0.5),      // after a second: half
+                new Charge.Tier(2, 1)),       // after two: all of it
+                0, 0);                        // no "too soon", no "too long"
+    }
+    public void onUse(PlayerId player, AbilityUse use) {
+        if (use.kind() == AbilityUse.Kind.RELEASED) { /* use.tier() and use.charged() say how strong */ }
+    }
+});
+```
+
+`new Charge(tiers, 1, 2)` is a window: let go before one second and nothing happens, after two and the charge is
+lost. Nothing is spent until the release. The HUD slot shows the seconds while it gathers.
+
 `abilities.beforeUse(check)` refuses a use for a reason of your own ("You are silenced"). The HUD and the wheel
 ask `abilities.locked(player, ability)` and draw a lock with that reason before the player presses anything; a
 reached daily limit locks an ability the same way.

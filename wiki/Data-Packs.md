@@ -82,6 +82,14 @@ An ability also takes `"modes": ["Single", "Chain"]` and `"dailyUses": 3`. A nod
 `"stats": ["Damage 8"]`; a `needs` entry can be `{"tree": id, "node": id, "label": text}`; and the action
 `{"do": "reveal", "tree": id, "node": id}` shows a hidden node.
 
+A charged ability has `"activation": "charge"`, `"charge": {"tiers": [{"after": 0, "cost": 0.1}, {"after": 2,
+"cost": 1}], "fizzleBefore": 0, "cancelAfter": 0}`, `"onCharge"` (actions on the first press) and `"onTiers"` (a
+list of action lists, one for each tier). A meter is `{"energy": id, "gains": {"hit": 5}, "decay": 4,
+"decayAfter": 6, "thresholds": [{"at": 0.5, "notice": text, "onReach": [actions], "gives": [...]}]}` under
+`"meters"`. A weapon is `{"id", "name", "item", "xpFrom": {"kill": 10}, "stages": [{"name", "xp", "needs",
+"gives", "upkeep": {"energy", "amount"}, "notice"}]}` under `"weapons"`, with the actions `evolve`, `release` and
+`seal`, each taking `"weapon": id`.
+
 A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` and `name` are needed: `cost` is 1,
 `ranks` 1, and a node with no `x` and `y` is placed after the nodes it requires. A `needs` entry is one of
 `{"level": n}`, `{"standing": id, "min": a, "max": b, "label": text}`, `{"trait": id, "min": n, "label": text}`,

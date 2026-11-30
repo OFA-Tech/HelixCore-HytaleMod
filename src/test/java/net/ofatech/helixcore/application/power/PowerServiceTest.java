@@ -14,6 +14,7 @@ import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
 import net.ofatech.helixcore.domain.model.power.Contribution.EnergyAccess;
@@ -69,6 +70,40 @@ class PowerServiceTest {
         powers.register(new Trait("demo:health", Trait.Stacking.ADD, 0));
         powers.register(new Trait("demo:speed", Trait.Stacking.MULTIPLY, 1));
         powers.register(new Trait("demo:flight", Trait.Stacking.MAX, 0));
+    }
+
+    @Test
+    void aTrailLastsAsLongAsItsSourceAndAConstructKnowsItsShape() {
+        assertThat(powers.trailing()).isEmpty();
+        powers.set(ANA, "suit", List.of(new Contribution.Trail("Spark_Trail"), new Contribution.Trail("Glow")));
+        assertThat(powers.trailing().get(ANA)).containsExactlyInAnyOrder("Spark_Trail", "Glow");
+        powers.set(ANA, "suit", List.of());
+        assertThat(powers.trailing()).as("the suit came off").isEmpty();
+
+        // Facing +x: a wall two blocks ahead, three wide (to the sides, along z) and three high.
+        Action.Construct wall =
+                new Action.Construct(Action.Shape.WALL, "Rock_Stone", 3, java.time.Duration.ofSeconds(10));
+        assertThat(wall.cells(1, 0)).hasSize(9).allSatisfy(cell -> {
+            assertThat(cell[0]).isEqualTo(2);
+            assertThat(cell[1]).isBetween(0, 2);
+            assertThat(cell[2]).isBetween(-1, 1);
+        });
+        // A dome is hollow and leaves the player's own block free.
+        Action.Construct dome =
+                new Action.Construct(Action.Shape.DOME, "Rock_Stone", 3, java.time.Duration.ofSeconds(10));
+        assertThat(dome.cells(1, 0))
+                .isNotEmpty()
+                .noneMatch(cell -> cell[0] == 0 && cell[1] == 0 && cell[2] == 0)
+                .allMatch(cell -> cell[1] >= 0);
+        // A bridge leads the way the player faces, at foot level.
+        Action.Construct bridge =
+                new Action.Construct(Action.Shape.BRIDGE, "Rock_Stone", 2, java.time.Duration.ofSeconds(10));
+        assertThat(bridge.cells(0, -1)).hasSize(12).allMatch(cell -> cell[1] == -1 && cell[2] < 0);
+        // Too large and too long are brought back into range.
+        Action.Construct huge =
+                new Action.Construct(Action.Shape.PILLAR, "Rock_Stone", 99, java.time.Duration.ofHours(5));
+        assertThat(huge.size()).isEqualTo(Action.Construct.LARGEST);
+        assertThat(huge.lasts()).isEqualTo(Action.Construct.LONGEST);
     }
 
     @Test

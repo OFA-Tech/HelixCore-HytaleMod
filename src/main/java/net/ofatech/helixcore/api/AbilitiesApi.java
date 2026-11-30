@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -91,6 +92,13 @@ public interface AbilitiesApi {
      * @return the reason; empty if nothing locks it, or it is a toggle that is on (turning off is always allowed)
      */
     Optional<String> locked(PlayerId player, String abilityId);
+
+    /**
+     * @param player the player
+     * @param abilityId the ability
+     * @return how long the player has been charging it; empty if they are not charging it now
+     */
+    Optional<Duration> charging(PlayerId player, String abilityId);
 
     /**
      * @param player the player

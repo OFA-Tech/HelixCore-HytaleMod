@@ -10,6 +10,7 @@ import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
@@ -43,6 +44,9 @@ public final class ScriptedAbility extends Ability {
         private double maxMastery;
         private List<Action> onUse = List.of();
         private List<Action> onOff = List.of();
+        private Charge charge = Charge.reaching(0);
+        private List<Action> onCharge = List.of();
+        private List<List<Action>> onTiers = List.of();
         private List<Action> onCombo = List.of();
         private List<Action> onPerfectCombo = List.of();
 
@@ -104,6 +108,27 @@ public final class ScriptedAbility extends Ability {
         /** What a press, or turning the toggle on, does. */
         public Spec onUse(List<Action> actions) {
             onUse = List.copyOf(actions);
+            return this;
+        }
+
+        /** How it is charged, for an ability whose activation is {@code CHARGE}. */
+        public Spec charge(Charge value) {
+            charge = Guard.notNull(value, "charge");
+            return this;
+        }
+
+        /** What the first press of a charged ability does, while it gathers: a glow, a sound. */
+        public Spec onCharge(List<Action> actions) {
+            onCharge = List.copyOf(actions);
+            return this;
+        }
+
+        /**
+         * What releasing a charged ability does at each tier, the weakest first. A tier beyond the list does
+         * what the last one does; with no list at all, releasing does what {@link #onUse} says.
+         */
+        public Spec onTiers(List<List<Action>> actions) {
+            onTiers = actions.stream().map(List::copyOf).toList();
             return this;
         }
 
@@ -182,7 +207,18 @@ public final class ScriptedAbility extends Ability {
 
     @Override
     public void onUse(PlayerId player, AbilityUse use) {
-        actions.run(player, use.kind() == AbilityUse.Kind.TOGGLED_OFF ? spec.onOff : spec.onUse);
+        if (use.kind() == AbilityUse.Kind.CHARGING) {
+            actions.run(player, spec.onCharge);
+        } else if (use.kind() == AbilityUse.Kind.RELEASED && !spec.onTiers.isEmpty()) {
+            actions.run(player, spec.onTiers.get(Math.min(use.tier(), spec.onTiers.size() - 1)));
+        } else {
+            actions.run(player, use.kind() == AbilityUse.Kind.TOGGLED_OFF ? spec.onOff : spec.onUse);
+        }
+    }
+
+    @Override
+    public Charge charge() {
+        return spec.charge;
     }
 
     @Override

@@ -1,0 +1,205 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.chunk.BlockOperations;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.core.util.TargetUtil;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Blueprint;
+import net.ofatech.helixcore.domain.ports.ConstructWorld;
+import org.joml.Vector3d;
+
+/**
+ * Builds constructs: blocks conjured in a shape in front of a player, which vanish again. A construct only ever
+ * fills empty space, and when its time is up only the blocks that are still its own are taken away, so it can
+ * neither destroy nor leave anything behind that a player changed.
+ */
+public final class HytaleConstructs implements ConstructWorld {
+
+    // The same way the game's own block command sets a block: no rotation, no filler, default settings.
+    private static final int PLAIN = 0;
+
+    private record Placed(World world, int x, int y, int z, int block, long until) {}
+
+    /** Where a player stands and the compass direction they mostly face. */
+    private record Stand(int x, int y, int z, int forwardX, int forwardZ) {}
+
+    /** Gives the blocks of a shape, each as x, y and z from the player's feet, for the way they face. */
+    @FunctionalInterface
+    private interface Shape {
+        List<int[]> cells(int forwardX, int forwardZ);
+    }
+
+    private final Queue<Placed> placed = new ConcurrentLinkedQueue<>();
+    private final Clock clock;
+    private final BiConsumer<String, Throwable> errors;
+
+    /**
+     * @param clock tells when a construct's time is up
+     * @param errors receives what went wrong
+     */
+    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors) {
+        this.clock = clock;
+        this.errors = errors;
+    }
+
+    /** Conjures one of the ready-made shapes where the player stands, facing the way they look. */
+    public void build(PlayerId player, Action.Construct construct) {
+        place(player, construct::cells, construct.blockId(), construct.lasts());
+    }
+
+    @Override
+    public void build(PlayerId player, List<Blueprint.Cell> cells, String blockId, Duration lasts) {
+        Duration stays = lasts.compareTo(Action.Construct.LONGEST) > 0 ? Action.Construct.LONGEST : lasts;
+        place(
+                player,
+                (forwardX, forwardZ) -> cells.stream()
+                        .map(cell -> cell.placed(forwardX, forwardZ))
+                        .toList(),
+                blockId,
+                stays);
+    }
+
+    @Override
+    public List<Blueprint.Cell> scan(PlayerId player, int size) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    Stand stand = stand(entity, store);
+                    List<Blueprint.Cell> cells = new ArrayList<>();
+                    if (stand == null) {
+                        return cells;
+                    }
+                    int half = size / 2;
+                    for (int ahead = 2; ahead < 2 + size; ahead++) {
+                        for (int up = 0; up < size; up++) {
+                            for (int right = -half; right < size - half; right++) {
+                                Blueprint.Cell cell = new Blueprint.Cell(ahead, up, right);
+                                int[] at = cell.placed(stand.forwardX(), stand.forwardZ());
+                                if (block(world, stand.x() + at[0], stand.y() + at[1], stand.z() + at[2])
+                                        != BlockType.EMPTY_ID) {
+                                    cells.add(cell);
+                                }
+                            }
+                        }
+                    }
+                    return cells;
+                },
+                List.of());
+    }
+
+    private void place(PlayerId player, Shape shape, String blockId, Duration lasts) {
+        HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
+            try {
+                int block = BlockType.getAssetMap().getIndex(blockId);
+                BlockType type = block <= BlockType.EMPTY_ID
+                        ? null
+                        : BlockType.getAssetMap().getAsset(block);
+                Stand stand = stand(entity, store);
+                if (type == null) {
+                    errors.accept("The game has no block " + blockId + " to build a construct of", null);
+                }
+                if (type == null || stand == null) {
+                    return null;
+                }
+                long until = clock.millis() + lasts.toMillis();
+                for (int[] cell : shape.cells(stand.forwardX(), stand.forwardZ())) {
+                    int x = stand.x() + cell[0];
+                    int y = stand.y() + cell[1];
+                    int z = stand.z() + cell[2];
+                    if (set(world, x, y, z, BlockType.EMPTY_ID, block, type)) {
+                        placed.add(new Placed(world, x, y, z, block, until));
+                    }
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not build a construct for " + playerRef.getUsername(), e);
+            }
+            return null;
+        });
+    }
+
+    /** Called every second: takes away the constructs whose time is up. */
+    public void tick() {
+        remove(clock.millis());
+    }
+
+    /** Takes every construct away now, for when the server stops. */
+    public void clear() {
+        remove(Long.MAX_VALUE);
+    }
+
+    private void remove(long now) {
+        Map<World, List<Placed>> due = new HashMap<>();
+        placed.removeIf(block -> {
+            if (block.until() > now) {
+                return false;
+            }
+            due.computeIfAbsent(block.world(), world -> new ArrayList<>()).add(block);
+            return true;
+        });
+        due.forEach((world, blocks) -> world.execute(() -> {
+            try {
+                BlockType empty = BlockType.getAssetMap().getAsset(BlockType.EMPTY_ID);
+                for (Placed block : blocks) {
+                    set(world, block.x(), block.y(), block.z(), block.block(), BlockType.EMPTY_ID, empty);
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not take a construct away", e);
+            }
+        }));
+    }
+
+    private static Stand stand(Ref<EntityStore> entity, Store<EntityStore> store) {
+        TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
+        if (transform == null) {
+            return null;
+        }
+        Vector3d look = new Vector3d(TargetUtil.getLook(entity, store).getDirection());
+        // A construct is laid out along the compass direction the player mostly faces.
+        boolean alongX = Math.abs(look.x) >= Math.abs(look.z);
+        return new Stand(
+                (int) Math.floor(transform.getPosition().x),
+                (int) Math.floor(transform.getPosition().y),
+                (int) Math.floor(transform.getPosition().z),
+                alongX ? (look.x >= 0 ? 1 : -1) : 0,
+                alongX ? 0 : (look.z >= 0 ? 1 : -1));
+    }
+
+    private static int block(World world, int x, int y, int z) {
+        ChunkStore chunks = world.getChunkStore();
+        Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+        BlockSection blocks = section == null || !section.isValid()
+                ? null
+                : chunks.getStore().getComponent(section, BlockSection.getComponentType());
+        return blocks == null ? BlockType.EMPTY_ID : blocks.get(x, y, z);
+    }
+
+    // Sets a block only where the block there is the expected one. Must run on the world's thread.
+    private static boolean set(World world, int x, int y, int z, int expected, int block, BlockType type) {
+        ChunkStore chunks = world.getChunkStore();
+        Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+        BlockSection blocks = section == null || !section.isValid()
+                ? null
+                : chunks.getStore().getComponent(section, BlockSection.getComponentType());
+        return blocks != null
+                && type != null
+                && blocks.get(x, y, z) == expected
+                && BlockOperations.setBlock(chunks, section, x, y, z, block, type, PLAIN, PLAIN, PLAIN);
+    }
+}

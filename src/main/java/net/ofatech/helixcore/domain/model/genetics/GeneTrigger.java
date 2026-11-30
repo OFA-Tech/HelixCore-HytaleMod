@@ -49,6 +49,26 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             };
         }
 
+        /**
+         * Holds while a block of a kind is near, such as an ore that poisons one race.
+         *
+         * @param blockId the id of the kind of block, as the game names it
+         * @param radius how far to look in every direction, in blocks; at most {@code PlayerFacts.FARTHEST_BLOCK}
+         */
+        static Condition nearBlock(String blockId, int radius) {
+            return (player, facts) -> facts.blockNear(player, blockId, radius);
+        }
+
+        /**
+         * Holds while the player, or another player nearby, carries an item: in the hand, the hotbar or the bag.
+         *
+         * @param itemId the id of the item, as the game names it
+         * @param radius how far away the carrier may be, in blocks
+         */
+        static Condition nearItem(String itemId, double radius) {
+            return (player, facts) -> facts.itemNear(player, itemId, radius);
+        }
+
         /** Holds while the game's own moon is in one of these phases, as the game numbers them. */
         static Condition moonPhase(int... phases) {
             int[] wanted = phases.clone();
@@ -60,6 +80,10 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
 
         default Condition and(Condition other) {
             return (player, facts) -> holds(player, facts) && other.holds(player, facts);
+        }
+
+        default Condition or(Condition other) {
+            return (player, facts) -> holds(player, facts) || other.holds(player, facts);
         }
 
         default Condition not() {

@@ -85,6 +85,16 @@ public abstract class Ability {
     }
 
     /**
+     * How the ability is charged, for one whose activation is {@link Activation#CHARGE}. In {@code onUse} the
+     * use says how long it was charged and which tier it reached.
+     *
+     * @return the charge; by default one tier reached at once, which makes the two presses a wind-up
+     */
+    public Charge charge() {
+        return Charge.reaching(0);
+    }
+
+    /**
      * The variants of the ability a player switches between, such as {@code Bolt} and {@code Chain}. The first
      * is the one a player starts with.
      *

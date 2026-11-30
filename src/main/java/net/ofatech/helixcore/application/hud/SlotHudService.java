@@ -68,7 +68,11 @@ public final class SlotHudService {
                     slot -> keys.apply(id, slot),
                     clock.instant(),
                     AbilitiesApi.SLOTS,
-                    ability -> abilities.locked(id, ability.id()).isPresent());
+                    ability -> abilities.locked(id, ability.id()).isPresent(),
+                    ability -> abilities
+                            .charging(id, ability.id())
+                            .map(java.time.Duration::toSeconds)
+                            .orElse(-1L));
             Shown now = new Shown(slots, bars.apply(id));
             if (!now.equals(before)) {
                 hud.show(id, now.slots(), now.bars());

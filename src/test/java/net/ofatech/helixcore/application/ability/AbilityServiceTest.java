@@ -17,6 +17,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.combo.Combo;
@@ -139,6 +140,63 @@ class AbilityServiceTest {
         abilities.beforeUse((player, ability) ->
                 ability.id().equals("demo:jab") ? Optional.of("You are silenced") : Optional.empty());
         assertThat(abilities.locked(ANA, "demo:jab")).contains("You are silenced");
+    }
+
+    @Test
+    void aChargedAbilityIsTwoPressesAndTheTimeBetweenThemIsItsTier() {
+        abilities.register(new Ability("demo:wave", Activation.CHARGE) {
+            @Override
+            public Optional<Cost> cost() {
+                return Optional.of(new Cost("mana", 40));
+            }
+
+            @Override
+            public Charge charge() {
+                return new Charge(
+                        List.of(new Charge.Tier(0, 0.25), new Charge.Tier(1, 1), new Charge.Tier(2, 2)), 0, 0);
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("wave " + use.kind() + " tier " + use.tier());
+            }
+        });
+        abilities.grant(ANA, "demo:wave");
+
+        assertThat(abilities.use(ANA, "demo:wave").value().kind()).isEqualTo(AbilityUse.Kind.CHARGING);
+        assertThat(energy.amounts.get("mana")).as("gathering costs nothing yet").isEqualTo(100.0);
+        clock.advance(1500);
+        assertThat(abilities.charging(ANA, "demo:wave")).contains(java.time.Duration.ofMillis(1500));
+        AbilityUse released = abilities.use(ANA, "demo:wave").value();
+        assertThat(released.kind()).isEqualTo(AbilityUse.Kind.RELEASED);
+        assertThat(released.tier()).isEqualTo(1);
+        assertThat(energy.amounts.get("mana")).isEqualTo(60.0);
+        assertThat(abilities.charging(ANA, "demo:wave")).isEmpty();
+
+        abilities.use(ANA, "demo:wave");
+        clock.advance(5000);
+        assertThat(abilities.use(ANA, "demo:wave").error().code())
+                .as("the top tier costs twice 40, and 60 is left")
+                .isEqualTo("Ability.NotEnoughEnergy");
+        assertThat(log).containsExactly("wave CHARGING tier 0", "wave RELEASED tier 1", "wave CHARGING tier 0");
+
+        // A timing window: let go between one and two seconds, or lose it.
+        abilities.register(new Ability("demo:draw", Activation.CHARGE) {
+            @Override
+            public Charge charge() {
+                return new Charge(List.of(new Charge.Tier(0, 1)), 1, 2);
+            }
+        });
+        abilities.grant(ANA, "demo:draw");
+        abilities.use(ANA, "demo:draw");
+        clock.advance(500);
+        assertThat(abilities.use(ANA, "demo:draw").error().code()).isEqualTo("Ability.ChargeTooShort");
+        abilities.use(ANA, "demo:draw");
+        clock.advance(2500);
+        assertThat(abilities.use(ANA, "demo:draw").error().code()).isEqualTo("Ability.ChargeLost");
+        abilities.use(ANA, "demo:draw");
+        clock.advance(1500);
+        assertThat(abilities.use(ANA, "demo:draw").isSuccess()).isTrue();
     }
 
     @Test

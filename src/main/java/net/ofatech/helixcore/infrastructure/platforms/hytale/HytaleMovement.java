@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
@@ -56,6 +57,50 @@ public final class HytaleMovement implements MovementApi {
 
     private record Rope(Vector3d anchor, double length) {}
 
+    /** How quickly something held by telekinesis closes on the point it is held at, per block of distance. */
+    private static final double HOLD_STIFFNESS = 8;
+
+    /** The fastest something held is moved, in blocks per second, however far it lags behind. */
+    private static final double HOLD_SPEED = 30;
+
+    /** Farther than this from where it should be, the hold breaks. */
+    private static final double HOLD_BREAKS = 40;
+
+    /** A flick of the aim on letting go throws at this many times the aim's speed, up to the cap. */
+    private static final double FLICK_GAIN = 1.15;
+
+    private static final double FLICK_CAP = 45;
+
+    /** Let go faster than this, in blocks per second, what was held is hurt by the first thing it hits. */
+    private static final double IMPACT_SPEED = 12;
+
+    private static final long IMPACT_WINDOW_MILLIS = 3000;
+
+    private static final class Held {
+        final Ref<EntityStore> target;
+        final double distance;
+        // Where it was held last tick and how fast that point moves, smoothed: the speed of a flick.
+        Vector3d lastPoint;
+        final Vector3d aimSpeed = new Vector3d();
+
+        Held(Ref<EntityStore> target, double distance) {
+            this.target = target;
+            this.distance = distance;
+        }
+    }
+
+    private static final class Thrown {
+        final Ref<EntityStore> target;
+        final double speed;
+        final long since = System.currentTimeMillis();
+        Vector3d lastPosition;
+
+        Thrown(Ref<EntityStore> target, double speed) {
+            this.target = target;
+            this.speed = speed;
+        }
+    }
+
     private static final class Flying {
         final Flight flight;
         double fallSpeed;
@@ -68,6 +113,9 @@ public final class HytaleMovement implements MovementApi {
 
     private final Map<UUID, Rope> ropes = new ConcurrentHashMap<>();
     private final Map<UUID, Flying> flying = new ConcurrentHashMap<>();
+    private final Map<UUID, Held> held = new ConcurrentHashMap<>();
+    private final Map<UUID, Thrown> thrown = new ConcurrentHashMap<>();
+    private volatile BiPredicate<UUID, UUID> spared = (holder, target) -> false;
     private final Predicate<PlayerId> mayBreakBlocks;
     private final Consumer<PlayerId> movementRestored;
     private final BiConsumer<String, Throwable> errors;
@@ -101,6 +149,74 @@ public final class HytaleMovement implements MovementApi {
     public void forget(PlayerId player) {
         ropes.remove(player.value());
         flying.remove(player.value());
+        held.remove(player.value());
+        thrown.remove(player.value());
+    }
+
+    /**
+     * Says which players telekinesis may not lift, such as members of the holder's own group.
+     *
+     * @param rule whether the second player is spared by the first
+     */
+    public void spare(BiPredicate<UUID, UUID> rule) {
+        spared = rule;
+    }
+
+    @Override
+    public boolean grab(PlayerId player, double range, double distance) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    Ref<EntityStore> target = TargetUtil.getTargetEntity(entity, (float) range, store);
+                    PlayerRef other = target == null || !target.isValid()
+                            ? null
+                            : store.getComponent(target, PlayerRef.getComponentType());
+                    if (target == null
+                            || !target.isValid()
+                            || target.equals(entity)
+                            || (other != null && spared.test(player.value(), other.getUuid()))) {
+                        held.remove(player.value());
+                        return false;
+                    }
+                    // The newest grab wins: whoever else held it lets go.
+                    held.values().removeIf(holding -> holding.target.equals(target));
+                    held.put(player.value(), new Held(target, Math.max(1.5, distance)));
+                    return true;
+                },
+                false);
+    }
+
+    @Override
+    public void hurl(PlayerId player, double speed) {
+        Held holding = held.remove(player.value());
+        if (holding == null) {
+            return;
+        }
+        HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
+            try {
+                Velocity velocity = holding.target.isValid()
+                        ? store.getComponent(holding.target, Velocity.getComponentType())
+                        : null;
+                if (velocity == null) {
+                    return null;
+                }
+                Vector3d way = new Vector3d(TargetUtil.getLook(entity, store).getDirection()).mul(speed);
+                // A quick sweep of the aim just before letting go throws harder than the plain throw.
+                Vector3d flick = new Vector3d(holding.aimSpeed).mul(FLICK_GAIN);
+                if (flick.length() > way.length()) {
+                    way = flick.length() > FLICK_CAP ? flick.normalize(FLICK_CAP) : flick;
+                }
+                if (way.length() > 0.01) {
+                    velocity.addInstruction(way, null, ChangeVelocityType.Set);
+                }
+                if (way.length() >= IMPACT_SPEED) {
+                    thrown.put(player.value(), new Thrown(holding.target, way.length()));
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not throw what " + playerRef.getUsername() + " held", e);
+            }
+            return null;
+        });
     }
 
     @Override
@@ -229,7 +345,7 @@ public final class HytaleMovement implements MovementApi {
                 @Nonnull ArchetypeChunk<EntityStore> chunk,
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
-            if (ropes.isEmpty() && flying.isEmpty()) {
+            if (ropes.isEmpty() && flying.isEmpty() && held.isEmpty() && thrown.isEmpty()) {
                 return;
             }
             PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
@@ -238,6 +354,14 @@ public final class HytaleMovement implements MovementApi {
             }
             Rope rope = ropes.get(player.getUuid());
             Flying flight = flying.get(player.getUuid());
+            Thrown cast = thrown.get(player.getUuid());
+            if (cast != null) {
+                land(player, cast, chunk.getReferenceTo(index), dt, commands);
+            }
+            Held holding = held.get(player.getUuid());
+            if (holding != null) {
+                carry(player, holding, chunk.getReferenceTo(index), dt, commands);
+            }
             if (rope == null && flight == null) {
                 return;
             }
@@ -259,6 +383,87 @@ public final class HytaleMovement implements MovementApi {
                 ropes.remove(player.getUuid());
                 flying.remove(player.getUuid());
                 errors.accept("Stopped the rope and flight of " + player.getUsername(), e);
+            }
+        }
+
+        /** Moves what a player holds by telekinesis towards the point in front of their eyes. */
+        private void carry(
+                PlayerRef player,
+                Held holding,
+                Ref<EntityStore> holder,
+                float dt,
+                CommandBuffer<EntityStore> commands) {
+            try {
+                Ref<EntityStore> target = holding.target;
+                TransformComponent there =
+                        target.isValid() ? commands.getComponent(target, TransformComponent.getComponentType()) : null;
+                Velocity velocity = there == null ? null : commands.getComponent(target, Velocity.getComponentType());
+                if (velocity == null) {
+                    // It died, left or was unloaded.
+                    held.remove(player.getUuid());
+                    return;
+                }
+                var look = TargetUtil.getLook(holder, commands);
+                Vector3d point =
+                        new Vector3d(look.getPosition()).add(new Vector3d(look.getDirection()).mul(holding.distance));
+                if (holding.lastPoint != null && dt > 0) {
+                    Vector3d moved = new Vector3d(point).sub(holding.lastPoint).div(dt);
+                    holding.aimSpeed.mul(0.4).add(moved.mul(0.6));
+                }
+                holding.lastPoint = new Vector3d(point);
+                Vector3d lag = point.sub(there.getPosition());
+                if (lag.length() > HOLD_BREAKS) {
+                    // Teleported away, or dragged through something it could not follow.
+                    held.remove(player.getUuid());
+                    return;
+                }
+                Vector3d pull = lag.mul(HOLD_STIFFNESS);
+                if (pull.length() > HOLD_SPEED) {
+                    pull.normalize(HOLD_SPEED);
+                }
+                velocity.addInstruction(pull, null, ChangeVelocityType.Set);
+            } catch (RuntimeException e) {
+                held.remove(player.getUuid());
+                errors.accept("Stopped the telekinesis of " + player.getUsername(), e);
+            }
+        }
+
+        /**
+         * Watches what a player threw: the first time it is stopped short, by a wall or the ground, it is hurt
+         * by how fast it was going.
+         */
+        private void land(
+                PlayerRef player,
+                Thrown flight,
+                Ref<EntityStore> thrower,
+                float dt,
+                CommandBuffer<EntityStore> commands) {
+            try {
+                long flown = System.currentTimeMillis() - flight.since;
+                TransformComponent there = flight.target.isValid()
+                        ? commands.getComponent(flight.target, TransformComponent.getComponentType())
+                        : null;
+                if (there == null || flown > IMPACT_WINDOW_MILLIS) {
+                    thrown.remove(player.getUuid());
+                    return;
+                }
+                Vector3d now = new Vector3d(there.getPosition());
+                Vector3d before = flight.lastPosition;
+                flight.lastPosition = now;
+                // The first moments are the throw taking hold, not a stop.
+                if (before == null || dt <= 0 || flown < 250 || now.distance(before) / dt > flight.speed * 0.35) {
+                    return;
+                }
+                thrown.remove(player.getUuid());
+                int physical = DamageCause.getAssetMap().getIndex("Physical");
+                if (physical >= 0) {
+                    DamageSystems.executeDamage(
+                            flight.target, commands, new Damage(new Damage.EntitySource(thrower), physical, (float)
+                                    (4 + flight.speed * 0.45)));
+                }
+            } catch (RuntimeException e) {
+                thrown.remove(player.getUuid());
+                errors.accept("Stopped watching what " + player.getUsername() + " threw", e);
             }
         }
 

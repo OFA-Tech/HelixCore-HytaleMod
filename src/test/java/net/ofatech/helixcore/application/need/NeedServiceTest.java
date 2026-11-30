@@ -18,11 +18,13 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Cycle;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Weakness;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.helixcore.domain.model.power.Resource;
@@ -42,6 +44,8 @@ class NeedServiceTest {
     private final List<String> warned = new ArrayList<>();
     private final List<Action> ran = new ArrayList<>();
     private boolean humanBreathes = true;
+    private String weakTo = "";
+    private String near = "";
     private int zone = -1;
 
     private final PowersApi powers = (PowersApi) Proxy.newProxyInstance(
@@ -50,6 +54,9 @@ class NeedServiceTest {
                     return args[0].equals(HUMAN) ? Set.copyOf(humanHas) : Set.of();
                 }
                 if (method.getName().equals("trait")) {
+                    if (args[0].equals(HUMAN) && args[1].equals(weakTo)) {
+                        return 1.0;
+                    }
                     return args[0].equals(HUMAN) && humanBreathes && args[1].equals("needs-oxygen") ? 1.0 : 0.0;
                 }
                 if (method.getName().equals("set")) {
@@ -110,6 +117,16 @@ class NeedServiceTest {
                 public int zone(PlayerId player) {
                     return zone;
                 }
+
+                @Override
+                public boolean blockNear(PlayerId player, String blockId, int radius) {
+                    return near.equals("block " + blockId + " " + radius);
+                }
+
+                @Override
+                public boolean itemNear(PlayerId player, String itemId, double radius) {
+                    return near.equals("item " + itemId + " " + radius);
+                }
             },
             (player, actions) -> ran.addAll(actions),
             (player, title, body) -> warned.add(title + ": " + body));
@@ -143,6 +160,61 @@ class NeedServiceTest {
                 .as("fed: the penalty is lifted")
                 .isEmpty();
         assertThat(ran).hasSize(2);
+    }
+
+    @Test
+    void aWeaknessHarmsOnlyWhileExposedAndOnlyTheBodiesThatHaveIt() {
+        Action burn = new Action.Damage(Action.Target.SELF, 0, 2);
+        needs.register(new Weakness(
+                "sunburn",
+                "Sunlight",
+                (player, facts) -> facts.zone(player) == 3,
+                "The sun burns you.",
+                List.of(burn),
+                List.of(new TraitBonus("strength", -0.5))));
+        needs.load(HUMAN);
+        needs.load(VAMPIRE);
+
+        zone = 3;
+        needs.tick();
+        assertThat(ran).as("nobody has the weakness yet").isEmpty();
+
+        weakTo = "sunburn";
+        needs.tick();
+        needs.tick();
+        assertThat(ran).as("it harms every second of exposure").containsExactly(burn, burn);
+        assertThat(warned).as("told once").containsExactly("Sunlight: The sun burns you.");
+        assertThat(carried.get(HUMAN + " weakness:sunburn")).containsExactly(new TraitBonus("strength", -0.5));
+        assertThat(carried).doesNotContainKey(VAMPIRE + " weakness:sunburn");
+
+        zone = -1;
+        needs.tick();
+        assertThat(carried.get(HUMAN + " weakness:sunburn"))
+                .as("in the shade it stops")
+                .isEmpty();
+        assertThat(ran).hasSize(2);
+
+        // Kryptonite: a rock in the ground, or the same stuff in anybody's bag nearby.
+        Action sap = new Action.Damage(Action.Target.SELF, 0, 1);
+        needs.register(new Weakness(
+                "kryptonite",
+                "Kryptonite",
+                GeneTrigger.Condition.nearBlock("Ore_Kryptonite", 5)
+                        .or(GeneTrigger.Condition.nearItem("Kryptonite_Shard", 6)),
+                "Kryptonite is near.",
+                List.of(sap),
+                List.of()));
+        weakTo = "kryptonite";
+        needs.tick();
+        assertThat(ran).as("nothing of it is near").hasSize(2);
+        near = "block Ore_Kryptonite 5";
+        needs.tick();
+        near = "item Kryptonite_Shard 6.0";
+        needs.tick();
+        near = "";
+        needs.tick();
+        assertThat(ran).containsExactly(burn, burn, sap, sap);
+        assertThat(warned).containsExactly("Sunlight: The sun burns you.", "Kryptonite: Kryptonite is near.");
     }
 
     @Test

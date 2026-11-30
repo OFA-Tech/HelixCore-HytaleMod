@@ -22,6 +22,7 @@ import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.PacksApi;
 import net.ofatech.helixcore.api.kit.ScriptedAbility;
 import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.combo.Combo;
@@ -34,13 +35,16 @@ import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Cycle;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Weakness;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Form;
+import net.ofatech.helixcore.domain.model.power.Meter;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Choice;
@@ -287,6 +291,19 @@ public final class JsonPacks implements PacksApi {
         each(pack, "needs", name, problems, o -> api.needs().register(need(o)));
         each(
                 pack,
+                "weaknesses",
+                name,
+                problems,
+                o -> api.needs()
+                        .register(new Weakness(
+                                text(o, "id"),
+                                text(o, "name"),
+                                condition(text(o, "when")),
+                                text(o, "warning", ""),
+                                actions(o, "whileExposed"),
+                                gives(o))));
+        each(
+                pack,
                 "breathing",
                 name,
                 problems,
@@ -325,6 +342,53 @@ public final class JsonPacks implements PacksApi {
                 o -> api.genetics()
                         .register(new Species(text(o, "id"), text(o, "name"), new LinkedHashSet<>(texts(o, "tags")))));
         each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
+        each(pack, "meters", name, problems, o -> {
+            Map<String, Double> gains = new HashMap<>();
+            if (o.has("gains")) {
+                o.getAsJsonObject("gains")
+                        .entrySet()
+                        .forEach(
+                                gain -> gains.put(gain.getKey(), gain.getValue().getAsDouble()));
+            }
+            List<Meter.Threshold> thresholds = new ArrayList<>();
+            for (JsonElement element : array(o, "thresholds")) {
+                JsonObject threshold = element.getAsJsonObject();
+                thresholds.add(new Meter.Threshold(
+                        number(threshold, "at"),
+                        text(threshold, "notice", ""),
+                        actions(threshold, "onReach"),
+                        gives(threshold)));
+            }
+            api.meters()
+                    .register(new Meter(
+                            text(o, "energy"), gains, number(o, "decay", 0), seconds(o, "decayAfter"), thresholds));
+        });
+        each(pack, "weapons", name, problems, o -> {
+            Map<String, Long> xpFrom = new HashMap<>();
+            if (o.has("xpFrom")) {
+                o.getAsJsonObject("xpFrom")
+                        .entrySet()
+                        .forEach(from ->
+                                xpFrom.put(from.getKey(), from.getValue().getAsLong()));
+            }
+            List<Weapon.Stage> stages = new ArrayList<>();
+            for (JsonElement element : array(o, "stages")) {
+                JsonObject stage = element.getAsJsonObject();
+                Optional<Cost> upkeep = Optional.empty();
+                if (stage.has("upkeep")) {
+                    JsonObject cost = stage.getAsJsonObject("upkeep");
+                    upkeep = Optional.of(new Cost(text(cost, "energy"), number(cost, "amount")));
+                }
+                stages.add(new Weapon.Stage(
+                        text(stage, "name"),
+                        (long) number(stage, "xp", 0),
+                        needs(stage),
+                        gives(stage),
+                        upkeep,
+                        text(stage, "notice", "")));
+            }
+            api.weapons().register(new Weapon(text(o, "id"), text(o, "name"), text(o, "item", ""), xpFrom, stages));
+        });
         each(pack, "standings", name, problems, o -> {
             List<Standing.Rank> ranks = new ArrayList<>();
             for (JsonElement element : array(o, "ranks")) {
@@ -390,6 +454,9 @@ public final class JsonPacks implements PacksApi {
                 .group(text(o, "group", ""))
                 .icon(text(o, "icon", ""))
                 .modes(texts(o, "modes"))
+                .charge(o.has("charge") ? charge(o.getAsJsonObject("charge")) : Charge.reaching(0))
+                .onCharge(actions(o, "onCharge"))
+                .onTiers(tiers(o))
                 .dailyUses((int) number(o, "dailyUses", 0))
                 .maxMastery(number(o, "maxMastery", 0))
                 .onUse(actions(o, "onUse"))
@@ -527,6 +594,27 @@ public final class JsonPacks implements PacksApi {
     }
 
     // No "when" is a need only consuming fills, such as food; with one, it fills where the condition holds.
+    private static Charge charge(JsonObject o) {
+        List<Charge.Tier> tiers = new ArrayList<>();
+        for (JsonElement element : array(o, "tiers")) {
+            JsonObject tier = element.getAsJsonObject();
+            tiers.add(new Charge.Tier(number(tier, "after", 0), number(tier, "cost", 1)));
+        }
+        return new Charge(tiers, number(o, "fizzleBefore", 0), number(o, "cancelAfter", 0));
+    }
+
+    // "onTiers" is a list of action lists, one for each tier of the charge.
+    private static List<List<Action>> tiers(JsonObject o) {
+        List<List<Action>> tiers = new ArrayList<>();
+        JsonArray lists = array(o, "onTiers");
+        for (int index = 0; index < lists.size(); index++) {
+            JsonObject holder = new JsonObject();
+            holder.add("actions", lists.get(index));
+            tiers.add(actions(holder, "actions"));
+        }
+        return tiers;
+    }
+
     private Need need(JsonObject o) {
         Need need = o.has("when")
                 ? new Need(
@@ -550,6 +638,14 @@ public final class JsonPacks implements PacksApi {
             case "day" -> GeneTrigger.Condition.atNight().not();
             case "sunlight" -> GeneTrigger.Condition.inSunlight();
             case "health-below" -> GeneTrigger.Condition.healthBelow(Double.parseDouble(parts[1]));
+            case "near-block" -> {
+                String[] of = parts[1].split(",", 2);
+                yield GeneTrigger.Condition.nearBlock(of[0].trim(), Integer.parseInt(of[1].trim()));
+            }
+            case "near-item" -> {
+                String[] of = parts[1].split(",", 2);
+                yield GeneTrigger.Condition.nearItem(of[0].trim(), Double.parseDouble(of[1].trim()));
+            }
             case "moon" ->
                 GeneTrigger.Condition.moonPhase(Arrays.stream(parts[1].split(","))
                         .mapToInt(phase -> Integer.parseInt(phase.trim()))
@@ -568,8 +664,9 @@ public final class JsonPacks implements PacksApi {
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases> or"
-                                + " phase:<cycle>,<name>, not " + when);
+                        "when must be night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
+                                + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
+                                + " near-item:<id>,<radius>, not " + when);
         };
     }
 
@@ -589,8 +686,11 @@ public final class JsonPacks implements PacksApi {
                 gives.add(new Contribution.EnergyDenied(text(g, "denyEnergy")));
             } else if (g.has("look")) {
                 gives.add(new Contribution.Look(text(g, "look"), text(g, "value")));
+            } else if (g.has("trail")) {
+                gives.add(new Contribution.Trail(text(g, "trail")));
             } else {
-                throw new DomainException("gives needs ability, trait, species, energy, denyEnergy or look: " + g);
+                throw new DomainException(
+                        "gives needs ability, trait, species, energy, denyEnergy, look or trail: " + g);
             }
         }
         return gives;
@@ -637,6 +737,18 @@ public final class JsonPacks implements PacksApi {
                         case "xp" -> new Action.Xp((long) number(a, "amount"));
                         case "standing" -> new Action.Standing(text(a, "id"), number(a, "amount"));
                         case "reveal" -> new Action.Reveal(text(a, "tree"), text(a, "node"));
+                        case "construct" ->
+                            new Action.Construct(
+                                    Action.Shape.valueOf(text(a, "shape").toUpperCase(Locale.ROOT)),
+                                    text(a, "block"),
+                                    (int) number(a, "size", 3),
+                                    seconds(a, "time"));
+                        case "design" -> new Action.Design(text(a, "block"), seconds(a, "time"));
+                        case "grab" -> new Action.Grab(number(a, "range", 20), number(a, "distance", 4));
+                        case "hurl" -> new Action.Hurl(number(a, "speed", 0));
+                        case "evolve" -> new Action.Evolve(text(a, "weapon"));
+                        case "release" -> new Action.Release(text(a, "weapon"));
+                        case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "afflict" -> new Action.Afflict(text(a, "id"));
                         case "cure" -> new Action.Cure(text(a, "id"));
                         case "unlock" -> new Action.Unlock(text(a, "choice"));

@@ -32,6 +32,8 @@ public final class ActionService implements ActionsApi {
     private final ChoicesApi choices;
     private volatile BiConsumer<PlayerId, Action.Standing> standings = (player, standing) -> {};
     private volatile BiConsumer<PlayerId, Action> afflictions = (player, action) -> {};
+    private volatile BiConsumer<PlayerId, Action> constructs = (player, action) -> {};
+    private volatile BiConsumer<PlayerId, Action> weapons = (player, action) -> {};
     private final SummonsApi summons;
     private final BiConsumer<String, Throwable> errors;
     private final Clock clock;
@@ -73,6 +75,26 @@ public final class ActionService implements ActionsApi {
     }
 
     /**
+     * Says what evolves, releases and seals weapons when an action asks for it.
+     *
+     * @param handler receives the player and an {@link Action.Evolve}, {@link Action.Release} or
+     *     {@link Action.Seal}
+     */
+    public void onWeapon(BiConsumer<PlayerId, Action> handler) {
+        weapons = handler;
+    }
+
+    /**
+     * Says what builds constructs and moves things by telekinesis when an action asks for it.
+     *
+     * @param handler receives the player and an {@link Action.Construct}, {@link Action.Grab} or
+     *     {@link Action.Hurl}
+     */
+    public void onConstruct(BiConsumer<PlayerId, Action> handler) {
+        constructs = handler;
+    }
+
+    /**
      * Says what gives and cures afflictions when an action asks for it.
      *
      * @param handler receives the player and an {@link Action.Afflict} or {@link Action.Cure}
@@ -97,6 +119,13 @@ public final class ActionService implements ActionsApi {
                     case Action.Capture capture -> summons.captureRecent(player);
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
                     case Action.Standing standing -> standings.accept(player, standing);
+                    case Action.Evolve evolve -> weapons.accept(player, evolve);
+                    case Action.Release release -> weapons.accept(player, release);
+                    case Action.Seal seal -> weapons.accept(player, seal);
+                    case Action.Construct construct -> constructs.accept(player, construct);
+                    case Action.Design design -> constructs.accept(player, design);
+                    case Action.Grab grab -> constructs.accept(player, grab);
+                    case Action.Hurl hurl -> constructs.accept(player, hurl);
                     case Action.Afflict afflict -> afflictions.accept(player, afflict);
                     case Action.Cure cure -> afflictions.accept(player, cure);
                     case Action.Reveal reveal -> progress.reveal(player, reveal.treeId(), reveal.nodeId());

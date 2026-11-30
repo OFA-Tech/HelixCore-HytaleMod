@@ -14,7 +14,7 @@
 - [Abilities and combos](Abilities-And-Combos)
 - [Powers, traits and energies](Powers-And-Traits)
 - [Genetics and races](Genetics)
-- [Survival needs](Needs)
+- [Needs and weaknesses](Needs)
 - [Forms, items and accessories](Forms-And-Items)
 - [Actions and kits](Actions-And-Kits)
 - [Levels, classes, quests and shop](Progression)

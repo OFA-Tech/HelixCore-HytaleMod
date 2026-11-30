@@ -10,12 +10,14 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GeneticsApi;
+import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Mark;
 import net.ofatech.helixcore.application.hud.HubSession.Page;
 import net.ofatech.helixcore.application.hud.HubSession.Suit;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
+import net.ofatech.helixcore.application.item.WeaponService;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.LevelService;
@@ -23,12 +25,14 @@ import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.hud.BarView;
+import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Offer;
@@ -415,6 +419,110 @@ public final class HubTabs {
                     return said(
                             summons.call(player, action.split("\\|", 2)[1]),
                             summon -> summon.name() + " is at your side.");
+                });
+    }
+
+    /** The player's evolving weapons: their experience, the stage each is in, and unlocking the next one. */
+    public static Tab weapons(WeaponService weapons, ProgressService progress) {
+        return new Simple(
+                "weapons",
+                "Weapons",
+                player -> {
+                    Weapon.State state = weapons.of(player);
+                    List<Card> cards = new ArrayList<>();
+                    for (Weapon weapon : weapons.registered()) {
+                        int unlocked = state.unlocked(weapon.id());
+                        boolean known = state.xp(weapon.id()) > 0 || unlocked > 0;
+                        if (!known && !weapon.itemId().isEmpty()) {
+                            // A weapon the player never wielded is none of their business.
+                            continue;
+                        }
+                        String stage = weapon.stages()
+                                .get(Math.min(unlocked, weapon.stages().size() - 1))
+                                .name();
+                        String body = "Unlocked up to " + stage + "; now in "
+                                + weapon.stages()
+                                        .get(weapons.released(player, weapon.id()))
+                                        .name();
+                        String corner = state.xp(weapon.id()) + " xp";
+                        if (unlocked + 1 >= weapon.stages().size()) {
+                            cards.add(Card.show(Suit.RED, weapon.name(), corner, body, Mark.DONE, "Complete"));
+                        } else {
+                            Optional<String> blocked = weapon.blocked(state, progress.facts(player));
+                            if (blocked.isPresent()) {
+                                cards.add(Card.show(Suit.RED, weapon.name(), corner, body, Mark.LOCKED, blocked.get()));
+                            } else {
+                                cards.add(Card.press(
+                                        Suit.RED,
+                                        weapon.name(),
+                                        corner,
+                                        body,
+                                        Mark.LIVE,
+                                        "Evolve",
+                                        "weapon-evolve|" + weapon.id()));
+                            }
+                        }
+                    }
+                    return new Page(
+                            "Weapons",
+                            cards.isEmpty() ? "You have wielded no weapon that grows." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> said(
+                        weapons.evolve(player, action.split("\\|", 2)[1]), stage -> "Unlocked " + stage.name() + "."));
+    }
+
+    /** The constructs the player designed, to choose the one their construct power builds or to delete it. */
+    public static Tab constructs(ConstructService designs) {
+        return new Simple(
+                "constructs",
+                "Constructs",
+                player -> {
+                    Blueprint.State state = designs.of(player);
+                    List<Card> cards = new ArrayList<>();
+                    for (Blueprint blueprint : state.saved()) {
+                        String blocks = blueprint.cells().size() + " blocks";
+                        if (blueprint.name().equalsIgnoreCase(state.chosen())) {
+                            // The chosen one can be deleted; any other is chosen first, so one button is enough.
+                            cards.add(new Card(
+                                    Suit.GREEN,
+                                    blueprint.name(),
+                                    blocks,
+                                    "Your construct power builds this one.",
+                                    Mark.DONE,
+                                    "",
+                                    "Delete",
+                                    "construct-delete|" + blueprint.name(),
+                                    true));
+                        } else {
+                            cards.add(Card.press(
+                                    Suit.GREEN,
+                                    blueprint.name(),
+                                    blocks,
+                                    "",
+                                    Mark.PLAIN,
+                                    "Choose",
+                                    "construct-choose|" + blueprint.name()));
+                        }
+                    }
+                    return new Page(
+                            "Constructs",
+                            "Build a shape, stand two blocks from it, and save it with /hx-construct-save <name> <size>.",
+                            String.valueOf(state.saved().size()),
+                            "Of " + Blueprint.MOST_SAVED + " saved",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    String[] parts = action.split("\\|", 2);
+                    return parts[0].equals("construct-delete")
+                            ? said(designs.delete(player, parts[1]), gone -> "Deleted " + gone.name() + ".")
+                            : said(
+                                    designs.choose(player, parts[1]),
+                                    now -> "Your construct is now " + now.name() + ".");
                 });
     }
 

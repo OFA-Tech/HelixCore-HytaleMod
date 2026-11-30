@@ -55,3 +55,36 @@ either. `/hx-equip` and `/hx-unequip` do the same from chat.
 ## In a pack
 
 `forms`, `slots` and `items` in a [data pack](Data-Packs).
+
+## Evolving weapons
+
+A `Weapon` grows with its wielder and is released into stronger states, like a blade that is sealed, then
+released, then released again. `api.weapons()`.
+
+```java
+weapons.register(new Weapon("mymod:zangetsu", "Zangetsu", "MyMod_Zangetsu",       // the game item to hold
+        Map.of("kill", 10L, "hit", 1L),                                            // what it gains experience from
+        List.of(
+                new Weapon.Stage("Sealed", 0, List.of(),
+                        List.of(new AbilityGrant("mymod:slash")), Optional.empty(), ""),
+                new Weapon.Stage("Shikai", 600,
+                        List.of(new Requirement.HasTrait("mymod:reiryoku", 600, "600 Reiryoku")),
+                        List.of(new AbilityGrant("mymod:getsuga"), new Contribution.Trail("Black_Flame")),
+                        Optional.of(new Cost("mymod:reiryoku", 2)),                // every second it is released
+                        "Your blade tells you its name."),
+                new Weapon.Stage("Bankai", 2500,
+                        List.of(new Requirement.HasTrait("mymod:reiryoku", 2500, "2,500 Reiryoku")),
+                        List.of(new AbilityGrant("mymod:kuro-getsuga")),
+                        Optional.of(new Cost("mymod:reiryoku", 6)), "Bankai."))));
+```
+
+- **It gains experience** from signals, only while it is held.
+- **A stage is unlocked for good** with `weapons.evolve`, the `evolve` action, or the Evolve button on the Weapons
+  tab of the character page, once the weapon has the experience and the wielder is what the stage needs. The
+  needs are the same as a skill node's: a level, a trait, a karma, a class, a mastery, a node.
+- **An unlocked stage is released for a while** with `weapons.release` or the `release` action, one stage at a
+  time. Each stage is a moveset of its own: the wielder has what that stage gives and nothing of the others.
+- **It goes back to its first stage** when it is sealed (`seal`), put away, or its upkeep can no longer be paid.
+
+A release is usually an ability of the first stage whose action is `release`, so the player presses a key to call
+the blade's name. A weapon with an empty item id is part of the body and always at hand.

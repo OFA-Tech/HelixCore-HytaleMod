@@ -63,6 +63,29 @@ public interface MovementApi {
     void fly(PlayerId player, Optional<Flight> flight);
 
     /**
+     * Lifts the creature or player the player looks at and holds it in front of them wherever they look, until
+     * {@link #hurl}. Grabbing again lets the first go, and grabbing what another player holds takes it from
+     * them. Players a hit of the holder would not hurt, such as their group, are not lifted. The hold breaks if
+     * what is held dies or ends up more than 40 blocks from where it should be.
+     *
+     * @param player the player
+     * @param range how far away it can be grabbed, in blocks
+     * @param distance how far in front of the player it is held, in blocks
+     * @return whether something was grabbed
+     */
+    boolean grab(PlayerId player, double range, double distance);
+
+    /**
+     * Throws what the player holds the way they look. Does nothing if they hold nothing. Sweeping the aim
+     * just before letting go throws it the way of the sweep instead, if that is faster. Thrown at 12 blocks a
+     * second or more, it is hurt by the first wall or ground that stops it, the more the faster it went.
+     *
+     * @param player the player
+     * @param speed how fast, in blocks per second; zero just lets go, unless the aim was swept
+     */
+    void hurl(PlayerId player, double speed);
+
+    /**
      * Shows a particle effect at the player, for everyone nearby.
      *
      * @param player the player

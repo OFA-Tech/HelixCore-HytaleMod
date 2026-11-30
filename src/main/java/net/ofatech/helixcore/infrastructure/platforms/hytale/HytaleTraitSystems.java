@@ -17,6 +17,8 @@ import com.hypixel.hytale.protocol.ComponentUpdateType;
 import com.hypixel.hytale.protocol.DynamicLightUpdate;
 import com.hypixel.hytale.server.core.event.events.ecs.BreathingCheckEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.DamageBlockEvent;
+import com.hypixel.hytale.server.core.inventory.InventoryComponent;
+import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.modules.entity.component.DynamicLight;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageCalculatorSystems;
@@ -35,7 +37,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleBiFunction;
 import javax.annotation.Nonnull;
@@ -52,6 +56,15 @@ public final class HytaleTraitSystems {
 
     /** Above zero: no fall damage. */
     public static final String FALL_IMMUNITY = "helixcore:fall-immunity";
+
+    /** Prefix: extra damage dealt to anyone with that species tag, as a part of the hit. */
+    public static final String BANE = "helixcore:bane-";
+
+    /** Prefix: extra damage taken from anyone with that species tag, as a part of the hit. */
+    public static final String WEAKNESS_TO = "helixcore:weakness-to-";
+
+    /** Prefix: extra damage taken from anyone holding the item with that id, as a part of the hit. */
+    public static final String WEAKNESS_ITEM = "helixcore:weakness-item-";
 
     /** Damage the player deals is multiplied by one plus this. */
     public static final String STRENGTH = "helixcore:strength";
@@ -263,24 +276,48 @@ public final class HytaleTraitSystems {
         }
     }
 
-    /** Strength of the player who hits. */
+    /**
+     * What a hit is worth because of who gives it and who takes it: the strength of the one who hits, their bane
+     * against the kind they hit, and the weakness of the one hit to their kind and to the item in their hand.
+     */
     public static final class Dealt extends DamageEventSystem {
 
         private final ToDoubleBiFunction<UUID, String> traits;
         private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who;
+        private final Function<UUID, Set<String>> tags;
+        private volatile BiConsumer<UUID, UUID> hits = (attacker, hurt) -> {};
+
+        /**
+         * Says who wants to know about every hit one holder lands on another.
+         *
+         * @param listener receives the one who hit and the one who was hit; the second is {@code null} for a
+         *     creature that holds no powers
+         */
+        public void onHit(BiConsumer<UUID, UUID> listener) {
+            hits = listener;
+        }
 
         public Dealt(ToDoubleBiFunction<UUID, String> traits) {
             this(traits, null);
         }
 
+        public Dealt(
+                ToDoubleBiFunction<UUID, String> traits, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who) {
+            this(traits, who, holder -> Set.of());
+        }
+
         /**
          * @param traits a holder's value of a trait
          * @param who the holder an entity is, so NPCs that hold powers hit harder too; {@code null} for players only
+         * @param tags the species tags of a holder, for banes and weaknesses between kinds
          */
         public Dealt(
-                ToDoubleBiFunction<UUID, String> traits, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who) {
+                ToDoubleBiFunction<UUID, String> traits,
+                BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who,
+                Function<UUID, Set<String>> tags) {
             this.traits = traits;
             this.who = who;
+            this.tags = tags;
         }
 
         @Nullable
@@ -323,9 +360,29 @@ public final class HytaleTraitSystems {
             if (uuid == null) {
                 return;
             }
-            double strength = traits.applyAsDouble(uuid, STRENGTH);
-            if (strength != 0) {
-                damage.setAmount((float) Math.max(0, damage.getAmount() * (1 + strength)));
+            double more = traits.applyAsDouble(uuid, STRENGTH);
+            PlayerRef hurtPlayer = chunk.getComponent(index, PlayerRef.getComponentType());
+            UUID hurt = hurtPlayer != null
+                    ? hurtPlayer.getUuid()
+                    : who == null ? null : who.apply(chunk.getReferenceTo(index), store);
+            hits.accept(uuid, hurt);
+            if (hurt != null) {
+                for (String tag : tags.apply(hurt)) {
+                    more += traits.applyAsDouble(uuid, BANE + tag.toLowerCase(Locale.ROOT));
+                }
+                for (String tag : tags.apply(uuid)) {
+                    more += traits.applyAsDouble(hurt, WEAKNESS_TO + tag.toLowerCase(Locale.ROOT));
+                }
+                InventoryComponent.Hotbar hotbar =
+                        store.getComponent(attacker, InventoryComponent.Hotbar.getComponentType());
+                ItemStack held = hotbar == null ? null : hotbar.getActiveItem();
+                if (!ItemStack.isEmpty(held) && held.getItemId() != null) {
+                    more += traits.applyAsDouble(
+                            hurt, WEAKNESS_ITEM + held.getItemId().toLowerCase(Locale.ROOT));
+                }
+            }
+            if (more != 0) {
+                damage.setAmount((float) Math.max(0, damage.getAmount() * (1 + more)));
             }
         }
     }

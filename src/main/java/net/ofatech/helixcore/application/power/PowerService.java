@@ -133,6 +133,20 @@ public final class PowerService implements PowersApi {
         return denied;
     }
 
+    /**
+     * @return the particle effects each holder trails right now, for the holders that trail any
+     */
+    public Map<PlayerId, Set<String>> trailing() {
+        Map<PlayerId, Set<String>> trails = new HashMap<>();
+        sources.forEach((holder, bySource) -> bySource.values()
+                .forEach(gives -> gives.forEach(contribution -> {
+                    if (contribution instanceof Contribution.Trail trail) {
+                        trails.computeIfAbsent(holder, id -> new HashSet<>()).add(trail.effectId());
+                    }
+                })));
+        return trails;
+    }
+
     @Override
     public Map<String, String> looks(PlayerId player) {
         // Sources are visited in name order, so when two set the same feature the later name wins, every time.

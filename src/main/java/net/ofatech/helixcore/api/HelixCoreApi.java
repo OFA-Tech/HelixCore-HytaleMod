@@ -109,6 +109,16 @@ public interface HelixCoreApi {
     StandingsApi standings();
 
     /**
+     * @return bars that fill from what a player does, such as rage
+     */
+    MetersApi meters();
+
+    /**
+     * @return weapons that grow with their wielder and are released into stronger states
+     */
+    WeaponsApi weapons();
+
+    /**
      * @return things that worsen with time until cured, such as a venom
      */
     AfflictionsApi afflictions();

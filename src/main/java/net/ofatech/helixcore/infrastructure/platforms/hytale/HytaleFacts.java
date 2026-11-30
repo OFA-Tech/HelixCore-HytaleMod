@@ -1,13 +1,20 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
 import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.inventory.InventoryComponent;
+import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.modules.time.WorldTimeResource;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.util.HashMap;
+import java.util.Map;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 
@@ -77,6 +84,89 @@ public final class HytaleFacts implements PlayerFacts {
                             : result.getZoneResult().getZone().id();
                 },
                 -1);
+    }
+
+    @Override
+    public boolean blockNear(PlayerId player, String blockId, int radius) {
+        int reach = Math.max(0, Math.min(FARTHEST_BLOCK, radius));
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
+                    if (transform == null) {
+                        return false;
+                    }
+                    var position = transform.getPosition();
+                    int centreX = (int) Math.floor(position.x);
+                    int centreY = (int) Math.floor(position.y);
+                    int centreZ = (int) Math.floor(position.z);
+                    ChunkStore chunks = world.getChunkStore();
+                    // Most blocks around a player are a handful of kinds, so each kind is looked up once.
+                    Map<Integer, Boolean> kinds = new HashMap<>();
+                    for (int x = centreX - reach; x <= centreX + reach; x++) {
+                        for (int y = centreY - reach; y <= centreY + reach; y++) {
+                            for (int z = centreZ - reach; z <= centreZ + reach; z++) {
+                                Ref<ChunkStore> section = chunks.getChunkSectionReferenceAtBlock(x, y, z);
+                                BlockSection blocks = section == null || !section.isValid()
+                                        ? null
+                                        : chunks.getStore().getComponent(section, BlockSection.getComponentType());
+                                int block = blocks == null ? BlockType.EMPTY_ID : blocks.get(x, y, z);
+                                if (block != BlockType.EMPTY_ID
+                                        && kinds.computeIfAbsent(block, index -> {
+                                            BlockType type =
+                                                    BlockType.getAssetMap().getAsset(index);
+                                            return type != null && blockId.equalsIgnoreCase(type.getId());
+                                        })) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    return false;
+                },
+                false);
+    }
+
+    @Override
+    public boolean itemNear(PlayerId player, String itemId, double radius) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    TransformComponent here = store.getComponent(entity, TransformComponent.getComponentType());
+                    if (here == null) {
+                        return false;
+                    }
+                    for (PlayerRef other : world.getPlayerRefs()) {
+                        Ref<EntityStore> carrier = other.getReference();
+                        if (carrier == null || !carrier.isValid() || carrier.getStore() != store) {
+                            continue;
+                        }
+                        TransformComponent there = store.getComponent(carrier, TransformComponent.getComponentType());
+                        if (there != null
+                                && there.getPosition().distance(here.getPosition()) <= radius
+                                && (carries(
+                                                store.getComponent(
+                                                        carrier, InventoryComponent.Hotbar.getComponentType()),
+                                                itemId)
+                                        || carries(
+                                                store.getComponent(
+                                                        carrier, InventoryComponent.Storage.getComponentType()),
+                                                itemId))) {
+                            return true;
+                        }
+                    }
+                    return false;
+                },
+                false);
+    }
+
+    private static boolean carries(InventoryComponent part, String itemId) {
+        return part != null
+                && part.getInventory() != null
+                && part.getInventory()
+                                .countItemStacks(stack ->
+                                        !ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId()))
+                        > 0;
     }
 
     @Override

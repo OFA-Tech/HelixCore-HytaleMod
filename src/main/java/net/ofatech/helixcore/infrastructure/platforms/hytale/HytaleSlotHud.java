@@ -60,7 +60,9 @@ public final class HytaleSlotHud implements SlotHud {
         for (int index = 0; index < slots.size(); index++) {
             SlotView slot = slots.get(index);
             String cell = SLOTS + "[" + index + "]";
-            boolean lit = slot.state() == SlotView.State.READY || slot.state() == SlotView.State.ON;
+            boolean lit = slot.state() == SlotView.State.READY
+                    || slot.state() == SlotView.State.ON
+                    || slot.state() == SlotView.State.CHARGING;
             commands.append(SLOTS, theme.layout("SlotCell.ui"));
             commands.set(cell + " #On.Visible", lit);
             commands.set(cell + " #Off.Visible", !lit);
@@ -82,6 +84,7 @@ public final class HytaleSlotHud implements SlotHud {
             case READY -> slot.name();
             case ON -> "ON";
             case COOLDOWN -> slot.secondsLeft() + "s";
+            case CHARGING -> "Charge " + slot.secondsLeft() + "s";
             case LOCKED, MISSING -> "Locked";
         };
     }

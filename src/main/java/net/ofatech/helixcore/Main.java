@@ -35,6 +35,7 @@ import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.ItemsApi;
 import net.ofatech.helixcore.api.LevelsApi;
+import net.ofatech.helixcore.api.MetersApi;
 import net.ofatech.helixcore.api.MovementApi;
 import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.api.PacksApi;
@@ -43,8 +44,10 @@ import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.ShopApi;
 import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.action.ActionService;
+import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.GroupService;
@@ -55,10 +58,12 @@ import net.ofatech.helixcore.application.hud.SlotHudService;
 import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.application.hud.WheelSession;
 import net.ofatech.helixcore.application.item.EquipmentService;
+import net.ofatech.helixcore.application.item.WeaponService;
 import net.ofatech.helixcore.application.need.AfflictionService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
+import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.LevelService;
@@ -70,9 +75,11 @@ import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
@@ -97,6 +104,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAccessories;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
@@ -118,6 +126,10 @@ public final class Main extends JavaPlugin {
 
     private static final String CONTROLCORE_API = "2.6.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
+    private static final String CONSTRUCTS = "ofatech.helixcore.construct";
+
+    // Kept so that the constructs still standing can be taken away when the server stops.
+    private HytaleConstructs constructs;
 
     public Main(@Nonnull JavaPluginInit init) {
         super(init);
@@ -217,7 +229,9 @@ public final class Main extends JavaPlugin {
                         ? 1
                         : powers.trait(PlayerId.of(uuid), id);
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Taken(trait, actors::idOf));
-        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Dealt(trait, actors::idOf));
+        HytaleTraitSystems.Dealt dealt =
+                new HytaleTraitSystems.Dealt(trait, actors::idOf, holder -> powers.speciesTags(PlayerId.of(holder)));
+        getEntityStoreRegistry().registerSystem(dealt);
         AtomicReference<NeedService> needsLater = new AtomicReference<>();
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait, uuid -> {
             NeedService needs = needsLater.get();
@@ -327,6 +341,37 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
+        constructs = new HytaleConstructs(clock, errors);
+        ConstructService designs = new ConstructService(
+                new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
+        actions.onConstruct((player, action) -> {
+            if (action instanceof Action.Construct construct) {
+                // Placing blocks is griefing in the wrong hands, so the server owner decides who may.
+                if (controlCore.permissions().has(player, CONSTRUCTS)) {
+                    constructs.build(player, construct);
+                }
+            } else if (action instanceof Action.Design design) {
+                if (controlCore.permissions().has(player, CONSTRUCTS)) {
+                    var built = designs.summon(player, design.blockId(), design.lasts());
+                    if (!built.isSuccess()) {
+                        controlCore
+                                .notifications()
+                                .toast(player, "Construct", built.error().description(), ToastLevel.WARNING, 3);
+                    }
+                }
+            } else if (action instanceof Action.Grab grab) {
+                movement.grab(player, grab.range(), grab.distance());
+            } else if (action instanceof Action.Hurl hurl) {
+                movement.hurl(player, hurl.speed());
+            }
+        });
+        controlCore
+                .scheduler()
+                .every(
+                        Duration.ofMillis(250),
+                        () -> powers.trailing()
+                                .forEach((player, effects) ->
+                                        effects.forEach(effect -> movement.particles(player, effect))));
         progress.onSignal((player, signal, amount) -> actions.onSignal(player, signal));
         levels.choices((player, choice) -> choices.of(player).active().containsValue(choice));
         CreatureService creatures =
@@ -354,6 +399,8 @@ public final class Main extends JavaPlugin {
                 .registerSystem(actors.protection(
                         (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));
         controlCore.scheduler().every(Duration.ofSeconds(5), groups::tick);
+        // Telekinesis does not lift those a hit would not hurt: members of the holder's own group and its allies.
+        movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
         ShopService shop =
                 new ShopService(energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
 
@@ -363,6 +410,41 @@ public final class Main extends JavaPlugin {
 
         NeedService needs = new NeedService(energies, powers, facts, actions::run, notices::post);
         needsLater.set(needs);
+        MeterService meters = new MeterService(energies, powers, actions::run, notices::post, clock);
+        progress.onSignal(meters::onSignal);
+        WeaponService weapons = new WeaponService(
+                new JsonStateStore<>(data, "weapons", Weapon.State.class, Weapon.State.EMPTY),
+                powers,
+                new HytaleItems(errors)::held,
+                energies,
+                progress::facts,
+                notices::post);
+        progress.onSignal(weapons::onSignal);
+        actions.onWeapon((player, action) -> {
+            if (action instanceof Action.Evolve evolve) {
+                weapons.evolve(player, evolve.weaponId());
+            } else if (action instanceof Action.Release release) {
+                var out = weapons.release(player, release.weaponId());
+                if (!out.isSuccess()) {
+                    controlCore
+                            .notifications()
+                            .toast(player, "Weapon", out.error().description(), ToastLevel.WARNING, 3);
+                }
+            } else if (action instanceof Action.Seal seal) {
+                weapons.seal(player, seal.weaponId());
+            }
+        });
+        // Every hit between holders is a signal, for meters such as rage: "hit" for the one who lands it and
+        // "hurt" for a player who takes it.
+        dealt.onHit((attacker, hurt) -> {
+            if (com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(attacker) != null) {
+                progress.signal(PlayerId.of(attacker), "hit", 1);
+            }
+            if (hurt != null
+                    && com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(hurt) != null) {
+                progress.signal(PlayerId.of(hurt), "hurt", 1);
+            }
+        });
         AfflictionService afflictions = new AfflictionService(
                 new JsonStateStore<>(data, "afflictions", Affliction.State.class, Affliction.State.EMPTY),
                 powers,
@@ -395,8 +477,11 @@ public final class Main extends JavaPlugin {
         controlCore.scheduler().every(Duration.ofSeconds(1), () -> {
             hud.tick();
             notices.tick();
+            constructs.tick();
             needs.tick();
             afflictions.tick();
+            meters.tick();
+            weapons.tick();
             genetics.tick();
             forms.tick();
             actions.tick();
@@ -413,6 +498,8 @@ public final class Main extends JavaPlugin {
             levels.load(joined.player().id());
             needs.load(joined.player().id());
             afflictions.load(joined.player().id());
+            meters.load(joined.player().id());
+            weapons.load(joined.player().id());
             choices.load(joined.player().id());
             groups.load(joined.player().id());
         });
@@ -439,11 +526,14 @@ public final class Main extends JavaPlugin {
             levels.forget(player);
             choices.forget(player);
             standings.forget(player);
+            designs.forget(player);
             summons.forget(player);
             groups.forget(player);
             notices.forget(player);
             needs.forget(player);
             afflictions.forget(player);
+            meters.forget(player);
+            weapons.forget(player);
         });
 
         for (int number = 1; number <= AbilitiesApi.SLOTS; number++) {
@@ -696,7 +786,9 @@ public final class Main extends JavaPlugin {
                                 HubTabs.quests(progress),
                                 HubTabs.shop(shop, energies),
                                 HubTabs.group(groups, Main::nameOf),
-                                HubTabs.summons(summons))),
+                                HubTabs.summons(summons),
+                                HubTabs.constructs(designs),
+                                HubTabs.weapons(weapons, progress))),
                 theme::get,
                 (page, player) -> {
                     if (page.equals("wheel")) {
@@ -720,6 +812,46 @@ public final class Main extends JavaPlugin {
                         .describedAs("Opens your character: level, skills, quests, shop, group and summons;"
                                 + " /hx-hub does the same.")
                         .onPress(hub::open));
+        command(
+                "hx-construct-save",
+                "Saves the shape of what is built in front of you as a construct",
+                null,
+                java.util.List.of("name", "size"),
+                (player, args) -> {
+                    int size;
+                    try {
+                        size = Integer.parseInt(args.get(1));
+                    } catch (NumberFormatException e) {
+                        return "The size must be a whole number from 1 to " + Blueprint.LARGEST + ".";
+                    }
+                    var saved = designs.save(player, args.get(0), size);
+                    return saved.isSuccess()
+                            ? "Saved " + saved.value().name() + ": "
+                                    + saved.value().cells().size() + " blocks. It is your chosen construct."
+                            : saved.error().description();
+                });
+        command(
+                "hx-construct-choose",
+                "Chooses the construct your construct power builds",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> {
+                    var chosen = designs.choose(player, args.get(0));
+                    return chosen.isSuccess()
+                            ? "Your construct is now " + chosen.value().name() + "."
+                            : chosen.error().description();
+                });
+        command(
+                "hx-construct-delete",
+                "Deletes one of your saved constructs",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> {
+                    var deleted = designs.delete(player, args.get(0));
+                    return deleted.isSuccess()
+                            ? "Deleted " + deleted.value().name() + "."
+                            : deleted.error().description();
+                });
         command("hx-hub", "Opens your character page", null, java.util.List.of(), (player, args) -> {
             hub.open(player);
             return "Opening your character";
@@ -793,6 +925,16 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public MetersApi meters() {
+                return meters;
+            }
+
+            @Override
+            public WeaponsApi weapons() {
+                return weapons;
+            }
+
+            @Override
             public AfflictionsApi afflictions() {
                 return afflictions;
             }
@@ -855,6 +997,9 @@ public final class Main extends JavaPlugin {
 
     @Override
     protected void shutdown() {
+        if (constructs != null) {
+            constructs.clear();
+        }
         HelixCoreApi.Holder.publish(null);
     }
 

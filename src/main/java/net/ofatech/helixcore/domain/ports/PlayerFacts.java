@@ -23,6 +23,30 @@ public interface PlayerFacts {
      */
     boolean night(PlayerId player);
 
+    /** The farthest {@link #blockNear} looks, in blocks; a larger radius is cut to this. */
+    int FARTHEST_BLOCK = 8;
+
+    /**
+     * @param player the player
+     * @param blockId the id of a kind of block, as the game names it; upper and lower case are the same
+     * @param radius how far to look in every direction, in blocks, up to {@link #FARTHEST_BLOCK}
+     * @return whether a block of that kind is that near; {@code false} if unknown
+     */
+    default boolean blockNear(PlayerId player, String blockId, int radius) {
+        return false;
+    }
+
+    /**
+     * @param player the player
+     * @param itemId the id of an item, as the game names it; upper and lower case are the same
+     * @param radius how far to look, in blocks
+     * @return whether the player, or another player that near in the same world, carries that item in their
+     *     hotbar or their bag; {@code false} if unknown
+     */
+    default boolean itemNear(PlayerId player, String itemId, double radius) {
+        return false;
+    }
+
     /**
      * @param player the player
      * @return the day of the world they are in, counted from its beginning; 0 if unknown

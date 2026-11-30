@@ -1,0 +1,146 @@
+package net.ofatech.helixcore.application.power;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.MetersApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.power.Meter;
+import net.ofatech.helixcore.domain.model.power.Resource;
+
+/**
+ * Fills meters from the signals worth some, drains them when a player is idle, and does what their thresholds
+ * say as they rise and fall. It saves nothing of its own: a meter's amount is an energy.
+ */
+public final class MeterService implements MetersApi {
+
+    private final EnergyService energies;
+    private final PowersApi powers;
+    private final BiConsumer<PlayerId, List<Action>> actions;
+    private final NeedService.Warnings warnings;
+    private final Clock clock;
+    private final Map<String, Meter> meters = new ConcurrentHashMap<>();
+    private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
+    // When each "player|energy" last gained, in milliseconds since 1970.
+    private final Map<String, Long> gained = new ConcurrentHashMap<>();
+    // "player|energy|threshold number" of every threshold a player is at or above now.
+    private final Set<String> above = ConcurrentHashMap.newKeySet();
+
+    /**
+     * @param energies the bars
+     * @param powers tells which energies a player has, and carries what a threshold gives
+     * @param actions runs what happens when a threshold is reached
+     * @param warnings tells the player when a threshold is reached
+     * @param clock tells the time
+     */
+    public MeterService(
+            EnergyService energies,
+            PowersApi powers,
+            BiConsumer<PlayerId, List<Action>> actions,
+            NeedService.Warnings warnings,
+            Clock clock) {
+        this.energies = energies;
+        this.powers = powers;
+        this.actions = actions;
+        this.warnings = warnings;
+        this.clock = clock;
+    }
+
+    @Override
+    public void register(Meter meter) {
+        meters.put(Guard.notNull(meter, "meter").energy(), meter);
+    }
+
+    /** Called for every signal fired. */
+    public void onSignal(PlayerId player, String signal, int amount) {
+        for (Meter meter : meters.values()) {
+            Double gain = meter.gains().get(signal);
+            if (gain != null && amount > 0 && powers.energies(player).contains(meter.energy())) {
+                energies.add(player, meter.energy(), gain * amount);
+                gained.put(key(player, meter), clock.millis());
+                check(player, meter);
+            }
+        }
+    }
+
+    /** Starts watching a player who joined. */
+    public void load(PlayerId player) {
+        online.add(player);
+    }
+
+    /** Drops what is kept for a player who left; their bars stay where they were. */
+    public void forget(PlayerId player) {
+        online.remove(player);
+        gained.keySet().removeIf(key -> key.startsWith(player.value() + "|"));
+        above.removeIf(key -> key.startsWith(player.value() + "|"));
+    }
+
+    /** Called every second: drains the bars of idle players. */
+    public void tick() {
+        long now = clock.millis();
+        for (PlayerId player : online) {
+            Set<String> has = powers.energies(player);
+            for (Meter meter : meters.values()) {
+                if (!has.contains(meter.energy())) {
+                    continue;
+                }
+                long idle = now - gained.getOrDefault(key(player, meter), 0L);
+                if (meter.decayPerSecond() > 0 && idle >= meter.decayAfter().toMillis()) {
+                    energies.add(player, meter.energy(), -meter.decayPerSecond());
+                }
+                check(player, meter);
+            }
+        }
+    }
+
+    // Does what the thresholds say for the ones the bar just rose to or fell under.
+    private void check(PlayerId player, Meter meter) {
+        double max = energies.registered().stream()
+                .filter(resource -> resource.id().equals(meter.energy()))
+                .mapToDouble(Resource::max)
+                .findFirst()
+                .orElse(0);
+        if (max <= 0) {
+            return;
+        }
+        double part = energies.available(player, meter.energy()) / max;
+        for (int index = 0; index < meter.thresholds().size(); index++) {
+            Meter.Threshold threshold = meter.thresholds().get(index);
+            String key = key(player, meter) + "|" + index;
+            String source = "meter:" + meter.energy() + ":" + index;
+            // A hair of tolerance, so a bar filled in thirds reaches "full".
+            if (part >= threshold.at() - 1e-9) {
+                if (above.add(key)) {
+                    powers.set(player, source, threshold.whileAbove());
+                    if (!threshold.notice().isEmpty()) {
+                        warnings.post(player, name(meter), threshold.notice());
+                    }
+                    if (!threshold.onReach().isEmpty()) {
+                        actions.accept(player, threshold.onReach());
+                    }
+                }
+            } else if (above.remove(key)) {
+                powers.set(player, source, List.of());
+            }
+        }
+    }
+
+    private String name(Meter meter) {
+        return energies.registered().stream()
+                .filter(resource -> resource.id().equals(meter.energy()))
+                .map(Resource::name)
+                .findFirst()
+                .orElse(meter.energy());
+    }
+
+    private static String key(PlayerId player, Meter meter) {
+        return player.value() + "|" + meter.energy();
+    }
+}

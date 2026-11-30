@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -37,6 +38,8 @@ public record SlotView(int slot, String key, String name, State state, long seco
         /** A toggle that is on. */
         ON,
         COOLDOWN,
+        /** A charged ability that is gathering; {@code secondsLeft} is how long it has been charging. */
+        CHARGING,
         /** Something other than its cooldown or cost stops the ability for now, such as a daily limit. */
         LOCKED,
         /** The slot holds an ability no mod registers any more. */
@@ -75,6 +78,24 @@ public record SlotView(int slot, String key, String name, State state, long seco
             Instant now,
             int slots,
             Predicate<Ability> locked) {
+        return all(abilities, find, keys, now, slots, locked, ability -> -1);
+    }
+
+    /**
+     * Builds every slot of a player, knowing which abilities are locked and which are charging.
+     *
+     * @param locked whether something other than its cooldown or cost stops an ability
+     * @param charging how many whole seconds an ability has been charging; negative if it is not
+     * @see #all(PlayerAbilities, Function, IntFunction, Instant, int)
+     */
+    public static List<SlotView> all(
+            PlayerAbilities abilities,
+            Function<String, Optional<Ability>> find,
+            IntFunction<String> keys,
+            Instant now,
+            int slots,
+            Predicate<Ability> locked,
+            ToLongFunction<Ability> charging) {
         List<SlotView> views = new ArrayList<>();
         for (int slot = 1; slot <= slots; slot++) {
             String id = abilities.slots().get(slot);
@@ -92,7 +113,10 @@ public record SlotView(int slot, String key, String name, State state, long seco
             int mastery = (int) instance.mastery();
             String name = ability.get().displayName();
             String icon = ability.get().icon();
-            if (instance.toggled()) {
+            long gathering = charging.applyAsLong(ability.get());
+            if (gathering >= 0) {
+                views.add(new SlotView(slot, key, name, State.CHARGING, gathering, mastery, icon));
+            } else if (instance.toggled()) {
                 views.add(new SlotView(slot, key, name, State.ON, 0, mastery, icon));
             } else if (now.isBefore(instance.cooldownUntil())) {
                 long millis = Duration.between(now, instance.cooldownUntil()).toMillis();

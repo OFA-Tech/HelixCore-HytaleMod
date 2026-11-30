@@ -13,6 +13,7 @@ import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Weakness;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 
 /**
@@ -41,6 +42,9 @@ public final class NeedService implements NeedsApi {
     private final Map<String, Breath> breaths = new ConcurrentHashMap<>();
     // Who stands in air their body cannot breathe; the game's breathing check reads it many times a second.
     private final Set<PlayerId> choking = ConcurrentHashMap.newKeySet();
+    private final Map<String, Weakness> weaknesses = new ConcurrentHashMap<>();
+    // "player|weakness" of everyone exposed now, so the warning and what is carried are given once.
+    private final Set<String> exposed = ConcurrentHashMap.newKeySet();
     private final PlayerFacts facts;
 
     /**
@@ -66,6 +70,11 @@ public final class NeedService implements NeedsApi {
     @Override
     public void register(Need need) {
         needs.put(need.energy(), need);
+    }
+
+    @Override
+    public void register(Weakness weakness) {
+        weaknesses.put(weakness.id(), weakness);
     }
 
     @Override
@@ -95,6 +104,7 @@ public final class NeedService implements NeedsApi {
         online.remove(player);
         choking.remove(player);
         empty.removeIf(key -> key.startsWith(player.value() + "|"));
+        exposed.removeIf(key -> key.startsWith(player.value() + "|"));
     }
 
     /** Called every second. */
@@ -105,6 +115,27 @@ public final class NeedService implements NeedsApi {
                 step(player, need, has.contains(need.energy()));
             }
             breathe(player);
+            for (Weakness weakness : weaknesses.values()) {
+                expose(player, weakness);
+            }
+        }
+    }
+
+    private void expose(PlayerId player, Weakness weakness) {
+        String key = player.value() + "|" + weakness.id();
+        String source = "weakness:" + weakness.id();
+        if (powers.trait(player, weakness.id()) > 0 && weakness.when().holds(player, facts)) {
+            if (exposed.add(key)) {
+                powers.set(player, source, weakness.carries());
+                if (!weakness.warning().isEmpty()) {
+                    warnings.post(player, weakness.name(), weakness.warning());
+                }
+            }
+            if (!weakness.whileExposed().isEmpty()) {
+                actions.accept(player, weakness.whileExposed());
+            }
+        } else if (exposed.remove(key)) {
+            powers.set(player, source, List.of());
         }
     }
 

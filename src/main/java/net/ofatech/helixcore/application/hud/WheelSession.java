@@ -173,8 +173,14 @@ public final class WheelSession {
             Result<AbilityUse> use = abilities.use(player, value);
             if (use.isSuccess()) {
                 // An instant power closes the wheel; a switch stays so the player sees it flip.
-                close = use.value().kind() == AbilityUse.Kind.PRESSED;
-                info = name(value) + (use.value().kind() == AbilityUse.Kind.TOGGLED_OFF ? " is off." : " used.");
+                AbilityUse.Kind kind = use.value().kind();
+                close = kind == AbilityUse.Kind.PRESSED || kind == AbilityUse.Kind.RELEASED;
+                info = name(value)
+                        + (kind == AbilityUse.Kind.TOGGLED_OFF
+                                ? " is off."
+                                : kind == AbilityUse.Kind.CHARGING
+                                        ? " is charging; use it again to let it go."
+                                        : " used.");
             } else {
                 info = use.error().description();
             }

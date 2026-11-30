@@ -12,6 +12,9 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-abilities` | Lists the abilities, yours and your slots |
 | `/hx-slot <slot> <ability>` | Puts one of your abilities in a slot (1 to 6) |
 | `/hx-mode <ability>` | Switches one of your abilities to its next mode |
+| `/hx-construct-save <name> <size>` | Saves the shape of what is built in front of you as a construct (size 1 to 9) |
+| `/hx-construct-choose <name>` | Chooses the construct your construct power builds |
+| `/hx-construct-delete <name>` | Deletes one of your saved constructs |
 | `/hx-wheel` | Opens the wheel of all your powers |
 | `/hx-hub` | Opens your character page: level, skills, quests, shop, group and summons |
 | `/hx-status` | Shows your species, traits and energies |

@@ -44,6 +44,7 @@ Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updatin
 |---|---|
 | `ofatech.helixcore.admin` | The admin [commands](Commands) |
 | `ofatech.helixcore.flight.break` | Breaking blocks while flying fast with a flight ability that allows it |
+| `ofatech.helixcore.construct` | Conjuring temporary blocks with a construct power |
 
 ## Trying it without a server of your own
 

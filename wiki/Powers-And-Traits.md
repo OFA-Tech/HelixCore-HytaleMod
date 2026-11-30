@@ -37,6 +37,9 @@ A trait is a number every holder has, summed from all sources.
 | `helixcore:mining-haste` | block damage times one plus it |
 | `helixcore:second-chance` | a hit that would kill leaves a fifth of health, once every five minutes |
 | `helixcore:resistance-<damage cause>` | damage taken from that cause times one minus it; negative is a weakness. The cause id is in lower case |
+| `helixcore:weakness-to-<species tag>` | extra damage taken from anyone with that species tag: 0.5 is half as much again |
+| `helixcore:bane-<species tag>` | extra damage dealt to anyone with that species tag |
+| `helixcore:weakness-item-<item id>` | extra damage taken from anyone holding that item, such as a silver blade. The item id is in lower case |
 
 Your own:
 
@@ -44,6 +47,28 @@ Your own:
 powers.register(new Trait("mymod:reach", stacking, 0));   // add, multiply or max
 double reach = powers.trait(playerId, "mymod:reach");
 ```
+
+## Meters: bars that fill from what you do
+
+Rage from hits given and taken, corruption from kills, a signature gauge from landing techniques. A `Meter` sits
+on an energy (register it with no regeneration and `startingEmpty()`), says which [signals](Signals) fill it,
+how it drains when the player is idle, and what happens as it rises. `api.meters()`.
+
+```java
+energies.register(new Resource("mymod:rage", "Rage", 100, 0).startingEmpty());
+meters.register(new Meter("mymod:rage",
+        Map.of("hit", 5.0, "hurt", 8.0, "kill", 15.0),      // what fills it
+        4, Duration.ofSeconds(6),                            // 4 a second, after 6 seconds without a gain
+        List.of(
+                new Meter.Threshold(0.5, "You are enraged.", List.of(),
+                        List.of(new Contribution.TraitBonus("helixcore:strength", 0.3))),     // while half full
+                new Meter.Threshold(1, "You lose control.",
+                        List.of(new Action.EnterForm("mymod:hulk")), List.of()))));           // on filling up
+```
+
+HelixCore fires `hit` when a player hurts something, `hurt` when a creature or player hurts them, and `kill`.
+Abilities can cost a meter like any energy, which is how a signature move spends a full gauge. A threshold's
+`onReach` runs once each time the bar rises to it, so a forced transformation at full is one action.
 
 ## Looks
 
