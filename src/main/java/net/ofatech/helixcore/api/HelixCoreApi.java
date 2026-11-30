@@ -149,6 +149,11 @@ public interface HelixCoreApi {
     BondsApi bonds();
 
     /**
+     * @return rites: patterns of blocks that do something when their centre is used
+     */
+    RitesApi rites();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

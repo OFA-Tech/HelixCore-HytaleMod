@@ -81,3 +81,8 @@ open somewhere. Then:
 
 The Tester race needs an invitation: have a second player make a home, walk in, and expect to be put back
 outside until they `/hx-home-invite` you.
+
+## A rite, with the test pack
+
+Place a torch, stand three more torches two blocks from it, carry a fibre, and use the middle torch. Expect
+"You work Torch Ring" and 100 coin. With a torch missing, expect to be told how many more it needs.

@@ -240,6 +240,13 @@
   ],
   "homes": {"beds": ["Bed"], "doors": ["Door"]},
   "residents": [{"id": "test:elder", "name": "Elder", "role": "Kweebec_Elder"}],
+  "rites": [
+    {"id": "test:torch-ring", "name": "Torch Ring", "centre": "Torch",
+     "rings": [{"block": "Torch", "radius": 2, "least": 3}],
+     "items": [{"item": "Ingredient_Fibre", "count": 1}], "cooldown": 10,
+     "do": [{"do": "energy", "energy": "test:coin", "amount": 100},
+            {"do": "flag", "name": "test-rite-worked"}]}
+  ],
   "bonds": [
     {"id": "test:friendship", "name": "Friendship", "most": 3, "radius": 32, "stages": [
       {"name": "Acquainted", "after": 0},

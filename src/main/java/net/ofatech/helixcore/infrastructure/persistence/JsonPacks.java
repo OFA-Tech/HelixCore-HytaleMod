@@ -26,6 +26,7 @@ import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Rite;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
 import net.ofatech.helixcore.domain.model.creature.Creature;
@@ -436,6 +437,34 @@ public final class JsonPacks implements PacksApi {
                 problems.add(name + ": mixedRaces: must be a whole number");
             }
         }
+        each(pack, "rites", name, problems, o -> {
+            List<Rite.Ring> rings = new ArrayList<>();
+            for (JsonElement element : array(o, "rings")) {
+                JsonObject ring = element.getAsJsonObject();
+                rings.add(new Rite.Ring(
+                        text(ring, "block"), (int) number(ring, "radius", 1), (int) number(ring, "least", 1)));
+            }
+            List<Rite.Point> points = new ArrayList<>();
+            for (JsonElement element : array(o, "points")) {
+                JsonObject point = element.getAsJsonObject();
+                points.add(new Rite.Point(
+                        (int) number(point, "x", 0),
+                        (int) number(point, "y", 0),
+                        (int) number(point, "z", 0),
+                        text(point, "block")));
+            }
+            api.rites()
+                    .register(new Rite(
+                            text(o, "id"),
+                            text(o, "name"),
+                            text(o, "centre"),
+                            rings,
+                            points,
+                            itemCosts(o),
+                            o.has("when") ? Optional.of(condition(text(o, "when"))) : Optional.empty(),
+                            o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
+                            actions(o, "do")));
+        });
         each(pack, "bonds", name, problems, o -> {
             List<Bond.Stage> stages = new ArrayList<>();
             for (JsonElement element : array(o, "stages")) {

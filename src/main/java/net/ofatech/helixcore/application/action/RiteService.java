@@ -1,0 +1,118 @@
+package net.ofatech.helixcore.application.action;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.RitesApi;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Rite;
+import net.ofatech.helixcore.domain.model.world.HomeRules;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
+
+/** The rites there are, and working one. */
+public final class RiteService implements RitesApi {
+
+    private final Map<String, Rite> rites = new ConcurrentHashMap<>();
+    private final PlayerItems items;
+    private final PlayerFacts facts;
+    private final BiConsumer<PlayerId, List<Action>> actions;
+    private final BiConsumer<PlayerId, String> signal;
+    private final Clock clock;
+    // "player|rite" -> the millisecond it can be worked again
+    private final Map<String, Long> ready = new ConcurrentHashMap<>();
+
+    public RiteService(
+            PlayerItems items,
+            PlayerFacts facts,
+            BiConsumer<PlayerId, List<Action>> actions,
+            BiConsumer<PlayerId, String> signal,
+            Clock clock) {
+        this.items = items;
+        this.facts = facts;
+        this.actions = actions;
+        this.signal = signal;
+        this.clock = clock;
+    }
+
+    @Override
+    public void register(Rite rite) {
+        rites.put(rite.id(), rite);
+    }
+
+    /**
+     * @return whether using a block of that id can work a rite at all
+     */
+    public boolean centre(String blockId) {
+        return rites.values().stream().anyMatch(rite -> HomeRules.named(blockId, List.of(rite.centre())));
+    }
+
+    /**
+     * A player used a block that is the centre of some rite: the first rite whose pattern is drawn there is
+     * worked, if the player can pay for it.
+     *
+     * @param blockId the block used
+     * @param blocks the blocks around it
+     * @return one line to tell the player; empty if the block is no rite's centre
+     */
+    public String use(PlayerId player, String blockId, Rite.Blocks blocks) {
+        List<Rite> here = new ArrayList<>();
+        for (Rite rite : new java.util.TreeMap<>(rites).values()) {
+            if (HomeRules.named(blockId, List.of(rite.centre()))) {
+                here.add(rite);
+            }
+        }
+        if (here.isEmpty()) {
+            return "";
+        }
+        Rite nearest = null;
+        List<String> lacking = null;
+        for (Rite rite : here) {
+            List<String> missing = rite.missing(blocks);
+            if (missing.isEmpty()) {
+                return work(player, rite);
+            }
+            if (lacking == null || missing.size() < lacking.size()) {
+                nearest = rite;
+                lacking = missing;
+            }
+        }
+        return nearest.name() + " still needs " + String.join(", ", lacking) + ".";
+    }
+
+    private String work(PlayerId player, Rite rite) {
+        String key = player.value() + "|" + rite.id();
+        long now = clock.millis();
+        Long again = ready.get(key);
+        if (again != null && now < again) {
+            return rite.name() + " can be worked again in " + Math.max(1, (again - now) / 1000) + " s.";
+        }
+        if (rite.when().isPresent() && !rite.when().get().holds(player, facts)) {
+            return rite.name() + " cannot be worked now.";
+        }
+        for (ItemCost offering : rite.offerings()) {
+            if (items.count(player, offering.itemId()) < offering.count()) {
+                return rite.name() + " asks for " + offering.count() + " " + offering.itemId() + ".";
+            }
+        }
+        for (ItemCost offering : rite.offerings()) {
+            items.take(player, offering.itemId(), offering.count());
+        }
+        if (!rite.cooldown().isZero()) {
+            ready.put(key, now + rite.cooldown().toMillis());
+        }
+        actions.accept(player, rite.actions());
+        signal.accept(player, "rite:" + rite.id());
+        return "You work " + rite.name() + ".";
+    }
+
+    /** Drops the cooldowns of a player who left. */
+    public void forget(PlayerId player) {
+        ready.keySet().removeIf(key -> key.startsWith(player.value() + "|"));
+    }
+}

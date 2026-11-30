@@ -297,6 +297,49 @@ public final class HytaleHomes implements Rooms {
         };
     }
 
+    /** Hears the centre of a rite being used: the blocks around it are read and the rite, if drawn, is worked. */
+    public EntityEventSystem<EntityStore, UseBlockEvent.Post> rites(
+            Predicate<String> centres,
+            java.util.function.BiFunction<
+                            PlayerId,
+                            String,
+                            java.util.function.Function<net.ofatech.helixcore.domain.model.action.Rite.Blocks, String>>
+                    worked) {
+        return new EntityEventSystem<>(UseBlockEvent.Post.class) {
+            @Override
+            public void handle(
+                    int index,
+                    @Nonnull ArchetypeChunk<EntityStore> chunk,
+                    @Nonnull Store<EntityStore> store,
+                    @Nonnull CommandBuffer<EntityStore> commands,
+                    @Nonnull UseBlockEvent.Post event) {
+                PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
+                BlockType type = event.getBlockType();
+                if (player == null || type == null || !centres.test(type.getId())) {
+                    return;
+                }
+                Vector3i at = event.getTargetBlock();
+                World world = store.getExternalData().getWorld();
+                PlayerId id = PlayerId.of(player.getUuid());
+                report(
+                        id,
+                        () -> worked.apply(id, type.getId()).apply((x, y, z) -> {
+                            int block = HytaleConstructs.block(world, at.x + x, at.y + y, at.z + z);
+                            BlockType found = block == BlockType.EMPTY_ID
+                                    ? null
+                                    : BlockType.getAssetMap().getAsset(block);
+                            return found == null || found.getId() == null ? "" : found.getId();
+                        }));
+            }
+
+            @Nullable
+            @Override
+            public Query<EntityStore> getQuery() {
+                return PlayerRef.getComponentType();
+            }
+        };
+    }
+
     /** Hears a home block being broken: only its owner may, and then it is a home no longer. */
     public EntityEventSystem<EntityStore, BreakBlockEvent> broken(Predicate<String> beds, Listener listener) {
         return new EntityEventSystem<>(BreakBlockEvent.class) {

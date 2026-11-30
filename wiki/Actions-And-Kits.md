@@ -218,3 +218,36 @@ Flight breaks blocks only for players with the permission `ofatech.helixcore.fli
 `api.movement().particles(player, effectId)` shows one of the game's particle effects at a player.
 
 The wall-climb, dark-vision, mining-haste and second-chance behaviours are [traits](Powers-And-Traits), not kits.
+
+## Rites
+
+A **rite** is a pattern of blocks in the world that does something when the block at its centre is used: an
+alchemy circle, a witch's rite, a summoning ring. The player draws it, carries what it asks for, and uses the
+centre.
+
+```json
+{"rites": [{"id": "mymod:stone-pillar", "name": "Stone Pillar", "centre": "Chalk",
+   "rings":  [{"block": "Chalk", "radius": 2, "least": 8}],
+   "points": [{"x": 0, "y": 1, "z": 3, "block": "Candle"}],
+   "items":  [{"item": "Rock_Stone", "count": 4}],
+   "when": "night", "cooldown": 30,
+   "do": [{"do": "construct", "shape": "pillar", "block": "Rock_Stone", "size": 4, "time": 60}]}]}
+```
+
+- **centre**, and every `block`, is a word of a block's id: `Chalk` matches `Deco_Chalk_White`.
+- **rings** asks for a number of blocks at a distance from the centre, level with it and counted to the nearest
+  whole block, so a ring need not be perfect: `least` says how many of the cells at that distance must be
+  filled.
+- **points** asks for a block at an exact place from the centre (x east, y up, z south).
+- **items** are taken from the player when the rite works, all or none; **when** is a condition as for a
+  trigger; **cooldown** is counted for each player.
+- **do** is any list of actions, run for the player who worked it. The signal `rite:<id>` fires.
+
+Using a centre whose pattern is not drawn says what is missing ("Stone Pillar still needs 3 more Chalk 2
+block(s) out"), for the rite that comes closest. Several rites can share a centre block; the first whose
+pattern is drawn is worked, in id order, so draw the larger pattern for the greater rite. Patterns reach at
+most 6 blocks from the centre. From code: `api.rites().register(new Rite(...))`.
+
+Known limits: the pattern is not used up, so the blocks stay for the next working; add an action that changes
+them if they should not. Actions happen at the player, not at the centre. Using the centre block also does
+whatever the game does with that block.

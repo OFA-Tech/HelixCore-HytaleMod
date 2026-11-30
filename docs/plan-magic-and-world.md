@@ -12,7 +12,7 @@ pass of `bash tools/boot_check.sh`. Phases 1 to 3 are the foundation the rest st
 World generation, cities, dungeons, structures, models, animations and cut scenes are content, not framework.
 A content mod builds them; HelixCore gives it the systems below.
 
-## Phase 1: items as costs and ingredients
+## Phase 1: items as costs and ingredients (done 2026-11-30, but for prices on nodes and journeys)
 
 *Needed by: all five. Size: small. Depends on: nothing.*
 
@@ -28,7 +28,7 @@ Today an ability costs an energy and nothing else. `PlayerItems` can already tak
 
 Check: pure rules for "can pay / pay" with a fake inventory.
 
-## Phase 2: rites
+## Phase 2: rites (done 2026-11-30; activation by an ability is not built)
 
 *Needed by: both alchemy mods, Enchanted, Mushoku Tensei's magic circles. Size: medium. Depends on: phase 1.*
 
@@ -118,7 +118,7 @@ is saved as a personal ability, the way construct designs are saved, and costs w
 *Needed by: DragonMine Z, Naruto Shippuden, Mine Piece (added 2026-11-30 after reading their pages). The parts
 are independent of each other and of phases 1 to 8, except where said.*
 
-- **Forms that cost to hold** (small): a form with an upkeep per second, as released weapons have, that ends
+- **Forms that cost to hold** (done 2026-11-30, without the mastery): a form with an upkeep per second, as released weapons have, that ends
   when it cannot be paid; and a mastery for each form that lowers the cost. Transformations in Dragon Ball
   drain ki.
 - **Encounters** (medium): waves of creatures at a place, with a timer, stages, and rewards for those who took

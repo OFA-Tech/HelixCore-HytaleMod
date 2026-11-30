@@ -48,6 +48,7 @@ import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
+import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
@@ -1343,6 +1344,18 @@ public final class Main extends JavaPlugin {
                         return "The days must be a whole number.";
                     }
                 });
+        RiteService rites = new RiteService(
+                new HytaleItems(errors),
+                facts,
+                actions::run,
+                (player, signal) -> progress.signal(player, signal, 1),
+                clock);
+        getEntityStoreRegistry()
+                .registerSystem(
+                        rooms.rites(rites::centre, (player, block) -> blocks -> rites.use(player, block, blocks)));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> rites.forget(left.player().id()));
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1652,6 +1665,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.BondsApi bonds() {
                 return bonds;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.RitesApi rites() {
+                return rites;
             }
 
             @Override
