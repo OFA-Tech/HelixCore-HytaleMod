@@ -169,3 +169,15 @@ In a pack: `"drills": [{"id", "name", "kind": "timing" | "sequence", "rounds": 5
 A strike is judged by where the marker is when the click reaches the server, so with a high ping the marker a
 player sees runs behind; the good cells either side of the target are there to forgive it. The keys of a
 sequence are buttons on the page, not the keyboard: a page cannot read keys.
+
+## Recipes: things that need no new feature
+
+- **Ammo**: an energy with `"perSecond": 0` is a magazine. The ability's `cost` takes one round; a reload ability,
+  an item's `gives`, or a shop offer adds rounds with the `energy` action. Its bar shows on the HUD.
+- **Stat points bought with training**: make a drill pay an energy such as `mymod:tp`, then give a skill tree
+  nodes with `"price": {"energy": "mymod:tp", "amount": 50}`, `"cost": 0`, several `ranks`, and a trait in
+  `gives`. Each rank bought is one more point of the stat.
+- **A weighted suit or gravity room**: a form, an accessory or a zone-triggered gene that gives
+  `helixcore:training-gain` 2 and `helixcore:move-speed` 0.7.
+- **A counter**: `status` yourself `helixcore:guard` for a second, and react to the `hurt` signal with a `burst`.
+- **A limited-use ultimate**: `"dailyUses": 1` on the ability, behind a meter threshold's `onReach`.

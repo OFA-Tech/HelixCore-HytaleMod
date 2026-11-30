@@ -71,7 +71,8 @@ public final class HubTabs {
             GeneticsApi genetics,
             EnergyService energies,
             StandingService standings,
-            net.ofatech.helixcore.application.need.AfflictionService afflictions) {
+            net.ofatech.helixcore.application.need.AfflictionService afflictions,
+            net.ofatech.helixcore.application.need.NeedService needs) {
         return new Simple(
                 "character",
                 "Character",
@@ -112,6 +113,17 @@ public final class HubTabs {
                                     full ? "At its maximum" : "No points to spend"));
                         }
                     }
+                    if (needs.choking(player)) {
+                        cards.add(Card.show(Suit.RED, "Air", "", "You cannot breathe here.", Mark.LIVE, "Choking"));
+                    }
+                    needs.weaknessesOf(player)
+                            .forEach((name, exposed) -> cards.add(Card.show(
+                                    Suit.RED,
+                                    name,
+                                    "",
+                                    "A weakness of what you are.",
+                                    exposed ? Mark.LIVE : Mark.PLAIN,
+                                    exposed ? "Exposed now" : "Not exposed")));
                     afflictions
                             .current(player)
                             .forEach((name, stage) -> cards.add(

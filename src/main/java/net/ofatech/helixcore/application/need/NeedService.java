@@ -107,6 +107,19 @@ public final class NeedService implements NeedsApi {
         exposed.removeIf(key -> key.startsWith(player.value() + "|"));
     }
 
+    /**
+     * @return the weaknesses the player has, by name, each with whether they are exposed to it now
+     */
+    public Map<String, Boolean> weaknessesOf(PlayerId player) {
+        Map<String, Boolean> found = new java.util.TreeMap<>();
+        for (Weakness weakness : weaknesses.values()) {
+            if (powers.trait(player, weakness.id()) > 0) {
+                found.put(weakness.name(), exposed.contains(player.value() + "|" + weakness.id()));
+            }
+        }
+        return found;
+    }
+
     /** Called every second. */
     public void tick() {
         for (PlayerId player : online) {

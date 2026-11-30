@@ -830,7 +830,7 @@ public final class Main extends JavaPlugin {
                 player -> new HubSession(
                         player,
                         java.util.List.of(
-                                HubTabs.character(levels, choices, genetics, energies, standings, afflictions),
+                                HubTabs.character(levels, choices, genetics, energies, standings, afflictions, needs),
                                 HubTabs.skills(
                                         progress,
                                         id -> abilities
