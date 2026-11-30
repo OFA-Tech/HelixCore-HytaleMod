@@ -135,6 +135,25 @@ public final class Main extends JavaPlugin {
     // Kept so that the constructs still standing can be taken away when the server stops.
     private HytaleConstructs constructs;
 
+    // ControlCore's scheduler runs nothing faster than once a second; trails and drills need more often than that.
+    private final java.util.concurrent.ScheduledExecutorService fast =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(work -> {
+                Thread thread = new Thread(work, "HelixCore-fast");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    // A repeating task that throws is never run again, so every one is caught and logged.
+    private Runnable guarded(String name, Runnable work) {
+        return () -> {
+            try {
+                work.run();
+            } catch (RuntimeException e) {
+                getLogger().at(java.util.logging.Level.WARNING).withCause(e).log("The " + name + " tick failed");
+            }
+        };
+    }
+
     public Main(@Nonnull JavaPluginInit init) {
         super(init);
     }
@@ -383,13 +402,15 @@ public final class Main extends JavaPlugin {
                 movement.hurl(player, hurl.speed());
             }
         });
-        controlCore
-                .scheduler()
-                .every(
-                        Duration.ofMillis(250),
+        fast.scheduleAtFixedRate(
+                guarded(
+                        "trails",
                         () -> powers.trailing()
                                 .forEach((player, effects) ->
-                                        effects.forEach(effect -> movement.particles(player, effect))));
+                                        effects.forEach(effect -> movement.particles(player, effect)))),
+                250,
+                250,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
         progress.onSignal((player, signal, amount) -> actions.onSignal(player, signal));
         levels.choices((player, choice) -> choices.of(player).active().containsValue(choice));
         CreatureService creatures =
@@ -886,7 +907,8 @@ public final class Main extends JavaPlugin {
                         PlayerLeft.class, left -> drillPage.forget(left.player().id()));
         actions.onTraining(training::open);
         // Ten times a second, so the marker of a timing drill moves cell by cell; idle while no drill is open.
-        controlCore.scheduler().every(Duration.ofMillis(100), drillPage::tick);
+        fast.scheduleAtFixedRate(
+                guarded("drills", drillPage::tick), 100, 100, java.util.concurrent.TimeUnit.MILLISECONDS);
         command(
                 "hx-train",
                 "Opens a training drill",
@@ -1228,6 +1250,7 @@ public final class Main extends JavaPlugin {
 
     @Override
     protected void shutdown() {
+        fast.shutdownNow();
         if (constructs != null) {
             constructs.clear();
         }

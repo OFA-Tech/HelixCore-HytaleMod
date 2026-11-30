@@ -126,3 +126,8 @@ publishing {
         }
     }
 }
+
+// The dev server's data folder is src/main/resources, so what it writes there must never ship in the jar.
+tasks.processResources {
+    exclude("packs/**", "*.tsv", "groups.json")
+}

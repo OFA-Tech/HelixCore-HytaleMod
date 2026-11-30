@@ -5,8 +5,8 @@ powers and quests will come from a separate content mod once the framework is re
 framework can be looked at in the game. To see more, drop a [data pack](../wiki/Data-Packs.md) with an ability, a
 tree and an energy into `mods/OFATech_HelixCore/packs/`.
 
-The server was started once on 2026-11-29 without a game client: it boots and no HelixCore system, command or key
-fails to register. Nothing a player does has run yet. Run `./gradlew runServer`, join as an operator, and note the
+The server was last started on 2026-11-30 on Hytale 0.7.7 without a game client: it boots, HelixCore is enabled, and
+the test pack loads with no problems. Nothing a player does has run yet. Run `./gradlew runServer`, join as an operator, and note the
 first step that does not behave as written, with the server log around it. When the client disconnects, the reason
 is in `%APPDATA%\Hytale\UserData\Logs\<date>_client.log`.
 
@@ -43,7 +43,8 @@ a zone drains the game's own breath bar.
 charged and moded abilities, a combo, marks and a parry, telekinesis and constructs, a suit form, two skill trees
 (karma forks, ranks, a gate, a priced node, a hidden node, a node off the edge of the window), a quest, a need,
 breathing, a sunlight weakness, a venom, a rage meter, an evolving blade and two training drills. Copy it to
-`mods/OFATech_HelixCore/packs/` before starting the server, then pick Tester with `/hx-race-pick`.
+`mods/OFATech_HelixCore/packs/` before starting the server (with `./gradlew runServer` that folder is
+`src/main/resources/packs/`, which git ignores and the jar leaves out), then pick Tester with `/hx-race-pick`.
 
 The admin commands in [the wiki](../wiki/Commands.md) reach the states play would take a while to earn:
 `/hx-standing test:karma 60`, `/hx-energy test:coin 500`, `/hx-reveal test:path secret`,
