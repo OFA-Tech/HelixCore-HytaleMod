@@ -118,3 +118,10 @@ which opens the tree.
 whose turning on came to nothing. `TelekinesisAbility.switchingOffWith(api.abilities())` uses it when a grab
 catches nothing; a pack's `grab` action cannot, so there a missed grab still leaves the toggle on until the next
 press.
+
+## A combo under way
+
+While a player is part of the way through a combo, the HUD shows a bar above their energies, named after the
+finisher with the steps done (`Crescent  1/2`), that runs down with the time left to press the next step.
+`api.abilities().comboProgress(player)` gives the same to your own HUD. The HUD redraws when an ability is used
+and once a second, so the bar steps down rather than gliding.

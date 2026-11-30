@@ -50,6 +50,17 @@ public final class HytaleFacts implements PlayerFacts {
                 false);
     }
 
+    /**
+     * Runs work on the thread of the world a player is in, where asking about them costs no wait. Does nothing
+     * for a player who is not in a world.
+     */
+    public void onWorld(PlayerId player, Runnable work) {
+        HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
+            work.run();
+            return null;
+        });
+    }
+
     @Override
     public boolean moving(PlayerId player, String state) {
         return HytalePlayers.ask(

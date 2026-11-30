@@ -94,6 +94,11 @@ public interface AbilitiesApi {
     Optional<String> locked(PlayerId player, String abilityId);
 
     /**
+     * @return the combo the player is part of the way through and can still go on with, for a HUD to show
+     */
+    Optional<net.ofatech.helixcore.domain.model.combo.ComboMatcher.Progress> comboProgress(PlayerId player);
+
+    /**
      * Switches a toggled ability off without running it: no {@code onUse}, no cooldown. For an ability whose
      * switching on came to nothing, such as a grab that caught nothing.
      */

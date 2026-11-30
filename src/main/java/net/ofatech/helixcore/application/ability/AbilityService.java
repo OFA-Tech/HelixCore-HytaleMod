@@ -349,6 +349,21 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     @Override
+    public Optional<ComboMatcher.Progress> comboProgress(PlayerId player) {
+        Session session = session(player);
+        synchronized (session) {
+            if (session.inputs.isEmpty()) {
+                return Optional.empty();
+            }
+            List<Combo> possible = combos.values().stream()
+                    .filter(combo -> combo.steps().stream().allMatch(step -> session.owns(step.input())))
+                    .sorted((a, b) -> a.id().compareTo(b.id()))
+                    .toList();
+            return ComboMatcher.progress(session.inputs, possible, clock.instant());
+        }
+    }
+
+    @Override
     public void switchOff(PlayerId player, String abilityId) {
         Session session = session(player);
         synchronized (session) {

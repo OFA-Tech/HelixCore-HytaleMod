@@ -188,10 +188,26 @@ public final class WeaponService implements WeaponsApi {
 
     /** Called every second. */
     public void tick() {
+        tick((player, work) -> work.run());
+    }
+
+    /**
+     * Called every second.
+     *
+     * @param runner runs one player's share of the work; the game gives it that player's world thread, where
+     *     asking what they hold costs no wait
+     */
+    public void tick(java.util.function.BiConsumer<PlayerId, Runnable> runner) {
         if (weapons.isEmpty()) {
             return;
         }
         for (PlayerId player : online) {
+            runner.accept(player, () -> settle(player));
+        }
+    }
+
+    private void settle(PlayerId player) {
+        {
             // Asked before the lock: both may wait for the world thread, and a hit on that thread waits for
             // this lock.
             Optional<String> inHand = held.apply(player);

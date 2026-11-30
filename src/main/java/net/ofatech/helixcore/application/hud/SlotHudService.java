@@ -78,7 +78,21 @@ public final class SlotHudService {
                             .charging(id, ability.id())
                             .map(java.time.Duration::toSeconds)
                             .orElse(-1L));
-            Shown now = new Shown(slots, bars.apply(id));
+            List<BarView> above = new java.util.ArrayList<>();
+            // A combo under way is a bar that runs down: how long there is to press its next step.
+            abilities
+                    .comboProgress(id)
+                    .ifPresent(combo -> above.add(new BarView(
+                            abilities
+                                            .find(combo.combo().result())
+                                            .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                                            .orElse("Combo")
+                                    + "  " + combo.done() + "/"
+                                    + combo.combo().steps().size(),
+                            combo.left().toMillis(),
+                            Math.max(1, combo.window().toMillis()))));
+            above.addAll(bars.apply(id));
+            Shown now = new Shown(slots, above);
             // Replaced only if nobody hid or redrew it meanwhile.
             if (!now.equals(before) && sent.replace(player, before, now)) {
                 hud.show(id, now.slots(), now.bars());

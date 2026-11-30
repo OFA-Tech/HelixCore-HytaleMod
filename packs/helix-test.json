@@ -46,7 +46,9 @@
       ]}
     ]}
   ],
-  "races": [{"id": "test:tester", "name": "Tester", "genes": {"test:body": {"fixed": ["tester", "tester"]}}}],
+  "races": [{"id": "test:tester", "name": "Tester",
+             "description": "Carries every system at once, so nothing is left untried.",
+             "genes": {"test:body": {"fixed": ["tester", "tester"]}}}],
   "abilities": [
     {"id": "test:strike", "name": "Strike", "category": "Combat", "group": "Melee", "icon": "claw",
      "activation": "press", "cooldown": 1, "maxMastery": 50,

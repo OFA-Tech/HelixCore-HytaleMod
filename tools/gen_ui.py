@@ -885,7 +885,7 @@ $C.@PageOverlay {
 
       Label #Info {
         Text: "";
-        Anchor: (Height: 64, Bottom: 10);
+        Anchor: (Height: 120, Bottom: 10);
         Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
       }
 

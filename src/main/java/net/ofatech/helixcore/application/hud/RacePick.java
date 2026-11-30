@@ -40,6 +40,12 @@ public final class RacePick {
     private final Map<String, String> choices = new LinkedHashMap<>();
     private Race race;
 
+    /** The button that makes the pick final. */
+    public static final String CONFIRM = "!confirm";
+
+    /** The button that goes back to the list of races. */
+    public static final String BACK = "!back";
+
     /**
      * @param races the races to offer, in the order to show them
      */
@@ -55,6 +61,22 @@ public final class RacePick {
                             .map(option -> new Option(option.id(), option.name()))
                             .toList());
         }
+        if (pending().isEmpty()) {
+            // The last step: a race is for good, so it is said once more and asked for.
+            StringBuilder words = new StringBuilder(race.name());
+            if (!race.description().isEmpty()) {
+                words.append(": ").append(race.description());
+            }
+            if (!choices.isEmpty()) {
+                words.append(" You chose ")
+                        .append(String.join(", ", choices.values()))
+                        .append('.');
+            }
+            words.append(" This cannot be changed afterwards.");
+            return new View(
+                    words.toString(),
+                    List.of(new Option(CONFIRM, "Become " + race.name()), new Option(BACK, "Choose another race")));
+        }
         String gene = pending().orElseThrow();
         return new View(
                 race.name() + ": choose your " + gene.substring(gene.indexOf(':') + 1) + ".",
@@ -66,7 +88,7 @@ public final class RacePick {
 
     /**
      * @param id the id of the button clicked; one that is not showing changes nothing
-     * @return the finished pick once nothing is left to choose, else empty and {@link #view} has the next step
+     * @return the finished pick once it is confirmed, else empty and {@link #view} has the next step
      */
     public Optional<Done> click(String id) {
         if (race == null) {
@@ -74,15 +96,21 @@ public final class RacePick {
                     .filter(option -> option.id().equals(id))
                     .findFirst()
                     .orElse(null);
+        } else if (pending().isEmpty()) {
+            if (id.equals(CONFIRM)) {
+                return Optional.of(new Done(race.id(), Map.copyOf(choices)));
+            }
+            if (id.equals(BACK)) {
+                race = null;
+                choices.clear();
+            }
         } else {
             pending()
                     .filter(gene ->
                             ((Race.Chosen) race.loci().get(gene)).options().contains(id))
                     .ifPresent(gene -> choices.put(gene, id));
         }
-        return race == null || pending().isPresent()
-                ? Optional.empty()
-                : Optional.of(new Done(race.id(), Map.copyOf(choices)));
+        return Optional.empty();
     }
 
     // Genes in id order, so the steps come in the same order every time; one option is no choice.

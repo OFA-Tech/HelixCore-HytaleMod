@@ -537,7 +537,7 @@ public final class JsonPacks implements PacksApi {
                 throw new DomainException("gene " + entry.getKey() + " needs fixed, rolled or chosen");
             }
         }
-        return new Race(text(o, "id"), text(o, "name"), loci);
+        return new Race(text(o, "id"), text(o, "name"), loci, text(o, "description", ""));
     }
 
     private static SkillTree tree(JsonObject o) {

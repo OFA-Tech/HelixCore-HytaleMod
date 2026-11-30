@@ -122,15 +122,27 @@ public final class NeedService implements NeedsApi {
 
     /** Called every second. */
     public void tick() {
+        tick((player, work) -> work.run());
+    }
+
+    /**
+     * Called every second.
+     *
+     * @param runner runs one player's share of the work; the game gives it that player's world thread, where
+     *     asking where they stand costs no wait
+     */
+    public void tick(java.util.function.BiConsumer<PlayerId, Runnable> runner) {
         for (PlayerId player : online) {
-            Set<String> has = powers.energies(player);
-            for (Need need : needs.values()) {
-                step(player, need, has.contains(need.energy()));
-            }
-            breathe(player);
-            for (Weakness weakness : weaknesses.values()) {
-                expose(player, weakness);
-            }
+            runner.accept(player, () -> {
+                Set<String> has = powers.energies(player);
+                for (Need need : needs.values()) {
+                    step(player, need, has.contains(need.energy()));
+                }
+                breathe(player);
+                for (Weakness weakness : weaknesses.values()) {
+                    expose(player, weakness);
+                }
+            });
         }
     }
 

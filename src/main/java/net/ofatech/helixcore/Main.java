@@ -491,10 +491,19 @@ public final class Main extends JavaPlugin {
         ticks.put("hud", hud::tick);
         ticks.put("notices", notices::tick);
         ticks.put("constructs", constructs::tick);
-        ticks.put("needs", needs::tick);
+        // Each player's share runs on their own world thread: there, asking where they stand or what they hold
+        // is a plain read, where from this thread every question would wait for the world to answer.
+        BiConsumer<PlayerId, Runnable> onWorld = (player, work) -> facts.onWorld(player, () -> {
+            try {
+                work.run();
+            } catch (RuntimeException e) {
+                errors.accept("A tick failed for " + player.value(), e);
+            }
+        });
+        ticks.put("needs", () -> needs.tick(onWorld));
         ticks.put("afflictions", afflictions::tick);
         ticks.put("meters", meters::tick);
-        ticks.put("weapons", weapons::tick);
+        ticks.put("weapons", () -> weapons.tick(onWorld));
         ticks.put("genetics", genetics::tick);
         ticks.put("forms", forms::tick);
         ticks.put("actions", actions::tick);

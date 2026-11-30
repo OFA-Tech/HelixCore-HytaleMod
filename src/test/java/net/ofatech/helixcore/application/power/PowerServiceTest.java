@@ -142,6 +142,42 @@ class PowerServiceTest {
     }
 
     @Test
+    void aComboUnderWayIsFoundUntilItsNextStepIsTooLate() {
+        var step = (java.util.function.Function<String, net.ofatech.helixcore.domain.model.combo.ComboStep>)
+                input -> new net.ofatech.helixcore.domain.model.combo.ComboStep(
+                        input, java.time.Duration.ofSeconds(2), java.util.Optional.empty());
+        var combo = new net.ofatech.helixcore.domain.model.combo.Combo(
+                "one-two-three",
+                java.util.List.of(step.apply("jab"), step.apply("jab"), step.apply("kick")),
+                "finisher");
+        java.time.Instant t = java.time.Instant.parse("2026-11-30T10:00:00Z");
+        var jab = new net.ofatech.helixcore.domain.model.combo.InputRecord("jab", t);
+        var jab2 = new net.ofatech.helixcore.domain.model.combo.InputRecord("jab", t.plusSeconds(1));
+        var matcher = net.ofatech.helixcore.domain.model.combo.ComboMatcher.class;
+
+        var one = net.ofatech.helixcore.domain.model.combo.ComboMatcher.progress(
+                java.util.List.of(jab), java.util.List.of(combo), t.plusMillis(500));
+        assertThat(one.orElseThrow().done()).isEqualTo(1);
+        assertThat(one.orElseThrow().left()).isEqualTo(java.time.Duration.ofMillis(1500));
+
+        var two = net.ofatech.helixcore.domain.model.combo.ComboMatcher.progress(
+                java.util.List.of(jab, jab2), java.util.List.of(combo), t.plusSeconds(2));
+        assertThat(two.orElseThrow().done()).as("the longest run counts").isEqualTo(2);
+
+        assertThat(net.ofatech.helixcore.domain.model.combo.ComboMatcher.progress(
+                        java.util.List.of(jab), java.util.List.of(combo), t.plusSeconds(3)))
+                .as("too late for the next step")
+                .isEmpty();
+        assertThat(net.ofatech.helixcore.domain.model.combo.ComboMatcher.progress(
+                        java.util.List.of(new net.ofatech.helixcore.domain.model.combo.InputRecord("kick", t)),
+                        java.util.List.of(combo),
+                        t))
+                .as("a kick starts nothing")
+                .isEmpty();
+        assertThat(matcher).isNotNull();
+    }
+
+    @Test
     void marksBelongToWhoPlacedThemStackToAMaximumFadeAndAreSpentWhole() {
         net.ofatech.helixcore.domain.model.action.Marks<String> marks =
                 new net.ofatech.helixcore.domain.model.action.Marks<>();

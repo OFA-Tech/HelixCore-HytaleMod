@@ -155,3 +155,6 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
   then fits that kind of slot.
 - Effect, projectile, particle, sound, model and item ids are the game's own. One that does not exist is logged
   when the action runs; nothing else stops.
+
+A race also takes `"description"`: a sentence or two shown on the last step of the race page, where the player
+is asked once more before the race becomes theirs for good.
