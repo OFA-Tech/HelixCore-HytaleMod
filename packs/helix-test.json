@@ -207,6 +207,10 @@
        {"at": 1, "notice": "Rage takes over.", "onReach": [{"do": "enterForm", "form": "test:suit"}]}
      ]}
   ],
+  "uniques": [
+    {"id": "test:crown", "name": "Test Crown", "takenByKill": true,
+     "gives": [{"trait": "helixcore:strength", "value": 0.5}]}
+  ],
   "drills": [
     {"id": "test:timing", "name": "Bag Work", "kind": "timing", "rounds": 5, "time": 3,
      "pays": {"energy": "test:coin", "amount": 10}},

@@ -250,6 +250,20 @@ public sealed interface Action {
     }
 
     /**
+     * Makes the player the holder of a one-holder power, if nobody holds it.
+     *
+     * @param uniqueId the power
+     */
+    record Claim(String uniqueId) implements Action {}
+
+    /**
+     * Lets go of a one-holder power the player holds.
+     *
+     * @param uniqueId the power
+     */
+    record Renounce(String uniqueId) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

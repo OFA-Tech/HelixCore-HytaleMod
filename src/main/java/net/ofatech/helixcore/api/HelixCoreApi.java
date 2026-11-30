@@ -114,6 +114,11 @@ public interface HelixCoreApi {
     MetersApi meters();
 
     /**
+     * @return powers only one player on the server can hold at a time
+     */
+    UniquesApi uniques();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

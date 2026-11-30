@@ -102,3 +102,21 @@ energies.add(playerId, "blood", 5);   // fed
 ## In a pack
 
 `energies` and `traits` in a [data pack](Data-Packs), and the `gives` lists everywhere.
+
+## One-holder powers
+
+A **unique** is a power only one player on the server can hold at a time: a stone, a throne, a title. Its
+holder carries what it gives; nobody else can claim it until it is let go or taken.
+
+```java
+api.uniques().register(new Unique("mymod:mind-stone", "Mind Stone",
+        List.of(new Contribution.AbilityGrant("mymod:read-minds")), true));
+api.uniques().claim(player, "mymod:mind-stone");      // Uniques.Held if someone else has it
+```
+
+The last argument is `takenByKill`: a player who kills the holder becomes the holder. Holders are kept in
+`uniques.tsv` in the mod's data folder, so a restart changes nothing, and a holder who is offline keeps the
+power. Give one from an ability, a quest or an altar with the action `new Action.Claim(id)`, and let it go with
+`new Action.Renounce(id)`. In a pack: `"uniques": [{"id", "name", "gives": [...], "takenByKill": true}]` and the
+actions `{"do": "claim", "unique": id}` and `{"do": "renounce", "unique": id}`. `/hx-uniques` shows who holds
+what.

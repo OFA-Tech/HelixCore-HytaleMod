@@ -65,6 +65,7 @@ import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
 import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.PowerService;
+import net.ofatech.helixcore.application.power.UniqueService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
@@ -94,6 +95,7 @@ import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
@@ -326,10 +328,14 @@ public final class Main extends JavaPlugin {
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
+        AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
                         (killer, victim, what) -> {
                             PlayerId player = PlayerId.of(killer);
+                            if (victim != null && uniquesLater.get() != null) {
+                                uniquesLater.get().onKill(player, PlayerId.of(victim));
+                            }
                             progress.signal(player, "kill", 1);
                             if (!what.isEmpty()) {
                                 progress.signal(player, "kill:" + what, 1);
@@ -816,6 +822,61 @@ public final class Main extends JavaPlugin {
                             accessories.open(player);
                             return "Opening your accessories";
                         }));
+        UniqueService uniques = new UniqueService(
+                new FileUniqueStore(getDataDirectory().resolve("uniques.tsv"), errors),
+                powers,
+                (player, title, body) -> notices.post(player, title, body));
+        uniquesLater.set(uniques);
+        actions.onUnique((player, action) -> {
+            if (action instanceof Action.Claim claim) {
+                var claimed = uniques.claim(player, claim.uniqueId());
+                if (!claimed.isSuccess()) {
+                    controlCore
+                            .notifications()
+                            .toast(player, "Power", claimed.error().description(), ToastLevel.WARNING, 3);
+                }
+            } else if (action instanceof Action.Renounce renounce
+                    && uniques.holder(renounce.uniqueId())
+                            .filter(player::equals)
+                            .isPresent()) {
+                uniques.release(renounce.uniqueId());
+            }
+        });
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> uniques.load(joined.player().id()));
+        command(
+                "hx-uniques",
+                "Lists the one-holder powers and who holds each",
+                null,
+                java.util.List.of(),
+                (player, args) -> uniques.registered().isEmpty()
+                        ? "There are no one-holder powers."
+                        : uniques.registered().stream()
+                                .map(unique -> unique.name() + ": "
+                                        + uniques.holder(unique.id())
+                                                .map(holder -> nameOf(holder.value()))
+                                                .orElse("nobody"))
+                                .collect(java.util.stream.Collectors.joining(", ")));
+        command(
+                "hx-unique-claim",
+                "Makes you the holder of a one-holder power",
+                HelixCommands.ADMIN,
+                java.util.List.of("power"),
+                (player, args) -> {
+                    var claimed = uniques.claim(player, args.get(0));
+                    return claimed.isSuccess()
+                            ? claimed.value().name() + " is yours."
+                            : claimed.error().description();
+                });
+        command(
+                "hx-unique-release",
+                "Takes a one-holder power from whoever holds it",
+                HelixCommands.ADMIN,
+                java.util.List.of("power"),
+                (player, args) -> uniques.release(args.get(0)) ? "Released." : "Nobody holds " + args.get(0) + ".");
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1087,6 +1148,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.TrainingApi training() {
                 return training;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.UniquesApi uniques() {
+                return uniques;
             }
 
             @Override

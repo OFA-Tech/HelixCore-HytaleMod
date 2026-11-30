@@ -41,6 +41,7 @@ public final class ActionService implements ActionsApi {
     private final Map<PlayerId, Map<String, Instant>> bonuses = new HashMap<>();
 
     private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
+    private volatile BiConsumer<PlayerId, Action> uniques = (player, action) -> {};
     private volatile net.ofatech.helixcore.domain.ports.PlayerFacts facts;
 
     private final Map<String, List<List<Action>>> reactions = new java.util.concurrent.ConcurrentHashMap<>();
@@ -105,6 +106,13 @@ public final class ActionService implements ActionsApi {
     }
 
     /**
+     * @param handler receives the player and an {@link Action.Claim} or {@link Action.Renounce}
+     */
+    public void onUnique(BiConsumer<PlayerId, Action> handler) {
+        uniques = handler;
+    }
+
+    /**
      * @param handler opens a drill, by id, for a player
      */
     public void onTraining(BiConsumer<PlayerId, String> handler) {
@@ -143,6 +151,8 @@ public final class ActionService implements ActionsApi {
                     case Action.Design design -> constructs.accept(player, design);
                     case Action.Grab grab -> constructs.accept(player, grab);
                     case Action.Hurl hurl -> constructs.accept(player, hurl);
+                    case Action.Claim claim -> uniques.accept(player, claim);
+                    case Action.Renounce renounce -> uniques.accept(player, renounce);
                     case Action.Train train -> training.accept(player, train.drillId());
                     case Action.Afflict afflict -> afflictions.accept(player, afflict);
                     case Action.Cure cure -> afflictions.accept(player, cure);

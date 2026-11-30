@@ -47,6 +47,7 @@ import net.ofatech.helixcore.domain.model.power.Form;
 import net.ofatech.helixcore.domain.model.power.Meter;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Drill;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -364,6 +365,17 @@ public final class JsonPacks implements PacksApi {
                     .register(new Meter(
                             text(o, "energy"), gains, number(o, "decay", 0), seconds(o, "decayAfter"), thresholds));
         });
+        each(
+                pack,
+                "uniques",
+                name,
+                problems,
+                o -> api.uniques()
+                        .register(new Unique(
+                                text(o, "id"),
+                                text(o, "name"),
+                                gives(o),
+                                o.has("takenByKill") && o.get("takenByKill").getAsBoolean())));
         each(pack, "drills", name, problems, o -> {
             JsonObject pays = o.has("pays") ? o.getAsJsonObject("pays") : new JsonObject();
             api.training()
@@ -798,6 +810,8 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "claim" -> new Action.Claim(text(a, "unique"));
+                        case "renounce" -> new Action.Renounce(text(a, "unique"));
                         case "if" -> new Action.If(plain(text(a, "when")), actions(a, "then"), actions(a, "else"));
                         case "respec" -> new Action.Respec(text(a, "tree"));
                         case "afflict" -> new Action.Afflict(text(a, "id"));

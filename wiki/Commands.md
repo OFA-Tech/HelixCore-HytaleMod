@@ -43,6 +43,12 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-shop` | Shows what the shop sells |
 | `/hx-shop-buy <offer>` | Buys something from the shop |
 
+### One-holder powers
+
+| Command | What it does |
+|---|---|
+| `/hx-uniques` | Lists the one-holder powers and who holds each |
+
 ### Training
 
 | Command | What it does |
@@ -117,6 +123,8 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-weapon-xp <weapon> <amount>` | Gives one of your weapons experience |
 | `/hx-reveal <tree> <node>` | Shows you a hidden node of a skill tree |
 | `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points |
+| `/hx-unique-claim <power>` | Makes you the holder of a one-holder power |
+| `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
