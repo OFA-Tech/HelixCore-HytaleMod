@@ -49,3 +49,10 @@ breathing, a sunlight weakness, a venom, a rage meter, an evolving blade and two
 The admin commands in [the wiki](../wiki/Commands.md) reach the states play would take a while to earn:
 `/hx-standing test:karma 60`, `/hx-energy test:coin 500`, `/hx-reveal test:path secret`,
 `/hx-weapon-xp test:blade 200`, `/hx-afflict test:venom`, `/hx-refresh`, `/hx-theme bloodmoon`.
+
+## Before you join: the boot check
+
+`bash tools/boot_check.sh` starts the dev server for 90 seconds without a game client, with the test pack loaded,
+and says whether the server booted, HelixCore was enabled and the pack loaded with no problems. Unit tests never
+run `Main.setup`, so run this after any change to how things are wired there. The full log is
+`build/boot-check.log`.
