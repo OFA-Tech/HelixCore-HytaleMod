@@ -144,6 +144,11 @@ public interface HelixCoreApi {
     AgingApi aging();
 
     /**
+     * @return ties between two players that deepen with age
+     */
+    BondsApi bonds();
+
+    /**
      * @return training minigames that pay an energy for the points scored
      */
     TrainingApi training();

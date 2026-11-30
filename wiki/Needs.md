@@ -282,3 +282,34 @@ Known limits: an item is marked and turned only while a player carries it, so on
 a player's hands does not age, and one in a chest turns when it is next picked up, not in the chest. Marked
 items do not stack with unmarked ones or with ones marked on another day. Items are looked at every ten
 seconds.
+
+### Bonds between two players
+
+A **bond** is a tie between two players that deepens with age: a friendship, a blood oath, a marriage, a
+master and an apprentice. One offers it, the other accepts, and either can break it. As it grows older it
+passes stages, and each stage gives both of them something while they are near each other.
+
+```json
+{"bonds": [{"id": "mymod:friendship", "name": "Friendship", "most": 5, "radius": 32, "stages": [
+    {"name": "Acquainted", "after": 0},
+    {"name": "Friends", "after": 7, "notice": "A week of friendship.",
+     "gives": [{"trait": "helixcore:strength", "value": 0.05}]},
+    {"name": "Sworn", "after": 60, "notice": "Sworn friends.",
+     "gives": [{"trait": "helixcore:strength", "value": 0.15}, {"ability": "mymod:rally"}]}]}]}
+```
+
+`most` is how many bonds of the kind one player can have; `radius` is how near the two must be for the bond to
+give anything, with 0 meaning anywhere as long as both are in the game. Players use `/hx-bond <player> <kind>`,
+`/hx-bond-accept`, `/hx-bond-break` and `/hx-bonds`. The signals are `bond:<kind>`, `bond-stage:<kind>:<stage>`
+and `bond-broken:<kind>`. A bond's days are days of the clock on the wall, since the two may be in different
+worlds; it grows whether or not they are in the game.
+
+For a symbiote or a familiar, which is a creature and not a player, use an [age](#ageing) given by the
+partner's bond instead.
+
+### Groups that grow old
+
+A group has an age from the day it was made, and a group perk can ask for it: `"minDays": 30` on a perk opens
+it once the group is thirty days old, in days of the clock on the wall. For how long one member has belonged,
+give every member a trait from a perk and register an [age](#ageing) on that trait with `"keeps": false`: it
+counts while they are in the group and starts over when they leave.

@@ -63,6 +63,15 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-home-invite <player>` | Invites a player into your homes |
 | `/hx-home-uninvite <player>` | Takes back a player's invitation |
 
+### Bonds
+
+| Command | What it does |
+|---|---|
+| `/hx-bonds` | Lists your bonds and how old each is |
+| `/hx-bond <player> <kind>` | Offers a player a bond |
+| `/hx-bond-accept` | Accepts the bond you were offered |
+| `/hx-bond-break <player> <kind>` | Ends a bond |
+
 ### Duels
 
 | Command | What it does |
@@ -171,6 +180,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-discover <place>` | Marks a place as found by you |
 | `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
 | `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
+| `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |

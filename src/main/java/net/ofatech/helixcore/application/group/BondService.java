@@ -1,0 +1,241 @@
+package net.ofatech.helixcore.application.group;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.BondsApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.domain.model.group.Bond;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.ports.BondStore;
+
+/** The bonds between players: making them, ending them, and what they give as they grow old. */
+public final class BondService implements BondsApi {
+
+    private static final long OFFER_SECONDS = 60;
+
+    private record Offer(PlayerId from, String kind, long until) {}
+
+    private final Map<String, Bond.Kind> kinds = new ConcurrentHashMap<>();
+    // Every use is inside synchronized (this).
+    private final List<Bond> bonds = new ArrayList<>();
+    private final Map<PlayerId, Offer> offers = new HashMap<>();
+    private final BondStore store;
+    private final PowersApi powers;
+    private final BiPredicate<PlayerId, PlayerId> near;
+    private final BiConsumer<PlayerId, String> signal;
+    private final NeedService.Warnings notices;
+    private final Clock clock;
+    // "player|kind|other" of what is being given now, so powers are set on a change and not every second.
+    private final Map<String, Integer> giving = new ConcurrentHashMap<>();
+
+    /**
+     * @param store keeps the bonds between runs
+     * @param powers carries what a bond gives
+     * @param near tells whether the second player is in the game and within the radius asked of the first;
+     *     see {@link #within}
+     * @param signal fires the signals of bonds
+     * @param notices tells the two what happened
+     * @param clock the time
+     */
+    public BondService(
+            BondStore store,
+            PowersApi powers,
+            BiPredicate<PlayerId, PlayerId> near,
+            BiConsumer<PlayerId, String> signal,
+            NeedService.Warnings notices,
+            Clock clock) {
+        this.store = store;
+        this.powers = powers;
+        this.near = near;
+        this.signal = signal;
+        this.notices = notices;
+        this.clock = clock;
+        bonds.addAll(store.load());
+    }
+
+    @Override
+    public void register(Bond.Kind kind) {
+        kinds.put(kind.id(), kind);
+    }
+
+    public List<Bond.Kind> kinds() {
+        return new ArrayList<>(new java.util.TreeMap<>(kinds).values());
+    }
+
+    @Override
+    public synchronized Result<Bond.Kind> offer(PlayerId from, PlayerId to, String kindId) {
+        Bond.Kind kind = kindId == null ? null : kinds.get(kindId);
+        if (kind == null) {
+            return Result.failure(Error.notFound("Bonds.Unknown", "There is no bond " + kindId + "."));
+        }
+        if (from.equals(to)) {
+            return Result.failure(Error.conflict("Bonds.Self", "A bond takes two."));
+        }
+        if (find(from, to, kindId).isPresent()) {
+            return Result.failure(Error.conflict("Bonds.Already", "You two already share that bond."));
+        }
+        if (count(from, kindId) >= kind.most() || count(to, kindId) >= kind.most()) {
+            return Result.failure(
+                    Error.conflict("Bonds.Full", "One of you has as many bonds of " + kind.name() + " as can be."));
+        }
+        offers.put(to, new Offer(from, kindId, now() + OFFER_SECONDS));
+        notices.post(to, kind.name(), "You are offered this bond. /hx-bond-accept to take it.");
+        return Result.success(kind);
+    }
+
+    @Override
+    public synchronized Result<Bond> accept(PlayerId player) {
+        Offer offer = offers.remove(player);
+        Bond.Kind kind = offer == null ? null : kinds.get(offer.kind());
+        if (kind == null
+                || offer.until() < now()
+                || find(offer.from(), player, offer.kind()).isPresent()
+                || count(offer.from(), offer.kind()) >= kind.most()
+                || count(player, offer.kind()) >= kind.most()) {
+            return Result.failure(Error.notFound("Bonds.NoOffer", "Nobody is waiting on your answer."));
+        }
+        Bond bond = new Bond(offer.kind(), offer.from().value(), player.value(), now(), -1);
+        bonds.add(bond);
+        store.save(List.copyOf(bonds));
+        for (PlayerId each : List.of(offer.from(), player)) {
+            notices.post(each, kind.name(), "The bond is made.");
+            signal.accept(each, "bond:" + kind.id());
+        }
+        return Result.success(bond);
+    }
+
+    @Override
+    public synchronized boolean end(PlayerId player, PlayerId other, String kindId) {
+        Optional<Bond> bond = find(player, other, kindId);
+        if (bond.isEmpty()) {
+            return false;
+        }
+        bonds.remove(bond.get());
+        store.save(List.copyOf(bonds));
+        Bond.Kind kind = kinds.get(kindId);
+        for (PlayerId each : List.of(player, other)) {
+            PlayerId partner = each.equals(player) ? other : player;
+            if (giving.remove(key(each, kindId, partner)) != null) {
+                powers.set(each, source(kindId, partner), List.of());
+            }
+            notices.post(each, kind == null ? kindId : kind.name(), "The bond is broken.");
+            signal.accept(each, "bond-broken:" + kindId);
+        }
+        return true;
+    }
+
+    @Override
+    public synchronized List<Bond> of(PlayerId player) {
+        return bonds.stream().filter(bond -> bond.of(player.value())).toList();
+    }
+
+    @Override
+    public synchronized long age(PlayerId player, PlayerId other, String kindId) {
+        return find(player, other, kindId).map(bond -> bond.ageDays(now())).orElse(-1L);
+    }
+
+    /**
+     * Makes a bond older or younger, for testing and for a rite that deepens one.
+     *
+     * @return whether there was one
+     */
+    public synchronized boolean grow(PlayerId player, PlayerId other, String kindId, long days) {
+        Optional<Bond> bond = find(player, other, kindId);
+        if (bond.isEmpty()) {
+            return false;
+        }
+        bonds.set(bonds.indexOf(bond.get()), bond.get().aged(days));
+        store.save(List.copyOf(bonds));
+        return true;
+    }
+
+    /**
+     * Called every second for one online player: each of their bonds gives what its age gives while the other
+     * is near, and a bond that reached a stage tells both once.
+     */
+    public void tick(PlayerId player) {
+        for (Bond bond : of(player)) {
+            Bond.Kind kind = kinds.get(bond.kind());
+            if (kind == null) {
+                continue;
+            }
+            PlayerId other = PlayerId.of(bond.other(player.value()));
+            int stage = kind.stageAt(bond.ageDays(now()));
+            if (stage > bond.reached()) {
+                reach(bond, kind, stage);
+            }
+            // -1 stands for giving nothing: they are apart, or the bond is too young to give.
+            int gives = stage >= 0 && within(kind, player, other) ? stage : -1;
+            Integer before = giving.put(key(player, kind.id(), other), gives);
+            if (before == null || before != gives) {
+                List<Contribution> carried =
+                        gives < 0 ? List.of() : kind.stages().get(gives).gives();
+                powers.set(player, source(kind.id(), other), carried);
+            }
+        }
+    }
+
+    // Asked through the predicate so the game can say "in the game and within this kind's radius".
+    private boolean within(Bond.Kind kind, PlayerId player, PlayerId other) {
+        return near.test(player, other) || (kind.radius() <= 0 && near.test(other, other));
+    }
+
+    private synchronized void reach(Bond bond, Bond.Kind kind, int stage) {
+        int at = bonds.indexOf(bond);
+        if (at < 0 || bonds.get(at).reached() >= stage) {
+            return;
+        }
+        bonds.set(at, bond.reaching(stage));
+        store.save(List.copyOf(bonds));
+        Bond.Stage reached = kind.stages().get(stage);
+        for (UUID each : List.of(bond.first(), bond.second())) {
+            PlayerId one = PlayerId.of(each);
+            if (!reached.notice().isEmpty()) {
+                notices.post(one, kind.name(), reached.notice());
+            }
+            signal.accept(one, "bond-stage:" + kind.id() + ":" + reached.name());
+        }
+    }
+
+    /** Drops what is kept in memory for a player who left; their bonds stay. */
+    public synchronized void forget(PlayerId player) {
+        offers.remove(player);
+        giving.keySet().removeIf(key -> key.startsWith(player.value() + "|"));
+    }
+
+    private Optional<Bond> find(PlayerId a, PlayerId b, String kindId) {
+        return bonds.stream()
+                .filter(bond -> bond.kind().equals(kindId) && bond.between(a.value(), b.value()))
+                .findFirst();
+    }
+
+    private long count(PlayerId player, String kindId) {
+        return bonds.stream()
+                .filter(bond -> bond.kind().equals(kindId) && bond.of(player.value()))
+                .count();
+    }
+
+    private long now() {
+        return clock.instant().getEpochSecond();
+    }
+
+    private static String key(PlayerId player, String kindId, PlayerId other) {
+        return player.value() + "|" + kindId + "|" + other.value();
+    }
+
+    private static String source(String kindId, PlayerId other) {
+        return "bond:" + kindId + ":" + other.value();
+    }
+}

@@ -51,6 +51,7 @@ import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
+import net.ofatech.helixcore.application.group.BondService;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
@@ -105,6 +106,7 @@ import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
@@ -1232,6 +1234,107 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("place"),
                 (player, args) -> travel.discover(player, args.get(0)) ? "Found." : "No such place, or you know it.");
+        HytaleTravel whereabouts = new HytaleTravel(errors);
+        java.util.concurrent.atomic.AtomicReference<BondService> bondsLater =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        BondService bonds = new BondService(
+                new JsonBondStore(getDataDirectory().resolve("bonds.json"), errors),
+                powers,
+                // Near: both in the game, in one world, and within the radius the kind of bond asks; asking
+                // about oneself asks only whether one is in the game.
+                (player, other) -> {
+                    var here = whereabouts.where(player);
+                    var there = whereabouts.where(other);
+                    if (here.isEmpty() || there.isEmpty()) {
+                        return false;
+                    }
+                    if (player.equals(other)) {
+                        return true;
+                    }
+                    double radius = bondsLater.get() == null
+                            ? 0
+                            : bondsLater.get().of(player).stream()
+                                    .filter(bond -> bond.of(other.value()))
+                                    .mapToDouble(bond -> bondsLater.get().kinds().stream()
+                                            .filter(kind -> kind.id().equals(bond.kind()))
+                                            .mapToDouble(net.ofatech.helixcore.domain.model.group.Bond.Kind::radius)
+                                            .findFirst()
+                                            .orElse(0))
+                                    .max()
+                                    .orElse(0);
+                    if (radius <= 0) {
+                        return true;
+                    }
+                    var a = here.get();
+                    var b = there.get();
+                    return a.world().equals(b.world())
+                            && Math.sqrt(Math.pow(a.x() - b.x(), 2)
+                                            + Math.pow(a.y() - b.y(), 2)
+                                            + Math.pow(a.z() - b.z(), 2))
+                                    <= radius;
+                },
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                clock);
+        bondsLater.set(bonds);
+        ticks.put(
+                "bonds",
+                () -> com.hypixel.hytale.server.core.universe.Universe.get()
+                        .getPlayers()
+                        .forEach(online -> bonds.tick(PlayerId.of(online.getUuid()))));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> bonds.forget(left.player().id()));
+        command(
+                "hx-bond",
+                "Offers a player a bond: /hx-bond <player> <kind>",
+                null,
+                java.util.List.of("player", "kind"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            var offered = bonds.offer(player, other, args.get(1));
+                            return offered.isSuccess()
+                                    ? "Offered."
+                                    : offered.error().description();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command("hx-bond-accept", "Accepts the bond you were offered", null, java.util.List.of(), (player, args) -> {
+            var made = bonds.accept(player);
+            return made.isSuccess() ? "The bond is made." : made.error().description();
+        });
+        command(
+                "hx-bond-break",
+                "Ends a bond: /hx-bond-break <player> <kind>",
+                null,
+                java.util.List.of("player", "kind"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> bonds.end(player, other, args.get(1))
+                                ? "The bond is broken."
+                                : "You share no such bond.")
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command("hx-bonds", "Lists your bonds and how old each is", null, java.util.List.of(), (player, args) -> {
+            String mine = bonds.of(player).stream()
+                    .map(bond -> bond.kind() + " with " + nameOf(bond.other(player.value())) + ", "
+                            + bond.ageDays(clock.instant().getEpochSecond()) + " day(s)")
+                    .collect(java.util.stream.Collectors.joining("; "));
+            return mine.isEmpty() ? "You have no bonds." : mine;
+        });
+        command(
+                "hx-bond-age",
+                "Makes a bond older or younger: /hx-bond-age <player> <kind> <days>",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "kind", "days"),
+                (player, args) -> {
+                    try {
+                        return HytalePlayers.byName(args.get(0))
+                                .map(other -> bonds.grow(player, other, args.get(1), Long.parseLong(args.get(2)))
+                                        ? "Done."
+                                        : "You share no such bond.")
+                                .orElse("There is no player " + args.get(0) + " online.");
+                    } catch (NumberFormatException e) {
+                        return "The days must be a whole number.";
+                    }
+                });
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1536,6 +1639,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.AgingApi aging() {
                 return aging;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.BondsApi bonds() {
+                return bonds;
             }
 
             @Override

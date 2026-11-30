@@ -229,6 +229,12 @@
   ],
   "homes": {"beds": ["Bed"], "doors": ["Door"]},
   "residents": [{"id": "test:elder", "name": "Elder", "role": "Kweebec_Elder"}],
+  "bonds": [
+    {"id": "test:friendship", "name": "Friendship", "most": 3, "radius": 32, "stages": [
+      {"name": "Acquainted", "after": 0},
+      {"name": "Friends", "after": 1, "notice": "A day of friendship.",
+       "gives": [{"trait": "helixcore:strength", "value": 0.1}]}]}
+  ],
   "aging": [
     {"id": "test:tester-age", "name": "Tester", "playedDay": 60,
      "stages": [{"name": "New", "after": 0},

@@ -83,7 +83,9 @@ public final class GroupService implements GroupsApi {
         this.nearby = nearby;
         this.clock = clock;
         types.put(Group.Type.PARTY.id(), Group.Type.PARTY);
-        store.load().forEach(group -> groups.put(group.id(), group));
+        // A group from before groups had an age starts ageing now.
+        long loaded = clock.instant().getEpochSecond();
+        store.load().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
     }
 
     /**
@@ -617,6 +619,7 @@ public final class GroupService implements GroupsApi {
                         || perk.minLevel() > level
                         || perk.minOnline() > here
                         || perk.minNearby() > near
+                        || perk.minDays() > group.ageDays(now())
                         || (!perk.minRank().isEmpty() && rules.height(perk.minRank()) > height)) {
                     continue;
                 }

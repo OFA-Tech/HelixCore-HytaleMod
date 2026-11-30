@@ -29,3 +29,4 @@ src/main/resources/*.tsv
 src/main/resources/flags.txt
 src/main/resources/groups.json
 src/main/resources/homes.json
+src/main/resources/bonds.json

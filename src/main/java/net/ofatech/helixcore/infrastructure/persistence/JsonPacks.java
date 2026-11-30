@@ -33,6 +33,7 @@ import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.group.Bond;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
@@ -199,7 +200,8 @@ public final class JsonPacks implements PacksApi {
                                 text(o, "minRank", ""),
                                 gives(o),
                                 scalings(o, "perNearby"),
-                                (int) number(o, "nearbyCap", 0))));
+                                (int) number(o, "nearbyCap", 0),
+                                (int) number(o, "minDays", 0))));
         if (pack.has("groups")) {
             try {
                 JsonObject o = pack.getAsJsonObject("groups");
@@ -422,6 +424,24 @@ public final class JsonPacks implements PacksApi {
                 problems,
                 o -> api.homes()
                         .register(new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
+        each(pack, "bonds", name, problems, o -> {
+            List<Bond.Stage> stages = new ArrayList<>();
+            for (JsonElement element : array(o, "stages")) {
+                JsonObject stage = element.getAsJsonObject();
+                stages.add(new Bond.Stage(
+                        text(stage, "name"),
+                        (long) number(stage, "after", 0),
+                        text(stage, "notice", ""),
+                        gives(stage)));
+            }
+            api.bonds()
+                    .register(new Bond.Kind(
+                            text(o, "id"),
+                            text(o, "name"),
+                            (int) number(o, "most", 1),
+                            number(o, "radius", 0),
+                            stages));
+        });
         each(pack, "aging", name, problems, o -> {
             List<Aging.Stage> stages = new ArrayList<>();
             for (JsonElement element : array(o, "stages")) {
