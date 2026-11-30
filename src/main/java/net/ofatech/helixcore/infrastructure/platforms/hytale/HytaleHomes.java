@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -39,8 +40,8 @@ import org.joml.Vector3d;
 import org.joml.Vector3i;
 
 /**
- * Reads rooms from the blocks of the world, keeps townspeople in them, and hears the home block being placed,
- * used and broken.
+ * Reads houses from the blocks of the world, keeps townspeople in them, and hears beds being placed, used and
+ * broken.
  */
 public final class HytaleHomes implements Rooms {
 
@@ -49,10 +50,10 @@ public final class HytaleHomes implements Rooms {
     /** What the three systems tell the homes. */
     public interface Listener {
 
-        /** A player placed or used a home block; answer with a line to tell them. */
+        /** A player placed or used a bed; answer with a line to tell them, or nothing to say nothing. */
         String settled(PlayerId player, String world, int x, int y, int z);
 
-        /** A player is breaking a home block; answer with why they may not, or empty. */
+        /** A player is breaking a bed; answer with why they may not, or empty. */
         Optional<String> broken(PlayerId player, String world, int x, int y, int z);
     }
 
@@ -69,46 +70,104 @@ public final class HytaleHomes implements Rooms {
     }
 
     @Override
-    public HomeRules.Room look(String worldName, int x, int y, int z, int largest) {
+    public HomeRules.Room look(String worldName, int x, int y, int z, HomeRules rules) {
         World world = Universe.get().getWorld(worldName);
-        Set<Long> cells = new HashSet<>();
+        Set<Long> house = new HashSet<>();
         Map<String, Integer> blocks = new HashMap<>();
         if (world == null) {
-            return new HomeRules.Room(cells, blocks, false, 0);
+            return new HomeRules.Room(house, blocks, false, 0, 0, 0);
         }
-        // The home block itself is where the air is followed from; every other block is a wall or furniture.
         Set<Long> counted = new HashSet<>();
-        ArrayDeque<int[]> open = new ArrayDeque<>();
-        open.add(new int[] {x, y, z});
-        cells.add(Home.key(x, y, z));
+        // Air beyond a door that turned out to be the open world: not looked at twice.
+        Set<Long> open = new HashSet<>();
+        ArrayDeque<int[]> starts = new ArrayDeque<>();
+        // The bed itself is where the first room is followed from; every other block is a wall or furniture.
+        starts.add(new int[] {x, y, z});
+        int rooms = 0;
         int radius = 0;
-        while (!open.isEmpty()) {
-            int[] at = open.poll();
-            for (int[] side : SIDES) {
-                int nx = at[0] + side[0];
-                int ny = at[1] + side[1];
-                int nz = at[2] + side[2];
-                long key = Home.key(nx, ny, nz);
-                if (cells.contains(key)) {
-                    continue;
-                }
-                int block = HytaleConstructs.block(world, nx, ny, nz);
-                if (block == BlockType.EMPTY_ID) {
-                    if (cells.size() >= largest) {
-                        return new HomeRules.Room(cells, blocks, false, radius);
+        boolean first = true;
+        while (!starts.isEmpty() && rooms < rules.rooms()) {
+            int[] start = starts.poll();
+            long startKey = Home.key(start[0], start[1], start[2]);
+            if (house.contains(startKey) || open.contains(startKey)) {
+                continue;
+            }
+            Set<Long> room = new HashSet<>();
+            Map<Long, String> walls = new HashMap<>();
+            java.util.List<int[]> doors = new java.util.ArrayList<>();
+            ArrayDeque<int[]> air = new ArrayDeque<>();
+            room.add(startKey);
+            air.add(start);
+            boolean closed = true;
+            int reach = 0;
+            while (!air.isEmpty() && closed) {
+                int[] at = air.poll();
+                for (int[] side : SIDES) {
+                    int nx = at[0] + side[0];
+                    int ny = at[1] + side[1];
+                    int nz = at[2] + side[2];
+                    long key = Home.key(nx, ny, nz);
+                    if (room.contains(key) || house.contains(key)) {
+                        continue;
                     }
-                    cells.add(key);
-                    open.add(new int[] {nx, ny, nz});
-                    radius = Math.max(radius, Math.max(Math.abs(nx - x), Math.max(Math.abs(ny - y), Math.abs(nz - z))));
-                } else if (counted.add(key)) {
-                    BlockType type = BlockType.getAssetMap().getAsset(block);
-                    if (type != null && type.getId() != null) {
-                        blocks.merge(type.getId(), 1, Integer::sum);
+                    int block = HytaleConstructs.block(world, nx, ny, nz);
+                    if (block == BlockType.EMPTY_ID) {
+                        if (room.size() >= rules.largest()) {
+                            closed = false;
+                            break;
+                        }
+                        room.add(key);
+                        air.add(new int[] {nx, ny, nz});
+                        reach = Math.max(
+                                reach, Math.max(Math.abs(nx - x), Math.max(Math.abs(ny - y), Math.abs(nz - z))));
+                    } else if (!walls.containsKey(key)) {
+                        BlockType type = BlockType.getAssetMap().getAsset(block);
+                        String id = type == null || type.getId() == null ? "" : type.getId();
+                        walls.put(key, id);
+                        if (rules.isDoor(id)) {
+                            doors.add(new int[] {nx, ny, nz});
+                        }
+                    }
+                }
+            }
+            if (!closed) {
+                if (first) {
+                    return new HomeRules.Room(room, blocks, false, 0, 0, 0);
+                }
+                // Beyond that door is the open world: it is the way out, not another room.
+                open.addAll(room);
+                continue;
+            }
+            first = false;
+            rooms++;
+            radius = Math.max(radius, reach);
+            house.addAll(room);
+            walls.forEach((key, id) -> {
+                if (!id.isEmpty() && counted.add(key)) {
+                    blocks.merge(id, 1, Integer::sum);
+                }
+            });
+            // What lies on the far side of each door is the next room to follow, if it is closed too.
+            for (int[] door : doors) {
+                for (int[] side : SIDES) {
+                    int nx = door[0] + side[0];
+                    int ny = door[1] + side[1];
+                    int nz = door[2] + side[2];
+                    if (!house.contains(Home.key(nx, ny, nz))
+                            && HytaleConstructs.block(world, nx, ny, nz) == BlockType.EMPTY_ID) {
+                        starts.add(new int[] {nx, ny, nz});
                     }
                 }
             }
         }
-        return new HomeRules.Room(cells, blocks, true, radius);
+        // The bed the look began at stands where the air was followed from, so it is not among the walls.
+        int beds = 1;
+        for (Map.Entry<String, Integer> block : blocks.entrySet()) {
+            if (rules.isBed(block.getKey())) {
+                beds += block.getValue();
+            }
+        }
+        return new HomeRules.Room(house, blocks, true, radius, rooms, beds);
     }
 
     @Override
@@ -178,7 +237,7 @@ public final class HytaleHomes implements Rooms {
     }
 
     /** Hears a home block being placed: the room is looked at once the block is there. */
-    public EntityEventSystem<EntityStore, PlaceBlockEvent> placed(Supplier<String> marker, Listener listener) {
+    public EntityEventSystem<EntityStore, PlaceBlockEvent> placed(Predicate<String> beds, Listener listener) {
         return new EntityEventSystem<>(PlaceBlockEvent.class) {
             @Override
             public void handle(
@@ -188,12 +247,10 @@ public final class HytaleHomes implements Rooms {
                     @Nonnull CommandBuffer<EntityStore> commands,
                     @Nonnull PlaceBlockEvent event) {
                 PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
-                String wanted = marker.get();
                 if (player == null
-                        || wanted.isEmpty()
                         || event.isCancelled()
                         || event.getItemInHand() == null
-                        || !wanted.equalsIgnoreCase(event.getItemInHand().getItemId())) {
+                        || !beds.test(event.getItemInHand().getItemId())) {
                     return;
                 }
                 Vector3i at = new Vector3i(event.getTargetBlock());
@@ -212,7 +269,7 @@ public final class HytaleHomes implements Rooms {
     }
 
     /** Hears a home block being used: the player is told what the room lacks, or that it is their home. */
-    public EntityEventSystem<EntityStore, UseBlockEvent.Post> used(Supplier<String> marker, Listener listener) {
+    public EntityEventSystem<EntityStore, UseBlockEvent.Post> used(Predicate<String> beds, Listener listener) {
         return new EntityEventSystem<>(UseBlockEvent.Post.class) {
             @Override
             public void handle(
@@ -222,9 +279,8 @@ public final class HytaleHomes implements Rooms {
                     @Nonnull CommandBuffer<EntityStore> commands,
                     @Nonnull UseBlockEvent.Post event) {
                 PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
-                String wanted = marker.get();
                 BlockType type = event.getBlockType();
-                if (player == null || wanted.isEmpty() || type == null || !wanted.equalsIgnoreCase(type.getId())) {
+                if (player == null || type == null || !beds.test(type.getId())) {
                     return;
                 }
                 Vector3i at = event.getTargetBlock();
@@ -242,7 +298,7 @@ public final class HytaleHomes implements Rooms {
     }
 
     /** Hears a home block being broken: only its owner may, and then it is a home no longer. */
-    public EntityEventSystem<EntityStore, BreakBlockEvent> broken(Supplier<String> marker, Listener listener) {
+    public EntityEventSystem<EntityStore, BreakBlockEvent> broken(Predicate<String> beds, Listener listener) {
         return new EntityEventSystem<>(BreakBlockEvent.class) {
             @Override
             public void handle(
@@ -252,9 +308,8 @@ public final class HytaleHomes implements Rooms {
                     @Nonnull CommandBuffer<EntityStore> commands,
                     @Nonnull BreakBlockEvent event) {
                 PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
-                String wanted = marker.get();
                 BlockType type = event.getBlockType();
-                if (player == null || wanted.isEmpty() || type == null || !wanted.equalsIgnoreCase(type.getId())) {
+                if (player == null || type == null || !beds.test(type.getId())) {
                     return;
                 }
                 Vector3i at = event.getTargetBlock();
@@ -281,7 +336,10 @@ public final class HytaleHomes implements Rooms {
 
     private void report(PlayerId player, Supplier<String> work) {
         try {
-            tell.accept(player, work.get());
+            String line = work.get();
+            if (!line.isEmpty()) {
+                tell.accept(player, line);
+            }
         } catch (RuntimeException e) {
             errors.accept("Could not look at a room for " + player.value(), e);
         }

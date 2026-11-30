@@ -391,12 +391,15 @@ public final class JsonPacks implements PacksApi {
                     needs.add(new HomeRules.Need(
                             text(need, "name"), texts(need, "blocks"), (int) number(need, "count", 1)));
                 }
+                HomeRules usual = HomeRules.DEFAULT;
                 api.homes()
                         .rules(new HomeRules(
-                                text(o, "marker"),
-                                (int) number(o, "smallest", HomeRules.OFF.smallest()),
-                                (int) number(o, "largest", HomeRules.OFF.largest()),
-                                o.has("needs") ? needs : HomeRules.OFF.needs()));
+                                o.has("beds") ? texts(o, "beds") : usual.beds(),
+                                o.has("doors") ? texts(o, "doors") : usual.doors(),
+                                (int) number(o, "smallest", usual.smallest()),
+                                (int) number(o, "largest", usual.largest()),
+                                (int) number(o, "rooms", usual.rooms()),
+                                o.has("needs") ? needs : usual.needs()));
             } catch (RuntimeException e) {
                 problems.add(name + ": homes: " + e.getMessage());
             }

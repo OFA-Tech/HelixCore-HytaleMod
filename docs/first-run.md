@@ -67,8 +67,13 @@ for mouse-bound slots. Nothing reports a keyboard key being let go.
 
 ## Homes, with the test pack
 
-The test pack makes the crude bed the home block. Build a small closed room with a door and a torch, place a
-`Furniture_Crude_Bed` in it, and expect "This room is your home" and, a moment later, an Elder moving in. Use
-the bed in a room with a hole in it and expect to be told it is open somewhere. The Tester race needs an
-invitation: have a second player make a home, walk in, and expect to be put back outside until they
-`/hx-home-invite` you.
+Any bed makes a home. Build a small closed room with a door and a torch, place a bed in it, and expect "This
+house is your home: 1 room(s), 1 bed(s)". Use a bed in a room with a hole in it and expect to be told it is
+open somewhere. Then:
+
+- build a second closed room behind a door of the first, use the bed, and expect 2 rooms;
+- put a second bed anywhere in the house, use it, and expect 2 beds and an Elder moving in;
+- note whether one bed is counted as one: a bed that takes two blocks may count as two.
+
+The Tester race needs an invitation: have a second player make a home, walk in, and expect to be put back
+outside until they `/hx-home-invite` you.

@@ -1025,12 +1025,19 @@ public final class Main extends JavaPlugin {
                 flags::has);
         facts.homes(player -> homes.standing(player).name().toLowerCase(java.util.Locale.ROOT));
         HytaleHomes.Listener homeBlocks = new HytaleHomes.Listener() {
+            // What each player was last told about each bed, so that sleeping in it says nothing new.
+            private final java.util.Map<String, String> told = new java.util.concurrent.ConcurrentHashMap<>();
+
             @Override
             public String settled(PlayerId player, String world, int x, int y, int z) {
                 var made = homes.settle(player, world, x, y, z);
-                return made.isSuccess()
-                        ? "This room is your home: " + made.value().cells().size() + " blocks of space."
+                String line = made.isSuccess()
+                        ? "This house is your home: " + made.value().rooms() + " room(s), "
+                                + made.value().beds() + " bed(s), "
+                                + made.value().cells().size() + " blocks of space."
                         : made.error().description();
+                String before = told.put(player.value() + "|" + world + "|" + x + "|" + y + "|" + z, line);
+                return line.equals(before) ? "" : line;
             }
 
             @Override
@@ -1038,9 +1045,9 @@ public final class Main extends JavaPlugin {
                 return homes.unsettle(player, world, x, y, z);
             }
         };
-        getEntityStoreRegistry().registerSystem(rooms.placed(() -> homes.rules().marker(), homeBlocks));
-        getEntityStoreRegistry().registerSystem(rooms.used(() -> homes.rules().marker(), homeBlocks));
-        getEntityStoreRegistry().registerSystem(rooms.broken(() -> homes.rules().marker(), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
                 "homes",
@@ -1083,33 +1090,31 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of(),
                 (player, args) -> {
-                    String marker = homes.rules().marker();
                     String mine = homes.of(player).isEmpty()
-                            ? (marker.isEmpty()
-                                    ? "This server has no home block set."
-                                    : "You have no home. Place a " + marker + " in a closed room to make one.")
+                            ? (homes.rules().beds().isEmpty()
+                                    ? "Homes are off on this server."
+                                    : "You have no home. Place a bed in a closed room with a door and a light to make one.")
                             : homes.of(player).size() + " home(s): "
                                     + homes.of(player).stream()
-                                            .map(home -> home.x() + " " + home.y() + " " + home.z()
-                                                    + (home.resident().isEmpty()
-                                                            ? ""
-                                                            : " (" + home.resident() + " lives there)"))
+                                            .map(home -> "at " + home.x() + " " + home.y() + " " + home.z() + " with "
+                                                    + home.rooms() + " room(s), " + home.beds() + " bed(s) and "
+                                                    + home.residents().size() + " townsperson(s)")
                                             .collect(java.util.stream.Collectors.joining("; "))
                                     + ".";
                     return mine + " Here you are: "
                             + homes.standing(player).name().toLowerCase(java.util.Locale.ROOT) + ".";
                 });
         command(
-                "hx-home-block",
-                "Sets the block that marks a home: /hx-home-block <block id, or none>",
+                "hx-home-beds",
+                "Sets which blocks make a home, by a word of their id: /hx-home-beds <word, or none>",
                 HelixCommands.ADMIN,
-                java.util.List.of("block"),
+                java.util.List.of("word"),
                 (player, args) -> {
-                    String block = args.get(0).equalsIgnoreCase("none") ? "" : args.get(0);
-                    homes.rules(homes.rules().withMarker(block));
-                    return block.isEmpty()
+                    boolean off = args.get(0).equalsIgnoreCase("none");
+                    homes.rules(homes.rules().withBeds(off ? java.util.List.of() : java.util.List.of(args.get(0))));
+                    return off
                             ? "Homes are off."
-                            : "A " + block + " placed in a closed room now makes a home.";
+                            : "A block with " + args.get(0) + " in its id now makes the closed room around it a home.";
                 });
         TravelService travel = new TravelService(
                 new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),

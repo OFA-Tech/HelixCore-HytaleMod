@@ -124,34 +124,39 @@ what.
 
 ## Homes and thresholds
 
-A **home** is a closed room with a home block in it. Nobody claims an area: the home is whatever the walls
-enclose, the way Terraria judges a house.
+A **home** is a house with a bed in it. Nobody claims an area: the house is whatever its walls enclose, the way
+Terraria judges one.
 
-- The server picks the **home block**: any block of the game, set with `/hx-home-block <block id>`, the pack
-  entry `"homes": {"marker": id}` or `api.homes().rules(...)`. Until one is set there are no homes.
-- A player **places the home block in a room**. HelixCore follows the air out from the block until walls, floor
-  and roof stop it. If the room is closed, big enough and has what a home needs, it becomes theirs.
-- **Using the block** looks again and says what the room still lacks: "This room still needs a door, a light."
-- **Breaking the block** ends the home. Only its owner can break it.
+- **Any bed makes a home.** A player places a bed in a closed room, and HelixCore follows the air out from it
+  until walls, floor and roof stop it. If the room is closed and has what a home needs, it is theirs.
+- **Doors join rooms into one house.** From each door of a room the look goes on into what lies beyond. If that
+  is another closed room, it is part of the house, and so on through its doors, up to eight rooms. If it is the
+  open world, the door is the way out. Build a room on and it becomes part of the house the next time a bed in
+  it is used.
+- **Using a bed** looks again and says what changed: "This house is your home: 3 room(s), 2 bed(s)", or "This
+  room still needs a door, a light."
+- **Breaking the bed that made the home** ends it, and only the owner can. Other beds can come and go.
 
-By default a room needs to be closed, to have 12 to 1500 blocks of space, a door and a light. A door counts
-as a wall, so the doorway is the threshold. Change what a room needs in a pack:
+By default a house needs to be closed, to have at least 12 blocks of space, a door and a light, and no room
+may have more than 1500 blocks of space. Change it in a pack:
 
 ```json
-{"homes": {"marker": "Furniture_Crude_Bed", "smallest": 20, "largest": 1500, "needs": [
+{"homes": {"beds": ["Bed"], "doors": ["Door"], "smallest": 20, "largest": 1500, "rooms": 8, "needs": [
     {"name": "a door", "blocks": ["Door"], "count": 1},
     {"name": "a light", "blocks": ["Torch", "Lantern", "Candle"], "count": 1},
-    {"name": "a table", "blocks": ["Table"], "count": 1},
-    {"name": "a chair", "blocks": ["Chair", "Stool"], "count": 1}]}}
+    {"name": "a table", "blocks": ["Table"], "count": 1}]}}
 ```
 
-`blocks` are parts of block ids, and anything standing in the room or set in its walls counts. A player can
-have several homes, one for each home block; an invitation is to the person, so it holds for all of them.
+Blocks are named by a **word of their id**: `Bed` matches `Furniture_Crude_Bed` and not `Rock_Bedrock`, and
+`Door` matches `Furniture_Ancient_Door` and not a trapdoor. Anything standing in the rooms or set in their
+walls counts toward a need. `"beds": []` turns homes off. A player can have several houses; an invitation is to
+the person, so it holds for all of them.
 
 ### Who lives there
 
-A **resident** is a townsperson who moves into a home that has nobody: a merchant, a healer, a trainer. There
-is one of each on the server, each takes one room, and they come in the order they were registered. One can
+A **resident** is a townsperson who moves into a house that has a bed to spare: a merchant, a healer, a
+trainer. The first bed of a house is its owner's; every bed after it is a place for one townsperson. There is
+one of each on the server, and they come in the order they were registered. One can
 wait for a [flag](Progression) of the server, such as a boss beaten.
 
 ```java
@@ -160,7 +165,7 @@ api.homes().register(new Resident("mymod:wizard", "Wizard", "Wizard_Role", "floo
 ```
 
 In a pack: `"residents": [{"id", "name", "role", "flag": ""}]`. The owner is told who moved in and gets the
-signal `resident:<id>`. A resident who dies leaves the room free and someone moves in again; one who strays is
+signal `resident:<id>`. A resident who dies leaves their bed free and someone moves in again; one who strays is
 brought back. What a resident does (sells, heals, teaches) is the NPC role's own behaviour.
 
 ### What powers do with homes
@@ -174,8 +179,9 @@ brought back. What a resident does (sells, heals, teaches) is the NPC role's own
   an `if` in an ability.
 - **Signals**: `home:made`, `home:enter` and `home:leave`, for quests and reactions.
 
-Known limits: a room is looked at when its home block is placed or used, not when a wall is knocked out later,
-so a home stays a home until the block is used again or broken. The threshold is checked once a second, so a
+Known limits: a house is looked at when a bed in it is placed or used, not when a wall is knocked out or a room
+is added later, so it stays as it was until a bed is used again. A bed that takes up two blocks may count as
+two beds. The threshold is checked once a second, so a
 holder gets a step or two inside before being put back. Anything that is not air stops the air, so a carpet
 on the floor is fine but tall grass in a doorway closes it. A home protects nothing else: anyone can still
 break its walls. Creatures are not kept out, only players.

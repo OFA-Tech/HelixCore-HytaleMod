@@ -4,16 +4,17 @@ import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 
-/** Looks at the blocks of a room, and keeps a townsperson in one. */
+/** Looks at the blocks of a house, and keeps townspeople in one. */
 public interface Rooms {
 
     /**
-     * Follows the air out from a block until walls stop it.
+     * Follows the air out from a block until walls stop it, then through each door into the next room, for as
+     * long as the rooms are closed.
      *
-     * @param largest how many blocks of air to follow before giving the space up as open
+     * @param rules which blocks are doors and beds, and how far to look
      * @return what was found; must be asked on the thread of that world
      */
-    HomeRules.Room look(String world, int x, int y, int z, int largest);
+    HomeRules.Room look(String world, int x, int y, int z, HomeRules rules);
 
     /**
      * Puts a townsperson in the world.

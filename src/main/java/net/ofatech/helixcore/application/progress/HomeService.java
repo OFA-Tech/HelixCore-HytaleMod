@@ -40,7 +40,7 @@ public final class HomeService implements HomesApi {
     private final BiConsumer<PlayerId, String> signal;
     private final NeedService.Warnings notices;
     private final Predicate<String> flags;
-    private volatile HomeRules rules = HomeRules.OFF;
+    private volatile HomeRules rules = HomeRules.DEFAULT;
     // The home each player was last seen in; and where each last stood outside every home.
     private final Map<PlayerId, String> inside = new ConcurrentHashMap<>();
     private final Map<PlayerId, Home.Spot> lastOutside = new ConcurrentHashMap<>();
@@ -88,15 +88,15 @@ public final class HomeService implements HomesApi {
     }
 
     /**
-     * Looks at the room around a home block a player placed or used, and makes it their home if it is one.
+     * Looks at the house around a bed a player placed or used, and makes it their home if it is one.
      * Must be called on the thread of that world.
      *
      * @return the home, or {@code Homes.Lacking} with what the room still needs, or {@code Homes.Taken} for a
-     *     room that is someone else's
+     *     house that is, or opens into, someone else's
      */
     public Result<Home> settle(PlayerId player, String world, int x, int y, int z) {
         HomeRules now = rules;
-        HomeRules.Room room = rooms.look(world, x, y, z, now.largest());
+        HomeRules.Room room = rooms.look(world, x, y, z, now);
         List<String> missing = now.missing(room);
         if (!missing.isEmpty()) {
             return Result.failure(
@@ -104,24 +104,36 @@ public final class HomeService implements HomesApi {
         }
         Home made;
         synchronized (this) {
+            // A bed in a house that is already a home is one more bed of that house, not a second home.
             Home before = homes.get(Home.id(world, x, y, z));
-            if (before != null && !before.owner().equals(player.value())) {
-                return Result.failure(Error.conflict("Homes.Taken", "This home is someone else's."));
+            if (before == null) {
+                before = homes.values().stream()
+                        .filter(home -> home.world().equals(world)
+                                && home.cells().stream().anyMatch(room.cells()::contains))
+                        .findFirst()
+                        .orElse(null);
             }
-            made = new Home(
-                    player.value(),
-                    world,
-                    x,
-                    y,
-                    z,
-                    room.radius(),
-                    before == null ? guestsOf(player.value()) : before.guests(),
-                    room.cells(),
-                    before == null ? "" : before.resident(),
-                    before == null ? "" : before.residentEntity());
+            if (before != null && !before.owner().equals(player.value())) {
+                return Result.failure(Error.conflict("Homes.Taken", "This house is someone else's home."));
+            }
+            made = before != null
+                    ? before.rebuilt(room)
+                    : new Home(
+                            player.value(),
+                            world,
+                            x,
+                            y,
+                            z,
+                            room.radius(),
+                            guestsOf(player.value()),
+                            room.cells(),
+                            room.rooms(),
+                            room.beds(),
+                            Map.of());
             for (Home other : homes.values()) {
                 if (!other.id().equals(made.id()) && other.overlaps(made)) {
-                    return Result.failure(Error.conflict("Homes.Taken", "This room already has a home block."));
+                    return Result.failure(
+                            Error.conflict("Homes.Taken", "A door of this house opens into someone else's home."));
                 }
             }
             homes.put(made.id(), made);
@@ -162,9 +174,7 @@ public final class HomeService implements HomesApi {
             homes.remove(home.id());
             store.save(List.copyOf(homes.values()));
         }
-        if (!home.residentEntity().isEmpty()) {
-            rooms.dismiss(home.world(), UUID.fromString(home.residentEntity()));
-        }
+        home.residents().values().forEach(entity -> rooms.dismiss(home.world(), UUID.fromString(entity)));
         return Optional.empty();
     }
 
@@ -202,33 +212,42 @@ public final class HomeService implements HomesApi {
         return homes.values().stream().filter(home -> home.holds(spot)).findFirst();
     }
 
-    // Moves the next townsperson without a home into this one, if it has nobody. On the world's thread.
+    // Moves the next townsperson without a home into this one, while it has a bed to spare. On the world's
+    // thread.
     private void house(Home home) {
+        for (int bed = 0; bed < 8 && houseOne(home); bed++) {
+            // one townsperson at a time, until the beds or the townspeople run out
+        }
+    }
+
+    private boolean houseOne(Home home) {
         Resident next;
         synchronized (this) {
             Home current = homes.get(home.id());
-            if (current == null || !current.resident().isEmpty()) {
-                return;
+            if (current == null || current.residents().size() >= current.places()) {
+                return false;
             }
-            List<String> housed = homes.values().stream().map(Home::resident).toList();
+            List<String> housed = homes.values().stream()
+                    .flatMap(each -> each.residents().keySet().stream())
+                    .toList();
             next = residents.values().stream()
                     .filter(resident -> !housed.contains(resident.id()))
                     .filter(resident -> resident.flag().isEmpty() || flags.test(resident.flag()))
                     .findFirst()
                     .orElse(null);
             if (next == null) {
-                return;
+                return false;
             }
         }
         Optional<UUID> entity = rooms.settle(home.world(), home.x(), home.y(), home.z(), next.role());
         if (entity.isEmpty()) {
-            return;
+            return false;
         }
         synchronized (this) {
             Home current = homes.get(home.id());
             if (current == null) {
                 rooms.dismiss(home.world(), entity.get());
-                return;
+                return false;
             }
             homes.put(home.id(), current.withResident(next.id(), entity.get().toString()));
             store.save(List.copyOf(homes.values()));
@@ -236,6 +255,7 @@ public final class HomeService implements HomesApi {
         PlayerId owner = PlayerId.of(home.owner());
         notices.post(owner, next.name(), "has moved into your home.");
         signal.accept(owner, "resident:" + next.id());
+        return true;
     }
 
     /**
@@ -293,23 +313,28 @@ public final class HomeService implements HomesApi {
             }
         }
         for (Home home : close) {
-            if (home.resident().isEmpty()) {
-                house(home);
-            } else if (!rooms.keep(
-                    home.world(),
-                    home.x(),
-                    home.y(),
-                    home.z(),
-                    UUID.fromString(home.residentEntity()),
-                    home.radius() + 6)) {
-                // They died or were lost: the room is free, and someone moves in again.
-                synchronized (this) {
-                    Home current = homes.get(home.id());
-                    if (current != null) {
-                        homes.put(home.id(), current.withResident("", ""));
-                        store.save(List.copyOf(homes.values()));
+            boolean lost = false;
+            for (Map.Entry<String, String> resident : home.residents().entrySet()) {
+                if (!rooms.keep(
+                        home.world(),
+                        home.x(),
+                        home.y(),
+                        home.z(),
+                        UUID.fromString(resident.getValue()),
+                        home.radius() + 6)) {
+                    // They died or were lost: their bed is free, and someone moves in again next time.
+                    lost = true;
+                    synchronized (this) {
+                        Home current = homes.get(home.id());
+                        if (current != null) {
+                            homes.put(home.id(), current.withResident(resident.getKey(), ""));
+                            store.save(List.copyOf(homes.values()));
+                        }
                     }
                 }
+            }
+            if (!lost) {
+                house(home);
             }
         }
     }

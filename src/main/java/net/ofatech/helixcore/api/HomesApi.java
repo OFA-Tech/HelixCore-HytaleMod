@@ -7,17 +7,16 @@ import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
 
 /**
- * Homes: a closed room becomes a player's home when they place the home block in it. No area is claimed; the
- * room is whatever its walls enclose. Using the block says what the room still lacks. A holder of the trait
- * {@code helixcore:needs-invitation} cannot stay inside another player's home unless invited, and a registered
- * {@link Resident} moves into a home that has none. HelixCore fires the signals {@code home:made},
+ * Homes: a closed room becomes a player's home when they place a bed in it, and every closed room joined to it
+ * by a door is part of the same house. No area is claimed; the house is whatever its walls enclose. A holder of
+ * the trait {@code helixcore:needs-invitation} cannot stay inside another player's house unless invited, and a
+ * registered {@link Resident} moves into a house that has a bed to spare. HelixCore fires the signals {@code home:made},
  * {@code home:enter}, {@code home:leave}, {@code home:refused} and {@code resident:<id>}.
  */
 public interface HomesApi {
 
     /**
-     * Says which block marks a home and what a room needs to be one. Until a marker is set, nobody can make a
-     * home.
+     * Says which blocks are beds and doors and what a house needs. Any bed and any door, by default.
      *
      * @param rules the rules
      */

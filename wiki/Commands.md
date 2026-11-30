@@ -157,7 +157,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
 | `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
 | `/hx-discover <place>` | Marks a place as found by you |
-| `/hx-home-block <block or none>` | Sets the block that marks a home; `none` turns homes off |
+| `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
