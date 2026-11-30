@@ -362,7 +362,11 @@ public final class JsonPacks implements PacksApi {
                 problems,
                 o -> api.genetics()
                         .register(new Species(
-                                text(o, "id"), text(o, "name"), new LinkedHashSet<>(texts(o, "tags")), gives(o))));
+                                text(o, "id"),
+                                text(o, "name"),
+                                new LinkedHashSet<>(texts(o, "tags")),
+                                gives(o),
+                                texts(o, "removes"))));
         each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
         each(pack, "meters", name, problems, o -> {
             Map<String, Double> gains = new HashMap<>();

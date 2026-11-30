@@ -16,21 +16,28 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
  * all of its tags, which come from their expressed genes. So nothing says "this player is a vampire"; their
  * genes do, and what they are changes when their genes or the expression of them changes.
  *
- * <p>Mixed blood follows from that. A player with the tags of two species is both, and is called by both
- * names, unless a species is registered for the two tags together: that one then stands for the mix, as a
- * hybrid, and its gifts replace those of the two. The same holds for three, four or any number.
+ * <p>Mixed blood follows from that. A player with the tags of two species is both and keeps everything of
+ * both. A species registered for the two tags together names the mix, as a hybrid, and says only how the mix
+ * differs: what it adds ({@code gives}) and what it takes away ({@code removes}). Nothing of the bloodlines
+ * has to be written again. The same holds for three, four or any number.
  *
  * @param id unique id, for example {@code mymod:hybrid}
  * @param name the name players see
  * @param tags the species tags a player needs, all of them
- * @param gives what a player has for being of it, on top of what their genes give; for the gifts only a
- *     hybrid has, or a weakness of one bloodline that the mix is free of
+ * @param gives what a player has for being of it, on top of what their genes and their other species give
+ * @param removes ids of what a player of it does not have, whatever would give it: a trait, an ability, an
+ *     energy, a look or a trail. A hybrid that does not burn in the sun removes the trait that burns
  */
-public record Species(String id, String name, Set<String> tags, List<Contribution> gives) {
+public record Species(String id, String name, Set<String> tags, List<Contribution> gives, List<String> removes) {
 
-    /** A species that gives nothing of its own. */
+    /** A species that adds and removes nothing of its own. */
     public Species(String id, String name, Set<String> tags) {
-        this(id, name, tags, List.of());
+        this(id, name, tags, List.of(), List.of());
+    }
+
+    /** A species that removes nothing. */
+    public Species(String id, String name, Set<String> tags, List<Contribution> gives) {
+        this(id, name, tags, gives, List.of());
     }
 
     public Species {
@@ -38,13 +45,14 @@ public record Species(String id, String name, Set<String> tags, List<Contributio
         Guard.notBlank(name, "name");
         tags = Set.copyOf(Guard.notNull(tags, "tags"));
         gives = List.copyOf(Guard.notNull(gives, "gives"));
+        removes = List.copyOf(Guard.notNull(removes, "removes"));
         if (tags.isEmpty()) {
             throw new DomainException("Species " + id + " needs at least one tag");
         }
     }
 
     /**
-     * Every species a player with those tags is of, leaving out the ones a more particular species stands for:
+     * The species a player with those tags is called by, leaving out the ones a more particular species names:
      * with the tags of a vampire and a werewolf, the two of them, or the hybrid alone where one is registered.
      *
      * @param tags the player's species tags
@@ -52,42 +60,55 @@ public record Species(String id, String name, Set<String> tags, List<Contributio
      * @return the species, in name order; empty for a player of none
      */
     public static List<Species> all(Set<String> tags, Collection<Species> known) {
-        List<Species> matched = known.stream()
-                .filter(species -> tags.containsAll(species.tags()))
-                .toList();
+        List<Species> matched = matching(tags, known);
         return matched.stream()
                 .filter(species -> matched.stream()
                         .noneMatch(other -> other != species
                                 && other.tags().size() > species.tags().size()
                                 && other.tags().containsAll(species.tags())))
+                .toList();
+    }
+
+    // Every species whose tags the player has, the bloodlines and the mixes alike, in name order.
+    private static List<Species> matching(Set<String> tags, Collection<Species> known) {
+        return known.stream()
+                .filter(species -> tags.containsAll(species.tags()))
                 .sorted(Comparator.comparing(Species::name).thenComparing(Species::id))
                 .toList();
     }
 
     /**
-     * What a player with those tags is: the one species they are of, or, for mixed blood nobody registered a
-     * species for, a blend made on the spot that is named after all of them and gives what each gives.
+     * What a player with those tags is. Its name is that of the most particular species they are of, or, for
+     * mixed blood nobody registered a species for, the names of all of them joined. Its gifts and removals are
+     * those of every species they are of together: each bloodline's, and the mix's own on top.
      *
      * @param tags the player's species tags
      * @param known the registered species
      * @return the species; empty for a player of none
      */
     public static Optional<Species> of(Set<String> tags, Collection<Species> known) {
-        List<Species> all = all(tags, known);
-        if (all.size() <= 1) {
-            return all.stream().findFirst();
+        List<Species> matched = matching(tags, known);
+        if (matched.isEmpty()) {
+            return Optional.empty();
         }
+        if (matched.size() == 1) {
+            return Optional.of(matched.get(0));
+        }
+        List<Species> named = all(tags, known);
         Set<String> blended = new LinkedHashSet<>();
         List<Contribution> gives = new ArrayList<>();
-        for (Species species : all) {
+        Set<String> removes = new LinkedHashSet<>();
+        for (Species species : matched) {
             blended.addAll(species.tags());
             gives.addAll(species.gives());
+            removes.addAll(species.removes());
         }
         return Optional.of(new Species(
-                String.join("+", all.stream().map(Species::id).toList()),
-                String.join("-", all.stream().map(Species::name).toList()),
+                String.join("+", named.stream().map(Species::id).toList()),
+                String.join("-", named.stream().map(Species::name).toList()),
                 blended,
-                gives));
+                gives,
+                List.copyOf(removes)));
     }
 
     /**

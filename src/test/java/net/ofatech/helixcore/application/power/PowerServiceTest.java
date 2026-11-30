@@ -242,6 +242,21 @@ class PowerServiceTest {
     }
 
     @Test
+    void whatIsRemovedIsGoneWhateverGivesItUntilTheRemovalIsLifted() {
+        powers.set(ANA, "genes", List.of(new TraitBonus("demo:sunburn", 1), new TraitBonus("demo:health", 10)));
+        powers.set(ANA, "skills", List.of(new TraitBonus("demo:sunburn", 2)));
+
+        powers.suppress(ANA, "species", java.util.Set.of("demo:sunburn"));
+        assertThat(powers.trait(ANA, "demo:sunburn")).as("from every source").isZero();
+        assertThat(powers.trait(ANA, "demo:health")).as("the rest stays").isEqualTo(10);
+
+        powers.suppress(ANA, "species", java.util.Set.of());
+        assertThat(powers.trait(ANA, "demo:sunburn"))
+                .as("back when the removal is lifted")
+                .isGreaterThan(0);
+    }
+
+    @Test
     void aSourceDeniesAnEnergyUntilItIsGone() {
         powers.set(
                 ANA, "curse", List.of(new net.ofatech.helixcore.domain.model.power.Contribution.EnergyDenied("mana")));

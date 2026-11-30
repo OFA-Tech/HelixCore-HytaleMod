@@ -57,30 +57,43 @@ The `TransmitAbility` kit turns `transmit` into an ability aimed at who the play
 ## Mixed blood: hybrids, tribrids and beyond
 
 Nothing has to be written for a hybrid to exist. A species is a rule over tags, and tags come from expressed
-genes, so a player who carries a vampire's gene and a werewolf's gene has both tags and is both.
+genes, so a player who carries a vampire's gene and a werewolf's gene has both tags and is both. They keep
+everything of both bloodlines: what the genes give and what each species gives.
 
-- **With no rule for the mix**, they are called by both names, joined: `Vampire-Werewolf`. They have what each
-  bloodline's genes give and what each species gives. Three bloodlines read `Vampire-Werewolf-Witch`.
-- **With a rule for the mix**, that species stands for it and replaces the others: register
-  `{"id": "mymod:hybrid", "name": "Hybrid", "tags": ["vampire", "werewolf"]}` and the same player is a
-  `Hybrid`. The most particular rule wins, so a `Tribrid` over three tags replaces a `Hybrid` over two.
-- **A species can give things of its own** with `"gives"`: the powers only a hybrid has, or the answer to a
-  weakness of one bloodline. Gifts of the species that are stood for are dropped, so a hybrid that should keep
-  a vampire's gift lists it again.
+- **With no rule for the mix**, they are called by both names, joined: `Vampire-Werewolf`. Three bloodlines
+  read `Vampire-Werewolf-Witch`.
+- **A rule for the mix names it and says only how it differs.** Register a species over both tags and the same
+  player is a `Hybrid`. Its `gives` are **added** to what the bloodlines give, and its `removes` are **taken
+  away**. Nothing of the vampire or the werewolf is written again. The most particular rule names the
+  character, so a `Tribrid` over three tags is the name where a `Hybrid` over two would also match, and the
+  additions and removals of both rules apply.
 
 ```json
 {"species": [
    {"id": "mymod:vampire",  "name": "Vampire",  "tags": ["vampire"],
-    "gives": [{"trait": "mymod:sunburn", "value": 1}]},
+    "gives": [{"trait": "mymod:sunburn", "value": 1}, {"ability": "mymod:mesmerise"}]},
    {"id": "mymod:werewolf", "name": "Werewolf", "tags": ["werewolf"]},
    {"id": "mymod:hybrid",   "name": "Hybrid",   "tags": ["vampire", "werewolf"],
-    "gives": [{"ability": "mymod:hybrid-bite"}, {"trait": "helixcore:strength", "value": 0.3}]},
-   {"id": "mymod:tribrid",  "name": "Tribrid",  "tags": ["vampire", "werewolf", "witch"]}]}
+    "gives":   [{"ability": "mymod:hybrid-bite"}, {"trait": "helixcore:strength", "value": 0.3}],
+    "removes": ["mymod:sunburn"]},
+   {"id": "mymod:tribrid",  "name": "Tribrid",  "tags": ["vampire", "werewolf", "witch"],
+    "gives":   [{"ability": "mymod:dark-ritual"}]}]}
 ```
 
-Here a vampire burns in the sun through the species' own gift, and a hybrid does not, because the hybrid
-stands for the vampire and does not list the burn. An addon can add a species over tags from two other mods
-(`kryptonian` and `viltrumite`, say) without either mod knowing of it.
+Here a hybrid has the vampire's mesmerise, everything a werewolf has, the hybrid's own bite and strength, and
+does not burn in the sun. A tribrid has all of that and the dark ritual, and still does not burn, because the
+hybrid rule also holds for them.
+
+`removes` is a list of ids, and it takes the thing away **whatever gives it**: the species, a gene's allele, a
+skill node, an item. An id is a trait's, an ability's, an energy's, a look's feature or a trail's effect. So a
+weakness that comes from the vampire gene itself is removed the same way as one the species gives. It lasts
+for as long as the player is of that species.
+
+An addon can register a species over tags from two other mods (`kryptonian` and `viltrumite`, say) without
+either mod knowing of it, adding to and trimming what the two give.
+
+From code the same is `new Species(id, name, tags, gives, removes)`, and anything can remove for itself with
+`api.powers().suppress(player, source, ids)`.
 
 The signal `species:<id>` fires when a player becomes a species, for a quest that asks for a hybrid. For a
 blend with no rule, the id is the ids joined with `+`.

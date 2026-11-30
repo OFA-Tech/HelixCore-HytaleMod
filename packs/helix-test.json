@@ -32,7 +32,8 @@
               {"id": "test:shade", "name": "Shade", "tags": ["shade"],
                "gives": [{"trait": "helixcore:dark-vision", "value": 1}]},
               {"id": "test:twilight", "name": "Twilight", "tags": ["tester", "shade"],
-               "gives": [{"trait": "helixcore:strength", "value": 0.2}]}],
+               "gives": [{"trait": "helixcore:strength", "value": 0.2}],
+               "removes": ["test:sunburn"]}],
   "genes": [
     {"id": "test:shadow", "alleles": [{"id": "shade", "dominance": 1, "gives": [{"species": "shade"}]}]},
     {"id": "test:body", "alleles": [

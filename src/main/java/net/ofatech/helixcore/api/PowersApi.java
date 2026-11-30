@@ -52,6 +52,17 @@ public interface PowersApi {
     double trait(PlayerId player, String traitId);
 
     /**
+     * Takes things away from a player whatever gives them: a trait, an ability, an energy, a look or a trail,
+     * each by its id. It lasts until the same source is given an empty set. A hybrid that does not burn in the
+     * sun is the trait that burns, removed for as long as they are a hybrid.
+     *
+     * @param player the player
+     * @param source who removes them, such as {@code species}
+     * @param ids the ids of what the player is not to have
+     */
+    default void suppress(PlayerId player, String source, java.util.Set<String> ids) {}
+
+    /**
      * @param player the player
      * @return the value of every registered trait for the player
      */

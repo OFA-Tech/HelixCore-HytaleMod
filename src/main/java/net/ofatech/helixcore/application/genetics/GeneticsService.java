@@ -264,7 +264,7 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     /**
-     * Gives a player what their species gives, and takes it back when they are of another. Called whenever
+     * Gives a player what their species gives and removes what it removes, until they are of another. Called whenever
      * what a player has changes, since that is when their species can.
      *
      * @return the id of the species they became, if it changed; empty if it is the one they were
@@ -277,6 +277,10 @@ public final class GeneticsService implements GeneticsApi {
             return Optional.empty();
         }
         // Setting it changes what the player has, which calls back here: by then it is settled, and stops.
+        powers.suppress(
+                player,
+                "species",
+                now.map(species -> Set.copyOf(species.removes())).orElse(Set.of()));
         powers.set(player, "species", now.map(Species::gives).orElse(List.of()));
         return Optional.of(id);
     }

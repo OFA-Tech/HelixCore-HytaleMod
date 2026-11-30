@@ -33,6 +33,7 @@ public final class PowerService implements PowersApi {
     private final TraitEffects effects;
     private final Map<String, Trait> traits = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, List<Contribution>>> sources = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Map<String, Set<String>>> suppressed = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
 
     public PowerService(AbilityService abilities, TraitEffects effects) {
@@ -58,13 +59,60 @@ public final class PowerService implements PowersApi {
             }
             return next;
         });
-        Set<String> granted = new HashSet<>();
-        for (Contribution contribution : given) {
-            if (contribution instanceof AbilityGrant grant) {
-                granted.add(grant.abilityId());
-            }
+        if (given.isEmpty()) {
+            abilities.setSource(player, source, Set.of());
         }
-        abilities.setSource(player, source, granted);
+        refresh(player);
+    }
+
+    @Override
+    public void suppress(PlayerId player, String source, Set<String> ids) {
+        Guard.notBlank(source, "source");
+        Set<String> removed = Set.copyOf(ids);
+        suppressed.compute(Guard.notNull(player, "player"), (id, bySource) -> {
+            Map<String, Set<String>> next = bySource == null ? new TreeMap<>() : new TreeMap<>(bySource);
+            if (removed.isEmpty()) {
+                next.remove(source);
+            } else {
+                next.put(source, removed);
+            }
+            return next;
+        });
+        refresh(player);
+    }
+
+    // Everything a player is not to have, whoever said so.
+    private Set<String> removed(PlayerId player) {
+        Set<String> all = new HashSet<>();
+        suppressed.getOrDefault(player, Map.of()).values().forEach(all::addAll);
+        return all;
+    }
+
+    // The id a contribution is removed by.
+    private static String idOf(Contribution contribution) {
+        return switch (contribution) {
+            case AbilityGrant grant -> grant.abilityId();
+            case Contribution.TraitBonus bonus -> bonus.traitId();
+            case Contribution.SpeciesTag tag -> tag.tag();
+            case Contribution.EnergyAccess access -> access.resource();
+            case Contribution.EnergyDenied denied -> denied.resource();
+            case Contribution.Look look -> look.feature();
+            case Contribution.Trail trail -> trail.effectId();
+        };
+    }
+
+    // Gives every source's abilities again, less the removed ones, and tells the game and the listeners.
+    private void refresh(PlayerId player) {
+        Set<String> off = removed(player);
+        sources.getOrDefault(player, Map.of()).forEach((source, given) -> {
+            Set<String> granted = new HashSet<>();
+            for (Contribution contribution : given) {
+                if (contribution instanceof AbilityGrant grant && !off.contains(grant.abilityId())) {
+                    granted.add(grant.abilityId());
+                }
+            }
+            abilities.setSource(player, source, granted);
+        });
         effects.apply(player, traits(player));
         listeners.forEach(listener -> listener.accept(player));
     }
@@ -73,6 +121,10 @@ public final class PowerService implements PowersApi {
     public List<Contribution> of(PlayerId player) {
         List<Contribution> all = new ArrayList<>();
         sources.getOrDefault(player, Map.of()).values().forEach(all::addAll);
+        Set<String> off = removed(player);
+        if (!off.isEmpty()) {
+            all.removeIf(contribution -> off.contains(idOf(contribution)));
+        }
         return all;
     }
 
@@ -173,6 +225,7 @@ public final class PowerService implements PowersApi {
 
     /** Drops what is kept in memory for a player who left. */
     public void forget(PlayerId player) {
+        suppressed.remove(player);
         sources.remove(player);
     }
 }
