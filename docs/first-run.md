@@ -56,3 +56,11 @@ The admin commands in [the wiki](../wiki/Commands.md) reach the states play woul
 and says whether the server booted, HelixCore was enabled and the pack loaded with no problems. Unit tests never
 run `Main.setup`, so run this after any change to how things are wired there. The full log is
 `build/boot-check.log`.
+
+## One thing to look for: does the game report a button being let go?
+
+Held abilities (hold to charge, let go to fire) need the server to hear a key or button being released. The
+protocol has it for the mouse (`MouseInteraction` carries `Pressed` and `Released`), and ControlCore's input
+probe prints every such packet. With the probe on, click and hold the left and right mouse buttons in normal
+play and let go: if lines `Mouse Left Released` and `Mouse Right Released` appear, held abilities can be built
+for mouse-bound slots. Nothing reports a keyboard key being let go.
