@@ -35,6 +35,34 @@ place, use and break events, chat events, and the player's skin parts, model and
 | **Warps** | `builtin.teleport`: `Warp`, `WarpListPage` | Overlaps our waypoints |
 | **The game's own abilities** | `builtin.abilities`: an ability bench, charges, ability projectiles and effects | Not read yet. May overlap or feed HelixCore's abilities |
 
+## What it would do for features we already have
+
+A second pass on 2026-11-30, matching the game's events and built-in modules against what HelixCore has built.
+Same warning: read from names and signatures, not run.
+
+| Our feature | What the game has | What changes |
+|---|---|---|
+| **Quests and journeys** | Events `CraftRecipeEvent` (recipe, quantity), `DiscoverZoneEvent`, `InteractivelyPickupItemEvent`, `DropItemEvent`, `RespawnEvent` | New signals `craft:<item>`, `zone:<name>`, `pickup:<item>`, `respawn`. Today we fire only kills, deaths, levels, abilities and combos; "craft ten potions" cannot be a quest task |
+| **Equipment** (worn and held items give powers) | `InventoryChangeEvent` (inventory, container, transaction) | The once-a-second look at every player's inventory becomes a reaction to a change |
+| **Homes: the threshold** | Trigger volumes: `TriggerVolumeManager.register(id, volume)`, `TriggerVolumeEvent` with the entity and the kind of crossing | The once-a-second look at where every player stands goes away, and an uninvited vampire is stopped on the step, not up to a second later |
+| **Homes: beds** | `builtin.beds`: `BedInteraction`, respawn point pages, sleep components | A bed the player sleeps in is known to the game as their respawn point. Could settle the two-block bed counting, and "sleeping at home" becomes a condition |
+| **Server flags** | `GameFlagsResource.get().getLevel(name)`, `set`, `raise`; an NPC sensor and an interaction condition read them | Backing our flags with these lets the game's own NPCs and blocks react to a flag we set, and ours react to theirs |
+| **Standings** | `ReputationPlugin.changeReputation(player, group, amount)`, `getReputationValue`, rank assets | A standing can mirror a game reputation group, so the game's NPCs turn friendly or hostile with our standing |
+| **Shop** | `adventure.shop`: barter shops with trade slots that refresh, shop pages | Not a replacement (ours sells powers and nodes), but item-for-item trade could open the game's page instead of ours |
+| **Waypoints and travel** | `builtin.teleport.Warp`, events `ModifyWarpEvent`, `RemoveWarpEvent`; `adventure.teleporter` blocks that make a warp when placed | A teleporter block a player places could become one of our waypoints, and ours could show in the game's warp list |
+| **Conditions for genes and triggers** | `WeatherResource.getWeatherIndexForEnvironment`, `MoonPhaseChangeEvent` (moon already used) | A `rain` or `storm` condition: weak in rain, stronger in a storm |
+| **Statuses and marks** | `EffectControllerComponent.addEffect` (already used by one class) | A status could carry one of the game's effects so it is seen: burning, frozen, poisoned |
+| **Links between players** (phase 4), partners' leash, grapple | `builtin.beam`: `BeamComponent.spawn(store, position, ...)`, `AttachedBeam` | A visible line between two entities, instead of particles |
+| **Held abilities, parry** | `PlayerMouseButtonEvent` (button, state, target block and entity, cancellable) | A plain server event for mouse press and release. ControlCore reads packets instead; this may be the simpler path for holding a mouse button |
+| **Abilities starting** | `InteractionChainStartEvent` (chain, type, root interaction id) | A signal when a player starts one of the game's own attacks, so a combo can include a normal sword swing by name |
+| **World events** (phase 7 calendar) | `adventure.worldevents` (96 classes): events with stages, forks, conditions on time, place and signals, spawners | The calendar and invasions of phase 7 may be content for this, not code of ours |
+| **Recipes learnt** | `crafting.LearnRecipeInteraction`, `BenchRecipeRegistry` | Check that our recipe unlocking goes through the same door |
+| **Partners and creatures** | `builtin.path` patrol paths; `npccombatactionevaluator` | A resident or partner could patrol. Not looked at closely |
+
+Worth doing first, because they are small and remove polling or open quests: the craft, zone and pickup signals;
+equipment from `InventoryChangeEvent`; a weather condition. The threshold on trigger volumes is the larger one
+and should wait for the first run in the game.
+
 ## Looked for and not found
 
 - **Slowing time or hit-stop**: no class for time scale or dilation.
