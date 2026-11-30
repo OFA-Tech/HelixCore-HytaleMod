@@ -1024,7 +1024,17 @@ $C.@PageOverlay {
 
     Group {
       LayoutMode: Center;
-      Anchor: (Height: 76, Top: 14);
+      Anchor: (Height: 40);
+
+      Group #Time {
+        Anchor: (Width: 420, Height: 38);
+        LayoutMode: Top;
+      }
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 76, Top: 6);
 
       Group #Track {
         Anchor: (Width: 750, Height: 76);

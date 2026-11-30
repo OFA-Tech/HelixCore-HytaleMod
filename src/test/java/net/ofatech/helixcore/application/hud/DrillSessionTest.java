@@ -97,6 +97,8 @@ class DrillSessionTest {
 
         DrillSession.View view = drill.view();
         assertThat(view.sequence()).isTrue();
+        assertThat(view.timeLeft()).as("the whole round is left").isEqualTo(4);
+        assertThat(view.timeTotal()).isEqualTo(4);
         List<String> keys = view.track().stream()
                 .map(DrillSession.Cell::glyph)
                 .filter(glyph -> !glyph.isEmpty())

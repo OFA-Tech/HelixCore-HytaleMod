@@ -172,6 +172,18 @@ public final class HytaleDrill {
                 commands.set("#Keys.Visible", !view.over() && view.sequence());
                 commands.set("#Again.Visible", view.over());
             }
+            if (before == null || before.timeLeft() != view.timeLeft() || before.timeTotal() != view.timeTotal()) {
+                // The clock of a sequence: redrawn once a second, when its whole seconds change.
+                HytaleHuds.bars(
+                        commands,
+                        "#Time",
+                        look.layout("HudBar.ui"),
+                        240,
+                        view.timeTotal() == 0
+                                ? java.util.List.of()
+                                : java.util.List.of(new net.ofatech.helixcore.domain.model.hud.BarView(
+                                        "Time", view.timeLeft(), view.timeTotal())));
+            }
             for (int index = 0; index < view.track().size(); index++) {
                 DrillSession.Cell cell = view.track().get(index);
                 if (before != null && before.track().get(index).equals(cell)) {

@@ -56,8 +56,18 @@ public final class DrillSession {
      * @param sequence whether to show the key buttons instead of the strike button
      * @param result how the last round went, or the final score
      * @param over whether the play has ended
+     * @param timeLeft whole seconds left for this round of a sequence, rounded up
+     * @param timeTotal the seconds a round of a sequence may take; zero when there is no clock to show
      */
-    public record View(String title, String status, List<Cell> track, boolean sequence, String result, boolean over) {}
+    public record View(
+            String title,
+            String status,
+            List<Cell> track,
+            boolean sequence,
+            String result,
+            boolean over,
+            int timeLeft,
+            int timeTotal) {}
 
     private final Drill drill;
     private final LongSupplier millis;
@@ -154,7 +164,17 @@ public final class DrillSession {
         String status = over
                 ? "Finished"
                 : "Round " + (round + 1) + " of " + drill.rounds() + "   Score " + score + " of " + drill.rounds() * 2;
-        return new View(drill.name(), status, track, drill.kind() == Drill.Kind.SEQUENCE, result, over);
+        boolean clock = drill.kind() == Drill.Kind.SEQUENCE && !over;
+        long left = Math.max(0, drill.time().toMillis() - (millis.getAsLong() - started));
+        return new View(
+                drill.name(),
+                status,
+                track,
+                drill.kind() == Drill.Kind.SEQUENCE,
+                result,
+                over,
+                clock ? (int) ((left + 999) / 1000) : 0,
+                clock ? (int) Math.max(1, drill.time().toSeconds()) : 0);
     }
 
     // Where the marker is: it crosses the track in the drill's time, and turns round at each end.
