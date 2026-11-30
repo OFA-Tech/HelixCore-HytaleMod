@@ -402,6 +402,29 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.conditions(facts);
+        HytaleItems carried = new HytaleItems(errors);
+        abilities.inventory(carried);
+        facts.items(carried::count);
+        actions.onTakeItem((player, take) -> carried.take(player, take.itemId(), take.quantity()));
+        command("hx-read", "Reads the scroll you are holding", null, java.util.List.of(), (player, args) -> {
+            var read = abilities.read(player);
+            return read.isSuccess()
+                    ? "You read " + read.value().displayName() + "."
+                    : read.error().description();
+        });
+        controlCore
+                .keymaps()
+                .register(KeyAction.of("helixcore", "read")
+                        .displayName("Read scroll")
+                        .describedAs("Reads the scroll you are holding; /hx-read does the same.")
+                        .onPress(player -> {
+                            var read = abilities.read(player);
+                            if (read.isSuccess()) {
+                                controlCore
+                                        .notifications()
+                                        .toast(player, "Scroll", read.value().displayName(), ToastLevel.INFO, 2);
+                            }
+                        }));
         actions.later((delay, work) -> fast.schedule(
                 guarded("delayed action", work), delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS));
         FlagService flags = new FlagService(new FileFlagStore(getDataDirectory().resolve("flags.txt"), errors));
@@ -1519,6 +1542,7 @@ public final class Main extends JavaPlugin {
             }
         };
         JsonPacks packs = new JsonPacks(api);
+        packs.scrolls(abilities::scroll);
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);

@@ -78,6 +78,12 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-places` | Lists the places you can travel to |
 | `/hx-travel <place>` | Travels to a place you have found; the Travel tab of `/hx-hub` does the same |
 
+### Scrolls
+
+| Command | What it does |
+|---|---|
+| `/hx-read` | Reads the scroll you are holding; the "Read scroll" key does the same |
+
 ### Training
 
 | Command | What it does |

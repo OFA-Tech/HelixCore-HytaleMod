@@ -24,6 +24,7 @@ import net.ofatech.helixcore.api.kit.ScriptedAbility;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
@@ -74,6 +75,15 @@ public final class JsonPacks implements PacksApi {
      */
     public JsonPacks(HelixCoreApi api) {
         this.api = api;
+    }
+
+    private volatile java.util.function.BiConsumer<String, String> scrolls = (item, ability) -> {};
+
+    /**
+     * @param scrolls makes an item a scroll of an ability
+     */
+    public void scrolls(java.util.function.BiConsumer<String, String> scrolls) {
+        this.scrolls = scrolls;
     }
 
     @Override
@@ -411,6 +421,7 @@ public final class JsonPacks implements PacksApi {
                 problems,
                 o -> api.homes()
                         .register(new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
+        each(pack, "scrolls", name, problems, o -> scrolls.accept(text(o, "item"), text(o, "ability")));
         each(pack, "waypoints", name, problems, o -> {
             Optional<Cost> fee = Optional.empty();
             if (o.has("fee")) {
@@ -533,6 +544,7 @@ public final class JsonPacks implements PacksApi {
                 .icon(text(o, "icon", ""))
                 .description(text(o, "description", ""))
                 .incantation(text(o, "incantation", ""))
+                .items(itemCosts(o))
                 .modes(texts(o, "modes"))
                 .charge(o.has("charge") ? charge(o.getAsJsonObject("charge")) : Charge.reaching(0))
                 .onCharge(actions(o, "onCharge"))
@@ -734,6 +746,10 @@ public final class JsonPacks implements PacksApi {
         return switch (parts[0]) {
             case "not" -> plain(parts[1]).not();
             case "flag" -> GeneTrigger.Condition.flag(parts[1].trim());
+            case "has-item" -> {
+                String[] of = parts[1].split(",", 2);
+                yield GeneTrigger.Condition.hasItem(of[0].trim(), of.length > 1 ? Integer.parseInt(of[1].trim()) : 1);
+            }
             case "home" -> GeneTrigger.Condition.inHome(parts[1].trim());
             case "airborne",
                     "sneaking",
@@ -766,7 +782,7 @@ public final class JsonPacks implements PacksApi {
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be not:<when>, flag:<name>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
+                        "when must be not:<when>, flag:<name>, has-item:<id>,<count>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
                                 + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
@@ -807,6 +823,15 @@ public final class JsonPacks implements PacksApi {
                     text(scale, "trait"), number(scale, "base", 0), number(scale, "perPoint")));
         }
         return scales;
+    }
+
+    private static List<ItemCost> itemCosts(JsonObject o) {
+        List<ItemCost> costs = new ArrayList<>();
+        for (JsonElement element : array(o, "items")) {
+            JsonObject cost = element.getAsJsonObject();
+            costs.add(new ItemCost(text(cost, "item"), (int) number(cost, "count", 1)));
+        }
+        return costs;
     }
 
     private static List<Action> actions(JsonObject o, String key) {
@@ -867,6 +892,7 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "takeItem" -> new Action.TakeItem(text(a, "item"), (int) number(a, "quantity", 1));
                         case "discover" -> new Action.Discover(text(a, "waypoint"));
                         case "travel" -> new Action.Travel(text(a, "waypoint"));
                         case "repeat" ->

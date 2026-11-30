@@ -26,13 +26,16 @@ import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
 import net.ofatech.helixcore.domain.model.combo.ComboMatcher;
 import net.ofatech.helixcore.domain.model.combo.InputRecord;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
 
 public final class AbilityService implements AbilitiesApi {
 
@@ -43,6 +46,39 @@ public final class AbilityService implements AbilitiesApi {
     private final Clock clock;
     private final Map<String, Ability> abilities = new ConcurrentHashMap<>();
     private final Map<String, String> incantations = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> scrolls = new java.util.concurrent.ConcurrentHashMap<>();
+    // Nothing carried and nothing taken, until the game's inventories are given.
+    private volatile PlayerItems inventory = new PlayerItems() {
+        @Override
+        public java.util.Set<String> worn(PlayerId player) {
+            return java.util.Set.of();
+        }
+
+        @Override
+        public Optional<String> held(PlayerId player) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Stored> takeHeld(PlayerId player) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> bag(PlayerId player, int slot) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Stored> takeBag(PlayerId player, int slot) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean give(PlayerId player, Stored item) {
+            return false;
+        }
+    };
     private final Map<String, Combo> combos = new ConcurrentHashMap<>();
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
@@ -90,6 +126,43 @@ public final class AbilityService implements AbilitiesApi {
         if (!words.isEmpty()) {
             incantations.put(words, ability.id());
         }
+    }
+
+    /**
+     * @param inventory what players carry, for the abilities that cost items and for scrolls
+     */
+    public void inventory(PlayerItems inventory) {
+        this.inventory = inventory;
+    }
+
+    /**
+     * Makes an item a scroll: reading it uses an ability once, whether or not the reader has the ability, and
+     * uses the scroll up. It costs no energy and starts no cooldown.
+     *
+     * @param itemId the game's id of the item
+     * @param abilityId the ability it holds
+     */
+    public void scroll(String itemId, String abilityId) {
+        scrolls.put(itemId.toLowerCase(java.util.Locale.ROOT), abilityId);
+    }
+
+    /**
+     * Reads the scroll a player holds.
+     *
+     * @return the ability it held, or {@code Scrolls.None} if they hold no scroll
+     */
+    public Result<Ability> read(PlayerId player) {
+        String held = inventory.held(player).orElse("");
+        String abilityId = scrolls.get(held.toLowerCase(java.util.Locale.ROOT));
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        if (ability == null || !inventory.take(player, held, 1)) {
+            return Result.failure(Error.notFound("Scrolls.None", "You are holding no scroll."));
+        }
+        ability.onUse(
+                player,
+                new AbilityUse(of(player).instance(ability.id()), AbilityUse.Kind.PRESSED, Optional.empty(), 0, 0));
+        signal(player, "scroll:" + ability.id());
+        return Result.success(ability);
     }
 
     /**
@@ -245,6 +318,20 @@ public final class AbilityService implements AbilitiesApi {
                             charged,
                             tier)
                     : result.value();
+            if (use.kind() != AbilityUse.Kind.TOGGLED_OFF && !ability.items().isEmpty()) {
+                // All of them or none: counted first, so that a use never takes half of what it costs.
+                for (ItemCost item : ability.items()) {
+                    if (inventory.count(player, item.itemId()) < item.count()) {
+                        session.inputs = List.of();
+                        return Result.failure(Error.conflict(
+                                "Ability.MissingItems",
+                                ability.displayName() + " needs " + item.count() + " " + item.itemId() + "."));
+                    }
+                }
+                for (ItemCost item : ability.items()) {
+                    inventory.take(player, item.itemId(), item.count());
+                }
+            }
             use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
             change(player, session, session.saved.withInstance(ability.id(), use.instance()));
             ability.onUse(player, use);

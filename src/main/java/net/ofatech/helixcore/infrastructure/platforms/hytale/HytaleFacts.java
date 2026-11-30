@@ -73,6 +73,20 @@ public final class HytaleFacts implements PlayerFacts {
         return homes.apply(player);
     }
 
+    private volatile java.util.function.ToIntBiFunction<PlayerId, String> carried = (player, item) -> 0;
+
+    /**
+     * @param carried tells how many of an item a player carries
+     */
+    public void items(java.util.function.ToIntBiFunction<PlayerId, String> carried) {
+        this.carried = carried;
+    }
+
+    @Override
+    public int items(PlayerId player, String itemId) {
+        return carried.applyAsInt(player, itemId);
+    }
+
     @Override
     public boolean flag(String name) {
         return flags.test(name);

@@ -44,6 +44,16 @@ public abstract class Ability {
     }
 
     /**
+     * Items each use takes from the player, next to its energy cost: reagents, ammunition, an offering.
+     * Switching a toggle off costs nothing.
+     *
+     * @return the items; by default none
+     */
+    public java.util.List<ItemCost> items() {
+        return java.util.List.of();
+    }
+
+    /**
      * Words that use the ability when its owner says them in chat: a spell spoken aloud, a system call.
      * Capitals, punctuation and extra spaces do not matter.
      *

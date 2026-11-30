@@ -43,6 +43,13 @@ public interface PlayerFacts {
     }
 
     /**
+     * @return how many of an item the player carries; zero if unknown
+     */
+    default int items(PlayerId player, String itemId) {
+        return 0;
+    }
+
+    /**
      * @return whether a flag of the whole server is set; {@code false} if unknown
      */
     default boolean flag(String name) {

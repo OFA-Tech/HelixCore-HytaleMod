@@ -23,6 +23,7 @@ import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
 import org.junit.jupiter.api.BeforeEach;
@@ -355,5 +356,84 @@ class AbilityServiceTest {
         public Clock withZone(ZoneId zone) {
             return this;
         }
+    }
+
+    @Test
+    void anAbilityThatCostsItemsTakesAllOrNoneAndAScrollIsUsedUpByReadingIt() {
+        java.util.Map<String, Integer> bag = new java.util.HashMap<>();
+        String[] held = {""};
+        abilities.inventory(new net.ofatech.helixcore.domain.ports.PlayerItems() {
+            @Override
+            public java.util.Set<String> worn(PlayerId player) {
+                return java.util.Set.of();
+            }
+
+            @Override
+            public Optional<String> held(PlayerId player) {
+                return held[0].isEmpty() ? Optional.empty() : Optional.of(held[0]);
+            }
+
+            @Override
+            public Optional<Stored> takeHeld(PlayerId player) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> bag(PlayerId player, int slot) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Stored> takeBag(PlayerId player, int slot) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean give(PlayerId player, Stored item) {
+                return false;
+            }
+
+            @Override
+            public int count(PlayerId player, String itemId) {
+                return bag.getOrDefault(itemId, 0);
+            }
+
+            @Override
+            public boolean take(PlayerId player, String itemId, int count) {
+                if (bag.getOrDefault(itemId, 0) < count) {
+                    return false;
+                }
+                bag.merge(itemId, -count, Integer::sum);
+                return true;
+            }
+        });
+        abilities.register(new Ability("demo:ritual", Activation.PRESS) {
+            @Override
+            public List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+                return List.of(
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 2),
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost("ash", 1));
+            }
+        });
+        abilities.grant(ANA, "demo:ritual");
+
+        bag.put("bone", 2);
+        assertThat(abilities.use(ANA, "demo:ritual").error().code()).isEqualTo("Ability.MissingItems");
+        assertThat(bag.get("bone")).as("none taken when not all are there").isEqualTo(2);
+        bag.put("ash", 1);
+        assertThat(abilities.use(ANA, "demo:ritual").isSuccess()).isTrue();
+        assertThat(bag).containsEntry("bone", 0).containsEntry("ash", 0);
+
+        abilities.scroll("Scroll_Of_Jab", "demo:jab");
+        assertThat(abilities.read(BO).error().code()).isEqualTo("Scrolls.None");
+        held[0] = "scroll_of_jab";
+        bag.put("scroll_of_jab", 1);
+        log.clear();
+        assertThat(abilities.read(BO).value().id())
+                .as("Bo never had the ability")
+                .isEqualTo("demo:jab");
+        assertThat(log).containsExactly("demo:jab PRESSED");
+        assertThat(bag.get("scroll_of_jab")).as("used up").isZero();
+        assertThat(abilities.read(BO).error().code()).as("no second reading").isEqualTo("Scrolls.None");
     }
 }

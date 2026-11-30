@@ -94,6 +94,44 @@ public final class HytaleItems implements PlayerItems {
     }
 
     @Override
+    public int count(PlayerId player, String itemId) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    ItemContainer all = InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                    int found = 0;
+                    for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
+                        ItemStack stack = all.getItemStack(slot);
+                        if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
+                            found += stack.getQuantity();
+                        }
+                    }
+                    return found;
+                },
+                0);
+    }
+
+    @Override
+    public boolean take(PlayerId player, String itemId, int count) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    try {
+                        ItemContainer all =
+                                InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                        ItemStack wanted = new ItemStack(itemId, count);
+                        return all != null
+                                && all.canRemoveItemStack(wanted)
+                                && all.removeItemStack(wanted).succeeded();
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not take " + count + " " + itemId + " from " + playerRef.getUsername(), e);
+                        return false;
+                    }
+                },
+                false);
+    }
+
+    @Override
     public boolean give(PlayerId player, Stored item) {
         return HytalePlayers.ask(
                 player,

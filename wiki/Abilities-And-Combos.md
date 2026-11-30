@@ -134,3 +134,20 @@ matches `system call generate thermal element`. The words stay in chat for other
 the ability is the same: cost, cooldown, locks, combos. Set it with `incantation(...)` on a
 `ScriptedAbility.Spec`, by overriding `Ability.incantation()`, or with `"incantation"` in a pack. Two abilities
 with the same words: the one registered last answers.
+
+## Abilities that cost items, and scrolls
+
+An ability can take **items** on each use, next to its energy cost: reagents, ammunition, an offering. They come
+from what the player carries, all or none, and a use that lacks them is refused with `Ability.MissingItems`.
+Switching a toggle off costs nothing. Set them with `items(List.of(new ItemCost("Ingredient_Bone", 2)))` on a
+`ScriptedAbility.Spec`, by overriding `Ability.items()`, or in a pack with
+`"items": [{"item": "Ingredient_Bone", "count": 2}]`.
+
+A **scroll** is an item that uses an ability once and is used up: `api` users call
+`abilities.scroll(itemId, abilityId)`, and a pack has `"scrolls": [{"item": id, "ability": id}]`. The reader
+need not have the ability, pays no energy and starts no cooldown. A player reads the scroll in their hand with
+the "Read scroll" key or `/hx-read`; the signal `scroll:<ability id>` fires.
+
+Two more pieces work with items: the action `new Action.TakeItem(itemId, quantity)` (in a pack
+`{"do": "takeItem", "item": id, "quantity": 1}`), and the condition `GeneTrigger.Condition.hasItem(itemId, n)`
+(in a pack `"when": "has-item:<id>,<n>"`), for an `if` that only goes on when the player carries something.

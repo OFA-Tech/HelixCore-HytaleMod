@@ -39,6 +39,7 @@ public final class ScriptedAbility extends Ability {
         private String icon = "";
         private String description = "";
         private String incantation = "";
+        private java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items = java.util.List.of();
         private List<String> modes = List.of();
         private int dailyUses;
         private Duration cooldown = Duration.ZERO;
@@ -66,6 +67,12 @@ public final class ScriptedAbility extends Ability {
         /** Where the skill wheel lists it; by default made from the id. */
         public Spec category(String value) {
             category = Guard.notNull(value, "category");
+            return this;
+        }
+
+        /** Items each use takes from the player; by default none. */
+        public Spec items(java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> value) {
+            items = java.util.List.copyOf(value);
             return this;
         }
 
@@ -197,6 +204,11 @@ public final class ScriptedAbility extends Ability {
     @Override
     public String incantation() {
         return spec.incantation;
+    }
+
+    @Override
+    public java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+        return spec.items;
     }
 
     @Override

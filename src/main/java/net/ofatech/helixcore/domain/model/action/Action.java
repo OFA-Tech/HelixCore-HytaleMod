@@ -329,6 +329,15 @@ public sealed interface Action {
     record Travel(String waypointId) implements Action {}
 
     /**
+     * Takes items from what the player carries, all or none. Nothing else is stopped if they are missing: put
+     * it inside an {@link If} with {@code hasItem} when the rest depends on it.
+     *
+     * @param itemId the game's id of the item
+     * @param quantity how many
+     */
+    record TakeItem(String itemId, int quantity) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

@@ -52,6 +52,15 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
                     : facts.home(player).equals(standing);
         }
 
+        /**
+         * @param itemId the game's id of an item
+         * @param count how many
+         * @return true while the player carries at least that many
+         */
+        static Condition hasItem(String itemId, int count) {
+            return (player, facts) -> facts.items(player, itemId) >= count;
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

@@ -52,4 +52,20 @@ public interface PlayerItems {
      * @return whether it was given; {@code false}, for example with a full inventory, leaves the item where it was
      */
     boolean give(PlayerId player, Stored item);
+
+    /**
+     * @return how many of an item the player carries, in their hands and their bag
+     */
+    default int count(PlayerId player, String itemId) {
+        return 0;
+    }
+
+    /**
+     * Takes items from what the player carries: all of them or none.
+     *
+     * @return whether they were taken
+     */
+    default boolean take(PlayerId player, String itemId, int count) {
+        return false;
+    }
 }

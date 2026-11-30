@@ -65,6 +65,10 @@ probe prints every such packet. With the probe on, click and hold the left and r
 play and let go: if lines `Mouse Left Released` and `Mouse Right Released` appear, held abilities can be built
 for mouse-bound slots. Nothing reports a keyboard key being let go.
 
+The probe also prints a line when an interaction changes state, such as `Interaction Ability1 chain 12:
+NotFinished -> Finished`. Press and hold an ability key (Q, E, R, F) on an item that has an ability, let go, and
+note whether that line appears on letting go: if it does, held abilities are possible for those keys too.
+
 ## Homes, with the test pack
 
 Any bed makes a home. Build a small closed room with a door and a torch, place a bed in it, and expect "This
