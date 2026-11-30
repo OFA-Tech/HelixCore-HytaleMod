@@ -1,0 +1,228 @@
+{
+  "energies": [
+    {"id": "test:focus", "name": "Focus", "max": 100, "perSecond": 4},
+    {"id": "test:coin", "name": "Coin", "max": 100000, "startsEmpty": true},
+    {"id": "test:rage", "name": "Rage", "max": 100, "perSecond": 0, "startsEmpty": true},
+    {"id": "test:food", "name": "Food", "max": 100, "perSecond": 0}
+  ],
+  "leveling": {"maxLevel": 50, "baseXp": 100, "growth": 1.1, "attributePoints": 3, "skillPoints": 2,
+               "xp": {"kill": 50, "ability:test:strike": 5, "quest:test:first-steps": 100}},
+  "attributes": [
+    {"id": "test:might", "name": "Might", "max": 20,
+     "scales": [{"trait": "helixcore:strength", "base": 0, "perPoint": 0.05}]},
+    {"id": "test:vigor", "name": "Vigor", "max": 20,
+     "scales": [{"trait": "helixcore:max-health", "base": 0, "perPoint": 4}]}
+  ],
+  "ranks": [
+    {"id": "test:novice", "name": "Novice", "minLevel": 1, "gives": []},
+    {"id": "test:adept", "name": "Adept", "minLevel": 5, "gives": [{"trait": "helixcore:move-speed", "value": 1.1}]}
+  ],
+  "choices": [
+    {"group": "class", "id": "test:striker", "name": "Striker", "open": true,
+     "gives": [{"trait": "helixcore:strength", "value": 0.1}]},
+    {"group": "class", "id": "test:warden", "name": "Warden", "open": true,
+     "gives": [{"trait": "helixcore:max-health", "value": 10}]}
+  ],
+  "standings": [
+    {"id": "test:karma", "name": "Karma", "min": -100, "max": 100,
+     "ranks": [{"name": "Feared", "from": -100, "to": -50}, {"name": "Trusted", "from": 50, "to": 100}]}
+  ],
+  "species": [{"id": "test:tester", "name": "Tester", "tags": ["tester"]}],
+  "genes": [
+    {"id": "test:body", "alleles": [
+      {"id": "tester", "dominance": 1, "gives": [
+        {"species": "tester"},
+        {"energy": "test:focus"}, {"energy": "test:coin"}, {"energy": "test:rage"}, {"energy": "test:food"},
+        {"ability": "test:strike"}, {"ability": "test:guard"}, {"ability": "test:wave"},
+        {"ability": "test:volley"}, {"ability": "test:lift"}, {"ability": "test:wall"},
+        {"ability": "test:conjure"}, {"ability": "test:suit-up"}, {"ability": "test:eat"},
+        {"ability": "test:kind-deed"}, {"ability": "test:cruel-deed"},
+        {"ability": "test:venom"}, {"ability": "test:antidote"},
+        {"ability": "test:brand"}, {"ability": "test:detonate"}, {"ability": "test:parry"},
+        {"ability": "test:release"}, {"ability": "test:seal"}, {"ability": "test:payday"},
+        {"trait": "test:needs-air", "value": 1},
+        {"trait": "test:sunburn", "value": 1},
+        {"trait": "helixcore:resistance-fire", "value": -0.5}
+      ]}
+    ]}
+  ],
+  "races": [{"id": "test:tester", "name": "Tester", "genes": {"test:body": {"fixed": ["tester", "tester"]}}}],
+  "abilities": [
+    {"id": "test:strike", "name": "Strike", "category": "Combat", "group": "Melee", "icon": "claw",
+     "activation": "press", "cooldown": 1, "maxMastery": 50,
+     "description": "A quick blow. In the air it becomes a slam on everything around you.",
+     "onUse": [{"do": "if", "when": "airborne",
+                "then": [{"do": "damage", "target": "around", "range": 4, "amount": 6}],
+                "else": [{"do": "damage", "target": "looked_at", "range": 4, "amount": 4}]}]},
+    {"id": "test:guard", "name": "Guard", "category": "Combat", "group": "Melee", "icon": "shield",
+     "activation": "toggle", "cooldown": 3,
+     "onUse": [{"do": "bonus", "trait": "helixcore:resistance-physical", "value": 0.5, "time": 600}],
+     "onOff": [{"do": "bonus", "trait": "helixcore:resistance-physical", "value": 0, "time": 1}]},
+    {"id": "test:wave", "name": "Wave", "category": "Combat", "group": "Ranged", "icon": "bolt",
+     "activation": "charge", "cooldown": 2, "cost": {"energy": "test:focus", "amount": 40},
+     "charge": {"tiers": [{"after": 0, "cost": 0.25}, {"after": 1, "cost": 0.5}, {"after": 2, "cost": 1}],
+                "fizzleBefore": 0, "cancelAfter": 0},
+     "onCharge": [{"do": "particles", "id": "Ability_ChargedShot_Charge"}],
+     "onTiers": [
+       [{"do": "damage", "target": "around", "range": 3, "amount": 3}],
+       [{"do": "damage", "target": "around", "range": 5, "amount": 8}],
+       [{"do": "damage", "target": "around", "range": 7, "amount": 16},
+        {"do": "push", "target": "around", "range": 7, "speed": 14}]
+     ]},
+    {"id": "test:volley", "name": "Volley", "category": "Combat", "group": "Ranged", "icon": "spark",
+     "activation": "press", "cooldown": 1, "modes": ["Single", "Burst"], "dailyUses": 20,
+     "cost": {"energy": "test:focus", "amount": 10},
+     "onUse": [{"do": "damage", "target": "looked_at", "range": 16, "amount": 3}]},
+    {"id": "test:lift", "name": "Lift", "category": "Will", "icon": "eye",
+     "activation": "toggle", "cooldown": 1,
+     "onUse": [{"do": "grab", "range": 20, "distance": 4}],
+     "onOff": [{"do": "hurl", "speed": 25}]},
+    {"id": "test:wall", "name": "Wall", "category": "Will", "icon": "shield",
+     "activation": "press", "cooldown": 5, "cost": {"energy": "test:focus", "amount": 20},
+     "onUse": [{"do": "construct", "shape": "wall", "block": "Rock_Crystal_Blue_Block", "size": 3, "time": 20}]},
+    {"id": "test:conjure", "name": "Conjure", "category": "Will", "icon": "key",
+     "activation": "press", "cooldown": 5, "cost": {"energy": "test:focus", "amount": 30},
+     "onUse": [{"do": "design", "block": "Rock_Crystal_Blue_Block", "time": 30}]},
+    {"id": "test:suit-up", "name": "Suit Up", "category": "Will", "icon": "sun",
+     "activation": "press", "cooldown": 5,
+     "onUse": [{"do": "enterForm", "form": "test:suit"}]},
+    {"id": "test:eat", "name": "Eat", "category": "Survival", "icon": "heart",
+     "activation": "press", "cooldown": 2,
+     "onUse": [{"do": "energy", "energy": "test:food", "amount": 40}]},
+    {"id": "test:kind-deed", "name": "Kind Deed", "category": "Survival", "icon": "check",
+     "activation": "press", "cooldown": 1,
+     "onUse": [{"do": "standing", "id": "test:karma", "amount": 25}]},
+    {"id": "test:cruel-deed", "name": "Cruel Deed", "category": "Survival", "icon": "close",
+     "activation": "press", "cooldown": 1,
+     "onUse": [{"do": "standing", "id": "test:karma", "amount": -25}]},
+    {"id": "test:venom", "name": "Take Venom", "category": "Survival", "icon": "vial",
+     "activation": "press", "cooldown": 1,
+     "onUse": [{"do": "afflict", "id": "test:venom"}]},
+    {"id": "test:antidote", "name": "Antidote", "category": "Survival", "icon": "drop",
+     "activation": "press", "cooldown": 1,
+     "onUse": [{"do": "cure", "id": "test:venom"}]},
+    {"id": "test:release", "name": "Release Blade", "category": "Blade", "icon": "fang",
+     "activation": "press", "cooldown": 2,
+     "onUse": [{"do": "release", "weapon": "test:blade"}]},
+    {"id": "test:seal", "name": "Seal Blade", "category": "Blade", "icon": "lock",
+     "activation": "press", "cooldown": 2,
+     "onUse": [{"do": "seal", "weapon": "test:blade"}]},
+    {"id": "test:crescent", "name": "Crescent", "category": "Blade", "icon": "moon_full",
+     "activation": "press", "cooldown": 3,
+     "onUse": [{"do": "damage", "target": "around", "range": 6, "amount": 12}]},
+    {"id": "test:brand", "name": "Brand", "category": "Combat", "group": "Marks", "icon": "spark",
+     "activation": "press", "cooldown": 1,
+     "onUse": [{"do": "mark", "target": "looked_at", "range": 12, "mark": "test:brand", "stacks": 1, "max": 5, "time": 15}]},
+    {"id": "test:detonate", "name": "Detonate", "category": "Combat", "group": "Marks", "icon": "bolt",
+     "activation": "press", "cooldown": 3,
+     "onUse": [{"do": "burst", "target": "around", "range": 14, "mark": "test:brand", "amount": 1, "perStack": 5}]},
+    {"id": "test:parry", "name": "Parry", "category": "Combat", "group": "Melee", "icon": "shield",
+     "activation": "press", "cooldown": 4,
+     "onUse": [{"do": "status", "target": "self", "trait": "helixcore:guard", "value": 3, "time": 2}]},
+    {"id": "test:payday", "name": "Payday", "category": "Survival", "icon": "plus",
+     "activation": "press", "cooldown": 1,
+     "onUse": [{"do": "energy", "energy": "test:coin", "amount": 100}]}
+  ],
+  "combos": [
+    {"id": "test:one-two", "result": "test:crescent", "steps": [
+      {"ability": "test:strike", "within": 2},
+      {"ability": "test:strike", "within": 2}]}
+  ],
+  "trees": [
+    {"id": "test:path", "name": "Path", "nodes": [
+      {"id": "start", "name": "First Step", "cost": 1, "x": 0, "y": 1, "icon": "path",
+       "description": "Where every path begins.", "gives": [{"trait": "helixcore:max-health", "value": 4}]},
+      {"id": "tough", "name": "Toughness", "cost": 1, "ranks": 3, "requires": ["start"], "x": 1, "y": 0,
+       "icon": "heart", "description": "More health with every rank.", "stats": ["+4 health a rank"],
+       "gives": [{"trait": "helixcore:max-health", "value": 4}]},
+      {"id": "mercy", "name": "Mercy", "cost": 2, "requires": ["start"], "x": 1, "y": 1, "icon": "check",
+       "excludes": ["cruelty"], "description": "The kind road. Shuts out Cruelty.",
+       "needs": [{"standing": "test:karma", "min": 50, "label": "Trusted karma"}],
+       "gives": [{"trait": "helixcore:move-speed", "value": 1.1}]},
+      {"id": "cruelty", "name": "Cruelty", "cost": 2, "requires": ["start"], "x": 1, "y": 2, "icon": "claw",
+       "description": "The feared road. Shuts out Mercy.",
+       "needs": [{"standing": "test:karma", "max": -50, "label": "Feared karma"}],
+       "gives": [{"trait": "helixcore:strength", "value": 0.2}]},
+      {"id": "gate", "name": "Crossroads", "cost": 0, "auto": true, "requires": ["tough"], "x": 2, "y": 0,
+       "icon": "key", "description": "Opens by itself once Toughness is yours."},
+      {"id": "bought", "name": "Paid Lesson", "cost": 0, "requires": ["gate"], "x": 3, "y": 0, "icon": "plus",
+       "price": {"energy": "test:coin", "amount": 200}, "description": "Costs coin, not points.",
+       "gives": [{"trait": "helixcore:strength", "value": 0.1}]},
+      {"id": "far", "name": "Far Reach", "cost": 1, "requires": ["bought"], "x": 7, "y": 5, "icon": "eye",
+       "description": "Off the edge of the window: use Right and Down to find it.",
+       "needs": [{"level": 5}]},
+      {"id": "secret", "name": "Secret", "cost": 1, "hidden": true, "x": 2, "y": 2, "icon": "question",
+       "description": "Nobody sees this until it is revealed."}
+    ]},
+    {"id": "test:strike-tree", "name": "Strike", "ability": "test:strike", "nodes": [
+      {"id": "sharp", "name": "Sharper", "cost": 1, "ranks": 5, "icon": "claw",
+       "description": "Strike hits harder.", "gives": [{"trait": "helixcore:strength", "value": 0.04}]},
+      {"id": "practised", "name": "Practised", "cost": 2, "requires": ["sharp"], "icon": "skills",
+       "needs": [{"mastery": "test:strike", "min": 10, "label": "Strike mastery 10"},
+                 {"tree": "test:path", "node": "start", "label": "First Step from Path"}],
+       "description": "Needs practice with Strike, and the first step of Path."}
+    ]}
+  ],
+  "quests": [
+    {"id": "test:first-steps", "name": "First Steps", "skillPoints": 6, "gives": [],
+     "tasks": [{"signal": "ability:test:strike", "target": 3}]}
+  ],
+  "offers": [
+    {"id": "test:meal", "name": "Meal", "price": {"energy": "test:coin", "amount": 50},
+     "gives": [{"do": "energy", "energy": "test:food", "amount": 100}]}
+  ],
+  "forms": [
+    {"id": "test:suit", "name": "Suit", "lasts": 30, "cooldown": 10,
+     "gives": [{"trait": "helixcore:move-speed", "value": 1.3},
+               {"trail": "Ability_ChargedShot_Hand"}]}
+  ],
+  "needs": [
+    {"energy": "test:food", "drain": 1, "warning": "You are starving. Use Eat.",
+     "gives": [{"trait": "helixcore:max-health", "value": -6}]}
+  ],
+  "breathing": [
+    {"id": "test:needs-air", "gas": "oxygen", "least": 0.16, "most": 0.5, "warning": "You cannot breathe here."}
+  ],
+  "weaknesses": [
+    {"id": "test:sunburn", "name": "Sunlight", "when": "sunlight", "warning": "The sun burns you.",
+     "whileExposed": [{"do": "damage", "amount": 1}],
+     "gives": [{"trait": "helixcore:strength", "value": -0.25}]}
+  ],
+  "afflictions": [
+    {"id": "test:venom", "name": "Venom", "stages": [
+      {"name": "Bitten", "after": 0, "warning": "You took venom. Use Antidote."},
+      {"name": "Sick", "after": 10, "warning": "The venom spreads.",
+       "gives": [{"trait": "helixcore:move-speed", "value": 0.7}]},
+      {"name": "Fading", "after": 20, "warning": "The venom ends.", "ends": true,
+       "onEnter": [{"do": "damage", "amount": 6}]}
+    ]}
+  ],
+  "meters": [
+    {"energy": "test:rage", "gains": {"hit": 10, "hurt": 15, "kill": 25, "ability:test:strike": 5},
+     "decay": 5, "decayAfter": 6,
+     "thresholds": [
+       {"at": 0.5, "notice": "You are enraged.", "gives": [{"trait": "helixcore:strength", "value": 0.3}]},
+       {"at": 1, "notice": "Rage takes over.", "onReach": [{"do": "enterForm", "form": "test:suit"}]}
+     ]}
+  ],
+  "drills": [
+    {"id": "test:timing", "name": "Bag Work", "kind": "timing", "rounds": 5, "time": 3,
+     "pays": {"energy": "test:coin", "amount": 10}},
+    {"id": "test:forms", "name": "Forms", "kind": "sequence", "rounds": 4, "size": 3, "time": 6,
+     "pays": {"energy": "test:coin", "amount": 15}}
+  ],
+  "weapons": [
+    {"id": "test:blade", "name": "Test Blade", "item": "", "xpFrom": {"ability:test:strike": 10, "kill": 30},
+     "stages": [
+       {"name": "Sealed", "xp": 0, "gives": []},
+       {"name": "Released", "xp": 30, "notice": "The blade answers you.",
+        "needs": [{"level": 2}],
+        "upkeep": {"energy": "test:focus", "amount": 6},
+        "gives": [{"ability": "test:crescent"}, {"trait": "helixcore:strength", "value": 0.25},
+                  {"trail": "Ability_ChargedShot_Hand"}]},
+       {"name": "Final", "xp": 200, "notice": "The blade is whole.",
+        "upkeep": {"energy": "test:focus", "amount": 10},
+        "gives": [{"ability": "test:crescent"}, {"trait": "helixcore:strength", "value": 0.6}]}
+     ]}
+  ]
+}

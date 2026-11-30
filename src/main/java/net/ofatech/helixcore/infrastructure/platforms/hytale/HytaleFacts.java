@@ -51,6 +51,34 @@ public final class HytaleFacts implements PlayerFacts {
     }
 
     @Override
+    public boolean moving(PlayerId player, String state) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    var component = store.getComponent(
+                            entity,
+                            com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent.getComponentType());
+                    var states = component == null ? null : component.getMovementStates();
+                    if (states == null) {
+                        return false;
+                    }
+                    return switch (state) {
+                        case "airborne" -> !states.onGround && !states.inFluid && !states.climbing;
+                        case "sneaking" -> states.crouching;
+                        case "sprinting" -> states.sprinting;
+                        case "swimming" -> states.inFluid;
+                        case "flying" -> states.flying;
+                        case "gliding" -> states.gliding;
+                        case "climbing" -> states.climbing;
+                        case "sliding" -> states.sliding;
+                        case "falling" -> states.falling;
+                        default -> false;
+                    };
+                },
+                false);
+    }
+
+    @Override
     public double healthFraction(PlayerId player) {
         return HytalePlayers.ask(
                 player,

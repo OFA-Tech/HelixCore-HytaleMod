@@ -107,6 +107,74 @@ class PowerServiceTest {
     }
 
     @Test
+    void aTreeIsResetForItsPointsAndAStandingBetweenTwoRanksKeepsTheLowerOne() {
+        var tree = new net.ofatech.helixcore.domain.model.progress.SkillTree(
+                "path",
+                "Path",
+                java.util.List.of(
+                        new net.ofatech.helixcore.domain.model.progress.SkillTree.Node(
+                                        "a", "A", 2, java.util.Set.of(), java.util.List.of())
+                                .withRanks(2),
+                        new net.ofatech.helixcore.domain.model.progress.SkillTree.Node(
+                                "b", "B", 3, java.util.Set.of("a"), java.util.List.of())));
+        var state = new net.ofatech.helixcore.domain.model.progress.SkillTree.State(
+                10, java.util.Set.of("other:x"), java.util.Set.of("path:b"));
+        state = tree.buy("a", state).value();
+        state = tree.buy("a", state).value();
+        state = tree.buy("b", state).value();
+        assertThat(state.points()).isEqualTo(3);
+
+        var reset = tree.reset(state);
+        assertThat(reset.points()).isEqualTo(10);
+        assertThat(reset.bought()).as("another tree is untouched").containsExactly("other:x");
+        assertThat(reset.revealed()).containsExactly("path:b");
+
+        var karma = new net.ofatech.helixcore.domain.model.progress.Standing(
+                "karma",
+                "Karma",
+                0,
+                100,
+                java.util.List.of(
+                        new net.ofatech.helixcore.domain.model.progress.Standing.Rank("Low", 0, 49),
+                        new net.ofatech.helixcore.domain.model.progress.Standing.Rank("High", 50, 100)));
+        assertThat(karma.rank(49.5).orElseThrow().name()).isEqualTo("Low");
+        assertThat(karma.rank(50).orElseThrow().name()).isEqualTo("High");
+    }
+
+    @Test
+    void marksBelongToWhoPlacedThemStackToAMaximumFadeAndAreSpentWhole() {
+        net.ofatech.helixcore.domain.model.action.Marks<String> marks =
+                new net.ofatech.helixcore.domain.model.action.Marks<>();
+
+        assertThat(marks.add("ana", "thunder", "wolf", 2, 5, 0, 10_000)).isEqualTo(2);
+        assertThat(marks.add("ana", "thunder", "wolf", 4, 5, 1_000, 10_000))
+                .as("capped")
+                .isEqualTo(5);
+        assertThat(marks.count("bo", "thunder", "wolf", 1_000))
+                .as("another fighter's marks are their own")
+                .isZero();
+        assertThat(marks.take("ana", "thunder", "wolf", 2_000)).isEqualTo(5);
+        assertThat(marks.take("ana", "thunder", "wolf", 2_000))
+                .as("spent whole")
+                .isZero();
+
+        marks.add("ana", "thunder", "wolf", 1, 5, 0, 10_000);
+        assertThat(marks.count("ana", "thunder", "wolf", 10_000)).as("faded").isZero();
+        assertThat(marks.add("ana", "thunder", "wolf", 1, 5, 10_000, 10_000))
+                .as("a faded mark starts over")
+                .isEqualTo(1);
+
+        marks.add("ana", "thunder", "bear", 1, 5, 10_000, 10_000);
+        marks.purge(10_500, "bear"::equals);
+        assertThat(marks.count("ana", "thunder", "bear", 10_500))
+                .as("the bear is gone")
+                .isZero();
+        assertThat(marks.count("ana", "thunder", "wolf", 10_500)).isEqualTo(1);
+        marks.forget("ana");
+        assertThat(marks.count("ana", "thunder", "wolf", 10_500)).isZero();
+    }
+
+    @Test
     void aSourceDeniesAnEnergyUntilItIsGone() {
         powers.set(
                 ANA, "curse", List.of(new net.ofatech.helixcore.domain.model.power.Contribution.EnergyDenied("mana")));

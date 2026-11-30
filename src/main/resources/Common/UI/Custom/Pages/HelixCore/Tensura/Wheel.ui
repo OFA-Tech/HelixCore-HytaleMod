@@ -74,9 +74,15 @@ $C.@PageOverlay {
         Style: (FontSize: 14, TextColor: $K.@Muted, VerticalAlignment: Center);
       }
 
+      Label #DetailAbout {
+        Text: "";
+        Anchor: (Height: 62, Top: 6);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
       Label #DetailHow {
         Text: "";
-        Anchor: (Height: 30, Top: 10);
+        Anchor: (Height: 30, Top: 4);
         Style: (FontSize: 15, RenderBold: true, TextColor: $K.@Ink, VerticalAlignment: Center);
       }
 
@@ -115,6 +121,13 @@ $C.@PageOverlay {
         Visible: false;
         Style: $K.@ButtonStyle;
         Anchor: (Width: 160, Height: 38, Top: 4);
+      }
+
+      TextButton #Upgrades {
+        Text: "Upgrades";
+        Visible: false;
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 160, Height: 38, Top: 6);
       }
 
       Label #Info {

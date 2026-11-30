@@ -1,0 +1,106 @@
+$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// A training drill: a track of cells, and under it the button to strike or the four keys of a sequence.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 900, Height: 480);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Label #Title {
+      Text: "";
+      Anchor: (Height: 40);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Label #Status {
+      Text: "";
+      Anchor: (Height: 28);
+      Style: (FontSize: 14, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 76, Top: 14);
+
+      Group #Track {
+        Anchor: (Width: 750, Height: 76);
+        LayoutMode: Left;
+      }
+    }
+
+    Label #Result {
+      Text: "";
+      Anchor: (Height: 48);
+      Style: (FontSize: 18, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 48);
+
+      TextButton #Strike {
+        Text: "Strike";
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 300, Height: 48);
+      }
+
+      Group #Keys {
+        Anchor: (Width: 496, Height: 48);
+        LayoutMode: Left;
+        Visible: false;
+
+        TextButton #Key0 {
+          Text: "1";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 118, Height: 48, Right: 6);
+        }
+
+        TextButton #Key1 {
+          Text: "2";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 118, Height: 48, Right: 6);
+        }
+
+        TextButton #Key2 {
+          Text: "3";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 118, Height: 48, Right: 6);
+        }
+
+        TextButton #Key3 {
+          Text: "4";
+          Style: $K.@ButtonStyle;
+          Anchor: (Width: 118, Height: 48, Right: 6);
+        }
+
+      }
+
+      TextButton #Again {
+        Text: "Train again";
+        Visible: false;
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 300, Height: 48);
+      }
+    }
+
+    Group {
+      FlexWeight: 1;
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 44);
+
+      TextButton #Close {
+        Text: "Leave";
+        Style: $K.@ButtonStyle;
+        Anchor: (Width: 180, Height: 44);
+      }
+    }
+  }
+}

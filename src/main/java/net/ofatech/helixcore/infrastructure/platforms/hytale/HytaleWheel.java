@@ -37,15 +37,21 @@ public final class HytaleWheel {
 
     private final Function<PlayerId, WheelSession> sessions;
     private final Supplier<Theme> theme;
+    private final BiConsumer<PlayerId, String> trees;
     private final BiConsumer<String, Throwable> errors;
 
     /**
      * @param sessions makes the wheel of a player who opens it
      * @param theme the look to draw with, asked when the wheel opens
+     * @param trees opens a skill tree, by id, in place of the wheel
      * @param errors receives what went wrong while opening or drawing
      */
     public HytaleWheel(
-            Function<PlayerId, WheelSession> sessions, Supplier<Theme> theme, BiConsumer<String, Throwable> errors) {
+            Function<PlayerId, WheelSession> sessions,
+            Supplier<Theme> theme,
+            BiConsumer<PlayerId, String> trees,
+            BiConsumer<String, Throwable> errors) {
+        this.trees = trees;
         this.sessions = sessions;
         this.theme = theme;
         this.errors = errors;
@@ -98,6 +104,8 @@ public final class HytaleWheel {
             click(events, "#Prev", "page:-1");
             click(events, "#Next", "page:1");
             click(events, "#CloseButton", "close");
+            click(events, "#NextMode", "mode:");
+            click(events, "#Upgrades", "tree:");
             shown = session.view();
             draw(commands, events, shown, look);
         }
@@ -110,7 +118,19 @@ public final class HytaleWheel {
                     close();
                     return;
                 }
-                WheelSession.View next = session.act(event.action);
+                if (event.action.equals("tree:")) {
+                    if (shown != null && !shown.detail().tree().isEmpty()) {
+                        // Opening the tree replaces the wheel.
+                        trees.accept(
+                                PlayerId.of(playerRef.getUuid()), shown.detail().tree());
+                    }
+                    return;
+                }
+                // The mode button is bound once, so it names no ability: it means the one being shown.
+                String action = event.action.equals("mode:") && shown != null
+                        ? "mode:" + shown.detail().id()
+                        : event.action;
+                WheelSession.View next = session.act(action);
                 if (next.close()) {
                     close();
                 } else if (!next.equals(shown)) {
@@ -139,9 +159,8 @@ public final class HytaleWheel {
             commands.set("#DetailMastery.Text", detail.mastery());
             commands.set("#DetailMode.Text", detail.mode().isEmpty() ? "" : "Mode: " + detail.mode());
             commands.set("#NextMode.Visible", !detail.mode().isEmpty());
-            if (!detail.mode().isEmpty()) {
-                click(events, "#NextMode", "mode:" + detail.id());
-            }
+            commands.set("#DetailAbout.Text", detail.about());
+            commands.set("#Upgrades.Visible", !detail.tree().isEmpty());
             commands.set("#Info.Text", view.info());
             commands.set("#Picker.Visible", view.picking());
             commands.set("#Prev.Visible", view.pages() > 1);

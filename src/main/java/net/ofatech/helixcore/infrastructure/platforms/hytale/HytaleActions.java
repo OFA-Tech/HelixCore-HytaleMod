@@ -41,6 +41,7 @@ import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Action.Target;
+import net.ofatech.helixcore.domain.model.action.Marks;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
 import org.joml.Vector3d;
 
@@ -52,6 +53,9 @@ public final class HytaleActions implements ActionWorld {
 
     private final Map<UUID, Queue<Action>> waiting = new ConcurrentHashMap<>();
     private final BiConsumer<String, Throwable> errors;
+    // The marks holders placed on targets; every use is inside synchronized (marks).
+    private final Marks<Ref<EntityStore>> marks = new Marks<>();
+    private volatile BiConsumer<UUID, Action.Bonus> statuses = (holder, status) -> {};
     private final HytaleActors actors;
     private volatile java.util.function.Function<UUID, java.util.Set<UUID>> companions = id -> java.util.Set.of();
 
@@ -84,9 +88,19 @@ public final class HytaleActions implements ActionWorld {
         this.companions = companions;
     }
 
-    /** Drops the actions still waiting for a player who left. */
+    /** Drops the actions still waiting for a player who left, and the marks they placed. */
     public void forget(PlayerId player) {
         waiting.remove(player.value());
+        synchronized (marks) {
+            marks.forget(player.value().toString());
+        }
+    }
+
+    /**
+     * @param statuses gives a holder, by id, the timed trait bonus a move put on them
+     */
+    public void statuses(BiConsumer<UUID, Action.Bonus> statuses) {
+        this.statuses = statuses;
     }
 
     /**
@@ -198,6 +212,47 @@ public final class HytaleActions implements ActionWorld {
                 Transform look = TargetUtil.getLook(self, commands);
                 ProjectileModule.get().spawnProjectile(self, commands, config, look.getPosition(), look.getDirection());
             }
+            case Action.Status status -> {
+                Action.Bonus bonus = new Action.Bonus(status.traitId(), status.value(), status.time());
+                for (Ref<EntityStore> target : targets(status.target(), status.range(), self, commands)) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (holder != null) {
+                        statuses.accept(holder, bonus);
+                    }
+                }
+            }
+            case Action.Mark mark -> {
+                String owner = owner(self, commands);
+                long now = System.currentTimeMillis();
+                synchronized (marks) {
+                    marks.purge(now, gone -> !gone.isValid());
+                    for (Ref<EntityStore> target : targets(mark.target(), mark.range(), self, commands)) {
+                        marks.add(
+                                owner,
+                                mark.markId(),
+                                target,
+                                mark.stacks(),
+                                mark.max(),
+                                now,
+                                mark.lasts().toMillis());
+                    }
+                }
+            }
+            case Action.Burst burst -> {
+                String owner = owner(self, commands);
+                int physical = DamageCause.getAssetMap().getIndex("Physical");
+                for (Ref<EntityStore> target : targets(burst.target(), burst.range(), self, commands)) {
+                    int stacks;
+                    synchronized (marks) {
+                        stacks = marks.take(owner, burst.markId(), target, System.currentTimeMillis());
+                    }
+                    double amount = burst.amount() + burst.perStack() * stacks;
+                    if (amount > 0) {
+                        DamageSystems.executeDamage(
+                                target, commands, new Damage(new Damage.EntitySource(self), physical, (float) amount));
+                    }
+                }
+            }
             case Action.Particles particles ->
                 ParticleUtil.spawnParticleEffect(particles.effectId(), position(self, commands), commands);
             case Action.Sound sound -> {
@@ -243,6 +298,17 @@ public final class HytaleActions implements ActionWorld {
                 // The rest is done by the services, not in the world.
             }
         }
+    }
+
+    // Who a mark belongs to: the holder's id, or for a creature that holds no powers, the entity itself.
+    private String owner(Ref<EntityStore> self, CommandBuffer<EntityStore> commands) {
+        UUID id = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+        return id == null ? "entity:" + System.identityHashCode(self) : id.toString();
+    }
+
+    private static UUID playerId(Ref<EntityStore> entity, CommandBuffer<EntityStore> commands) {
+        PlayerRef player = commands.getComponent(entity, PlayerRef.getComponentType());
+        return player == null ? null : player.getUuid();
     }
 
     private static Vector3d position(Ref<EntityStore> entity, CommandBuffer<EntityStore> commands) {

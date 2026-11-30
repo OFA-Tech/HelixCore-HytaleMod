@@ -48,6 +48,7 @@ import net.ofatech.helixcore.domain.model.power.Meter;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Choice;
+import net.ofatech.helixcore.domain.model.progress.Drill;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Offer;
 import net.ofatech.helixcore.domain.model.progress.Quest;
@@ -363,6 +364,19 @@ public final class JsonPacks implements PacksApi {
                     .register(new Meter(
                             text(o, "energy"), gains, number(o, "decay", 0), seconds(o, "decayAfter"), thresholds));
         });
+        each(pack, "drills", name, problems, o -> {
+            JsonObject pays = o.has("pays") ? o.getAsJsonObject("pays") : new JsonObject();
+            api.training()
+                    .register(new Drill(
+                            text(o, "id"),
+                            text(o, "name"),
+                            Drill.Kind.valueOf(text(o, "kind", "timing").toUpperCase(Locale.ROOT)),
+                            (int) number(o, "rounds", 5),
+                            (int) number(o, "size", 3),
+                            seconds(o, "time"),
+                            text(pays, "energy", ""),
+                            number(pays, "amount", 0)));
+        });
         each(pack, "weapons", name, problems, o -> {
             Map<String, Long> xpFrom = new HashMap<>();
             if (o.has("xpFrom")) {
@@ -453,6 +467,7 @@ public final class JsonPacks implements PacksApi {
                 .category(text(o, "category", ""))
                 .group(text(o, "group", ""))
                 .icon(text(o, "icon", ""))
+                .description(text(o, "description", ""))
                 .modes(texts(o, "modes"))
                 .charge(o.has("charge") ? charge(o.getAsJsonObject("charge")) : Charge.reaching(0))
                 .onCharge(actions(o, "onCharge"))
@@ -632,8 +647,34 @@ public final class JsonPacks implements PacksApi {
     }
 
     private GeneTrigger.Condition condition(String when) {
+        if (when.startsWith("phase:")) {
+            String[] of = when.substring(6).split(",", 2);
+            Cycle cycle = cycles.get(of[0].trim());
+            if (cycle == null) {
+                throw new DomainException("there is no cycle " + of[0].trim());
+            }
+            return cycle.during(of[1].trim());
+        }
+        if (when.startsWith("not:phase:")) {
+            return condition(when.substring(4)).not();
+        }
+        return plain(when);
+    }
+
+    // Every condition that needs nothing of this pack; the phases of its cycles are in condition().
+    private static GeneTrigger.Condition plain(String when) {
         String[] parts = when.split(":", 2);
         return switch (parts[0]) {
+            case "not" -> plain(parts[1]).not();
+            case "airborne",
+                    "sneaking",
+                    "sprinting",
+                    "swimming",
+                    "flying",
+                    "gliding",
+                    "climbing",
+                    "sliding",
+                    "falling" -> GeneTrigger.Condition.moving(parts[0]);
             case "night" -> GeneTrigger.Condition.atNight();
             case "day" -> GeneTrigger.Condition.atNight().not();
             case "sunlight" -> GeneTrigger.Condition.inSunlight();
@@ -650,21 +691,14 @@ public final class JsonPacks implements PacksApi {
                 GeneTrigger.Condition.moonPhase(Arrays.stream(parts[1].split(","))
                         .mapToInt(phase -> Integer.parseInt(phase.trim()))
                         .toArray());
-            case "phase" -> {
-                String[] of = parts[1].split(",", 2);
-                Cycle cycle = cycles.get(of[0].trim());
-                if (cycle == null) {
-                    throw new DomainException("there is no cycle " + of[0].trim());
-                }
-                yield cycle.during(of[1].trim());
-            }
             case "zone" ->
                 GeneTrigger.Condition.inZone(Arrays.stream(parts[1].split(","))
                         .mapToInt(id -> Integer.parseInt(id.trim()))
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
+                        "when must be not:<when>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
+                                + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
         };
@@ -746,9 +780,26 @@ public final class JsonPacks implements PacksApi {
                         case "design" -> new Action.Design(text(a, "block"), seconds(a, "time"));
                         case "grab" -> new Action.Grab(number(a, "range", 20), number(a, "distance", 4));
                         case "hurl" -> new Action.Hurl(number(a, "speed", 0));
+                        case "status" ->
+                            new Action.Status(
+                                    target, range, text(a, "trait"), number(a, "value", 1), seconds(a, "time"));
+                        case "mark" ->
+                            new Action.Mark(
+                                    target,
+                                    range,
+                                    text(a, "mark"),
+                                    (int) number(a, "stacks", 1),
+                                    (int) number(a, "max", 5),
+                                    seconds(a, "time"));
+                        case "burst" ->
+                            new Action.Burst(
+                                    target, range, text(a, "mark"), number(a, "amount", 0), number(a, "perStack", 0));
                         case "evolve" -> new Action.Evolve(text(a, "weapon"));
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
+                        case "train" -> new Action.Train(text(a, "drill"));
+                        case "if" -> new Action.If(plain(text(a, "when")), actions(a, "then"), actions(a, "else"));
+                        case "respec" -> new Action.Respec(text(a, "tree"));
                         case "afflict" -> new Action.Afflict(text(a, "id"));
                         case "cure" -> new Action.Cure(text(a, "id"));
                         case "unlock" -> new Action.Unlock(text(a, "choice"));

@@ -1,0 +1,13 @@
+$K = "Kit.ui";
+
+// One race, or one choice a race leaves open.
+Group {
+  LayoutMode: Top;
+  Anchor: (Height: 48);
+
+  TextButton #Button {
+    Text: "";
+    Style: $K.@ButtonStyle;
+    Anchor: (Height: 42);
+  }
+}

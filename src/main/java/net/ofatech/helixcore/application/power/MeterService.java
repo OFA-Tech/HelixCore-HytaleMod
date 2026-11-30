@@ -65,7 +65,7 @@ public final class MeterService implements MetersApi {
             if (gain != null && amount > 0 && powers.energies(player).contains(meter.energy())) {
                 energies.add(player, meter.energy(), gain * amount);
                 gained.put(key(player, meter), clock.millis());
-                check(player, meter);
+                check(player, meter, false);
             }
         }
     }
@@ -73,6 +73,8 @@ public final class MeterService implements MetersApi {
     /** Starts watching a player who joined. */
     public void load(PlayerId player) {
         online.add(player);
+        // The bar was saved: what it already reached gives again, without its notice and actions.
+        meters.values().forEach(meter -> check(player, meter, true));
     }
 
     /** Drops what is kept for a player who left; their bars stay where they were. */
@@ -95,13 +97,22 @@ public final class MeterService implements MetersApi {
                 if (meter.decayPerSecond() > 0 && idle >= meter.decayAfter().toMillis()) {
                     energies.add(player, meter.energy(), -meter.decayPerSecond());
                 }
-                check(player, meter);
+                check(player, meter, false);
             }
         }
     }
 
     // Does what the thresholds say for the ones the bar just rose to or fell under.
-    private void check(PlayerId player, Meter meter) {
+    private void check(PlayerId player, Meter meter, boolean quiet) {
+        // Run after the lock is let go: an action may fire a signal that comes back here.
+        List<Runnable> later = new java.util.ArrayList<>();
+        synchronized (above) {
+            mark(player, meter, quiet, later);
+        }
+        later.forEach(Runnable::run);
+    }
+
+    private void mark(PlayerId player, Meter meter, boolean quiet, List<Runnable> later) {
         double max = energies.registered().stream()
                 .filter(resource -> resource.id().equals(meter.energy()))
                 .mapToDouble(Resource::max)
@@ -119,11 +130,11 @@ public final class MeterService implements MetersApi {
             if (part >= threshold.at() - 1e-9) {
                 if (above.add(key)) {
                     powers.set(player, source, threshold.whileAbove());
-                    if (!threshold.notice().isEmpty()) {
+                    if (!quiet && !threshold.notice().isEmpty()) {
                         warnings.post(player, name(meter), threshold.notice());
                     }
-                    if (!threshold.onReach().isEmpty()) {
-                        actions.accept(player, threshold.onReach());
+                    if (!quiet && !threshold.onReach().isEmpty()) {
+                        later.add(() -> actions.accept(player, threshold.onReach()));
                     }
                 }
             } else if (above.remove(key)) {

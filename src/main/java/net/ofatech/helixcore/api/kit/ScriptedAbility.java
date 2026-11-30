@@ -37,6 +37,7 @@ public final class ScriptedAbility extends Ability {
         private String category = "";
         private String group = "";
         private String icon = "";
+        private String description = "";
         private List<String> modes = List.of();
         private int dailyUses;
         private Duration cooldown = Duration.ZERO;
@@ -64,6 +65,12 @@ public final class ScriptedAbility extends Ability {
         /** Where the skill wheel lists it; by default made from the id. */
         public Spec category(String value) {
             category = Guard.notNull(value, "category");
+            return this;
+        }
+
+        /** A sentence or two about what it does, shown on the skill wheel; by default nothing. */
+        public Spec description(String value) {
+            description = value;
             return this;
         }
 
@@ -173,6 +180,11 @@ public final class ScriptedAbility extends Ability {
     @Override
     public String group() {
         return spec.group;
+    }
+
+    @Override
+    public String description() {
+        return spec.description;
     }
 
     @Override

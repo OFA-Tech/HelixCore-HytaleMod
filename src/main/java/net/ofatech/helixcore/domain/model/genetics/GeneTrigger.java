@@ -25,6 +25,14 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.inSunlight(player);
         }
 
+        /**
+         * @param state how the player moves, as {@link PlayerFacts#moving} names it, such as {@code airborne}
+         * @return true while they move that way
+         */
+        static Condition moving(String state) {
+            return (player, facts) -> facts.moving(player, state);
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

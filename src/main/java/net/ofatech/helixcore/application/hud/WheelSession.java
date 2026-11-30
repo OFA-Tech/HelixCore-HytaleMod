@@ -88,9 +88,11 @@ public final class WheelSession {
             String slot,
             String mastery,
             String mode,
-            String id) {
+            String id,
+            String about,
+            String tree) {
 
-        static final Detail NONE = new Detail("", "", "", "", "", "", "", "", "");
+        static final Detail NONE = new Detail("", "", "", "", "", "", "", "", "", "", "");
     }
 
     /**
@@ -110,6 +112,7 @@ public final class WheelSession {
     private final PlayerId player;
     private final AbilitiesApi abilities;
     private final Clock clock;
+    private final java.util.function.UnaryOperator<String> upgrades;
     private String category = "";
     private String group = "";
     private int page;
@@ -118,9 +121,18 @@ public final class WheelSession {
     private String info = "Click a power to use it. Right-click it to put it in a slot.";
 
     public WheelSession(PlayerId player, AbilitiesApi abilities, Clock clock) {
+        this(player, abilities, clock, ability -> "");
+    }
+
+    /**
+     * @param upgrades the id of the skill tree that upgrades an ability, or empty if it has none
+     */
+    public WheelSession(
+            PlayerId player, AbilitiesApi abilities, Clock clock, java.util.function.UnaryOperator<String> upgrades) {
         this.player = player;
         this.abilities = abilities;
         this.clock = clock;
+        this.upgrades = upgrades;
     }
 
     public View view() {
@@ -307,7 +319,11 @@ public final class WheelSession {
         return new Detail(
                 ability.displayName(),
                 ability.group().isEmpty() ? ability.category() : ability.category() + " - " + ability.group(),
-                ability.activation() == Activation.TOGGLE ? "Toggle: stays on until used again" : "Press: used at once",
+                ability.activation() == Activation.TOGGLE
+                        ? "Toggle: stays on until used again"
+                        : ability.activation() == Activation.CHARGE
+                                ? "Charge: press to start, press again to let go"
+                                : "Press: used at once",
                 ability.cost()
                         .map(cost -> "Costs " + (long) cost.amount() + " " + cost.resource())
                         .orElse("No cost"),
@@ -317,7 +333,9 @@ public final class WheelSession {
                         ? "Mastery " + (long) entry.instance().mastery() + " / " + (long) ability.maxMastery()
                         : "",
                 ability.mode(entry.instance()),
-                ability.id());
+                ability.id(),
+                ability.description(),
+                upgrades.apply(ability.id()));
     }
 
     private String name(String abilityId) {

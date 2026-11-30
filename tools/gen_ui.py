@@ -530,9 +530,15 @@ $C.@PageOverlay {
         Style: (FontSize: 14, TextColor: $K.@Muted, VerticalAlignment: Center);
       }
 
+      Label #DetailAbout {
+        Text: "";
+        Anchor: (Height: 62, Top: 6);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
       Label #DetailHow {
         Text: "";
-        Anchor: (Height: 30, Top: 10);
+        Anchor: (Height: 30, Top: 4);
         Style: (FontSize: 15, RenderBold: true, TextColor: $K.@Ink, VerticalAlignment: Center);
       }
 
@@ -571,6 +577,13 @@ $C.@PageOverlay {
         Visible: false;
         Style: $K.@ButtonStyle;
         Anchor: (Width: 160, Height: 38, Top: 4);
+      }
+
+      TextButton #Upgrades {
+        Text: "Upgrades";
+        Visible: false;
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 160, Height: 38, Top: 6);
       }
 
       Label #Info {
@@ -845,6 +858,269 @@ Group {
 }
 """
 
+LAYOUTS["RacePicker.ui"] = """$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// The first choice of a character: a race, then whatever its genes leave open.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 580, Height: 660);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Label {
+      Text: "Choose your race";
+      Anchor: (Height: 44, Bottom: 8);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      FlexWeight: 1;
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 24, Vertical: 20);
+
+      Label #Info {
+        Text: "";
+        Anchor: (Height: 64, Bottom: 10);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
+      Group #List {
+        LayoutMode: TopScrolling;
+        FlexWeight: 1;
+      }
+    }
+  }
+}
+
+$C.@BackButton {}
+"""
+
+LAYOUTS["RaceRow.ui"] = """$K = "Kit.ui";
+
+// One race, or one choice a race leaves open.
+Group {
+  LayoutMode: Top;
+  Anchor: (Height: 48);
+
+  TextButton #Button {
+    Text: "";
+    Style: $K.@ButtonStyle;
+    Anchor: (Height: 42);
+  }
+}
+"""
+
+LAYOUTS["Accessories.ui"] = """$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// The slot look follows CORE - Custom Inventory (CC0), whose slot textures these are.
+@SlotStyle = ItemGridStyle(
+  SlotSize: 74,
+  SlotIconSize: 64,
+  SlotSpacing: 2,
+  SlotBackground: "Slot.png",
+  DurabilityBar: "DurabilityBar.png",
+  DurabilityBarBackground: "DurabilityBarBackground.png",
+  DurabilityBarAnchor: (Bottom: 10, Left: 13, Width: 48, Height: 2),
+  DurabilityBarColorStart: #a63232,
+  DurabilityBarColorEnd: #63b649
+);
+
+// The accessory slots over the player's own items: drag between the two.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 836, Height: 810);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Label {
+      Text: "Accessories";
+      Anchor: (Height: 44, Bottom: 8);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      FlexWeight: 1;
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 34, Vertical: 20);
+
+      Label #Info {
+        Text: "";
+        Anchor: (Height: 40, Bottom: 6);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
+      Label #Names {
+        Text: "";
+        Anchor: (Height: 22, Bottom: 6);
+        Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      ItemGrid #AccessoryGrid {
+        Anchor: (Height: 80, Bottom: 14);
+        SlotsPerRow: 9;
+        InventorySectionId: -1071;
+        AreItemsDraggable: true;
+        RenderItemQualityBackground: true;
+        InfoDisplay: Tooltip;
+        Style: @SlotStyle;
+      }
+
+      Label {
+        Text: "Your items";
+        Anchor: (Height: 22, Bottom: 6);
+        Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      ItemGrid #BagGrid {
+        Anchor: (Height: 390);
+        SlotsPerRow: 9;
+        InventorySectionId: -1072;
+        AreItemsDraggable: true;
+        RenderItemQualityBackground: true;
+        InfoDisplay: Tooltip;
+        Style: @SlotStyle;
+      }
+    }
+  }
+}
+
+$C.@BackButton {}
+"""
+
+LAYOUTS["Drill.ui"] = """$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// A training drill: a track of cells, and under it the button to strike or the four keys of a sequence.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 900, Height: 480);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Label #Title {
+      Text: "";
+      Anchor: (Height: 40);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Label #Status {
+      Text: "";
+      Anchor: (Height: 28);
+      Style: (FontSize: 14, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 76, Top: 14);
+
+      Group #Track {
+        Anchor: (Width: 750, Height: 76);
+        LayoutMode: Left;
+      }
+    }
+
+    Label #Result {
+      Text: "";
+      Anchor: (Height: 48);
+      Style: (FontSize: 18, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 48);
+
+      TextButton #Strike {
+        Text: "Strike";
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 300, Height: 48);
+      }
+
+      Group #Keys {
+        Anchor: (Width: 496, Height: 48);
+        LayoutMode: Left;
+        Visible: false;
+KEYS
+      }
+
+      TextButton #Again {
+        Text: "Train again";
+        Visible: false;
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 300, Height: 48);
+      }
+    }
+
+    Group {
+      FlexWeight: 1;
+    }
+
+    Group {
+      LayoutMode: Center;
+      Anchor: (Height: 44);
+
+      TextButton #Close {
+        Text: "Leave";
+        Style: $K.@ButtonStyle;
+        Anchor: (Width: 180, Height: 44);
+      }
+    }
+  }
+}
+""".replace("KEYS", "".join(
+    f'\n        TextButton #Key{key} {{\n          Text: "{key + 1}";\n          Style: $K.@ButtonStyle;\n'
+    f"          Anchor: (Width: 118, Height: 48, Right: 6);\n        }}\n"
+    for key in range(4)))
+
+LAYOUTS["DrillCell.ui"] = """$K = "Kit.ui";
+
+// One cell of a drill's track. The marker sits over it; a lit cell is a target or a key already pressed.
+Group {
+  Anchor: (Width: 50, Height: 76);
+
+  Group #Marker {
+    Anchor: (Left: 17, Top: 0, Width: 12, Height: 12);
+    Background: $K.@OnCover;
+    Visible: false;
+  }
+
+  Group #Box {
+    Anchor: (Left: 0, Top: 18, Width: 46, Height: 54);
+    Background: $K.@Inset;
+
+    Group #Good {
+      Anchor: (Left: 9, Top: 33, Width: 28, Height: 12);
+      Background: $K.@MutedInset;
+      Visible: false;
+    }
+
+    Group #Perfect {
+      Anchor: (Left: 9, Top: 9, Width: 28, Height: 36);
+      Background: $K.@TitleInset;
+      Visible: false;
+    }
+
+    Label #Glyph {
+      Text: "";
+      Anchor: (Left: 0, Top: 0, Width: 46, Height: 54);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@InkInset, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+  }
+}
+"""
+
 # the line between two nodes of a tree: not yet bought, and bought
 LINES = {
     "grimoire": ("#BBA874", "#7A1218"),
@@ -1013,6 +1289,9 @@ def main():
 
         ring = rings(kit)
         ring.resize((ring.width * TEXEL * 2, ring.height * TEXEL * 2), Image.NEAREST).save(out / "wheel_rings@2x.png")
+        # The item slots of the accessories page are the same in every look; a layout names them beside itself.
+        for texture in sorted((OUT / "Textures").glob("*.png")):
+            (out / texture.name).write_bytes(texture.read_bytes())
         (out / "Kit.ui").write_text(kit_ui(colours), encoding="utf-8", newline="\n")
         for name, layout in LAYOUTS.items():
             assert layout.count("{") == layout.count("}"), name

@@ -105,3 +105,16 @@ abilities.register(new Combo("mymod:finisher",
 ## In a pack
 
 `abilities` and `combos` in a [data pack](Data-Packs).
+
+## Descriptions and upgrades
+
+Give an ability a sentence about what it does with `description(...)` on a `ScriptedAbility.Spec`, by overriding
+`Ability.description()`, or with `"description"` in a pack. The skill wheel shows it under the ability's name.
+
+When a skill tree names an ability as its `ability`, the wheel shows an **Upgrades** button for that ability,
+which opens the tree.
+
+`api.abilities().switchOff(player, abilityId)` switches a toggled ability off without running it, for a switch
+whose turning on came to nothing. `TelekinesisAbility.switchingOffWith(api.abilities())` uses it when a grab
+catches nothing; a pack's `grab` action cannot, so there a missed grab still leaves the toggle on until the next
+press.

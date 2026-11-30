@@ -35,7 +35,10 @@ public final class HytaleConstructs implements ConstructWorld {
     // The same way the game's own block command sets a block: no rotation, no filler, default settings.
     private static final int PLAIN = 0;
 
-    private record Placed(World world, int x, int y, int z, int block, long until) {}
+    private record Placed(World world, int x, int y, int z, int block, String name, long until) {}
+
+    /** A block read back from the file after a restart, until its world is there to take it from. */
+    private record Waiting(String world, int x, int y, int z, String name, long until) {}
 
     /** Where a player stands and the compass direction they mostly face. */
     private record Stand(int x, int y, int z, int forwardX, int forwardZ) {}
@@ -47,6 +50,10 @@ public final class HytaleConstructs implements ConstructWorld {
     }
 
     private final Queue<Placed> placed = new ConcurrentLinkedQueue<>();
+    private final Queue<Waiting> waiting = new ConcurrentLinkedQueue<>();
+    // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
+    private final java.nio.file.Path file;
+    private volatile boolean changed;
     private final Clock clock;
     private final BiConsumer<String, Throwable> errors;
 
@@ -55,8 +62,82 @@ public final class HytaleConstructs implements ConstructWorld {
      * @param errors receives what went wrong
      */
     public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors) {
+        this(clock, errors, null);
+    }
+
+    /**
+     * @param clock tells when a construct's time is up
+     * @param errors receives what went wrong
+     * @param file where the blocks still standing are kept between runs; null keeps them in memory only
+     */
+    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors, java.nio.file.Path file) {
         this.clock = clock;
         this.errors = errors;
+        this.file = file;
+        if (file != null && java.nio.file.Files.exists(file)) {
+            try {
+                for (String line : java.nio.file.Files.readAllLines(file)) {
+                    String[] part = line.split("\t");
+                    if (part.length == 6) {
+                        waiting.add(new Waiting(
+                                part[0],
+                                Integer.parseInt(part[1]),
+                                Integer.parseInt(part[2]),
+                                Integer.parseInt(part[3]),
+                                part[4],
+                                Long.parseLong(part[5])));
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException e) {
+                errors.accept("Could not read the constructs left standing in " + file, e);
+            }
+        }
+    }
+
+    // Blocks left from the last run are taken up once their world is there.
+    private void adopt() {
+        waiting.removeIf(left -> {
+            World world = com.hypixel.hytale.server.core.universe.Universe.get().getWorld(left.world());
+            if (world == null) {
+                return false;
+            }
+            int block = BlockType.getAssetMap().getIndex(left.name());
+            if (block > BlockType.EMPTY_ID) {
+                placed.add(new Placed(world, left.x(), left.y(), left.z(), block, left.name(), left.until()));
+            }
+            return true;
+        });
+    }
+
+    private void save() {
+        changed = false;
+        List<String> lines = new ArrayList<>();
+        for (Placed block : placed) {
+            lines.add(String.join(
+                    "\t",
+                    block.world().getName(),
+                    String.valueOf(block.x()),
+                    String.valueOf(block.y()),
+                    String.valueOf(block.z()),
+                    block.name(),
+                    String.valueOf(block.until())));
+        }
+        for (Waiting left : waiting) {
+            lines.add(String.join(
+                    "\t",
+                    left.world(),
+                    String.valueOf(left.x()),
+                    String.valueOf(left.y()),
+                    String.valueOf(left.z()),
+                    left.name(),
+                    String.valueOf(left.until())));
+        }
+        try {
+            java.nio.file.Files.createDirectories(file.toAbsolutePath().getParent());
+            java.nio.file.Files.write(file, lines);
+        } catch (java.io.IOException | RuntimeException e) {
+            errors.accept("Could not write the constructs left standing to " + file, e);
+        }
     }
 
     /** Conjures one of the ready-made shapes where the player stands, facing the way they look. */
@@ -124,7 +205,8 @@ public final class HytaleConstructs implements ConstructWorld {
                     int y = stand.y() + cell[1];
                     int z = stand.z() + cell[2];
                     if (set(world, x, y, z, BlockType.EMPTY_ID, block, type)) {
-                        placed.add(new Placed(world, x, y, z, block, until));
+                        placed.add(new Placed(world, x, y, z, block, blockId, until));
+                        changed = true;
                     }
                 }
             } catch (RuntimeException e) {
@@ -136,7 +218,11 @@ public final class HytaleConstructs implements ConstructWorld {
 
     /** Called every second: takes away the constructs whose time is up. */
     public void tick() {
+        adopt();
         remove(clock.millis());
+        if (changed && file != null) {
+            save();
+        }
     }
 
     /** Takes every construct away now, for when the server stops. */
@@ -157,8 +243,14 @@ public final class HytaleConstructs implements ConstructWorld {
             try {
                 BlockType empty = BlockType.getAssetMap().getAsset(BlockType.EMPTY_ID);
                 for (Placed block : blocks) {
-                    set(world, block.x(), block.y(), block.z(), block.block(), BlockType.EMPTY_ID, empty);
+                    if (!set(world, block.x(), block.y(), block.z(), block.block(), BlockType.EMPTY_ID, empty)
+                            && !loaded(world, block.x(), block.y(), block.z())) {
+                        // Its chunk is away: it is tried again every second until the chunk is back.
+                        placed.add(block);
+                    }
                 }
+                // Only now are they gone: written before this, a crash would have lost the ones not yet taken.
+                changed = true;
             } catch (RuntimeException e) {
                 errors.accept("Could not take a construct away", e);
             }
@@ -188,6 +280,11 @@ public final class HytaleConstructs implements ConstructWorld {
                 ? null
                 : chunks.getStore().getComponent(section, BlockSection.getComponentType());
         return blocks == null ? BlockType.EMPTY_ID : blocks.get(x, y, z);
+    }
+
+    private static boolean loaded(World world, int x, int y, int z) {
+        Ref<ChunkStore> section = world.getChunkStore().getChunkSectionReferenceAtBlock(x, y, z);
+        return section != null && section.isValid();
     }
 
     // Sets a block only where the block there is the expected one. Must run on the world's thread.

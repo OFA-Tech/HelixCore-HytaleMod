@@ -44,6 +44,13 @@ public abstract class Ability {
     }
 
     /**
+     * @return a sentence or two about what the ability does, shown on the skill wheel; by default nothing
+     */
+    public String description() {
+        return "";
+    }
+
+    /**
      * The picture of the ability in the HUD and the skill wheel.
      *
      * @return the name of one of HelixCore's icons, such as {@code fang} or {@code bolt}, or the path of your own

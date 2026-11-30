@@ -183,6 +183,79 @@ public sealed interface Action {
     /** Throws what the player holds with a {@link Grab} the way they look; a speed of zero just lets go. */
     record Hurl(double speed) implements Action {}
 
+    /**
+     * Gives the targets a trait bonus for a while: the way a move silences, roots, slows, weakens or guards.
+     * Only players and the creatures that hold powers can carry one. The newest of the same trait replaces the
+     * older, and its time is counted in whole seconds.
+     *
+     * @param target who it reaches
+     * @param range how far, in blocks
+     * @param traitId the trait, such as {@code helixcore:silenced}
+     * @param value the bonus
+     * @param time how long it lasts
+     */
+    record Status(Target target, double range, String traitId, double value, Duration time) implements Action {}
+
+    /**
+     * Puts stacks of a mark on the targets. A mark belongs to the one who placed it and fades after a time;
+     * a {@link Burst} spends it.
+     *
+     * @param target who it reaches
+     * @param range how far, in blocks
+     * @param markId the kind of mark, such as {@code mymod:thunder}
+     * @param stacks how many to add
+     * @param max the most one target can carry
+     * @param lasts how long the mark stays after the last stack was added
+     */
+    record Mark(Target target, double range, String markId, int stacks, int max, Duration lasts) implements Action {}
+
+    /**
+     * Hurts the targets and spends the player's marks on them: each takes the base damage plus the damage for
+     * every stack it carried, and loses the stacks.
+     *
+     * @param target who it reaches
+     * @param range how far, in blocks
+     * @param markId the kind of mark to spend
+     * @param amount the damage with no stacks
+     * @param perStack the damage added for each stack
+     */
+    record Burst(Target target, double range, String markId, double amount, double perStack) implements Action {}
+
+    /**
+     * Takes back the nodes of a skill tree the player bought and returns their skill points: a respec, to sell
+     * in a shop or give from a quest.
+     *
+     * @param treeId the tree
+     */
+    record Respec(String treeId) implements Action {}
+
+    /**
+     * Does one list of actions or another, by something that is true of the player right now: a move that is a
+     * dive in the air and a sweep on the ground, a finisher only below half health.
+     *
+     * @param when what to ask
+     * @param then what to do while it holds
+     * @param otherwise what to do while it does not
+     */
+    record If(
+            net.ofatech.helixcore.domain.model.genetics.GeneTrigger.Condition when,
+            java.util.List<Action> then,
+            java.util.List<Action> otherwise)
+            implements Action {
+
+        public If {
+            then = java.util.List.copyOf(then);
+            otherwise = java.util.List.copyOf(otherwise);
+        }
+    }
+
+    /**
+     * Opens a training drill for the player.
+     *
+     * @param drillId the drill
+     */
+    record Train(String drillId) implements Action {}
+
     /** Unlocks the next stage of one of the player's evolving weapons, if it is ready. */
     record Evolve(String weaponId) implements Action {}
 

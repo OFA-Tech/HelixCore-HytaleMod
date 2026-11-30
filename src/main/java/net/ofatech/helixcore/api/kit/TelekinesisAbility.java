@@ -23,6 +23,7 @@ public class TelekinesisAbility extends Ability {
     private final double range;
     private final double distance;
     private final double throwSpeed;
+    private net.ofatech.helixcore.api.AbilitiesApi abilities;
 
     /**
      * @param id the ability's id
@@ -39,10 +40,24 @@ public class TelekinesisAbility extends Ability {
         this.throwSpeed = throwSpeed;
     }
 
+    /**
+     * Lets the ability switch itself back off when a grab catches nothing; without it the next press throws
+     * nothing and only then is the ability ready again.
+     *
+     * @return this ability
+     */
+    public TelekinesisAbility switchingOffWith(net.ofatech.helixcore.api.AbilitiesApi abilities) {
+        this.abilities = abilities;
+        return this;
+    }
+
     @Override
     public void onUse(PlayerId player, AbilityUse use) {
         if (use.kind() == AbilityUse.Kind.TOGGLED_ON) {
-            movement.grab(player, range, distance);
+            if (!movement.grab(player, range, distance) && abilities != null) {
+                // Nothing was caught: the ability goes back off, so the next press grabs again.
+                abilities.switchOff(player, id());
+            }
         } else {
             movement.hurl(player, throwSpeed);
         }

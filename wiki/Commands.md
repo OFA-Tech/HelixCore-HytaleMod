@@ -43,6 +43,12 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-shop` | Shows what the shop sells |
 | `/hx-shop-buy <offer>` | Buys something from the shop |
 
+### Training
+
+| Command | What it does |
+|---|---|
+| `/hx-train <drill>` | Opens a training drill; the Training tab of `/hx-hub` lists them |
+
 ### Accessories
 
 | Command | Does |
@@ -104,6 +110,15 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players |
 | `/hx-xp <amount>` | Gives you experience |
 | `/hx-points <points>` | Gives you skill points |
+| `/hx-standing <standing> <amount>` | Moves one of your standings, such as karma |
+| `/hx-energy <energy> <amount>` | Adds to one of your energies: a currency, a meter, a need |
+| `/hx-afflict <affliction>` | Gives you an affliction |
+| `/hx-cure <affliction>` | Cures one of your afflictions |
+| `/hx-weapon-xp <weapon> <amount>` | Gives one of your weapons experience |
+| `/hx-reveal <tree> <node>` | Shows you a hidden node of a skill tree |
+| `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points |
+| `/hx-refresh` | Ends your cooldowns and daily limits |
+| `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |

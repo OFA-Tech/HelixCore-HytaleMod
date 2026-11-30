@@ -73,11 +73,19 @@ public record Standing(String id, String name, double min, double max, List<Rank
 
     /**
      * @param value a value
-     * @return the first rank whose range holds it
+     * @return the first rank whose range holds it; for a value in a gap between two ranks (49.5 with ranks to
+     *     49 and from 50), the rank just under it
      */
     public Optional<Rank> rank(double value) {
-        return ranks.stream()
+        Optional<Rank> holds = ranks.stream()
                 .filter(rank -> value >= rank.from() && value <= rank.to())
                 .findFirst();
+        if (holds.isPresent()) {
+            return holds;
+        }
+        boolean between = ranks.stream().anyMatch(rank -> rank.from() > value);
+        return between
+                ? ranks.stream().filter(rank -> rank.to() < value).max(java.util.Comparator.comparingDouble(Rank::to))
+                : Optional.empty();
     }
 }

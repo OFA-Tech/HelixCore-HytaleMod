@@ -160,6 +160,7 @@ public final class AbilityService implements AbilitiesApi {
                     Optional<String> reason = check.apply(player, ability);
                     if (reason.isPresent()) {
                         session.inputs = List.of();
+                        session.charging.remove(ability.id());
                         return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
                     }
                 }
@@ -345,6 +346,44 @@ public final class AbilityService implements AbilitiesApi {
 
     private void signal(PlayerId player, String name) {
         signals.forEach(listener -> listener.accept(player, name));
+    }
+
+    @Override
+    public void switchOff(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            AbilityInstance old = session.saved.instance(abilityId);
+            if (old.toggled()) {
+                change(
+                        player,
+                        session,
+                        session.saved.withInstance(
+                                abilityId,
+                                new AbilityInstance(
+                                        old.mastery(),
+                                        old.cooldownUntil(),
+                                        false,
+                                        old.mode(),
+                                        old.usesDay(),
+                                        old.uses())));
+            }
+        }
+    }
+
+    /** Ends every cooldown and daily count of a player's abilities, for testing. */
+    public void refresh(PlayerId player) {
+        Session session = session(player);
+        synchronized (session) {
+            PlayerAbilities next = session.saved;
+            for (Map.Entry<String, AbilityInstance> entry :
+                    session.saved.instances().entrySet()) {
+                AbilityInstance old = entry.getValue();
+                next = next.withInstance(
+                        entry.getKey(),
+                        new AbilityInstance(old.mastery(), Instant.MIN, old.toggled(), old.mode(), 0, 0));
+            }
+            change(player, session, next);
+        }
     }
 
     /** Drops what is kept in memory for a player who left; everything saved stays saved. */

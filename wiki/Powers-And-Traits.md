@@ -37,6 +37,9 @@ A trait is a number every holder has, summed from all sources.
 | `helixcore:mining-haste` | block damage times one plus it |
 | `helixcore:second-chance` | a hit that would kill leaves a fifth of health, once every five minutes |
 | `helixcore:resistance-<damage cause>` | damage taken from that cause times one minus it; negative is a weakness. The cause id is in lower case |
+| `helixcore:invulnerable` | above zero: takes no damage at all |
+| `helixcore:silenced` | above zero: cannot use abilities |
+| `helixcore:guard`, `helixcore:pierce` | a guard stops whole hits from fighters whose pierce is lower |
 | `helixcore:weakness-to-<species tag>` | extra damage taken from anyone with that species tag: 0.5 is half as much again |
 | `helixcore:bane-<species tag>` | extra damage dealt to anyone with that species tag |
 | `helixcore:weakness-item-<item id>` | extra damage taken from anyone holding that item, such as a silver blade. The item id is in lower case |

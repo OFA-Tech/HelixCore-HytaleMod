@@ -57,6 +57,21 @@ public final class HytaleTraitSystems {
     /** Above zero: no fall damage. */
     public static final String FALL_IMMUNITY = "helixcore:fall-immunity";
 
+    /** Above zero: the holder takes no damage at all. For the moments of a dodge or a counter. */
+    public static final String INVULNERABLE = "helixcore:invulnerable";
+
+    /** Above zero: the holder cannot use abilities. */
+    public static final String SILENCED = "helixcore:silenced";
+
+    /**
+     * The holder's guard, from 1 up: a hit from another holder is stopped whole unless that holder's
+     * {@link #PIERCE} is at least as high.
+     */
+    public static final String GUARD = "helixcore:guard";
+
+    /** How strong a guard the holder's hits get through; zero, the default, gets through none. */
+    public static final String PIERCE = "helixcore:pierce";
+
     /** Prefix: extra damage dealt to anyone with that species tag, as a part of the hit. */
     public static final String BANE = "helixcore:bane-";
 
@@ -143,6 +158,10 @@ public final class HytaleTraitSystems {
                     : who == null ? null : who.apply(chunk.getReferenceTo(index), store);
             DamageCause cause = DamageCause.getAssetMap().getAsset(damage.getDamageCauseIndex());
             if (uuid == null || cause == null || cause.getId() == null) {
+                return;
+            }
+            if (traits.applyAsDouble(uuid, INVULNERABLE) > 0) {
+                damage.setAmount(0);
                 return;
             }
             if ("Fall".equals(cause.getId()) && traits.applyAsDouble(uuid, FALL_IMMUNITY) > 0) {
@@ -365,6 +384,17 @@ public final class HytaleTraitSystems {
             UUID hurt = hurtPlayer != null
                     ? hurtPlayer.getUuid()
                     : who == null ? null : who.apply(chunk.getReferenceTo(index), store);
+            if (hurt != null) {
+                // A guard stops the whole hit unless the technique pierces a guard that strong.
+                double guard = traits.applyAsDouble(hurt, GUARD);
+                if (guard > 0 && traits.applyAsDouble(uuid, PIERCE) < guard) {
+                    damage.setAmount(0);
+                    return;
+                }
+            }
+            if (damage.isCancelled() || damage.getAmount() <= 0) {
+                return;
+            }
             hits.accept(uuid, hurt);
             if (hurt != null) {
                 for (String tag : tags.apply(hurt)) {

@@ -40,6 +40,9 @@ public final class ActionService implements ActionsApi {
     /** When each timed trait bonus ends, by player then trait id; one bonus per trait, the newest replaces. */
     private final Map<PlayerId, Map<String, Instant>> bonuses = new HashMap<>();
 
+    private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
+    private volatile net.ofatech.helixcore.domain.ports.PlayerFacts facts;
+
     private final Map<String, List<List<Action>>> reactions = new java.util.concurrent.ConcurrentHashMap<>();
 
     public ActionService(
@@ -95,6 +98,20 @@ public final class ActionService implements ActionsApi {
     }
 
     /**
+     * @param facts what {@link Action.If} asks about a player; without it every condition is false
+     */
+    public void conditions(net.ofatech.helixcore.domain.ports.PlayerFacts facts) {
+        this.facts = facts;
+    }
+
+    /**
+     * @param handler opens a drill, by id, for a player
+     */
+    public void onTraining(BiConsumer<PlayerId, String> handler) {
+        training = handler;
+    }
+
+    /**
      * Says what gives and cures afflictions when an action asks for it.
      *
      * @param handler receives the player and an {@link Action.Afflict} or {@link Action.Cure}
@@ -126,8 +143,16 @@ public final class ActionService implements ActionsApi {
                     case Action.Design design -> constructs.accept(player, design);
                     case Action.Grab grab -> constructs.accept(player, grab);
                     case Action.Hurl hurl -> constructs.accept(player, hurl);
+                    case Action.Train train -> training.accept(player, train.drillId());
                     case Action.Afflict afflict -> afflictions.accept(player, afflict);
                     case Action.Cure cure -> afflictions.accept(player, cure);
+                    case Action.If branch ->
+                        run(
+                                player,
+                                facts != null && branch.when().holds(player, facts)
+                                        ? branch.then()
+                                        : branch.otherwise());
+                    case Action.Respec respec -> progress.respec(player, respec.treeId());
                     case Action.Reveal reveal -> progress.reveal(player, reveal.treeId(), reveal.nodeId());
                     default -> world.run(player, action);
                 }
@@ -147,6 +172,16 @@ public final class ActionService implements ActionsApi {
     /** Called for every signal fired: runs the reactions to it. */
     public void onSignal(PlayerId player, String signal) {
         reactions.getOrDefault(signal, List.of()).forEach(actions -> run(player, actions));
+    }
+
+    /**
+     * Gives a holder a timed trait bonus that someone else's move put on them.
+     *
+     * @param holder the player or creature that carries it
+     * @param status the trait, its value and how long it lasts
+     */
+    public void status(PlayerId holder, Action.Bonus status) {
+        bonus(holder, status);
     }
 
     private synchronized void bonus(PlayerId player, Action.Bonus bonus) {

@@ -23,6 +23,16 @@ public interface PlayerFacts {
      */
     boolean night(PlayerId player);
 
+    /**
+     * @param player the player
+     * @param state one of {@code airborne}, {@code sneaking}, {@code sprinting}, {@code swimming},
+     *     {@code flying}, {@code gliding}, {@code climbing}, {@code sliding} or {@code falling}
+     * @return whether they are moving that way now; {@code false} if unknown
+     */
+    default boolean moving(PlayerId player, String state) {
+        return false;
+    }
+
     /** The farthest {@link #blockNear} looks, in blocks; a larger radius is cut to this. */
     int FARTHEST_BLOCK = 8;
 

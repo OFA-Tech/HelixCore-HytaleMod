@@ -53,6 +53,66 @@ api.actions().on("quest:mymod:daily", List.of(new Action.Xp(150)));
 the instance's own world config. A dungeon is built from this action plus [creatures](Creatures-And-Summons) and
 quests.
 
+## Moves that depend on the moment
+
+`Action.If` does one list of actions or another, by something true of the player right now. It is how one key is
+a dive in the air and a sweep on the ground, or a finisher only below half health.
+
+```java
+new Action.If(
+        GeneTrigger.Condition.moving("airborne"),
+        List.of(new Action.Launch(0, -30), new Action.Damage(Action.Target.AROUND, 5, 14)),      // dive
+        List.of(new Action.Damage(Action.Target.AROUND, 3, 6)));                                  // sweep
+```
+
+Any condition works: the ways of moving (`airborne`, `sneaking`, `sprinting`, `swimming`, `flying`, `gliding`,
+`climbing`, `sliding`, `falling`), `healthBelow`, `inSunlight`, `atNight`, `inZone`, `nearBlock`, `nearItem`,
+`moonPhase`, and `and`, `or`, `not` of them. In a pack:
+`{"do": "if", "when": "airborne", "then": [actions], "else": [actions]}`, with `when` written as in a trigger and
+`not:<when>` for the opposite. An `if` inside a `then` works, for more than two cases.
+
+## Marks and statuses
+
+**Marks** are stacks one move builds on a target and another spends. A mark belongs to the fighter who placed
+it, so two players marking the same enemy do not feed each other, and it fades a while after the last stack.
+
+```java
+new Action.Mark(Action.Target.LOOKED_AT, 12, "mymod:thunder", 1, 5, Duration.ofSeconds(10));   // build one, up to 5
+new Action.Burst(Action.Target.AROUND, 8, "mymod:thunder", 4, 6);                              // 4, plus 6 a stack
+```
+
+`Burst` hurts every target in reach and takes its stacks: the base damage, plus the damage for each stack that
+target carried. For stacks on yourself that build as you fight and fade when you stop, use a
+[meter](Powers-And-Traits).
+
+**Statuses** are trait bonuses a move puts on its targets for a while. With the traits HelixCore knows, they are
+what gates a fight:
+
+| Status | Give the target |
+|---|---|
+| Silence: cannot use abilities | `helixcore:silenced` 1 |
+| Root: cannot move | `helixcore:move-speed` 0 |
+| Stun | both of the above |
+| Slow, weaken | `helixcore:move-speed` 0.5, `helixcore:strength` -0.3 |
+| Invulnerable: takes no damage at all | `helixcore:invulnerable` 1 |
+| Guard: stops whole hits from other fighters | `helixcore:guard` 1 to 5 |
+| Guard break: a hit that gets through | `helixcore:pierce`, at least the guard |
+
+```java
+new Action.Status(Action.Target.LOOKED_AT, 10, "helixcore:silenced", 1, Duration.ofSeconds(3));
+new Action.Status(Action.Target.SELF, 0, "helixcore:guard", 3, Duration.ofSeconds(2));         // a block
+new Action.Status(Action.Target.SELF, 0, "helixcore:pierce", 4, Duration.ofSeconds(1));        // then strike
+```
+
+A guard of 3 stops every hit from a fighter whose pierce is under 3, and lets a hit through whole from one whose
+pierce is 3 or more: give a technique its attack priority by raising the user's pierce for a second before its
+damage. Only players and the creatures that hold powers can carry a status, the newest of the same trait
+replaces the older, and time is counted in whole seconds, so a status lasts at least one.
+
+In a pack: `{"do": "mark", "target": "looked_at", "range": 12, "mark": id, "stacks": 1, "max": 5, "time": 10}`,
+`{"do": "burst", "target": "around", "range": 8, "mark": id, "amount": 4, "perStack": 6}` and
+`{"do": "status", "target": "looked_at", "range": 10, "trait": id, "value": 1, "time": 3}`.
+
 ## Constructs, telekinesis, suits and trails
 
 Powers made of something conjured, not of the body.

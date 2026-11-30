@@ -253,6 +253,20 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
+    public synchronized int respec(PlayerId player, String treeId) {
+        SkillTree tree = treeId == null ? null : trees.get(treeId);
+        if (tree == null) {
+            return 0;
+        }
+        SkillTree.State before = skills(player);
+        saveSkills(player, tree.reset(before));
+        int back = skills(player).points() - before.points();
+        syncSkills(player);
+        settle(player);
+        return back;
+    }
+
+    @Override
     public synchronized void reveal(PlayerId player, String treeId, String nodeId) {
         if (tree(treeId).flatMap(tree -> tree.node(nodeId)).isPresent()) {
             saveSkills(player, skills(player).withRevealed(SkillTree.key(treeId, nodeId)));

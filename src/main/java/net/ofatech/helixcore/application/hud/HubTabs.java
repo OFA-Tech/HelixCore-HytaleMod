@@ -70,7 +70,8 @@ public final class HubTabs {
             ChoiceService choices,
             GeneticsApi genetics,
             EnergyService energies,
-            StandingService standings) {
+            StandingService standings,
+            net.ofatech.helixcore.application.need.AfflictionService afflictions) {
         return new Simple(
                 "character",
                 "Character",
@@ -111,6 +112,10 @@ public final class HubTabs {
                                     full ? "At its maximum" : "No points to spend"));
                         }
                     }
+                    afflictions
+                            .current(player)
+                            .forEach((name, stage) -> cards.add(
+                                    Card.show(Suit.VIOLET, name, "", "You suffer from this.", Mark.LIVE, stage)));
                     for (Standing standing : standings.registered()) {
                         double value = standings.of(player, standing.id());
                         cards.add(Card.show(
@@ -420,6 +425,32 @@ public final class HubTabs {
                             summons.call(player, action.split("\\|", 2)[1]),
                             summon -> summon.name() + " is at your side.");
                 });
+    }
+
+    /** The training drills there are, each to play. */
+    public static Tab training(net.ofatech.helixcore.application.progress.TrainingService training) {
+        return new Simple(
+                "training",
+                "Training",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (net.ofatech.helixcore.domain.model.progress.Drill drill : training.drills()) {
+                        boolean timing = drill.kind() == net.ofatech.helixcore.domain.model.progress.Drill.Kind.TIMING;
+                        cards.add(Card.press(
+                                Suit.GOLD,
+                                drill.name(),
+                                drill.rounds() + " rounds",
+                                timing
+                                        ? "Strike when the marker is on the lit cell."
+                                        : "Press the keys in order before the time is up.",
+                                Mark.PLAIN,
+                                "Train",
+                                "open|drill|" + drill.id()));
+                    }
+                    return new Page(
+                            "Training", cards.isEmpty() ? "No drills are registered." : "", "", "", List.of(), cards);
+                },
+                (player, action) -> "");
     }
 
     /** The player's evolving weapons: their experience, the stage each is in, and unlocking the next one. */

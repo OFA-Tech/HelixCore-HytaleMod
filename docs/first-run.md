@@ -36,3 +36,15 @@ a zone drains the game's own breath bar.
 3. **Positions set from the server** (wheel cells, tree nodes and lines, bar widths): the wheel did this before
    the restyle, so the mechanism is the old one, but the numbers are new.
 4. **The breathing check on land** (`HytaleTraitSystems.Breathing`): read from the game's code, not seen.
+
+## A pack that exercises everything
+
+`packs/helix-test.json` in this repository is one race, **Tester**, that carries every system: press, toggle,
+charged and moded abilities, a combo, marks and a parry, telekinesis and constructs, a suit form, two skill trees
+(karma forks, ranks, a gate, a priced node, a hidden node, a node off the edge of the window), a quest, a need,
+breathing, a sunlight weakness, a venom, a rage meter, an evolving blade and two training drills. Copy it to
+`mods/OFATech_HelixCore/packs/` before starting the server, then pick Tester with `/hx-race-pick`.
+
+The admin commands in [the wiki](../wiki/Commands.md) reach the states play would take a while to earn:
+`/hx-standing test:karma 60`, `/hx-energy test:coin 500`, `/hx-reveal test:path secret`,
+`/hx-weapon-xp test:blade 200`, `/hx-afflict test:venom`, `/hx-refresh`, `/hx-theme bloodmoon`.

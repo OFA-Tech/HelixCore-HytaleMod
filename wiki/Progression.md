@@ -131,3 +131,41 @@ to one holder per server.
 
 `leveling`, `attributes`, `ranks`, `milestones`, `choices`, `trees`, `quests`, `routines` and `offers` in a
 [data pack](Data-Packs).
+
+### Respec
+
+`api.progress().respec(player, treeId)` takes back every node of a tree a player bought, with what the nodes
+gave, and returns the skill points they cost. Energy prices are not returned, hidden nodes stay revealed, and a
+gate that can still open does so again at once. Sell it with the action `new Action.Respec(treeId)` (in a pack,
+`{"do": "respec", "tree": id}`) from a shop offer or a quest; admins have `/hx-respec <tree>`.
+
+## Training drills
+
+A **drill** is a minigame played on a page, for points that pay an energy: training points, ki, coin. There are
+two games.
+
+- **Timing**: a marker runs back and forth along a track; strike when it is on the lit cell. On it is perfect
+  (2 points), one cell off is good (1).
+- **Sequence**: a row of keys to press in order before the time is up; every round is one key longer. In half
+  the time is perfect (2), in time is good (1), a wrong key is nothing.
+
+```java
+api.training().register(new Drill("mymod:weights", "Weights", Drill.Kind.TIMING, 5, 0, Duration.ofSeconds(3), "mymod:tp", 10));
+api.training().register(new Drill("mymod:kata", "Kata", Drill.Kind.SEQUENCE, 4, 3, Duration.ofSeconds(6), "mymod:tp", 15));
+```
+
+When a play ends the drill pays its amount for each point, times the player's `helixcore:training-gain` trait
+(a multiplier, 1 by default: give 2 from a weighted suit, a gravity room's zone or a teacher's perk). It also
+fires the signals `training` and `training:<drill id>` with the points as the amount, so a quest can ask for
+"score 20 points at Weights" and `leveling.xp` can pay experience for it.
+
+Players start a drill from the **Training** tab of their character page or with `/hx-train <drill>`; an ability
+or a reaction opens one with `new Action.Train("mymod:weights")`. Spend what a drill pays the usual ways: a
+skill node's `price`, a shop offer, an ability's cost.
+
+In a pack: `"drills": [{"id", "name", "kind": "timing" | "sequence", "rounds": 5, "size": 3, "time": 3,
+"pays": {"energy": id, "amount": 10}}]` and the action `{"do": "train", "drill": id}`.
+
+A strike is judged by where the marker is when the click reaches the server, so with a high ping the marker a
+player sees runs behind; the good cells either side of the target are there to forgive it. The keys of a
+sequence are buttons on the page, not the keyboard: a page cannot read keys.

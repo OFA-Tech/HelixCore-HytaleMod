@@ -70,6 +70,7 @@ import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
+import net.ofatech.helixcore.application.progress.TrainingService;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
@@ -105,6 +106,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleDrill;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
@@ -220,6 +222,11 @@ public final class Main extends JavaPlugin {
         powers.register(new Trait(HytaleTraitSystems.MINING_HASTE, Trait.Stacking.ADD, 0));
         powers.register(new Trait(HytaleTraitSystems.DARK_VISION, Trait.Stacking.MAX, 0));
         powers.register(new Trait(HytaleTraitSystems.WALL_CLIMB, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.INVULNERABLE, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(TrainingService.GAIN, Trait.Stacking.MULTIPLY, 1));
+        powers.register(new Trait(HytaleTraitSystems.SILENCED, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.GUARD, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.PIERCE, Trait.Stacking.MAX, 0));
         HytaleMovement movement = new HytaleMovement(
                 player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS), powers::reapply, errors);
         getEntityStoreRegistry().registerSystem(movement.system());
@@ -340,8 +347,13 @@ public final class Main extends JavaPlugin {
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
+        actions.conditions(facts);
         actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
-        constructs = new HytaleConstructs(clock, errors);
+        actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
+        abilities.beforeUse((player, ability) -> powers.trait(player, HytaleTraitSystems.SILENCED) > 0
+                ? java.util.Optional.of("You are silenced.")
+                : java.util.Optional.empty());
+        constructs = new HytaleConstructs(clock, errors, getDataDirectory().resolve("constructs.tsv"));
         ConstructService designs = new ConstructService(
                 new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
         actions.onConstruct((player, action) -> {
@@ -474,21 +486,32 @@ public final class Main extends JavaPlugin {
                         .describedAs("Your six ability slots with their keys, cooldowns and mastery.")
                         .onShow(hud::show)
                         .onHide(hud::hide));
-        controlCore.scheduler().every(Duration.ofSeconds(1), () -> {
-            hud.tick();
-            notices.tick();
-            constructs.tick();
-            needs.tick();
-            afflictions.tick();
-            meters.tick();
-            weapons.tick();
-            genetics.tick();
-            forms.tick();
-            actions.tick();
-            progress.tick();
-            creatures.tick();
-            equipment.tick();
-        });
+        // Each on its own: one that fails must not stop the others that second.
+        java.util.Map<String, Runnable> ticks = new java.util.LinkedHashMap<>();
+        ticks.put("hud", hud::tick);
+        ticks.put("notices", notices::tick);
+        ticks.put("constructs", constructs::tick);
+        ticks.put("needs", needs::tick);
+        ticks.put("afflictions", afflictions::tick);
+        ticks.put("meters", meters::tick);
+        ticks.put("weapons", weapons::tick);
+        ticks.put("genetics", genetics::tick);
+        ticks.put("forms", forms::tick);
+        ticks.put("actions", actions::tick);
+        ticks.put("progress", progress::tick);
+        ticks.put("creatures", creatures::tick);
+        ticks.put("equipment", equipment::tick);
+        controlCore
+                .scheduler()
+                .every(
+                        Duration.ofSeconds(1),
+                        () -> ticks.forEach((name, tick) -> {
+                            try {
+                                tick.run();
+                            } catch (RuntimeException e) {
+                                errors.accept("The " + name + " tick failed", e);
+                            }
+                        }));
 
         // Sources keep their own state and give it again when the player comes back.
         controlCore.events().subscribe(PlayerJoined.class, joined -> {
@@ -560,7 +583,20 @@ public final class Main extends JavaPlugin {
                             // Short enough for combos, long enough to drop a key's accidental double report.
                             .repeatCooldown(Duration.ofMillis(50)));
         }
-        HytaleWheel wheel = new HytaleWheel(player -> new WheelSession(player, abilities, clock), theme::get, errors);
+        AtomicReference<BiConsumer<PlayerId, String>> openTree = new AtomicReference<>((player, tree) -> {});
+        HytaleWheel wheel = new HytaleWheel(
+                player -> new WheelSession(
+                        player,
+                        abilities,
+                        clock,
+                        ability -> progress.trees().stream()
+                                .filter(tree -> tree.ability().equals(ability))
+                                .map(net.ofatech.helixcore.domain.model.progress.SkillTree::id)
+                                .findFirst()
+                                .orElse("")),
+                theme::get,
+                (player, tree) -> openTree.get().accept(player, tree),
+                errors);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "wheel")
@@ -573,8 +609,8 @@ public final class Main extends JavaPlugin {
                             wheel.open(player);
                             return "Opening the skill wheel";
                         }));
-        HytaleRacePicker picker =
-                new HytaleRacePicker((player, done) -> genetics.pick(player, done.raceId(), done.choices()), errors);
+        HytaleRacePicker picker = new HytaleRacePicker(
+                (player, done) -> genetics.pick(player, done.raceId(), done.choices()), theme::get, errors);
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
             PlayerId player = entered.player().id();
@@ -758,7 +794,7 @@ public final class Main extends JavaPlugin {
                         java.util.List.of("slot", "number"),
                         (player, args) ->
                                 accessory(args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
-        HytaleAccessories accessories = new HytaleAccessories(equipment, errors);
+        HytaleAccessories accessories = new HytaleAccessories(equipment, theme::get, errors);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "accessories")
@@ -771,12 +807,30 @@ public final class Main extends JavaPlugin {
                             accessories.open(player);
                             return "Opening your accessories";
                         }));
+        HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
+        TrainingService training = new TrainingService(energies, powers, progress::signal);
+        training.onOpen(drillPage::open);
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerLeft.class, left -> drillPage.forget(left.player().id()));
+        actions.onTraining(training::open);
+        // Ten times a second, so the marker of a timing drill moves cell by cell; idle while no drill is open.
+        controlCore.scheduler().every(Duration.ofMillis(100), drillPage::tick);
+        command(
+                "hx-train",
+                "Opens a training drill",
+                null,
+                java.util.List.of("drill"),
+                (player, args) -> training.open(player, args.get(0))
+                        ? "Opening " + args.get(0)
+                        : "There is no drill " + args.get(0) + ".");
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
         HytaleHub hub = new HytaleHub(
                 player -> new HubSession(
                         player,
                         java.util.List.of(
-                                HubTabs.character(levels, choices, genetics, energies, standings),
+                                HubTabs.character(levels, choices, genetics, energies, standings, afflictions),
                                 HubTabs.skills(
                                         progress,
                                         id -> abilities
@@ -788,11 +842,14 @@ public final class Main extends JavaPlugin {
                                 HubTabs.group(groups, Main::nameOf),
                                 HubTabs.summons(summons),
                                 HubTabs.constructs(designs),
-                                HubTabs.weapons(weapons, progress))),
+                                HubTabs.weapons(weapons, progress),
+                                HubTabs.training(training))),
                 theme::get,
                 (page, player) -> {
                     if (page.equals("wheel")) {
                         wheel.open(player);
+                    } else if (page.startsWith("drill|")) {
+                        training.open(player, page.substring(6));
                     } else if (page.startsWith("tree|")) {
                         treeLater.get().open(player, page.substring(5));
                     } else {
@@ -805,6 +862,7 @@ public final class Main extends JavaPlugin {
                 theme::get,
                 hub::open,
                 errors));
+        openTree.set(treeLater.get()::open);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "hub")
@@ -851,6 +909,99 @@ public final class Main extends JavaPlugin {
                     return deleted.isSuccess()
                             ? "Deleted " + deleted.value().name() + "."
                             : deleted.error().description();
+                });
+        // Commands for trying things out: each sets something that play would otherwise have to earn.
+        String admin = HelixCommands.ADMIN;
+        command(
+                "hx-standing",
+                "Moves one of your standings",
+                admin,
+                java.util.List.of("standing", "amount"),
+                (player, args) -> {
+                    try {
+                        return args.get(0) + " is now "
+                                + (long) standings.add(player, args.get(0), Double.parseDouble(args.get(1)));
+                    } catch (NumberFormatException e) {
+                        return "The amount must be a number.";
+                    }
+                });
+        command(
+                "hx-energy",
+                "Adds to one of your energies",
+                admin,
+                java.util.List.of("energy", "amount"),
+                (player, args) -> {
+                    try {
+                        energies.add(player, args.get(0), Double.parseDouble(args.get(1)));
+                        return args.get(0) + " is now " + (long) energies.available(player, args.get(0));
+                    } catch (NumberFormatException e) {
+                        return "The amount must be a number.";
+                    }
+                });
+        command(
+                "hx-afflict",
+                "Gives you an affliction",
+                admin,
+                java.util.List.of("affliction"),
+                (player, args) -> afflictions.afflict(player, args.get(0))
+                        ? "You caught " + args.get(0) + "."
+                        : "No such affliction, or you already have it.");
+        command(
+                "hx-cure",
+                "Cures one of your afflictions",
+                admin,
+                java.util.List.of("affliction"),
+                (player, args) ->
+                        afflictions.cure(player, args.get(0)) ? "Cured." : "You do not have " + args.get(0) + ".");
+        command(
+                "hx-weapon-xp",
+                "Gives one of your weapons experience",
+                admin,
+                java.util.List.of("weapon", "amount"),
+                (player, args) -> {
+                    try {
+                        return args.get(0) + " has " + weapons.grow(player, args.get(0), Long.parseLong(args.get(1)))
+                                + " experience.";
+                    } catch (NumberFormatException e) {
+                        return "The amount must be a whole number.";
+                    }
+                });
+        command(
+                "hx-reveal",
+                "Shows you a hidden node of a skill tree",
+                admin,
+                java.util.List.of("tree", "node"),
+                (player, args) -> {
+                    progress.reveal(player, args.get(0), args.get(1));
+                    return "Revealed, if there is such a node.";
+                });
+        command(
+                "hx-respec",
+                "Takes back the nodes of a skill tree and returns your points",
+                admin,
+                java.util.List.of("tree"),
+                (player, args) -> progress.respec(player, args.get(0)) + " skill point(s) returned.");
+        command("hx-refresh", "Ends your cooldowns and daily limits", admin, java.util.List.of(), (player, args) -> {
+            abilities.refresh(player);
+            return "Your abilities are ready.";
+        });
+        command(
+                "hx-theme",
+                "Sets the look of the HUD and pages: grimoire, bloodmoon or tensura",
+                admin,
+                java.util.List.of("look"),
+                (player, args) -> {
+                    Theme look = switch (args.get(0).toLowerCase(java.util.Locale.ROOT)) {
+                        case "grimoire" -> Theme.GRIMOIRE;
+                        case "bloodmoon" -> Theme.BLOOD_MOON;
+                        case "tensura" -> Theme.TENSURA;
+                        default -> null;
+                    };
+                    if (look == null) {
+                        return "The looks are grimoire, bloodmoon and tensura.";
+                    }
+                    theme.set(look);
+                    return "The look is now " + args.get(0) + "; reopen a page to see it.";
                 });
         command("hx-hub", "Opens your character page", null, java.util.List.of(), (player, args) -> {
             hub.open(player);
@@ -922,6 +1073,11 @@ public final class Main extends JavaPlugin {
             @Override
             public StandingsApi standings() {
                 return standings;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.TrainingApi training() {
+                return training;
             }
 
             @Override

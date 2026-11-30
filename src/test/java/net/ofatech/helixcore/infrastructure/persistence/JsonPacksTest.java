@@ -66,6 +66,52 @@ class JsonPacksTest {
     }
 
     @Test
+    void theTestPackThatShipsInTheRepositoryLoadsWithoutAProblem() throws java.io.IOException {
+        String json = java.nio.file.Files.readString(java.nio.file.Path.of("packs", "helix-test.json"));
+
+        assertThat(packs.load("helix-test.json", json)).isEmpty();
+        assertThat(calls).as("it registers something of every kind").hasSizeGreaterThan(40);
+    }
+
+    @Test
+    void anIfActionReadsItsConditionAndBothBranches() {
+        assertThat(packs.load("if.json", """
+                {"reactions": [{"when": "hit", "do": [
+                  {"do": "if", "when": "not:airborne",
+                   "then": [{"do": "xp", "amount": 1}],
+                   "else": [{"do": "xp", "amount": 2}, {"do": "xp", "amount": 3}]}]}]}
+                """)).isEmpty();
+
+        Action.If branch = (Action.If) calls.stream()
+                .flatMap(List::stream)
+                .filter(List.class::isInstance)
+                .flatMap(list -> ((List<?>) list).stream())
+                .filter(Action.If.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+        assertThat(branch.then()).hasSize(1);
+        assertThat(branch.otherwise()).hasSize(2);
+        assertThat(branch.when().holds(ANA, new net.ofatech.helixcore.domain.ports.PlayerFacts() {
+                    @Override
+                    public boolean inSunlight(PlayerId player) {
+                        return false;
+                    }
+
+                    @Override
+                    public double healthFraction(PlayerId player) {
+                        return 1;
+                    }
+
+                    @Override
+                    public boolean night(PlayerId player) {
+                        return false;
+                    }
+                }))
+                .as("not airborne, as far as anyone knows")
+                .isTrue();
+    }
+
+    @Test
     void aPackRegistersWhatCodeWould() {
         List<String> problems = packs.load("demo.json", """
                 {

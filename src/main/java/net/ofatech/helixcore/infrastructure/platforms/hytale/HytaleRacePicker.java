@@ -27,18 +27,22 @@ import net.ofatech.helixcore.domain.model.genetics.Race;
 /** The page a new character picks their race on: one button per race, then per option of each gene to choose. */
 public final class HytaleRacePicker {
 
-    private static final String LAYOUT = "Pages/HelixCore/RacePicker.ui";
-    private static final String ROW = "Pages/HelixCore/RaceRow.ui";
     private static final String LIST = "#List";
 
     private final BiFunction<PlayerId, RacePick.Done, String> pick;
     private final BiConsumer<String, Throwable> errors;
+    private final java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme;
 
     /**
      * @param pick gives a player the race they picked and answers with one line to show them
+     * @param theme the look to draw with, asked when the page opens
      * @param errors receives what went wrong while opening or picking
      */
-    public HytaleRacePicker(BiFunction<PlayerId, RacePick.Done, String> pick, BiConsumer<String, Throwable> errors) {
+    public HytaleRacePicker(
+            BiFunction<PlayerId, RacePick.Done, String> pick,
+            java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme,
+            BiConsumer<String, Throwable> errors) {
+        this.theme = theme;
         this.pick = pick;
         this.errors = errors;
     }
@@ -67,6 +71,7 @@ public final class HytaleRacePicker {
 
         private final PlayerId player;
         private final RacePick session;
+        private final net.ofatech.helixcore.domain.model.hud.Theme look = theme.get();
 
         Page(PlayerRef playerRef, PlayerId player, RacePick session) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
@@ -80,8 +85,8 @@ public final class HytaleRacePicker {
                 @Nonnull UICommandBuilder commands,
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
-            commands.append(LAYOUT);
-            draw(commands, events, session.view());
+            commands.append(look.layout("RacePicker.ui"));
+            draw(commands, events, session.view(), look.layout("RaceRow.ui"));
         }
 
         @Override
@@ -99,7 +104,7 @@ public final class HytaleRacePicker {
                 } else {
                     UICommandBuilder commands = new UICommandBuilder();
                     UIEventBuilder events = new UIEventBuilder();
-                    draw(commands, events, session.view());
+                    draw(commands, events, session.view(), look.layout("RaceRow.ui"));
                     sendUpdate(commands, events, false);
                 }
             } catch (RuntimeException e) {
@@ -108,12 +113,12 @@ public final class HytaleRacePicker {
             }
         }
 
-        private static void draw(UICommandBuilder commands, UIEventBuilder events, RacePick.View view) {
+        private static void draw(UICommandBuilder commands, UIEventBuilder events, RacePick.View view, String row) {
             commands.set("#Info.Text", view.info());
             commands.clear(LIST);
             for (int index = 0; index < view.options().size(); index++) {
                 String button = LIST + "[" + index + "] #Button";
-                commands.append(LIST, ROW);
+                commands.append(LIST, row);
                 commands.set(button + ".Text", view.options().get(index).label());
                 events.addEventBinding(
                         CustomUIEventBindingType.Activating,

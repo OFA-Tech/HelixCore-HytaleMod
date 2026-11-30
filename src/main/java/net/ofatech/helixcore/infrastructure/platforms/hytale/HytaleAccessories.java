@@ -33,7 +33,6 @@ import net.ofatech.helixcore.domain.model.item.AccessorySlot;
  */
 public final class HytaleAccessories {
 
-    private static final String LAYOUT = "Pages/HelixCore/Accessories.ui";
     private static final String ACCESSORIES = "#AccessoryGrid";
     private static final String BAG = "#BagGrid";
     // Must match InventorySectionId in the layout: how a drop says which grid the item came from.
@@ -42,13 +41,18 @@ public final class HytaleAccessories {
     private static final String HELP = "Drag an item onto a slot to put it on, or double-click it.";
 
     private final EquipmentService equipment;
+    private final java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme;
     private final BiConsumer<String, Throwable> errors;
 
     /**
      * @param equipment the accessory rules and storage
      * @param errors receives what went wrong while opening or moving
      */
-    public HytaleAccessories(EquipmentService equipment, BiConsumer<String, Throwable> errors) {
+    public HytaleAccessories(
+            EquipmentService equipment,
+            java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme,
+            BiConsumer<String, Throwable> errors) {
+        this.theme = theme;
         this.equipment = equipment;
         this.errors = errors;
     }
@@ -99,7 +103,7 @@ public final class HytaleAccessories {
                 @Nonnull UICommandBuilder commands,
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
-            commands.append(LAYOUT);
+            commands.append(theme.get().layout("Accessories.ui"));
             for (String grid : List.of(ACCESSORIES, BAG)) {
                 events.addEventBinding(
                         CustomUIEventBindingType.Dropped, grid, new EventData().append(Event.GRID, grid), false);

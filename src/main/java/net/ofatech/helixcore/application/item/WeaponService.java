@@ -93,6 +93,19 @@ public final class WeaponService implements WeaponsApi {
         }
     }
 
+    /**
+     * Gives a player's weapon experience, wielded or not.
+     *
+     * @return its experience afterwards; zero if there is no such weapon
+     */
+    public synchronized long grow(PlayerId player, String weaponId, long xp) {
+        if (!weapons.containsKey(weaponId)) {
+            return 0;
+        }
+        save(player, of(player).withXp(weaponId, Math.max(0, of(player).xp(weaponId) + xp)));
+        return of(player).xp(weaponId);
+    }
+
     @Override
     public synchronized Result<Weapon.Stage> evolve(PlayerId player, String weaponId) {
         Weapon weapon = weapons.get(weaponId);
@@ -174,12 +187,32 @@ public final class WeaponService implements WeaponsApi {
     }
 
     /** Called every second. */
-    public synchronized void tick() {
+    public void tick() {
         if (weapons.isEmpty()) {
             return;
         }
         for (PlayerId player : online) {
+            // Asked before the lock: both may wait for the world thread, and a hit on that thread waits for
+            // this lock.
             Optional<String> inHand = held.apply(player);
+            java.util.Map<String, Double> has = new java.util.HashMap<>();
+            for (Weapon weapon : weapons.values()) {
+                for (Weapon.Stage stage : weapon.stages()) {
+                    stage.upkeep()
+                            .ifPresent(cost ->
+                                    has.computeIfAbsent(cost.resource(), energy -> energies.available(player, energy)));
+                }
+            }
+            List<Cost> spent = new java.util.ArrayList<>();
+            synchronized (this) {
+                settle(player, inHand, has, spent);
+            }
+            spent.forEach(cost -> energies.spend(player, cost.resource(), cost.amount()));
+        }
+    }
+
+    private void settle(PlayerId player, Optional<String> inHand, java.util.Map<String, Double> has, List<Cost> spent) {
+        {
             for (Weapon weapon : weapons.values()) {
                 String key = key(player, weapon.id());
                 if (!wields(weapon, inHand)) {
@@ -194,12 +227,13 @@ public final class WeaponService implements WeaponsApi {
                 Optional<Cost> upkeep = weapon.stages().get(stage).upkeep();
                 if (stage > 0 && upkeep.isPresent()) {
                     Cost cost = upkeep.get();
-                    if (energies.available(player, cost.resource()) < cost.amount()) {
+                    if (has.getOrDefault(cost.resource(), 0.0) < cost.amount()) {
                         released.remove(key);
                         stage = 0;
                         warnings.post(player, weapon.name(), "It seals itself: you cannot keep it released.");
                     } else {
-                        energies.spend(player, cost.resource(), cost.amount());
+                        has.merge(cost.resource(), -cost.amount(), Double::sum);
+                        spent.add(cost);
                     }
                 }
                 apply(player, weapon, stage);

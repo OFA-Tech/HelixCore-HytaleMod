@@ -94,6 +94,12 @@ public interface AbilitiesApi {
     Optional<String> locked(PlayerId player, String abilityId);
 
     /**
+     * Switches a toggled ability off without running it: no {@code onUse}, no cooldown. For an ability whose
+     * switching on came to nothing, such as a grab that caught nothing.
+     */
+    void switchOff(PlayerId player, String abilityId);
+
+    /**
      * @param player the player
      * @param abilityId the ability
      * @return how long the player has been charging it; empty if they are not charging it now

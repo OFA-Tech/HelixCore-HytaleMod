@@ -194,5 +194,9 @@ public final class HytaleHub {
                 .build();
 
         private String action;
+
+        String action() {
+            return action;
+        }
     }
 }

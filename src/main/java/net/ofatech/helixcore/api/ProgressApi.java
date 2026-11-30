@@ -44,6 +44,14 @@ public interface ProgressApi {
     SkillTree.State skills(PlayerId player);
 
     /**
+     * Takes back every node of a tree the player bought, with what the nodes gave, and returns the skill points
+     * they cost. Energy prices are not returned. Gates that can still open do so again at once.
+     *
+     * @return how many skill points came back; zero for an unknown tree
+     */
+    int respec(PlayerId player, String treeId);
+
+    /**
      * Shows a hidden node of a skill tree to a player, for good. Until then they neither see nor can buy it.
      *
      * @param player the player

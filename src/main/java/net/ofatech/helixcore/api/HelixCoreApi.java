@@ -114,6 +114,11 @@ public interface HelixCoreApi {
     MetersApi meters();
 
     /**
+     * @return training minigames that pay an energy for the points scored
+     */
+    TrainingApi training();
+
+    /**
      * @return weapons that grow with their wielder and are released into stronger states
      */
     WeaponsApi weapons();

@@ -1,47 +1,51 @@
-$C = "../../Common.ui";
-
-@InfoStyle = (...$C.@DefaultLabelStyle, FontSize: 14, TextColor: #c9c3b3, Wrap: true);
-@NameStyle = (...$C.@DefaultLabelStyle, FontSize: 13, TextColor: #e8e2d0, Wrap: true);
+$C = "../../../Common.ui";
+$K = "Kit.ui";
 
 // The slot look follows CORE - Custom Inventory (CC0), whose slot textures these are.
 @SlotStyle = ItemGridStyle(
   SlotSize: 74,
   SlotIconSize: 64,
   SlotSpacing: 2,
-  SlotBackground: "Textures/Slot.png",
-  DurabilityBar: "Textures/DurabilityBar.png",
-  DurabilityBarBackground: "Textures/DurabilityBarBackground.png",
+  SlotBackground: "Slot.png",
+  DurabilityBar: "DurabilityBar.png",
+  DurabilityBarBackground: "DurabilityBarBackground.png",
   DurabilityBarAnchor: (Bottom: 10, Left: 13, Width: 48, Height: 2),
   DurabilityBarColorStart: #a63232,
   DurabilityBarColorEnd: #63b649
 );
 
+// The accessory slots over the player's own items: drag between the two.
 $C.@PageOverlay {
   LayoutMode: Middle;
 
-  $C.@DecoratedContainer {
-    Anchor: (Width: 760);
+  Group #Table {
+    Anchor: (Width: 836, Height: 810);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
 
-    #Title {
-      $C.@Title {
-        @Text = "Accessories";
-      }
+    Label {
+      Text: "Accessories";
+      Anchor: (Height: 44, Bottom: 8);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
     }
 
-    #Content {
+    Group {
+      FlexWeight: 1;
       LayoutMode: Top;
-      Padding: (Full: 16);
+      Background: $K.@Panel;
+      Padding: (Horizontal: 34, Vertical: 20);
 
       Label #Info {
         Text: "";
-        Style: @InfoStyle;
-        Anchor: (Bottom: 8);
+        Anchor: (Height: 40, Bottom: 6);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
       }
 
       Label #Names {
         Text: "";
-        Style: @NameStyle;
-        Anchor: (Bottom: 6);
+        Anchor: (Height: 22, Bottom: 6);
+        Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
       }
 
       ItemGrid #AccessoryGrid {
@@ -56,8 +60,8 @@ $C.@PageOverlay {
 
       Label {
         Text: "Your items";
-        Style: @NameStyle;
-        Anchor: (Bottom: 6);
+        Anchor: (Height: 22, Bottom: 6);
+        Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
       }
 
       ItemGrid #BagGrid {

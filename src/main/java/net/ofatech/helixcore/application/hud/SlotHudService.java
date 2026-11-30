@@ -61,7 +61,12 @@ public final class SlotHudService {
 
     /** Redraws a player's HUD if it is on and what it shows changed. */
     public void refresh(PlayerId player) {
-        sent.computeIfPresent(player, (id, before) -> {
+        PlayerId id = player;
+        Shown before = sent.get(player);
+        if (before == null) {
+            return;
+        }
+        {
             List<SlotView> slots = SlotView.all(
                     abilities.of(id),
                     abilities::find,
@@ -74,11 +79,11 @@ public final class SlotHudService {
                             .map(java.time.Duration::toSeconds)
                             .orElse(-1L));
             Shown now = new Shown(slots, bars.apply(id));
-            if (!now.equals(before)) {
+            // Replaced only if nobody hid or redrew it meanwhile.
+            if (!now.equals(before) && sent.replace(player, before, now)) {
                 hud.show(id, now.slots(), now.bars());
             }
-            return now;
-        });
+        }
     }
 
     /** Called every second so cooldowns count down. */
