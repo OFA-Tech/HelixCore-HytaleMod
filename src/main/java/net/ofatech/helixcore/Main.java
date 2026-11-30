@@ -347,6 +347,19 @@ public final class Main extends JavaPlugin {
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
+        command(
+                "hx-partners",
+                "Tells the partners you have out to assist, be passive, or come back (recall)",
+                null,
+                java.util.List.of("order"),
+                (player, args) -> {
+                    try {
+                        summons.order(player, Summon.Order.valueOf(args.get(0).toUpperCase(java.util.Locale.ROOT)));
+                        return "Your partners heard you.";
+                    } catch (IllegalArgumentException e) {
+                        return "The orders are assist, passive and recall.";
+                    }
+                });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
@@ -520,13 +533,19 @@ public final class Main extends JavaPlugin {
         ticks.put("constructs", constructs::tick);
         // Each player's share runs on their own world thread: there, asking where they stand or what they hold
         // is a plain read, where from this thread every question would wait for the world to answer.
-        BiConsumer<PlayerId, Runnable> onWorld = (player, work) -> facts.onWorld(player, () -> {
+        BiConsumer<PlayerId, Runnable> onWorld = (player, work) -> {
             try {
-                work.run();
+                facts.onWorld(player, () -> {
+                    try {
+                        work.run();
+                    } catch (RuntimeException e) {
+                        errors.accept("A tick failed for " + player.value(), e);
+                    }
+                });
             } catch (RuntimeException e) {
-                errors.accept("A tick failed for " + player.value(), e);
+                // Their world is closing and takes no more work; the others still get their turn.
             }
-        });
+        };
         ticks.put("needs", () -> needs.tick(onWorld));
         ticks.put("afflictions", afflictions::tick);
         ticks.put("meters", meters::tick);
@@ -536,6 +555,7 @@ public final class Main extends JavaPlugin {
         ticks.put("actions", actions::tick);
         ticks.put("progress", progress::tick);
         ticks.put("creatures", creatures::tick);
+        ticks.put("partners", () -> summons.tick(onWorld));
         ticks.put("equipment", equipment::tick);
         controlCore
                 .scheduler()

@@ -207,6 +207,12 @@
        {"at": 1, "notice": "Rage takes over.", "onReach": [{"do": "enterForm", "form": "test:suit"}]}
      ]}
   ],
+  "summons": [
+    {"id": "test:familiar", "name": "Test Familiar", "role": "Cat", "max": 1, "leash": 16,
+     "upkeep": {"energy": "test:focus", "amount": 1},
+     "gives": [{"trait": "helixcore:strength", "value": 0.1}]},
+    {"id": "test:stand", "name": "Test Stand", "role": "Wolf", "max": 1, "leash": 6, "sharesDamage": 1}
+  ],
   "uniques": [
     {"id": "test:crown", "name": "Test Crown", "takenByKill": true,
      "gives": [{"trait": "helixcore:strength", "value": 0.5}]}

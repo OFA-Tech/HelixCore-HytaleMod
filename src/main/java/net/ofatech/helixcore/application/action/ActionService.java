@@ -22,6 +22,7 @@ import net.ofatech.helixcore.domain.ports.ActionWorld;
 public final class ActionService implements ActionsApi {
 
     private static final String BONUS = "bonus:";
+    private static final String STATUS = "status:";
 
     private final ActionWorld world;
     private final PowersApi powers;
@@ -141,6 +142,7 @@ public final class ActionService implements ActionsApi {
                     case Action.Xp xp -> levels.addXp(player, xp.amount());
                     case Action.Summon summon -> summons.call(player, summon.summonId());
                     case Action.Dismiss dismiss -> summons.dismiss(player);
+                    case Action.OrderPartners order -> summons.order(player, order.order());
                     case Action.Capture capture -> summons.captureRecent(player);
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
                     case Action.Standing standing -> standings.accept(player, standing);
@@ -191,14 +193,19 @@ public final class ActionService implements ActionsApi {
      * @param status the trait, its value and how long it lasts
      */
     public void status(PlayerId holder, Action.Bonus status) {
-        bonus(holder, status);
+        timed(holder, status, STATUS);
     }
 
-    private synchronized void bonus(PlayerId player, Action.Bonus bonus) {
+    private void bonus(PlayerId player, Action.Bonus bonus) {
+        timed(player, bonus, BONUS);
+    }
+
+    // Kept by source, so a status from someone else and a bonus of one's own on the same trait both stand.
+    private synchronized void timed(PlayerId player, Action.Bonus bonus, String prefix) {
+        String source = prefix + bonus.traitId();
         bonuses.computeIfAbsent(player, id -> new HashMap<>())
-                .put(bonus.traitId(), clock.instant().plus(bonus.time()));
-        powers.set(
-                player, BONUS + bonus.traitId(), List.of(new Contribution.TraitBonus(bonus.traitId(), bonus.value())));
+                .put(source, clock.instant().plus(bonus.time()));
+        powers.set(player, source, List.of(new Contribution.TraitBonus(bonus.traitId(), bonus.value())));
     }
 
     /** Ends the timed bonuses whose time is up; called every second. */
@@ -208,7 +215,7 @@ public final class ActionService implements ActionsApi {
             if (now.isBefore(entry.getValue())) {
                 return false;
             }
-            powers.set(player, BONUS + entry.getKey(), List.of());
+            powers.set(player, entry.getKey(), List.of());
             return true;
         }));
     }

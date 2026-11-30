@@ -32,7 +32,11 @@ public final class FileUniqueStore implements UniqueStore {
             for (String line : Files.readAllLines(file)) {
                 String[] part = line.split("\t");
                 if (part.length == 2) {
-                    holders.put(part[0], UUID.fromString(part[1]));
+                    try {
+                        holders.put(part[0], UUID.fromString(part[1]));
+                    } catch (IllegalArgumentException e) {
+                        errors.accept("Skipped a line of " + file + " that names no player: " + line, e);
+                    }
                 }
             }
         } catch (IOException | RuntimeException e) {

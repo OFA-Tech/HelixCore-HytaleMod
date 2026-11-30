@@ -387,7 +387,7 @@ public final class HytaleTraitSystems {
             if (hurt != null) {
                 // A guard stops the whole hit unless the technique pierces a guard that strong.
                 double guard = traits.applyAsDouble(hurt, GUARD);
-                if (guard > 0 && traits.applyAsDouble(uuid, PIERCE) < guard) {
+                if (guard > 0 && !uuid.equals(hurt) && traits.applyAsDouble(uuid, PIERCE) < guard) {
                     damage.setAmount(0);
                     return;
                 }

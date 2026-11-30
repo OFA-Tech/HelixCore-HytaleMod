@@ -134,6 +134,10 @@ public final class NeedService implements NeedsApi {
     public void tick(java.util.function.BiConsumer<PlayerId, Runnable> runner) {
         for (PlayerId player : online) {
             runner.accept(player, () -> {
+                if (!online.contains(player)) {
+                    // Queued before they left: running it now would bring back what forget() dropped.
+                    return;
+                }
                 Set<String> has = powers.energies(player);
                 for (Need need : needs.values()) {
                     step(player, need, has.contains(need.energy()));

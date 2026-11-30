@@ -69,6 +69,7 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-summons` | Shows the summons you own |
 | `/hx-summon <summon>` | Calls one of your summons; `none` sends them away |
+| `/hx-partners <order>` | Tells the partners you have out to `assist`, be `passive`, or come back (`recall`) |
 | `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
 
 ### Groups

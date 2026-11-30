@@ -61,7 +61,11 @@ class DrillSessionTest {
         assertThat(drill.act(DrillSession.STRIKE).result()).isEqualTo("Good.");
 
         assertThat(drill.act(DrillSession.STRIKE).result())
-                .as("at once: the marker is at the start")
+                .as("a second click as the round turns over is not a strike at the new one")
+                .isEqualTo("Good.");
+        now += 300;
+        assertThat(drill.act(DrillSession.STRIKE).result())
+                .as("early: the marker has barely left the start")
                 .isEqualTo("Missed.");
 
         now += 2800 * 4 + 1;
@@ -121,6 +125,7 @@ class DrillSessionTest {
                 .toList();
         assertThat(keys).as("a key longer").hasSize(3);
         int wrong = Integer.parseInt(keys.get(0)) % DrillSession.KEYS;
+        now += 300;
         assertThat(drill.act(DrillSession.KEY + wrong).result()).isEqualTo("Wrong key.");
 
         now += 4001;

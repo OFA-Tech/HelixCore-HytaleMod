@@ -31,6 +31,9 @@ public final class DrillSession {
     // A timing round nobody strikes in ends by itself after this many crossings.
     private static final int CROSSINGS = 4;
 
+    // How long after a new round begins a press is still taken as meant for the one before.
+    private static final long SETTLE_MILLIS = 250;
+
     /** What a cell of the track shows. */
     public enum Mark {
         /** Not a part of this round; drawn as nothing. */
@@ -104,6 +107,11 @@ public final class DrillSession {
      */
     public View act(String action) {
         tick();
+        boolean stray = !action.equals(AGAIN) && millis.getAsLong() - started < SETTLE_MILLIS && round > 0;
+        if (stray) {
+            // A double click, or a key pressed as the round turned over: it was meant for the round before.
+            return view();
+        }
         if (over) {
             if (action.equals(AGAIN)) {
                 round = 0;

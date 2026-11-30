@@ -264,6 +264,13 @@ public sealed interface Action {
     record Renounce(String uniqueId) implements Action {}
 
     /**
+     * Tells every partner the player has out what to do: assist, be passive, or come back.
+     *
+     * @param order the order
+     */
+    record OrderPartners(net.ofatech.helixcore.domain.model.summon.Summon.Order order) implements Action {}
+
+    /**
      * Opens a training drill for the player.
      *
      * @param drillId the drill

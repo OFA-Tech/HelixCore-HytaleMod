@@ -401,17 +401,23 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
 
     /**
      * Takes back every node of this tree a player bought and returns the skill points they cost. Energy prices
-     * are not returned, hidden nodes stay revealed, and other trees are untouched.
+     * are not returned, gates (nodes that buy themselves) stay bought, hidden nodes stay revealed, and other
+     * trees are untouched.
      *
      * @return the player's skills afterwards
      */
     public State reset(State state) {
         int back = 0;
-        for (Node node : nodes) {
-            back += rank(state, node.id()) * node.cost();
-        }
         Set<String> bought = new HashSet<>(state.bought());
-        bought.removeIf(key -> key.startsWith(key(id, "")));
+        for (Node node : nodes) {
+            if (node.auto()) {
+                // A gate bought itself and would again at once; taking it back only to re-buy it charges twice.
+                continue;
+            }
+            back += rank(state, node.id()) * node.cost();
+            String key = key(id, node.id());
+            bought.removeIf(owned -> owned.equals(key) || owned.startsWith(key + "#"));
+        }
         return new State(state.points() + back, bought, state.revealed());
     }
 

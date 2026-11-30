@@ -227,18 +227,21 @@ public final class JsonPacks implements PacksApi {
                             scalings(o, "perLevel"),
                             tactics));
         });
-        each(
-                pack,
-                "summons",
-                name,
-                problems,
-                o -> api.summons()
-                        .register(new Summon(
-                                text(o, "id"),
-                                text(o, "name"),
-                                text(o, "role"),
-                                o.has("capturedFrom") ? Optional.of(text(o, "capturedFrom")) : Optional.empty(),
-                                (int) number(o, "max", 1))));
+        each(pack, "summons", name, problems, o -> {
+            Optional<Cost> upkeep = Optional.empty();
+            if (o.has("upkeep")) {
+                JsonObject cost = o.getAsJsonObject("upkeep");
+                upkeep = Optional.of(new Cost(text(cost, "energy"), number(cost, "amount")));
+            }
+            api.summons()
+                    .register(new Summon(
+                            text(o, "id"),
+                            text(o, "name"),
+                            text(o, "role"),
+                            o.has("capturedFrom") ? Optional.of(text(o, "capturedFrom")) : Optional.empty(),
+                            (int) number(o, "max", 1),
+                            new Summon.Bond(gives(o), upkeep, number(o, "leash", 0), number(o, "sharesDamage", 0))));
+        });
         each(
                 pack,
                 "routines",
@@ -810,6 +813,9 @@ public final class JsonPacks implements PacksApi {
                         case "release" -> new Action.Release(text(a, "weapon"));
                         case "seal" -> new Action.Seal(text(a, "weapon"));
                         case "train" -> new Action.Train(text(a, "drill"));
+                        case "order" ->
+                            new Action.OrderPartners(
+                                    Summon.Order.valueOf(text(a, "order").toUpperCase(Locale.ROOT)));
                         case "claim" -> new Action.Claim(text(a, "unique"));
                         case "renounce" -> new Action.Renounce(text(a, "unique"));
                         case "if" -> new Action.If(plain(text(a, "when")), actions(a, "then"), actions(a, "else"));

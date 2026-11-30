@@ -51,6 +51,7 @@ public final class HytaleConstructs implements ConstructWorld {
 
     private final Queue<Placed> placed = new ConcurrentLinkedQueue<>();
     private final Queue<Waiting> waiting = new ConcurrentLinkedQueue<>();
+    private static final long GONE_AFTER_MILLIS = 7L * 24 * 60 * 60 * 1000;
     // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
     private final java.nio.file.Path file;
     private volatile boolean changed;
@@ -99,7 +100,10 @@ public final class HytaleConstructs implements ConstructWorld {
         waiting.removeIf(left -> {
             World world = com.hypixel.hytale.server.core.universe.Universe.get().getWorld(left.world());
             if (world == null) {
-                return false;
+                // A world that has not come back a week after the block was due never will: an instance.
+                boolean gone = clock.millis() - left.until() > GONE_AFTER_MILLIS;
+                changed |= gone;
+                return gone;
             }
             int block = BlockType.getAssetMap().getIndex(left.name());
             if (block > BlockType.EMPTY_ID) {
@@ -239,22 +243,29 @@ public final class HytaleConstructs implements ConstructWorld {
             due.computeIfAbsent(block.world(), world -> new ArrayList<>()).add(block);
             return true;
         });
-        due.forEach((world, blocks) -> world.execute(() -> {
+        due.forEach((world, blocks) -> {
             try {
-                BlockType empty = BlockType.getAssetMap().getAsset(BlockType.EMPTY_ID);
-                for (Placed block : blocks) {
-                    if (!set(world, block.x(), block.y(), block.z(), block.block(), BlockType.EMPTY_ID, empty)
-                            && !loaded(world, block.x(), block.y(), block.z())) {
-                        // Its chunk is away: it is tried again every second until the chunk is back.
-                        placed.add(block);
+                world.execute(() -> {
+                    try {
+                        BlockType empty = BlockType.getAssetMap().getAsset(BlockType.EMPTY_ID);
+                        for (Placed block : blocks) {
+                            if (!set(world, block.x(), block.y(), block.z(), block.block(), BlockType.EMPTY_ID, empty)
+                                    && !loaded(world, block.x(), block.y(), block.z())) {
+                                // Its chunk is away: it is tried again every second until the chunk is back.
+                                placed.add(block);
+                            }
+                        }
+                        // Only now are they gone: written before this, a crash would have lost the ones not yet taken.
+                        changed = true;
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not take a construct away", e);
                     }
-                }
-                // Only now are they gone: written before this, a crash would have lost the ones not yet taken.
-                changed = true;
+                });
             } catch (RuntimeException e) {
-                errors.accept("Could not take a construct away", e);
+                // The world is closing and takes no more work: its blocks wait for the next start.
+                placed.addAll(blocks);
             }
-        }));
+        });
     }
 
     private static Stand stand(Ref<EntityStore> entity, Store<EntityStore> store) {

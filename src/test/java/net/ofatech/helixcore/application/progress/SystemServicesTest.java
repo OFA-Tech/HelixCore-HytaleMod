@@ -429,6 +429,102 @@ class SystemServicesTest {
     }
 
     @Test
+    void aPartnerGivesToItsOwnerWhileOutCostsUpkeepAndLeavesWhenItCannotBePaid() {
+        Map<String, Integer> out = new HashMap<>();
+        List<String> orders = new ArrayList<>();
+        Map<String, List<Contribution>> carried = new HashMap<>();
+        double[] mana = {3};
+        List<String> told = new ArrayList<>();
+        SummonService partners = new SummonService(
+                new Summoner() {
+                    @Override
+                    public boolean spawn(PlayerId owner, String summonId, String role) {
+                        out.merge(summonId, 1, Integer::sum);
+                        return true;
+                    }
+
+                    @Override
+                    public int active(PlayerId owner, String summonId) {
+                        return out.getOrDefault(summonId, 0);
+                    }
+
+                    @Override
+                    public void dismiss(PlayerId owner) {
+                        out.clear();
+                    }
+
+                    @Override
+                    public void bind(String summonId, double leash, double sharedDamage) {
+                        orders.add("bind " + summonId + " " + leash + " " + sharedDamage);
+                    }
+
+                    @Override
+                    public void passive(PlayerId owner, boolean passive) {
+                        orders.add("passive " + passive);
+                    }
+
+                    @Override
+                    public void recall(PlayerId owner) {
+                        orders.add("recall");
+                    }
+                },
+                memory(Summon.State.EMPTY),
+                (player, signal) -> {},
+                Clock.systemUTC());
+        partners.bonds(
+                (net.ofatech.helixcore.api.PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("set")) {
+                                @SuppressWarnings("unchecked")
+                                List<Contribution> gives = (List<Contribution>) args[2];
+                                carried.put((String) args[1], gives);
+                            }
+                            return null;
+                        }),
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return mana[0];
+                    }
+
+                    @Override
+                    public void spend(PlayerId player, String resource, double amount) {
+                        mana[0] -= amount;
+                    }
+                },
+                (player, title, body) -> told.add(title + ": " + body));
+        Contribution gift = new Contribution.TraitBonus("spell-power", 0.2);
+        partners.register(new Summon("cat", "Black Cat", "Cat", Optional.empty(), 1)
+                .withBond(new Summon.Bond(
+                        List.of(gift),
+                        Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("mana", 2)),
+                        24,
+                        0)));
+        assertThat(orders).containsExactly("bind cat 24.0 0.0");
+
+        partners.give(ANA, "cat");
+        partners.tick((player, work) -> work.run());
+        assertThat(carried).as("nothing while it is not out").isEmpty();
+
+        partners.call(ANA, "cat");
+        partners.tick((player, work) -> work.run());
+        assertThat(carried.get("partner:cat")).containsExactly(gift);
+        assertThat(mana[0]).as("upkeep paid").isEqualTo(1);
+
+        partners.order(ANA, Summon.Order.PASSIVE);
+        partners.order(ANA, Summon.Order.RECALL);
+        partners.order(ANA, Summon.Order.ASSIST);
+        assertThat(orders).endsWith("passive true", "recall", "passive false");
+
+        partners.tick((player, work) -> work.run());
+        assertThat(out).as("it left: the upkeep could not be paid").isEmpty();
+        assertThat(carried.get("partner:cat")).isEmpty();
+        assertThat(told).containsExactly("Black Cat: You cannot keep it at your side any longer.");
+    }
+
+    @Test
     void aSummonIsCapturedFromAFreshKillOwnedUpToItsMaximumAndCalledOnceEach() {
         Map<String, Integer> out = new HashMap<>();
         SummonService summons = new SummonService(

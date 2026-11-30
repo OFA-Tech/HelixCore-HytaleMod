@@ -78,17 +78,20 @@ public final class WeaponService implements WeaponsApi {
     }
 
     /** Called for every signal fired: the weapons the player wields gain the experience it is worth. */
-    public synchronized void onSignal(PlayerId player, String signal, int amount) {
+    public void onSignal(PlayerId player, String signal, int amount) {
         // What is in the hand is only asked when some weapon cares about this signal.
         if (amount <= 0
                 || weapons.values().stream().noneMatch(weapon -> weapon.xpFrom().containsKey(signal))) {
             return;
         }
+        // Asked before the lock: it may wait for the world thread, which may be waiting for this lock.
         Optional<String> inHand = held.apply(player);
-        for (Weapon weapon : weapons.values()) {
-            Long worth = weapon.xpFrom().get(signal);
-            if (worth != null && wields(weapon, inHand)) {
-                save(player, of(player).withXp(weapon.id(), of(player).xp(weapon.id()) + worth * amount));
+        synchronized (this) {
+            for (Weapon weapon : weapons.values()) {
+                Long worth = weapon.xpFrom().get(signal);
+                if (worth != null && wields(weapon, inHand)) {
+                    save(player, of(player).withXp(weapon.id(), of(player).xp(weapon.id()) + worth * amount));
+                }
             }
         }
     }
@@ -107,7 +110,15 @@ public final class WeaponService implements WeaponsApi {
     }
 
     @Override
-    public synchronized Result<Weapon.Stage> evolve(PlayerId player, String weaponId) {
+    public Result<Weapon.Stage> evolve(PlayerId player, String weaponId) {
+        // Asked before the lock, as in onSignal.
+        Requirement.Facts who = facts.apply(player);
+        synchronized (this) {
+            return evolve(player, weaponId, who);
+        }
+    }
+
+    private Result<Weapon.Stage> evolve(PlayerId player, String weaponId, Requirement.Facts who) {
         Weapon weapon = weapons.get(weaponId);
         if (weapon == null) {
             return Result.failure(unknown(weaponId));
@@ -118,7 +129,7 @@ public final class WeaponService implements WeaponsApi {
             return Result.failure(
                     Error.conflict("Weapons.Complete", weapon.name() + " has nothing further to unlock."));
         }
-        Optional<String> blocked = weapon.blocked(state, facts.apply(player));
+        Optional<String> blocked = weapon.blocked(state, who);
         if (blocked.isPresent()) {
             return Result.failure(Error.conflict("Weapons.NotReady", blocked.get() + "."));
         }
@@ -131,12 +142,20 @@ public final class WeaponService implements WeaponsApi {
     }
 
     @Override
-    public synchronized Result<Weapon.Stage> release(PlayerId player, String weaponId) {
+    public Result<Weapon.Stage> release(PlayerId player, String weaponId) {
+        // Asked before the lock, as in onSignal.
+        Optional<String> inHand = held.apply(player);
+        synchronized (this) {
+            return release(player, weaponId, inHand);
+        }
+    }
+
+    private Result<Weapon.Stage> release(PlayerId player, String weaponId, Optional<String> inHand) {
         Weapon weapon = weapons.get(weaponId);
         if (weapon == null) {
             return Result.failure(unknown(weaponId));
         }
-        if (!wields(weapon, held.apply(player))) {
+        if (!wields(weapon, inHand)) {
             return Result.failure(Error.conflict("Weapons.NotWielded", "You are not holding " + weapon.name() + "."));
         }
         int next = released(player, weaponId) + 1;
@@ -207,6 +226,10 @@ public final class WeaponService implements WeaponsApi {
     }
 
     private void settle(PlayerId player) {
+        if (!online.contains(player)) {
+            // Queued before they left: running it now would bring back what forget() dropped.
+            return;
+        }
         {
             // Asked before the lock: both may wait for the world thread, and a hit on that thread waits for
             // this lock.
