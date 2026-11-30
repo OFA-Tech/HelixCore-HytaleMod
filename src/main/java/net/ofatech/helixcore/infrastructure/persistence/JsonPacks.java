@@ -361,7 +361,8 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.genetics()
-                        .register(new Species(text(o, "id"), text(o, "name"), new LinkedHashSet<>(texts(o, "tags")))));
+                        .register(new Species(
+                                text(o, "id"), text(o, "name"), new LinkedHashSet<>(texts(o, "tags")), gives(o))));
         each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
         each(pack, "meters", name, problems, o -> {
             Map<String, Double> gains = new HashMap<>();
@@ -424,6 +425,13 @@ public final class JsonPacks implements PacksApi {
                 problems,
                 o -> api.homes()
                         .register(new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
+        if (pack.has("mixedRaces")) {
+            try {
+                api.genetics().mixing(pack.get("mixedRaces").getAsInt());
+            } catch (RuntimeException e) {
+                problems.add(name + ": mixedRaces: must be a whole number");
+            }
+        }
         each(pack, "bonds", name, problems, o -> {
             List<Bond.Stage> stages = new ArrayList<>();
             for (JsonElement element : array(o, "stages")) {

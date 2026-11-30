@@ -51,6 +51,15 @@ public final class HytaleRacePicker {
      * @param player who picks
      * @param races the races to offer, in the order to show them
      */
+    private volatile java.util.function.IntSupplier most = () -> 1;
+
+    /**
+     * @param most how many races one character can be of on this page
+     */
+    public void mixing(java.util.function.IntSupplier most) {
+        this.most = most;
+    }
+
     public void open(PlayerId player, List<Race> races) {
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
             try {
@@ -58,7 +67,8 @@ public final class HytaleRacePicker {
                 if (component != null) {
                     component
                             .getPageManager()
-                            .openCustomPage(entity, store, new Page(playerRef, player, new RacePick(races)));
+                            .openCustomPage(
+                                    entity, store, new Page(playerRef, player, new RacePick(races, most.getAsInt())));
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not open the race picker of " + playerRef.getUsername(), e);

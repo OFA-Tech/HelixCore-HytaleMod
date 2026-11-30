@@ -66,4 +66,32 @@ class RacePickTest {
         assertThat(pick.click("green")).isEmpty();
         assertThat(pick.view().info()).isEqualTo("Elf: choose your ears.");
     }
+
+    @Test
+    void whereMixingIsAllowedAnotherBloodlineCanBeAddedBeforeTheLastStep() {
+        RacePick pick = new RacePick(List.of(HUMAN, ELF), 2);
+
+        pick.click("demo:human");
+        assertThat(pick.view().options())
+                .extracting(RacePick.Option::id)
+                .containsExactly(RacePick.CONFIRM, RacePick.MORE, RacePick.BACK);
+        assertThat(pick.click(RacePick.MORE)).isEmpty();
+        assertThat(pick.view().info()).isEqualTo("Your blood so far: Human. Choose another bloodline to mix with it.");
+        assertThat(pick.view().options())
+                .as("the one already in the blood is not offered twice")
+                .containsExactly(new RacePick.Option("demo:elf", "Elf"));
+
+        pick.click("demo:elf");
+        pick.click("long");
+        pick.click("green");
+        assertThat(pick.view().info()).startsWith("Human and Elf: Tall and old.");
+        assertThat(pick.view().options())
+                .as("two is the most here")
+                .containsExactly(
+                        new RacePick.Option(RacePick.CONFIRM, "Become Human-Elf"),
+                        new RacePick.Option(RacePick.BACK, "Choose another race"));
+        assertThat(pick.click(RacePick.CONFIRM))
+                .contains(new RacePick.Done(
+                        List.of("demo:human", "demo:elf"), Map.of("demo:ears", "long", "demo:eyes", "green")));
+    }
 }

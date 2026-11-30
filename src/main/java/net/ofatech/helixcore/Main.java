@@ -793,7 +793,12 @@ public final class Main extends JavaPlugin {
                             return "Opening the skill wheel";
                         }));
         HytaleRacePicker picker = new HytaleRacePicker(
-                (player, done) -> genetics.pick(player, done.raceId(), done.choices()), theme::get, errors);
+                (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
+        picker.mixing(genetics::mixing);
+        // A species gives its own gifts; what a player is can change whenever what they have does.
+        powers.onChange(player -> genetics.settle(player)
+                .filter(id -> !id.isEmpty())
+                .ifPresent(id -> progress.signal(player, "species:" + id, 1)));
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
             PlayerId player = entered.player().id();

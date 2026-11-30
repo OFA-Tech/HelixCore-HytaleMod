@@ -27,8 +27,14 @@
     {"id": "test:karma", "name": "Karma", "min": -100, "max": 100,
      "ranks": [{"name": "Feared", "from": -100, "to": -50}, {"name": "Trusted", "from": 50, "to": 100}]}
   ],
-  "species": [{"id": "test:tester", "name": "Tester", "tags": ["tester"]}],
+  "mixedRaces": 2,
+  "species": [{"id": "test:tester", "name": "Tester", "tags": ["tester"]},
+              {"id": "test:shade", "name": "Shade", "tags": ["shade"],
+               "gives": [{"trait": "helixcore:dark-vision", "value": 1}]},
+              {"id": "test:twilight", "name": "Twilight", "tags": ["tester", "shade"],
+               "gives": [{"trait": "helixcore:strength", "value": 0.2}]}],
   "genes": [
+    {"id": "test:shadow", "alleles": [{"id": "shade", "dominance": 1, "gives": [{"species": "shade"}]}]},
     {"id": "test:body", "alleles": [
       {"id": "tester", "dominance": 1, "gives": [
         {"species": "tester"},
@@ -48,7 +54,10 @@
       ]}
     ]}
   ],
-  "races": [{"id": "test:tester", "name": "Tester",
+  "races": [{"id": "test:shade", "name": "Shade",
+             "description": "A second bloodline, to mix with Tester into a Twilight.",
+             "genes": {"test:shadow": {"fixed": ["shade", "shade"]}}},
+            {"id": "test:tester", "name": "Tester",
              "description": "Carries every system at once, so nothing is left untried.",
              "genes": {"test:body": {"fixed": ["tester", "tester"]}}}],
   "abilities": [

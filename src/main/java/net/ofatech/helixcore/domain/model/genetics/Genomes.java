@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.model.genetics;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -45,6 +46,31 @@ public final class Genomes {
             }
         }
         return Result.success(new Genome(pairs));
+    }
+
+    /**
+     * The DNA of a character of mixed heritage: each race is rolled as a parent would be, and the child takes
+     * one allele of each gene from each side. A gene only one race carries comes whole from that race, so a
+     * child of a vampire and a werewolf has both bloodlines.
+     *
+     * @param races the races, at least one; with more than two, the third is mixed into the child of the
+     *     first two, and so on
+     * @param choices the allele picked for each gene a race lets the player choose
+     * @param random the dice
+     * @return the genome, or the first failure of a roll
+     */
+    public static Result<Genome> mixed(List<Race> races, Map<String, String> choices, RandomGenerator random) {
+        Genome child = null;
+        for (Race race : races) {
+            Result<Genome> rolled = roll(race, choices, random);
+            if (!rolled.isSuccess()) {
+                return rolled;
+            }
+            child = child == null ? rolled.value() : heir(child, rolled.value(), random);
+        }
+        return child == null
+                ? Result.failure(Error.validation("Genetics.NoRace", "A character needs at least one race."))
+                : Result.success(child);
     }
 
     /**

@@ -172,4 +172,60 @@ class GeneticsTest {
                     .isEqualTo(new Pair("wolf", "wolf"));
         }
     }
+
+    @Test
+    void mixedBloodIsNamedAfterEveryBloodlineUntilASpeciesStandsForTheMix() {
+        Species vampire =
+                new Species("v", "Vampire", Set.of("vampire"), List.of(new Contribution.TraitBonus("sunburn", 1)));
+        Species werewolf = new Species("w", "Werewolf", Set.of("werewolf"));
+        Species witch = new Species("x", "Witch", Set.of("witch"));
+        List<Species> pure = List.of(vampire, werewolf, witch);
+
+        Species two = Species.of(Set.of("vampire", "werewolf"), pure).orElseThrow();
+        assertThat(two.name()).isEqualTo("Vampire-Werewolf");
+        assertThat(two.id()).isEqualTo("v+w");
+        assertThat(two.gives()).as("a blend gives what each gives").hasSize(1);
+        assertThat(two.bloodlines()).isEqualTo(2);
+        assertThat(Species.of(Set.of("vampire", "werewolf", "witch"), pure)
+                        .orElseThrow()
+                        .name())
+                .isEqualTo("Vampire-Werewolf-Witch");
+
+        Species hybrid = new Species("h", "Hybrid", Set.of("vampire", "werewolf"));
+        Species tribrid = new Species("t", "Tribrid", Set.of("vampire", "werewolf", "witch"));
+        List<Species> ruled = List.of(vampire, werewolf, witch, hybrid, tribrid);
+        Species stood = Species.of(Set.of("vampire", "werewolf"), ruled).orElseThrow();
+        assertThat(stood.name()).isEqualTo("Hybrid");
+        assertThat(stood.gives())
+                .as("the hybrid stands for the vampire, sunburn and all")
+                .isEmpty();
+        assertThat(Species.of(Set.of("vampire", "werewolf", "witch"), ruled)
+                        .orElseThrow()
+                        .name())
+                .as("the most particular rule wins")
+                .isEqualTo("Tribrid");
+        assertThat(Species.of(Set.of("vampire", "witch"), ruled).orElseThrow().name())
+                .as("a mix nobody wrote a rule for")
+                .isEqualTo("Vampire-Witch");
+        assertThat(Species.of(Set.of("vampire", "werewolf", "elf"), ruled)
+                        .orElseThrow()
+                        .name())
+                .as("an unknown tag changes nothing")
+                .isEqualTo("Hybrid");
+    }
+
+    @Test
+    void aChildOfTwoRacesCarriesBothBloodlines() {
+        Race vampires = new Race("rv", "Vampire", Map.of("fang", new Race.Fixed("vamp", "vamp")));
+        Race wolves = new Race("rw", "Werewolf", Map.of("fur", new Race.Fixed("wolf", "wolf")));
+        Race witches = new Race("rx", "Witch", Map.of("craft", new Race.Fixed("witch", "witch")));
+
+        Genome child = Genomes.mixed(List.of(vampires, wolves, witches), Map.of(), new java.util.Random(3))
+                .value();
+
+        assertThat(child.pairs().keySet()).containsExactlyInAnyOrder("fang", "fur", "craft");
+        assertThat(child.pairs().get("fur").first()).isEqualTo("wolf");
+        assertThat(Genomes.mixed(List.of(), Map.of(), new java.util.Random(3)).isSuccess())
+                .isFalse();
+    }
 }

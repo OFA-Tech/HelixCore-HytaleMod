@@ -53,3 +53,49 @@ The `TransmitAbility` kit turns `transmit` into an ability aimed at who the play
 ## In a pack
 
 `genes`, `triggers`, `species` and `races` in a [data pack](Data-Packs).
+
+## Mixed blood: hybrids, tribrids and beyond
+
+Nothing has to be written for a hybrid to exist. A species is a rule over tags, and tags come from expressed
+genes, so a player who carries a vampire's gene and a werewolf's gene has both tags and is both.
+
+- **With no rule for the mix**, they are called by both names, joined: `Vampire-Werewolf`. They have what each
+  bloodline's genes give and what each species gives. Three bloodlines read `Vampire-Werewolf-Witch`.
+- **With a rule for the mix**, that species stands for it and replaces the others: register
+  `{"id": "mymod:hybrid", "name": "Hybrid", "tags": ["vampire", "werewolf"]}` and the same player is a
+  `Hybrid`. The most particular rule wins, so a `Tribrid` over three tags replaces a `Hybrid` over two.
+- **A species can give things of its own** with `"gives"`: the powers only a hybrid has, or the answer to a
+  weakness of one bloodline. Gifts of the species that are stood for are dropped, so a hybrid that should keep
+  a vampire's gift lists it again.
+
+```json
+{"species": [
+   {"id": "mymod:vampire",  "name": "Vampire",  "tags": ["vampire"],
+    "gives": [{"trait": "mymod:sunburn", "value": 1}]},
+   {"id": "mymod:werewolf", "name": "Werewolf", "tags": ["werewolf"]},
+   {"id": "mymod:hybrid",   "name": "Hybrid",   "tags": ["vampire", "werewolf"],
+    "gives": [{"ability": "mymod:hybrid-bite"}, {"trait": "helixcore:strength", "value": 0.3}]},
+   {"id": "mymod:tribrid",  "name": "Tribrid",  "tags": ["vampire", "werewolf", "witch"]}]}
+```
+
+Here a vampire burns in the sun through the species' own gift, and a hybrid does not, because the hybrid
+stands for the vampire and does not list the burn. An addon can add a species over tags from two other mods
+(`kryptonian` and `viltrumite`, say) without either mod knowing of it.
+
+The signal `species:<id>` fires when a player becomes a species, for a quest that asks for a hybrid. For a
+blend with no rule, the id is the ids joined with `+`.
+
+### How a character comes to be mixed
+
+- **Born of it**: with `"mixedRaces": 2` in a pack (3 for tribrids), the race page offers "Add another
+  bloodline" before the last step. Each race is rolled as a parent would be and the child takes an allele of
+  each gene from each side; a gene only one race carries comes whole from that race, so both bloodlines are
+  there. From code: `api.genetics().assignMixed(player, List.of("mymod:vampire", "mymod:werewolf"), choices)`
+  and `api.genetics().mixing(2)`.
+- **Made one later**: a bite or a rite that gives a gene (`transmit`, `mutate`) adds a bloodline to a living
+  character, and their species changes at once.
+- **Born of two players**: `heir(mother, father)` mixes two characters' own DNA.
+
+Whether a mixed character shows a bloodline depends on the genes as always: a recessive allele from one
+parent can lie hidden, and a dormant gene waits for its trigger. A hybrid whose wolf blood sleeps until the
+first full moon is a dormant gene, and their species changes the night it wakes.
