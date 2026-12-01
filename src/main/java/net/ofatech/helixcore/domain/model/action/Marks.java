@@ -97,4 +97,48 @@ public final class Marks<T> {
         }
         return cleared;
     }
+
+    /**
+     * @return whether a target carries a kind of mark from anyone, at that time
+     */
+    public boolean carries(String markId, T target, long now) {
+        for (Map<String, Map<T, Stack>> byMark : all.values()) {
+            Stack stack = byMark.getOrDefault(markId, Map.of()).get(target);
+            if (stack != null && stack.count() > 0 && now < stack.until()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Spends a kind of mark on a target, whoever placed it.
+     *
+     * @return how many stacks it carried
+     */
+    public int spend(String markId, T target) {
+        int spent = 0;
+        for (Map<String, Map<T, Stack>> byMark : all.values()) {
+            Map<T, Stack> byTarget = byMark.get(markId);
+            Stack stack = byTarget == null ? null : byTarget.remove(target);
+            spent += stack == null ? 0 : stack.count();
+        }
+        return spent;
+    }
+
+    /**
+     * The first reaction whose marks are all on a target; its marks are spent.
+     *
+     * @param reactions the reactions there are, in the order they are tried
+     * @return the reaction that happened, if one did
+     */
+    public java.util.Optional<Reaction> react(java.util.List<Reaction> reactions, T target, long now) {
+        for (Reaction reaction : reactions) {
+            if (reaction.marks().stream().allMatch(markId -> carries(markId, target, now))) {
+                reaction.marks().forEach(markId -> spend(markId, target));
+                return java.util.Optional.of(reaction);
+            }
+        }
+        return java.util.Optional.empty();
+    }
 }

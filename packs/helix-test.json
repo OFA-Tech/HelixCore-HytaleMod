@@ -144,6 +144,13 @@
     {"id": "test:frost", "name": "Frost", "category": "Combat", "group": "Discovered", "icon": "drop",
      "activation": "press", "cooldown": 2, "description": "Found by fighting with Strike.",
      "onUse": [{"do": "damage", "target": "around", "range": 4, "amount": 4}]},
+    {"id": "test:chill", "name": "Chill", "category": "Combat", "group": "Counter", "icon": "drop",
+     "activation": "press", "cooldown": 2, "description": "Marks with chill; with a brand on the target it reacts.",
+     "onUse": [{"do": "mark", "target": "looked_at", "range": 10, "mark": "test:chill", "stacks": 1, "max": 3, "time": 10}]},
+    {"id": "test:hex", "name": "Hex", "category": "Combat", "group": "Counter", "icon": "sun",
+     "activation": "press", "cooldown": 2, "description": "Links to whoever you look at, then hurts the linked.",
+     "onUse": [{"do": "link", "range": 10, "time": 60},
+               {"do": "damage", "target": "linked", "amount": 2}]},
     {"id": "test:cleanse", "name": "Cleanse", "category": "Combat", "group": "Counter", "icon": "drop",
      "activation": "press", "cooldown": 5, "description": "Ends statuses and marks on you, then mirrors hits for 5 s.",
      "onUse": [{"do": "dispel", "target": "self"},
@@ -258,6 +265,11 @@
   "discoveries": [
     {"id": "test:grimoire", "name": "Test Grimoire",
      "pool": ["test:strike", "test:ember", "test:frost"], "chance": 0.5, "desperate": 2, "novice": 2, "noviceBelow": 3}
+  ],
+  "reactions": [
+    {"id": "test:steam", "marks": ["test:brand", "test:chill"], "damage": 8,
+     "status": {"trait": "helixcore:silenced", "value": 1, "time": 3},
+     "do": [{"do": "energy", "energy": "test:coin", "amount": 5}]}
   ],
   "rites": [
     {"id": "test:torch-ring", "name": "Torch Ring", "centre": "Torch",

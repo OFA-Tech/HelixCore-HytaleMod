@@ -533,6 +533,15 @@ public final class Main extends JavaPlugin {
                         }));
         actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
         actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
+        AtomicReference<AfflictionService> afflictionsLater = new AtomicReference<>();
+        actions.onReaction(actionWorld::reaction);
+        actionWorld.reaching(
+                holder -> powers.trait(PlayerId.of(holder), HytaleTraitSystems.WARDED) > 0,
+                (holder, affliction) -> afflictionsLater.get().afflict(PlayerId.of(holder), affliction),
+                (player, reaction) -> {
+                    actions.run(PlayerId.of(player), reaction.then());
+                    progress.signal(PlayerId.of(player), "reaction:" + reaction.id(), 1);
+                });
         actionWorld.counters(
                 holder -> actions.dispel(PlayerId.of(holder)),
                 (copier, from, time) -> actions.copy(PlayerId.of(copier), PlayerId.of(from), time)
@@ -666,6 +675,7 @@ public final class Main extends JavaPlugin {
                 actions::run,
                 notices::post,
                 clock);
+        afflictionsLater.set(afflictions);
         actions.onAffliction((player, action) -> {
             if (action instanceof Action.Afflict afflict) {
                 afflictions.afflict(player, afflict.afflictionId());

@@ -3,6 +3,7 @@ package net.ofatech.helixcore.api;
 import java.util.List;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Reaction;
 
 /**
  * Runs actions: damage, healing, effects, pushes, projectiles, sounds and the rest of what an ability does, as
@@ -27,4 +28,11 @@ public interface ActionsApi {
      * @param actions what to do for the player the signal fired for
      */
     void on(String signal, List<Action> actions);
+
+    /**
+     * Registers what happens when marks meet on one target. See {@link Reaction}.
+     *
+     * @param reaction the reaction; one with the same id replaces the first
+     */
+    default void react(Reaction reaction) {}
 }

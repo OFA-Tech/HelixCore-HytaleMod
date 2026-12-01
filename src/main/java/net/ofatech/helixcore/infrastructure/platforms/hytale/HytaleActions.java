@@ -57,6 +57,37 @@ public final class HytaleActions implements ActionWorld {
     private final Marks<Ref<EntityStore>> marks = new Marks<>();
     private volatile BiConsumer<UUID, Action.Bonus> statuses = (holder, status) -> {};
     private volatile java.util.function.Consumer<UUID> dispels = holder -> {};
+    private volatile java.util.function.Predicate<UUID> warded = holder -> false;
+    private volatile BiConsumer<UUID, String> curses = (holder, affliction) -> {};
+    private volatile BiConsumer<UUID, net.ofatech.helixcore.domain.model.action.Reaction> reacted =
+            (player, reaction) -> {};
+    private final Map<String, net.ofatech.helixcore.domain.model.action.Reaction> reactions =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    // Who each holder is tied to, and until when.
+    private record Tie(Ref<EntityStore> to, long until) {}
+
+    private final Map<UUID, Tie> links = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * @param warded whether a holder refuses links and curses
+     * @param curses gives a player an affliction someone else put on them
+     * @param reacted hears the player whose mark completed a reaction
+     */
+    public void reaching(
+            java.util.function.Predicate<UUID> warded,
+            BiConsumer<UUID, String> curses,
+            BiConsumer<UUID, net.ofatech.helixcore.domain.model.action.Reaction> reacted) {
+        this.warded = warded;
+        this.curses = curses;
+        this.reacted = reacted;
+    }
+
+    /** Registers what happens when marks meet on one target. */
+    public void reaction(net.ofatech.helixcore.domain.model.action.Reaction reaction) {
+        reactions.put(reaction.id(), reaction);
+    }
+
     private volatile Copies copies = (player, from, time) -> {};
 
     /** Hears a player copying the last ability of another holder. */
@@ -109,6 +140,7 @@ public final class HytaleActions implements ActionWorld {
     /** Drops the actions still waiting for a player who left, and the marks they placed. */
     public void forget(PlayerId player) {
         waiting.remove(player.value());
+        links.remove(player.value());
         synchronized (marks) {
             marks.forget(player.value().toString());
         }
@@ -281,6 +313,29 @@ public final class HytaleActions implements ActionWorld {
                                 mark.max(),
                                 now,
                                 mark.lasts().toMillis());
+                        marks.react(new ArrayList<>(new java.util.TreeMap<>(reactions).values()), target, now)
+                                .ifPresent(reaction -> happen(reaction, target, self, commands));
+                    }
+                }
+            }
+            case Action.Link link -> {
+                UUID linker = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+                for (Ref<EntityStore> target : targets(Target.LOOKED_AT, link.range(), self, commands)) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (linker != null && (holder == null || !warded.test(holder))) {
+                        links.put(
+                                linker,
+                                new Tie(
+                                        target,
+                                        System.currentTimeMillis() + link.time().toMillis()));
+                    }
+                }
+            }
+            case Action.Curse curse -> {
+                for (Ref<EntityStore> target : targets(curse.target(), curse.range(), self, commands)) {
+                    UUID cursed = playerId(target, commands);
+                    if (cursed != null && !warded.test(cursed)) {
+                        curses.accept(cursed, curse.afflictionId());
                     }
                 }
             }
@@ -383,6 +438,31 @@ public final class HytaleActions implements ActionWorld {
     }
 
     // Only living things: the game's search also finds dropped items and projectiles.
+    // The marks of a reaction met on a target: it is hurt, takes the status, and the player is told.
+    private void happen(
+            net.ofatech.helixcore.domain.model.action.Reaction reaction,
+            Ref<EntityStore> target,
+            Ref<EntityStore> self,
+            CommandBuffer<EntityStore> commands) {
+        if (reaction.damage() > 0) {
+            DamageSystems.executeDamage(
+                    target,
+                    commands,
+                    new Damage(
+                            new Damage.EntitySource(self),
+                            DamageCause.getAssetMap().getIndex("Physical"),
+                            (float) reaction.damage()));
+        }
+        UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+        if (holder != null && reaction.status().isPresent()) {
+            statuses.accept(holder, reaction.status().get());
+        }
+        UUID player = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+        if (player != null) {
+            reacted.accept(player, reaction);
+        }
+    }
+
     private List<Ref<EntityStore>> targets(
             Target target, double range, Ref<EntityStore> self, CommandBuffer<EntityStore> commands) {
         List<Ref<EntityStore>> found = new ArrayList<>();
@@ -395,6 +475,17 @@ public final class HytaleActions implements ActionWorld {
                 }
             }
             case AROUND -> found.addAll(TargetUtil.getAllEntitiesInSphere(position(self, commands), range, commands));
+            case LINKED -> {
+                UUID id = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+                Tie tie = id == null ? null : links.get(id);
+                if (tie != null
+                        && (System.currentTimeMillis() >= tie.until()
+                                || !tie.to().isValid())) {
+                    links.remove(id);
+                } else if (tie != null && tie.to().getStore() == self.getStore()) {
+                    found.add(tie.to());
+                }
+            }
             case GROUP -> {
                 UUID id = actors == null ? null : actors.idOf(self, commands);
                 Vector3d here = position(self, commands);

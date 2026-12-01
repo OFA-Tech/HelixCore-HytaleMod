@@ -60,6 +60,9 @@ public final class HytaleTraitSystems {
     /** Above zero: the holder takes no damage at all. For the moments of a dodge or a counter. */
     public static final String INVULNERABLE = "helixcore:invulnerable";
 
+    /** Above zero, the holder cannot be linked to or cursed by another's move. */
+    public static final String WARDED = "helixcore:warded";
+
     /**
      * The part of each hit the holder turns back on whoever dealt it, from 0 to 0.9: a mirror. The holder
      * takes the rest. Capped under 1 so that two mirrors facing each other run down instead of going on forever.

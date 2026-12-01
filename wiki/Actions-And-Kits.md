@@ -264,3 +264,30 @@ whatever the game does with that block.
 - **Copy**: `new Action.Copy(12, Duration.ofSeconds(30))` gives the player, for that long, the ability the one
   they look at used last. Pack: `{"do": "copy", "range": 12, "time": 30}`. Only one copy is held at a time;
   the player puts it in a slot from the wheel like any other ability.
+
+## Reaching someone who is not in front of you
+
+- **Link**: `new Action.Link(8, Duration.ofMinutes(5))` ties the player to the one they look at. For that
+  long, any action with the target `LINKED` reaches them from anywhere in the same world: damage, a status, a
+  curse. A voodoo doll is an item ability that links, and another that hurts the linked. A new link replaces
+  the old. Pack: `{"do": "link", "range": 8, "time": 300}`, then `"target": "linked"` on other actions.
+- **Curse**: `new Action.Curse(Action.Target.LINKED, 0, "mymod:withering")` gives the targets an affliction
+  from its beginning, with its stages and its cure. Only players can carry one. Pack:
+  `{"do": "curse", "target": "linked", "affliction": "mymod:withering"}`.
+- **Warded**: a holder with the trait `helixcore:warded` above zero cannot be linked or cursed. Give it from
+  an amulet, a gene or a status.
+
+## Elements that react
+
+Marks of different kinds can meet. A **reaction** names two or more marks; when the last of them lands on a
+target, whoever placed the others, all are spent and the reaction happens once.
+
+```json
+{"reactions": [{"id": "mymod:freeze", "marks": ["mymod:wet", "mymod:cold"], "damage": 6,
+   "status": {"trait": "helixcore:silenced", "value": 1, "time": 3},
+   "do": [{"do": "energy", "energy": "mymod:mana", "amount": 5}]}]}
+```
+
+The target takes `damage` and the `status`; `do` runs for the player whose mark completed it, and the signal
+`reaction:<id>` fires for them. So one player's water sets up another's frost. Reactions are tried in id
+order, and one mark landing sets off at most one. From code: `api.actions().react(new Reaction(...))`.

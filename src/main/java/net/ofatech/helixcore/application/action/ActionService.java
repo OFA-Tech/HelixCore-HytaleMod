@@ -45,6 +45,18 @@ public final class ActionService implements ActionsApi {
     private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
     private volatile BiConsumer<PlayerId, Action.Age> ages = (player, age) -> {};
     private volatile BiConsumer<PlayerId, String> rerolls = (player, gene) -> {};
+    private volatile java.util.function.Consumer<net.ofatech.helixcore.domain.model.action.Reaction> reactors =
+            reaction -> {};
+
+    /** @param handler takes the reactions between marks to where marks are kept */
+    public void onReaction(java.util.function.Consumer<net.ofatech.helixcore.domain.model.action.Reaction> handler) {
+        reactors = handler;
+    }
+
+    @Override
+    public void react(net.ofatech.helixcore.domain.model.action.Reaction reaction) {
+        reactors.accept(reaction);
+    }
 
     /** @param handler rolls a gene of a player again */
     public void onReroll(BiConsumer<PlayerId, String> handler) {

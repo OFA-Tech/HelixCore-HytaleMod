@@ -27,6 +27,7 @@ import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Reaction;
 import net.ofatech.helixcore.domain.model.action.Rite;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
@@ -471,6 +472,23 @@ public final class JsonPacks implements PacksApi {
                         number(o, "desperate", 2),
                         number(o, "novice", 2),
                         (int) number(o, "noviceBelow", 3))));
+        each(
+                pack,
+                "reactions",
+                name,
+                problems,
+                o -> api.actions()
+                        .react(new Reaction(
+                                text(o, "id"),
+                                texts(o, "marks"),
+                                number(o, "damage", 0),
+                                o.has("status")
+                                        ? Optional.of(new Action.Bonus(
+                                                text(o.getAsJsonObject("status"), "trait"),
+                                                number(o.getAsJsonObject("status"), "value", 1),
+                                                seconds(o.getAsJsonObject("status"), "time")))
+                                        : Optional.empty(),
+                                actions(o, "do"))));
         each(pack, "rites", name, problems, o -> {
             List<Rite.Ring> rings = new ArrayList<>();
             for (JsonElement element : array(o, "rings")) {
@@ -1019,6 +1037,8 @@ public final class JsonPacks implements PacksApi {
                         case "grab" -> new Action.Grab(number(a, "range", 20), number(a, "distance", 4));
                         case "hurl" -> new Action.Hurl(number(a, "speed", 0));
                         case "dispel" -> new Action.Dispel(target, range);
+                        case "link" -> new Action.Link(range, seconds(a, "time"));
+                        case "curse" -> new Action.Curse(target, range, text(a, "affliction"));
                         case "copy" -> new Action.Copy(range, seconds(a, "time"));
                         case "status" ->
                             new Action.Status(

@@ -17,7 +17,12 @@ public sealed interface Action {
         /** Every living thing within the action's range of the player, the player excluded. */
         AROUND,
         /** The other members of the player's group within the action's range; never the player. */
-        GROUP
+        GROUP,
+        /**
+         * Whoever the player is linked to by a {@link Link}, wherever they stand in the same world; the range
+         * is not looked at. Nobody, if the player has no link or it has run out.
+         */
+        LINKED
     }
 
     /** Hurts the targets. */
@@ -344,6 +349,27 @@ public sealed interface Action {
      * @param days how many days to add; negative to take them away
      */
     record Age(String agingId, long days) implements Action {}
+
+    /**
+     * Ties the player to the one they look at for a while, so that actions with the target {@link Target#LINKED}
+     * reach them from anywhere in the same world: a curse, a voodoo doll, a tracking seal. A new link replaces
+     * the old. A holder with the trait {@code helixcore:warded} above zero cannot be linked.
+     *
+     * @param range how far the one linked can be when the link is made, in blocks
+     * @param time how long the link holds
+     */
+    record Link(double range, Duration time) implements Action {}
+
+    /**
+     * Gives the targets an affliction from its beginning: a curse is an affliction someone else gave you, with
+     * its stages and its cure. Only players can carry one. A holder with {@code helixcore:warded} above zero
+     * is passed over.
+     *
+     * @param target who it reaches
+     * @param range how far, in blocks
+     * @param afflictionId the affliction
+     */
+    record Curse(Target target, double range, String afflictionId) implements Action {}
 
     /**
      * Rolls one of the player's genes again, as their race rolls it for a new character: a new grimoire, a new
