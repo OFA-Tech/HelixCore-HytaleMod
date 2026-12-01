@@ -59,7 +59,16 @@ public final class FormService implements FormsApi {
     }
 
     @Override
-    public synchronized Result<Form> enter(PlayerId player, String formId) {
+    public Result<Form> enter(PlayerId player, String formId) {
+        Result<Form> entered = entering(player, formId);
+        // After the lock is let go: what hears the signal may want a lock whose holder wants this one.
+        if (entered.isSuccess()) {
+            signal.accept(player, "form:" + entered.value().id());
+        }
+        return entered;
+    }
+
+    private synchronized Result<Form> entering(PlayerId player, String formId) {
         Form form = formId == null ? null : forms.get(formId);
         if (form == null) {
             return Result.failure(Error.notFound("Form.Unknown", "There is no form " + formId + "."));
@@ -74,7 +83,6 @@ public final class FormService implements FormsApi {
         held.put(player, new Held(form, form.lasts().map(now::plus)));
         switched.change(player, "", form.id());
         powers.set(player, SOURCE, form.gives());
-        signal.accept(player, "form:" + form.id());
         return Result.success(form);
     }
 

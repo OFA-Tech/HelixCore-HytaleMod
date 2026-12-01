@@ -110,9 +110,4 @@ public final class RiteService implements RitesApi {
         signal.accept(player, "rite:" + rite.id());
         return "You work " + rite.name() + ".";
     }
-
-    /** Drops the cooldowns of a player who left. */
-    public void forget(PlayerId player) {
-        ready.keySet().removeIf(key -> key.startsWith(player.value() + "|"));
-    }
 }

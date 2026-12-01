@@ -346,4 +346,16 @@ class PowerServiceTest {
         powers.scale(ANA, "curse", Map.of());
         assertThat(powers.trait(ANA, "fangs")).isEqualTo(4.0);
     }
+
+    @Test
+    void removingAnIdNeverTakesASpeciesTagAway() {
+        powers.set(ANA, "genes", List.of(new Contribution.SpeciesTag("wolf"), new Contribution.TraitBonus("wolf", 1)));
+        powers.suppress(ANA, "species", java.util.Set.of("wolf"));
+        assertThat(powers.speciesTags(ANA))
+                .as("or a mix removing its own blood would unmake itself")
+                .contains("wolf");
+        assertThat(powers.trait(ANA, "wolf"))
+                .as("the trait of that id is removed")
+                .isZero();
+    }
 }

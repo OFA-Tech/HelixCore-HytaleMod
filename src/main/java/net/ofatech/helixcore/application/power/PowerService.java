@@ -149,7 +149,8 @@ public final class PowerService implements PowersApi {
         sources.getOrDefault(player, Map.of()).values().forEach(all::addAll);
         Set<String> off = removed(player);
         if (!off.isEmpty()) {
-            all.removeIf(contribution -> off.contains(idOf(contribution)));
+            // Never a species tag: a mix that removed the tag of its own blood would unmake itself, for ever.
+            all.removeIf(contribution -> !(contribution instanceof SpeciesTag) && off.contains(idOf(contribution)));
         }
         return all;
     }

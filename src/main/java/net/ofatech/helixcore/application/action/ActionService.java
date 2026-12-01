@@ -199,6 +199,9 @@ public final class ActionService implements ActionsApi {
 
     @Override
     public void run(PlayerId player, List<Action> actions) {
+        if (!present.test(player)) {
+            return;
+        }
         for (Action action : actions) {
             try {
                 switch (action) {
@@ -407,5 +410,17 @@ public final class ActionService implements ActionsApi {
     /** Drops the timed bonuses of a player who left. */
     public synchronized void forget(PlayerId player) {
         bonuses.remove(player);
+        lastUsed.remove(player);
+        lastHurt.remove(player);
+    }
+
+    private volatile java.util.function.Predicate<PlayerId> present = holder -> true;
+
+    /**
+     * @param present whether a holder is in the game; actions for one who is not are dropped, so a repeat, a
+     *     delay or a cast that outlives its player does nothing
+     */
+    public void present(java.util.function.Predicate<PlayerId> present) {
+        this.present = present;
     }
 }

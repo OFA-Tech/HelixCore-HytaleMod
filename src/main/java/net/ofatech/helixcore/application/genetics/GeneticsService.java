@@ -44,6 +44,8 @@ public final class GeneticsService implements GeneticsApi {
     private final Map<String, Species> species = new ConcurrentHashMap<>();
     // The species each online player was last given the gifts of.
     private final Map<PlayerId, String> settled = new ConcurrentHashMap<>();
+    // Players whose DNA was written since they joined: their next species is a change, not a return.
+    private final Set<PlayerId> fresh = ConcurrentHashMap.newKeySet();
     private volatile int mixing = 1;
     private final Map<String, Race> races = new ConcurrentHashMap<>();
     private final Map<PlayerId, GeneticState> states = new ConcurrentHashMap<>();
@@ -293,6 +295,8 @@ public final class GeneticsService implements GeneticsApi {
         if (id.equals(before == null ? "" : before)) {
             return Optional.empty();
         }
+        // The first look after they joined is not a change: they come back as what they were.
+        boolean returning = before == null && !id.isEmpty() && !fresh.remove(player);
         // Setting it changes what the player has, which calls back here: by then it is settled, and stops.
         powers.suppress(
                 player,
@@ -300,7 +304,7 @@ public final class GeneticsService implements GeneticsApi {
                 now.map(species -> Set.copyOf(species.removes())).orElse(Set.of()));
         powers.scale(player, "species", now.map(Species::scales).orElse(Map.of()));
         powers.set(player, "species", now.map(Species::gives).orElse(List.of()));
-        return Optional.of(id);
+        return returning ? Optional.empty() : Optional.of(id);
     }
 
     @Override
@@ -367,6 +371,7 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     private void change(PlayerId player, GeneticState next) {
+        fresh.add(player);
         states.put(player, next);
         store.save(player, next);
         sync(player);

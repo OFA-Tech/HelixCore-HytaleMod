@@ -293,15 +293,19 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public synchronized void signal(PlayerId player, String signal, int amount) {
-        Quest.State before = quests(player);
-        Quest.State next = before;
-        for (Quest quest : quests.values()) {
-            next = quest.count(next, signal, amount);
+    public void signal(PlayerId player, String signal, int amount) {
+        synchronized (this) {
+            Quest.State before = quests(player);
+            Quest.State next = before;
+            for (Quest quest : quests.values()) {
+                next = quest.count(next, signal, amount);
+            }
+            if (!next.equals(before)) {
+                saveQuests(player, next);
+            }
         }
-        if (!next.equals(before)) {
-            saveQuests(player, next);
-        }
+        // Outside the lock: a listener may wait for the player's world or call another service, and a thread
+        // that signals meanwhile must not wait behind it.
         listeners.forEach(listener -> listener.heard(player, signal, amount));
     }
 

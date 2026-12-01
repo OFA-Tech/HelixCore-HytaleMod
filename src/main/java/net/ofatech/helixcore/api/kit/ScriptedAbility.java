@@ -260,6 +260,8 @@ public final class ScriptedAbility extends Ability {
                     player, category(), spec.castTime, spec.onTiers.get(Math.min(use.tier(), spec.onTiers.size() - 1)));
         } else if (use.kind() == AbilityUse.Kind.TOGGLED_OFF) {
             actions.run(player, spec.onOff);
+        } else if (use.kind() == AbilityUse.Kind.TOGGLED_ON) {
+            actions.run(player, spec.onUse);
         } else {
             actions.cast(player, category(), spec.castTime, spec.onUse);
         }

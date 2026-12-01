@@ -286,7 +286,8 @@ public final class HytaleHomes implements Rooms {
                 Vector3i at = event.getTargetBlock();
                 World world = store.getExternalData().getWorld();
                 PlayerId id = PlayerId.of(player.getUuid());
-                report(id, () -> listener.settled(id, world.getName(), at.x, at.y, at.z));
+                // After this tick: what follows may add an entity or move the player.
+                world.execute(() -> report(id, () -> listener.settled(id, world.getName(), at.x, at.y, at.z)));
             }
 
             @Nullable
@@ -321,7 +322,7 @@ public final class HytaleHomes implements Rooms {
                 Vector3i at = event.getTargetBlock();
                 World world = store.getExternalData().getWorld();
                 PlayerId id = PlayerId.of(player.getUuid());
-                report(
+                world.execute(() -> report(
                         id,
                         () -> worked.apply(id, type.getId()).apply((x, y, z) -> {
                             int block = HytaleConstructs.block(world, at.x + x, at.y + y, at.z + z);
@@ -329,7 +330,7 @@ public final class HytaleHomes implements Rooms {
                                     ? null
                                     : BlockType.getAssetMap().getAsset(block);
                             return found == null || found.getId() == null ? "" : found.getId();
-                        }));
+                        })));
             }
 
             @Nullable

@@ -426,6 +426,8 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.conditions(facts);
+        actions.present(holder -> npc.test(holder)
+                || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
         AgingService aging = new AgingService(
                 new JsonStateStore<>(data, "aging", Aging.State.class, Aging.State.EMPTY),
                 powers,
@@ -783,6 +785,8 @@ public final class Main extends JavaPlugin {
         controlCore.events().subscribe(PlayerLeft.class, left -> {
             PlayerId player = left.player().id();
             hud.hide(player);
+            // Before anything is forgotten: leaving the form puts the player's own slots back and saves them.
+            forms.leave(player);
             abilities.forget(player);
             powers.forget(player);
             movement.forget(player);
@@ -1428,9 +1432,6 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry()
                 .registerSystem(
                         rooms.rites(rites::centre, (player, block) -> blocks -> rites.use(player, block, blocks)));
-        controlCore
-                .events()
-                .subscribe(PlayerLeft.class, left -> rites.forget(left.player().id()));
         DiscoveryService discoveries = new DiscoveryService(
                 new JsonStateStore<>(data, "discovered", Discovery.State.class, Discovery.State.EMPTY),
                 powers,

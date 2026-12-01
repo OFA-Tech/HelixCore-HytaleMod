@@ -173,7 +173,6 @@ public final class HytaleTraitSystems {
                 damage.setAmount(0);
                 return;
             }
-            duel(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), store, damage);
             if ("Fall".equals(cause.getId()) && traits.applyAsDouble(uuid, FALL_IMMUNITY) > 0) {
                 damage.setAmount(0);
                 return;
@@ -198,6 +197,7 @@ public final class HytaleTraitSystems {
                         commands,
                         new Damage(new Damage.EntitySource(me), damage.getDamageCauseIndex(), back));
             }
+            duel(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), store, damage);
             secondChance(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), damage);
             if (damage.getAmount() > 0) {
                 hurt.accept(uuid);
