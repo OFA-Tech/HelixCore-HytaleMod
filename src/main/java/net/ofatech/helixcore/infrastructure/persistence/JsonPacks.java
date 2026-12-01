@@ -669,6 +669,22 @@ public final class JsonPacks implements PacksApi {
                 problems,
                 o -> api.items()
                         .register(new AccessorySlot(text(o, "id"), text(o, "name"), (int) number(o, "count", 1))));
+        each(
+                pack,
+                "upgrades",
+                name,
+                problems,
+                o -> api.items()
+                        .register(new net.ofatech.helixcore.domain.model.item.ItemUpgrade(
+                                text(o, "item"),
+                                (int) number(o, "levels", 1),
+                                o.has("price")
+                                        ? Optional.of(new Cost(
+                                                text(o.getAsJsonObject("price"), "energy"),
+                                                number(o.getAsJsonObject("price"), "amount")))
+                                        : Optional.empty(),
+                                itemCosts(o),
+                                gives(o))));
         each(pack, "items", name, problems, o -> {
             if (o.has("slot")) {
                 api.items().fit(text(o, "item"), text(o, "slot"));
@@ -1061,6 +1077,7 @@ public final class JsonPacks implements PacksApi {
                         case "train" -> new Action.Train(text(a, "drill"));
                         case "shake" -> new Action.Shake(target, range, text(a, "effect"), number(a, "intensity", 1));
                         case "reroll" -> new Action.Reroll(text(a, "gene"));
+                        case "upgrade" -> new Action.Upgrade();
                         case "age" -> new Action.Age(text(a, "id"), (long) number(a, "days", 1));
                         case "takeItem" -> new Action.TakeItem(text(a, "item"), (int) number(a, "quantity", 1));
                         case "discover" -> new Action.Discover(text(a, "waypoint"));

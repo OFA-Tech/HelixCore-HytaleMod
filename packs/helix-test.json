@@ -144,6 +144,9 @@
     {"id": "test:frost", "name": "Frost", "category": "Combat", "group": "Discovered", "icon": "drop",
      "activation": "press", "cooldown": 2, "description": "Found by fighting with Strike.",
      "onUse": [{"do": "damage", "target": "around", "range": 4, "amount": 4}]},
+    {"id": "test:hone", "name": "Hone", "category": "Combat", "group": "Counter", "icon": "spark",
+     "activation": "press", "cooldown": 1, "description": "Upgrades the crude sword in your hand for coin.",
+     "onUse": [{"do": "upgrade"}]},
     {"id": "test:meteor", "name": "Meteor", "category": "Combat", "group": "Counter", "icon": "sun",
      "activation": "press", "cooldown": 6, "castTime": 2,
      "description": "Two seconds to cast; being hit breaks it.",
@@ -269,6 +272,10 @@
   "discoveries": [
     {"id": "test:grimoire", "name": "Test Grimoire",
      "pool": ["test:strike", "test:ember", "test:frost"], "chance": 0.5, "desperate": 2, "novice": 2, "noviceBelow": 3}
+  ],
+  "upgrades": [
+    {"item": "Weapon_Sword_Crude", "levels": 3, "price": {"energy": "test:coin", "amount": 10},
+     "gives": [{"trait": "helixcore:strength", "value": 0.1}]}
   ],
   "markReactions": [
     {"id": "test:steam", "marks": ["test:brand", "test:chill"], "damage": 8,

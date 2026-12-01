@@ -45,6 +45,13 @@ public final class ActionService implements ActionsApi {
     private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
     private volatile BiConsumer<PlayerId, Action.Age> ages = (player, age) -> {};
     private volatile BiConsumer<PlayerId, String> rerolls = (player, gene) -> {};
+    private volatile java.util.function.Consumer<PlayerId> upgrading = player -> {};
+
+    /** @param handler upgrades the item a player holds */
+    public void onUpgrade(java.util.function.Consumer<PlayerId> handler) {
+        upgrading = handler;
+    }
+
     private volatile java.util.function.Consumer<net.ofatech.helixcore.domain.model.action.Reaction> reactors =
             reaction -> {};
 
@@ -229,6 +236,7 @@ public final class ActionService implements ActionsApi {
                     case Action.TakeItem take -> inventory.test(player, take);
                     case Action.Age age -> ages.accept(player, age);
                     case Action.Reroll reroll -> rerolls.accept(player, reroll.geneId());
+                    case Action.Upgrade upgrade -> upgrading.accept(player);
                     case Action.Train train -> training.accept(player, train.drillId());
                     case Action.Afflict afflict -> afflictions.accept(player, afflict);
                     case Action.Cure cure -> afflictions.accept(player, cure);

@@ -73,4 +73,11 @@ public interface ItemsApi {
      * @return the id of the item given back, or {@code Accessory.EmptySlot}
      */
     Result<String> unequip(PlayerId player, String slotKey);
+
+    /**
+     * Registers how an item can be made better. See {@link net.ofatech.helixcore.domain.model.item.ItemUpgrade}.
+     *
+     * @param upgrade the upgrade; one for the same item replaces the first
+     */
+    default void register(net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade) {}
 }

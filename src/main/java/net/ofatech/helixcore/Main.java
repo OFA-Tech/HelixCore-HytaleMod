@@ -370,6 +370,13 @@ public final class Main extends JavaPlugin {
                 new HytaleItems(errors),
                 new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
                 powers);
+        equipment.upgrades(
+                new JsonStateStore<>(
+                        data,
+                        "upgrades",
+                        net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.class,
+                        net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.EMPTY),
+                energies);
         HytaleActions actionWorld = new HytaleActions(errors, actors);
         getEntityStoreRegistry().registerSystem(actionWorld.system());
         AtomicReference<CreatureService> creaturesLater = new AtomicReference<>();
@@ -535,6 +542,7 @@ public final class Main extends JavaPlugin {
         actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
         AtomicReference<AfflictionService> afflictionsLater = new AtomicReference<>();
         actions.onReaction(actionWorld::reaction);
+        actions.onUpgrade(player -> noticesLater.get().post(player, "Upgrade", equipment.upgrade(player)));
         taken.onHurt(holder -> actions.hurt(PlayerId.of(holder)));
         actions.onCastBroken(player -> noticesLater.get().post(player, "Cast broken", "You were hit while casting."));
         abilities.traits(powers::trait);

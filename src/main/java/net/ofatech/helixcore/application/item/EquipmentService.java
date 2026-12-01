@@ -40,6 +40,74 @@ public final class EquipmentService implements ItemsApi {
 
     private record Carried(Set<String> worn, Optional<String> held, Set<String> accessories) {}
 
+    private final Map<String, net.ofatech.helixcore.domain.model.item.ItemUpgrade> upgrades = new ConcurrentHashMap<>();
+    private volatile StateStore<net.ofatech.helixcore.domain.model.item.ItemUpgrade.State> levels;
+    private volatile net.ofatech.helixcore.domain.ports.Energy energy;
+
+    /**
+     * @param levels keeps each player's level with each item
+     * @param energy pays for an upgrade
+     */
+    public void upgrades(
+            StateStore<net.ofatech.helixcore.domain.model.item.ItemUpgrade.State> levels,
+            net.ofatech.helixcore.domain.ports.Energy energy) {
+        this.levels = levels;
+        this.energy = energy;
+    }
+
+    @Override
+    public void register(net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade) {
+        upgrades.put(upgrade.itemId(), upgrade);
+    }
+
+    /**
+     * @return the player's level with an item; zero for one never upgraded
+     */
+    public int level(PlayerId player, String itemId) {
+        return levels == null ? 0 : levels.load(player).levels().getOrDefault(itemId, 0);
+    }
+
+    /**
+     * Raises the player's level with the item in their hand by one, for its price.
+     *
+     * @return one line to tell the player
+     */
+    public String upgrade(PlayerId player) {
+        Optional<String> held = items.held(player);
+        var upgrade = held.map(upgrades::get).orElse(null);
+        if (upgrade == null || levels == null || energy == null) {
+            return "What you hold cannot be made better.";
+        }
+        String itemId = upgrade.itemId();
+        synchronized (this) {
+            int next = level(player, itemId) + 1;
+            if (next > upgrade.levels()) {
+                return itemId + " is as good as it gets.";
+            }
+            if (upgrade.price().isPresent()
+                    && energy.available(player, upgrade.price().get().resource())
+                            < upgrade.price().get().amount() * next) {
+                return "Level " + next + " costs "
+                        + (long) (upgrade.price().get().amount() * next) + " "
+                        + upgrade.price().get().resource() + ".";
+            }
+            for (var cost : upgrade.items()) {
+                if (items.count(player, cost.itemId()) < cost.count() * next) {
+                    return "Level " + next + " needs " + cost.count() * next + " " + cost.itemId() + ".";
+                }
+            }
+            for (var cost : upgrade.items()) {
+                items.take(player, cost.itemId(), cost.count() * next);
+            }
+            upgrade.price().ifPresent(price -> energy.spend(player, price.resource(), price.amount() * next));
+            levels.save(player, levels.load(player).with(itemId, next));
+            // What the item gives changed without the item changing: look again from nothing.
+            seen.remove(player);
+        }
+        refresh(player);
+        return itemId + " is now level " + level(player, itemId) + ".";
+    }
+
     public EquipmentService(PlayerItems items, StateStore<AccessorySlot.State> store, PowersApi powers) {
         this.items = items;
         this.store = store;
@@ -201,6 +269,14 @@ public final class EquipmentService implements ItemsApi {
             };
             if (counts) {
                 gives.addAll(power.gives());
+            }
+        }
+        for (var upgrade : upgrades.values()) {
+            String itemId = upgrade.itemId();
+            if (now.held().filter(itemId::equals).isPresent()
+                    || now.worn().contains(itemId)
+                    || now.accessories().contains(itemId)) {
+                gives.addAll(upgrade.at(level(player, itemId)));
             }
         }
         powers.set(player, SOURCE, gives);

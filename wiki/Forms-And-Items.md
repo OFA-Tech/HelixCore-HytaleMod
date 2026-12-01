@@ -107,3 +107,23 @@ raises the energy's regeneration from a skill tree on the ability that enters th
 The ability slots a player sets while in a form are that form's. When they leave it their old slots come
 back, and when they enter it again so do the form's. The first time in a form they start from the slots they
 had. Nothing has to be set up; give the form its abilities in `gives` and the player arranges them once.
+
+## Items that can be made better
+
+An **upgrade** lets a player raise their level with an item, one level at a time, for a price. Each level adds
+to what the item gives while it is held, worn or in an accessory slot: reinforced armour, an imbued blade.
+
+```json
+{"upgrades": [{"item": "Weapon_Sword_Iron", "levels": 5,
+   "price": {"energy": "mymod:gold", "amount": 50},
+   "items": [{"item": "Ingredient_Bar_Iron", "count": 2}],
+   "gives": [{"trait": "helixcore:strength", "value": 0.05}]}]}
+```
+
+The action `{"do": "upgrade"}` (`new Action.Upgrade()`) upgrades the item in the player's hand; put it on an
+ability of an anvil item, a shop offer or a rite. Level two costs twice the price and the items, level three
+three times. A trait bonus in `gives` counts once for every level; anything else, such as an ability, comes
+with the first level.
+
+The level is the player's with that kind of item, not the one item's: a second sword of the same kind is as
+good in their hands, and a sword they give away starts at the level of whoever takes it.

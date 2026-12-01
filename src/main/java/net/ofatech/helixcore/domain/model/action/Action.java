@@ -351,6 +351,12 @@ public sealed interface Action {
     record Age(String agingId, long days) implements Action {}
 
     /**
+     * Raises the player's level with the item in their hand by one, for the price its upgrade names: what an
+     * anvil, a forge master or an enchanting table does.
+     */
+    record Upgrade() implements Action {}
+
+    /**
      * Ties the player to the one they look at for a while, so that actions with the target {@link Target#LINKED}
      * reach them from anywhere in the same world: a curse, a voodoo doll, a tracking seal. A new link replaces
      * the old. A holder with the trait {@code helixcore:warded} above zero cannot be linked.
