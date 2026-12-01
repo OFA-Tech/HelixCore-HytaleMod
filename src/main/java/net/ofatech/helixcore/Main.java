@@ -314,6 +314,8 @@ public final class Main extends JavaPlugin {
         AtomicReference<FlagService> flagsLater = new AtomicReference<>();
         AtomicReference<AgingService> agingLater = new AtomicReference<>();
         AtomicReference<DiscoveryService> discoveriesLater = new AtomicReference<>();
+        AtomicReference<net.ofatech.helixcore.application.ability.CustomSpellService> spellsLater =
+                new AtomicReference<>();
         AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
         progress.requirements(player -> new Requirement.Facts() {
             @Override
@@ -1476,6 +1478,68 @@ public final class Main extends JavaPlugin {
                 .subscribe(
                         PlayerJoined.class,
                         joined -> discoveries.load(joined.player().id()));
+        var spells = new net.ofatech.helixcore.application.ability.CustomSpellService(
+                new JsonStateStore<>(
+                        data,
+                        "spell",
+                        net.ofatech.helixcore.domain.model.ability.CustomSpell.State.class,
+                        net.ofatech.helixcore.domain.model.ability.CustomSpell.State.EMPTY),
+                powers,
+                energies,
+                actions,
+                clock);
+        spellsLater.set(spells);
+        abilities.register(
+                new net.ofatech.helixcore.domain.model.ability.Ability(
+                        net.ofatech.helixcore.domain.model.ability.CustomSpell.ABILITY,
+                        net.ofatech.helixcore.domain.model.ability.Activation.PRESS) {
+                    @Override
+                    public String displayName() {
+                        return "My Spell";
+                    }
+
+                    @Override
+                    public String description() {
+                        return "The spell you composed with /hx-spell.";
+                    }
+
+                    @Override
+                    public void onUse(PlayerId player, net.ofatech.helixcore.domain.model.ability.AbilityUse use) {
+                        String refused = spells.cast(player);
+                        if (!refused.isEmpty()) {
+                            notices.post(player, "My Spell", refused);
+                        }
+                    }
+                });
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> spells.load(joined.player().id()));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> spells.forget(left.player().id()));
+        command(
+                "hx-spell",
+                "Composes your own spell: /hx-spell <element> <shape> <strength>",
+                null,
+                java.util.List.of("element", "shape", "strength"),
+                (player, args) -> {
+                    try {
+                        return spells.compose(player, args.get(0), args.get(1), Integer.parseInt(args.get(2)));
+                    } catch (NumberFormatException e) {
+                        return "The strength is a whole number.";
+                    }
+                });
+        command(
+                "hx-spell-parts",
+                "Lists the spell parts you have learnt",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    var known = spells.known(player);
+                    return known.isEmpty() ? "You have learnt no spell parts." : String.join(", ", known);
+                });
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1861,6 +1925,13 @@ public final class Main extends JavaPlugin {
         JsonPacks packs = new JsonPacks(api);
         packs.scrolls(abilities::scroll);
         packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
+        packs.spellParts(part -> {
+            if (part instanceof net.ofatech.helixcore.domain.model.ability.CustomSpell.Element element) {
+                spellsLater.get().register(element);
+            } else if (part instanceof net.ofatech.helixcore.domain.model.ability.CustomSpell.Shape shape) {
+                spellsLater.get().register(shape);
+            }
+        });
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);

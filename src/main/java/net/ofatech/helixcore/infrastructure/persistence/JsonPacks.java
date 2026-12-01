@@ -84,6 +84,14 @@ public final class JsonPacks implements PacksApi {
 
     private volatile java.util.function.BiConsumer<String, String> scrolls = (item, ability) -> {};
     private volatile java.util.function.Consumer<Discovery> discoveries = discovery -> {};
+    private volatile java.util.function.Consumer<Object> spellParts = part -> {};
+
+    /**
+     * @param spellParts registers an element or a shape of the spells players compose
+     */
+    public void spellParts(java.util.function.Consumer<Object> spellParts) {
+        this.spellParts = spellParts;
+    }
 
     private static Map<String, Double> scales(JsonObject o) {
         Map<String, Double> scales = new HashMap<>();
@@ -472,6 +480,36 @@ public final class JsonPacks implements PacksApi {
                         number(o, "desperate", 2),
                         number(o, "novice", 2),
                         (int) number(o, "noviceBelow", 3))));
+        each(
+                pack,
+                "spellElements",
+                name,
+                problems,
+                o -> spellParts.accept(new net.ofatech.helixcore.domain.model.ability.CustomSpell.Element(
+                        text(o, "id"),
+                        text(o, "name"),
+                        text(o, "energy"),
+                        number(o, "cost", 1),
+                        number(o, "damage", 0),
+                        text(o, "mark", ""),
+                        o.has("status")
+                                ? Optional.of(new Action.Bonus(
+                                        text(o.getAsJsonObject("status"), "trait"),
+                                        number(o.getAsJsonObject("status"), "value", 1),
+                                        seconds(o.getAsJsonObject("status"), "time")))
+                                : Optional.empty())));
+        each(
+                pack,
+                "spellShapes",
+                name,
+                problems,
+                o -> spellParts.accept(new net.ofatech.helixcore.domain.model.ability.CustomSpell.Shape(
+                        text(o, "id"),
+                        text(o, "name"),
+                        Action.Target.valueOf(text(o, "target", "looked_at").toUpperCase(java.util.Locale.ROOT)),
+                        number(o, "range", 10),
+                        number(o, "costTimes", 1),
+                        o.has("cooldown") ? seconds(o, "cooldown") : Duration.ofSeconds(1))));
         each(
                 pack,
                 "markReactions",

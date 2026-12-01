@@ -186,6 +186,8 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
+| `/hx-spell <element> <shape> <strength>` | Composes your own spell from parts you have learnt |
+| `/hx-spell-parts` | Lists the spell parts you have learnt |
 
 ## Keys
 

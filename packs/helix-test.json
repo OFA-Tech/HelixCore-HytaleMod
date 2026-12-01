@@ -51,6 +51,10 @@
         {"trait": "test:sunburn", "value": 1},
         {"trait": "test:tester-age", "value": 1},
         {"trait": "test:grimoire", "value": 1},
+        {"trait": "test:ember-element", "value": 1},
+        {"trait": "test:bolt-shape", "value": 1},
+        {"trait": "test:burst-shape", "value": 1},
+        {"trait": "helixcore:spell-strength", "value": 3},
         {"trait": "helixcore:needs-invitation", "value": 1},
         {"trait": "helixcore:resistance-fire", "value": -0.5}
       ]}
@@ -273,6 +277,13 @@
   "discoveries": [
     {"id": "test:grimoire", "name": "Test Grimoire",
      "pool": ["test:strike", "test:ember", "test:frost"], "chance": 0.5, "desperate": 2, "novice": 2, "noviceBelow": 3}
+  ],
+  "spellElements": [
+    {"id": "test:ember-element", "name": "Ember", "energy": "test:focus", "cost": 2, "damage": 3, "mark": "test:brand"}
+  ],
+  "spellShapes": [
+    {"id": "test:bolt-shape", "name": "Bolt", "target": "looked_at", "range": 12, "cooldown": 2},
+    {"id": "test:burst-shape", "name": "Burst", "target": "around", "range": 4, "costTimes": 2, "cooldown": 4}
   ],
   "upgrades": [
     {"item": "Weapon_Sword_Crude", "levels": 3, "price": {"energy": "test:coin", "amount": 10},

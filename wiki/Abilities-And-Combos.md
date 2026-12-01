@@ -209,3 +209,26 @@ form. Pack: `{"do": "cinematic", "shot": "orbit", "distance": 4, "time": 2}`.
 
 Not yet seen in a running game: whether the game hands the camera back by itself when the shot ends, and what
 `front` shows when the player faces another way (the shot is placed by compass, not by where they look).
+
+## Spells of one's own
+
+A player can put a spell together from parts they have learnt: an **element**, a **shape** and a strength.
+
+```json
+{"spellElements": [{"id": "mymod:fire", "name": "Fire", "energy": "mymod:mana", "cost": 5, "damage": 4,
+    "mark": "mymod:burning"}],
+ "spellShapes": [{"id": "mymod:bolt", "name": "Bolt", "target": "looked_at", "range": 16, "cooldown": 2},
+    {"id": "mymod:burst", "name": "Burst", "target": "around", "range": 5, "costTimes": 2, "cooldown": 6}]}
+```
+
+- A part is learnt while the player has the trait named by its id above zero, so a gene, a tree node or an item
+  teaches it. `/hx-spell-parts` lists what a player knows.
+- `/hx-spell <element> <shape> <strength>` makes the spell theirs and gives them the ability **My Spell**
+  (`helixcore:custom-spell`) to put in a slot. A new one replaces the old.
+- A cast costs the element's cost, times the shape's `costTimes`, times the strength, and does the element's
+  damage times the strength to whoever the shape reaches. The element can leave a `mark`, so composed spells
+  react with each other, and a `status`.
+- The highest strength a player can compose is their `helixcore:spell-strength` trait, 1 without it.
+- The element is the spell's school: `helixcore:power:<element id>` raises it.
+
+One spell for each player, composed by command; there is no page for it yet.
