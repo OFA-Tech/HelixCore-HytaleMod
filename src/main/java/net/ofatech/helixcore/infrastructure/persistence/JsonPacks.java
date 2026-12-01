@@ -643,7 +643,15 @@ public final class JsonPacks implements PacksApi {
                                         reward.getValue().getAsDouble()));
             }
         });
-        each(pack, "trees", name, problems, o -> api.progress().register(tree(o)));
+        each(pack, "trees", name, problems, o -> {
+            api.progress().register(tree(o));
+            for (JsonElement element : array(o, "nodes")) {
+                JsonObject node = element.getAsJsonObject();
+                if (node.has("items")) {
+                    api.progress().price(text(o, "id"), text(node, "id"), itemCosts(node));
+                }
+            }
+        });
         each(pack, "quests", name, problems, o -> api.progress().register(quest(o)));
         each(
                 pack,

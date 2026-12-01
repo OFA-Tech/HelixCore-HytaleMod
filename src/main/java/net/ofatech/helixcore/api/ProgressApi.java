@@ -41,6 +41,18 @@ public interface ProgressApi {
      */
     Result<SkillTree.State> buy(PlayerId player, String treeId, String nodeId);
 
+    /**
+     * Sets items a node costs on top of its skill points and its energy price: a rare core for the last node of
+     * a tree. They are taken from the inventory when a player buys it. A node that buys itself (a gate) asks
+     * for no items.
+     *
+     * @param treeId the tree's id
+     * @param nodeId the node's id within the tree
+     * @param items the items one purchase takes; none to make it free of items again
+     */
+    default void price(
+            String treeId, String nodeId, java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {}
+
     SkillTree.State skills(PlayerId player);
 
     /**

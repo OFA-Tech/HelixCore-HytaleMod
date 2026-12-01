@@ -253,3 +253,15 @@ members of the maker's group and the guests of the maker's home. Nobody else see
 registered and nothing is saved; a warp removed is gone from the list.
 
 Known limit: the game keeps only the maker's name, so for group members and guests the maker has to be online.
+
+## Nodes that cost items
+
+A node of a skill tree can cost items on top of its skill points and its energy price:
+
+```json
+{"id": "awakening", "name": "Awakening", "cost": 3,
+ "items": [{"item": "Ingredient_Crystal_Red", "count": 1}]}
+```
+
+They are taken from the inventory when the node is bought, all or none. A node that buys itself (`"auto"`)
+asks for no items. From code: `api.progress().price(treeId, nodeId, items)`.

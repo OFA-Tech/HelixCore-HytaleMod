@@ -201,7 +201,45 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public synchronized Result<SkillTree.State> buy(PlayerId player, String treeId, String nodeId) {
+    public Result<SkillTree.State> buy(PlayerId player, String treeId, String nodeId) {
+        // The inventory is asked outside the lock, as an ability's item costs are: asking waits for a world.
+        List<net.ofatech.helixcore.domain.model.ability.ItemCost> items =
+                itemPrices.getOrDefault(treeId + "|" + nodeId, List.of());
+        net.ofatech.helixcore.domain.ports.PlayerItems bag = inventory;
+        if (!items.isEmpty() && bag != null) {
+            for (var item : items) {
+                if (bag.count(player, item.itemId()) < item.count()) {
+                    return Result.failure(Error.conflict(
+                            "Skills.MissingItems", "That needs " + item.count() + " " + item.itemId() + "."));
+                }
+            }
+        }
+        Result<SkillTree.State> bought = buying(player, treeId, nodeId);
+        if (bought.isSuccess() && bag != null) {
+            items.forEach(item -> bag.take(player, item.itemId(), item.count()));
+        }
+        return bought;
+    }
+
+    private final Map<String, List<net.ofatech.helixcore.domain.model.ability.ItemCost>> itemPrices =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile net.ofatech.helixcore.domain.ports.PlayerItems inventory;
+
+    /** @param inventory counts and takes the items a node costs */
+    public void inventory(net.ofatech.helixcore.domain.ports.PlayerItems inventory) {
+        this.inventory = inventory;
+    }
+
+    @Override
+    public void price(String treeId, String nodeId, List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
+        if (items.isEmpty()) {
+            itemPrices.remove(treeId + "|" + nodeId);
+        } else {
+            itemPrices.put(treeId + "|" + nodeId, List.copyOf(items));
+        }
+    }
+
+    private synchronized Result<SkillTree.State> buying(PlayerId player, String treeId, String nodeId) {
         SkillTree tree = treeId == null ? null : trees.get(treeId);
         if (tree == null) {
             return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));

@@ -298,6 +298,7 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "routines", Routine.State.class, Routine.State.EMPTY),
                 powers,
                 clock);
+        progress.inventory(new HytaleItems(errors));
         LevelService levels = new LevelService(
                 new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY), powers, progress);
         progress.onSignal(levels::onSignal);
