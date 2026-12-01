@@ -70,6 +70,16 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.age(player, agingId) >= days;
         }
 
+        /**
+         * @param word a part of the id of a weather of the game, in any case: {@code rain} holds in
+         *     {@code Zone1_Rain}
+         */
+        static Condition weather(String word) {
+            String wanted = word.toLowerCase(java.util.Locale.ROOT);
+            return (player, facts) ->
+                    facts.weather(player).toLowerCase(java.util.Locale.ROOT).contains(wanted);
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

@@ -313,3 +313,9 @@ A group has an age from the day it was made, and a group perk can ask for it: `"
 it once the group is thirty days old, in days of the clock on the wall. For how long one member has belonged,
 give every member a trait from a perk and register an [age](#ageing) on that trait with `"keeps": false`: it
 counts while they are in the group and starts over when they leave.
+
+## Weather and more ways of moving
+
+Conditions can ask about the weather where the player stands: `weather:rain` holds while the id of the game's
+weather there has "rain" in it, in any case. And four more ways of moving join `airborne`, `sneaking` and the
+rest: `sleeping`, `sitting`, `riding`, `rolling`. A gene can make someone weak in rain, or heal while asleep.

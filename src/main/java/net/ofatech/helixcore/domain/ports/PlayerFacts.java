@@ -110,4 +110,12 @@ public interface PlayerFacts {
     default int zone(PlayerId player) {
         return -1;
     }
+
+    /**
+     * @return the id of the weather where the player is, as the game names it, such as {@code Zone1_Rain};
+     *     empty if unknown
+     */
+    default String weather(PlayerId player) {
+        return "";
+    }
 }

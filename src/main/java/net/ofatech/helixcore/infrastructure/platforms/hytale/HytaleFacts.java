@@ -139,6 +139,10 @@ public final class HytaleFacts implements PlayerFacts {
                         case "climbing" -> states.climbing;
                         case "sliding" -> states.sliding;
                         case "falling" -> states.falling;
+                        case "sleeping" -> states.sleeping;
+                        case "sitting" -> states.sitting;
+                        case "riding" -> states.mounting;
+                        case "rolling" -> states.rolling;
                         default -> false;
                     };
                 },
@@ -277,6 +281,72 @@ public final class HytaleFacts implements PlayerFacts {
                                     (long) WorldTimeResource.SECONDS_PER_DAY);
                 },
                 0L);
+    }
+
+    @Override
+    public String weather(PlayerId player) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    var tracker = store.getComponent(
+                            entity, com.hypixel.hytale.builtin.weather.components.WeatherTracker.getComponentType());
+                    var weather = tracker == null
+                            ? null
+                            : com.hypixel.hytale.server.core.asset.type.weather.config.Weather.getAssetMap()
+                                    .getAsset(tracker.getWeatherIndex());
+                    return weather == null || weather.getId() == null ? "" : weather.getId();
+                },
+                "");
+    }
+
+    /** @return whether the game has a flag of that name above zero */
+    public static boolean gameFlag(String name) {
+        try {
+            var flags = com.hypixel.hytale.builtin.gameflags.GameFlagsResource.get();
+            return flags != null && flags.getLevel(name) > 0;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Sets or clears a flag of the game, so its creatures and blocks can read ours. */
+    public static void gameFlag(String name, boolean on, java.util.function.BiConsumer<String, Throwable> errors) {
+        try {
+            var flags = com.hypixel.hytale.builtin.gameflags.GameFlagsResource.get();
+            if (flags != null) {
+                flags.set(name, on ? 1 : 0);
+            }
+        } catch (RuntimeException e) {
+            errors.accept("Could not tell the game about the flag " + name, e);
+        }
+    }
+
+    /**
+     * Moves the game's reputation with a group by as much as a standing of ours moved, when the standing's id
+     * is the id of one of the game's reputation groups. The game counts in whole numbers.
+     */
+    public static void reputation(
+            PlayerId player, String standingId, double by, java.util.function.BiConsumer<String, Throwable> errors) {
+        int whole = (int) Math.round(by);
+        if (whole == 0
+                || com.hypixel.hytale.builtin.adventure.reputation.assets.ReputationGroup.getAssetMap()
+                                .getAsset(standingId)
+                        == null) {
+            return;
+        }
+        HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
+            try {
+                var body = store.getComponent(
+                        entity, com.hypixel.hytale.server.core.entity.entities.Player.getComponentType());
+                if (body != null) {
+                    com.hypixel.hytale.builtin.adventure.reputation.ReputationPlugin.get()
+                            .changeReputation(body, standingId, whole, store);
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not move the reputation " + standingId, e);
+            }
+            return null;
+        });
     }
 
     @Override

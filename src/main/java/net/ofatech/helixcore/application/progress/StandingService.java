@@ -20,6 +20,18 @@ public final class StandingService implements StandingsApi {
     private final Map<String, Map<String, Double>> rewards = new ConcurrentHashMap<>();
     private final Map<PlayerId, Standing.State> states = new ConcurrentHashMap<>();
 
+    /** Hears a standing that moved: the player, its id and by how much. */
+    @FunctionalInterface
+    public interface Changed {
+        void change(PlayerId player, String standingId, double by);
+    }
+
+    private volatile Changed changed = (player, standingId, by) -> {};
+
+    public void onChange(Changed listener) {
+        changed = listener;
+    }
+
     public StandingService(StateStore<Standing.State> store) {
         this.store = store;
     }
@@ -60,10 +72,14 @@ public final class StandingService implements StandingsApi {
         if (standing == null) {
             return 0;
         }
-        double next = standing.clamp(of(player, standingId) + amount);
+        double before = of(player, standingId);
+        double next = standing.clamp(before + amount);
         Standing.State state = state(player).with(standingId, next);
         states.put(player, state);
         store.save(player, state);
+        if (next != before) {
+            changed.change(player, standingId, next - before);
+        }
         return next;
     }
 

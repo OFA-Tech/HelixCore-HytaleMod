@@ -12,6 +12,8 @@ public final class FlagService implements FlagsApi {
     private final Set<String> flags = new TreeSet<>();
     private final FlagStore store;
     private volatile Consumer<String> raised = name -> {};
+    private volatile java.util.function.Predicate<String> gameHas = name -> false;
+    private volatile java.util.function.BiConsumer<String, Boolean> gameSet = (name, on) -> {};
 
     public FlagService(FlagStore store) {
         this.store = store;
@@ -33,6 +35,7 @@ public final class FlagService implements FlagsApi {
             }
             store.save(Set.copyOf(flags));
         }
+        gameSet.accept(name, on);
         if (on) {
             raised.accept(name);
         }
@@ -40,8 +43,24 @@ public final class FlagService implements FlagsApi {
     }
 
     @Override
-    public synchronized boolean has(String name) {
-        return flags.contains(name);
+    public boolean has(String name) {
+        synchronized (this) {
+            if (flags.contains(name)) {
+                return true;
+            }
+        }
+        return gameHas.test(name);
+    }
+
+    /**
+     * Ties the flags to the game's own, which its creatures and blocks can read and set.
+     *
+     * @param has whether the game has a flag of that name set
+     * @param set tells the game a flag was set or cleared
+     */
+    public void game(java.util.function.Predicate<String> has, java.util.function.BiConsumer<String, Boolean> set) {
+        gameHas = has;
+        gameSet = set;
     }
 
     @Override

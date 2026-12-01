@@ -63,6 +63,28 @@ Worth doing first, because they are small and remove polling or open quests: the
 equipment from `InventoryChangeEvent`; a weather condition. The threshold on trigger volumes is the larger one
 and should wait for the first run in the game.
 
+### Built from that list on 2026-11-30
+
+Built, none of it seen in a running game: the craft, zone, pickup, drop, respawn and swing signals
+(`HytaleSignals`); equipment refreshed when the inventory changes (the once-a-second look is kept until the event
+is seen to fire); the `weather:<word>` condition and the `sleeping`, `sitting`, `riding`, `rolling` states; flags
+shared with the game's flags both ways; standings moving the game's reputation; and in ControlCore the event
+`PlayerMouseButton(player, button, pressed)`. Statuses with a visible effect needed nothing: `Action.Effect`
+already applies one of the game's effects.
+
+Not built, and why:
+
+- **Thresholds on trigger volumes**: a home is a set of rooms of any shape, and a volume is a simple shape, so
+  the event would only say "near the house". The exact check would still be ours.
+- **Beams**: the game ships the system but no beam asset, so there is nothing to show until a pack brings one,
+  and spawning one from inside an action could not be checked.
+- **Warps as waypoints**: a teleporter block makes a warp for whoever places it, so it needs a decision on who
+  may travel to it before every warp becomes a place.
+- **World events**: content for the game's own system, not code of ours.
+
+Also seen: the game's interaction types include `Ability1` to `Ability4`, `Dodge` and `Held`. They may be a
+second way to hear ability keys, and `Held` a way to hear a key being held. Not looked at closely.
+
 ## Looked for and not found
 
 - **Slowing time or hit-stop**: no class for time scale or dilation.

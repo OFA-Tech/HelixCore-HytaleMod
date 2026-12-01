@@ -308,6 +308,7 @@ public final class Main extends JavaPlugin {
         StandingService standings = new StandingService(
                 new JsonStateStore<>(data, "standings", Standing.State.class, Standing.State.EMPTY));
         progress.onSignal(standings::onSignal);
+        standings.onChange((player, standing, by) -> HytaleFacts.reputation(player, standing, by, errors));
         // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
         AtomicReference<FlagService> flagsLater = new AtomicReference<>();
         AtomicReference<AgingService> agingLater = new AtomicReference<>();
@@ -481,6 +482,7 @@ public final class Main extends JavaPlugin {
                 guarded("delayed action", work), delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS));
         FlagService flags = new FlagService(new FileFlagStore(getDataDirectory().resolve("flags.txt"), errors));
         facts.flags(flags::has);
+        flags.game(HytaleFacts::gameFlag, (name, on) -> HytaleFacts.gameFlag(name, on, errors));
         flagsLater.set(flags);
         actions.onFlag((player, flag) -> flags.set(flag.name(), flag.on()));
         // A flag raised is news for everyone online: quests can count it.
@@ -691,6 +693,13 @@ public final class Main extends JavaPlugin {
         ticks.put("creatures", creatures::tick);
         ticks.put("partners", () -> summons.tick(onWorld));
         ticks.put("equipment", equipment::tick);
+        // The game says when an inventory changes, so a ring put on works at once; the tick above stays until
+        // that has been seen in a running game.
+        for (var heard : new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSignals(
+                        (player, name, amount) -> progress.signal(player, name, amount), errors)
+                .systems(player -> fast.execute(guarded("equipment", () -> equipment.refresh(player))))) {
+            getEntityStoreRegistry().registerSystem(heard);
+        }
         controlCore
                 .scheduler()
                 .every(

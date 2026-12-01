@@ -886,7 +886,12 @@ public final class JsonPacks implements PacksApi {
                     "gliding",
                     "climbing",
                     "sliding",
-                    "falling" -> GeneTrigger.Condition.moving(parts[0]);
+                    "falling",
+                    "sleeping",
+                    "sitting",
+                    "riding",
+                    "rolling" -> GeneTrigger.Condition.moving(parts[0]);
+            case "weather" -> GeneTrigger.Condition.weather(parts[1].trim());
             case "night" -> GeneTrigger.Condition.atNight();
             case "day" -> GeneTrigger.Condition.atNight().not();
             case "sunlight" -> GeneTrigger.Condition.inSunlight();

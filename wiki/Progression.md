@@ -221,3 +221,26 @@ sequence are buttons on the page, not the keyboard: a page cannot read keys.
   `helixcore:training-gain` 2 and `helixcore:move-speed` 0.7.
 - **A counter**: `status` yourself `helixcore:guard` for a second, and react to the `hurt` signal with a `burst`.
 - **A limited-use ultimate**: `"dailyUses": 1` on the ability, behind a meter threshold's `onReach`.
+
+## Signals the game fires for you
+
+Besides kills, levels, abilities and combos, HelixCore turns what the game announces into signals a quest,
+a journey or a standing can count:
+
+| Signal | When | Amount |
+|---|---|---|
+| `craft`, `craft:<item id>` | the player crafted a recipe | how many |
+| `zone`, `zone:<zone name>` | they found a zone of the world | 1 |
+| `pickup:<item id>` | they picked an item up | the stack |
+| `drop:<item id>` | they dropped one | the stack |
+| `respawn` | they came back to life | 1 |
+| `swing`, `swing:<interaction id>` | they started the main attack of what they hold | 1 |
+
+So "craft ten potions" is a task on `craft:Potion_Health` with a target of 10.
+
+## Flags and standings the game shares
+
+- A **flag** is also set as one of the game's own flags (level 1, or 0 when cleared), and a game flag above
+  zero counts as set for us. The game's creatures and blocks can read ours, and ours theirs.
+- A **standing** whose id is the id of one of the game's reputation groups moves that reputation by the same
+  amount, in whole numbers, so the game's own creatures warm or cool to the player with it.
