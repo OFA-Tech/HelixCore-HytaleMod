@@ -241,6 +241,31 @@ public final class AbilityService implements AbilitiesApi {
 
     @Override
     public Result<AbilityUse> use(PlayerId player, String abilityId) {
+        // The inventory is asked outside the session lock: asking waits for the player's world, and that world
+        // may be waiting for this session.
+        Ability priced = abilityId == null ? null : abilities.get(abilityId);
+        boolean pays = priced != null
+                && !priced.items().isEmpty()
+                && !of(player).instance(priced.id()).toggled();
+        if (pays) {
+            for (ItemCost item : priced.items()) {
+                if (inventory.count(player, item.itemId()) < item.count()) {
+                    return Result.failure(Error.conflict(
+                            "Ability.MissingItems",
+                            priced.displayName() + " needs " + item.count() + " " + item.itemId() + "."));
+                }
+            }
+        }
+        Result<AbilityUse> used = spend(player, abilityId);
+        if (pays && used.isSuccess() && used.value().kind() != AbilityUse.Kind.CHARGING) {
+            for (ItemCost item : priced.items()) {
+                inventory.take(player, item.itemId(), item.count());
+            }
+        }
+        return used;
+    }
+
+    private Result<AbilityUse> spend(PlayerId player, String abilityId) {
         Result<Ability> known = known(abilityId);
         if (!known.isSuccess()) {
             return Result.failure(known.error());
@@ -318,20 +343,6 @@ public final class AbilityService implements AbilitiesApi {
                             charged,
                             tier)
                     : result.value();
-            if (use.kind() != AbilityUse.Kind.TOGGLED_OFF && !ability.items().isEmpty()) {
-                // All of them or none: counted first, so that a use never takes half of what it costs.
-                for (ItemCost item : ability.items()) {
-                    if (inventory.count(player, item.itemId()) < item.count()) {
-                        session.inputs = List.of();
-                        return Result.failure(Error.conflict(
-                                "Ability.MissingItems",
-                                ability.displayName() + " needs " + item.count() + " " + item.itemId() + "."));
-                    }
-                }
-                for (ItemCost item : ability.items()) {
-                    inventory.take(player, item.itemId(), item.count());
-                }
-            }
             use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
             change(
                     player,

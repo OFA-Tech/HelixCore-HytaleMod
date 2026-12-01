@@ -324,26 +324,39 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     /** Ends temporary expressions whose time is up and checks the triggers; called every second. */
-    public synchronized void tick() {
+    public void tick() {
         Instant now = clock.instant();
-        for (PlayerId player : states.keySet()) {
+        Map<PlayerId, Set<String>> carried = new HashMap<>();
+        synchronized (this) {
+            for (PlayerId player : states.keySet()) {
+                carried.put(player, Set.copyOf(of(player).genome().pairs().keySet()));
+            }
+        }
+        // Asked outside the lock: a condition may wait for the player's world, which may want this lock.
+        Map<PlayerId, Map<String, Expression>> holding = new HashMap<>();
+        carried.forEach((player, genes) -> {
             Map<String, Expression> held = new HashMap<>();
             for (GeneTrigger trigger : triggers) {
-                if (of(player).genome().pairs().containsKey(trigger.geneId())
-                        && trigger.condition().holds(player, facts)) {
+                if (genes.contains(trigger.geneId()) && trigger.condition().holds(player, facts)) {
                     held.put(trigger.geneId(), trigger.state());
                 }
             }
-            if (!held.equals(triggered.getOrDefault(player, Map.of()))) {
-                triggered.put(player, held);
-                sync(player);
-            }
-        }
-        temporary.forEach((player, byGene) -> {
-            if (byGene.values().removeIf(entry -> !now.isBefore(entry.until()))) {
-                sync(player);
-            }
+            holding.put(player, held);
         });
+        synchronized (this) {
+            holding.forEach((player, held) -> {
+                // Not one who left while the conditions were asked.
+                if (states.containsKey(player) && !held.equals(triggered.getOrDefault(player, Map.of()))) {
+                    triggered.put(player, held);
+                    sync(player);
+                }
+            });
+            temporary.forEach((player, byGene) -> {
+                if (byGene.values().removeIf(entry -> !now.isBefore(entry.until()))) {
+                    sync(player);
+                }
+            });
+        }
     }
 
     /** Drops what is kept in memory for a player who left, temporary expressions included. */

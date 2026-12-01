@@ -159,10 +159,28 @@ public final class HytaleItems implements PlayerItems {
                     try {
                         ItemContainer all =
                                 InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                        ItemStack wanted = new ItemStack(itemId, count);
-                        return all != null
-                                && all.canRemoveItemStack(wanted)
-                                && all.removeItemStack(wanted).succeeded();
+                        // Slot by slot, matched as count() matches: an item that carries something written on
+                        // it, such as the day it began to age, is still the item.
+                        int found = 0;
+                        for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
+                            ItemStack stack = all.getItemStack(slot);
+                            if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
+                                found += stack.getQuantity();
+                            }
+                        }
+                        if (all == null || found < count) {
+                            return false;
+                        }
+                        int left = count;
+                        for (short slot = 0; left > 0 && slot < all.getCapacity(); slot++) {
+                            ItemStack stack = all.getItemStack(slot);
+                            if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
+                                int here = Math.min(left, stack.getQuantity());
+                                all.removeItemStackFromSlot(slot, here);
+                                left -= here;
+                            }
+                        }
+                        return left == 0;
                     } catch (RuntimeException e) {
                         errors.accept("Could not take " + count + " " + itemId + " from " + playerRef.getUsername(), e);
                         return false;

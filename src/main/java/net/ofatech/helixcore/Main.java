@@ -610,6 +610,7 @@ public final class Main extends JavaPlugin {
         CreatureService creatures =
                 new CreatureService(powers, abilities, actors, new java.util.Random(), clock, holder -> {
                     abilities.forget(holder);
+                    genetics.forget(holder);
                     powers.forget(holder);
                     forms.forget(holder);
                     actions.forget(holder);
@@ -1365,6 +1366,18 @@ public final class Main extends JavaPlugin {
                 (player, title, body) -> notices.post(player, title, body),
                 clock);
         bondsLater.set(bonds);
+        bonds.distance((player, other) -> {
+            var here = whereabouts.where(player);
+            var there = whereabouts.where(other);
+            if (here.isEmpty() || there.isEmpty()) {
+                return Double.NaN;
+            }
+            var a = here.get();
+            var b = there.get();
+            return !a.world().equals(b.world())
+                    ? Double.POSITIVE_INFINITY
+                    : Math.sqrt(Math.pow(a.x() - b.x(), 2) + Math.pow(a.y() - b.y(), 2) + Math.pow(a.z() - b.z(), 2));
+        });
         ticks.put(
                 "bonds",
                 () -> com.hypixel.hytale.server.core.universe.Universe.get()

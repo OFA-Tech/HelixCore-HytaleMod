@@ -189,7 +189,24 @@ public final class BondService implements BondsApi {
 
     // Asked through the predicate so the game can say "in the game and within this kind's radius".
     private boolean within(Bond.Kind kind, PlayerId player, PlayerId other) {
+        java.util.function.ToDoubleBiFunction<PlayerId, PlayerId> measure = apart;
+        if (measure != null) {
+            double blocks = measure.applyAsDouble(player, other);
+            return !Double.isNaN(blocks) && (kind.radius() <= 0 || blocks <= kind.radius());
+        }
         return near.test(player, other) || (kind.radius() <= 0 && near.test(other, other));
+    }
+
+    private volatile java.util.function.ToDoubleBiFunction<PlayerId, PlayerId> apart;
+
+    /**
+     * Measures with each kind's own radius, in place of the yes-or-no answer given at the start.
+     *
+     * @param apart how many blocks lie between two players: not a number if either is out of the game, and
+     *     infinite if they are in different worlds
+     */
+    public void distance(java.util.function.ToDoubleBiFunction<PlayerId, PlayerId> apart) {
+        this.apart = apart;
     }
 
     private synchronized void reach(Bond bond, Bond.Kind kind, int stage) {
