@@ -702,6 +702,7 @@ public final class JsonPacks implements PacksApi {
                 .onTiers(tiers(o))
                 .dailyUses((int) number(o, "dailyUses", 0))
                 .maxMastery(number(o, "maxMastery", 0))
+                .castTime(o.has("castTime") ? seconds(o, "castTime") : Duration.ZERO)
                 .onUse(actions(o, "onUse"))
                 .onOff(actions(o, "onOff"))
                 .onCombo(actions(o, "onCombo"))

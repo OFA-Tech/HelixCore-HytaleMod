@@ -35,4 +35,26 @@ public interface ActionsApi {
      * @param reaction the reaction; one with the same id replaces the first
      */
     default void react(Reaction reaction) {}
+
+    /**
+     * Runs actions as a cast of a school of magic: after a wind-up that being hurt breaks, and with the
+     * caster's power in that school. Three traits shape it:
+     *
+     * <ul>
+     *   <li>{@code helixcore:power:<school>} adds to what the cast's damage, bursts and healing do: 0.25 is a
+     *       quarter more;
+     *   <li>{@code helixcore:cast-speed} shortens the wind-up: 0.25 is a quarter less, up to 0.9;
+     *   <li>{@code helixcore:steady-casting}, above zero, keeps a cast from being broken.
+     * </ul>
+     *
+     * <p>The school is written in lower case in the trait's id. The default runs the actions at once.
+     *
+     * @param player the caster
+     * @param school the school, such as an ability's category; empty for none
+     * @param windUp how long the cast takes; zero for at once
+     * @param actions what the cast does
+     */
+    default void cast(PlayerId player, String school, java.time.Duration windUp, List<Action> actions) {
+        run(player, actions);
+    }
 }

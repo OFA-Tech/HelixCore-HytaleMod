@@ -333,7 +333,10 @@ public final class AbilityService implements AbilitiesApi {
                 }
             }
             use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
-            change(player, session, session.saved.withInstance(ability.id(), use.instance()));
+            change(
+                    player,
+                    session,
+                    session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)));
             ability.onUse(player, use);
             if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
                 signal(player, "ability:" + ability.id());
@@ -471,6 +474,36 @@ public final class AbilityService implements AbilitiesApi {
                     .toList();
             return ComboMatcher.progress(session.inputs, possible, clock.instant());
         }
+    }
+
+    /** The trait that shortens the cooldowns of a category of abilities, from 0 to 0.9; the category follows. */
+    public static final String HASTE = "helixcore:haste:";
+
+    private volatile java.util.function.ToDoubleBiFunction<PlayerId, String> traits = (player, trait) -> 0;
+
+    /** @param traits a player's value of a trait, for the cooldowns a trait shortens */
+    public void traits(java.util.function.ToDoubleBiFunction<PlayerId, String> traits) {
+        this.traits = traits;
+    }
+
+    // The instance with its cooldown shortened by the player's haste in the ability's category.
+    private AbilityInstance hastened(PlayerId player, Ability ability, AbilityInstance instance, Instant now) {
+        double haste = Math.max(
+                0,
+                Math.min(
+                        0.9,
+                        traits.applyAsDouble(player, HASTE + ability.category().toLowerCase(java.util.Locale.ROOT))));
+        if (haste == 0 || !instance.cooldownUntil().isAfter(now)) {
+            return instance;
+        }
+        long left = Duration.between(now, instance.cooldownUntil()).toMillis();
+        return new AbilityInstance(
+                instance.mastery(),
+                now.plusMillis((long) (left * (1 - haste))),
+                instance.toggled(),
+                instance.mode(),
+                instance.usesDay(),
+                instance.uses());
     }
 
     /**

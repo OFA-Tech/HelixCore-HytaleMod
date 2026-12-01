@@ -45,6 +45,7 @@ public final class ScriptedAbility extends Ability {
         private Duration cooldown = Duration.ZERO;
         private Optional<Cost> cost = Optional.empty();
         private double maxMastery;
+        private Duration castTime = Duration.ZERO;
         private List<Action> onUse = List.of();
         private List<Action> onOff = List.of();
         private Charge charge = Charge.reaching(0);
@@ -108,6 +109,15 @@ public final class ScriptedAbility extends Ability {
 
         public Spec group(String value) {
             group = Guard.notNull(value, "group");
+            return this;
+        }
+
+        /**
+         * @param value how long the ability takes to cast; being hurt in that time breaks it, and what it cost
+         *     is not given back. See {@link ActionsApi#cast}
+         */
+        public Spec castTime(Duration value) {
+            castTime = Guard.notNull(value, "castTime");
             return this;
         }
 
@@ -246,9 +256,12 @@ public final class ScriptedAbility extends Ability {
         if (use.kind() == AbilityUse.Kind.CHARGING) {
             actions.run(player, spec.onCharge);
         } else if (use.kind() == AbilityUse.Kind.RELEASED && !spec.onTiers.isEmpty()) {
-            actions.run(player, spec.onTiers.get(Math.min(use.tier(), spec.onTiers.size() - 1)));
+            actions.cast(
+                    player, category(), spec.castTime, spec.onTiers.get(Math.min(use.tier(), spec.onTiers.size() - 1)));
+        } else if (use.kind() == AbilityUse.Kind.TOGGLED_OFF) {
+            actions.run(player, spec.onOff);
         } else {
-            actions.run(player, use.kind() == AbilityUse.Kind.TOGGLED_OFF ? spec.onOff : spec.onUse);
+            actions.cast(player, category(), spec.castTime, spec.onUse);
         }
     }
 

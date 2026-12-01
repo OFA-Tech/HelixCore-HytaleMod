@@ -199,6 +199,16 @@ public final class HytaleTraitSystems {
                         new Damage(new Damage.EntitySource(me), damage.getDamageCauseIndex(), back));
             }
             secondChance(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), damage);
+            if (damage.getAmount() > 0) {
+                hurt.accept(uuid);
+            }
+        }
+
+        private volatile java.util.function.Consumer<UUID> hurt = holder -> {};
+
+        /** @param hurt hears a holder who took a hit that did something */
+        public void onHurt(java.util.function.Consumer<UUID> hurt) {
+            this.hurt = hurt;
         }
 
         // A hit that would kill leaves the player at a fifth of their health instead, once per cooldown.

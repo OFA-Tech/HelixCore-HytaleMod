@@ -535,6 +535,9 @@ public final class Main extends JavaPlugin {
         actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
         AtomicReference<AfflictionService> afflictionsLater = new AtomicReference<>();
         actions.onReaction(actionWorld::reaction);
+        taken.onHurt(holder -> actions.hurt(PlayerId.of(holder)));
+        actions.onCastBroken(player -> noticesLater.get().post(player, "Cast broken", "You were hit while casting."));
+        abilities.traits(powers::trait);
         actionWorld.reaching(
                 holder -> powers.trait(PlayerId.of(holder), HytaleTraitSystems.WARDED) > 0,
                 (holder, affliction) -> afflictionsLater.get().afflict(PlayerId.of(holder), affliction),

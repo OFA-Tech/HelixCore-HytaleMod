@@ -166,8 +166,11 @@ class JsonPacksTest {
         calls.clear();
         ability.onUse(ANA, new AbilityUse(AbilityInstance.FRESH, AbilityUse.Kind.PRESSED, Optional.empty()));
         assertThat(calls)
+                // A scripted ability casts: its school is its category, and with no cast time it is at once.
                 .containsExactly(List.of(
                         ANA,
+                        "Storm",
+                        Duration.ZERO,
                         List.of(
                                 new Action.Damage(Target.AROUND, 5, 8),
                                 new Action.Push(Target.AROUND, 5, 12),

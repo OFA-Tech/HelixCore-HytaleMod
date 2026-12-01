@@ -294,6 +294,67 @@ public final class ActionService implements ActionsApi {
     }
 
     private final Map<PlayerId, String> lastUsed = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<PlayerId, Instant> lastHurt = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile java.util.function.Consumer<PlayerId> castBroken = player -> {};
+
+    /** The trait that adds to what a cast of a school does; the school follows, in lower case. */
+    public static final String POWER = "helixcore:power:";
+
+    /** The trait that shortens a wind-up, from 0 to 0.9. */
+    public static final String CAST_SPEED = "helixcore:cast-speed";
+
+    /** The trait that, above zero, keeps a cast from being broken by a hit. */
+    public static final String STEADY = "helixcore:steady-casting";
+
+    /** Called when a holder is hurt: a cast they are winding up is broken. */
+    public void hurt(PlayerId holder) {
+        lastHurt.put(holder, clock.instant());
+    }
+
+    /** @param listener hears a player whose cast was broken */
+    public void onCastBroken(java.util.function.Consumer<PlayerId> listener) {
+        castBroken = listener;
+    }
+
+    @Override
+    public void cast(PlayerId player, String school, java.time.Duration windUp, List<Action> actions) {
+        double power = 1 + powers.trait(player, POWER + school.toLowerCase(java.util.Locale.ROOT));
+        List<Action> scaled = power == 1
+                ? actions
+                : actions.stream().map(action -> scaled(action, power)).toList();
+        double faster = Math.max(0, Math.min(0.9, powers.trait(player, CAST_SPEED)));
+        java.time.Duration wait = java.time.Duration.ofMillis((long) (windUp.toMillis() * (1 - faster)));
+        if (wait.isZero() || wait.isNegative()) {
+            run(player, scaled);
+            return;
+        }
+        Instant began = clock.instant();
+        later.accept(wait, () -> {
+            Instant hit = lastHurt.get(player);
+            if (hit != null && hit.isAfter(began) && powers.trait(player, STEADY) <= 0) {
+                castBroken.accept(player);
+            } else {
+                run(player, scaled);
+            }
+        });
+    }
+
+    // shortcut: only the cast's own damage, bursts and healing grow; actions nested in an if, a repeat or an
+    // after keep their numbers. Upgrade when a pack needs a scaled nested action.
+    private static Action scaled(Action action, double power) {
+        return switch (action) {
+            case Action.Damage damage -> new Action.Damage(damage.target(), damage.range(), damage.amount() * power);
+            case Action.Heal heal -> new Action.Heal(heal.target(), heal.range(), heal.amount() * power);
+            case Action.Burst burst ->
+                new Action.Burst(
+                        burst.target(),
+                        burst.range(),
+                        burst.markId(),
+                        burst.amount() * power,
+                        burst.perStack() * power);
+            default -> action;
+        };
+    }
 
     /**
      * Gives a player, for a while, the ability another used last.

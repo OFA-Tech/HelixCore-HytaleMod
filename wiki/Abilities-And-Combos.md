@@ -178,3 +178,24 @@ grant it from a quest or an item.
 and with `Action.Target.SELF` only the caster's. The id is one of the game's camera effects (the files under
 `Server/Camera/CameraEffect/` in its assets) and the last number is how strong, 1 being as the game made it.
 In a pack: `{"do": "shake", "target": "around", "range": 8, "effect": "Battleaxe_Bash", "intensity": 1.5}`.
+
+## Casting: wind-up, schools, haste
+
+- **Cast time**: `.castTime(Duration.ofSeconds(2))` on a scripted ability (pack: `"castTime": 2`) makes what
+  it does happen after a wind-up. Being hurt in that time breaks the cast; what it cost is not given back.
+  Put a sound or particles in `onCharge`-style actions of your own with an `after` if the wind-up should show.
+- **School**: an ability's `category` is its school. Four traits read it, with the category in lower case:
+
+| Trait | What it does |
+|---|---|
+| `helixcore:power:<category>` | adds to the damage, bursts and healing of casts of that school: 0.25 is a quarter more |
+| `helixcore:haste:<category>` | shortens their cooldowns: 0.25 is a quarter less, up to 0.9 |
+| `helixcore:cast-speed` | shortens every wind-up, up to 0.9 |
+| `helixcore:steady-casting` | above zero, a hit does not break a cast |
+
+So a fire staff gives `helixcore:power:fire`, a tree node gives haste, and a ring keeps casts steady. From
+code, anything can be cast: `api.actions().cast(player, "fire", Duration.ofSeconds(2), actions)`.
+
+Known limits: power grows only the cast's own damage, burst and heal actions, not ones nested in an `if`, a
+`repeat` or an `after`. A spoken ability can already be used from a slot without speaking, so there is no
+separate silent casting.
