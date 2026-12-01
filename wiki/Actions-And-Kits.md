@@ -248,6 +248,10 @@ block(s) out"), for the rite that comes closest. Several rites can share a centr
 pattern is drawn is worked, in id order, so draw the larger pattern for the greater rite. Patterns reach at
 most 6 blocks from the centre. From code: `api.rites().register(new Rite(...))`.
 
+A rite can also be set off from a few steps away: the action `{"do": "rite", "range": 6}`
+(`new Action.WorkRite(6)`) works the rite whose centre the player looks at, as using the block would. Put it on
+an ability for the clap that lights a circle.
+
 Known limits: the pattern is not used up, so the blocks stay for the next working; add an action that changes
 them if they should not. Actions happen at the player, not at the centre. Using the centre block also does
 whatever the game does with that block.

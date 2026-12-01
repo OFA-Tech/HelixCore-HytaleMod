@@ -1448,6 +1448,12 @@ public final class Main extends JavaPlugin {
                 actions::run,
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
+        actionWorld.rites((player, block, blocks) -> {
+            String told = rites.use(PlayerId.of(player), block, blocks);
+            if (!told.isEmpty()) {
+                notices.post(PlayerId.of(player), "Rite", told);
+            }
+        });
         getEntityStoreRegistry()
                 .registerSystem(
                         rooms.rites(rites::centre, (player, block) -> blocks -> rites.use(player, block, blocks)));

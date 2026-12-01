@@ -57,6 +57,19 @@ public final class HytaleActions implements ActionWorld {
     private final Marks<Ref<EntityStore>> marks = new Marks<>();
     private volatile BiConsumer<UUID, Action.Bonus> statuses = (holder, status) -> {};
     private volatile java.util.function.Consumer<UUID> dispels = holder -> {};
+    private volatile Rites rites = (player, blockId, blocks) -> {};
+
+    /** Works a rite at a block a player looked at. */
+    @FunctionalInterface
+    public interface Rites {
+        void work(UUID player, String blockId, net.ofatech.helixcore.domain.model.action.Rite.Blocks blocks);
+    }
+
+    /** @param rites works the rite whose centre is the block of that id, reading the blocks around it */
+    public void rites(Rites rites) {
+        this.rites = rites;
+    }
+
     private volatile java.util.function.Predicate<UUID> warded = holder -> false;
     private volatile BiConsumer<UUID, String> curses = (holder, affliction) -> {};
     private volatile BiConsumer<UUID, net.ofatech.helixcore.domain.model.action.Reaction> reacted =
@@ -316,6 +329,41 @@ public final class HytaleActions implements ActionWorld {
                         marks.react(new ArrayList<>(new java.util.TreeMap<>(reactions).values()), target, now)
                                 .ifPresent(reaction -> happen(reaction, target, self, commands));
                     }
+                }
+            }
+            case Action.WorkRite work -> {
+                UUID worker = playerId(self, commands);
+                org.joml.Vector3i at = TargetUtil.getTargetBlock(self, work.range(), commands);
+                if (worker != null && at != null) {
+                    var world = self.getStore().getExternalData().getWorld();
+                    // After this tick: what the rite does may add an entity or move the player.
+                    world.execute(() -> {
+                        try {
+                            int centre = HytaleConstructs.block(world, at.x, at.y, at.z);
+                            var type = centre
+                                            == com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType
+                                                    .EMPTY_ID
+                                    ? null
+                                    : com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType.getAssetMap()
+                                            .getAsset(centre);
+                            if (type == null || type.getId() == null) {
+                                return;
+                            }
+                            rites.work(worker, type.getId(), (x, y, z) -> {
+                                int block = HytaleConstructs.block(world, at.x + x, at.y + y, at.z + z);
+                                var found = block
+                                                == com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType
+                                                        .EMPTY_ID
+                                        ? null
+                                        : com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType
+                                                .getAssetMap()
+                                                .getAsset(block);
+                                return found == null || found.getId() == null ? "" : found.getId();
+                            });
+                        } catch (RuntimeException e) {
+                            errors.accept("Could not work a rite for " + worker, e);
+                        }
+                    });
                 }
             }
             case Action.Link link -> {

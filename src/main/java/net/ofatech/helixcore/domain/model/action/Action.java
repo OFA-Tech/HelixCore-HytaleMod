@@ -351,6 +351,14 @@ public sealed interface Action {
     record Age(String agingId, long days) implements Action {}
 
     /**
+     * Works the rite whose centre the player looks at, as using that block would: the clap that sets off a
+     * circle from a few steps away. Nothing happens if they look at no block that is a rite's centre.
+     *
+     * @param range how far the centre can be, in blocks
+     */
+    record WorkRite(double range) implements Action {}
+
+    /**
      * Raises the player's level with the item in their hand by one, for the price its upgrade names: what an
      * anvil, a forge master or an enchanting table does.
      */

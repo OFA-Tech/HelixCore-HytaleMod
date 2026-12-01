@@ -1088,6 +1088,7 @@ public final class JsonPacks implements PacksApi {
                         case "shake" -> new Action.Shake(target, range, text(a, "effect"), number(a, "intensity", 1));
                         case "reroll" -> new Action.Reroll(text(a, "gene"));
                         case "upgrade" -> new Action.Upgrade();
+                        case "rite" -> new Action.WorkRite(range);
                         case "age" -> new Action.Age(text(a, "id"), (long) number(a, "days", 1));
                         case "takeItem" -> new Action.TakeItem(text(a, "item"), (int) number(a, "quantity", 1));
                         case "discover" -> new Action.Discover(text(a, "waypoint"));
