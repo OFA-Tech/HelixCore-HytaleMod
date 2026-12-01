@@ -404,6 +404,17 @@ public sealed interface Action {
     record Copy(double range, Duration time) implements Action {}
 
     /**
+     * Takes the player's camera on a short shot around them and gives it back: the cut an ultimate or a
+     * transformation gets. Only the player's own camera moves.
+     *
+     * @param shot {@code orbit} circles them once, {@code front} pulls in on their face, {@code above} rises
+     *     over them
+     * @param distance how far the camera stays from them, in blocks
+     * @param time how long the shot lasts
+     */
+    record Cinematic(String shot, double distance, Duration time) implements Action {}
+
+    /**
      * Shakes the camera of the players it reaches: the weight of a blow, the rumble of a cast. Creatures have
      * no camera and are passed over.
      *

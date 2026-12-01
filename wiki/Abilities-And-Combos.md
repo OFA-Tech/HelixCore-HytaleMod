@@ -199,3 +199,13 @@ code, anything can be cast: `api.actions().cast(player, "fire", Duration.ofSecon
 Known limits: power grows only the cast's own damage, burst and heal actions, not ones nested in an `if`, a
 `repeat` or an `after`. A spoken ability can already be used from a slot without speaking, so there is no
 separate silent casting.
+
+## A cinematic cut
+
+`new Action.Cinematic("orbit", 4, Duration.ofSeconds(2))` takes the player's own camera on a short shot around
+them: `orbit` circles them once, `front` pulls in on their face, `above` rises over them. The numbers are how
+far the camera stays, in blocks, and how long the shot lasts. Put it first in an ultimate or on entering a
+form. Pack: `{"do": "cinematic", "shot": "orbit", "distance": 4, "time": 2}`.
+
+Not yet seen in a running game: whether the game hands the camera back by itself when the shot ends, and what
+`front` shows when the player faces another way (the shot is placed by compass, not by where they look).

@@ -354,6 +354,12 @@ public final class HytaleActions implements ActionWorld {
                     }
                 }
             }
+            case Action.Cinematic cinematic -> {
+                PlayerRef watcher = commands.getComponent(self, PlayerRef.getComponentType());
+                if (watcher != null) {
+                    shot(cinematic, position(self, commands)).sendTo(watcher);
+                }
+            }
             case Action.Shake shake -> {
                 var effect = com.hypixel.hytale.server.core.asset.type.camera.CameraEffect.getAssetMap()
                         .getAsset(shake.effectId());
@@ -461,6 +467,38 @@ public final class HytaleActions implements ActionWorld {
         if (player != null) {
             reacted.accept(player, reaction);
         }
+    }
+
+    // The keyframes of a shot around a place: each looks at the player's head.
+    private static com.hypixel.hytale.server.core.modules.camera.CameraSequenceBuilder shot(
+            Action.Cinematic cinematic, Vector3d at) {
+        var builder = new com.hypixel.hytale.server.core.modules.camera.CameraSequenceBuilder();
+        var ease = com.hypixel.hytale.protocol.EasingType.QuadInOut;
+        Vector3d head = new Vector3d(at.x, at.y + 1.6, at.z);
+        double far = Math.max(1, cinematic.distance());
+        float whole = Math.max(0.2f, cinematic.time().toMillis() / 1000f);
+        switch (cinematic.shot()) {
+            case "orbit" -> {
+                for (int step = 0; step <= 4; step++) {
+                    double angle = Math.PI / 2 * step;
+                    builder.keyframeLookingAt(
+                            new Vector3d(at.x + Math.cos(angle) * far, at.y + 2, at.z + Math.sin(angle) * far),
+                            head,
+                            whole / 4,
+                            ease);
+                }
+            }
+            case "front" -> {
+                builder.keyframeLookingAt(new Vector3d(at.x + far, at.y + 1.8, at.z), head, whole / 2, ease);
+                builder.keyframeLookingAt(new Vector3d(at.x + far / 2, at.y + 1.7, at.z), head, whole / 2, ease);
+            }
+            case "above" -> {
+                builder.keyframeLookingAt(new Vector3d(at.x + 1, at.y + 2, at.z), head, whole / 2, ease);
+                builder.keyframeLookingAt(new Vector3d(at.x + 1, at.y + 2 + far, at.z), head, whole / 2, ease);
+            }
+            default -> throw new IllegalArgumentException("There is no shot " + cinematic.shot());
+        }
+        return builder;
     }
 
     private List<Ref<EntityStore>> targets(

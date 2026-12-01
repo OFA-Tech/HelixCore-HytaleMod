@@ -1054,6 +1054,8 @@ public final class JsonPacks implements PacksApi {
                         case "grab" -> new Action.Grab(number(a, "range", 20), number(a, "distance", 4));
                         case "hurl" -> new Action.Hurl(number(a, "speed", 0));
                         case "dispel" -> new Action.Dispel(target, range);
+                        case "cinematic" ->
+                            new Action.Cinematic(text(a, "shot"), number(a, "distance", 4), seconds(a, "time"));
                         case "link" -> new Action.Link(range, seconds(a, "time"));
                         case "curse" -> new Action.Curse(target, range, text(a, "affliction"));
                         case "copy" -> new Action.Copy(range, seconds(a, "time"));
