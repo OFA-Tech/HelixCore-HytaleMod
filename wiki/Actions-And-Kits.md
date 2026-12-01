@@ -283,7 +283,7 @@ Marks of different kinds can meet. A **reaction** names two or more marks; when 
 target, whoever placed the others, all are spent and the reaction happens once.
 
 ```json
-{"reactions": [{"id": "mymod:freeze", "marks": ["mymod:wet", "mymod:cold"], "damage": 6,
+{"markReactions": [{"id": "mymod:freeze", "marks": ["mymod:wet", "mymod:cold"], "damage": 6,
    "status": {"trait": "helixcore:silenced", "value": 1, "time": 3},
    "do": [{"do": "energy", "energy": "mymod:mana", "amount": 5}]}]}
 ```

@@ -474,7 +474,7 @@ public final class JsonPacks implements PacksApi {
                         (int) number(o, "noviceBelow", 3))));
         each(
                 pack,
-                "reactions",
+                "markReactions",
                 name,
                 problems,
                 o -> api.actions()

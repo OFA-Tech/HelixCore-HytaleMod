@@ -266,7 +266,7 @@
     {"id": "test:grimoire", "name": "Test Grimoire",
      "pool": ["test:strike", "test:ember", "test:frost"], "chance": 0.5, "desperate": 2, "novice": 2, "noviceBelow": 3}
   ],
-  "reactions": [
+  "markReactions": [
     {"id": "test:steam", "marks": ["test:brand", "test:chill"], "damage": 8,
      "status": {"trait": "helixcore:silenced", "value": 1, "time": 3},
      "do": [{"do": "energy", "energy": "test:coin", "amount": 5}]}
