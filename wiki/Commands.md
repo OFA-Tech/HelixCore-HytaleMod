@@ -18,6 +18,9 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-wheel` | Opens the wheel of all your powers |
 | `/hx-hub` | Opens your character page: level, skills, quests, shop, group and summons |
 | `/hx-status` | Shows your species, traits and energies |
+| `/hx-spell <element> <shape> <strength>` | Composes your own spell from parts you have learnt |
+| `/hx-spell-parts` | Lists the spell parts you have learnt |
+| `/hx-date` | Tells the date by the server's calendar |
 
 ### Races and genes
 
@@ -186,8 +189,6 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
-| `/hx-spell <element> <shape> <strength>` | Composes your own spell from parts you have learnt |
-| `/hx-spell-parts` | Lists the spell parts you have learnt |
 
 ## Keys
 

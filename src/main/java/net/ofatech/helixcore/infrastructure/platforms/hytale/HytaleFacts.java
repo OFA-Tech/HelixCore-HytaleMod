@@ -52,6 +52,21 @@ public final class HytaleFacts implements PlayerFacts {
 
     private volatile java.util.function.Predicate<String> flags = name -> false;
 
+    private volatile net.ofatech.helixcore.domain.model.world.Calendar calendar =
+            net.ofatech.helixcore.domain.model.world.Calendar.NONE;
+
+    /**
+     * @param calendar the server's years and seasons
+     */
+    public void calendar(net.ofatech.helixcore.domain.model.world.Calendar calendar) {
+        this.calendar = calendar;
+    }
+
+    @Override
+    public String season(PlayerId player) {
+        return calendar.season(day(player)).toLowerCase(java.util.Locale.ROOT);
+    }
+
     /**
      * @param flags tells whether a flag of the whole server is set
      */

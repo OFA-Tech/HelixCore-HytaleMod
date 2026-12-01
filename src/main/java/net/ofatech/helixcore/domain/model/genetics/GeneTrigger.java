@@ -80,6 +80,13 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
                     facts.weather(player).toLowerCase(java.util.Locale.ROOT).contains(wanted);
         }
 
+        /**
+         * @param name the name of a season of the server's calendar, in any case
+         */
+        static Condition season(String name) {
+            return (player, facts) -> facts.season(player).equalsIgnoreCase(name);
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

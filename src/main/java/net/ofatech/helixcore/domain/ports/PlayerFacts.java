@@ -118,4 +118,11 @@ public interface PlayerFacts {
     default String weather(PlayerId player) {
         return "";
     }
+
+    /**
+     * @return the season where the player is, by the server's calendar, in lower case; empty with no calendar
+     */
+    default String season(PlayerId player) {
+        return "";
+    }
 }

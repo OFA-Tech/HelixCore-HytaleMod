@@ -319,3 +319,25 @@ counts while they are in the group and starts over when they leave.
 Conditions can ask about the weather where the player stands: `weather:rain` holds while the id of the game's
 weather there has "rain" in it, in any case. And four more ways of moving join `airborne`, `sneaking` and the
 rest: `sleeping`, `sitting`, `riding`, `rolling`. A gene can make someone weak in rain, or heal while asleep.
+
+## Calendar: years, seasons and dates
+
+A pack can give the server a calendar on top of the game's days:
+
+```json
+{"calendar": {
+   "seasons": [{"name": "spring", "days": 30}, {"name": "summer", "days": 30},
+               {"name": "autumn", "days": 30}, {"name": "winter", "days": 30}],
+   "events": [{"flag": "harvest-festival", "from": 61, "to": 67},
+              {"flag": "long-night", "from": 118, "to": 3}]}}
+```
+
+- A year is its seasons one after the other; day 0 of the world is the first day of year 1.
+- The condition `season:winter` holds in that season: a gene, a trigger or a rite can ask for it.
+- An **event** is a date of every year, counted from day 1. While it lasts its flag is set for the whole
+  server, and cleared after; quests, conditions and the game's own creatures can read the flag. A date whose
+  last day is before its first runs over the new year.
+- `/hx-date` tells a player the year, the day and the season.
+
+The dates follow the world the first player online is in. A character's age in years is its age in days
+divided by the days of a year.

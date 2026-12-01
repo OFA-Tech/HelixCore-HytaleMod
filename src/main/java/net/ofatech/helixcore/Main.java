@@ -1925,6 +1925,30 @@ public final class Main extends JavaPlugin {
         JsonPacks packs = new JsonPacks(api);
         packs.scrolls(abilities::scroll);
         packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
+        AtomicReference<net.ofatech.helixcore.domain.model.world.Calendar> calendar =
+                new AtomicReference<>(net.ofatech.helixcore.domain.model.world.Calendar.NONE);
+        packs.calendars(next -> {
+            calendar.set(next);
+            facts.calendar(next);
+        });
+        // A date of the calendar holds its flag while it lasts. The day is the one of the world the first player
+        // online is in: shortcut, one calendar for the server; upgrade if worlds are to keep their own dates.
+        ticks.put("calendar", () -> {
+            var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayers();
+            if (calendar.get().events().isEmpty() || online.isEmpty() || flagsLater.get() == null) {
+                return;
+            }
+            int today = calendar.get()
+                    .dayOfYear(facts.day(PlayerId.of(online.iterator().next().getUuid())));
+            calendar.get().events().forEach(event -> flagsLater.get().set(event.flag(), event.on(today)));
+        });
+        command("hx-date", "Tells the date by the server's calendar", null, java.util.List.of(), (player, args) -> {
+            var dates = calendar.get();
+            long day = facts.day(player);
+            return dates.yearDays() == 0
+                    ? "Day " + day + ". This server keeps no calendar."
+                    : "Year " + dates.year(day) + ", day " + dates.dayOfYear(day) + ", " + dates.season(day) + ".";
+        });
         packs.spellParts(part -> {
             if (part instanceof net.ofatech.helixcore.domain.model.ability.CustomSpell.Element element) {
                 spellsLater.get().register(element);

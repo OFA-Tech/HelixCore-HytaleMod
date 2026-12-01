@@ -84,6 +84,16 @@ public final class JsonPacks implements PacksApi {
 
     private volatile java.util.function.BiConsumer<String, String> scrolls = (item, ability) -> {};
     private volatile java.util.function.Consumer<Discovery> discoveries = discovery -> {};
+    private volatile java.util.function.Consumer<net.ofatech.helixcore.domain.model.world.Calendar> calendars =
+            calendar -> {};
+
+    /**
+     * @param calendars takes the server's calendar; the last pack that has one decides
+     */
+    public void calendars(java.util.function.Consumer<net.ofatech.helixcore.domain.model.world.Calendar> calendars) {
+        this.calendars = calendars;
+    }
+
     private volatile java.util.function.Consumer<Object> spellParts = part -> {};
 
     /**
@@ -480,6 +490,27 @@ public final class JsonPacks implements PacksApi {
                         number(o, "desperate", 2),
                         number(o, "novice", 2),
                         (int) number(o, "noviceBelow", 3))));
+        if (pack.has("calendar")) {
+            try {
+                JsonObject o = pack.getAsJsonObject("calendar");
+                List<net.ofatech.helixcore.domain.model.world.Calendar.Season> seasons = new ArrayList<>();
+                for (JsonElement element : array(o, "seasons")) {
+                    JsonObject season = element.getAsJsonObject();
+                    seasons.add(new net.ofatech.helixcore.domain.model.world.Calendar.Season(
+                            text(season, "name"), (int) number(season, "days", 1)));
+                }
+                List<net.ofatech.helixcore.domain.model.world.Calendar.Event> events = new ArrayList<>();
+                for (JsonElement element : array(o, "events")) {
+                    JsonObject event = element.getAsJsonObject();
+                    int from = (int) number(event, "from", 1);
+                    events.add(new net.ofatech.helixcore.domain.model.world.Calendar.Event(
+                            text(event, "flag"), from, (int) number(event, "to", from)));
+                }
+                calendars.accept(new net.ofatech.helixcore.domain.model.world.Calendar(seasons, events));
+            } catch (RuntimeException e) {
+                problems.add(name + ": calendar: " + e.getMessage());
+            }
+        }
         each(
                 pack,
                 "spellElements",
@@ -985,6 +1016,7 @@ public final class JsonPacks implements PacksApi {
                     "riding",
                     "rolling" -> GeneTrigger.Condition.moving(parts[0]);
             case "weather" -> GeneTrigger.Condition.weather(parts[1].trim());
+            case "season" -> GeneTrigger.Condition.season(parts[1].trim());
             case "night" -> GeneTrigger.Condition.atNight();
             case "day" -> GeneTrigger.Condition.atNight().not();
             case "sunlight" -> GeneTrigger.Condition.inSunlight();

@@ -278,6 +278,10 @@
     {"id": "test:grimoire", "name": "Test Grimoire",
      "pool": ["test:strike", "test:ember", "test:frost"], "chance": 0.5, "desperate": 2, "novice": 2, "noviceBelow": 3}
   ],
+  "calendar": {
+    "seasons": [{"name": "bright", "days": 2}, {"name": "dim", "days": 2}],
+    "events": [{"flag": "test-festival", "from": 1, "to": 1}]
+  },
   "spellElements": [
     {"id": "test:ember-element", "name": "Ember", "energy": "test:focus", "cost": 2, "damage": 3, "mark": "test:brand"}
   ],
