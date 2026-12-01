@@ -426,6 +426,11 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.conditions(facts);
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> actions.restore(joined.player().id()));
         actions.present(holder -> npc.test(holder)
                 || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
         AgingService aging = new AgingService(

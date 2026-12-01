@@ -298,6 +298,7 @@ public final class ActionService implements ActionsApi {
                 .filter(source -> source.startsWith(STATUS))
                 .toList();
         statuses.forEach(source -> {
+            carried.getOrDefault(holder, new HashMap<>()).remove(source);
             timed.remove(source);
             powers.set(holder, source, List.of());
         });
@@ -392,7 +393,26 @@ public final class ActionService implements ActionsApi {
         String source = prefix + bonus.traitId();
         bonuses.computeIfAbsent(player, id -> new HashMap<>())
                 .put(source, clock.instant().plus(bonus.time()));
-        powers.set(player, source, List.of(new Contribution.TraitBonus(bonus.traitId(), bonus.value())));
+        Contribution given = new Contribution.TraitBonus(bonus.traitId(), bonus.value());
+        if (prefix.equals(STATUS)) {
+            carried.computeIfAbsent(player, id -> new HashMap<>()).put(source, given);
+        }
+        powers.set(player, source, List.of(given));
+    }
+
+    // What each status gives, kept so that it can be given again to a player who comes back before it ends.
+    private final Map<PlayerId, Map<String, Contribution>> carried = new HashMap<>();
+
+    /** Gives a player who joined the statuses others put on them that have not run out: leaving cures nothing. */
+    public synchronized void restore(PlayerId player) {
+        Instant now = clock.instant();
+        Map<String, Instant> timed = bonuses.getOrDefault(player, Map.of());
+        carried.getOrDefault(player, Map.of()).forEach((source, given) -> {
+            Instant until = timed.get(source);
+            if (until != null && now.isBefore(until)) {
+                powers.set(player, source, List.of(given));
+            }
+        });
     }
 
     /** Ends the timed bonuses whose time is up; called every second. */
@@ -402,14 +422,29 @@ public final class ActionService implements ActionsApi {
             if (now.isBefore(entry.getValue())) {
                 return false;
             }
-            powers.set(player, entry.getKey(), List.of());
+            Map<String, Contribution> kept = carried.get(player);
+            if (kept != null) {
+                kept.remove(entry.getKey());
+            }
+            // Nothing is set for one who is away: their status simply is not there when they come back.
+            if (present.test(player)) {
+                powers.set(player, entry.getKey(), List.of());
+            }
             return true;
         }));
     }
 
     /** Drops the timed bonuses of a player who left. */
     public synchronized void forget(PlayerId player) {
-        bonuses.remove(player);
+        // The statuses others gave stay on the clock; a player's own bonuses end with their visit.
+        Map<String, Instant> timed = bonuses.get(player);
+        if (timed != null) {
+            timed.keySet().removeIf(source -> !source.startsWith(STATUS));
+            if (timed.isEmpty()) {
+                bonuses.remove(player);
+                carried.remove(player);
+            }
+        }
         lastUsed.remove(player);
         lastHurt.remove(player);
     }

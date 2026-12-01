@@ -130,4 +130,37 @@ class CastScaleTest {
         plain.cast(ANA, "fire", Duration.ofSeconds(2), spell);
         assertThat(ran).containsExactly(spell);
     }
+
+    @Test
+    void aStatusFromSomeoneElseIsStillThereWhenThePlayerComesBack() {
+        List<String> set = new ArrayList<>();
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("set")) {
+                        set.add(args[1] + "=" + ((List<?>) args[2]).size());
+                    }
+                    return method.getName().equals("trait") ? 0.0 : null;
+                });
+        ActionService actions = new ActionService(
+                (player, action) -> {},
+                powers,
+                quiet(EnergiesApi.class),
+                quiet(FormsApi.class),
+                quiet(ProgressApi.class),
+                quiet(LevelsApi.class),
+                quiet(ChoicesApi.class),
+                quiet(SummonsApi.class),
+                (message, error) -> {},
+                Clock.fixed(now, ZoneOffset.UTC));
+        actions.status(ANA, new Action.Bonus("helixcore:silenced", 1, Duration.ofMinutes(5)));
+        actions.forget(ANA);
+        set.clear();
+        actions.restore(ANA);
+        assertThat(set).as("leaving cured nothing").containsExactly("status:helixcore:silenced=1");
+
+        set.clear();
+        actions.dispel(ANA);
+        actions.restore(ANA);
+        assertThat(set).as("dispelled for good").containsExactly("status:helixcore:silenced=0");
+    }
 }
