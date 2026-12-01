@@ -332,4 +332,18 @@ class PowerServiceTest {
 
         assertThat(powers.trait(ANA, "demo:health")).isZero();
     }
+
+    @Test
+    void aTraitsTotalCanBeScaledAndTheFactorsOfSeveralSourcesMultiply() {
+        powers.set(
+                ANA, "genes", List.of(new Contribution.TraitBonus("fury", 4), new Contribution.TraitBonus("fangs", 4)));
+        powers.scale(ANA, "species", Map.of("*", 0.5, "fury", 3.0));
+        assertThat(powers.trait(ANA, "fury")).isEqualTo(12.0);
+        assertThat(powers.trait(ANA, "fangs")).as("every trait not named").isEqualTo(2.0);
+        powers.scale(ANA, "curse", Map.of("fury", 0.5));
+        assertThat(powers.trait(ANA, "fury")).isEqualTo(6.0);
+        powers.scale(ANA, "species", Map.of());
+        powers.scale(ANA, "curse", Map.of());
+        assertThat(powers.trait(ANA, "fangs")).isEqualTo(4.0);
+    }
 }

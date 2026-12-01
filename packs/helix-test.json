@@ -31,7 +31,7 @@
   "species": [{"id": "test:tester", "name": "Tester", "tags": ["tester"]},
               {"id": "test:shade", "name": "Shade", "tags": ["shade"],
                "gives": [{"trait": "helixcore:dark-vision", "value": 1}]},
-              {"id": "test:twilight", "name": "Twilight", "tags": ["tester", "shade"],
+              {"id": "test:twilight", "name": "Twilight", "tags": ["tester", "shade"], "scales": {"test:tester-age": 2},
                "gives": [{"trait": "helixcore:strength", "value": 0.2}],
                "removes": ["test:sunburn"]}],
   "genes": [

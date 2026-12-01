@@ -63,6 +63,16 @@ public interface PowersApi {
     default void suppress(PlayerId player, String source, java.util.Set<String> ids) {}
 
     /**
+     * Makes traits of a player count for more or less, whatever gives them: a hybrid with half the strength of
+     * each bloodline. The factors of every source multiply.
+     *
+     * @param player the player
+     * @param source who scales them, such as {@code species}
+     * @param factors what each trait's total is multiplied by, by trait id; {@code *} is every trait not named
+     */
+    default void scale(PlayerId player, String source, java.util.Map<String, Double> factors) {}
+
+    /**
      * @param player the player
      * @return the value of every registered trait for the player
      */

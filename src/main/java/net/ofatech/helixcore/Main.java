@@ -1224,6 +1224,20 @@ public final class Main extends JavaPlugin {
                 energies,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body));
+        // A warp of the game (a teleporter somebody set down) is a place of its maker: theirs, their group's and
+        // their guests'. shortcut: the maker must be online for the others, since the game keeps only a name.
+        travel.owned(places::warps, (owner, player) -> {
+            var asking = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value());
+            if (asking != null && owner.equalsIgnoreCase(asking.getUsername())
+                    || owner.equalsIgnoreCase(player.value().toString())) {
+                return true;
+            }
+            return HytalePlayers.byName(owner)
+                    .map(maker -> groups.companions(player).contains(maker.value())
+                            || homes.of(maker).stream()
+                                    .anyMatch(home -> home.guests().contains(player.value())))
+                    .orElse(false);
+        });
         actions.onTravel((player, action) -> {
             if (action instanceof Action.Discover discover) {
                 travel.discover(player, discover.waypointId());

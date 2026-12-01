@@ -34,6 +34,7 @@ public final class PowerService implements PowersApi {
     private final Map<String, Trait> traits = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, List<Contribution>>> sources = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, Set<String>>> suppressed = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Map<String, Map<String, Double>>> scaled = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
 
     public PowerService(AbilityService abilities, TraitEffects effects) {
@@ -79,6 +80,31 @@ public final class PowerService implements PowersApi {
             return next;
         });
         refresh(player);
+    }
+
+    @Override
+    public void scale(PlayerId player, String source, Map<String, Double> factors) {
+        Guard.notBlank(source, "source");
+        Map<String, Double> given = Map.copyOf(factors);
+        scaled.compute(Guard.notNull(player, "player"), (id, bySource) -> {
+            Map<String, Map<String, Double>> next = bySource == null ? new TreeMap<>() : new TreeMap<>(bySource);
+            if (given.isEmpty()) {
+                next.remove(source);
+            } else {
+                next.put(source, given);
+            }
+            return next;
+        });
+        refresh(player);
+    }
+
+    // What a trait's total is multiplied by for a player, every source's factor together.
+    private double factor(PlayerId player, String traitId) {
+        double factor = 1;
+        for (Map<String, Double> factors : scaled.getOrDefault(player, Map.of()).values()) {
+            factor *= factors.getOrDefault(traitId, factors.getOrDefault("*", 1.0));
+        }
+        return factor;
     }
 
     // Everything a player is not to have, whoever said so.
@@ -149,6 +175,9 @@ public final class PowerService implements PowersApi {
                 values.put(id, given.stream().mapToDouble(Double::doubleValue).sum()));
         traits.values()
                 .forEach(trait -> values.put(trait.id(), trait.combine(bonuses.getOrDefault(trait.id(), List.of()))));
+        if (scaled.containsKey(player)) {
+            values.replaceAll((id, value) -> value * factor(player, id));
+        }
         return values;
     }
 
@@ -226,6 +255,7 @@ public final class PowerService implements PowersApi {
     /** Drops what is kept in memory for a player who left. */
     public void forget(PlayerId player) {
         suppressed.remove(player);
+        scaled.remove(player);
         sources.remove(player);
     }
 }

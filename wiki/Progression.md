@@ -244,3 +244,12 @@ So "craft ten potions" is a task on `craft:Potion_Health` with a target of 10.
   zero counts as set for us. The game's creatures and blocks can read ours, and ours theirs.
 - A **standing** whose id is the id of one of the game's reputation groups moves that reputation by the same
   amount, in whole numbers, so the game's own creatures warm or cool to the player with it.
+
+## The game's warps as places
+
+A warp of the game, such as the one a teleporter block makes when a player sets it down, shows up as a place
+to travel to with the id `warp:<warp id>`. It is its maker's: the maker can travel to it, and so can the
+members of the maker's group and the guests of the maker's home. Nobody else sees it. Nothing has to be
+registered and nothing is saved; a warp removed is gone from the list.
+
+Known limit: the game keeps only the maker's name, so for group members and guests the maker has to be online.

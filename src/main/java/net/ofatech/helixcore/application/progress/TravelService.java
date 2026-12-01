@@ -39,6 +39,46 @@ public final class TravelService implements TravelApi {
         this.notices = notices;
     }
 
+    private volatile java.util.function.Supplier<Collection<Waypoint.Owned>> owned = java.util.List::of;
+    private volatile java.util.function.BiPredicate<String, PlayerId> welcome = (owner, player) -> false;
+
+    /**
+     * Adds places that are somebody's, such as the game's warps. They are asked for each time, so one that is
+     * made or removed shows at once, and none of them is saved.
+     *
+     * @param owned the places there are now
+     * @param welcome whether a player may use the places of an owner: the owner, their group, their guests
+     */
+    public void owned(
+            java.util.function.Supplier<Collection<Waypoint.Owned>> owned,
+            java.util.function.BiPredicate<String, PlayerId> welcome) {
+        this.owned = owned;
+        this.welcome = welcome;
+    }
+
+    // The owner of a place that is somebody's; null for a place of the server.
+    private String ownerOf(String waypointId) {
+        for (Waypoint.Owned place : owned.get()) {
+            if (place.place().id().equals(waypointId)) {
+                return place.owner();
+            }
+        }
+        return null;
+    }
+
+    private Waypoint find(String waypointId) {
+        Waypoint waypoint = waypoints.get(waypointId);
+        if (waypoint != null) {
+            return waypoint;
+        }
+        for (Waypoint.Owned place : owned.get()) {
+            if (place.place().id().equals(waypointId)) {
+                return place.place();
+            }
+        }
+        return null;
+    }
+
     @Override
     public void register(Waypoint waypoint) {
         waypoints.put(waypoint.id(), waypoint);
@@ -48,13 +88,19 @@ public final class TravelService implements TravelApi {
      * @return every registered place, in id order
      */
     public Collection<Waypoint> registered() {
-        return new TreeMap<>(waypoints).values();
+        TreeMap<String, Waypoint> all = new TreeMap<>(waypoints);
+        owned.get().forEach(place -> all.putIfAbsent(place.place().id(), place.place()));
+        return all.values();
     }
 
     /**
      * @return whether a player can travel to a place: it is known to all, or they have found it
      */
     public boolean found(PlayerId player, Waypoint waypoint) {
+        if (!waypoints.containsKey(waypoint.id())) {
+            String owner = ownerOf(waypoint.id());
+            return owner != null && welcome.test(owner, player);
+        }
         return waypoint.known() || store.load(player).found().contains(waypoint.id());
     }
 
@@ -72,7 +118,7 @@ public final class TravelService implements TravelApi {
 
     @Override
     public Result<Waypoint> travel(PlayerId player, String waypointId) {
-        Waypoint waypoint = waypointId == null ? null : waypoints.get(waypointId);
+        Waypoint waypoint = waypointId == null ? null : find(waypointId);
         if (waypoint == null) {
             return Result.failure(Error.notFound("Travel.Unknown", "There is no place " + waypointId + "."));
         }

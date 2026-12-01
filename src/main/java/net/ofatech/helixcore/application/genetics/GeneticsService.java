@@ -281,6 +281,7 @@ public final class GeneticsService implements GeneticsApi {
                 player,
                 "species",
                 now.map(species -> Set.copyOf(species.removes())).orElse(Set.of()));
+        powers.scale(player, "species", now.map(Species::scales).orElse(Map.of()));
         powers.set(player, "species", now.map(Species::gives).orElse(List.of()));
         return Optional.of(id);
     }

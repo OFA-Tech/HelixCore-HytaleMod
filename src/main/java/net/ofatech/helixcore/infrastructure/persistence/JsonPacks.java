@@ -84,6 +84,17 @@ public final class JsonPacks implements PacksApi {
     private volatile java.util.function.BiConsumer<String, String> scrolls = (item, ability) -> {};
     private volatile java.util.function.Consumer<Discovery> discoveries = discovery -> {};
 
+    private static Map<String, Double> scales(JsonObject o) {
+        Map<String, Double> scales = new HashMap<>();
+        if (o.has("scales")) {
+            o.getAsJsonObject("scales")
+                    .entrySet()
+                    .forEach(
+                            scale -> scales.put(scale.getKey(), scale.getValue().getAsDouble()));
+        }
+        return scales;
+    }
+
     /**
      * @param discoveries registers a pool of abilities that are discovered by fighting
      */
@@ -376,7 +387,8 @@ public final class JsonPacks implements PacksApi {
                                 text(o, "name"),
                                 new LinkedHashSet<>(texts(o, "tags")),
                                 gives(o),
-                                texts(o, "removes"))));
+                                texts(o, "removes"),
+                                scales(o))));
         each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
         each(pack, "meters", name, problems, o -> {
             Map<String, Double> gains = new HashMap<>();

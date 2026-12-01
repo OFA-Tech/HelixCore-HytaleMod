@@ -79,4 +79,44 @@ public final class HytaleTravel implements Traveller, Places {
                 },
                 false);
     }
+
+    /** The id every place made from a warp of the game begins with. */
+    public static final String WARP = "warp:";
+
+    /**
+     * @return the game's warps, each as a place of the player who made it; none if the game has none or its
+     *     warps cannot be read
+     */
+    // The game marks its warps as deprecated without naming what replaces them; this is the one use.
+    @SuppressWarnings("deprecation")
+    public java.util.List<Waypoint.Owned> warps() {
+        java.util.List<Waypoint.Owned> places = new java.util.ArrayList<>();
+        try {
+            var plugin = com.hypixel.hytale.builtin.teleport.TeleportPlugin.get();
+            if (plugin == null || !plugin.isWarpsLoaded()) {
+                return places;
+            }
+            for (com.hypixel.hytale.builtin.teleport.Warp warp :
+                    java.util.List.copyOf(plugin.getWarps().values())) {
+                if (warp.getId() == null || warp.getCreator() == null || warp.getTransform() == null) {
+                    continue;
+                }
+                var at = warp.getTransform().getPosition();
+                places.add(new Waypoint.Owned(
+                        new Waypoint(
+                                WARP + warp.getId(),
+                                warp.getId(),
+                                warp.getWorld() == null ? "" : warp.getWorld(),
+                                at.x,
+                                at.y,
+                                at.z,
+                                Optional.empty(),
+                                false),
+                        warp.getCreator()));
+            }
+        } catch (RuntimeException e) {
+            errors.accept("Could not read the game's warps", e);
+        }
+        return places;
+    }
 }

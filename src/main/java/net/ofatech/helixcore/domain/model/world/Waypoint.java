@@ -29,6 +29,15 @@ public record Waypoint(
     }
 
     /**
+     * A place that is somebody's: the warp of a teleporter a player set down. Only its maker and those the
+     * maker stands with can travel to it.
+     *
+     * @param place the place
+     * @param owner the name of the player who made it, as the game keeps it
+     */
+    public record Owned(Waypoint place, String owner) {}
+
+    /**
      * What is saved about one player's travels.
      *
      * @param found the ids of the places they have found

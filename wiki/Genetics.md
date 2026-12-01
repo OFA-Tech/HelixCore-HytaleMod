@@ -112,3 +112,17 @@ blend with no rule, the id is the ids joined with `+`.
 Whether a mixed character shows a bloodline depends on the genes as always: a recessive allele from one
 parent can lie hidden, and a dormant gene waits for its trigger. A hybrid whose wolf blood sleeps until the
 first full moon is a dormant gene, and their species changes the night it wakes.
+
+### Weaker or stronger mixes
+
+Whether mixed blood is a price or a prize is yours to say. Besides `gives` and `removes`, a species can carry
+`scales`: a factor for a trait's total, by trait id, with `*` for every trait not named.
+
+```json
+{"id": "mymod:hybrid", "name": "Hybrid", "tags": ["vampire", "werewolf"],
+ "scales": {"*": 0.5, "mymod:fury": 2}}
+```
+
+That hybrid has half of every trait and twice the fury. A factor applies to the trait's whole total for the
+player, whatever gives it, an item's bonus included. Factors of several species a player is of multiply.
+From code: the sixth argument of `new Species(...)`, or `api.powers().scale(player, source, factors)`.

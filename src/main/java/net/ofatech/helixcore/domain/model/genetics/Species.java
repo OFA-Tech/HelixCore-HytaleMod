@@ -27,8 +27,22 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
  * @param gives what a player has for being of it, on top of what their genes and their other species give
  * @param removes ids of what a player of it does not have, whatever would give it: a trait, an ability, an
  *     energy, a look or a trail. A hybrid that does not burn in the sun removes the trait that burns
+ * @param scales what a player of it has more or less of: a factor for a trait's total, by trait id, with
+ *     {@code *} for every trait not named. Whether mixed blood is weaker or stronger is the author's to say:
+ *     {@code {"*": 0.5}} halves a hybrid, {@code {"mymod:fury": 2}} doubles one trait
  */
-public record Species(String id, String name, Set<String> tags, List<Contribution> gives, List<String> removes) {
+public record Species(
+        String id,
+        String name,
+        Set<String> tags,
+        List<Contribution> gives,
+        List<String> removes,
+        java.util.Map<String, Double> scales) {
+
+    /** A species that scales nothing. */
+    public Species(String id, String name, Set<String> tags, List<Contribution> gives, List<String> removes) {
+        this(id, name, tags, gives, removes, java.util.Map.of());
+    }
 
     /** A species that adds and removes nothing of its own. */
     public Species(String id, String name, Set<String> tags) {
@@ -46,6 +60,7 @@ public record Species(String id, String name, Set<String> tags, List<Contributio
         tags = Set.copyOf(Guard.notNull(tags, "tags"));
         gives = List.copyOf(Guard.notNull(gives, "gives"));
         removes = List.copyOf(Guard.notNull(removes, "removes"));
+        scales = java.util.Map.copyOf(Guard.notNull(scales, "scales"));
         if (tags.isEmpty()) {
             throw new DomainException("Species " + id + " needs at least one tag");
         }
@@ -98,17 +113,20 @@ public record Species(String id, String name, Set<String> tags, List<Contributio
         Set<String> blended = new LinkedHashSet<>();
         List<Contribution> gives = new ArrayList<>();
         Set<String> removes = new LinkedHashSet<>();
+        java.util.Map<String, Double> scales = new java.util.TreeMap<>();
         for (Species species : matched) {
             blended.addAll(species.tags());
             gives.addAll(species.gives());
             removes.addAll(species.removes());
+            species.scales().forEach((trait, factor) -> scales.merge(trait, factor, (a, b) -> a * b));
         }
         return Optional.of(new Species(
                 String.join("+", named.stream().map(Species::id).toList()),
                 String.join("-", named.stream().map(Species::name).toList()),
                 blended,
                 gives,
-                List.copyOf(removes)));
+                List.copyOf(removes),
+                scales));
     }
 
     /**
