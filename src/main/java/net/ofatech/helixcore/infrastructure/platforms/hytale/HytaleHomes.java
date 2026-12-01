@@ -283,7 +283,7 @@ public final class HytaleHomes implements Rooms {
                 if (player == null || type == null || !beds.test(type.getId())) {
                     return;
                 }
-                Vector3i at = event.getTargetBlock();
+                Vector3i at = new Vector3i(event.getTargetBlock());
                 World world = store.getExternalData().getWorld();
                 PlayerId id = PlayerId.of(player.getUuid());
                 // After this tick: what follows may add an entity or move the player.
@@ -319,7 +319,7 @@ public final class HytaleHomes implements Rooms {
                 if (player == null || type == null || !centres.test(type.getId())) {
                     return;
                 }
-                Vector3i at = event.getTargetBlock();
+                Vector3i at = new Vector3i(event.getTargetBlock());
                 World world = store.getExternalData().getWorld();
                 PlayerId id = PlayerId.of(player.getUuid());
                 world.execute(() -> report(
@@ -356,7 +356,7 @@ public final class HytaleHomes implements Rooms {
                 if (player == null || type == null || !beds.test(type.getId())) {
                     return;
                 }
-                Vector3i at = event.getTargetBlock();
+                Vector3i at = new Vector3i(event.getTargetBlock());
                 PlayerId id = PlayerId.of(player.getUuid());
                 try {
                     Optional<String> refused = listener.broken(

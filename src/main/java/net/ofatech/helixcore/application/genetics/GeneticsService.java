@@ -44,8 +44,22 @@ public final class GeneticsService implements GeneticsApi {
     private final Map<String, Species> species = new ConcurrentHashMap<>();
     // The species each online player was last given the gifts of.
     private final Map<PlayerId, String> settled = new ConcurrentHashMap<>();
-    // Players whose DNA was written since they joined: their next species is a change, not a return.
-    private final Set<PlayerId> fresh = ConcurrentHashMap.newKeySet();
+    // Players who joined a moment ago and whose genes, items and statuses are still being given back.
+    private final Set<PlayerId> arriving = ConcurrentHashMap.newKeySet();
+
+    /**
+     * @param player a player
+     * @param arriving true from the moment they join until what they had is given back; the species they are
+     *     found to be in that time is the one they left as, and is not signalled
+     */
+    public void arriving(PlayerId player, boolean arriving) {
+        if (arriving) {
+            this.arriving.add(player);
+        } else {
+            this.arriving.remove(player);
+        }
+    }
+
     private volatile int mixing = 1;
     private final Map<String, Race> races = new ConcurrentHashMap<>();
     private final Map<PlayerId, GeneticState> states = new ConcurrentHashMap<>();
@@ -295,8 +309,8 @@ public final class GeneticsService implements GeneticsApi {
         if (id.equals(before == null ? "" : before)) {
             return Optional.empty();
         }
-        // The first look after they joined is not a change: they come back as what they were.
-        boolean returning = before == null && !id.isEmpty() && !fresh.remove(player);
+        // While they arrive, what they are is put together piece by piece: none of it is a change.
+        boolean returning = arriving.contains(player);
         // Setting it changes what the player has, which calls back here: by then it is settled, and stops.
         powers.suppress(
                 player,
@@ -384,7 +398,6 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     private void change(PlayerId player, GeneticState next) {
-        fresh.add(player);
         states.put(player, next);
         store.save(player, next);
         sync(player);

@@ -292,6 +292,16 @@ public final class Main extends JavaPlugin {
         HytaleFacts facts = new HytaleFacts();
         GeneticsService genetics =
                 new GeneticsService(new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
+        // Subscribed before anything gives a player back what they had, so that none of it counts as a change of
+        // species; three seconds is far longer than a join takes and far shorter than picking a race.
+        controlCore.events().subscribe(PlayerJoined.class, joined -> {
+            PlayerId arrived = joined.player().id();
+            genetics.arriving(arrived, true);
+            fast.schedule(
+                    guarded("arrival", () -> genetics.arriving(arrived, false)),
+                    3,
+                    java.util.concurrent.TimeUnit.SECONDS);
+        });
         ProgressService progress = new ProgressService(
                 new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
                 new JsonStateStore<>(data, "quests", Quest.State.class, Quest.State.EMPTY),
@@ -621,7 +631,7 @@ public final class Main extends JavaPlugin {
                     genetics.forget(holder);
                     powers.forget(holder);
                     forms.forget(holder);
-                    actions.forget(holder);
+                    actions.drop(holder);
                     actionWorld.forget(holder);
                     npcAbilities.remove(holder);
                     energies.forget(holder);
@@ -1566,6 +1576,10 @@ public final class Main extends JavaPlugin {
                     var known = spells.known(player);
                     return known.isEmpty() ? "You have learnt no spell parts." : String.join(", ", known);
                 });
+        abilities.beforeUse(
+                (player, ability) -> ability.id().equals(net.ofatech.helixcore.domain.model.ability.CustomSpell.ABILITY)
+                        ? java.util.Optional.of(spells.refusal(player)).filter(reason -> !reason.isEmpty())
+                        : java.util.Optional.empty());
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
         TrainingService training = new TrainingService(energies, powers, progress::signal);
         training.onOpen(drillPage::open);
@@ -1959,14 +1973,23 @@ public final class Main extends JavaPlugin {
         });
         // A date of the calendar holds its flag while it lasts. The day is the one of the world the first player
         // online is in: shortcut, one calendar for the server; upgrade if worlds are to keep their own dates.
+        java.util.concurrent.atomic.AtomicLong calendarDay = new java.util.concurrent.atomic.AtomicLong();
         ticks.put("calendar", () -> {
             var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayers();
             if (calendar.get().events().isEmpty() || online.isEmpty() || flagsLater.get() == null) {
                 return;
             }
-            int today = calendar.get()
-                    .dayOfYear(facts.day(PlayerId.of(online.iterator().next().getUuid())));
-            calendar.get().events().forEach(event -> flagsLater.get().set(event.flag(), event.on(today)));
+            long day = facts.day(PlayerId.of(online.iterator().next().getUuid()));
+            // Day 0 is also what "could not ask" looks like: once a later day was seen, it is not believed.
+            if (day == 0 && calendarDay.get() > 1) {
+                return;
+            }
+            calendarDay.set(day);
+            int today = calendar.get().dayOfYear(day);
+            // One answer for each flag: two dates may share one, and it is set while either is on.
+            java.util.Map<String, Boolean> on = new java.util.TreeMap<>();
+            calendar.get().events().forEach(event -> on.merge(event.flag(), event.on(today), Boolean::logicalOr));
+            on.forEach((flag, set) -> flagsLater.get().set(flag, set));
         });
         command("hx-date", "Tells the date by the server's calendar", null, java.util.List.of(), (player, args) -> {
             var dates = calendar.get();

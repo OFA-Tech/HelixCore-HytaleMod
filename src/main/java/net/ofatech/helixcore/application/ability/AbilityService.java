@@ -250,6 +250,12 @@ public final class AbilityService implements AbilitiesApi {
         if (pays) {
             for (ItemCost item : priced.items()) {
                 if (inventory.count(player, item.itemId()) < item.count()) {
+                    Session session = session(player);
+                    synchronized (session) {
+                        session.inputs = List.of();
+                        session.charging.remove(priced.id());
+                    }
+                    listeners.forEach(listener -> listener.accept(player));
                     return Result.failure(Error.conflict(
                             "Ability.MissingItems",
                             priced.displayName() + " needs " + item.count() + " " + item.itemId() + "."));

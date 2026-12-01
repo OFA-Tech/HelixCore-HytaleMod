@@ -79,33 +79,47 @@ public final class EquipmentService implements ItemsApi {
             return "What you hold cannot be made better.";
         }
         String itemId = upgrade.itemId();
+        // Asked and taken outside the lock: each waits for the player's world.
+        int next = level(player, itemId) + 1;
+        if (next > upgrade.levels()) {
+            return itemId + " is as good as it gets.";
+        }
+        if (upgrade.price().isPresent()
+                && energy.available(player, upgrade.price().get().resource())
+                        < upgrade.price().get().amount() * next) {
+            return "Level " + next + " costs "
+                    + (long) (upgrade.price().get().amount() * next) + " "
+                    + upgrade.price().get().resource() + ".";
+        }
+        for (var cost : upgrade.items()) {
+            if (items.count(player, cost.itemId()) < cost.count() * next) {
+                return "Level " + next + " needs " + cost.count() * next + " " + cost.itemId() + ".";
+            }
+        }
         synchronized (this) {
-            int next = level(player, itemId) + 1;
-            if (next > upgrade.levels()) {
-                return itemId + " is as good as it gets.";
+            // Two presses at once: only the first finds the level it counted from.
+            if (level(player, itemId) != next - 1) {
+                return itemId + " is being worked on.";
             }
-            if (upgrade.price().isPresent()
-                    && energy.available(player, upgrade.price().get().resource())
-                            < upgrade.price().get().amount() * next) {
-                return "Level " + next + " costs "
-                        + (long) (upgrade.price().get().amount() * next) + " "
-                        + upgrade.price().get().resource() + ".";
-            }
-            for (var cost : upgrade.items()) {
-                if (items.count(player, cost.itemId()) < cost.count() * next) {
-                    return "Level " + next + " needs " + cost.count() * next + " " + cost.itemId() + ".";
-                }
-            }
-            for (var cost : upgrade.items()) {
-                items.take(player, cost.itemId(), cost.count() * next);
-            }
-            upgrade.price().ifPresent(price -> energy.spend(player, price.resource(), price.amount() * next));
             levels.save(player, levels.load(player).with(itemId, next));
             // What the item gives changed without the item changing: look again from nothing.
             seen.remove(player);
         }
+        boolean taken = true;
+        for (var cost : upgrade.items()) {
+            taken &= items.take(player, cost.itemId(), cost.count() * next);
+        }
+        if (!taken) {
+            synchronized (this) {
+                levels.save(player, levels.load(player).with(itemId, next - 1));
+                seen.remove(player);
+            }
+            refresh(player);
+            return "The items for level " + next + " could not be taken.";
+        }
+        upgrade.price().ifPresent(price -> energy.spend(player, price.resource(), price.amount() * next));
         refresh(player);
-        return itemId + " is now level " + level(player, itemId) + ".";
+        return itemId + " is now level " + next + ".";
     }
 
     public EquipmentService(PlayerItems items, StateStore<AccessorySlot.State> store, PowersApi powers) {

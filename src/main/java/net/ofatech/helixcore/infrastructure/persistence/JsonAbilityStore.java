@@ -60,7 +60,8 @@ public final class JsonAbilityStore implements AbilityStore {
                                     instance.mode(),
                                     instance.usesDay() == null ? 0 : instance.usesDay(),
                                     instance.uses() == null ? 0 : instance.uses())));
-            return new PlayerAbilities(Set.copyOf(saved.granted()), instances, saved.slots(), saved.loadouts());
+            return new PlayerAbilities(Set.copyOf(saved.granted()), instances, saved.slots(), saved.loadouts())
+                    .recovered();
         } catch (JsonParseException | NullPointerException e) {
             // Keep what could not be read, so the next save does not destroy it.
             data.put(player, MOD, KEY + ".broken", json.get());

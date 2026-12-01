@@ -81,6 +81,25 @@ public record PlayerAbilities(
     public PlayerAbilities withLoadout(String from, String to) {
         Map<String, Map<Integer, String>> kept = new HashMap<>(loadouts);
         kept.put(from, slots);
-        return new PlayerAbilities(granted, instances, kept.getOrDefault(to, slots), kept);
+        Map<Integer, String> back = kept.getOrDefault(to, slots);
+        if (to.isEmpty()) {
+            // Their own slots are in use again: nothing is kept for "no form" until the next form.
+            kept.remove(to);
+        }
+        return new PlayerAbilities(granted, instances, back, kept);
+    }
+
+    /**
+     * What was saved while the player was in a form, read back when they are in none: their own slots return.
+     * Forms are not kept between visits, so slots kept for "no form" can only mean the server stopped with the
+     * player in one.
+     */
+    public PlayerAbilities recovered() {
+        if (!loadouts.containsKey("")) {
+            return this;
+        }
+        Map<String, Map<Integer, String>> kept = new HashMap<>(loadouts);
+        Map<Integer, String> own = kept.remove("");
+        return new PlayerAbilities(granted, instances, own, kept);
     }
 }

@@ -31,4 +31,24 @@ class LoadoutTest {
         assertThat(new PlayerAbilities(Set.of(), Map.of(), Map.of(), null).loadouts())
                 .isEmpty();
     }
+
+    @Test
+    void aPlayerSavedWhileInAFormGetsTheirOwnSlotsBack() {
+        PlayerAbilities inForm = new PlayerAbilities(Set.of(), Map.of(), Map.of(1, "punch"))
+                .withLoadout("", "demon")
+                .withSlot(1, "black-slash");
+        assertThat(inForm.loadouts())
+                .as("their own are kept while the form is held")
+                .containsKey("");
+
+        PlayerAbilities afterCrash = inForm.recovered();
+        assertThat(afterCrash.slots()).containsExactly(Map.entry(1, "punch"));
+        assertThat(afterCrash.loadouts()).doesNotContainKey("");
+
+        PlayerAbilities leftProperly = inForm.withLoadout("demon", "");
+        assertThat(leftProperly.loadouts())
+                .as("nothing is kept for no form once it is in use")
+                .doesNotContainKey("");
+        assertThat(leftProperly.recovered()).isEqualTo(leftProperly);
+    }
 }

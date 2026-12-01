@@ -432,6 +432,8 @@ public final class ActionService implements ActionsApi {
             }
             return true;
         }));
+        bonuses.values().removeIf(Map::isEmpty);
+        carried.values().removeIf(Map::isEmpty);
     }
 
     /** Drops the timed bonuses of a player who left. */
@@ -447,6 +449,14 @@ public final class ActionService implements ActionsApi {
         }
         lastUsed.remove(player);
         lastHurt.remove(player);
+    }
+
+    /** Drops everything kept for a holder that is gone for good, such as a creature that died. */
+    public synchronized void drop(PlayerId holder) {
+        bonuses.remove(holder);
+        carried.remove(holder);
+        lastUsed.remove(holder);
+        lastHurt.remove(holder);
     }
 
     private volatile java.util.function.Predicate<PlayerId> present = holder -> true;

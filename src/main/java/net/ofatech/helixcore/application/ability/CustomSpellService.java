@@ -105,6 +105,25 @@ public final class CustomSpellService {
      * @return one line to tell the player why it was not cast; empty if it was
      */
     public String cast(PlayerId player) {
+        String refused = refusal(player);
+        if (!refused.isEmpty()) {
+            return refused;
+        }
+        CustomSpell spell = store.load(player).spell();
+        CustomSpell.Element element = elements.get(spell.elementId());
+        CustomSpell.Shape shape = shapes.get(spell.shapeId());
+        Cost cost = spell.cost(element, shape);
+        energy.spend(player, cost.resource(), cost.amount());
+        ready.put(player, clock.instant().plus(shape.cooldown()));
+        // The element is the school, so spell power and reactions work as for any other cast.
+        actions.cast(player, element.id(), java.time.Duration.ZERO, spell.actions(element, shape));
+        return "";
+    }
+
+    /**
+     * @return why the player's spell cannot be cast now; empty if it can
+     */
+    public String refusal(PlayerId player) {
         CustomSpell spell = store.load(player).spell();
         CustomSpell.Element element = spell == null ? null : elements.get(spell.elementId());
         CustomSpell.Shape shape = spell == null ? null : shapes.get(spell.shapeId());
@@ -124,15 +143,9 @@ public final class CustomSpellService {
         if (energy.available(player, cost.resource()) < cost.amount()) {
             return "Your spell costs " + (long) cost.amount() + " " + cost.resource() + ".";
         }
-        energy.spend(player, cost.resource(), cost.amount());
-        ready.put(player, now.plus(shape.cooldown()));
-        // The element is the school, so spell power and reactions work as for any other cast.
-        actions.cast(player, element.id(), java.time.Duration.ZERO, spell.actions(element, shape));
         return "";
     }
 
-    /** Drops what is kept in memory for a player who left. */
-    public void forget(PlayerId player) {
-        ready.remove(player);
-    }
+    /** Nothing is dropped for a player who left: a spell's cooldown outlives a visit, as an ability's does. */
+    public void forget(PlayerId player) {}
 }

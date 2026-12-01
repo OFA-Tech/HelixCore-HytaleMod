@@ -537,7 +537,8 @@ public final class JsonPacks implements PacksApi {
                 o -> spellParts.accept(new net.ofatech.helixcore.domain.model.ability.CustomSpell.Shape(
                         text(o, "id"),
                         text(o, "name"),
-                        Action.Target.valueOf(text(o, "target", "looked_at").toUpperCase(java.util.Locale.ROOT)),
+                        Action.Target.valueOf(
+                                text(o, "target", "looked_at").replace('-', '_').toUpperCase(java.util.Locale.ROOT)),
                         number(o, "range", 10),
                         number(o, "costTimes", 1),
                         o.has("cooldown") ? seconds(o, "cooldown") : Duration.ofSeconds(1))));
