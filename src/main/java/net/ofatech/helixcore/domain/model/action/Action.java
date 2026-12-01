@@ -346,6 +346,24 @@ public sealed interface Action {
     record Age(String agingId, long days) implements Action {}
 
     /**
+     * Ends what moves have put on the targets: the statuses others gave them, every mark they carry and the
+     * game's effects on them. On enemies it strips their guards; with {@code SELF} it cleanses the player.
+     *
+     * @param target who it reaches
+     * @param range how far, in blocks
+     */
+    record Dispel(Target target, double range) implements Action {}
+
+    /**
+     * Gives the player, for a while, the ability the one they look at used last: copy magic. Nothing happens
+     * if they look at nobody who has used an ability.
+     *
+     * @param range how far the one copied can be, in blocks
+     * @param time how long the copy is kept
+     */
+    record Copy(double range, Duration time) implements Action {}
+
+    /**
      * Shakes the camera of the players it reaches: the weight of a blow, the rumble of a cast. Creatures have
      * no camera and are passed over.
      *

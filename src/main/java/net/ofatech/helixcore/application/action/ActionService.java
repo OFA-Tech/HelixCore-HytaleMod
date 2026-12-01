@@ -23,6 +23,7 @@ public final class ActionService implements ActionsApi {
 
     private static final String BONUS = "bonus:";
     private static final String STATUS = "status:";
+    private static final String COPIED = "copied";
 
     private final ActionWorld world;
     private final PowersApi powers;
@@ -236,6 +237,9 @@ public final class ActionService implements ActionsApi {
 
     /** Called for every signal fired: runs the reactions to it. */
     public void onSignal(PlayerId player, String signal) {
+        if (signal.startsWith("ability:")) {
+            lastUsed.put(player, signal.substring("ability:".length()));
+        }
         reactions.getOrDefault(signal, List.of()).forEach(actions -> run(player, actions));
     }
 
@@ -247,6 +251,44 @@ public final class ActionService implements ActionsApi {
      */
     public void status(PlayerId holder, Action.Bonus status) {
         timed(holder, status, STATUS);
+    }
+
+    /**
+     * Ends every status others put on a holder.
+     *
+     * @return how many were ended
+     */
+    public synchronized int dispel(PlayerId holder) {
+        Map<String, Instant> timed = bonuses.get(holder);
+        if (timed == null) {
+            return 0;
+        }
+        List<String> statuses = timed.keySet().stream()
+                .filter(source -> source.startsWith(STATUS))
+                .toList();
+        statuses.forEach(source -> {
+            timed.remove(source);
+            powers.set(holder, source, List.of());
+        });
+        return statuses.size();
+    }
+
+    private final Map<PlayerId, String> lastUsed = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Gives a player, for a while, the ability another used last.
+     *
+     * @return the ability copied; empty if the other has used none
+     */
+    public synchronized java.util.Optional<String> copy(PlayerId player, PlayerId from, java.time.Duration time) {
+        String abilityId = lastUsed.get(from);
+        if (abilityId == null) {
+            return java.util.Optional.empty();
+        }
+        bonuses.computeIfAbsent(player, id -> new HashMap<>())
+                .put(COPIED, clock.instant().plus(time));
+        powers.set(player, COPIED, List.of(new Contribution.AbilityGrant(abilityId)));
+        return java.util.Optional.of(abilityId);
     }
 
     private void bonus(PlayerId player, Action.Bonus bonus) {

@@ -56,6 +56,24 @@ public final class HytaleActions implements ActionWorld {
     // The marks holders placed on targets; every use is inside synchronized (marks).
     private final Marks<Ref<EntityStore>> marks = new Marks<>();
     private volatile BiConsumer<UUID, Action.Bonus> statuses = (holder, status) -> {};
+    private volatile java.util.function.Consumer<UUID> dispels = holder -> {};
+    private volatile Copies copies = (player, from, time) -> {};
+
+    /** Hears a player copying the last ability of another holder. */
+    @FunctionalInterface
+    public interface Copies {
+        void copy(UUID player, UUID from, java.time.Duration time);
+    }
+
+    /**
+     * @param dispels ends the statuses a holder carries
+     * @param copies gives a player the last ability of another holder for a while
+     */
+    public void counters(java.util.function.Consumer<UUID> dispels, Copies copies) {
+        this.dispels = dispels;
+        this.copies = copies;
+    }
+
     private final HytaleActors actors;
     private volatile java.util.function.Function<UUID, java.util.Set<UUID>> companions = id -> java.util.Set.of();
 
@@ -218,6 +236,34 @@ public final class HytaleActions implements ActionWorld {
                     UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
                     if (holder != null) {
                         statuses.accept(holder, bonus);
+                    }
+                }
+            }
+            case Action.Dispel dispel -> {
+                List<Ref<EntityStore>> reached = dispel.target() == Target.SELF
+                        ? List.of(self)
+                        : targets(dispel.target(), dispel.range(), self, commands);
+                for (Ref<EntityStore> target : reached) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (holder != null) {
+                        dispels.accept(holder);
+                    }
+                    synchronized (marks) {
+                        marks.clear(target);
+                    }
+                    EffectControllerComponent effects =
+                            commands.getComponent(target, EffectControllerComponent.getComponentType());
+                    if (effects != null) {
+                        effects.clearEffects(target, commands);
+                    }
+                }
+            }
+            case Action.Copy copy -> {
+                UUID copier = playerId(self, commands);
+                for (Ref<EntityStore> target : targets(Target.LOOKED_AT, copy.range(), self, commands)) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (copier != null && holder != null) {
+                        copies.copy(copier, holder, copy.time());
                     }
                 }
             }

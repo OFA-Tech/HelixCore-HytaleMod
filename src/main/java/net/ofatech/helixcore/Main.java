@@ -519,6 +519,20 @@ public final class Main extends JavaPlugin {
                         }));
         actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
         actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
+        actionWorld.counters(
+                holder -> actions.dispel(PlayerId.of(holder)),
+                (copier, from, time) -> actions.copy(PlayerId.of(copier), PlayerId.of(from), time)
+                        .ifPresent(ability -> noticesLater
+                                .get()
+                                .post(
+                                        PlayerId.of(copier),
+                                        "Copied",
+                                        "You hold "
+                                                + abilities
+                                                        .find(ability)
+                                                        .map(found -> found.displayName())
+                                                        .orElse(ability)
+                                                + " for " + time.toSeconds() + " s.")));
         abilities.beforeUse((player, ability) -> powers.trait(player, HytaleTraitSystems.SILENCED) > 0
                 ? java.util.Optional.of("You are silenced.")
                 : java.util.Optional.empty());

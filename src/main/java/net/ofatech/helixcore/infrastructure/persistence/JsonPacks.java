@@ -1018,6 +1018,8 @@ public final class JsonPacks implements PacksApi {
                         case "design" -> new Action.Design(text(a, "block"), seconds(a, "time"));
                         case "grab" -> new Action.Grab(number(a, "range", 20), number(a, "distance", 4));
                         case "hurl" -> new Action.Hurl(number(a, "speed", 0));
+                        case "dispel" -> new Action.Dispel(target, range);
+                        case "copy" -> new Action.Copy(range, seconds(a, "time"));
                         case "status" ->
                             new Action.Status(
                                     target, range, text(a, "trait"), number(a, "value", 1), seconds(a, "time"));

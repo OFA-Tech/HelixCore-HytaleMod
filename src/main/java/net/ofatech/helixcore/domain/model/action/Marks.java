@@ -81,4 +81,20 @@ public final class Marks<T> {
         all.values().forEach(byMark -> byMark.values().removeIf(Map::isEmpty));
         all.values().removeIf(Map::isEmpty);
     }
+
+    /**
+     * Takes every mark off a target, whoever placed it.
+     *
+     * @return how many stacks it carried
+     */
+    public int clear(T target) {
+        int cleared = 0;
+        for (Map<String, Map<T, Stack>> byMark : all.values()) {
+            for (Map<T, Stack> byTarget : byMark.values()) {
+                Stack stack = byTarget.remove(target);
+                cleared += stack == null ? 0 : stack.count();
+            }
+        }
+        return cleared;
+    }
 }

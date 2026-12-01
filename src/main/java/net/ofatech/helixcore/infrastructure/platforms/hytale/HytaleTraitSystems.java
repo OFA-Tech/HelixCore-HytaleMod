@@ -60,6 +60,12 @@ public final class HytaleTraitSystems {
     /** Above zero: the holder takes no damage at all. For the moments of a dodge or a counter. */
     public static final String INVULNERABLE = "helixcore:invulnerable";
 
+    /**
+     * The part of each hit the holder turns back on whoever dealt it, from 0 to 0.9: a mirror. The holder
+     * takes the rest. Capped under 1 so that two mirrors facing each other run down instead of going on forever.
+     */
+    public static final String REFLECT = "helixcore:reflect";
+
     /** Above zero: the holder cannot use abilities. */
     public static final String SILENCED = "helixcore:silenced";
 
@@ -173,6 +179,21 @@ public final class HytaleTraitSystems {
                     traits.applyAsDouble(uuid, RESISTANCE + cause.getId().toLowerCase(Locale.ROOT));
             if (resistance != 0) {
                 damage.setAmount((float) Math.max(0, damage.getAmount() * (1 - Math.min(1, resistance))));
+            }
+            double reflect = Math.min(0.9, traits.applyAsDouble(uuid, REFLECT));
+            Ref<EntityStore> me = chunk.getReferenceTo(index);
+            if (reflect > 0
+                    && damage.getAmount() * reflect >= 0.5
+                    && damage.getSource() instanceof Damage.EntitySource source
+                    && source.getRef() != null
+                    && source.getRef().isValid()
+                    && !source.getRef().equals(me)) {
+                float back = (float) (damage.getAmount() * reflect);
+                damage.setAmount(damage.getAmount() - back);
+                DamageSystems.executeDamage(
+                        source.getRef(),
+                        commands,
+                        new Damage(new Damage.EntitySource(me), damage.getDamageCauseIndex(), back));
             }
             secondChance(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), damage);
         }

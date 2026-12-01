@@ -251,3 +251,16 @@ most 6 blocks from the centre. From code: `api.rites().register(new Rite(...))`.
 Known limits: the pattern is not used up, so the blocks stay for the next working; add an action that changes
 them if they should not. Actions happen at the player, not at the centre. Using the centre block also does
 whatever the game does with that block.
+
+## Countering what others do
+
+- **Dispel**: `new Action.Dispel(Action.Target.AROUND, 6)` ends what moves put on the targets: the statuses
+  others gave them, every mark they carry, and the game's effects on them. Aimed at enemies it strips their
+  guards and buffs; with `SELF` it cleanses the player. Pack: `{"do": "dispel", "target": "self"}`.
+- **Reflect**: the trait `helixcore:reflect` turns a part of every hit back on whoever dealt it, from 0 to
+  0.9, and the holder takes the rest. Give it as a status for a mirror that lasts a few seconds.
+- **Pierce** (already there): `helixcore:pierce` lets hits through a `helixcore:guard`. With dispel and
+  reflect it covers anti-magic, mirrors and seals.
+- **Copy**: `new Action.Copy(12, Duration.ofSeconds(30))` gives the player, for that long, the ability the one
+  they look at used last. Pack: `{"do": "copy", "range": 12, "time": 30}`. Only one copy is held at a time;
+  the player puts it in a slot from the wheel like any other ability.
