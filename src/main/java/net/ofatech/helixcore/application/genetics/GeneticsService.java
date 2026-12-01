@@ -153,6 +153,23 @@ public final class GeneticsService implements GeneticsApi {
         }
     }
 
+    /**
+     * Rolls one gene of a player again from the race they started as.
+     *
+     * @return the new genome, or why it could not be rolled
+     */
+    public synchronized Result<Genome> reroll(PlayerId player, String geneId) {
+        Race race = of(player).race().map(races::get).orElse(null);
+        Optional<Genome.Pair> pair = race == null ? Optional.empty() : Genomes.reroll(race, geneId, random);
+        if (pair.isEmpty()) {
+            return Result.failure(
+                    Error.conflict("Genetics.NotRolled", "The gene " + geneId + " is not one your race rolls."));
+        }
+        Genome next = of(player).genome().with(geneId, pair.get());
+        change(player, of(player).withGenome(next));
+        return Result.success(next);
+    }
+
     @Override
     public synchronized Result<Genome> mutate(PlayerId player, String geneId, String first, String second) {
         Gene gene = geneId == null ? null : genes.get(geneId);

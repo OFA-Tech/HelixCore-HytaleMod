@@ -365,6 +365,7 @@ public final class Main extends JavaPlugin {
         progress.wallet(energies);
         abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
         FormService forms = new FormService(powers, (player, signal) -> progress.signal(player, signal, 1), clock);
+        forms.onSwitch(abilities::loadout);
         EquipmentService equipment = new EquipmentService(
                 new HytaleItems(errors),
                 new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
@@ -429,6 +430,19 @@ public final class Main extends JavaPlugin {
         agingLater.set(aging);
         facts.ages(aging::age);
         actions.onAge((player, age) -> aging.add(player, age.agingId(), age.days()));
+        actions.onReroll((player, gene) -> {
+            var rolled = genetics.reroll(player, gene);
+            noticesLater
+                    .get()
+                    .post(
+                            player,
+                            "Reroll",
+                            rolled.isSuccess()
+                                    ? "Your " + gene + " is now "
+                                            + rolled.value().pairs().get(gene).first() + " / "
+                                            + rolled.value().pairs().get(gene).second() + "."
+                                    : rolled.error().description());
+        });
         controlCore
                 .events()
                 .subscribe(PlayerLeft.class, left -> aging.forget(left.player().id()));

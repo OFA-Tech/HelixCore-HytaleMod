@@ -101,3 +101,9 @@ api.forms().register(Form.of("mymod:super", "Super Form", gives).costing(new Cos
 In a pack: `"upkeep": {"energy": "mymod:ki", "amount": 4}` on the form. A form can have both a time it lasts
 and an upkeep; whichever runs out first ends it. To make holding it cheaper with practice, give a trait that
 raises the energy's regeneration from a skill tree on the ability that enters the form.
+
+## Each form has its own slots
+
+The ability slots a player sets while in a form are that form's. When they leave it their old slots come
+back, and when they enter it again so do the form's. The first time in a form they start from the slots they
+had. Nothing has to be set up; give the form its abilities in `gives` and the player arranges them once.

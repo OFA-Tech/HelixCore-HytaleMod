@@ -72,6 +72,7 @@ public final class FormService implements FormsApi {
         }
         leave(player);
         held.put(player, new Held(form, form.lasts().map(now::plus)));
+        switched.change(player, "", form.id());
         powers.set(player, SOURCE, form.gives());
         signal.accept(player, "form:" + form.id());
         return Result.success(form);
@@ -87,7 +88,20 @@ public final class FormService implements FormsApi {
             ready.computeIfAbsent(player, id -> new HashMap<>())
                     .put(was.form().id(), clock.instant().plus(was.form().cooldown()));
         }
+        switched.change(player, was.form().id(), "");
         powers.set(player, SOURCE, List.of());
+    }
+
+    /** Hears a player going from one form to another; the empty id is no form. */
+    @FunctionalInterface
+    public interface Switched {
+        void change(PlayerId player, String from, String to);
+    }
+
+    private volatile Switched switched = (player, from, to) -> {};
+
+    public void onSwitch(Switched listener) {
+        switched = listener;
     }
 
     @Override

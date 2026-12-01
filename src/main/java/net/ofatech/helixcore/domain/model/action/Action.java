@@ -346,6 +346,14 @@ public sealed interface Action {
     record Age(String agingId, long days) implements Action {}
 
     /**
+     * Rolls one of the player's genes again, as their race rolls it for a new character: a new grimoire, a new
+     * magic. Nothing happens for a gene their race fixes or lets them choose.
+     *
+     * @param geneId the gene
+     */
+    record Reroll(String geneId) implements Action {}
+
+    /**
      * Ends what moves have put on the targets: the statuses others gave them, every mark they carry and the
      * game's effects on them. On enemies it strips their guards; with {@code SELF} it cleanses the player.
      *

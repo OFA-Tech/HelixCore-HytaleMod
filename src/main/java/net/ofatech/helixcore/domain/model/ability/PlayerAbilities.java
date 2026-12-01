@@ -12,7 +12,16 @@ import java.util.Set;
  * @param instances the player's state per ability id; abilities never used are absent
  * @param slots the ability id in each slot number; empty slots are absent
  */
-public record PlayerAbilities(Set<String> granted, Map<String, AbilityInstance> instances, Map<Integer, String> slots) {
+public record PlayerAbilities(
+        Set<String> granted,
+        Map<String, AbilityInstance> instances,
+        Map<Integer, String> slots,
+        Map<String, Map<Integer, String>> loadouts) {
+
+    /** A player with no slots kept for a form. */
+    public PlayerAbilities(Set<String> granted, Map<String, AbilityInstance> instances, Map<Integer, String> slots) {
+        this(granted, instances, slots, Map.of());
+    }
 
     public static final PlayerAbilities EMPTY = new PlayerAbilities(Set.of(), Map.of(), Map.of());
 
@@ -20,6 +29,8 @@ public record PlayerAbilities(Set<String> granted, Map<String, AbilityInstance> 
         granted = Set.copyOf(granted);
         instances = Map.copyOf(instances);
         slots = Map.copyOf(slots);
+        // Absent in what was saved before forms kept their own slots.
+        loadouts = loadouts == null ? Map.of() : Map.copyOf(loadouts);
     }
 
     public AbilityInstance instance(String abilityId) {
@@ -37,25 +48,39 @@ public record PlayerAbilities(Set<String> granted, Map<String, AbilityInstance> 
         } else {
             next.remove(abilityId);
         }
-        return new PlayerAbilities(next, instances, slots);
+        return new PlayerAbilities(next, instances, slots, loadouts);
     }
 
     /** Takes the ability out of every slot; mastery is kept for when the ability comes back. */
     public PlayerAbilities withoutSlots(String abilityId) {
         Map<Integer, String> next = new HashMap<>(slots);
         next.values().removeIf(abilityId::equals);
-        return new PlayerAbilities(granted, instances, next);
+        return new PlayerAbilities(granted, instances, next, loadouts);
     }
 
     public PlayerAbilities withInstance(String abilityId, AbilityInstance instance) {
         Map<String, AbilityInstance> next = new HashMap<>(instances);
         next.put(abilityId, instance);
-        return new PlayerAbilities(granted, next, slots);
+        return new PlayerAbilities(granted, next, slots, loadouts);
     }
 
     public PlayerAbilities withSlot(int slot, String abilityId) {
         Map<Integer, String> next = new HashMap<>(slots);
         next.put(slot, abilityId);
-        return new PlayerAbilities(granted, instances, next);
+        return new PlayerAbilities(granted, instances, next, loadouts);
+    }
+
+    /**
+     * Changes which set of slots is in use: the slots as they are now are kept under one name, and those kept
+     * under the other come back. A name with nothing kept under it leaves the slots as they are, so the first
+     * time in a form a player starts from what they had.
+     *
+     * @param from the name the present slots are kept under, such as a form's id; empty for no form
+     * @param to the name of the slots to bring back
+     */
+    public PlayerAbilities withLoadout(String from, String to) {
+        Map<String, Map<Integer, String>> kept = new HashMap<>(loadouts);
+        kept.put(from, slots);
+        return new PlayerAbilities(granted, instances, kept.getOrDefault(to, slots), kept);
     }
 }

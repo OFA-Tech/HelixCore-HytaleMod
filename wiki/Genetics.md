@@ -126,3 +126,10 @@ Whether mixed blood is a price or a prize is yours to say. Besides `gives` and `
 That hybrid has half of every trait and twice the fury. A factor applies to the trait's whole total for the
 player, whatever gives it, an item's bonus included. Factors of several species a player is of multiply.
 From code: the sixth argument of `new Species(...)`, or `api.powers().scale(player, source, factors)`.
+
+## Rolling a gene again
+
+`new Action.Reroll("mymod:magic")` rolls one gene of the player again, with the weights their race rolls it
+with for a new character: a new grimoire, another magic. Sell it in a shop or give it from a quest. Nothing
+happens for a gene the race fixes or lets the player choose, or for a character of mixed heritage. Pack:
+`{"do": "reroll", "gene": "mymod:magic"}`.

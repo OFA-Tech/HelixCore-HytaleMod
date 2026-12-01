@@ -20,12 +20,23 @@ public final class Genomes {
     private Genomes() {}
 
     /**
-     * Makes the starting DNA of a race.
+     * Rolls one gene again, as the race rolls it for a new character: a new grimoire, a new magic.
+     *
+     * @return the new pair; empty if the race does not roll that gene (it fixes it, or the player chose it)
+     */
+    public static java.util.Optional<Pair> reroll(Race race, String geneId, RandomGenerator random) {
+        return race.loci().get(geneId) instanceof Rolled rolled
+                ? java.util.Optional.of(new Pair(draw(rolled, random), draw(rolled, random)))
+                : java.util.Optional.empty();
+    }
+
+    /**
+     * Rolls the DNA of a new character of a race.
      *
      * @param race the race
-     * @param choices the allele the player picked for each chosen gene, by gene id; missing ones use the first option
-     * @param random where the rolls come from
-     * @return the DNA, or {@code Genetics.NotAnOption} if a choice is not among a gene's options
+     * @param choices the allele picked for each gene the race lets the player choose
+     * @param random the dice
+     * @return the genome, or why a choice was refused
      */
     public static Result<Genome> roll(Race race, Map<String, String> choices, RandomGenerator random) {
         Map<String, Pair> pairs = new HashMap<>();

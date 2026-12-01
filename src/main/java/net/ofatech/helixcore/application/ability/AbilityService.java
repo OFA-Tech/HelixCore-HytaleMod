@@ -474,6 +474,19 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     /**
+     * Keeps the player's slots under one name and brings back those kept under another: each form has its own.
+     *
+     * @param from the form they leave; empty for none
+     * @param to the form they enter; empty for none
+     */
+    public void loadout(PlayerId player, String from, String to) {
+        Session session = session(player);
+        synchronized (session) {
+            change(player, session, session.saved.withLoadout(from, to));
+        }
+    }
+
+    /**
      * @return whether a player has an ability now, granted to them or given by any source
      */
     public boolean owns(PlayerId player, String abilityId) {
