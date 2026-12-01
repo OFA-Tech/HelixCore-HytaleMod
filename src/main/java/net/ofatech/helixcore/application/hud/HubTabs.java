@@ -480,6 +480,53 @@ public final class HubTabs {
                 });
     }
 
+    /** The bonds a player has with others: who, what kind, how old, and a way to end each. */
+    public static Tab bonds(net.ofatech.helixcore.application.group.BondService bonds, Function<UUID, String> names) {
+        return new Simple(
+                "bonds",
+                "Bonds",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (net.ofatech.helixcore.domain.model.group.Bond bond : bonds.of(player)) {
+                        UUID other = bond.first().equals(player.value()) ? bond.second() : bond.first();
+                        var kind = bonds.kinds().stream()
+                                .filter(known -> known.id().equals(bond.kind()))
+                                .findFirst();
+                        long days = bonds.age(player, PlayerId.of(other), bond.kind());
+                        String stage = kind.map(known -> known.stages().stream()
+                                        .filter(reached -> reached.after() <= days)
+                                        .reduce((earlier, later) -> later)
+                                        .map(reached -> reached.name())
+                                        .orElse(""))
+                                .orElse("");
+                        cards.add(Card.press(
+                                Suit.BLUE,
+                                names.apply(other),
+                                kind.map(known -> known.name()).orElse(bond.kind()) + ", " + days + " day(s)",
+                                stage,
+                                Mark.PLAIN,
+                                "End",
+                                "end|" + other + "|" + bond.kind()));
+                    }
+                    return new Page(
+                            "Bonds",
+                            cards.isEmpty() ? "You are bound to nobody. Offer a bond with /hx-bond." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    String[] parts = action.split("\\|", 3);
+                    if (parts.length != 3 || !parts[0].equals("end")) {
+                        return "";
+                    }
+                    return bonds.end(player, PlayerId.of(UUID.fromString(parts[1])), parts[2])
+                            ? "The bond is ended."
+                            : "There is no such bond.";
+                });
+    }
+
     /** The training drills there are, each to play. */
     public static Tab training(net.ofatech.helixcore.application.progress.TrainingService training) {
         return new Simple(

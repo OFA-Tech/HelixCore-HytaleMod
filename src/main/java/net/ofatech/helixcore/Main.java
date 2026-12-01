@@ -1489,7 +1489,8 @@ public final class Main extends JavaPlugin {
                                 HubTabs.constructs(designs),
                                 HubTabs.weapons(weapons, progress),
                                 HubTabs.training(training),
-                                HubTabs.travel(travel))),
+                                HubTabs.travel(travel),
+                                HubTabs.bonds(bonds, Main::nameOf))),
                 theme::get,
                 (page, player) -> {
                     if (page.equals("wheel")) {
