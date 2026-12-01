@@ -58,7 +58,7 @@ Check: pattern matching is pure and unit-tested on a fake grid; activation needs
 
 Check: which blocks change is a pure function of a fake grid; the rest needs the game.
 
-## Phase 4: reaching someone who is not in front of you
+## Phase 4: reaching someone who is not in front of you (done 2026-12-01: link, curse, warded)
 
 *Needed by: Enchanted (curses, voodoo dolls), Mushoku Tensei. Size: small. Depends on: phase 1 for the doll.*
 
@@ -70,7 +70,7 @@ Check: which blocks change is a pure function of a fake grid; the rest needs the
 
 Check: pure, with fakes.
 
-## Phase 5: elements that react
+## Phase 5: elements that react (done 2026-12-01; every mark can react, so there is no "public" switch)
 
 *Needed by: Mushoku Tensei, Iron's Spells. Size: small. Depends on: nothing.*
 
@@ -80,7 +80,7 @@ Check: pure, with fakes.
 
 Check: pure, in the `Marks` class that already has tests.
 
-## Phase 6: casting
+## Phase 6: casting (done 2026-12-01 but for equipment upgrades and held casts; silent casting needed nothing)
 
 *Needed by: Iron's Spells, Mushoku Tensei. Size: medium. Depends on: an in-game check for the last item.*
 
@@ -146,13 +146,13 @@ pages). Independent parts, small unless said.*
 
 - **Spells that are discovered** (done 2026-11-30): a pool of abilities a character can come to know, with a chance to learn one
   on each use of another, raised by low health and by owning few. Today an ability is granted or it is not.
-- **Rerolls and rarity**: an action that rolls one gene again (a new grimoire, a new magic), and a rarity on an
+- **Rerolls** (done 2026-12-01, `Action.Reroll`) **and rarity** (not built): an action that rolls one gene again (a new grimoire, a new magic), and a rarity on an
   allele that the race page and the hub can show.
-- **Countering magic**: actions that end what others made: `dispel` (statuses, marks and constructs in reach),
+- **Countering magic** (done 2026-12-01: dispel, the reflect trait; pierce was there): actions that end what others made: `dispel` (statuses, marks and constructs in reach),
   a trait that turns a part of a hit back on the attacker, and a trait that makes the holder's hits ignore
   statuses given by abilities. Anti-magic, mirrors and seals are these three.
-- **Copying**: an action that grants, for a time, the ability last used on the player or by their target.
-- **A loadout for each form**: the ability slots a player set while in a form come back when they enter it
+- **Copying** (done 2026-12-01, `Action.Copy`): an action that grants, for a time, the ability last used on the player or by their target.
+- **A loadout for each form** (done 2026-12-01): the ability slots a player set while in a form come back when they enter it
   again, so each form has its own five skills.
 - **Traps and portals** (after phase 3): a ward that waits for someone to step on it, and a pair of places that
   send whoever enters one to the other for a time.
@@ -160,7 +160,7 @@ pages). Independent parts, small unless said.*
 - **More drills**: a third minigame kind for crafting-style play (cooking, forging), where the right items are
   picked in order.
 
-- **Mixes that are weaker in each line**: an option on a mixed species to scale what its bloodlines give (half
+- **Mixes that are weaker or stronger** (done 2026-12-01, `scales` on a species; the author decides): an option on a mixed species to scale what its bloodlines give (half
   of each, say), for servers that want a hybrid to trade depth for breadth.
 - **Camera shake on a hit or a cast** (done 2026-11-30, `Action.Shake`), and **a cinematic cut** for an
   ultimate, from the game's camera sequences.
