@@ -12,7 +12,7 @@ pass of `bash tools/boot_check.sh`. Phases 1 to 3 are the foundation the rest st
 World generation, cities, dungeons, structures, models, animations and cut scenes are content, not framework.
 A content mod builds them; HelixCore gives it the systems below.
 
-## Phase 1: items as costs and ingredients (done 2026-11-30, but for prices on nodes and journeys)
+## Phase 1: items as costs and ingredients (done; nodes can cost items since 2026-12-01, journeys cannot)
 
 *Needed by: all five. Size: small. Depends on: nothing.*
 
@@ -28,7 +28,7 @@ Today an ability costs an energy and nothing else. `PlayerItems` can already tak
 
 Check: pure rules for "can pay / pay" with a fake inventory.
 
-## Phase 2: rites (done 2026-11-30; activation by an ability is not built)
+## Phase 2: rites (done; an ability can work a rite since 2026-12-01)
 
 *Needed by: both alchemy mods, Enchanted, Mushoku Tensei's magic circles. Size: medium. Depends on: phase 1.*
 
@@ -80,7 +80,7 @@ Check: pure, with fakes.
 
 Check: pure, in the `Marks` class that already has tests.
 
-## Phase 6: casting (done 2026-12-01 but for equipment upgrades and held casts; silent casting needed nothing)
+## Phase 6: casting (done 2026-12-01 but for held casts; equipment upgrades are in; silent casting needed nothing)
 
 *Needed by: Iron's Spells, Mushoku Tensei. Size: medium. Depends on: an in-game check for the last item.*
 
@@ -96,7 +96,7 @@ Check: pure, in the `Marks` class that already has tests.
 
 *Needed by: Mushoku Tensei. Size: large. Depends on: nothing; the parts are independent.*
 
-- **Calendar**: years and seasons on top of the cycles that exist, a character's age, and events on a date that
+- **Calendar** (done 2026-12-01; a character's age in years is left to the pack): years and seasons on top of the cycles that exist, a character's age, and events on a date that
   set a flag of the server.
 - **Relationships with a townsperson**: a standing kept for each resident or NPC id, not one for the whole
   server, with what it unlocks.
@@ -106,7 +106,7 @@ Check: pure, in the `Marks` class that already has tests.
   on.
 - **Rank duels against an NPC master**, and bounties as a quest against a named player.
 
-## Phase 8: spells of one's own
+## Phase 8: spells of one's own (done 2026-12-01, by command; no page yet)
 
 *Needed by: Mushoku Tensei. Size: medium. Depends on: phases 2 and 5.*
 
@@ -132,7 +132,7 @@ are independent of each other and of phases 1 to 8, except where said.*
   genes leave open, drawn as swatches. Only the choices the game lets a server change at run time.
 - **Wishes** (small, after phases 1 and 2): a rite whose result is a page of choices, one of which the player
   takes. Seven items gathered, a dragon called, one wish granted.
-- **Info card** (small): a page about another player, opened by looking at them: race, rank, group, standing.
+- **Info card** (done 2026-12-01 as the command `/hx-info`; no page): a page about another player, opened by looking at them: race, rank, group, standing.
 - **Quest tracker on the HUD** (small): the quest being followed and its next task.
 - **Recruiting** (small): a creature becomes a summon by an action used on it while it lives, not only by
   killing it, for a crew that is scouted.

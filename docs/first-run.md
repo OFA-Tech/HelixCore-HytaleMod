@@ -86,3 +86,27 @@ outside until they `/hx-home-invite` you.
 
 Place a torch, stand three more torches two blocks from it, carry a fibre, and use the middle torch. Expect
 "You work Torch Ring" and 100 coin. With a torch missing, expect to be told how many more it needs.
+
+## What was added after the first version of this page
+
+All with the test pack, as the Tester race. Each line is one thing to try and what should happen. None of it
+has been seen in the game, so "nothing happens" is a useful answer too: say which line.
+
+| Try | Expect |
+|---|---|
+| `/hx-date` | "Year 1, day N, bright" or "dim"; the season changes every two game days |
+| Use **Strike** many times | Sooner or later "You discovered Ember" or "Frost", and it is in the wheel |
+| Use **Ember** | The camera shakes |
+| Use **Meteor**, stand still two seconds | An orbit shot of the camera, then damage around you |
+| Use **Meteor**, get hit within two seconds | "Cast broken" and no damage |
+| **Brand** a creature, then **Chill** it | It takes 8 damage at once and you gain 5 coin |
+| Use **Hex** on a creature, walk away, use **Hex** again while looking at nothing | The first creature still takes 2 damage |
+| Use **Cleanse**, then let a creature hit you | It takes half of its own hit |
+| Look at another player who used an ability, use **Mimic** | "Copied": their ability is in your wheel for 30 s |
+| Hold a crude sword, use **Hone** three times with coin | "now level 1", 2, 3, then "as good as it gets"; you hit harder each level |
+| `/hx-spell-parts` | Lists Ember, Bolt and Burst |
+| `/hx-spell test:ember-element test:burst-shape 3` then use **My Spell** | 12 focus spent, 9 damage around you |
+| `/hx-info <a player>` | Their species, level and group |
+| Craft anything, pick an item up | No error in the server log (these fire signals quests can count) |
+| Enter the **Suit** form, change a slot, leave it, enter it again | Your own slots come back on leaving, the form's on entering |
+| Log out while silenced by another player's move, log in | Still silenced until its time is up |
