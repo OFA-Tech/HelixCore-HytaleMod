@@ -637,6 +637,32 @@ public final class Main extends JavaPlugin {
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
+        command(
+                "hx-info",
+                "Tells what a player online is: race, level, group and standings",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            StringBuilder card = new StringBuilder(args.get(0));
+                            card.append(": ")
+                                    .append(genetics.species(other)
+                                            .map(net.ofatech.helixcore.domain.model.genetics.Species::name)
+                                            .orElse("of no species"));
+                            card.append(", level ").append(levels.of(other).level());
+                            groups.of(other)
+                                    .ifPresent(group -> card.append(", of ").append(group.name()));
+                            for (var standing : standings.registered()) {
+                                standings
+                                        .rank(other, standing.id())
+                                        .ifPresent(rank -> card.append(", ")
+                                                .append(standing.name())
+                                                .append(": ")
+                                                .append(rank.name()));
+                            }
+                            return card.append(".").toString();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
         getEntityStoreRegistry()
                 .registerSystem(actors.protection(
                         (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));

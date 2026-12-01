@@ -21,6 +21,7 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-spell <element> <shape> <strength>` | Composes your own spell from parts you have learnt |
 | `/hx-spell-parts` | Lists the spell parts you have learnt |
 | `/hx-date` | Tells the date by the server's calendar |
+| `/hx-info <player>` | Tells what a player online is: race, level, group and standings |
 
 ### Races and genes
 
