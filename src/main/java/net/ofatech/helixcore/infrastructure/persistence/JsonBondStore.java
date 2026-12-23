@@ -57,8 +57,7 @@ public final class JsonBondStore implements BondStore {
     @Override
     public synchronized void save(Collection<Bond> bonds) {
         try {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-            Files.writeString(file, GSON.toJson(bonds));
+            SafeFile.write(file, GSON.toJson(bonds));
         } catch (IOException | RuntimeException e) {
             errors.accept("Could not write the bonds to " + file, e);
         }

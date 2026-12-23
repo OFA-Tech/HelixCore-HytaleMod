@@ -57,12 +57,8 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public synchronized void save(Collection<Group> groups) {
         try {
-            Files.createDirectories(file.getParent());
-            // Written beside the file and moved over it, so a crash mid-write cannot leave half a file.
-            Path next = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(next, GSON.toJson(groups));
-            Files.move(next, file, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
+            SafeFile.write(file, GSON.toJson(groups));
+        } catch (IOException | RuntimeException e) {
             errors.accept("Could not save the groups to " + file, e);
         }
     }

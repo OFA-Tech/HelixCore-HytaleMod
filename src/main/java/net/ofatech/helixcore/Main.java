@@ -2030,7 +2030,14 @@ public final class Main extends JavaPlugin {
                         .sorted()
                         .toList()) {
                     String name = file.getFileName().toString();
-                    java.util.List<String> problems = packs.load(name, java.nio.file.Files.readString(file));
+                    String text;
+                    try {
+                        text = java.nio.file.Files.readString(file);
+                    } catch (java.io.IOException e) {
+                        getLogger().at(Level.WARNING).withCause(e).log("Could not read the data pack " + name);
+                        continue;
+                    }
+                    java.util.List<String> problems = packs.load(name, text);
                     problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
                     getLogger()
                             .at(Level.INFO)

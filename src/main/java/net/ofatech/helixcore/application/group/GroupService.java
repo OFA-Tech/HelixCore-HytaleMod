@@ -544,7 +544,7 @@ public final class GroupService implements GroupsApi {
     private Group join(Group group, UUID player) {
         requests.remove(player);
         invitations.remove(player);
-        Group next = put(group.withRank(player, type(group).lowestRank()));
+        Group next = put(group.withMember(player, type(group).lowestRank(), now()));
         powers.set(PlayerId.of(player), LONER, List.of());
         sync(next);
         return next;
@@ -566,13 +566,15 @@ public final class GroupService implements GroupsApi {
         return next;
     }
 
-    // The best-ranked member other than the owner; among equals the lowest id, so it does not depend on chance.
+    // The best-ranked member other than the owner; among equals the one who joined first, where a member from
+    // before join times were kept counts as earliest. The id settles a tie, so it does not depend on chance.
     private Optional<UUID> heir(Group group) {
         Group.Type rules = type(group);
         return group.members().stream()
                 .filter(member -> !member.equals(group.owner()))
                 .min(Comparator.<UUID>comparingInt(
                                 member -> -rules.height(group.ranks().get(member)))
+                        .thenComparing(member -> group.joined().getOrDefault(member, 0L))
                         .thenComparing(Comparator.naturalOrder()));
     }
 

@@ -39,8 +39,7 @@ public final class FileFlagStore implements FlagStore {
     @Override
     public synchronized void save(Set<String> flags) {
         try {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-            Files.write(file, new TreeSet<>(flags));
+            SafeFile.write(file, String.join("\n", new TreeSet<>(flags)));
         } catch (IOException | RuntimeException e) {
             errors.accept("Could not write the server's flags to " + file, e);
         }

@@ -171,7 +171,7 @@ A group has a type (its rules), a rank per member, experience from what members 
   always there.
 - Members join by an invitation (it holds for a minute) or, for a group that is `open`, by asking; the owner
   answers. The owner can `kick` (with a ban, an exile: the banned are refused without being told why),
-  `promote`, `transfer` the lead and `disband`. When the owner leaves, the best-ranked member takes over.
+  `promote`, `transfer` the lead and `disband`. When the owner leaves, the best-ranked member takes over; among equals, the one who joined first.
 - Two owners who both call `ally` for each other ally their groups.
 - A `Group.Perk` can need a group type, a group level, members online, members nearby, a rank, and can grow
   with the members nearby up to a cap. `loners` is what players in no group have.

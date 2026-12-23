@@ -27,6 +27,7 @@ import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
  * @param open whether players may ask to join it
  * @param ownerSeen the second (since 1970) the owner was last online, for handing the lead on when they stay away
  * @param founded the second (since 1970) the group was made; zero for one made before groups had an age
+ * @param joined the second (since 1970) each member joined; one who joined before this was kept is not in it
  */
 public record Group(
         String id,
@@ -39,7 +40,8 @@ public record Group(
         Map<UUID, Long> banned,
         boolean open,
         long ownerSeen,
-        long founded) {
+        long founded,
+        Map<UUID, Long> joined) {
 
     /**
      * The rules of a kind of group.
@@ -161,7 +163,19 @@ public record Group(
 
     /** A new group with only its owner. */
     public Group(String id, String name, Type type, UUID owner, long now) {
-        this(id, name, type.id(), owner, Map.of(owner, type.ownerRank()), 0, Set.of(), Map.of(), false, now, now);
+        this(
+                id,
+                name,
+                type.id(),
+                owner,
+                Map.of(owner, type.ownerRank()),
+                0,
+                Set.of(),
+                Map.of(),
+                false,
+                now,
+                now,
+                Map.of(owner, now));
     }
 
     public Group {
@@ -173,6 +187,7 @@ public record Group(
         ranks = ranks == null ? Map.of() : Map.copyOf(ranks);
         allies = allies == null ? Set.of() : Set.copyOf(allies);
         banned = banned == null ? Map.of() : Map.copyOf(banned);
+        joined = joined == null ? Map.of() : Map.copyOf(joined);
     }
 
     /**
@@ -187,23 +202,34 @@ public record Group(
      * @return this group founded then, for one that had no founding day
      */
     public Group foundedAt(long second) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, ownerSeen, second);
+        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, ownerSeen, second, joined);
     }
 
     public Set<UUID> members() {
         return ranks.keySet();
     }
 
+    /** Takes in a new member. */
+    public Group withMember(UUID member, String rank, long now) {
+        Map<UUID, String> nextRanks = new HashMap<>(ranks);
+        nextRanks.put(member, rank);
+        Map<UUID, Long> nextJoined = new HashMap<>(joined);
+        nextJoined.put(member, now);
+        return new Group(id, name, type, owner, nextRanks, xp, allies, banned, open, ownerSeen, founded, nextJoined);
+    }
+
     public Group withRank(UUID member, String rank) {
         Map<UUID, String> next = new HashMap<>(ranks);
         next.put(member, rank);
-        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen, founded);
+        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen, founded, joined);
     }
 
     public Group withoutMember(UUID member) {
         Map<UUID, String> next = new HashMap<>(ranks);
         next.remove(member);
-        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen, founded);
+        Map<UUID, Long> nextJoined = new HashMap<>(joined);
+        nextJoined.remove(member);
+        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen, founded, nextJoined);
     }
 
     /** Hands the lead to a member: they get the owner's rank and the old owner the one just below it. */
@@ -213,12 +239,12 @@ public record Group(
             changed.put(owner, rules.ranks().get(Math.max(0, rules.ranks().size() - 2)));
         }
         changed.put(next, rules.ownerRank());
-        return new Group(id, name, type, next, changed, xp, allies, banned, open, now, founded);
+        return new Group(id, name, type, next, changed, xp, allies, banned, open, now, founded, joined);
     }
 
     public Group withXp(long more) {
         return new Group(
-                id, name, type, owner, ranks, xp + Math.max(0, more), allies, banned, open, ownerSeen, founded);
+                id, name, type, owner, ranks, xp + Math.max(0, more), allies, banned, open, ownerSeen, founded, joined);
     }
 
     public Group withAlly(String groupId, boolean allied) {
@@ -228,20 +254,20 @@ public record Group(
         } else {
             next.remove(groupId);
         }
-        return new Group(id, name, type, owner, ranks, xp, next, banned, open, ownerSeen, founded);
+        return new Group(id, name, type, owner, ranks, xp, next, banned, open, ownerSeen, founded, joined);
     }
 
     public Group withBan(UUID player, long until) {
         Map<UUID, Long> next = new HashMap<>(banned);
         next.put(player, until);
-        return new Group(id, name, type, owner, ranks, xp, allies, next, open, ownerSeen, founded);
+        return new Group(id, name, type, owner, ranks, xp, allies, next, open, ownerSeen, founded, joined);
     }
 
     public Group withOpen(boolean next) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, next, ownerSeen, founded);
+        return new Group(id, name, type, owner, ranks, xp, allies, banned, next, ownerSeen, founded, joined);
     }
 
     public Group withOwnerSeen(long now) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, now, founded);
+        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, now, founded, joined);
     }
 }

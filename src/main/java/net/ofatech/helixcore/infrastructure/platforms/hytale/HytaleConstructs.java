@@ -23,6 +23,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.ports.ConstructWorld;
+import net.ofatech.helixcore.infrastructure.persistence.SafeFile;
 import org.joml.Vector3d;
 
 /**
@@ -137,8 +138,7 @@ public final class HytaleConstructs implements ConstructWorld {
                     String.valueOf(left.until())));
         }
         try {
-            java.nio.file.Files.createDirectories(file.toAbsolutePath().getParent());
-            java.nio.file.Files.write(file, lines);
+            SafeFile.write(file, String.join("\n", lines));
         } catch (java.io.IOException | RuntimeException e) {
             errors.accept("Could not write the constructs left standing to " + file, e);
         }

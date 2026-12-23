@@ -55,8 +55,7 @@ public final class JsonHomeStore implements HomeStore {
     @Override
     public synchronized void save(Collection<Home> homes) {
         try {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-            Files.writeString(
+            SafeFile.write(
                     file, GSON.toJson(homes.stream().filter(Objects::nonNull).toList()));
         } catch (IOException | RuntimeException e) {
             errors.accept("Could not write the homes to " + file, e);

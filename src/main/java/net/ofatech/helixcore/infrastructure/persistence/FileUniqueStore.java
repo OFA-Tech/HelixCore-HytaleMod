@@ -50,8 +50,7 @@ public final class FileUniqueStore implements UniqueStore {
         List<String> lines = new ArrayList<>();
         holders.forEach((unique, holder) -> lines.add(unique + "\t" + holder));
         try {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-            Files.write(file, lines);
+            SafeFile.write(file, String.join("\n", lines));
         } catch (IOException | RuntimeException e) {
             errors.accept("Could not write who holds what to " + file, e);
         }
