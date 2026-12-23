@@ -41,7 +41,36 @@ public interface ProgressApi {
      */
     Result<SkillTree.State> buy(PlayerId player, String treeId, String nodeId);
 
+    /**
+     * Sets items a node costs on top of its skill points and its energy price: a rare core for the last node of
+     * a tree. They are taken from the inventory when a player buys it. A node that buys itself (a gate) asks
+     * for no items.
+     *
+     * @param treeId the tree's id
+     * @param nodeId the node's id within the tree
+     * @param items the items one purchase takes; none to make it free of items again
+     */
+    default void price(
+            String treeId, String nodeId, java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {}
+
     SkillTree.State skills(PlayerId player);
+
+    /**
+     * Takes back every node of a tree the player bought, with what the nodes gave, and returns the skill points
+     * they cost. Energy prices are not returned. Gates that can still open do so again at once.
+     *
+     * @return how many skill points came back; zero for an unknown tree
+     */
+    int respec(PlayerId player, String treeId);
+
+    /**
+     * Shows a hidden node of a skill tree to a player, for good. Until then they neither see nor can buy it.
+     *
+     * @param player the player
+     * @param treeId the tree
+     * @param nodeId the hidden node; an unknown one is ignored
+     */
+    void reveal(PlayerId player, String treeId, String nodeId);
 
     /**
      * Starts a quest for a player: from then on signals count toward it. Starting it again changes nothing.

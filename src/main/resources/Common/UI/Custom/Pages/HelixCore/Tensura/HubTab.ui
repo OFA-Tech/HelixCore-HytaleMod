@@ -1,0 +1,12 @@
+$K = "Kit.ui";
+
+// One tab of the rail. The chosen tab is disabled, and the kit draws a disabled tab as the selected one.
+Group {
+  Anchor: (Height: 46);
+
+  TextButton #Button {
+    Text: "";
+    Style: $K.@TabStyle;
+    Anchor: (Left: 0, Top: 0, Width: 180, Height: 40);
+  }
+}

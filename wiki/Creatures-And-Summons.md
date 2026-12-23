@@ -52,3 +52,43 @@ Whether it then fights depends on its NPC role.
 
 A boss is a creature with a high level and tactics. A dungeon is the `EnterInstance`
 [action](Actions-And-Kits) plus creatures and quests. HelixCore has no dungeon system of its own.
+
+## Partners: familiars, stands, subordinates
+
+A summon can be **bonded** to its owner, which makes it a partner rather than a creature that only fights
+beside them. A bond has four parts, each optional:
+
+```java
+api.summons().register(new Summon("mymod:cat", "Black Cat", "Cat", Optional.empty(), 1)
+        .withBond(new Summon.Bond(
+                List.of(new Contribution.TraitBonus("mymod:spell-power", 0.2)),   // gives: the owner carries it while one is out
+                Optional.of(new Cost("mana", 1)),                                   // upkeep: each one out, every second
+                24,                                                                  // leash: brought back past 24 blocks
+                0)));                                                                // sharedDamage: none
+```
+
+- **gives**: what the owner carries while at least one is out. A witch's cat that sharpens her magic, a banner
+  bearer that strengthens the party leader.
+- **upkeep**: what each one out costs its owner a second. When it cannot be paid, they all leave.
+- **leash**: how far it may stray before it is brought back to its owner's side.
+- **sharedDamage**: the part of every hit it takes that its owner takes in its place. With 1 it is a **stand**:
+  hurting it hurts its user, and it never dies by itself. Give it a short leash as well.
+
+Give a partner powers of its own by registering a [creature](#creatures) for its role: abilities with tactics,
+traits and levels, the same as a player has.
+
+Partners fight what their owner hits and whoever hits their owner. An owner changes that with **orders**:
+`assist` (the way they start), `passive` (attack nothing by the owner's doing) and `recall` (come to the owner's
+side now). Players use `/hx-partners <order>`; an ability or a reaction uses
+`new Action.OrderPartners(Summon.Order.RECALL)`.
+
+In a pack a summon takes `"gives": [...]`, `"upkeep": {"energy": id, "amount": 1}`, `"leash": 24` and
+`"sharesDamage": 1`, and the action is `{"do": "order", "order": "recall"}`.
+
+An army, as a necromancer raises one, is a summon with a high `max` captured from kills (`capturedFrom`) and
+called one at a time; nothing limits how many kinds or how many of each are out but what the owner owns and can
+pay for.
+
+Known limits: a partner follows its owner only as far as the game's own behaviour for its role does, so the
+leash and `recall` are what keep it close. Orders go to all of a player's partners at once. A partner has no
+level of its own that grows; its creature's level is rolled when it is called.

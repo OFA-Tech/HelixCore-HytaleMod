@@ -1,7 +1,7 @@
 # Commands
 
 Every command starts with `/hx-`. Words after a command are required. Ids are written `mod:name`, for example
-`helixdemo:bite`. A test in the repository fails if a command is missing from this page.
+`mymod:fireball`. A test in the repository fails if a command is missing from this page.
 
 ## For everyone
 
@@ -11,8 +11,17 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-abilities` | Lists the abilities, yours and your slots |
 | `/hx-slot <slot> <ability>` | Puts one of your abilities in a slot (1 to 6) |
+| `/hx-mode <ability>` | Switches one of your abilities to its next mode |
+| `/hx-construct-save <name> <size>` | Saves the shape of what is built in front of you as a construct (size 1 to 9) |
+| `/hx-construct-choose <name>` | Chooses the construct your construct power builds |
+| `/hx-construct-delete <name>` | Deletes one of your saved constructs |
 | `/hx-wheel` | Opens the wheel of all your powers |
+| `/hx-hub` | Opens your character page: level, skills, quests, shop, group and summons |
 | `/hx-status` | Shows your species, traits and energies |
+| `/hx-spell <element> <shape> <strength>` | Composes your own spell from parts you have learnt |
+| `/hx-spell-parts` | Lists the spell parts you have learnt |
+| `/hx-date` | Tells the date by the server's calendar |
+| `/hx-info <player>` | Tells what a player online is: race, level, group and standings |
 
 ### Races and genes
 
@@ -38,6 +47,68 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-shop` | Shows what the shop sells |
 | `/hx-shop-buy <offer>` | Buys something from the shop |
 
+### One-holder powers
+
+| Command | What it does |
+|---|---|
+| `/hx-uniques` | Lists the one-holder powers and who holds each |
+
+### The server's flags
+
+| Command | What it does |
+|---|---|
+| `/hx-flags` | Lists the flags of the server that are set |
+
+### Homes
+
+| Command | What it does |
+|---|---|
+| `/hx-home` | Tells you about your homes and what the room you stand in is to you |
+| `/hx-home-invite <player>` | Invites a player into your homes |
+| `/hx-home-uninvite <player>` | Takes back a player's invitation |
+
+### Bonds
+
+| Command | What it does |
+|---|---|
+| `/hx-bonds` | Lists your bonds and how old each is |
+| `/hx-bond <player> <kind>` | Offers a player a bond |
+| `/hx-bond-accept` | Accepts the bond you were offered |
+| `/hx-bond-break <player> <kind>` | Ends a bond |
+
+### Duels
+
+| Command | What it does |
+|---|---|
+| `/hx-duel <player>` | Challenges a player to a duel; nobody dies of one |
+| `/hx-duel-accept` | Accepts the duel you were challenged to |
+| `/hx-duel-yield` | Gives up the duel you are in |
+
+### Travel
+
+| Command | What it does |
+|---|---|
+| `/hx-places` | Lists the places you can travel to |
+| `/hx-travel <place>` | Travels to a place you have found; the Travel tab of `/hx-hub` does the same |
+
+### Ageing
+
+| Command | What it does |
+|---|---|
+| `/hx-age` | Tells you how old each thing about you is, and the stage it is in |
+
+### Scrolls
+
+| Command | What it does |
+|---|---|
+| `/hx-read` | Reads the scroll you are holding; the "Read scroll" key does the same |
+
+### Training
+
+| Command | What it does |
+|---|---|
+| `/hx-train <drill>` | Opens a training drill; the Training tab of `/hx-hub` lists them |
+
 ### Accessories
 
 | Command | Does |
@@ -52,6 +123,7 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 |---|---|
 | `/hx-summons` | Shows the summons you own |
 | `/hx-summon <summon>` | Calls one of your summons; `none` sends them away |
+| `/hx-partners <order>` | Tells the partners you have out to `assist`, be `passive`, or come back (`recall`) |
 | `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
 
 ### Groups
@@ -99,6 +171,22 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players |
 | `/hx-xp <amount>` | Gives you experience |
 | `/hx-points <points>` | Gives you skill points |
+| `/hx-standing <standing> <amount>` | Moves one of your standings, such as karma |
+| `/hx-energy <energy> <amount>` | Adds to one of your energies: a currency, a meter, a need |
+| `/hx-afflict <affliction>` | Gives you an affliction |
+| `/hx-cure <affliction>` | Cures one of your afflictions |
+| `/hx-weapon-xp <weapon> <amount>` | Gives one of your weapons experience |
+| `/hx-reveal <tree> <node>` | Shows you a hidden node of a skill tree |
+| `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points |
+| `/hx-unique-claim <power>` | Makes you the holder of a one-holder power |
+| `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
+| `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
+| `/hx-discover <place>` | Marks a place as found by you |
+| `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
+| `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
+| `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
+| `/hx-refresh` | Ends your cooldowns and daily limits |
+| `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |

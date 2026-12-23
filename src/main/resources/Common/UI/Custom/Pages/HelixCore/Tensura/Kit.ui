@@ -1,0 +1,77 @@
+$C = "../../../Common.ui";
+
+// The styles and text colours of this look. Written by tools/gen_ui.py.
+
+@Ink = #E6F3FB;
+@Title = #3FD0D6;
+@Muted = #8FB2C4;
+@InkInset = #E6F3FB;
+@TitleInset = #3FD0D6;
+@MutedInset = #8FB2C4;
+@InkTooltip = #E6F3FB;
+@TitleTooltip = #3FD0D6;
+@MutedTooltip = #8FB2C4;
+@OnPill = #E6F3FB;
+@OnSlot = #E6F3FB;
+@OnCell = #E6F3FB;
+@OnCover = #E6F3FB;
+@LineDim = #2A5370;
+@LineLit = #3FD0D6;
+@OnKey = #06222A;
+@OnWorld = #FFFFFF;
+
+@Cover = PatchStyle(TexturePath: "cover.png", Border: 39);
+@Panel = PatchStyle(TexturePath: "panel.png", Border: 18);
+@Inset = PatchStyle(TexturePath: "inset.png", Border: 9);
+@Tooltip = PatchStyle(TexturePath: "tooltip.png", Border: 15);
+@Pill = PatchStyle(TexturePath: "hud_pill.png", HorizontalBorder: 21, VerticalBorder: 12);
+@KeyBadge = PatchStyle(TexturePath: "key_badge_wide.png", HorizontalBorder: 18, VerticalBorder: 12);
+@BarTrack = PatchStyle(TexturePath: "bar_track.png", HorizontalBorder: 9, VerticalBorder: 6);
+@BarFill = PatchStyle(TexturePath: "bar_fill.png", HorizontalBorder: 3, VerticalBorder: 0);
+
+@ButtonLabel = LabelStyle(FontSize: 14, TextColor: #E6F3FB, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+@ButtonDisabledLabel = LabelStyle(FontSize: 14, TextColor: #E6F3FB, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+@PrimaryLabel = LabelStyle(FontSize: 14, TextColor: #06222A, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+@PrimaryDisabledLabel = LabelStyle(FontSize: 14, TextColor: #E6F3FB, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+@TabLabel = LabelStyle(FontSize: 14, TextColor: #E6F3FB, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+@TabSelectedLabel = LabelStyle(FontSize: 14, TextColor: #E6F3FB, RenderBold: true, HorizontalAlignment: Center, VerticalAlignment: Center);
+
+@ButtonStyle = TextButtonStyle(
+  Default: (Background: PatchStyle(TexturePath: "button_normal.png", Border: 18), LabelStyle: @ButtonLabel),
+  Hovered: (Background: PatchStyle(TexturePath: "button_hover.png", Border: 18), LabelStyle: @ButtonLabel),
+  Pressed: (Background: PatchStyle(TexturePath: "button_pressed.png", Border: 18), LabelStyle: @ButtonLabel),
+  Disabled: (Background: PatchStyle(TexturePath: "button_disabled.png", Border: 18), LabelStyle: @ButtonDisabledLabel),
+  Sounds: $C.@ButtonSounds,
+);
+
+@PrimaryStyle = TextButtonStyle(
+  Default: (Background: PatchStyle(TexturePath: "button_primary_normal.png", Border: 18), LabelStyle: @PrimaryLabel),
+  Hovered: (Background: PatchStyle(TexturePath: "button_primary_hover.png", Border: 18), LabelStyle: @PrimaryLabel),
+  Pressed: (Background: PatchStyle(TexturePath: "button_primary_pressed.png", Border: 18), LabelStyle: @PrimaryLabel),
+  Disabled: (Background: PatchStyle(TexturePath: "button_primary_disabled.png", Border: 18), LabelStyle: @PrimaryDisabledLabel),
+  Sounds: $C.@ButtonSounds,
+);
+
+@CellStyle = ButtonStyle(
+  Default: (Background: PatchStyle(TexturePath: "wheel_cell_36.png")),
+  Hovered: (Background: PatchStyle(TexturePath: "wheel_cell_36_active.png")),
+  Pressed: (Background: PatchStyle(TexturePath: "wheel_cell_36_active.png")),
+  Disabled: (Background: PatchStyle(TexturePath: "wheel_cell_36.png")),
+  Sounds: $C.@ButtonSounds,
+);
+
+@NodeStyle = ButtonStyle(
+  Default: (Background: PatchStyle(TexturePath: "node_off.png")),
+  Hovered: (Background: PatchStyle(TexturePath: "node_selected.png")),
+  Pressed: (Background: PatchStyle(TexturePath: "node_selected.png")),
+  Disabled: (Background: PatchStyle(TexturePath: "node_off.png")),
+  Sounds: $C.@ButtonSounds,
+);
+
+@TabStyle = TextButtonStyle(
+  Default: (Background: PatchStyle(TexturePath: "tab.png", HorizontalBorder: 18, VerticalBorder: 12), LabelStyle: @TabLabel),
+  Hovered: (Background: PatchStyle(TexturePath: "tab_hover.png", HorizontalBorder: 18, VerticalBorder: 12), LabelStyle: @TabLabel),
+  Pressed: (Background: PatchStyle(TexturePath: "tab_selected.png", HorizontalBorder: 18, VerticalBorder: 12), LabelStyle: @TabSelectedLabel),
+  Disabled: (Background: PatchStyle(TexturePath: "tab_selected.png", HorizontalBorder: 18, VerticalBorder: 12), LabelStyle: @TabSelectedLabel),
+  Sounds: $C.@ButtonSounds,
+);

@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -81,6 +82,51 @@ public interface AbilitiesApi {
      *     {@code Ability.Refused}
      */
     void beforeUse(BiFunction<PlayerId, Ability, Optional<String>> check);
+
+    /**
+     * Says why a player cannot use an ability right now for a reason other than its cooldown or its cost: a
+     * {@link #beforeUse} check refuses it, or its daily limit is reached. Screens show it as a lock.
+     *
+     * @param player the player
+     * @param abilityId the ability
+     * @return the reason; empty if nothing locks it, or it is a toggle that is on (turning off is always allowed)
+     */
+    Optional<String> locked(PlayerId player, String abilityId);
+
+    /**
+     * @return the combo the player is part of the way through and can still go on with, for a HUD to show
+     */
+    Optional<net.ofatech.helixcore.domain.model.combo.ComboMatcher.Progress> comboProgress(PlayerId player);
+
+    /**
+     * Switches a toggled ability off without running it: no {@code onUse}, no cooldown. For an ability whose
+     * switching on came to nothing, such as a grab that caught nothing.
+     */
+    void switchOff(PlayerId player, String abilityId);
+
+    /**
+     * @param player the player
+     * @param abilityId the ability
+     * @return how long the player has been charging it; empty if they are not charging it now
+     */
+    Optional<Duration> charging(PlayerId player, String abilityId);
+
+    /**
+     * @param player the player
+     * @param abilityId the ability
+     * @return the mode the player has it in; empty if the ability has no modes
+     */
+    String mode(PlayerId player, String abilityId);
+
+    /**
+     * Switches an ability to its next mode, going round to the first after the last.
+     *
+     * @param player the player
+     * @param abilityId the ability
+     * @return the mode it is in now, or {@code Ability.Unknown}, {@code Ability.NotOwned} or
+     *     {@code Ability.NoModes}
+     */
+    Result<String> nextMode(PlayerId player, String abilityId);
 
     /**
      * Puts an ability in one of a player's slots.

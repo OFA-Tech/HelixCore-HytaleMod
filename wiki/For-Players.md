@@ -11,15 +11,46 @@ for example). You choose once.
 
 You have six ability slots, shown at the bottom right with their cooldowns and your energy.
 
-1. Bind the keys. "Ability slot 1" to "6", "Skill wheel" and "Accessories" have no keys until you choose them:
+1. Bind the keys. "Ability slot 1" to "6", "Skill wheel", "Character" and "Accessories" have no keys until you choose them:
    open your preferences with `/prefs` and go to the key binds.
 2. Put an ability in a slot: `/hx-slot 1 <ability>`, or right-click it in the skill wheel and click a slot.
 3. Press the key.
 
-`/hx-wheel` (or its key) opens the skill wheel: every power you have, by category. Click one to use it.
+`/hx-wheel` (or its key) opens the skill wheel: categories on the inner ring, groups on the middle one, powers
+on the outer one. Point at a power to read about it in the panel beside the wheel; click it to use it.
+
+`/hx-hub` (or the "Character" key) opens your character page. Its tabs are Character (level, attributes, genes,
+classes and titles), Skills, Quests, Shop, Group and Summons. Everything is a card: one with a button can be
+used now, one with a lock says why it is locked, one with a check is done. Disbanding or leaving a group asks
+for a second press.
+
+Above your slots, one bar shows each energy you have. A slot shows its ability's icon and key, and is lit while
+the ability is ready or switched on. The label under it is the ability's name, or `ON`, the seconds of cooldown
+left, `Locked` or `Empty`. A level gained or a quest
+claimed shows at the top of the screen for a few seconds.
+
+Some abilities have modes: point at one in the skill wheel and press "Next mode", or use `/hx-mode <ability>`.
+A slot or wheel cell that says Locked cannot be used for now; the wheel's panel says why.
 
 A toggle ability stays on until you press it again. Some abilities form combos: use them in the right order,
 quickly enough, and a finisher is added.
+
+## Skill trees
+
+On the Skills tab of your character page, each tree opens as a map: nodes joined by lines. Click a node to read
+what it does, what it costs and what it still needs. A lit node is bought, one with a lock cannot be bought yet,
+and the number on a node is its cost or its ranks. Some nodes shut each other out for good, and some open only to
+a certain karma, level or class, so two players can grow the same power differently. Use Left, Up, Down and Right
+to move across a tree larger than the window.
+
+## What your body needs
+
+Some races must eat or drink. Each such need is a bar next to your energies. It drains with time and you are
+warned once when it runs out; an empty bar weakens you until you fill it again.
+
+Some races must breathe. That is the game's own breath bar, the one you see under water: it also drains where the
+air is wrong for your body, and you are warned when you walk into such air. Other races, such as a vampire, may
+need none of this.
 
 ## What you are
 

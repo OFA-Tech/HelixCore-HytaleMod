@@ -25,6 +25,68 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.inSunlight(player);
         }
 
+        /**
+         * @param state how the player moves, as {@link PlayerFacts#moving} names it, such as {@code airborne}
+         * @return true while they move that way
+         */
+        static Condition moving(String state) {
+            return (player, facts) -> facts.moving(player, state);
+        }
+
+        /**
+         * @param name a flag of the whole server
+         * @return true while it is set
+         */
+        static Condition flag(String name) {
+            return (player, facts) -> facts.flag(name);
+        }
+
+        /**
+         * @param standing {@code own}, {@code guest}, {@code uninvited}, {@code outside}, or {@code any} for
+         *     standing in any home at all
+         * @return true while the home the player stands in is that to them
+         */
+        static Condition inHome(String standing) {
+            return (player, facts) -> standing.equals("any")
+                    ? !facts.home(player).equals("outside")
+                    : facts.home(player).equals(standing);
+        }
+
+        /**
+         * @param itemId the game's id of an item
+         * @param count how many
+         * @return true while the player carries at least that many
+         */
+        static Condition hasItem(String itemId, int count) {
+            return (player, facts) -> facts.items(player, itemId) >= count;
+        }
+
+        /**
+         * @param agingId one of the player's ages
+         * @param days a number of days
+         * @return true once that age has reached it
+         */
+        static Condition aged(String agingId, long days) {
+            return (player, facts) -> facts.age(player, agingId) >= days;
+        }
+
+        /**
+         * @param word a part of the id of a weather of the game, in any case: {@code rain} holds in
+         *     {@code Zone1_Rain}
+         */
+        static Condition weather(String word) {
+            String wanted = word.toLowerCase(java.util.Locale.ROOT);
+            return (player, facts) ->
+                    facts.weather(player).toLowerCase(java.util.Locale.ROOT).contains(wanted);
+        }
+
+        /**
+         * @param name the name of a season of the server's calendar, in any case
+         */
+        static Condition season(String name) {
+            return (player, facts) -> facts.season(player).equalsIgnoreCase(name);
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }
@@ -49,8 +111,41 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             };
         }
 
+        /**
+         * Holds while a block of a kind is near, such as an ore that poisons one race.
+         *
+         * @param blockId the id of the kind of block, as the game names it
+         * @param radius how far to look in every direction, in blocks; at most {@code PlayerFacts.FARTHEST_BLOCK}
+         */
+        static Condition nearBlock(String blockId, int radius) {
+            return (player, facts) -> facts.blockNear(player, blockId, radius);
+        }
+
+        /**
+         * Holds while the player, or another player nearby, carries an item: in the hand, the hotbar or the bag.
+         *
+         * @param itemId the id of the item, as the game names it
+         * @param radius how far away the carrier may be, in blocks
+         */
+        static Condition nearItem(String itemId, double radius) {
+            return (player, facts) -> facts.itemNear(player, itemId, radius);
+        }
+
+        /** Holds while the game's own moon is in one of these phases, as the game numbers them. */
+        static Condition moonPhase(int... phases) {
+            int[] wanted = phases.clone();
+            return (player, facts) -> {
+                int phase = facts.moonPhase(player);
+                return java.util.Arrays.stream(wanted).anyMatch(one -> one == phase);
+            };
+        }
+
         default Condition and(Condition other) {
             return (player, facts) -> holds(player, facts) && other.holds(player, facts);
+        }
+
+        default Condition or(Condition other) {
+            return (player, facts) -> holds(player, facts) || other.holds(player, facts);
         }
 
         default Condition not() {

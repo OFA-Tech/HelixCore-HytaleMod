@@ -62,6 +62,57 @@ public final class ComboMatcher {
                         && inputs(combo).subList(0, inputs.size()).equals(inputs));
     }
 
+    /**
+     * A combo a player is part of the way through.
+     *
+     * @param combo the combo
+     * @param done how many of its steps are pressed
+     * @param left how long there is to press the next one
+     * @param window how long there was for it in all
+     */
+    public record Progress(Combo combo, int done, Duration left, Duration window) {}
+
+    /**
+     * Finds the combo the latest inputs have got furthest into and can still go on with.
+     *
+     * @param buffer the recent inputs, oldest first
+     * @param combos the combos the player can do
+     * @param now the time
+     * @return the combo and how far along it is, if the next step can still be pressed in time
+     */
+    public static Optional<Progress> progress(
+            List<InputRecord> buffer, Collection<Combo> combos, java.time.Instant now) {
+        Optional<Progress> best = Optional.empty();
+        for (Combo combo : combos) {
+            List<ComboStep> steps = combo.steps();
+            for (int done = Math.min(steps.size() - 1, buffer.size()); done >= 1; done--) {
+                if (best.isPresent() && best.get().done() >= done) {
+                    break;
+                }
+                int first = buffer.size() - done;
+                boolean fits = true;
+                for (int index = 0; index < done && fits; index++) {
+                    InputRecord input = buffer.get(first + index);
+                    fits = steps.get(index).input().equals(input.input())
+                            && (index == 0
+                                    || Duration.between(
+                                                            buffer.get(first + index - 1)
+                                                                    .at(),
+                                                            input.at())
+                                                    .compareTo(steps.get(index).maxGap())
+                                            <= 0);
+                }
+                Duration window = steps.get(done).maxGap();
+                Duration left = window.minus(
+                        Duration.between(buffer.get(buffer.size() - 1).at(), now));
+                if (fits && !left.isNegative()) {
+                    best = Optional.of(new Progress(combo, done, left, window));
+                }
+            }
+        }
+        return best;
+    }
+
     private static List<String> inputs(Combo combo) {
         return combo.steps().stream().map(ComboStep::input).toList();
     }

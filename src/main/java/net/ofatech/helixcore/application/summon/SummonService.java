@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,8 +13,12 @@ import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
 
@@ -28,6 +33,12 @@ public final class SummonService implements SummonsApi {
     private final Map<String, Summon> summons = new ConcurrentHashMap<>();
     private final Map<PlayerId, Summon.State> states = new ConcurrentHashMap<>();
     private final Map<PlayerId, Kill> lastKills = new HashMap<>();
+    private static final String PARTNER = "partner:";
+    // "player|summon" of every owner carrying what a partner out gives, so it is given and taken once.
+    private final java.util.Set<String> carrying = ConcurrentHashMap.newKeySet();
+    private volatile PowersApi powers;
+    private volatile Energy energy;
+    private volatile NeedService.Warnings warnings;
 
     /** The role of what a player killed last, and when. */
     private record Kill(String role, Instant at) {}
@@ -49,6 +60,74 @@ public final class SummonService implements SummonsApi {
     @Override
     public void register(Summon summon) {
         summons.put(Guard.notNull(summon, "summon").id(), summon);
+        summoner.bind(summon.id(), summon.bond().leash(), summon.bond().sharedDamage());
+    }
+
+    /**
+     * Lets partners give to and cost their owners.
+     *
+     * @param powers carries what a partner out gives its owner
+     * @param energy pays a partner's upkeep
+     * @param warnings tells an owner when their partners leave
+     */
+    public void bonds(PowersApi powers, Energy energy, NeedService.Warnings warnings) {
+        this.powers = powers;
+        this.energy = energy;
+        this.warnings = warnings;
+    }
+
+    @Override
+    public void order(PlayerId player, Summon.Order order) {
+        switch (order) {
+            case ASSIST -> summoner.passive(player, false);
+            case PASSIVE -> summoner.passive(player, true);
+            case RECALL -> summoner.recall(player);
+        }
+    }
+
+    /**
+     * Called every second: partners that strayed come back, owners carry what their partners give, and upkeep
+     * is paid.
+     *
+     * @param runner runs one player's share of the work, on their world thread in the game
+     */
+    public void tick(BiConsumer<PlayerId, Runnable> runner) {
+        summoner.tick();
+        if (powers == null) {
+            return;
+        }
+        for (PlayerId player : List.copyOf(states.keySet())) {
+            runner.accept(player, () -> settle(player));
+        }
+    }
+
+    private synchronized void settle(PlayerId player) {
+        for (Summon summon : registered()) {
+            Summon.Bond bond = summon.bond();
+            if (bond.gives().isEmpty() && bond.upkeep().isEmpty()) {
+                continue;
+            }
+            int active = summoner.active(player, summon.id());
+            if (active > 0 && bond.upkeep().isPresent()) {
+                Cost cost = bond.upkeep().get();
+                double due = cost.amount() * active;
+                if (energy.available(player, cost.resource()) < due) {
+                    summoner.dismiss(player);
+                    warnings.post(player, summon.name(), "You cannot keep it at your side any longer.");
+                    active = 0;
+                } else {
+                    energy.spend(player, cost.resource(), due);
+                }
+            }
+            String key = player.value() + "|" + summon.id();
+            if (active > 0) {
+                if (carrying.add(key)) {
+                    powers.set(player, PARTNER + summon.id(), bond.gives());
+                }
+            } else if (carrying.remove(key)) {
+                powers.set(player, PARTNER + summon.id(), List.of());
+            }
+        }
     }
 
     public Collection<Summon> registered() {
@@ -142,6 +221,8 @@ public final class SummonService implements SummonsApi {
     /** Sends a leaving player's summons away and drops what is kept in memory for them. */
     public synchronized void forget(PlayerId player) {
         summoner.dismiss(player);
+        summoner.passive(player, false);
+        carrying.removeIf(key -> key.startsWith(player.value() + "|"));
         states.remove(player);
         lastKills.remove(player);
     }

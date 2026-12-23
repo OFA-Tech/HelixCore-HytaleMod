@@ -25,9 +25,104 @@ public interface PlayerFacts {
 
     /**
      * @param player the player
+     * @param state one of {@code airborne}, {@code sneaking}, {@code sprinting}, {@code swimming},
+     *     {@code flying}, {@code gliding}, {@code climbing}, {@code sliding} or {@code falling}
+     * @return whether they are moving that way now; {@code false} if unknown
+     */
+    default boolean moving(PlayerId player, String state) {
+        return false;
+    }
+
+    /**
+     * @param player the player
+     * @return what the home they stand in is to them: {@code outside}, {@code own}, {@code guest} or
+     *     {@code uninvited}; {@code outside} if unknown
+     */
+    default String home(PlayerId player) {
+        return "outside";
+    }
+
+    /**
+     * @return one of the player's ages in days; zero if unknown
+     */
+    default long age(PlayerId player, String agingId) {
+        return 0;
+    }
+
+    /**
+     * @return how many of an item the player carries; zero if unknown
+     */
+    default int items(PlayerId player, String itemId) {
+        return 0;
+    }
+
+    /**
+     * @return whether a flag of the whole server is set; {@code false} if unknown
+     */
+    default boolean flag(String name) {
+        return false;
+    }
+
+    /** The farthest {@link #blockNear} looks, in blocks; a larger radius is cut to this. */
+    int FARTHEST_BLOCK = 8;
+
+    /**
+     * @param player the player
+     * @param blockId the id of a kind of block, as the game names it; upper and lower case are the same
+     * @param radius how far to look in every direction, in blocks, up to {@link #FARTHEST_BLOCK}
+     * @return whether a block of that kind is that near; {@code false} if unknown
+     */
+    default boolean blockNear(PlayerId player, String blockId, int radius) {
+        return false;
+    }
+
+    /**
+     * @param player the player
+     * @param itemId the id of an item, as the game names it; upper and lower case are the same
+     * @param radius how far to look, in blocks
+     * @return whether the player, or another player that near in the same world, carries that item in their
+     *     hotbar or their bag; {@code false} if unknown
+     */
+    default boolean itemNear(PlayerId player, String itemId, double radius) {
+        return false;
+    }
+
+    /**
+     * @param player the player
+     * @return the day of the world they are in, counted from its beginning; 0 if unknown
+     */
+    default long day(PlayerId player) {
+        return 0;
+    }
+
+    /**
+     * @param player the player
+     * @return the phase of the game's own moon where they are, as the game numbers it; 0 if unknown
+     */
+    default int moonPhase(PlayerId player) {
+        return 0;
+    }
+
+    /**
+     * @param player the player
      * @return the id of the world-generation zone they stand in; {@code -1} if unknown or the world has no zones
      */
     default int zone(PlayerId player) {
         return -1;
+    }
+
+    /**
+     * @return the id of the weather where the player is, as the game names it, such as {@code Zone1_Rain};
+     *     empty if unknown
+     */
+    default String weather(PlayerId player) {
+        return "";
+    }
+
+    /**
+     * @return the season where the player is, by the server's calendar, in lower case; empty with no calendar
+     */
+    default String season(PlayerId player) {
+        return "";
     }
 }

@@ -13,9 +13,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.hud.HubSession;
+import net.ofatech.helixcore.application.hud.HubTabs;
+import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -29,8 +33,10 @@ import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Rank;
 import net.ofatech.helixcore.domain.model.progress.Offer;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -91,6 +97,196 @@ class SystemServicesTest {
 
     private final ProgressService progress = new ProgressService(
             memory(SkillTree.State.EMPTY), memory(Quest.State.EMPTY), memory(Routine.State.EMPTY), powers, clock);
+
+    @Test
+    void theHubListsTreesAndClaimsAQuestWithoutACommand() {
+        progress.register(new SkillTree(
+                "test:blood",
+                "Blood arts",
+                List.of(
+                        new SkillTree.Node("fangs", "Fangs", 1, Set.of(), List.of()),
+                        new SkillTree.Node("drain", "Drain", 1, Set.of("fangs"), List.of()).withRanks(2)),
+                "test:bite"));
+        progress.register(new Quest("test:hunt", "Hunt", List.of(new Quest.Task("kill", 2)), 1, List.of()));
+        HubSession hub = new HubSession(ANA, List.of(HubTabs.skills(progress, id -> "Bite"), HubTabs.quests(progress)));
+
+        HubSession.Card tree = hub.view().page().cards().get(0);
+        assertThat(tree.title()).isEqualTo("Blood arts");
+        assertThat(tree.corner()).as("ranks bought of all ranks").isEqualTo("0/3");
+        assertThat(tree.body()).isEqualTo("Upgrades Bite");
+        assertThat(hub.act(tree.action()).open()).isEqualTo("tree|test:blood");
+
+        hub.act("tab|quests");
+        assertThat(hub.act("quest-start|test:hunt").notice()).isEqualTo("Started Hunt.");
+        progress.signal(ANA, "kill", 5);
+        HubSession.View ready = hub.view();
+        assertThat(ready.page().numeral()).isEqualTo("1");
+        assertThat(ready.page().cards().get(0).body())
+                .as("never more than the target")
+                .isEqualTo("Kill 2/2");
+        HubSession.View claimed = hub.act("quest-claim|test:hunt");
+        assertThat(claimed.notice()).isEqualTo("Claimed Hunt.");
+        assertThat(claimed.page().cards().get(0).mark()).isEqualTo(HubSession.Mark.DONE);
+    }
+
+    @Test
+    void aTreeIsAMapWithForksRanksAndPathsThatKarmaOpens() {
+        double[] gold = {0};
+        StandingService standings = new StandingService(memory(Standing.State.EMPTY));
+        standings.register(new Standing(
+                "karma",
+                "Karma",
+                -100,
+                100,
+                List.of(new Standing.Rank("Infamous", -100, -50), new Standing.Rank("Hero", 50, 100))));
+        standings.reward("spare", "karma", 30);
+        progress.onSignal(standings::onSignal);
+        progress.requirements(player -> new Requirement.Facts() {
+            @Override
+            public int level() {
+                return 1;
+            }
+
+            @Override
+            public double standing(String standingId) {
+                return standings.of(player, standingId);
+            }
+
+            @Override
+            public double trait(String traitId) {
+                return 0;
+            }
+
+            @Override
+            public boolean chosen(String choiceId) {
+                return false;
+            }
+
+            @Override
+            public double mastery(String abilityId) {
+                return 0;
+            }
+
+            @Override
+            public double energy(String energyId) {
+                return energyId.equals("gold") ? gold[0] : 0;
+            }
+
+            @Override
+            public boolean owns(String treeId, String nodeId) {
+                return progress.tree(treeId)
+                        .map(other -> other.rank(progress.skills(player), nodeId) > 0)
+                        .orElse(false);
+            }
+        });
+        SkillTree tree = new SkillTree(
+                "test:melee",
+                "Melee",
+                List.of(
+                        new SkillTree.Node("strike", "Strike", 1, Set.of(), List.of(new TraitBonus("hit", 1)))
+                                .withRanks(3)
+                                .withDescription("Hits harder with every rank."),
+                        new SkillTree.Node("heal", "Karmic Healing", 1, Set.of("strike"), List.of())
+                                .withExcludes(Set.of("execute"))
+                                .withNeeds(List.of(new Requirement.InStanding("karma", 50, 100, "Good Karma"))),
+                        new SkillTree.Node("execute", "Execute", 1, Set.of("strike"), List.of())
+                                .withNeeds(List.of(new Requirement.InStanding("karma", -100, -50, "Evil Karma"))),
+                        new SkillTree.Node("far", "Far Reach", 1, Set.of("heal"), List.of()).at(7, 5)),
+                "test:strike");
+        progress.register(tree);
+        progress.addSkillPoints(ANA, 5);
+        TreeSession map = new TreeSession(ANA, tree, progress);
+
+        TreeSession.View open = map.view();
+        assertThat(open.progress()).isEqualTo("0 / 6");
+        assertThat(open.nodes()).extracting(TreeSession.Node::id).containsExactly("strike", "heal", "execute");
+        assertThat(open.nodes())
+                .extracting(TreeSession.Node::mark)
+                .containsExactly(TreeSession.Mark.OPEN, TreeSession.Mark.LOCKED, TreeSession.Mark.LOCKED);
+        assertThat(open.nodes().get(1).x())
+                .as("one column after the node it needs")
+                .isEqualTo(TreeSession.CELL);
+        assertThat(open.lines())
+                .as("a line from Strike to each of its two branches")
+                .isNotEmpty();
+        assertThat(open.right())
+                .as("Far Reach is off the window, to the right and below")
+                .isTrue();
+        assertThat(open.down()).isTrue();
+
+        map.act("node|strike");
+        map.act("buy");
+        TreeSession.View twice = map.act("buy");
+        assertThat(twice.nodes().get(0).mark()).isEqualTo(TreeSession.Mark.PARTLY);
+        assertThat(twice.nodes().get(0).badge()).isEqualTo("2/3");
+        assertThat(twice.detail().button()).isEqualTo("Upgrade");
+        assertThat(sources.get("skills")).as("each rank gives again").hasSize(2);
+
+        TreeSession.View evil = map.act("node|execute");
+        assertThat(evil.detail().facts()).contains("Have: Strike", "Not met: Requires Evil Karma");
+        assertThat(evil.detail().button()).isEmpty();
+        assertThat(map.act("buy").notice()).isEqualTo("Execute: Requires Evil Karma.");
+
+        progress.signal(ANA, "spare", 2);
+        assertThat(standings.rank(ANA, "karma").map(Standing.Rank::name)).contains("Hero");
+        map.act("node|heal");
+        assertThat(map.act("buy").notice()).isEqualTo("Bought Karmic Healing.");
+
+        TreeSession.View shut = map.act("node|execute");
+        assertThat(shut.detail().facts()).contains("Shut out by Karmic Healing");
+        standings.add(ANA, "karma", -200);
+        assertThat(map.act("buy").notice())
+                .as("the other side of the fork stays shut even with the karma for it")
+                .isEqualTo("Execute cannot be taken with Karmic Healing.");
+
+        TreeSession.View moved = map.act("pan|3|2");
+        assertThat(moved.nodes()).extracting(TreeSession.Node::id).containsExactly("far");
+        assertThat(moved.left()).isTrue();
+        assertThat(moved.right()).isFalse();
+
+        // A second tree: a gate that opens by itself once a node of the first tree is owned, a node with a
+        // price in an energy, and a node nobody sees until it is revealed.
+        progress.wallet(new Energy() {
+            @Override
+            public double available(PlayerId player, String resource) {
+                return gold[0];
+            }
+
+            @Override
+            public void spend(PlayerId player, String resource, double amount) {
+                gold[0] -= amount;
+            }
+        });
+        SkillTree extras = new SkillTree(
+                "test:extras",
+                "Extras",
+                List.of(
+                        new SkillTree.Node("gate", "Gate", 0, Set.of(), List.of())
+                                .asGate()
+                                .withNeeds(List.of(new Requirement.OwnsNode("test:melee", "heal", "Karmic Healing"))),
+                        new SkillTree.Node("paid", "Paid", 0, Set.of("gate"), List.of())
+                                .withPrice(new Cost("gold", 5))
+                                .withStats(List.of("Damage 8")),
+                        new SkillTree.Node("secret", "Secret", 0, Set.of(), List.of()).asHidden()));
+        progress.register(extras);
+        TreeSession more = new TreeSession(ANA, extras, progress);
+
+        TreeSession.View first = more.view();
+        assertThat(first.nodes()).extracting(TreeSession.Node::id).containsExactly("gate", "paid");
+        assertThat(first.nodes().get(0).mark()).as("the gate bought itself").isEqualTo(TreeSession.Mark.BOUGHT);
+        assertThat(first.progress()).as("the hidden node is not counted").isEqualTo("1 / 2");
+
+        more.act("node|paid");
+        assertThat(more.act("buy").notice()).isEqualTo("Paid costs 5 gold.");
+        gold[0] = 5;
+        assertThat(more.view().detail().facts()).contains("Damage 8", "Have: 5 gold");
+        assertThat(more.act("buy").notice()).isEqualTo("Bought Paid.");
+        assertThat(gold[0]).as("the price was paid").isZero();
+
+        assertThat(progress.buy(ANA, "test:extras", "secret").error().code()).isEqualTo("Skills.UnknownNode");
+        progress.reveal(ANA, "test:extras", "secret");
+        assertThat(more.view().nodes()).extracting(TreeSession.Node::id).contains("secret");
+    }
 
     @Test
     void experienceBecomesLevelsThatPayPointsAndFireSignals() {
@@ -230,6 +426,102 @@ class SystemServicesTest {
         assertThat(penalties).containsExactly(penalty);
         assertThat(signals).contains("quest:demo:daily", "quest-failed:demo:daily");
         assertThat(progress.quests(ANA).progress().get("demo:daily")).isEmpty();
+    }
+
+    @Test
+    void aPartnerGivesToItsOwnerWhileOutCostsUpkeepAndLeavesWhenItCannotBePaid() {
+        Map<String, Integer> out = new HashMap<>();
+        List<String> orders = new ArrayList<>();
+        Map<String, List<Contribution>> carried = new HashMap<>();
+        double[] mana = {3};
+        List<String> told = new ArrayList<>();
+        SummonService partners = new SummonService(
+                new Summoner() {
+                    @Override
+                    public boolean spawn(PlayerId owner, String summonId, String role) {
+                        out.merge(summonId, 1, Integer::sum);
+                        return true;
+                    }
+
+                    @Override
+                    public int active(PlayerId owner, String summonId) {
+                        return out.getOrDefault(summonId, 0);
+                    }
+
+                    @Override
+                    public void dismiss(PlayerId owner) {
+                        out.clear();
+                    }
+
+                    @Override
+                    public void bind(String summonId, double leash, double sharedDamage) {
+                        orders.add("bind " + summonId + " " + leash + " " + sharedDamage);
+                    }
+
+                    @Override
+                    public void passive(PlayerId owner, boolean passive) {
+                        orders.add("passive " + passive);
+                    }
+
+                    @Override
+                    public void recall(PlayerId owner) {
+                        orders.add("recall");
+                    }
+                },
+                memory(Summon.State.EMPTY),
+                (player, signal) -> {},
+                Clock.systemUTC());
+        partners.bonds(
+                (net.ofatech.helixcore.api.PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
+                        (proxy, method, args) -> {
+                            if (method.getName().equals("set")) {
+                                @SuppressWarnings("unchecked")
+                                List<Contribution> gives = (List<Contribution>) args[2];
+                                carried.put((String) args[1], gives);
+                            }
+                            return null;
+                        }),
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return mana[0];
+                    }
+
+                    @Override
+                    public void spend(PlayerId player, String resource, double amount) {
+                        mana[0] -= amount;
+                    }
+                },
+                (player, title, body) -> told.add(title + ": " + body));
+        Contribution gift = new Contribution.TraitBonus("spell-power", 0.2);
+        partners.register(new Summon("cat", "Black Cat", "Cat", Optional.empty(), 1)
+                .withBond(new Summon.Bond(
+                        List.of(gift),
+                        Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("mana", 2)),
+                        24,
+                        0)));
+        assertThat(orders).containsExactly("bind cat 24.0 0.0");
+
+        partners.give(ANA, "cat");
+        partners.tick((player, work) -> work.run());
+        assertThat(carried).as("nothing while it is not out").isEmpty();
+
+        partners.call(ANA, "cat");
+        partners.tick((player, work) -> work.run());
+        assertThat(carried.get("partner:cat")).containsExactly(gift);
+        assertThat(mana[0]).as("upkeep paid").isEqualTo(1);
+
+        partners.order(ANA, Summon.Order.PASSIVE);
+        partners.order(ANA, Summon.Order.RECALL);
+        partners.order(ANA, Summon.Order.ASSIST);
+        assertThat(orders).endsWith("passive true", "recall", "passive false");
+
+        partners.tick((player, work) -> work.run());
+        assertThat(out).as("it left: the upkeep could not be paid").isEmpty();
+        assertThat(carried.get("partner:cat")).isEmpty();
+        assertThat(told).containsExactly("Black Cat: You cannot keep it at your side any longer.");
     }
 
     @Test

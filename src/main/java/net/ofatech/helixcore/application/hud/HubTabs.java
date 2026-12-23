@@ -1,0 +1,671 @@
+package net.ofatech.helixcore.application.hud;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.GeneticsApi;
+import net.ofatech.helixcore.application.action.ConstructService;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.hud.HubSession.Card;
+import net.ofatech.helixcore.application.hud.HubSession.Mark;
+import net.ofatech.helixcore.application.hud.HubSession.Page;
+import net.ofatech.helixcore.application.hud.HubSession.Suit;
+import net.ofatech.helixcore.application.hud.HubSession.Tab;
+import net.ofatech.helixcore.application.item.WeaponService;
+import net.ofatech.helixcore.application.power.EnergyService;
+import net.ofatech.helixcore.application.progress.ChoiceService;
+import net.ofatech.helixcore.application.progress.LevelService;
+import net.ofatech.helixcore.application.progress.ProgressService;
+import net.ofatech.helixcore.application.progress.ShopService;
+import net.ofatech.helixcore.application.progress.StandingService;
+import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.action.Blueprint;
+import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
+import net.ofatech.helixcore.domain.model.genetics.GeneticState;
+import net.ofatech.helixcore.domain.model.genetics.Genome;
+import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.hud.BarView;
+import net.ofatech.helixcore.domain.model.item.Weapon;
+import net.ofatech.helixcore.domain.model.progress.Choice;
+import net.ofatech.helixcore.domain.model.progress.Leveling;
+import net.ofatech.helixcore.domain.model.progress.Offer;
+import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.progress.Standing;
+import net.ofatech.helixcore.domain.model.summon.Summon;
+
+/**
+ * The hub's own tabs. Each one shows what the matching chat commands show and does what they do, so a player
+ * needs no command to level up, buy a skill, claim a quest, shop, or leave a group.
+ */
+public final class HubTabs {
+
+    private HubTabs() {}
+
+    private record Simple(
+            String id, String name, Function<PlayerId, Page> pages, BiFunction<PlayerId, String, String> acts)
+            implements Tab {
+
+        @Override
+        public Page page(PlayerId player) {
+            return pages.apply(player);
+        }
+
+        @Override
+        public String act(PlayerId player, String action) {
+            return acts.apply(player, action);
+        }
+    }
+
+    /** Level, rank, attributes, standings such as karma, genes, and classes or titles. */
+    public static Tab character(
+            LevelService levels,
+            ChoiceService choices,
+            GeneticsApi genetics,
+            EnergyService energies,
+            StandingService standings,
+            net.ofatech.helixcore.application.need.AfflictionService afflictions,
+            net.ofatech.helixcore.application.need.NeedService needs,
+            net.ofatech.helixcore.application.need.AgingService aging) {
+        return new Simple(
+                "character",
+                "Character",
+                player -> {
+                    Leveling.State state = levels.of(player);
+                    Choice.State chosen = choices.of(player);
+                    List<String> subtitle = new ArrayList<>();
+                    levels.rank(player).ifPresent(rank -> subtitle.add("Rank " + rank.name()));
+                    choices.registered().stream()
+                            .filter(choice -> choice.id().equals(chosen.active().get(choice.group())))
+                            .forEach(choice -> subtitle.add(choice.name()));
+                    long toNext = levels.leveling().xpToNext(state.level());
+                    List<BarView> bars = new ArrayList<>();
+                    bars.add(new BarView("Experience", state.xp(), toNext));
+                    bars.addAll(energies.bars(player));
+
+                    List<Card> cards = new ArrayList<>();
+                    for (Leveling.Attribute attribute : levels.attributes()) {
+                        int value = state.attributes().getOrDefault(attribute.id(), 0);
+                        boolean full = value >= attribute.max();
+                        String corner = value + "/" + attribute.max();
+                        if (state.points() > 0 && !full) {
+                            cards.add(Card.press(
+                                    Suit.RED,
+                                    attribute.name(),
+                                    corner,
+                                    state.points() + " point(s) to spend",
+                                    Mark.LIVE,
+                                    "+1",
+                                    "attr|" + attribute.id()));
+                        } else {
+                            cards.add(Card.show(
+                                    Suit.RED,
+                                    attribute.name(),
+                                    corner,
+                                    "",
+                                    Mark.PLAIN,
+                                    full ? "At its maximum" : "No points to spend"));
+                        }
+                    }
+                    aging.current(player)
+                            .forEach((name, age) ->
+                                    cards.add(Card.show(Suit.GOLD, name, "", "It grows with you.", Mark.PLAIN, age)));
+                    if (needs.choking(player)) {
+                        cards.add(Card.show(Suit.RED, "Air", "", "You cannot breathe here.", Mark.LIVE, "Choking"));
+                    }
+                    needs.weaknessesOf(player)
+                            .forEach((name, exposed) -> cards.add(Card.show(
+                                    Suit.RED,
+                                    name,
+                                    "",
+                                    "A weakness of what you are.",
+                                    exposed ? Mark.LIVE : Mark.PLAIN,
+                                    exposed ? "Exposed now" : "Not exposed")));
+                    afflictions
+                            .current(player)
+                            .forEach((name, stage) -> cards.add(
+                                    Card.show(Suit.VIOLET, name, "", "You suffer from this.", Mark.LIVE, stage)));
+                    for (Standing standing : standings.registered()) {
+                        double value = standings.of(player, standing.id());
+                        cards.add(Card.show(
+                                Suit.GOLD,
+                                standing.name(),
+                                String.valueOf((long) value),
+                                "From " + (long) standing.min() + " to " + (long) standing.max(),
+                                Mark.PLAIN,
+                                standing.rank(value).map(Standing.Rank::name).orElse("")));
+                    }
+                    GeneticState dna = genetics.of(player);
+                    for (String geneId :
+                            genetics.visibleGenes(player).stream().sorted().toList()) {
+                        Genome.Pair pair = dna.genome().pairs().get(geneId);
+                        Expression expression =
+                                genetics.expression(player, geneId).orElse(Expression.DORMANT);
+                        boolean active = expression == Expression.ACTIVE;
+                        cards.add(Card.show(
+                                Suit.GREEN,
+                                label(geneId),
+                                "Gene",
+                                pair == null ? "" : label(pair.first()) + " and " + label(pair.second()),
+                                active ? Mark.LIVE : Mark.LOCKED,
+                                active ? "Active" : label(expression.name().toLowerCase(java.util.Locale.ROOT))));
+                    }
+                    for (Choice choice : choices.registered()) {
+                        String group = label(choice.group());
+                        if (choice.id().equals(chosen.active().get(choice.group()))) {
+                            cards.add(Card.show(Suit.VIOLET, choice.name(), group, "", Mark.DONE, "Chosen"));
+                        } else if (choice.open() || chosen.unlocked().contains(choice.id())) {
+                            cards.add(Card.press(
+                                    Suit.VIOLET,
+                                    choice.name(),
+                                    group,
+                                    "",
+                                    Mark.LIVE,
+                                    "Choose",
+                                    "choose|" + choice.id()));
+                        } else {
+                            cards.add(Card.show(Suit.VIOLET, choice.name(), group, "", Mark.LOCKED, "Locked"));
+                        }
+                    }
+                    return new Page(
+                            genetics.species(player).map(Species::name).orElse("No species"),
+                            String.join(" - ", subtitle),
+                            String.valueOf(state.level()),
+                            "Level - " + state.xp() + "/" + toNext + " xp",
+                            bars,
+                            cards);
+                },
+                (player, action) -> {
+                    String[] parts = action.split("\\|", 2);
+                    if (parts[0].equals("attr")) {
+                        return said(levels.spend(player, parts[1], 1), state -> "One point spent.");
+                    }
+                    return said(choices.choose(player, parts[1]), choice -> "You are now " + choice.name() + ".");
+                });
+    }
+
+    /**
+     * Skill points and every tree, each opening as its own map of nodes.
+     *
+     * @param abilityName the name of an ability, for the trees that upgrade one
+     */
+    public static Tab skills(ProgressService progress, Function<String, String> abilityName) {
+        return new Simple(
+                "skills",
+                "Skills",
+                player -> {
+                    SkillTree.State state = progress.skills(player);
+                    List<Card> cards = new ArrayList<>();
+                    for (SkillTree tree : progress.trees()) {
+                        int bought = 0;
+                        int all = 0;
+                        for (SkillTree.Node node : tree.nodes()) {
+                            bought += tree.rank(state, node.id());
+                            all += node.ranks();
+                        }
+                        cards.add(Card.press(
+                                Suit.BLUE,
+                                tree.name(),
+                                bought + "/" + all,
+                                tree.ability().isEmpty() ? "" : "Upgrades " + abilityName.apply(tree.ability()),
+                                bought == all && all > 0 ? Mark.DONE : Mark.PLAIN,
+                                "Open",
+                                "open|tree|" + tree.id()));
+                    }
+                    return new Page(
+                            "Skills",
+                            cards.isEmpty() ? "No skill trees are registered." : "",
+                            String.valueOf(state.points()),
+                            "Skill points",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> "");
+    }
+
+    /** Every quest with its tasks, to start or to claim. */
+    public static Tab quests(ProgressService progress) {
+        return new Simple(
+                "quests",
+                "Quests",
+                player -> {
+                    Quest.State state = progress.quests(player);
+                    List<Card> cards = new ArrayList<>();
+                    int ready = 0;
+                    for (Quest quest : progress.registeredQuests()) {
+                        String corner = quest.skillPoints() > 0 ? "+" + quest.skillPoints() : "";
+                        Map<String, Integer> counts = state.progress().get(quest.id());
+                        List<String> tasks = new ArrayList<>();
+                        quest.tasks()
+                                .forEach(task -> tasks.add(label(task.signal()) + " "
+                                        + (counts == null
+                                                ? 0
+                                                : Math.min(task.target(), counts.getOrDefault(task.signal(), 0)))
+                                        + "/" + task.target()));
+                        String body = String.join(", ", tasks);
+                        if (state.claimed().contains(quest.id())) {
+                            cards.add(Card.show(Suit.GOLD, quest.name(), corner, body, Mark.DONE, "Claimed"));
+                        } else if (counts == null) {
+                            cards.add(Card.press(
+                                    Suit.GOLD,
+                                    quest.name(),
+                                    corner,
+                                    body,
+                                    Mark.PLAIN,
+                                    "Start",
+                                    "quest-start|" + quest.id()));
+                        } else if (quest.done(state)) {
+                            ready++;
+                            cards.add(Card.press(
+                                    Suit.GOLD,
+                                    quest.name(),
+                                    corner,
+                                    body,
+                                    Mark.LIVE,
+                                    "Claim",
+                                    "quest-claim|" + quest.id()));
+                        } else {
+                            cards.add(Card.show(Suit.GOLD, quest.name(), corner, body, Mark.PLAIN, "In progress"));
+                        }
+                    }
+                    return new Page(
+                            "Quests",
+                            cards.isEmpty() ? "There are no quests." : "",
+                            String.valueOf(ready),
+                            "To claim",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    String[] parts = action.split("\\|", 2);
+                    return parts[0].equals("quest-start")
+                            ? said(progress.start(player, parts[1]), quest -> "Started " + quest.name() + ".")
+                            : said(progress.claim(player, parts[1]), quest -> "Claimed " + quest.name() + ".");
+                });
+    }
+
+    /** What the shop sells and whether the player can pay. */
+    public static Tab shop(ShopService shop, EnergyService energies) {
+        return new Simple(
+                "shop",
+                "Shop",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (Offer offer : shop.offers()) {
+                        String currency = energies.registered().stream()
+                                .filter(resource ->
+                                        resource.id().equals(offer.price().resource()))
+                                .map(resource -> resource.name())
+                                .findFirst()
+                                .orElse(label(offer.price().resource()));
+                        String corner = (long) offer.price().amount() + " " + currency;
+                        if (energies.available(player, offer.price().resource())
+                                >= offer.price().amount()) {
+                            cards.add(Card.press(
+                                    Suit.RED, offer.name(), corner, "", Mark.LIVE, "Buy", "shop|" + offer.id()));
+                        } else {
+                            cards.add(Card.show(
+                                    Suit.RED, offer.name(), corner, "", Mark.LOCKED, "Not enough " + currency));
+                        }
+                    }
+                    return new Page(
+                            "Shop",
+                            cards.isEmpty() ? "The shop sells nothing." : "",
+                            "",
+                            "",
+                            energies.bars(player),
+                            cards);
+                },
+                (player, action) ->
+                        said(shop.buy(player, action.split("\\|", 2)[1]), offer -> "Bought " + offer.name() + "."));
+    }
+
+    /**
+     * The player's group: members, perks, and leaving or disbanding it.
+     *
+     * @param names the name of a player, online or not
+     */
+    public static Tab group(GroupService groups, Function<UUID, String> names) {
+        return new Simple(
+                "group",
+                "Group",
+                player -> {
+                    Optional<Group> mine = groups.of(player);
+                    if (mine.isEmpty()) {
+                        return new Page(
+                                "No group",
+                                "Found one with /hx-group-create, or accept an invitation with /hx-group-accept.",
+                                "",
+                                "",
+                                List.of(),
+                                List.of());
+                    }
+                    Group group = mine.get();
+                    int level = groups.level(group);
+                    boolean owner = group.owner().equals(player.value());
+                    List<Card> cards = new ArrayList<>();
+                    group.ranks().entrySet().stream()
+                            .sorted(Map.Entry.comparingByKey())
+                            .forEach(member -> cards.add(Card.show(
+                                    Suit.BLUE,
+                                    names.apply(member.getKey()),
+                                    label(member.getValue()),
+                                    "",
+                                    member.getKey().equals(group.owner()) ? Mark.LIVE : Mark.PLAIN,
+                                    member.getKey().equals(group.owner()) ? "Owner" : "Member")));
+                    for (Group.Perk perk : groups.perks()) {
+                        boolean reached = level >= perk.minLevel();
+                        cards.add(Card.show(
+                                Suit.GREEN,
+                                perk.name(),
+                                "Lv " + perk.minLevel(),
+                                "",
+                                reached ? Mark.DONE : Mark.LOCKED,
+                                reached ? "Unlocked" : "Group level " + perk.minLevel()));
+                    }
+                    cards.add(new Card(
+                            Suit.RED,
+                            owner ? "Disband " + group.name() : "Leave " + group.name(),
+                            "",
+                            owner ? "Ends the group for every member." : "",
+                            Mark.PLAIN,
+                            "",
+                            owner ? "Disband" : "Leave",
+                            owner ? "group-disband" : "group-leave",
+                            true));
+                    return new Page(
+                            group.name(),
+                            group.ranks().size() + " member(s) - " + (group.open() ? "open to join" : "by invitation"),
+                            String.valueOf(level),
+                            "Group level - " + group.xp() + " xp",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    if (action.equals("group-disband")) {
+                        return said(groups.disband(player), group -> group.name() + " is no more.");
+                    }
+                    groups.leave(player);
+                    return "You left the group.";
+                });
+    }
+
+    /** The summons the player owns, to call or send away. */
+    public static Tab summons(SummonService summons) {
+        return new Simple(
+                "summons",
+                "Summons",
+                player -> {
+                    Map<String, Integer> owned = summons.owned(player);
+                    List<Card> cards = new ArrayList<>();
+                    int total = 0;
+                    for (Summon summon : summons.registered()) {
+                        int count = owned.getOrDefault(summon.id(), 0);
+                        if (count > 0) {
+                            total += count;
+                            cards.add(Card.press(
+                                    Suit.VIOLET,
+                                    summon.name(),
+                                    "x" + count,
+                                    label(summon.role()),
+                                    Mark.LIVE,
+                                    "Call",
+                                    "summon|" + summon.id()));
+                        }
+                    }
+                    if (total > 0) {
+                        cards.add(Card.press(
+                                Suit.VIOLET, "Send them away", "", "", Mark.PLAIN, "Dismiss", "summon-none"));
+                    }
+                    return new Page(
+                            "Summons",
+                            total == 0 ? "You own no summons." : "",
+                            String.valueOf(total),
+                            "Owned",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    if (action.equals("summon-none")) {
+                        summons.dismiss(player);
+                        return "Your summons are gone.";
+                    }
+                    return said(
+                            summons.call(player, action.split("\\|", 2)[1]),
+                            summon -> summon.name() + " is at your side.");
+                });
+    }
+
+    /** The places a player has found, each to travel to, and the ones still to find. */
+    public static Tab travel(net.ofatech.helixcore.application.progress.TravelService travel) {
+        return new Simple(
+                "travel",
+                "Travel",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (net.ofatech.helixcore.domain.model.world.Waypoint place : travel.registered()) {
+                        String fee = place.fee()
+                                .map(cost -> (long) cost.amount() + " " + cost.resource())
+                                .orElse("Free");
+                        if (travel.found(player, place)) {
+                            cards.add(
+                                    Card.press(Suit.BLUE, place.name(), fee, "", Mark.PLAIN, "Go", "go|" + place.id()));
+                        } else {
+                            cards.add(Card.show(Suit.BLUE, place.name(), "", "", Mark.LOCKED, "Not found yet"));
+                        }
+                    }
+                    return new Page(
+                            "Travel",
+                            cards.isEmpty() ? "There is nowhere to travel to." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    if (!action.startsWith("go|")) {
+                        return "";
+                    }
+                    var went = travel.travel(player, action.substring(3));
+                    return went.isSuccess()
+                            ? "On your way to " + went.value().name() + "."
+                            : went.error().description();
+                });
+    }
+
+    /** The bonds a player has with others: who, what kind, how old, and a way to end each. */
+    public static Tab bonds(net.ofatech.helixcore.application.group.BondService bonds, Function<UUID, String> names) {
+        return new Simple(
+                "bonds",
+                "Bonds",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (net.ofatech.helixcore.domain.model.group.Bond bond : bonds.of(player)) {
+                        UUID other = bond.first().equals(player.value()) ? bond.second() : bond.first();
+                        var kind = bonds.kinds().stream()
+                                .filter(known -> known.id().equals(bond.kind()))
+                                .findFirst();
+                        long days = bonds.age(player, PlayerId.of(other), bond.kind());
+                        String stage = kind.map(known -> known.stages().stream()
+                                        .filter(reached -> reached.after() <= days)
+                                        .reduce((earlier, later) -> later)
+                                        .map(reached -> reached.name())
+                                        .orElse(""))
+                                .orElse("");
+                        cards.add(Card.press(
+                                Suit.BLUE,
+                                names.apply(other),
+                                kind.map(known -> known.name()).orElse(bond.kind()) + ", " + days + " day(s)",
+                                stage,
+                                Mark.PLAIN,
+                                "End",
+                                "end|" + other + "|" + bond.kind()));
+                    }
+                    return new Page(
+                            "Bonds",
+                            cards.isEmpty() ? "You are bound to nobody. Offer a bond with /hx-bond." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    String[] parts = action.split("\\|", 3);
+                    if (parts.length != 3 || !parts[0].equals("end")) {
+                        return "";
+                    }
+                    return bonds.end(player, PlayerId.of(UUID.fromString(parts[1])), parts[2])
+                            ? "The bond is ended."
+                            : "There is no such bond.";
+                });
+    }
+
+    /** The training drills there are, each to play. */
+    public static Tab training(net.ofatech.helixcore.application.progress.TrainingService training) {
+        return new Simple(
+                "training",
+                "Training",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (net.ofatech.helixcore.domain.model.progress.Drill drill : training.drills()) {
+                        boolean timing = drill.kind() == net.ofatech.helixcore.domain.model.progress.Drill.Kind.TIMING;
+                        cards.add(Card.press(
+                                Suit.GOLD,
+                                drill.name(),
+                                drill.rounds() + " rounds",
+                                timing
+                                        ? "Strike when the marker is on the lit cell."
+                                        : "Press the keys in order before the time is up.",
+                                Mark.PLAIN,
+                                "Train",
+                                "open|drill|" + drill.id()));
+                    }
+                    return new Page(
+                            "Training", cards.isEmpty() ? "No drills are registered." : "", "", "", List.of(), cards);
+                },
+                (player, action) -> "");
+    }
+
+    /** The player's evolving weapons: their experience, the stage each is in, and unlocking the next one. */
+    public static Tab weapons(WeaponService weapons, ProgressService progress) {
+        return new Simple(
+                "weapons",
+                "Weapons",
+                player -> {
+                    Weapon.State state = weapons.of(player);
+                    List<Card> cards = new ArrayList<>();
+                    for (Weapon weapon : weapons.registered()) {
+                        int unlocked = state.unlocked(weapon.id());
+                        boolean known = state.xp(weapon.id()) > 0 || unlocked > 0;
+                        if (!known && !weapon.itemId().isEmpty()) {
+                            // A weapon the player never wielded is none of their business.
+                            continue;
+                        }
+                        String stage = weapon.stages()
+                                .get(Math.min(unlocked, weapon.stages().size() - 1))
+                                .name();
+                        String body = "Unlocked up to " + stage + "; now in "
+                                + weapon.stages()
+                                        .get(weapons.released(player, weapon.id()))
+                                        .name();
+                        String corner = state.xp(weapon.id()) + " xp";
+                        if (unlocked + 1 >= weapon.stages().size()) {
+                            cards.add(Card.show(Suit.RED, weapon.name(), corner, body, Mark.DONE, "Complete"));
+                        } else {
+                            Optional<String> blocked = weapon.blocked(state, progress.facts(player));
+                            if (blocked.isPresent()) {
+                                cards.add(Card.show(Suit.RED, weapon.name(), corner, body, Mark.LOCKED, blocked.get()));
+                            } else {
+                                cards.add(Card.press(
+                                        Suit.RED,
+                                        weapon.name(),
+                                        corner,
+                                        body,
+                                        Mark.LIVE,
+                                        "Evolve",
+                                        "weapon-evolve|" + weapon.id()));
+                            }
+                        }
+                    }
+                    return new Page(
+                            "Weapons",
+                            cards.isEmpty() ? "You have wielded no weapon that grows." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> said(
+                        weapons.evolve(player, action.split("\\|", 2)[1]), stage -> "Unlocked " + stage.name() + "."));
+    }
+
+    /** The constructs the player designed, to choose the one their construct power builds or to delete it. */
+    public static Tab constructs(ConstructService designs) {
+        return new Simple(
+                "constructs",
+                "Constructs",
+                player -> {
+                    Blueprint.State state = designs.of(player);
+                    List<Card> cards = new ArrayList<>();
+                    for (Blueprint blueprint : state.saved()) {
+                        String blocks = blueprint.cells().size() + " blocks";
+                        if (blueprint.name().equalsIgnoreCase(state.chosen())) {
+                            // The chosen one can be deleted; any other is chosen first, so one button is enough.
+                            cards.add(new Card(
+                                    Suit.GREEN,
+                                    blueprint.name(),
+                                    blocks,
+                                    "Your construct power builds this one.",
+                                    Mark.DONE,
+                                    "",
+                                    "Delete",
+                                    "construct-delete|" + blueprint.name(),
+                                    true));
+                        } else {
+                            cards.add(Card.press(
+                                    Suit.GREEN,
+                                    blueprint.name(),
+                                    blocks,
+                                    "",
+                                    Mark.PLAIN,
+                                    "Choose",
+                                    "construct-choose|" + blueprint.name()));
+                        }
+                    }
+                    return new Page(
+                            "Constructs",
+                            "Build a shape, stand two blocks from it, and save it with /hx-construct-save <name> <size>.",
+                            String.valueOf(state.saved().size()),
+                            "Of " + Blueprint.MOST_SAVED + " saved",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    String[] parts = action.split("\\|", 2);
+                    return parts[0].equals("construct-delete")
+                            ? said(designs.delete(player, parts[1]), gone -> "Deleted " + gone.name() + ".")
+                            : said(
+                                    designs.choose(player, parts[1]),
+                                    now -> "Your construct is now " + now.name() + ".");
+                });
+    }
+
+    private static <T> String said(Result<T> result, Function<T, String> success) {
+        return result.isSuccess()
+                ? success.apply(result.value())
+                : result.error().description();
+    }
+
+    // "demo:lycanthropy" and "night-vision" read better as "Lycanthropy" and "Night vision".
+    static String label(String id) {
+        String plain = id.substring(id.lastIndexOf(':') + 1).replace('-', ' ').replace('_', ' ');
+        return plain.isEmpty() ? id : Character.toUpperCase(plain.charAt(0)) + plain.substring(1);
+    }
+}

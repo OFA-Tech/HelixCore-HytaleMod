@@ -1,0 +1,101 @@
+$K = "Kit.ui";
+
+// One card. The mark top left is its kind (a gem), or that it is done, or that it is locked.
+Group {
+  Anchor: (Width: 284, Height: 160);
+  Padding: (Full: 4);
+
+  Group #Face {
+    Anchor: (Full: 0);
+    LayoutMode: Top;
+    Background: $K.@Inset;
+    Padding: (Horizontal: 14, Vertical: 12);
+
+    Group {
+      LayoutMode: Left;
+      Anchor: (Height: 34);
+
+      Group {
+        Anchor: (Width: 40, Height: 33);
+
+        Group #GemRed {
+          Anchor: (Left: 0, Top: 0, Width: 33, Height: 33);
+          Background: "gem_red.png";
+          Visible: false;
+        }
+
+        Group #GemBlue {
+          Anchor: (Left: 0, Top: 0, Width: 33, Height: 33);
+          Background: "gem_blue.png";
+          Visible: false;
+        }
+
+        Group #GemGreen {
+          Anchor: (Left: 0, Top: 0, Width: 33, Height: 33);
+          Background: "gem_green.png";
+          Visible: false;
+        }
+
+        Group #GemViolet {
+          Anchor: (Left: 0, Top: 0, Width: 33, Height: 33);
+          Background: "gem_violet.png";
+          Visible: false;
+        }
+
+        Group #GemGold {
+          Anchor: (Left: 0, Top: 0, Width: 33, Height: 33);
+          Background: "gem_gold.png";
+          Visible: false;
+        }
+
+        Group #Done {
+          Anchor: (Left: 0, Top: 0, Width: 30, Height: 30);
+          Background: "task_claimed.png";
+          Visible: false;
+        }
+
+        Group #Lock {
+          Anchor: (Left: 0, Top: 0, Width: 30, Height: 30);
+          Background: "task_unavailable.png";
+          Visible: false;
+        }
+      }
+
+      Label #Title {
+        Text: "";
+        FlexWeight: 1;
+        Style: (FontSize: 16, RenderBold: true, TextColor: $K.@InkInset, VerticalAlignment: Center);
+      }
+
+      Label #Corner {
+        Text: "";
+        Anchor: (Width: 92);
+        Style: (FontSize: 14, RenderBold: true, TextColor: $K.@TitleInset, HorizontalAlignment: End, VerticalAlignment: Center);
+      }
+    }
+
+    Label #Body {
+      Text: "";
+      FlexWeight: 1;
+      Style: (FontSize: 13, TextColor: $K.@InkInset, Wrap: true);
+    }
+
+    Group {
+      LayoutMode: Left;
+      Anchor: (Height: 38);
+
+      Label #Note {
+        Text: "";
+        FlexWeight: 1;
+        Style: (FontSize: 12, RenderBold: true, RenderUppercase: true, TextColor: $K.@MutedInset, VerticalAlignment: Center);
+      }
+
+      TextButton #Act {
+        Text: "";
+        Visible: false;
+        Style: $K.@PrimaryStyle;
+        Anchor: (Width: 112, Height: 38);
+      }
+    }
+  }
+}

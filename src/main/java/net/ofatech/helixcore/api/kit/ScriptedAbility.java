@@ -10,6 +10,7 @@ import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
@@ -35,11 +36,21 @@ public final class ScriptedAbility extends Ability {
         private String name = "";
         private String category = "";
         private String group = "";
+        private String icon = "";
+        private String description = "";
+        private String incantation = "";
+        private java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items = java.util.List.of();
+        private List<String> modes = List.of();
+        private int dailyUses;
         private Duration cooldown = Duration.ZERO;
         private Optional<Cost> cost = Optional.empty();
         private double maxMastery;
+        private Duration castTime = Duration.ZERO;
         private List<Action> onUse = List.of();
         private List<Action> onOff = List.of();
+        private Charge charge = Charge.reaching(0);
+        private List<Action> onCharge = List.of();
+        private List<List<Action>> onTiers = List.of();
         private List<Action> onCombo = List.of();
         private List<Action> onPerfectCombo = List.of();
 
@@ -60,8 +71,53 @@ public final class ScriptedAbility extends Ability {
             return this;
         }
 
+        /** Items each use takes from the player; by default none. */
+        public Spec items(java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> value) {
+            items = java.util.List.copyOf(value);
+            return this;
+        }
+
+        /** Words that use it when its owner says them in chat; by default none. */
+        public Spec incantation(String value) {
+            incantation = value;
+            return this;
+        }
+
+        /** A sentence or two about what it does, shown on the skill wheel; by default nothing. */
+        public Spec description(String value) {
+            description = value;
+            return this;
+        }
+
+        /** Its picture, as {@link Ability#icon()} describes; by default none. */
+        public Spec icon(String value) {
+            icon = Guard.notNull(value, "icon");
+            return this;
+        }
+
+        /** The variants a player switches between, as {@link Ability#modes()} describes; by default none. */
+        public Spec modes(List<String> value) {
+            modes = List.copyOf(Guard.notNull(value, "modes"));
+            return this;
+        }
+
+        /** How often it may be used in a day; zero, the default, for no limit. */
+        public Spec dailyUses(int value) {
+            dailyUses = value;
+            return this;
+        }
+
         public Spec group(String value) {
             group = Guard.notNull(value, "group");
+            return this;
+        }
+
+        /**
+         * @param value how long the ability takes to cast; being hurt in that time breaks it, and what it cost
+         *     is not given back. See {@link ActionsApi#cast}
+         */
+        public Spec castTime(Duration value) {
+            castTime = Guard.notNull(value, "castTime");
             return this;
         }
 
@@ -83,6 +139,27 @@ public final class ScriptedAbility extends Ability {
         /** What a press, or turning the toggle on, does. */
         public Spec onUse(List<Action> actions) {
             onUse = List.copyOf(actions);
+            return this;
+        }
+
+        /** How it is charged, for an ability whose activation is {@code CHARGE}. */
+        public Spec charge(Charge value) {
+            charge = Guard.notNull(value, "charge");
+            return this;
+        }
+
+        /** What the first press of a charged ability does, while it gathers: a glow, a sound. */
+        public Spec onCharge(List<Action> actions) {
+            onCharge = List.copyOf(actions);
+            return this;
+        }
+
+        /**
+         * What releasing a charged ability does at each tier, the weakest first. A tier beyond the list does
+         * what the last one does; with no list at all, releasing does what {@link #onUse} says.
+         */
+        public Spec onTiers(List<List<Action>> actions) {
+            onTiers = actions.stream().map(List::copyOf).toList();
             return this;
         }
 
@@ -130,6 +207,36 @@ public final class ScriptedAbility extends Ability {
     }
 
     @Override
+    public String description() {
+        return spec.description;
+    }
+
+    @Override
+    public String incantation() {
+        return spec.incantation;
+    }
+
+    @Override
+    public java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+        return spec.items;
+    }
+
+    @Override
+    public String icon() {
+        return spec.icon;
+    }
+
+    @Override
+    public List<String> modes() {
+        return spec.modes;
+    }
+
+    @Override
+    public int dailyUses() {
+        return spec.dailyUses;
+    }
+
+    @Override
     public Duration cooldown(AbilityInstance instance) {
         return spec.cooldown;
     }
@@ -146,7 +253,23 @@ public final class ScriptedAbility extends Ability {
 
     @Override
     public void onUse(PlayerId player, AbilityUse use) {
-        actions.run(player, use.kind() == AbilityUse.Kind.TOGGLED_OFF ? spec.onOff : spec.onUse);
+        if (use.kind() == AbilityUse.Kind.CHARGING) {
+            actions.run(player, spec.onCharge);
+        } else if (use.kind() == AbilityUse.Kind.RELEASED && !spec.onTiers.isEmpty()) {
+            actions.cast(
+                    player, category(), spec.castTime, spec.onTiers.get(Math.min(use.tier(), spec.onTiers.size() - 1)));
+        } else if (use.kind() == AbilityUse.Kind.TOGGLED_OFF) {
+            actions.run(player, spec.onOff);
+        } else if (use.kind() == AbilityUse.Kind.TOGGLED_ON) {
+            actions.run(player, spec.onUse);
+        } else {
+            actions.cast(player, category(), spec.castTime, spec.onUse);
+        }
+    }
+
+    @Override
+    public Charge charge() {
+        return spec.charge;
     }
 
     @Override

@@ -26,4 +26,10 @@ public sealed interface Contribution {
 
     /** Sets a part of the player's appearance, for example feature {@code eyes} to {@code red}. */
     record Look(String feature, String value) implements Contribution {}
+
+    /**
+     * Leaves one of the game's particle effects on the holder, again and again, for as long as the contribution
+     * lasts: the streak behind a speedster, the glow of a suit, the aura of a form.
+     */
+    record Trail(String effectId) implements Contribution {}
 }

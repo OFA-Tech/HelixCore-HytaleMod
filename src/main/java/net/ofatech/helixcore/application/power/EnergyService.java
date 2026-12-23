@@ -1,7 +1,9 @@
 package net.ofatech.helixcore.application.power;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,6 +11,7 @@ import java.util.function.BiFunction;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -105,6 +108,20 @@ public final class EnergyService implements Energy, EnergiesApi {
             }
         }
         return line.toString();
+    }
+
+    /**
+     * @param player the player
+     * @return one bar for each registered energy the player has, in the order they were registered
+     */
+    public List<BarView> bars(PlayerId player) {
+        List<BarView> bars = new ArrayList<>();
+        for (Resource resource : registered()) {
+            if (has.apply(player, resource.id()) && !denied.apply(player, resource.id())) {
+                bars.add(new BarView(resource.name(), available(player, resource.id()), resource.max()));
+            }
+        }
+        return bars;
     }
 
     /** Drops what is kept in memory for a player who left. */

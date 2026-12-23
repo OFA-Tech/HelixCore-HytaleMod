@@ -32,7 +32,7 @@ A `Group.Type` sets, in order:
 
 - **Invitation**: `invite`, then `accept` within a minute.
 - **Request**: a group made `open` takes requests (`request`), and the owner answers (`answer`).
-- **Leaving**: when the owner leaves, the best-ranked member takes over. The last member leaving ends the group.
+- **Leaving**: when the owner leaves, the best-ranked member takes over; among equals, the one who joined first. The last member leaving ends the group.
 - **Kick and exile**: `kick` with a ban bars the player from that group for a while. They are refused with
   `Group.Refused` and are not told why.
 - `promote` moves a member one rank up or down. The owner's rank is only given by `transfer`.
@@ -66,7 +66,7 @@ a lone wolf's penalty.
 
 ## What is saved
 
-Groups, ranks, alliances and bans are saved in `groups.json`. Invitations and requests are not. Every failure
+Groups, ranks, join times, alliances and bans are saved in `groups.json`. Invitations and requests are not. Every failure
 comes back with a code starting with `Group.`.
 
 ## Left to your mod

@@ -1,0 +1,114 @@
+$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// The character hub: a rail of tabs on the cover, and one page of cards.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 1230, Height: 710);
+    LayoutMode: Left;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Group #Rail {
+      Anchor: (Width: 180);
+      LayoutMode: Top;
+
+      Group #Tabs {
+        LayoutMode: Top;
+        FlexWeight: 1;
+      }
+
+      TextButton #Wheel {
+        Text: "Skill wheel";
+        Style: $K.@ButtonStyle;
+        Anchor: (Height: 40, Bottom: 6);
+      }
+
+      TextButton #Accessories {
+        Text: "Accessories";
+        Style: $K.@ButtonStyle;
+        Anchor: (Height: 40, Bottom: 6);
+      }
+
+      TextButton #CloseButton {
+        Text: "Close";
+        Style: $K.@ButtonStyle;
+        Anchor: (Height: 40);
+      }
+    }
+
+    Group {
+      Anchor: (Width: 14);
+    }
+
+    Group #Main {
+      FlexWeight: 1;
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 26, Vertical: 22);
+
+      Group #Head {
+        LayoutMode: Left;
+        Anchor: (Height: 78);
+
+        Group {
+          FlexWeight: 1;
+          LayoutMode: Top;
+
+          Label #Title {
+            Text: "";
+            Anchor: (Height: 44);
+            Style: (FontSize: 30, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+          }
+
+          Label #Subtitle {
+            Text: "";
+            Anchor: (Height: 24);
+            Style: (FontSize: 14, TextColor: $K.@Muted, VerticalAlignment: Center);
+          }
+        }
+
+        Group {
+          Anchor: (Width: 280);
+          LayoutMode: Top;
+
+          Label #Numeral {
+            Text: "";
+            Anchor: (Height: 52);
+            Style: (FontSize: 46, RenderBold: true, TextColor: $K.@Title, HorizontalAlignment: End, VerticalAlignment: Center);
+          }
+
+          Label #NumeralLabel {
+            Text: "";
+            Anchor: (Height: 20);
+            Style: (FontSize: 12, RenderUppercase: true, TextColor: $K.@Muted, HorizontalAlignment: End, VerticalAlignment: Center);
+          }
+        }
+      }
+
+      Group #Bars {
+        LayoutMode: Top;
+      }
+
+      Label #Notice {
+        Text: "";
+        Anchor: (Height: 26, Top: 4);
+        Style: (FontSize: 14, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      Group {
+        FlexWeight: 1;
+        LayoutMode: TopScrolling;
+        ScrollbarStyle: $C.@DefaultScrollbarStyle;
+
+        Group #Cards {
+          LayoutMode: LeftCenterWrap;
+        }
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

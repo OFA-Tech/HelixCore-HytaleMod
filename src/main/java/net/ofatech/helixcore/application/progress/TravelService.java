@@ -1,0 +1,145 @@
+package net.ofatech.helixcore.application.progress;
+
+import java.util.Collection;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.TravelApi;
+import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
+import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.StateStore;
+import net.ofatech.helixcore.domain.ports.Traveller;
+
+/** The places there are, which of them each player has found, and the journeys between them. */
+public final class TravelService implements TravelApi {
+
+    private final Map<String, Waypoint> waypoints = new ConcurrentHashMap<>();
+    private final StateStore<Waypoint.State> store;
+    private final Traveller traveller;
+    private final Energy energy;
+    private final BiConsumer<PlayerId, String> signal;
+    private final NeedService.Warnings notices;
+
+    public TravelService(
+            StateStore<Waypoint.State> store,
+            Traveller traveller,
+            Energy energy,
+            BiConsumer<PlayerId, String> signal,
+            NeedService.Warnings notices) {
+        this.store = store;
+        this.traveller = traveller;
+        this.energy = energy;
+        this.signal = signal;
+        this.notices = notices;
+    }
+
+    private volatile java.util.function.Supplier<Collection<Waypoint.Owned>> owned = java.util.List::of;
+    private volatile java.util.function.BiPredicate<String, PlayerId> welcome = (owner, player) -> false;
+
+    /**
+     * Adds places that are somebody's, such as the game's warps. They are asked for each time, so one that is
+     * made or removed shows at once, and none of them is saved.
+     *
+     * @param owned the places there are now
+     * @param welcome whether a player may use the places of an owner: the owner, their group, their guests
+     */
+    public void owned(
+            java.util.function.Supplier<Collection<Waypoint.Owned>> owned,
+            java.util.function.BiPredicate<String, PlayerId> welcome) {
+        this.owned = owned;
+        this.welcome = welcome;
+    }
+
+    // The owner of a place that is somebody's; null for a place of the server.
+    private String ownerOf(String waypointId) {
+        for (Waypoint.Owned place : owned.get()) {
+            if (place.place().id().equals(waypointId)) {
+                return place.owner();
+            }
+        }
+        return null;
+    }
+
+    private Waypoint find(String waypointId) {
+        Waypoint waypoint = waypoints.get(waypointId);
+        if (waypoint != null) {
+            return waypoint;
+        }
+        for (Waypoint.Owned place : owned.get()) {
+            if (place.place().id().equals(waypointId)) {
+                return place.place();
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public void register(Waypoint waypoint) {
+        waypoints.put(waypoint.id(), waypoint);
+    }
+
+    /**
+     * @return every registered place, in id order
+     */
+    public Collection<Waypoint> registered() {
+        TreeMap<String, Waypoint> all = new TreeMap<>(waypoints);
+        owned.get().forEach(place -> all.putIfAbsent(place.place().id(), place.place()));
+        return all.values();
+    }
+
+    /**
+     * @return whether a player can travel to a place: it is known to all, or they have found it
+     */
+    public boolean found(PlayerId player, Waypoint waypoint) {
+        if (!waypoints.containsKey(waypoint.id())) {
+            String owner = ownerOf(waypoint.id());
+            return owner != null && welcome.test(owner, player);
+        }
+        return waypoint.known() || store.load(player).found().contains(waypoint.id());
+    }
+
+    @Override
+    public synchronized boolean discover(PlayerId player, String waypointId) {
+        Waypoint waypoint = waypoints.get(waypointId);
+        if (waypoint == null || found(player, waypoint)) {
+            return false;
+        }
+        store.save(player, store.load(player).with(waypointId));
+        notices.post(player, waypoint.name(), "You can travel here from now on.");
+        signal.accept(player, "discover:" + waypointId);
+        return true;
+    }
+
+    @Override
+    public Result<Waypoint> travel(PlayerId player, String waypointId) {
+        Waypoint waypoint = waypointId == null ? null : find(waypointId);
+        if (waypoint == null) {
+            return Result.failure(Error.notFound("Travel.Unknown", "There is no place " + waypointId + "."));
+        }
+        if (!found(player, waypoint)) {
+            return Result.failure(
+                    Error.forbidden("Travel.NotFound", "You have not found " + waypoint.name() + " yet."));
+        }
+        if (waypoint.fee().isPresent()) {
+            Cost fee = waypoint.fee().get();
+            if (energy.available(player, fee.resource()) < fee.amount()) {
+                return Result.failure(Error.conflict(
+                        "Travel.Fee",
+                        "The way to " + waypoint.name() + " costs " + (long) fee.amount() + " " + fee.resource()
+                                + "."));
+            }
+        }
+        if (!traveller.send(player, waypoint)) {
+            return Result.failure(Error.conflict("Travel.Failed", "The way to " + waypoint.name() + " is closed."));
+        }
+        // Paid only for a journey that began.
+        waypoint.fee().ifPresent(fee -> energy.spend(player, fee.resource(), fee.amount()));
+        return Result.success(waypoint);
+    }
+}

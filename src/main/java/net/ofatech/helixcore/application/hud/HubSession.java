@@ -1,0 +1,186 @@
+package net.ofatech.helixcore.application.hud;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.hud.BarView;
+
+/**
+ * One player's open character hub: which tab is shown and what the last click answered. Every tab is a list of
+ * cards, so one page layout serves levels, skills, quests, the shop, groups and summons.
+ */
+public final class HubSession {
+
+    /** Opens the accessories page in place of the hub. */
+    public static final String OPEN_ACCESSORIES = "open|accessories";
+
+    /** Opens the skill wheel in place of the hub. */
+    public static final String OPEN_WHEEL = "open|wheel";
+
+    /** The colour family of a card; the theme decides the real colour. */
+    public enum Suit {
+        RED,
+        BLUE,
+        GREEN,
+        VIOLET,
+        GOLD
+    }
+
+    /** What state a card is in. It is always also said in words on the card. */
+    public enum Mark {
+        PLAIN,
+        LIVE,
+        DONE,
+        LOCKED
+    }
+
+    /**
+     * One card.
+     *
+     * @param suit its colour family
+     * @param title its name
+     * @param corner the short value in its corner, such as a cost or a count; may be empty
+     * @param body what it is or what it needs; may be empty
+     * @param mark its state
+     * @param note the state in words, such as "Bought"; may be empty
+     * @param button the label of its button; empty if it has none
+     * @param action what the button sends to {@link HubSession#act}
+     * @param danger whether the button destroys something, and so must be pressed twice
+     */
+    public record Card(
+            Suit suit,
+            String title,
+            String corner,
+            String body,
+            Mark mark,
+            String note,
+            String button,
+            String action,
+            boolean danger) {
+
+        /** A card with nothing to press. */
+        public static Card show(Suit suit, String title, String corner, String body, Mark mark, String note) {
+            return new Card(suit, title, corner, body, mark, note, "", "", false);
+        }
+
+        /** A card with one button. */
+        public static Card press(
+                Suit suit, String title, String corner, String body, Mark mark, String button, String action) {
+            return new Card(suit, title, corner, body, mark, "", button, action, false);
+        }
+    }
+
+    /**
+     * What a tab shows.
+     *
+     * @param title the heading
+     * @param subtitle one line under it; may be empty
+     * @param numeral the one large number of the tab, such as the level; may be empty
+     * @param numeralLabel what the number counts
+     * @param bars the bars under the heading
+     * @param cards the cards, in order
+     */
+    public record Page(
+            String title, String subtitle, String numeral, String numeralLabel, List<BarView> bars, List<Card> cards) {
+
+        public Page {
+            bars = List.copyOf(bars);
+            cards = List.copyOf(cards);
+        }
+    }
+
+    /** One tab of the hub. A content mod's own tab would implement this too. */
+    public interface Tab {
+
+        String id();
+
+        String name();
+
+        Page page(PlayerId player);
+
+        /**
+         * Does what a card's button asks.
+         *
+         * @return what to tell the player, such as "Bought Fangs" or why it failed
+         */
+        String act(PlayerId player, String action);
+    }
+
+    /** A tab as drawn in the rail. */
+    public record TabView(String id, String name, boolean chosen) {}
+
+    /**
+     * What to draw.
+     *
+     * @param tabs the rail
+     * @param page the chosen tab
+     * @param notice the answer to the last click; may be empty
+     * @param open another page to open in place of the hub: {@code accessories}, {@code wheel} or empty
+     */
+    public record View(List<TabView> tabs, Page page, String notice, String open) {}
+
+    private final PlayerId player;
+    private final List<Tab> tabs;
+    private Tab chosen;
+    private String notice = "";
+    private String armed = "";
+
+    /**
+     * @param player whose hub this is
+     * @param tabs the tabs, in rail order; at least one
+     */
+    public HubSession(PlayerId player, List<Tab> tabs) {
+        if (tabs.isEmpty()) {
+            throw new IllegalArgumentException("The hub needs at least one tab");
+        }
+        this.player = player;
+        this.tabs = List.copyOf(tabs);
+        this.chosen = tabs.get(0);
+    }
+
+    public View view() {
+        return view("");
+    }
+
+    /**
+     * Handles a click.
+     *
+     * @param action {@code tab|<id>}, {@link #OPEN_ACCESSORIES}, {@link #OPEN_WHEEL} or the action of a card
+     */
+    public View act(String action) {
+        if (action.startsWith("open|")) {
+            return view(action.substring(5));
+        }
+        if (action.startsWith("tab|")) {
+            tabs.stream()
+                    .filter(tab -> tab.id().equals(action.substring(4)))
+                    .findFirst()
+                    .ifPresent(tab -> chosen = tab);
+            notice = "";
+            armed = "";
+            return view("");
+        }
+        Card card = chosen.page(player).cards().stream()
+                .filter(shown -> !shown.action().isEmpty() && shown.action().equals(action))
+                .findFirst()
+                .orElse(null);
+        if (card == null) {
+            // The page changed under the click, for example a quest that was just claimed elsewhere.
+            notice = "That is no longer available.";
+            armed = "";
+        } else if (card.danger() && !armed.equals(action)) {
+            armed = action;
+            notice = "Press " + card.button() + " again to confirm.";
+        } else {
+            armed = "";
+            notice = chosen.act(player, action);
+        }
+        return view("");
+    }
+
+    private View view(String open) {
+        List<TabView> rail = new ArrayList<>();
+        tabs.forEach(tab -> rail.add(new TabView(tab.id(), tab.name(), tab == chosen)));
+        return new View(rail, chosen.page(player), notice, open);
+    }
+}

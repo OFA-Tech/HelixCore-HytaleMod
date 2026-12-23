@@ -21,7 +21,7 @@ import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.util.List;
@@ -50,7 +50,16 @@ public final class HytaleSummons implements Summoner {
     // The target slot spawn beacons use to aim NPCs at a player.
     private static final String TARGET_SLOT = "LockedTarget";
 
-    private record Out(String summonId, Ref<EntityStore> entity) {}
+    private record Out(String summonId, Ref<EntityStore> entity, double leash, double sharedDamage) {}
+
+    /** Whose a summon is, for the hits it takes. */
+    private record Owned(UUID owner, Out summon) {}
+
+    // Leash and shared damage of each kind of summon, as its bond says.
+    private final Map<String, double[]> bonds = new ConcurrentHashMap<>();
+    private final Map<Ref<EntityStore>, Owned> owners = new ConcurrentHashMap<>();
+    // Owners who told their summons to attack nothing.
+    private final Set<UUID> passive = ConcurrentHashMap.newKeySet();
 
     private final Map<UUID, List<Out>> out = new ConcurrentHashMap<>();
     private final BiConsumer<String, Throwable> errors;
@@ -89,8 +98,11 @@ public final class HytaleSummons implements Summoner {
                             store.putComponent(entity, SpawnLineage.getComponentType(), new SpawnLineage(lineage));
                         }
                         store.putComponent(spawned.first(), SpawnLineage.getComponentType(), new SpawnLineage(lineage));
+                        double[] bond = bonds.getOrDefault(summonId, new double[] {0, 0});
+                        Out called = new Out(summonId, spawned.first(), bond[0], bond[1]);
                         out.computeIfAbsent(owner.value(), id -> new CopyOnWriteArrayList<>())
-                                .add(new Out(summonId, spawned.first()));
+                                .add(called);
+                        owners.put(spawned.first(), new Owned(owner.value(), called));
                         return true;
                     } catch (RuntimeException e) {
                         errors.accept("Could not call " + summonId + " for " + playerRef.getUsername(), e);
@@ -103,10 +115,75 @@ public final class HytaleSummons implements Summoner {
     @Override
     public int active(PlayerId owner, String summonId) {
         List<Out> mine = out.getOrDefault(owner.value(), List.of());
-        mine.removeIf(summon -> !summon.entity().isValid());
+        mine.removeIf(summon -> {
+            if (summon.entity().isValid()) {
+                return false;
+            }
+            owners.remove(summon.entity());
+            return true;
+        });
         return (int) mine.stream()
                 .filter(summon -> summon.summonId().equals(summonId))
                 .count();
+    }
+
+    @Override
+    public void bind(String summonId, double leash, double sharedDamage) {
+        bonds.put(summonId, new double[] {leash, sharedDamage});
+    }
+
+    @Override
+    public void passive(PlayerId owner, boolean quiet) {
+        if (quiet) {
+            passive.add(owner.value());
+        } else {
+            passive.remove(owner.value());
+        }
+    }
+
+    @Override
+    public void recall(PlayerId owner) {
+        bring(owner, 0);
+    }
+
+    @Override
+    public void tick() {
+        for (Map.Entry<UUID, List<Out>> entry : out.entrySet()) {
+            if (entry.getValue().stream().anyMatch(summon -> summon.leash() > 0)) {
+                bring(PlayerId.of(entry.getKey()), -1);
+            }
+        }
+    }
+
+    // Brings a player's summons to their side: all of them for a recall (farther than 0), or with -1 only
+    // those past their own leash. A summon in another world stays where it is.
+    private void bring(PlayerId owner, double fartherThan) {
+        HytalePlayers.tell(owner, (playerRef, entity, store, world) -> {
+            try {
+                TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
+                if (at == null) {
+                    return null;
+                }
+                for (Out summon : out.getOrDefault(owner.value(), List.of())) {
+                    Ref<EntityStore> ref = summon.entity();
+                    double limit = fartherThan < 0 ? summon.leash() : fartherThan;
+                    if (!ref.isValid() || ref.getStore() != store || (fartherThan < 0 && limit <= 0)) {
+                        continue;
+                    }
+                    TransformComponent where = store.getComponent(ref, TransformComponent.getComponentType());
+                    if (where != null && where.getPosition().distance(at.getPosition()) > limit) {
+                        store.putComponent(
+                                ref,
+                                com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
+                                new com.hypixel.hytale.server.core.modules.entity.teleport.Teleport(
+                                        new Vector3d(at.getPosition()).add(1.5, 0, 0), at.getRotation()));
+                    }
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not bring the summons of " + playerRef.getUsername() + " back", e);
+            }
+            return null;
+        });
     }
 
     @Override
@@ -117,6 +194,7 @@ public final class HytaleSummons implements Summoner {
         }
         for (Out summon : mine) {
             Ref<EntityStore> entity = summon.entity();
+            owners.remove(entity);
             if (entity.isValid()) {
                 Store<EntityStore> store = entity.getStore();
                 store.getExternalData().getWorld().execute(() -> {
@@ -183,7 +261,7 @@ public final class HytaleSummons implements Summoner {
             if (player == null || killer.equals(ref)) {
                 return;
             }
-            NPCEntity npc = store.getComponent(ref, NPCEntity.getComponentType());
+            NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
             com.hypixel.hytale.server.core.entity.UUIDComponent id =
                     store.getComponent(ref, com.hypixel.hytale.server.core.entity.UUIDComponent.getComponentType());
             String what = npc != null && npc.getNPCTypeId() != null
@@ -196,6 +274,25 @@ public final class HytaleSummons implements Summoner {
     /**
      * @return the system that points a player's summons at whatever the player hits; register it once
      */
+    // A summon that shares its pain: its owner takes that part of the hit in its place.
+    private void share(
+            Ref<EntityStore> target, Store<EntityStore> store, CommandBuffer<EntityStore> commands, Damage damage) {
+        Owned owned = owners.get(target);
+        if (owned == null || owned.summon().sharedDamage() <= 0 || damage.getAmount() <= 0 || damage.isCancelled()) {
+            return;
+        }
+        PlayerRef owner = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(owned.owner());
+        Ref<EntityStore> body = owner == null ? null : owner.getReference();
+        if (body == null || !body.isValid() || body.getStore() != store) {
+            return;
+        }
+        float amount = damage.getAmount();
+        float passed = (float) (amount * owned.summon().sharedDamage());
+        damage.setAmount(amount - passed);
+        com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems.executeDamage(
+                body, commands, new Damage(damage.getSource(), damage.getDamageCauseIndex(), passed));
+    }
+
     public DamageEventSystem assist() {
         return new Assist();
     }
@@ -231,22 +328,42 @@ public final class HytaleSummons implements Summoner {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull Damage damage) {
-            if (!assisting || out.isEmpty() || !(damage.getSource() instanceof Damage.EntitySource source)) {
+            if (out.isEmpty()) {
+                return;
+            }
+            Ref<EntityStore> target = chunk.getReferenceTo(index);
+            if (target == null) {
+                return;
+            }
+            share(target, store, commands, damage);
+            if (!assisting || !(damage.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }
             Ref<EntityStore> attacker = source.getRef();
-            PlayerRef player = attacker == null || !attacker.isValid()
-                    ? null
-                    : store.getComponent(attacker, PlayerRef.getComponentType());
-            List<Out> mine = player == null ? null : out.get(player.getUuid());
-            Ref<EntityStore> target = chunk.getReferenceTo(index);
-            if (mine == null || target == null) {
+            if (attacker == null || !attacker.isValid() || attacker.equals(target)) {
                 return;
             }
+            PlayerRef player = store.getComponent(attacker, PlayerRef.getComponentType());
+            PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
             try {
-                for (Out summon : mine) {
-                    if (summon.entity().isValid() && !summon.entity().equals(target)) {
-                        MarkedEntitySupport.get(summon.entity(), store).setMarkedEntity(TARGET_SLOT, target);
+                // What the owner hits, their summons hit.
+                List<Out> mine =
+                        player == null || passive.contains(player.getUuid()) ? null : out.get(player.getUuid());
+                if (mine != null) {
+                    for (Out summon : mine) {
+                        if (summon.entity().isValid() && !summon.entity().equals(target)) {
+                            MarkedEntitySupport.get(summon.entity(), store).setMarkedEntity(TARGET_SLOT, target);
+                        }
+                    }
+                }
+                // Whoever hits the owner, their summons hit; never each other, and never their owner's own.
+                List<Out> guards = hurt == null || passive.contains(hurt.getUuid()) ? null : out.get(hurt.getUuid());
+                Owned ofAttacker = owners.get(attacker);
+                if (guards != null && (ofAttacker == null || !ofAttacker.owner().equals(hurt.getUuid()))) {
+                    for (Out summon : guards) {
+                        if (summon.entity().isValid() && !summon.entity().equals(attacker)) {
+                            MarkedEntitySupport.get(summon.entity(), store).setMarkedEntity(TARGET_SLOT, attacker);
+                        }
                     }
                 }
             } catch (RuntimeException e) {

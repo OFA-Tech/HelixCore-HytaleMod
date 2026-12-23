@@ -22,6 +22,8 @@ import net.ofatech.helixcore.domain.ports.ActionWorld;
 public final class ActionService implements ActionsApi {
 
     private static final String BONUS = "bonus:";
+    private static final String STATUS = "status:";
+    private static final String COPIED = "copied";
 
     private final ActionWorld world;
     private final PowersApi powers;
@@ -30,11 +32,50 @@ public final class ActionService implements ActionsApi {
     private final ProgressApi progress;
     private final LevelsApi levels;
     private final ChoicesApi choices;
+    private volatile BiConsumer<PlayerId, Action.Standing> standings = (player, standing) -> {};
+    private volatile BiConsumer<PlayerId, Action> afflictions = (player, action) -> {};
+    private volatile BiConsumer<PlayerId, Action> constructs = (player, action) -> {};
+    private volatile BiConsumer<PlayerId, Action> weapons = (player, action) -> {};
     private final SummonsApi summons;
     private final BiConsumer<String, Throwable> errors;
     private final Clock clock;
     /** When each timed trait bonus ends, by player then trait id; one bonus per trait, the newest replaces. */
     private final Map<PlayerId, Map<String, Instant>> bonuses = new HashMap<>();
+
+    private volatile BiConsumer<PlayerId, String> training = (player, drill) -> {};
+    private volatile BiConsumer<PlayerId, Action.Age> ages = (player, age) -> {};
+    private volatile BiConsumer<PlayerId, String> rerolls = (player, gene) -> {};
+    private volatile java.util.function.Consumer<PlayerId> upgrading = player -> {};
+
+    /** @param handler upgrades the item a player holds */
+    public void onUpgrade(java.util.function.Consumer<PlayerId> handler) {
+        upgrading = handler;
+    }
+
+    private volatile java.util.function.Consumer<net.ofatech.helixcore.domain.model.action.Reaction> reactors =
+            reaction -> {};
+
+    /** @param handler takes the reactions between marks to where marks are kept */
+    public void onReaction(java.util.function.Consumer<net.ofatech.helixcore.domain.model.action.Reaction> handler) {
+        reactors = handler;
+    }
+
+    @Override
+    public void react(net.ofatech.helixcore.domain.model.action.Reaction reaction) {
+        reactors.accept(reaction);
+    }
+
+    /** @param handler rolls a gene of a player again */
+    public void onReroll(BiConsumer<PlayerId, String> handler) {
+        rerolls = handler;
+    }
+
+    private volatile java.util.function.BiPredicate<PlayerId, Action.TakeItem> inventory = (player, take) -> false;
+    private volatile BiConsumer<PlayerId, Action> travel = (player, action) -> {};
+    private volatile BiConsumer<java.time.Duration, Runnable> later = (delay, work) -> {};
+    private volatile BiConsumer<PlayerId, Action.Flag> flags = (player, flag) -> {};
+    private volatile BiConsumer<PlayerId, Action> uniques = (player, action) -> {};
+    private volatile net.ofatech.helixcore.domain.ports.PlayerFacts facts;
 
     private final Map<String, List<List<Action>>> reactions = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -61,8 +102,106 @@ public final class ActionService implements ActionsApi {
         this.clock = clock;
     }
 
+    /**
+     * Says what moves a standing, such as karma, when an action asks for it.
+     *
+     * @param mover receives the player and the action
+     */
+    public void onStanding(BiConsumer<PlayerId, Action.Standing> mover) {
+        standings = mover;
+    }
+
+    /**
+     * Says what evolves, releases and seals weapons when an action asks for it.
+     *
+     * @param handler receives the player and an {@link Action.Evolve}, {@link Action.Release} or
+     *     {@link Action.Seal}
+     */
+    public void onWeapon(BiConsumer<PlayerId, Action> handler) {
+        weapons = handler;
+    }
+
+    /**
+     * Says what builds constructs and moves things by telekinesis when an action asks for it.
+     *
+     * @param handler receives the player and an {@link Action.Construct}, {@link Action.Grab} or
+     *     {@link Action.Hurl}
+     */
+    public void onConstruct(BiConsumer<PlayerId, Action> handler) {
+        constructs = handler;
+    }
+
+    /**
+     * @param facts what {@link Action.If} asks about a player; without it every condition is false
+     */
+    public void conditions(net.ofatech.helixcore.domain.ports.PlayerFacts facts) {
+        this.facts = facts;
+    }
+
+    /**
+     * @param handler receives the player and an {@link Action.Claim} or {@link Action.Renounce}
+     */
+    public void onUnique(BiConsumer<PlayerId, Action> handler) {
+        uniques = handler;
+    }
+
+    /**
+     * @param scheduler runs work after a wait; without one, {@link Action.Repeat} runs once and
+     *     {@link Action.After} never
+     */
+    public void later(BiConsumer<java.time.Duration, Runnable> scheduler) {
+        later = scheduler;
+    }
+
+    /**
+     * @param handler receives the player and an {@link Action.Flag}
+     */
+    public void onFlag(BiConsumer<PlayerId, Action.Flag> handler) {
+        flags = handler;
+    }
+
+    /**
+     * @param handler receives the player and an {@link Action.Discover} or {@link Action.Travel}
+     */
+    public void onTravel(BiConsumer<PlayerId, Action> handler) {
+        travel = handler;
+    }
+
+    /**
+     * @param handler takes the items of an {@link Action.TakeItem} from a player, and says whether it could
+     */
+    public void onTakeItem(java.util.function.BiPredicate<PlayerId, Action.TakeItem> handler) {
+        inventory = handler;
+    }
+
+    /**
+     * @param handler receives the player and an {@link Action.Age}
+     */
+    public void onAge(BiConsumer<PlayerId, Action.Age> handler) {
+        ages = handler;
+    }
+
+    /**
+     * @param handler opens a drill, by id, for a player
+     */
+    public void onTraining(BiConsumer<PlayerId, String> handler) {
+        training = handler;
+    }
+
+    /**
+     * Says what gives and cures afflictions when an action asks for it.
+     *
+     * @param handler receives the player and an {@link Action.Afflict} or {@link Action.Cure}
+     */
+    public void onAffliction(BiConsumer<PlayerId, Action> handler) {
+        afflictions = handler;
+    }
+
     @Override
     public void run(PlayerId player, List<Action> actions) {
+        if (!present.test(player)) {
+            return;
+        }
         for (Action action : actions) {
             try {
                 switch (action) {
@@ -74,8 +213,44 @@ public final class ActionService implements ActionsApi {
                     case Action.Xp xp -> levels.addXp(player, xp.amount());
                     case Action.Summon summon -> summons.call(player, summon.summonId());
                     case Action.Dismiss dismiss -> summons.dismiss(player);
+                    case Action.OrderPartners order -> summons.order(player, order.order());
                     case Action.Capture capture -> summons.captureRecent(player);
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
+                    case Action.Standing standing -> standings.accept(player, standing);
+                    case Action.Evolve evolve -> weapons.accept(player, evolve);
+                    case Action.Release release -> weapons.accept(player, release);
+                    case Action.Seal seal -> weapons.accept(player, seal);
+                    case Action.Construct construct -> constructs.accept(player, construct);
+                    case Action.Design design -> constructs.accept(player, design);
+                    case Action.Grab grab -> constructs.accept(player, grab);
+                    case Action.Hurl hurl -> constructs.accept(player, hurl);
+                    case Action.Claim claim -> uniques.accept(player, claim);
+                    case Action.Renounce renounce -> uniques.accept(player, renounce);
+                    case Action.Repeat repeat -> {
+                        run(player, repeat.actions());
+                        for (int time = 1; time < repeat.times(); time++) {
+                            later.accept(repeat.every().multipliedBy(time), () -> run(player, repeat.actions()));
+                        }
+                    }
+                    case Action.After after -> later.accept(after.delay(), () -> run(player, after.actions()));
+                    case Action.Flag flag -> flags.accept(player, flag);
+                    case Action.Discover discover -> travel.accept(player, discover);
+                    case Action.Travel journey -> travel.accept(player, journey);
+                    case Action.TakeItem take -> inventory.test(player, take);
+                    case Action.Age age -> ages.accept(player, age);
+                    case Action.Reroll reroll -> rerolls.accept(player, reroll.geneId());
+                    case Action.Upgrade upgrade -> upgrading.accept(player);
+                    case Action.Train train -> training.accept(player, train.drillId());
+                    case Action.Afflict afflict -> afflictions.accept(player, afflict);
+                    case Action.Cure cure -> afflictions.accept(player, cure);
+                    case Action.If branch ->
+                        run(
+                                player,
+                                facts != null && branch.when().holds(player, facts)
+                                        ? branch.then()
+                                        : branch.otherwise());
+                    case Action.Respec respec -> progress.respec(player, respec.treeId());
+                    case Action.Reveal reveal -> progress.reveal(player, reveal.treeId(), reveal.nodeId());
                     default -> world.run(player, action);
                 }
             } catch (RuntimeException e) {
@@ -93,14 +268,151 @@ public final class ActionService implements ActionsApi {
 
     /** Called for every signal fired: runs the reactions to it. */
     public void onSignal(PlayerId player, String signal) {
+        if (signal.startsWith("ability:")) {
+            lastUsed.put(player, signal.substring("ability:".length()));
+        }
         reactions.getOrDefault(signal, List.of()).forEach(actions -> run(player, actions));
     }
 
-    private synchronized void bonus(PlayerId player, Action.Bonus bonus) {
+    /**
+     * Gives a holder a timed trait bonus that someone else's move put on them.
+     *
+     * @param holder the player or creature that carries it
+     * @param status the trait, its value and how long it lasts
+     */
+    public void status(PlayerId holder, Action.Bonus status) {
+        timed(holder, status, STATUS);
+    }
+
+    /**
+     * Ends every status others put on a holder.
+     *
+     * @return how many were ended
+     */
+    public synchronized int dispel(PlayerId holder) {
+        Map<String, Instant> timed = bonuses.get(holder);
+        if (timed == null) {
+            return 0;
+        }
+        List<String> statuses = timed.keySet().stream()
+                .filter(source -> source.startsWith(STATUS))
+                .toList();
+        statuses.forEach(source -> {
+            carried.getOrDefault(holder, new HashMap<>()).remove(source);
+            timed.remove(source);
+            powers.set(holder, source, List.of());
+        });
+        return statuses.size();
+    }
+
+    private final Map<PlayerId, String> lastUsed = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<PlayerId, Instant> lastHurt = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile java.util.function.Consumer<PlayerId> castBroken = player -> {};
+
+    /** The trait that adds to what a cast of a school does; the school follows, in lower case. */
+    public static final String POWER = "helixcore:power:";
+
+    /** The trait that shortens a wind-up, from 0 to 0.9. */
+    public static final String CAST_SPEED = "helixcore:cast-speed";
+
+    /** The trait that, above zero, keeps a cast from being broken by a hit. */
+    public static final String STEADY = "helixcore:steady-casting";
+
+    /** Called when a holder is hurt: a cast they are winding up is broken. */
+    public void hurt(PlayerId holder) {
+        lastHurt.put(holder, clock.instant());
+    }
+
+    /** @param listener hears a player whose cast was broken */
+    public void onCastBroken(java.util.function.Consumer<PlayerId> listener) {
+        castBroken = listener;
+    }
+
+    @Override
+    public void cast(PlayerId player, String school, java.time.Duration windUp, List<Action> actions) {
+        double power = 1 + powers.trait(player, POWER + school.toLowerCase(java.util.Locale.ROOT));
+        List<Action> scaled = power == 1
+                ? actions
+                : actions.stream().map(action -> scaled(action, power)).toList();
+        double faster = Math.max(0, Math.min(0.9, powers.trait(player, CAST_SPEED)));
+        java.time.Duration wait = java.time.Duration.ofMillis((long) (windUp.toMillis() * (1 - faster)));
+        if (wait.isZero() || wait.isNegative()) {
+            run(player, scaled);
+            return;
+        }
+        Instant began = clock.instant();
+        later.accept(wait, () -> {
+            Instant hit = lastHurt.get(player);
+            if (hit != null && hit.isAfter(began) && powers.trait(player, STEADY) <= 0) {
+                castBroken.accept(player);
+            } else {
+                run(player, scaled);
+            }
+        });
+    }
+
+    // shortcut: only the cast's own damage, bursts and healing grow; actions nested in an if, a repeat or an
+    // after keep their numbers. Upgrade when a pack needs a scaled nested action.
+    private static Action scaled(Action action, double power) {
+        return switch (action) {
+            case Action.Damage damage -> new Action.Damage(damage.target(), damage.range(), damage.amount() * power);
+            case Action.Heal heal -> new Action.Heal(heal.target(), heal.range(), heal.amount() * power);
+            case Action.Burst burst ->
+                new Action.Burst(
+                        burst.target(),
+                        burst.range(),
+                        burst.markId(),
+                        burst.amount() * power,
+                        burst.perStack() * power);
+            default -> action;
+        };
+    }
+
+    /**
+     * Gives a player, for a while, the ability another used last.
+     *
+     * @return the ability copied; empty if the other has used none
+     */
+    public synchronized java.util.Optional<String> copy(PlayerId player, PlayerId from, java.time.Duration time) {
+        String abilityId = lastUsed.get(from);
+        if (abilityId == null) {
+            return java.util.Optional.empty();
+        }
         bonuses.computeIfAbsent(player, id -> new HashMap<>())
-                .put(bonus.traitId(), clock.instant().plus(bonus.time()));
-        powers.set(
-                player, BONUS + bonus.traitId(), List.of(new Contribution.TraitBonus(bonus.traitId(), bonus.value())));
+                .put(COPIED, clock.instant().plus(time));
+        powers.set(player, COPIED, List.of(new Contribution.AbilityGrant(abilityId)));
+        return java.util.Optional.of(abilityId);
+    }
+
+    private void bonus(PlayerId player, Action.Bonus bonus) {
+        timed(player, bonus, BONUS);
+    }
+
+    // Kept by source, so a status from someone else and a bonus of one's own on the same trait both stand.
+    private synchronized void timed(PlayerId player, Action.Bonus bonus, String prefix) {
+        String source = prefix + bonus.traitId();
+        bonuses.computeIfAbsent(player, id -> new HashMap<>())
+                .put(source, clock.instant().plus(bonus.time()));
+        Contribution given = new Contribution.TraitBonus(bonus.traitId(), bonus.value());
+        if (prefix.equals(STATUS)) {
+            carried.computeIfAbsent(player, id -> new HashMap<>()).put(source, given);
+        }
+        powers.set(player, source, List.of(given));
+    }
+
+    // What each status gives, kept so that it can be given again to a player who comes back before it ends.
+    private final Map<PlayerId, Map<String, Contribution>> carried = new HashMap<>();
+
+    /** Gives a player who joined the statuses others put on them that have not run out: leaving cures nothing. */
+    public synchronized void restore(PlayerId player) {
+        Instant now = clock.instant();
+        Map<String, Instant> timed = bonuses.getOrDefault(player, Map.of());
+        carried.getOrDefault(player, Map.of()).forEach((source, given) -> {
+            Instant until = timed.get(source);
+            if (until != null && now.isBefore(until)) {
+                powers.set(player, source, List.of(given));
+            }
+        });
     }
 
     /** Ends the timed bonuses whose time is up; called every second. */
@@ -110,13 +422,50 @@ public final class ActionService implements ActionsApi {
             if (now.isBefore(entry.getValue())) {
                 return false;
             }
-            powers.set(player, BONUS + entry.getKey(), List.of());
+            Map<String, Contribution> kept = carried.get(player);
+            if (kept != null) {
+                kept.remove(entry.getKey());
+            }
+            // Nothing is set for one who is away: their status simply is not there when they come back.
+            if (present.test(player)) {
+                powers.set(player, entry.getKey(), List.of());
+            }
             return true;
         }));
+        bonuses.values().removeIf(Map::isEmpty);
+        carried.values().removeIf(Map::isEmpty);
     }
 
     /** Drops the timed bonuses of a player who left. */
     public synchronized void forget(PlayerId player) {
-        bonuses.remove(player);
+        // The statuses others gave stay on the clock; a player's own bonuses end with their visit.
+        Map<String, Instant> timed = bonuses.get(player);
+        if (timed != null) {
+            timed.keySet().removeIf(source -> !source.startsWith(STATUS));
+            if (timed.isEmpty()) {
+                bonuses.remove(player);
+                carried.remove(player);
+            }
+        }
+        lastUsed.remove(player);
+        lastHurt.remove(player);
+    }
+
+    /** Drops everything kept for a holder that is gone for good, such as a creature that died. */
+    public synchronized void drop(PlayerId holder) {
+        bonuses.remove(holder);
+        carried.remove(holder);
+        lastUsed.remove(holder);
+        lastHurt.remove(holder);
+    }
+
+    private volatile java.util.function.Predicate<PlayerId> present = holder -> true;
+
+    /**
+     * @param present whether a holder is in the game; actions for one who is not are dropped, so a repeat, a
+     *     delay or a cast that outlives its player does nothing
+     */
+    public void present(java.util.function.Predicate<PlayerId> present) {
+        this.present = present;
     }
 }

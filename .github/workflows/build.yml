@@ -16,12 +16,11 @@ jobs:
               with:
                   path: HelixCore-HytaleMod
 
-            # shortcut: HelixCore needs ControlCore API 2.6.0, which is not released; settings.gradle.kts builds it
-            # from this sibling checkout. Remove this step once ControlCore 0.22.0 is published.
+            # settings.gradle.kts builds ControlCore from this sibling checkout: the released version we need.
             - uses: actions/checkout@v6
               with:
                   repository: OFA-Tech/ControlCore-HytaleMod
-                  ref: feat/api-2.6-helixcore-foundations
+                  ref: v0.22.0
                   path: ControlCore-HytaleMod
 
             - uses: actions/setup-java@v5

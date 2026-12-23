@@ -25,6 +25,7 @@ import net.ofatech.controlcore.domain.model.keys.KeyBinds;
 import net.ofatech.controlcore.domain.model.settings.SettingId;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.ActionsApi;
+import net.ofatech.helixcore.api.AfflictionsApi;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.CreaturesApi;
 import net.ofatech.helixcore.api.EnergiesApi;
@@ -34,46 +35,84 @@ import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.ItemsApi;
 import net.ofatech.helixcore.api.LevelsApi;
+import net.ofatech.helixcore.api.MetersApi;
 import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.api.PacksApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.ShopApi;
+import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.ability.DiscoveryService;
 import net.ofatech.helixcore.application.action.ActionService;
+import net.ofatech.helixcore.application.action.ConstructService;
+import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.creature.CreatureService;
+import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
+import net.ofatech.helixcore.application.group.BondService;
 import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.hud.HubSession;
+import net.ofatech.helixcore.application.hud.HubTabs;
+import net.ofatech.helixcore.application.hud.NoticeService;
 import net.ofatech.helixcore.application.hud.SlotHudService;
+import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.application.hud.WheelSession;
 import net.ofatech.helixcore.application.item.EquipmentService;
+import net.ofatech.helixcore.application.item.WeaponService;
+import net.ofatech.helixcore.application.need.AfflictionService;
+import net.ofatech.helixcore.application.need.AgingService;
+import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
+import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.PowerService;
+import net.ofatech.helixcore.application.power.UniqueService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
+import net.ofatech.helixcore.application.progress.FlagService;
+import net.ofatech.helixcore.application.progress.HomeService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
+import net.ofatech.helixcore.application.progress.StandingService;
+import net.ofatech.helixcore.application.progress.TrainingService;
+import net.ofatech.helixcore.application.progress.TravelService;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.Weapon;
+import net.ofatech.helixcore.domain.model.need.Affliction;
+import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
+import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
 import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
 import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
@@ -82,16 +121,23 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAccessories;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleDrill;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHomes;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItems;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNotice;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePlayers;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleRacePicker;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSlotHud;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSummons;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitEffects;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitSystems;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTravel;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTree;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWallClimb;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWheel;
 
@@ -100,6 +146,29 @@ public final class Main extends JavaPlugin {
 
     private static final String CONTROLCORE_API = "2.6.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
+    private static final String CONSTRUCTS = "ofatech.helixcore.construct";
+
+    // Kept so that the constructs still standing can be taken away when the server stops.
+    private HytaleConstructs constructs;
+
+    // ControlCore's scheduler runs nothing faster than once a second; trails and drills need more often than that.
+    private final java.util.concurrent.ScheduledExecutorService fast =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(work -> {
+                Thread thread = new Thread(work, "HelixCore-fast");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    // A repeating task that throws is never run again, so every one is caught and logged.
+    private Runnable guarded(String name, Runnable work) {
+        return () -> {
+            try {
+                work.run();
+            } catch (RuntimeException e) {
+                getLogger().at(java.util.logging.Level.WARNING).withCause(e).log("The " + name + " tick failed");
+            }
+        };
+    }
 
     public Main(@Nonnull JavaPluginInit init) {
         super(init);
@@ -118,6 +187,7 @@ public final class Main extends JavaPlugin {
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
         Clock clock = Clock.systemUTC();
+        AtomicReference<Theme> theme = new AtomicReference<>(Theme.GRIMOIRE);
         PlayerDataApi data = controlCore.playerData();
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
@@ -189,6 +259,11 @@ public final class Main extends JavaPlugin {
         powers.register(new Trait(HytaleTraitSystems.MINING_HASTE, Trait.Stacking.ADD, 0));
         powers.register(new Trait(HytaleTraitSystems.DARK_VISION, Trait.Stacking.MAX, 0));
         powers.register(new Trait(HytaleTraitSystems.WALL_CLIMB, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.INVULNERABLE, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(TrainingService.GAIN, Trait.Stacking.MULTIPLY, 1));
+        powers.register(new Trait(HytaleTraitSystems.SILENCED, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.GUARD, Trait.Stacking.MAX, 0));
+        powers.register(new Trait(HytaleTraitSystems.PIERCE, Trait.Stacking.MAX, 0));
         HytaleMovement movement = new HytaleMovement(
                 player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS), powers::reapply, errors);
         getEntityStoreRegistry().registerSystem(movement.system());
@@ -197,9 +272,16 @@ public final class Main extends JavaPlugin {
                 (uuid, id) -> id.equals(HytaleTraitSystems.FALL_IMMUNITY) && movement.isFlying(uuid)
                         ? 1
                         : powers.trait(PlayerId.of(uuid), id);
-        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Taken(trait, actors::idOf));
-        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Dealt(trait, actors::idOf));
-        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait));
+        HytaleTraitSystems.Taken taken = new HytaleTraitSystems.Taken(trait, actors::idOf);
+        getEntityStoreRegistry().registerSystem(taken);
+        HytaleTraitSystems.Dealt dealt =
+                new HytaleTraitSystems.Dealt(trait, actors::idOf, holder -> powers.speciesTags(PlayerId.of(holder)));
+        getEntityStoreRegistry().registerSystem(dealt);
+        AtomicReference<NeedService> needsLater = new AtomicReference<>();
+        getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait, uuid -> {
+            NeedService needs = needsLater.get();
+            return needs != null && needs.choking(PlayerId.of(uuid));
+        }));
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Mining(trait));
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.DarkVision(trait));
         getEntityStoreRegistry()
@@ -207,14 +289,26 @@ public final class Main extends JavaPlugin {
                         trait,
                         uuid -> movement.isFlying(uuid)
                                 || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
+        HytaleFacts facts = new HytaleFacts();
         GeneticsService genetics =
-                new GeneticsService(new JsonGeneticsStore(data), powers, new HytaleFacts(), new SecureRandom(), clock);
+                new GeneticsService(new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
+        // Subscribed before anything gives a player back what they had, so that none of it counts as a change of
+        // species; three seconds is far longer than a join takes and far shorter than picking a race.
+        controlCore.events().subscribe(PlayerJoined.class, joined -> {
+            PlayerId arrived = joined.player().id();
+            genetics.arriving(arrived, true);
+            fast.schedule(
+                    guarded("arrival", () -> genetics.arriving(arrived, false)),
+                    3,
+                    java.util.concurrent.TimeUnit.SECONDS);
+        });
         ProgressService progress = new ProgressService(
                 new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
                 new JsonStateStore<>(data, "quests", Quest.State.class, Quest.State.EMPTY),
                 new JsonStateStore<>(data, "routines", Routine.State.class, Routine.State.EMPTY),
                 powers,
                 clock);
+        progress.inventory(new HytaleItems(errors));
         LevelService levels = new LevelService(
                 new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY), powers, progress);
         progress.onSignal(levels::onSignal);
@@ -222,12 +316,80 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "choices", Choice.State.class, Choice.State.EMPTY),
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1));
+        StandingService standings = new StandingService(
+                new JsonStateStore<>(data, "standings", Standing.State.class, Standing.State.EMPTY));
+        progress.onSignal(standings::onSignal);
+        standings.onChange((player, standing, by) -> HytaleFacts.reputation(player, standing, by, errors));
+        // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
+        AtomicReference<FlagService> flagsLater = new AtomicReference<>();
+        AtomicReference<AgingService> agingLater = new AtomicReference<>();
+        AtomicReference<DiscoveryService> discoveriesLater = new AtomicReference<>();
+        AtomicReference<net.ofatech.helixcore.application.ability.CustomSpellService> spellsLater =
+                new AtomicReference<>();
+        AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
+        progress.requirements(player -> new Requirement.Facts() {
+            @Override
+            public int level() {
+                return levels.of(player).level();
+            }
+
+            @Override
+            public double standing(String standingId) {
+                return standings.of(player, standingId);
+            }
+
+            @Override
+            public double trait(String traitId) {
+                return powers.trait(player, traitId);
+            }
+
+            @Override
+            public boolean chosen(String choiceId) {
+                return choices.of(player).active().containsValue(choiceId);
+            }
+
+            @Override
+            public double mastery(String abilityId) {
+                return abilities.of(player).instance(abilityId).mastery();
+            }
+
+            @Override
+            public double energy(String energyId) {
+                return energies.available(player, energyId);
+            }
+
+            @Override
+            public boolean flag(String name) {
+                return flagsLater.get() != null && flagsLater.get().has(name);
+            }
+
+            @Override
+            public long age(String agingId) {
+                return agingLater.get() == null ? 0 : agingLater.get().age(player, agingId);
+            }
+
+            @Override
+            public boolean owns(String treeId, String nodeId) {
+                return progress.tree(treeId)
+                        .map(tree -> tree.rank(progress.skills(player), nodeId) > 0)
+                        .orElse(false);
+            }
+        });
+        progress.wallet(energies);
         abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
         FormService forms = new FormService(powers, (player, signal) -> progress.signal(player, signal, 1), clock);
+        forms.onSwitch(abilities::loadout);
         EquipmentService equipment = new EquipmentService(
                 new HytaleItems(errors),
                 new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
                 powers);
+        equipment.upgrades(
+                new JsonStateStore<>(
+                        data,
+                        "upgrades",
+                        net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.class,
+                        net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.EMPTY),
+                energies);
         HytaleActions actionWorld = new HytaleActions(errors, actors);
         getEntityStoreRegistry().registerSystem(actionWorld.system());
         AtomicReference<CreatureService> creaturesLater = new AtomicReference<>();
@@ -238,10 +400,27 @@ public final class Main extends JavaPlugin {
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
+        command(
+                "hx-partners",
+                "Tells the partners you have out to assist, be passive, or come back (recall)",
+                null,
+                java.util.List.of("order"),
+                (player, args) -> {
+                    try {
+                        summons.order(player, Summon.Order.valueOf(args.get(0).toUpperCase(java.util.Locale.ROOT)));
+                        return "Your partners heard you.";
+                    } catch (IllegalArgumentException e) {
+                        return "The orders are assist, passive and recall.";
+                    }
+                });
+        AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
                         (killer, victim, what) -> {
                             PlayerId player = PlayerId.of(killer);
+                            if (victim != null && uniquesLater.get() != null) {
+                                uniquesLater.get().onKill(player, PlayerId.of(victim));
+                            }
                             progress.signal(player, "kill", 1);
                             if (!what.isEmpty()) {
                                 progress.signal(player, "kill:" + what, 1);
@@ -259,14 +438,200 @@ public final class Main extends JavaPlugin {
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
+        actions.conditions(facts);
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> actions.restore(joined.player().id()));
+        actions.present(holder -> npc.test(holder)
+                || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
+        AgingService aging = new AgingService(
+                new JsonStateStore<>(data, "aging", Aging.State.class, Aging.State.EMPTY),
+                powers,
+                facts,
+                new HytaleItems(errors),
+                actions::run,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> noticesLater.get().post(player, title, body));
+        agingLater.set(aging);
+        facts.ages(aging::age);
+        actions.onAge((player, age) -> aging.add(player, age.agingId(), age.days()));
+        actions.onReroll((player, gene) -> {
+            var rolled = genetics.reroll(player, gene);
+            noticesLater
+                    .get()
+                    .post(
+                            player,
+                            "Reroll",
+                            rolled.isSuccess()
+                                    ? "Your " + gene + " is now "
+                                            + rolled.value().pairs().get(gene).first() + " / "
+                                            + rolled.value().pairs().get(gene).second() + "."
+                                    : rolled.error().description());
+        });
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> aging.forget(left.player().id()));
+        command(
+                "hx-age",
+                "Tells you how old each thing about you is",
+                null,
+                java.util.List.of(),
+                (player, args) -> aging.current(player).isEmpty()
+                        ? "Nothing about you is ageing."
+                        : aging.current(player).entrySet().stream()
+                                .map(entry -> entry.getKey() + ": " + entry.getValue())
+                                .collect(java.util.stream.Collectors.joining("; ")));
+        command(
+                "hx-age-add",
+                "Makes one of your ages older or younger by a number of days",
+                HelixCommands.ADMIN,
+                java.util.List.of("age", "days"),
+                (player, args) -> {
+                    try {
+                        aging.add(player, args.get(0), Long.parseLong(args.get(1)));
+                        return args.get(0) + " is now " + aging.age(player, args.get(0)) + " day(s) old.";
+                    } catch (NumberFormatException e) {
+                        return "The days must be a whole number.";
+                    }
+                });
+        HytaleItems carried = new HytaleItems(errors);
+        abilities.inventory(carried);
+        facts.items(carried::count);
+        actions.onTakeItem((player, take) -> carried.take(player, take.itemId(), take.quantity()));
+        command("hx-read", "Reads the scroll you are holding", null, java.util.List.of(), (player, args) -> {
+            var read = abilities.read(player);
+            return read.isSuccess()
+                    ? "You read " + read.value().displayName() + "."
+                    : read.error().description();
+        });
+        controlCore
+                .keymaps()
+                .register(KeyAction.of("helixcore", "read")
+                        .displayName("Read scroll")
+                        .describedAs("Reads the scroll you are holding; /hx-read does the same.")
+                        .onPress(player -> {
+                            var read = abilities.read(player);
+                            if (read.isSuccess()) {
+                                controlCore
+                                        .notifications()
+                                        .toast(player, "Scroll", read.value().displayName(), ToastLevel.INFO, 2);
+                            }
+                        }));
+        actions.later((delay, work) -> fast.schedule(
+                guarded("delayed action", work), delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS));
+        FlagService flags = new FlagService(new FileFlagStore(getDataDirectory().resolve("flags.txt"), errors));
+        facts.flags(flags::has);
+        flags.game(HytaleFacts::gameFlag, (name, on) -> HytaleFacts.gameFlag(name, on, errors));
+        flagsLater.set(flags);
+        actions.onFlag((player, flag) -> flags.set(flag.name(), flag.on()));
+        // A flag raised is news for everyone online: quests can count it.
+        flags.onRaised(name -> com.hypixel.hytale.server.core.universe.Universe.get()
+                .getPlayers()
+                .forEach(online -> progress.signal(PlayerId.of(online.getUuid()), "flag:" + name, 1)));
+        command(
+                "hx-flags",
+                "Lists the flags of the server that are set",
+                null,
+                java.util.List.of(),
+                (player, args) -> flags.all().isEmpty() ? "No flags are set." : String.join(", ", flags.all()));
+        command(
+                "hx-flag",
+                "Sets or clears a flag of the server: /hx-flag <name> <on|off>",
+                HelixCommands.ADMIN,
+                java.util.List.of("name", "state"),
+                (player, args) ->
+                        flags.set(args.get(0), !args.get(1).equalsIgnoreCase("off")) ? "Done." : "Nothing changed.");
+        getEventRegistry()
+                .<String, com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent>registerAsyncGlobal(
+                        com.hypixel.hytale.event.EventPriority.LAST,
+                        com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent.class,
+                        future -> future.thenApply(event -> {
+                            // A spell spoken aloud: the words stay in chat, and the ability is used.
+                            try {
+                                if (!event.isCancelled() && event.getSender() != null) {
+                                    abilities.say(PlayerId.of(event.getSender().getUuid()), event.getContent());
+                                }
+                            } catch (RuntimeException e) {
+                                errors.accept("An incantation failed", e);
+                            }
+                            return event;
+                        }));
+        actions.onStanding((player, standing) -> standings.add(player, standing.standingId(), standing.amount()));
+        actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
+        AtomicReference<AfflictionService> afflictionsLater = new AtomicReference<>();
+        actions.onReaction(actionWorld::reaction);
+        actions.onUpgrade(player -> noticesLater.get().post(player, "Upgrade", equipment.upgrade(player)));
+        taken.onHurt(holder -> actions.hurt(PlayerId.of(holder)));
+        actions.onCastBroken(player -> noticesLater.get().post(player, "Cast broken", "You were hit while casting."));
+        abilities.traits(powers::trait);
+        actionWorld.reaching(
+                holder -> powers.trait(PlayerId.of(holder), HytaleTraitSystems.WARDED) > 0,
+                (holder, affliction) -> afflictionsLater.get().afflict(PlayerId.of(holder), affliction),
+                (player, reaction) -> {
+                    actions.run(PlayerId.of(player), reaction.then());
+                    progress.signal(PlayerId.of(player), "reaction:" + reaction.id(), 1);
+                });
+        actionWorld.counters(
+                holder -> actions.dispel(PlayerId.of(holder)),
+                (copier, from, time) -> actions.copy(PlayerId.of(copier), PlayerId.of(from), time)
+                        .ifPresent(ability -> noticesLater
+                                .get()
+                                .post(
+                                        PlayerId.of(copier),
+                                        "Copied",
+                                        "You hold "
+                                                + abilities
+                                                        .find(ability)
+                                                        .map(found -> found.displayName())
+                                                        .orElse(ability)
+                                                + " for " + time.toSeconds() + " s.")));
+        abilities.beforeUse((player, ability) -> powers.trait(player, HytaleTraitSystems.SILENCED) > 0
+                ? java.util.Optional.of("You are silenced.")
+                : java.util.Optional.empty());
+        constructs = new HytaleConstructs(clock, errors, getDataDirectory().resolve("constructs.tsv"));
+        ConstructService designs = new ConstructService(
+                new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
+        actions.onConstruct((player, action) -> {
+            if (action instanceof Action.Construct construct) {
+                // Placing blocks is griefing in the wrong hands, so the server owner decides who may.
+                if (controlCore.permissions().has(player, CONSTRUCTS)) {
+                    constructs.build(player, construct);
+                }
+            } else if (action instanceof Action.Design design) {
+                if (controlCore.permissions().has(player, CONSTRUCTS)) {
+                    var built = designs.summon(player, design.blockId(), design.lasts());
+                    if (!built.isSuccess()) {
+                        controlCore
+                                .notifications()
+                                .toast(player, "Construct", built.error().description(), ToastLevel.WARNING, 3);
+                    }
+                }
+            } else if (action instanceof Action.Grab grab) {
+                movement.grab(player, grab.range(), grab.distance());
+            } else if (action instanceof Action.Hurl hurl) {
+                movement.hurl(player, hurl.speed());
+            }
+        });
+        fast.scheduleAtFixedRate(
+                guarded(
+                        "trails",
+                        () -> powers.trailing()
+                                .forEach((player, effects) ->
+                                        effects.forEach(effect -> movement.particles(player, effect)))),
+                250,
+                250,
+                java.util.concurrent.TimeUnit.MILLISECONDS);
         progress.onSignal((player, signal, amount) -> actions.onSignal(player, signal));
         levels.choices((player, choice) -> choices.of(player).active().containsValue(choice));
         CreatureService creatures =
                 new CreatureService(powers, abilities, actors, new java.util.Random(), clock, holder -> {
                     abilities.forget(holder);
+                    genetics.forget(holder);
                     powers.forget(holder);
                     forms.forget(holder);
-                    actions.forget(holder);
+                    actions.drop(holder);
                     actionWorld.forget(holder);
                     npcAbilities.remove(holder);
                     energies.forget(holder);
@@ -282,18 +647,106 @@ public final class Main extends JavaPlugin {
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
+        command(
+                "hx-info",
+                "Tells what a player online is: race, level, group and standings",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            StringBuilder card = new StringBuilder(args.get(0));
+                            card.append(": ")
+                                    .append(genetics.species(other)
+                                            .map(net.ofatech.helixcore.domain.model.genetics.Species::name)
+                                            .orElse("of no species"));
+                            card.append(", level ").append(levels.of(other).level());
+                            groups.of(other)
+                                    .ifPresent(group -> card.append(", of ").append(group.name()));
+                            for (var standing : standings.registered()) {
+                                standings
+                                        .rank(other, standing.id())
+                                        .ifPresent(rank -> card.append(", ")
+                                                .append(standing.name())
+                                                .append(": ")
+                                                .append(rank.name()));
+                            }
+                            return card.append(".").toString();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
         getEntityStoreRegistry()
                 .registerSystem(actors.protection(
                         (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));
         controlCore.scheduler().every(Duration.ofSeconds(5), groups::tick);
+        // Telekinesis does not lift those a hit would not hurt: members of the holder's own group and its allies.
+        movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
         ShopService shop =
                 new ShopService(energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
 
+        NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
+
+        noticesLater.set(notices);
+
+        forms.upkeep(energies, (player, title, body) -> notices.post(player, title, body));
+        progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
+                .ifPresent(text -> notices.post(player, text[0], text[1])));
+
+        NeedService needs = new NeedService(energies, powers, facts, actions::run, notices::post);
+        needsLater.set(needs);
+        MeterService meters = new MeterService(energies, powers, actions::run, notices::post, clock);
+        progress.onSignal(meters::onSignal);
+        WeaponService weapons = new WeaponService(
+                new JsonStateStore<>(data, "weapons", Weapon.State.class, Weapon.State.EMPTY),
+                powers,
+                new HytaleItems(errors)::held,
+                energies,
+                progress::facts,
+                notices::post);
+        progress.onSignal(weapons::onSignal);
+        actions.onWeapon((player, action) -> {
+            if (action instanceof Action.Evolve evolve) {
+                weapons.evolve(player, evolve.weaponId());
+            } else if (action instanceof Action.Release release) {
+                var out = weapons.release(player, release.weaponId());
+                if (!out.isSuccess()) {
+                    controlCore
+                            .notifications()
+                            .toast(player, "Weapon", out.error().description(), ToastLevel.WARNING, 3);
+                }
+            } else if (action instanceof Action.Seal seal) {
+                weapons.seal(player, seal.weaponId());
+            }
+        });
+        // Every hit between holders is a signal, for meters such as rage: "hit" for the one who lands it and
+        // "hurt" for a player who takes it.
+        dealt.onHit((attacker, hurt) -> {
+            if (com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(attacker) != null) {
+                progress.signal(PlayerId.of(attacker), "hit", 1);
+            }
+            if (hurt != null
+                    && com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(hurt) != null) {
+                progress.signal(PlayerId.of(hurt), "hurt", 1);
+            }
+        });
+        AfflictionService afflictions = new AfflictionService(
+                new JsonStateStore<>(data, "afflictions", Affliction.State.class, Affliction.State.EMPTY),
+                powers,
+                actions::run,
+                notices::post,
+                clock);
+        afflictionsLater.set(afflictions);
+        actions.onAffliction((player, action) -> {
+            if (action instanceof Action.Afflict afflict) {
+                afflictions.afflict(player, afflict.afflictionId());
+            } else if (action instanceof Action.Cure cure) {
+                afflictions.cure(player, cure.afflictionId());
+            }
+        });
+
         SlotHudService hud = new SlotHudService(
                 abilities,
-                new HytaleSlotHud(errors),
+                new HytaleSlotHud(theme::get, errors),
                 (player, slot) -> slotKeys(controlCore, player, slot),
-                energies::summary,
+                energies::bars,
                 clock);
         abilities.onChange(hud::refresh);
         // Registered with ControlCore so players turn it on and off with their other HUDs.
@@ -304,15 +757,56 @@ public final class Main extends JavaPlugin {
                         .describedAs("Your six ability slots with their keys, cooldowns and mastery.")
                         .onShow(hud::show)
                         .onHide(hud::hide));
-        controlCore.scheduler().every(Duration.ofSeconds(1), () -> {
-            hud.tick();
-            genetics.tick();
-            forms.tick();
-            actions.tick();
-            progress.tick();
-            creatures.tick();
-            equipment.tick();
-        });
+        // Each on its own: one that fails must not stop the others that second.
+        java.util.Map<String, Runnable> ticks = new java.util.LinkedHashMap<>();
+        ticks.put("hud", hud::tick);
+        ticks.put("notices", notices::tick);
+        ticks.put("constructs", constructs::tick);
+        // Each player's share runs on their own world thread: there, asking where they stand or what they hold
+        // is a plain read, where from this thread every question would wait for the world to answer.
+        BiConsumer<PlayerId, Runnable> onWorld = (player, work) -> {
+            try {
+                facts.onWorld(player, () -> {
+                    try {
+                        work.run();
+                    } catch (RuntimeException e) {
+                        errors.accept("A tick failed for " + player.value(), e);
+                    }
+                });
+            } catch (RuntimeException e) {
+                // Their world is closing and takes no more work; the others still get their turn.
+            }
+        };
+        ticks.put("needs", () -> needs.tick(onWorld));
+        ticks.put("afflictions", afflictions::tick);
+        ticks.put("meters", meters::tick);
+        ticks.put("weapons", () -> weapons.tick(onWorld));
+        ticks.put("genetics", genetics::tick);
+        ticks.put("forms", forms::tick);
+        ticks.put("form upkeep", forms::pay);
+        ticks.put("actions", actions::tick);
+        ticks.put("progress", progress::tick);
+        ticks.put("creatures", creatures::tick);
+        ticks.put("partners", () -> summons.tick(onWorld));
+        ticks.put("equipment", equipment::tick);
+        // The game says when an inventory changes, so a ring put on works at once; the tick above stays until
+        // that has been seen in a running game.
+        for (var heard : new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSignals(
+                        (player, name, amount) -> progress.signal(player, name, amount), errors)
+                .systems(player -> fast.execute(guarded("equipment", () -> equipment.refresh(player))))) {
+            getEntityStoreRegistry().registerSystem(heard);
+        }
+        controlCore
+                .scheduler()
+                .every(
+                        Duration.ofSeconds(1),
+                        () -> ticks.forEach((name, tick) -> {
+                            try {
+                                tick.run();
+                            } catch (RuntimeException e) {
+                                errors.accept("The " + name + " tick failed", e);
+                            }
+                        }));
 
         // Sources keep their own state and give it again when the player comes back.
         controlCore.events().subscribe(PlayerJoined.class, joined -> {
@@ -320,6 +814,10 @@ public final class Main extends JavaPlugin {
             progress.load(joined.player().id());
             equipment.refresh(joined.player().id());
             levels.load(joined.player().id());
+            needs.load(joined.player().id());
+            afflictions.load(joined.player().id());
+            meters.load(joined.player().id());
+            weapons.load(joined.player().id());
             choices.load(joined.player().id());
             groups.load(joined.player().id());
         });
@@ -332,6 +830,8 @@ public final class Main extends JavaPlugin {
         controlCore.events().subscribe(PlayerLeft.class, left -> {
             PlayerId player = left.player().id();
             hud.hide(player);
+            // Before anything is forgotten: leaving the form puts the player's own slots back and saves them.
+            forms.leave(player);
             abilities.forget(player);
             powers.forget(player);
             movement.forget(player);
@@ -345,8 +845,15 @@ public final class Main extends JavaPlugin {
             actionWorld.forget(player);
             levels.forget(player);
             choices.forget(player);
+            standings.forget(player);
+            designs.forget(player);
             summons.forget(player);
             groups.forget(player);
+            notices.forget(player);
+            needs.forget(player);
+            afflictions.forget(player);
+            meters.forget(player);
+            weapons.forget(player);
         });
 
         for (int number = 1; number <= AbilitiesApi.SLOTS; number++) {
@@ -373,7 +880,20 @@ public final class Main extends JavaPlugin {
                             // Short enough for combos, long enough to drop a key's accidental double report.
                             .repeatCooldown(Duration.ofMillis(50)));
         }
-        HytaleWheel wheel = new HytaleWheel(player -> new WheelSession(player, abilities, clock), errors);
+        AtomicReference<BiConsumer<PlayerId, String>> openTree = new AtomicReference<>((player, tree) -> {});
+        HytaleWheel wheel = new HytaleWheel(
+                player -> new WheelSession(
+                        player,
+                        abilities,
+                        clock,
+                        ability -> progress.trees().stream()
+                                .filter(tree -> tree.ability().equals(ability))
+                                .map(net.ofatech.helixcore.domain.model.progress.SkillTree::id)
+                                .findFirst()
+                                .orElse("")),
+                theme::get,
+                (player, tree) -> openTree.get().accept(player, tree),
+                errors);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "wheel")
@@ -386,8 +906,13 @@ public final class Main extends JavaPlugin {
                             wheel.open(player);
                             return "Opening the skill wheel";
                         }));
-        HytaleRacePicker picker =
-                new HytaleRacePicker((player, done) -> genetics.pick(player, done.raceId(), done.choices()), errors);
+        HytaleRacePicker picker = new HytaleRacePicker(
+                (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
+        picker.mixing(genetics::mixing);
+        // A species gives its own gifts; what a player is can change whenever what they have does.
+        powers.onChange(player -> genetics.settle(player)
+                .filter(id -> !id.isEmpty())
+                .ifPresent(id -> progress.signal(player, "species:" + id, 1)));
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
             PlayerId player = entered.player().id();
@@ -571,7 +1096,7 @@ public final class Main extends JavaPlugin {
                         java.util.List.of("slot", "number"),
                         (player, args) ->
                                 accessory(args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
-        HytaleAccessories accessories = new HytaleAccessories(equipment, errors);
+        HytaleAccessories accessories = new HytaleAccessories(equipment, theme::get, errors);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "accessories")
@@ -584,6 +1109,681 @@ public final class Main extends JavaPlugin {
                             accessories.open(player);
                             return "Opening your accessories";
                         }));
+        UniqueService uniques = new UniqueService(
+                new FileUniqueStore(getDataDirectory().resolve("uniques.tsv"), errors),
+                powers,
+                (player, title, body) -> notices.post(player, title, body));
+        uniquesLater.set(uniques);
+        actions.onUnique((player, action) -> {
+            if (action instanceof Action.Claim claim) {
+                var claimed = uniques.claim(player, claim.uniqueId());
+                if (!claimed.isSuccess()) {
+                    controlCore
+                            .notifications()
+                            .toast(player, "Power", claimed.error().description(), ToastLevel.WARNING, 3);
+                }
+            } else if (action instanceof Action.Renounce renounce
+                    && uniques.holder(renounce.uniqueId())
+                            .filter(player::equals)
+                            .isPresent()) {
+                uniques.release(renounce.uniqueId());
+            }
+        });
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> uniques.load(joined.player().id()));
+        command(
+                "hx-uniques",
+                "Lists the one-holder powers and who holds each",
+                null,
+                java.util.List.of(),
+                (player, args) -> uniques.registered().isEmpty()
+                        ? "There are no one-holder powers."
+                        : uniques.registered().stream()
+                                .map(unique -> unique.name() + ": "
+                                        + uniques.holder(unique.id())
+                                                .map(holder -> nameOf(holder.value()))
+                                                .orElse("nobody"))
+                                .collect(java.util.stream.Collectors.joining(", ")));
+        command(
+                "hx-unique-claim",
+                "Makes you the holder of a one-holder power",
+                HelixCommands.ADMIN,
+                java.util.List.of("power"),
+                (player, args) -> {
+                    var claimed = uniques.claim(player, args.get(0));
+                    return claimed.isSuccess()
+                            ? claimed.value().name() + " is yours."
+                            : claimed.error().description();
+                });
+        command(
+                "hx-unique-release",
+                "Takes a one-holder power from whoever holds it",
+                HelixCommands.ADMIN,
+                java.util.List.of("power"),
+                (player, args) -> uniques.release(args.get(0)) ? "Released." : "Nobody holds " + args.get(0) + ".");
+        DuelService duels = new DuelService(
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                clock);
+        taken.blows((victim, attacker, amount, health) ->
+                duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health));
+        ticks.put("duels", duels::tick);
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> duels.forget(left.player().id()));
+        command(
+                "hx-duel",
+                "Challenges a player to a duel; nobody dies of one",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            var sent = duels.challenge(player, other);
+                            return sent.isSuccess()
+                                    ? "Challenge sent."
+                                    : sent.error().description();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-duel-accept",
+                "Accepts the duel you were challenged to",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    var begun = duels.accept(player);
+                    return begun.isSuccess()
+                            ? "The duel begins."
+                            : begun.error().description();
+                });
+        command(
+                "hx-duel-yield",
+                "Gives up the duel you are in",
+                null,
+                java.util.List.of(),
+                (player, args) -> duels.giveUp(player) ? "You yield." : "You are not in a duel.");
+        HytaleTravel places = new HytaleTravel(errors);
+        powers.register(new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
+        HytaleHomes rooms = new HytaleHomes(errors, (player, line) -> notices.post(player, "Home", line));
+        HomeService homes = new HomeService(
+                new JsonHomeStore(getDataDirectory().resolve("homes.json"), errors),
+                places,
+                rooms,
+                powers,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                flags::has);
+        facts.homes(player -> homes.standing(player).name().toLowerCase(java.util.Locale.ROOT));
+        HytaleHomes.Listener homeBlocks = new HytaleHomes.Listener() {
+            // What each player was last told about each bed, so that sleeping in it says nothing new.
+            private final java.util.Map<String, String> told = new java.util.concurrent.ConcurrentHashMap<>();
+
+            @Override
+            public String settled(PlayerId player, String world, int x, int y, int z) {
+                var made = homes.settle(player, world, x, y, z);
+                String line = made.isSuccess()
+                        ? "This house is your home: " + made.value().rooms() + " room(s), "
+                                + made.value().beds() + " bed(s), "
+                                + made.value().cells().size() + " blocks of space."
+                        : made.error().description();
+                String before = told.put(player.value() + "|" + world + "|" + x + "|" + y + "|" + z, line);
+                return line.equals(before) ? "" : line;
+            }
+
+            @Override
+            public java.util.Optional<String> broken(PlayerId player, String world, int x, int y, int z) {
+                return homes.unsettle(player, world, x, y, z);
+            }
+        };
+        getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
+        // Each player's threshold is watched on their own world thread, where asking where they stand is free.
+        ticks.put(
+                "aging",
+                () -> com.hypixel.hytale.server.core.universe.Universe.get()
+                        .getPlayers()
+                        .forEach(online -> {
+                            PlayerId player = PlayerId.of(online.getUuid());
+                            onWorld.accept(player, () -> aging.tick(player));
+                        }));
+        ticks.put(
+                "homes",
+                () -> com.hypixel.hytale.server.core.universe.Universe.get()
+                        .getPlayers()
+                        .forEach(online -> {
+                            PlayerId player = PlayerId.of(online.getUuid());
+                            onWorld.accept(player, () -> homes.watch(player));
+                        }));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> homes.forget(left.player().id()));
+        command(
+                "hx-home-invite",
+                "Invites a player into your homes",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(guest -> {
+                            if (!homes.invite(player, guest, true)) {
+                                return "You have no home.";
+                            }
+                            notices.post(guest, "Invitation", nameOf(player.value()) + " invites you in.");
+                            return args.get(0) + " may come in.";
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-home-uninvite",
+                "Takes back a player's invitation into your homes",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(guest -> homes.invite(player, guest, false)
+                                ? args.get(0) + " is no longer invited."
+                                : "You have no home.")
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-home",
+                "Tells you about your homes and where you stand",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    String mine = homes.of(player).isEmpty()
+                            ? (homes.rules().beds().isEmpty()
+                                    ? "Homes are off on this server."
+                                    : "You have no home. Place a bed in a closed room with a door and a light to make one.")
+                            : homes.of(player).size() + " home(s): "
+                                    + homes.of(player).stream()
+                                            .map(home -> "at " + home.x() + " " + home.y() + " " + home.z() + " with "
+                                                    + home.rooms() + " room(s), " + home.beds() + " bed(s) and "
+                                                    + home.residents().size() + " townsperson(s)")
+                                            .collect(java.util.stream.Collectors.joining("; "))
+                                    + ".";
+                    return mine + " Here you are: "
+                            + homes.standing(player).name().toLowerCase(java.util.Locale.ROOT) + ".";
+                });
+        command(
+                "hx-home-beds",
+                "Sets which blocks make a home, by a word of their id: /hx-home-beds <word, or none>",
+                HelixCommands.ADMIN,
+                java.util.List.of("word"),
+                (player, args) -> {
+                    boolean off = args.get(0).equalsIgnoreCase("none");
+                    homes.rules(homes.rules().withBeds(off ? java.util.List.of() : java.util.List.of(args.get(0))));
+                    return off
+                            ? "Homes are off."
+                            : "A block with " + args.get(0) + " in its id now makes the closed room around it a home.";
+                });
+        TravelService travel = new TravelService(
+                new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),
+                places,
+                energies,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body));
+        // A warp of the game (a teleporter somebody set down) is a place of its maker: theirs, their group's and
+        // their guests'. shortcut: the maker must be online for the others, since the game keeps only a name.
+        travel.owned(places::warps, (owner, player) -> {
+            var asking = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value());
+            if (asking != null && owner.equalsIgnoreCase(asking.getUsername())
+                    || owner.equalsIgnoreCase(player.value().toString())) {
+                return true;
+            }
+            return HytalePlayers.byName(owner)
+                    .map(maker -> groups.companions(player).contains(maker.value())
+                            || homes.of(maker).stream()
+                                    .anyMatch(home -> home.guests().contains(player.value())))
+                    .orElse(false);
+        });
+        actions.onTravel((player, action) -> {
+            if (action instanceof Action.Discover discover) {
+                travel.discover(player, discover.waypointId());
+            } else if (action instanceof Action.Travel journey) {
+                var went = travel.travel(player, journey.waypointId());
+                if (!went.isSuccess()) {
+                    controlCore
+                            .notifications()
+                            .toast(player, "Travel", went.error().description(), ToastLevel.WARNING, 3);
+                }
+            }
+        });
+        command("hx-travel", "Travels to a place you have found", null, java.util.List.of("place"), (player, args) -> {
+            var went = travel.travel(player, args.get(0));
+            return went.isSuccess()
+                    ? "On your way to " + went.value().name() + "."
+                    : went.error().description();
+        });
+        command("hx-places", "Lists the places you can travel to", null, java.util.List.of(), (player, args) -> {
+            String found = travel.registered().stream()
+                    .filter(place -> travel.found(player, place))
+                    .map(place -> place.name() + " (" + place.id() + ")")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            return found.isEmpty() ? "You have found nowhere to travel to." : found;
+        });
+        command(
+                "hx-discover",
+                "Marks a place as found by you",
+                HelixCommands.ADMIN,
+                java.util.List.of("place"),
+                (player, args) -> travel.discover(player, args.get(0)) ? "Found." : "No such place, or you know it.");
+        HytaleTravel whereabouts = new HytaleTravel(errors);
+        java.util.concurrent.atomic.AtomicReference<BondService> bondsLater =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        BondService bonds = new BondService(
+                new JsonBondStore(getDataDirectory().resolve("bonds.json"), errors),
+                powers,
+                // Near: both in the game, in one world, and within the radius the kind of bond asks; asking
+                // about oneself asks only whether one is in the game.
+                (player, other) -> {
+                    var here = whereabouts.where(player);
+                    var there = whereabouts.where(other);
+                    if (here.isEmpty() || there.isEmpty()) {
+                        return false;
+                    }
+                    if (player.equals(other)) {
+                        return true;
+                    }
+                    double radius = bondsLater.get() == null
+                            ? 0
+                            : bondsLater.get().of(player).stream()
+                                    .filter(bond -> bond.of(other.value()))
+                                    .mapToDouble(bond -> bondsLater.get().kinds().stream()
+                                            .filter(kind -> kind.id().equals(bond.kind()))
+                                            .mapToDouble(net.ofatech.helixcore.domain.model.group.Bond.Kind::radius)
+                                            .findFirst()
+                                            .orElse(0))
+                                    .max()
+                                    .orElse(0);
+                    if (radius <= 0) {
+                        return true;
+                    }
+                    var a = here.get();
+                    var b = there.get();
+                    return a.world().equals(b.world())
+                            && Math.sqrt(Math.pow(a.x() - b.x(), 2)
+                                            + Math.pow(a.y() - b.y(), 2)
+                                            + Math.pow(a.z() - b.z(), 2))
+                                    <= radius;
+                },
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                clock);
+        bondsLater.set(bonds);
+        bonds.distance((player, other) -> {
+            var here = whereabouts.where(player);
+            var there = whereabouts.where(other);
+            if (here.isEmpty() || there.isEmpty()) {
+                return Double.NaN;
+            }
+            var a = here.get();
+            var b = there.get();
+            return !a.world().equals(b.world())
+                    ? Double.POSITIVE_INFINITY
+                    : Math.sqrt(Math.pow(a.x() - b.x(), 2) + Math.pow(a.y() - b.y(), 2) + Math.pow(a.z() - b.z(), 2));
+        });
+        ticks.put(
+                "bonds",
+                () -> com.hypixel.hytale.server.core.universe.Universe.get()
+                        .getPlayers()
+                        .forEach(online -> bonds.tick(PlayerId.of(online.getUuid()))));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> bonds.forget(left.player().id()));
+        command(
+                "hx-bond",
+                "Offers a player a bond: /hx-bond <player> <kind>",
+                null,
+                java.util.List.of("player", "kind"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> {
+                            var offered = bonds.offer(player, other, args.get(1));
+                            return offered.isSuccess()
+                                    ? "Offered."
+                                    : offered.error().description();
+                        })
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command("hx-bond-accept", "Accepts the bond you were offered", null, java.util.List.of(), (player, args) -> {
+            var made = bonds.accept(player);
+            return made.isSuccess() ? "The bond is made." : made.error().description();
+        });
+        command(
+                "hx-bond-break",
+                "Ends a bond: /hx-bond-break <player> <kind>",
+                null,
+                java.util.List.of("player", "kind"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> bonds.end(player, other, args.get(1))
+                                ? "The bond is broken."
+                                : "You share no such bond.")
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command("hx-bonds", "Lists your bonds and how old each is", null, java.util.List.of(), (player, args) -> {
+            String mine = bonds.of(player).stream()
+                    .map(bond -> bond.kind() + " with " + nameOf(bond.other(player.value())) + ", "
+                            + bond.ageDays(clock.instant().getEpochSecond()) + " day(s)")
+                    .collect(java.util.stream.Collectors.joining("; "));
+            return mine.isEmpty() ? "You have no bonds." : mine;
+        });
+        command(
+                "hx-bond-age",
+                "Makes a bond older or younger: /hx-bond-age <player> <kind> <days>",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "kind", "days"),
+                (player, args) -> {
+                    try {
+                        return HytalePlayers.byName(args.get(0))
+                                .map(other -> bonds.grow(player, other, args.get(1), Long.parseLong(args.get(2)))
+                                        ? "Done."
+                                        : "You share no such bond.")
+                                .orElse("There is no player " + args.get(0) + " online.");
+                    } catch (NumberFormatException e) {
+                        return "The days must be a whole number.";
+                    }
+                });
+        RiteService rites = new RiteService(
+                new HytaleItems(errors),
+                facts,
+                actions::run,
+                (player, signal) -> progress.signal(player, signal, 1),
+                clock);
+        actionWorld.rites((player, block, blocks) -> {
+            String told = rites.use(PlayerId.of(player), block, blocks);
+            if (!told.isEmpty()) {
+                notices.post(PlayerId.of(player), "Rite", told);
+            }
+        });
+        getEntityStoreRegistry()
+                .registerSystem(
+                        rooms.rites(rites::centre, (player, block) -> blocks -> rites.use(player, block, blocks)));
+        DiscoveryService discoveries = new DiscoveryService(
+                new JsonStateStore<>(data, "discovered", Discovery.State.class, Discovery.State.EMPTY),
+                powers,
+                abilities::owns,
+                facts,
+                ability -> abilities
+                        .find(ability)
+                        .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                        .orElse(ability),
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, title, body) -> notices.post(player, title, body),
+                new java.util.Random());
+        discoveriesLater.set(discoveries);
+        progress.onSignal((player, signal, amount) -> discoveries.onSignal(player, signal));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> discoveries.load(joined.player().id()));
+        var spells = new net.ofatech.helixcore.application.ability.CustomSpellService(
+                new JsonStateStore<>(
+                        data,
+                        "spell",
+                        net.ofatech.helixcore.domain.model.ability.CustomSpell.State.class,
+                        net.ofatech.helixcore.domain.model.ability.CustomSpell.State.EMPTY),
+                powers,
+                energies,
+                actions,
+                clock);
+        spellsLater.set(spells);
+        abilities.register(
+                new net.ofatech.helixcore.domain.model.ability.Ability(
+                        net.ofatech.helixcore.domain.model.ability.CustomSpell.ABILITY,
+                        net.ofatech.helixcore.domain.model.ability.Activation.PRESS) {
+                    @Override
+                    public String displayName() {
+                        return "My Spell";
+                    }
+
+                    @Override
+                    public String description() {
+                        return "The spell you composed with /hx-spell.";
+                    }
+
+                    @Override
+                    public void onUse(PlayerId player, net.ofatech.helixcore.domain.model.ability.AbilityUse use) {
+                        String refused = spells.cast(player);
+                        if (!refused.isEmpty()) {
+                            notices.post(player, "My Spell", refused);
+                        }
+                    }
+                });
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> spells.load(joined.player().id()));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> spells.forget(left.player().id()));
+        command(
+                "hx-spell",
+                "Composes your own spell: /hx-spell <element> <shape> <strength>",
+                null,
+                java.util.List.of("element", "shape", "strength"),
+                (player, args) -> {
+                    try {
+                        return spells.compose(player, args.get(0), args.get(1), Integer.parseInt(args.get(2)));
+                    } catch (NumberFormatException e) {
+                        return "The strength is a whole number.";
+                    }
+                });
+        command(
+                "hx-spell-parts",
+                "Lists the spell parts you have learnt",
+                null,
+                java.util.List.of(),
+                (player, args) -> {
+                    var known = spells.known(player);
+                    return known.isEmpty() ? "You have learnt no spell parts." : String.join(", ", known);
+                });
+        abilities.beforeUse(
+                (player, ability) -> ability.id().equals(net.ofatech.helixcore.domain.model.ability.CustomSpell.ABILITY)
+                        ? java.util.Optional.of(spells.refusal(player)).filter(reason -> !reason.isEmpty())
+                        : java.util.Optional.empty());
+        HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
+        TrainingService training = new TrainingService(energies, powers, progress::signal);
+        training.onOpen(drillPage::open);
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerLeft.class, left -> drillPage.forget(left.player().id()));
+        actions.onTraining(training::open);
+        // Ten times a second, so the marker of a timing drill moves cell by cell; idle while no drill is open.
+        fast.scheduleAtFixedRate(
+                guarded("drills", drillPage::tick), 100, 100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        command(
+                "hx-train",
+                "Opens a training drill",
+                null,
+                java.util.List.of("drill"),
+                (player, args) -> training.open(player, args.get(0))
+                        ? "Opening " + args.get(0)
+                        : "There is no drill " + args.get(0) + ".");
+        AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
+        HytaleHub hub = new HytaleHub(
+                player -> new HubSession(
+                        player,
+                        java.util.List.of(
+                                HubTabs.character(
+                                        levels, choices, genetics, energies, standings, afflictions, needs, aging),
+                                HubTabs.skills(
+                                        progress,
+                                        id -> abilities
+                                                .find(id)
+                                                .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                                                .orElse(id)),
+                                HubTabs.quests(progress),
+                                HubTabs.shop(shop, energies),
+                                HubTabs.group(groups, Main::nameOf),
+                                HubTabs.summons(summons),
+                                HubTabs.constructs(designs),
+                                HubTabs.weapons(weapons, progress),
+                                HubTabs.training(training),
+                                HubTabs.travel(travel),
+                                HubTabs.bonds(bonds, Main::nameOf))),
+                theme::get,
+                (page, player) -> {
+                    if (page.equals("wheel")) {
+                        wheel.open(player);
+                    } else if (page.startsWith("drill|")) {
+                        training.open(player, page.substring(6));
+                    } else if (page.startsWith("tree|")) {
+                        treeLater.get().open(player, page.substring(5));
+                    } else {
+                        accessories.open(player);
+                    }
+                },
+                errors);
+        treeLater.set(new HytaleTree(
+                (player, treeId) -> progress.tree(treeId).map(tree -> new TreeSession(player, tree, progress)),
+                theme::get,
+                hub::open,
+                errors));
+        openTree.set(treeLater.get()::open);
+        controlCore
+                .keymaps()
+                .register(KeyAction.of("helixcore", "hub")
+                        .displayName("Character")
+                        .describedAs("Opens your character: level, skills, quests, shop, group and summons;"
+                                + " /hx-hub does the same.")
+                        .onPress(hub::open));
+        command(
+                "hx-construct-save",
+                "Saves the shape of what is built in front of you as a construct",
+                null,
+                java.util.List.of("name", "size"),
+                (player, args) -> {
+                    int size;
+                    try {
+                        size = Integer.parseInt(args.get(1));
+                    } catch (NumberFormatException e) {
+                        return "The size must be a whole number from 1 to " + Blueprint.LARGEST + ".";
+                    }
+                    var saved = designs.save(player, args.get(0), size);
+                    return saved.isSuccess()
+                            ? "Saved " + saved.value().name() + ": "
+                                    + saved.value().cells().size() + " blocks. It is your chosen construct."
+                            : saved.error().description();
+                });
+        command(
+                "hx-construct-choose",
+                "Chooses the construct your construct power builds",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> {
+                    var chosen = designs.choose(player, args.get(0));
+                    return chosen.isSuccess()
+                            ? "Your construct is now " + chosen.value().name() + "."
+                            : chosen.error().description();
+                });
+        command(
+                "hx-construct-delete",
+                "Deletes one of your saved constructs",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> {
+                    var deleted = designs.delete(player, args.get(0));
+                    return deleted.isSuccess()
+                            ? "Deleted " + deleted.value().name() + "."
+                            : deleted.error().description();
+                });
+        // Commands for trying things out: each sets something that play would otherwise have to earn.
+        String admin = HelixCommands.ADMIN;
+        command(
+                "hx-standing",
+                "Moves one of your standings",
+                admin,
+                java.util.List.of("standing", "amount"),
+                (player, args) -> {
+                    try {
+                        return args.get(0) + " is now "
+                                + (long) standings.add(player, args.get(0), Double.parseDouble(args.get(1)));
+                    } catch (NumberFormatException e) {
+                        return "The amount must be a number.";
+                    }
+                });
+        command(
+                "hx-energy",
+                "Adds to one of your energies",
+                admin,
+                java.util.List.of("energy", "amount"),
+                (player, args) -> {
+                    try {
+                        energies.add(player, args.get(0), Double.parseDouble(args.get(1)));
+                        return args.get(0) + " is now " + (long) energies.available(player, args.get(0));
+                    } catch (NumberFormatException e) {
+                        return "The amount must be a number.";
+                    }
+                });
+        command(
+                "hx-afflict",
+                "Gives you an affliction",
+                admin,
+                java.util.List.of("affliction"),
+                (player, args) -> afflictions.afflict(player, args.get(0))
+                        ? "You caught " + args.get(0) + "."
+                        : "No such affliction, or you already have it.");
+        command(
+                "hx-cure",
+                "Cures one of your afflictions",
+                admin,
+                java.util.List.of("affliction"),
+                (player, args) ->
+                        afflictions.cure(player, args.get(0)) ? "Cured." : "You do not have " + args.get(0) + ".");
+        command(
+                "hx-weapon-xp",
+                "Gives one of your weapons experience",
+                admin,
+                java.util.List.of("weapon", "amount"),
+                (player, args) -> {
+                    try {
+                        return args.get(0) + " has " + weapons.grow(player, args.get(0), Long.parseLong(args.get(1)))
+                                + " experience.";
+                    } catch (NumberFormatException e) {
+                        return "The amount must be a whole number.";
+                    }
+                });
+        command(
+                "hx-reveal",
+                "Shows you a hidden node of a skill tree",
+                admin,
+                java.util.List.of("tree", "node"),
+                (player, args) -> {
+                    progress.reveal(player, args.get(0), args.get(1));
+                    return "Revealed, if there is such a node.";
+                });
+        command(
+                "hx-respec",
+                "Takes back the nodes of a skill tree and returns your points",
+                admin,
+                java.util.List.of("tree"),
+                (player, args) -> progress.respec(player, args.get(0)) + " skill point(s) returned.");
+        command("hx-refresh", "Ends your cooldowns and daily limits", admin, java.util.List.of(), (player, args) -> {
+            abilities.refresh(player);
+            return "Your abilities are ready.";
+        });
+        command(
+                "hx-theme",
+                "Sets the look of the HUD and pages: grimoire, bloodmoon or tensura",
+                admin,
+                java.util.List.of("look"),
+                (player, args) -> {
+                    Theme look = switch (args.get(0).toLowerCase(java.util.Locale.ROOT)) {
+                        case "grimoire" -> Theme.GRIMOIRE;
+                        case "bloodmoon" -> Theme.BLOOD_MOON;
+                        case "tensura" -> Theme.TENSURA;
+                        default -> null;
+                    };
+                    if (look == null) {
+                        return "The looks are grimoire, bloodmoon and tensura.";
+                    }
+                    theme.set(look);
+                    return "The look is now " + args.get(0) + "; reopen a page to see it.";
+                });
+        command("hx-hub", "Opens your character page", null, java.util.List.of(), (player, args) -> {
+            hub.open(player);
+            return "Opening your character";
+        });
         getCommandRegistry()
                 .registerCommand(new HxCommand(
                         "hx-form",
@@ -648,8 +1848,83 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public StandingsApi standings() {
+                return standings;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.TrainingApi training() {
+                return training;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.UniquesApi uniques() {
+                return uniques;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.FlagsApi flags() {
+                return flags;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.DuelsApi duels() {
+                return duels;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.TravelApi travel() {
+                return travel;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.HomesApi homes() {
+                return homes;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.AgingApi aging() {
+                return aging;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.BondsApi bonds() {
+                return bonds;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.RitesApi rites() {
+                return rites;
+            }
+
+            @Override
+            public MetersApi meters() {
+                return meters;
+            }
+
+            @Override
+            public WeaponsApi weapons() {
+                return weapons;
+            }
+
+            @Override
+            public AfflictionsApi afflictions() {
+                return afflictions;
+            }
+
+            @Override
+            public NeedsApi needs() {
+                return needs;
+            }
+
+            @Override
             public ShopApi shop() {
                 return shop;
+            }
+
+            @Override
+            public void theme(Theme next) {
+                theme.set(java.util.Objects.requireNonNull(next, "theme"));
             }
 
             @Override
@@ -688,6 +1963,48 @@ public final class Main extends JavaPlugin {
             }
         };
         JsonPacks packs = new JsonPacks(api);
+        packs.scrolls(abilities::scroll);
+        packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
+        AtomicReference<net.ofatech.helixcore.domain.model.world.Calendar> calendar =
+                new AtomicReference<>(net.ofatech.helixcore.domain.model.world.Calendar.NONE);
+        packs.calendars(next -> {
+            calendar.set(next);
+            facts.calendar(next);
+        });
+        // A date of the calendar holds its flag while it lasts. The day is the one of the world the first player
+        // online is in: shortcut, one calendar for the server; upgrade if worlds are to keep their own dates.
+        java.util.concurrent.atomic.AtomicLong calendarDay = new java.util.concurrent.atomic.AtomicLong();
+        ticks.put("calendar", () -> {
+            var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayers();
+            if (calendar.get().events().isEmpty() || online.isEmpty() || flagsLater.get() == null) {
+                return;
+            }
+            long day = facts.day(PlayerId.of(online.iterator().next().getUuid()));
+            // Day 0 is also what "could not ask" looks like: once a later day was seen, it is not believed.
+            if (day == 0 && calendarDay.get() > 1) {
+                return;
+            }
+            calendarDay.set(day);
+            int today = calendar.get().dayOfYear(day);
+            // One answer for each flag: two dates may share one, and it is set while either is on.
+            java.util.Map<String, Boolean> on = new java.util.TreeMap<>();
+            calendar.get().events().forEach(event -> on.merge(event.flag(), event.on(today), Boolean::logicalOr));
+            on.forEach((flag, set) -> flagsLater.get().set(flag, set));
+        });
+        command("hx-date", "Tells the date by the server's calendar", null, java.util.List.of(), (player, args) -> {
+            var dates = calendar.get();
+            long day = facts.day(player);
+            return dates.yearDays() == 0
+                    ? "Day " + day + ". This server keeps no calendar."
+                    : "Year " + dates.year(day) + ", day " + dates.dayOfYear(day) + ", " + dates.season(day) + ".";
+        });
+        packs.spellParts(part -> {
+            if (part instanceof net.ofatech.helixcore.domain.model.ability.CustomSpell.Element element) {
+                spellsLater.get().register(element);
+            } else if (part instanceof net.ofatech.helixcore.domain.model.ability.CustomSpell.Shape shape) {
+                spellsLater.get().register(shape);
+            }
+        });
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);
@@ -695,6 +2012,10 @@ public final class Main extends JavaPlugin {
 
     @Override
     protected void shutdown() {
+        fast.shutdownNow();
+        if (constructs != null) {
+            constructs.clear();
+        }
         HelixCoreApi.Holder.publish(null);
     }
 
@@ -709,7 +2030,14 @@ public final class Main extends JavaPlugin {
                         .sorted()
                         .toList()) {
                     String name = file.getFileName().toString();
-                    java.util.List<String> problems = packs.load(name, java.nio.file.Files.readString(file));
+                    String text;
+                    try {
+                        text = java.nio.file.Files.readString(file);
+                    } catch (java.io.IOException e) {
+                        getLogger().at(Level.WARNING).withCause(e).log("Could not read the data pack " + name);
+                        continue;
+                    }
+                    java.util.List<String> problems = packs.load(name, text);
                     problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
                     getLogger()
                             .at(Level.INFO)
@@ -719,6 +2047,48 @@ public final class Main extends JavaPlugin {
         } catch (java.io.IOException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not read the data packs in " + folder);
         }
+    }
+
+    // The name of a player for a member list; one who is offline has no name the server can ask for.
+    private static String nameOf(UUID player) {
+        var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player);
+        return online == null ? "Offline member" : online.getUsername();
+    }
+
+    // What a signal is worth telling the player in a notice: a title and a body, or nothing.
+    private static java.util.Optional<String[]> notice(
+            String signal,
+            PlayerId player,
+            LevelService levels,
+            ProgressService progress,
+            ChoiceService choices,
+            SummonService summons) {
+        String id = signal.substring(signal.indexOf(':') + 1);
+        if (signal.equals("level-up")) {
+            return java.util.Optional.of(new String[] {
+                "Level up", "You are now level " + levels.of(player).level() + "."
+            });
+        }
+        if (signal.startsWith("quest:") || signal.startsWith("quest-failed:")) {
+            String title = signal.startsWith("quest:") ? "Quest complete" : "Quest failed";
+            return progress.registeredQuests().stream()
+                    .filter(quest -> quest.id().equals(id))
+                    .findFirst()
+                    .map(quest -> new String[] {title, quest.name()});
+        }
+        if (signal.startsWith("unlock:")) {
+            return choices.registered().stream()
+                    .filter(choice -> choice.id().equals(id))
+                    .findFirst()
+                    .map(choice -> new String[] {"Unlocked", choice.name()});
+        }
+        if (signal.startsWith("capture:")) {
+            return summons.registered().stream()
+                    .filter(summon -> summon.id().equals(id))
+                    .findFirst()
+                    .map(summon -> new String[] {"Captured", summon.name()});
+        }
+        return java.util.Optional.empty();
     }
 
     // Level, attributes, classes and titles, and the shop, as chat commands.

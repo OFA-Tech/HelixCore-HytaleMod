@@ -1,0 +1,40 @@
+$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// The first choice of a character: a race, then whatever its genes leave open.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 580, Height: 660);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Label {
+      Text: "Choose your race";
+      Anchor: (Height: 44, Bottom: 8);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      FlexWeight: 1;
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 24, Vertical: 20);
+
+      Label #Info {
+        Text: "";
+        Anchor: (Height: 120, Bottom: 10);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
+      Group #List {
+        LayoutMode: TopScrolling;
+        FlexWeight: 1;
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

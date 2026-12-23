@@ -1,0 +1,274 @@
+package net.ofatech.helixcore.application.progress;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.model.world.HomeRules;
+import net.ofatech.helixcore.domain.model.world.Resident;
+import net.ofatech.helixcore.domain.ports.HomeStore;
+import net.ofatech.helixcore.domain.ports.Places;
+import net.ofatech.helixcore.domain.ports.Rooms;
+import org.junit.jupiter.api.Test;
+
+/** A house that becomes a home, who lives in it, and the one who needs an invitation to cross its threshold. */
+class HomeServiceTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    private static final PlayerId VLAD = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+    private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
+
+    private final Map<PlayerId, Home.Spot> stands = new HashMap<>();
+    private final List<Home> saved = new ArrayList<>();
+    private final List<String> signals = new ArrayList<>();
+    private final List<String> told = new ArrayList<>();
+    private final Set<String> flags = new HashSet<>();
+    private final Map<UUID, String> townsfolk = new HashMap<>();
+    // What the next look at the house finds in or around it.
+    private final Map<String, Integer> blocks = new HashMap<>();
+    private boolean closed = true;
+    private int beds = 1;
+    private int roomCount = 1;
+
+    private final Places places = new Places() {
+        @Override
+        public Optional<Home.Spot> where(PlayerId player) {
+            return Optional.ofNullable(stands.get(player));
+        }
+
+        @Override
+        public void move(PlayerId player, Home.Spot to) {
+            stands.put(player, to);
+        }
+    };
+
+    // A room of 5 by 3 by 5 blocks of air; each further room is the same again, 6 blocks east. Wherever in the
+    // house the bed stands, the house is the same: it is anchored on a grid of 50 blocks.
+    private final Rooms rooms = new Rooms() {
+        @Override
+        public HomeRules.Room look(String world, int x, int y, int z, HomeRules rules) {
+            int baseX = Math.floorDiv(x, 50) * 50;
+            int baseZ = Math.floorDiv(z, 50) * 50;
+            Set<Long> cells = new HashSet<>();
+            for (int room = 0; room < roomCount; room++) {
+                for (int dx = -2; dx <= 2; dx++) {
+                    for (int dy = 0; dy <= 2; dy++) {
+                        for (int dz = -2; dz <= 2; dz++) {
+                            cells.add(Home.key(baseX + room * 6 + dx, y + dy, baseZ + dz));
+                        }
+                    }
+                }
+            }
+            return new HomeRules.Room(cells, Map.copyOf(blocks), closed, 2 + (roomCount - 1) * 6, roomCount, beds);
+        }
+
+        @Override
+        public Optional<UUID> settle(String world, int x, int y, int z, String role) {
+            UUID id = UUID.randomUUID();
+            townsfolk.put(id, role);
+            return Optional.of(id);
+        }
+
+        @Override
+        public boolean keep(String world, int x, int y, int z, UUID entity, int farthest) {
+            return townsfolk.containsKey(entity);
+        }
+
+        @Override
+        public void dismiss(String world, UUID entity) {
+            townsfolk.remove(entity);
+        }
+    };
+
+    // Only Vlad needs an invitation.
+    private final PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] {PowersApi.class},
+            (proxy, method, args) ->
+                    method.getName().equals("trait") ? (Object) (args[0].equals(VLAD) ? 1.0 : 0.0) : null);
+
+    private HomeService service() {
+        return new HomeService(
+                new HomeStore() {
+                    @Override
+                    public Collection<Home> load() {
+                        return List.copyOf(saved);
+                    }
+
+                    @Override
+                    public void save(Collection<Home> all) {
+                        saved.clear();
+                        saved.addAll(all);
+                    }
+                },
+                places,
+                rooms,
+                powers,
+                (player, signal) -> signals.add(player.value().toString().substring(35) + " " + signal),
+                (player, title, body) -> told.add(title + " " + body),
+                flags::contains);
+    }
+
+    private static Home.Spot at(double x, double z) {
+        return new Home.Spot("world", x, 64, z);
+    }
+
+    @Test
+    void aBedMakesAClosedRoomAHomeAndRoomsBehindItsDoorsAreTheSameHouse() {
+        HomeService homes = service();
+
+        closed = false;
+        assertThat(homes.settle(ANA, "world", 100, 64, 100).error().description())
+                .isEqualTo("This room still needs walls all round, a floor and a roof (it is open somewhere).");
+        closed = true;
+        assertThat(homes.settle(ANA, "world", 100, 64, 100).error().description())
+                .isEqualTo("This room still needs a door, a light.");
+        blocks.put("Furniture_Wood_Door", 1);
+        blocks.put("Deco_Wall_Torch", 2);
+        assertThat(homes.settle(ANA, "world", 100, 64, 100).isSuccess()).isTrue();
+        assertThat(signals).containsExactly("1 home:made");
+        assertThat(homes.settle(ANA, "world", 100, 64, 100).isSuccess())
+                .as("looking again is no new home")
+                .isTrue();
+        assertThat(signals).hasSize(1);
+
+        assertThat(homes.settle(BO, "world", 100, 64, 100).error().code()).isEqualTo("Homes.Taken");
+        assertThat(homes.settle(BO, "world", 101, 64, 100).error().description())
+                .as("someone else's bed in her house")
+                .isEqualTo("This house is someone else's home.");
+
+        roomCount = 2;
+        beds = 2;
+        Home grown = homes.settle(ANA, "world", 106, 64, 101).value();
+        assertThat(homes.of(ANA))
+                .as("a second bed in the house is no second home")
+                .hasSize(1);
+        assertThat(grown.rooms()).isEqualTo(2);
+        assertThat(grown.beds()).isEqualTo(2);
+        assertThat(grown.x())
+                .as("the house is still named by the bed that made it")
+                .isEqualTo(100);
+        assertThat(signals).as("and it was made once").hasSize(1);
+        stands.put(BO, at(106.5, 100.5));
+        assertThat(homes.standing(BO))
+                .as("the room behind the door is part of the house")
+                .isEqualTo(Home.Standing.UNINVITED);
+
+        assertThat(homes.unsettle(BO, "world", 100, 64, 100)).contains("This home is not yours to take down.");
+        assertThat(homes.unsettle(ANA, "world", 106, 64, 101))
+                .as("another bed of the house can go")
+                .isEmpty();
+        assertThat(homes.of(ANA)).hasSize(1);
+        assertThat(homes.unsettle(ANA, "world", 100, 64, 100)).isEmpty();
+        assertThat(homes.of(ANA)).isEmpty();
+    }
+
+    @Test
+    void theOneWhoNeedsAnInvitationIsPutBackOutsideUntilInvitedIn() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        HomeService homes = service();
+        homes.settle(ANA, "world", 100, 64, 100);
+
+        stands.put(BO, at(101.5, 100.5));
+        homes.watch(BO);
+        assertThat(stands.get(BO)).as("an ordinary player walks in").isEqualTo(at(101.5, 100.5));
+        assertThat(homes.standing(BO)).isEqualTo(Home.Standing.UNINVITED);
+
+        stands.put(VLAD, at(110, 100));
+        homes.watch(VLAD);
+        assertThat(homes.standing(VLAD)).as("past the wall is not in the house").isEqualTo(Home.Standing.OUTSIDE);
+        stands.put(VLAD, at(101.5, 100.5));
+        homes.watch(VLAD);
+        assertThat(stands.get(VLAD)).as("back where he last stood outside").isEqualTo(at(110, 100));
+        assertThat(told).contains("Threshold You have not been invited in.");
+        assertThat(signals).contains("2 home:refused");
+
+        assertThat(homes.invite(ANA, VLAD, true)).isTrue();
+        stands.put(VLAD, at(101.5, 100.5));
+        homes.watch(VLAD);
+        assertThat(stands.get(VLAD)).as("invited: he stays").isEqualTo(at(101.5, 100.5));
+        assertThat(homes.standing(VLAD)).isEqualTo(Home.Standing.GUEST);
+        assertThat(signals).contains("2 home:enter");
+        stands.put(VLAD, at(120, 100));
+        homes.watch(VLAD);
+        assertThat(signals).endsWith("2 home:leave");
+
+        HomeService restarted = service();
+        assertThat(restarted.of(ANA).get(0).guests())
+                .as("the invitation outlives a restart")
+                .hasSize(1);
+        restarted.invite(ANA, VLAD, false);
+        stands.put(VLAD, at(101.5, 100.5));
+        restarted.watch(VLAD);
+        assertThat(stands.get(VLAD))
+                .as("uninvited again, and nowhere remembered outside: put beyond the nearest wall")
+                .isEqualTo(at(105, 100.5));
+    }
+
+    @Test
+    void aTownspersonTakesEachBedPastTheOwnersOwnAndWaitsForTheirFlag() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        HomeService homes = service();
+        homes.register(new Resident("merchant", "Merchant", "Merchant_Role", ""));
+        homes.register(new Resident("wizard", "Wizard", "Wizard_Role", "boss-beaten"));
+
+        homes.settle(ANA, "world", 100, 64, 100);
+        assertThat(homes.of(ANA).get(0).residents())
+                .as("the only bed is her own")
+                .isEmpty();
+
+        beds = 3;
+        homes.settle(ANA, "world", 100, 64, 100);
+        assertThat(homes.of(ANA).get(0).residents().keySet())
+                .as("two beds to spare, but the wizard waits for the boss")
+                .containsExactly("merchant");
+        assertThat(told).contains("Merchant has moved into your home.");
+        assertThat(signals).contains("1 resident:merchant");
+
+        flags.add("boss-beaten");
+        stands.put(ANA, at(100.5, 100.5));
+        homes.watch(ANA);
+        assertThat(homes.of(ANA).get(0).residents().keySet()).containsExactlyInAnyOrder("merchant", "wizard");
+        assertThat(townsfolk).containsValues("Merchant_Role", "Wizard_Role");
+
+        // The wizard dies: the bed is free, and since no one else is homeless, the wizard comes again.
+        townsfolk.values().removeIf("Wizard_Role"::equals);
+        homes.watch(ANA);
+        assertThat(homes.of(ANA).get(0).residents().keySet())
+                .as("the bed is free")
+                .containsExactly("merchant");
+        homes.watch(ANA);
+        assertThat(homes.of(ANA).get(0).residents().keySet()).containsExactlyInAnyOrder("merchant", "wizard");
+
+        assertThat(homes.unsettle(ANA, "world", 100, 64, 100)).isEmpty();
+        assertThat(townsfolk).as("they left with the home").isEmpty();
+    }
+
+    @Test
+    void blocksAreNamedByAWordOfTheirId() {
+        assertThat(HomeRules.DEFAULT.isBed("Furniture_Crude_Bed")).isTrue();
+        assertThat(HomeRules.DEFAULT.isBed("Rock_Bedrock"))
+                .as("bedrock is no bed")
+                .isFalse();
+        assertThat(HomeRules.DEFAULT.isDoor("Furniture_Ancient_Door")).isTrue();
+        assertThat(HomeRules.DEFAULT.isDoor("Furniture_Ancient_Trapdoor"))
+                .as("a trapdoor joins no rooms")
+                .isFalse();
+        assertThat(HomeRules.DEFAULT.withBeds(List.of()).isBed("Furniture_Crude_Bed"))
+                .as("homes off")
+                .isFalse();
+    }
+}

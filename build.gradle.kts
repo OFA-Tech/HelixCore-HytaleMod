@@ -42,7 +42,7 @@ repositories {
 
 spotless {
     java {
-        target("src/*/java/**/*.java", "demo/src/*/java/**/*.java")
+        target("src/*/java/**/*.java")
         palantirJavaFormat()
         removeUnusedImports()
         trimTrailingWhitespace()
@@ -125,4 +125,9 @@ publishing {
             }
         }
     }
+}
+
+// The dev server's data folder is src/main/resources, so what it writes there must never ship in the jar.
+tasks.processResources {
+    exclude("packs/**", "*.tsv", "flags.txt", "groups.json", "homes.json", "bonds.json")
 }

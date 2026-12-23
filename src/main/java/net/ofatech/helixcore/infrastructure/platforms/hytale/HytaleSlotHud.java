@@ -1,118 +1,109 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
-import com.hypixel.hytale.component.Ref;
-import com.hypixel.hytale.component.Store;
-import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.entities.player.hud.CustomUIHud;
-import com.hypixel.hytale.server.core.entity.entities.player.hud.HudManager;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
-import com.hypixel.hytale.server.core.universe.Universe;
-import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.hud.SlotView;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.ports.SlotHud;
 
-/** Draws the ability slots as a custom HUD: one text cell per slot, bottom right. */
+/**
+ * Draws the combat HUD, bottom right: the player's energy bars over six ability slots. A slot is lit while its
+ * ability is ready or switched on, and the state is also written in it.
+ */
 public final class HytaleSlotHud implements SlotHud {
 
     private static final String KEY = "HelixCore_Slots";
-    private static final String LAYOUT = "Pages/HelixCore/SlotHud.ui";
-    private static final String CELL = "Pages/HelixCore/SlotCell.ui";
     private static final String SLOTS = "#Slots";
 
+    private final Supplier<Theme> theme;
     private final BiConsumer<String, Throwable> errors;
 
     /**
+     * @param theme the look to draw with, asked on every redraw
      * @param errors receives what went wrong while drawing, so a HUD problem never breaks an ability
      */
-    public HytaleSlotHud(BiConsumer<String, Throwable> errors) {
+    public HytaleSlotHud(Supplier<Theme> theme, BiConsumer<String, Throwable> errors) {
+        this.theme = theme;
         this.errors = errors;
     }
 
     @Override
-    public void show(PlayerId player, List<SlotView> slots, String status) {
-        onWorldThread(player, (playerRef, hud) -> {
+    public void show(PlayerId player, List<SlotView> slots, List<BarView> bars) {
+        HytaleHuds.onWorldThread(player, errors, "the ability slots", (playerRef, hud) -> {
             if (hud.getCustomHud(KEY) instanceof SlotsHud existing) {
                 existing.slots = slots;
-                existing.status = status;
+                existing.bars = bars;
                 UICommandBuilder commands = new UICommandBuilder();
-                fill(commands, slots, status);
+                fill(commands, slots, bars, theme.get());
                 existing.update(false, commands);
             } else {
-                hud.addCustomHud(playerRef, new SlotsHud(playerRef, slots, status));
+                hud.addCustomHud(playerRef, new SlotsHud(playerRef, slots, bars));
             }
         });
     }
 
     @Override
     public void hide(PlayerId player) {
-        onWorldThread(player, (playerRef, hud) -> hud.removeCustomHud(playerRef, KEY));
+        HytaleHuds.onWorldThread(
+                player, errors, "the ability slots", (playerRef, hud) -> hud.removeCustomHud(playerRef, KEY));
     }
 
-    private static void fill(UICommandBuilder commands, List<SlotView> slots, String status) {
-        commands.set("#Status.Text", status);
+    private static void fill(UICommandBuilder commands, List<SlotView> slots, List<BarView> bars, Theme theme) {
+        HytaleHuds.bars(commands, "#Bars", theme.layout("HudBar.ui"), 240, bars);
         commands.clear(SLOTS);
         for (int index = 0; index < slots.size(); index++) {
             SlotView slot = slots.get(index);
             String cell = SLOTS + "[" + index + "]";
-            commands.append(SLOTS, CELL);
+            boolean lit = slot.state() == SlotView.State.READY
+                    || slot.state() == SlotView.State.ON
+                    || slot.state() == SlotView.State.CHARGING;
+            commands.append(SLOTS, theme.layout("SlotCell.ui"));
+            commands.set(cell + " #On.Visible", lit);
+            commands.set(cell + " #Off.Visible", !lit);
             commands.set(cell + " #Key.Text", slot.key());
-            commands.set(cell + " #Name.Text", slot.state() == SlotView.State.EMPTY ? "Empty" : slot.name());
-            commands.set(cell + " #State.Text", state(slot));
+            String icon = HytaleIcons.path(slot.icon(), 16);
+            commands.set(cell + " #Icon.Visible", !icon.isEmpty());
+            if (!icon.isEmpty()) {
+                commands.set(cell + " #Icon.Background", icon);
+            }
+            commands.set(cell + " #Label.Text", icon.isEmpty() ? slot.name() : "");
+            commands.set(cell + " #Name.Text", under(slot));
         }
     }
 
-    private static String state(SlotView slot) {
-        String mastery = slot.mastery() > 0 ? " | " + slot.mastery() : "";
+    // Under the slot: what the ability is doing, or its name while it is simply ready.
+    private static String under(SlotView slot) {
         return switch (slot.state()) {
-            case EMPTY -> "";
-            case READY -> "Ready" + mastery;
-            case ON -> "ON" + mastery;
-            case COOLDOWN -> slot.secondsLeft() + "s" + mastery;
-            case MISSING -> "Unavailable";
+            case EMPTY -> "Empty";
+            case READY -> slot.name();
+            case ON -> "ON";
+            case COOLDOWN -> slot.secondsLeft() + "s";
+            case CHARGING -> "Charge " + slot.secondsLeft() + "s";
+            case LOCKED, MISSING -> "Locked";
         };
     }
 
-    private void onWorldThread(PlayerId player, BiConsumer<PlayerRef, HudManager> work) {
-        PlayerRef playerRef = Universe.get().getPlayer(player.value());
-        Ref<EntityStore> entity = playerRef == null ? null : playerRef.getReference();
-        if (entity == null || !entity.isValid()) {
-            return;
-        }
-        Store<EntityStore> store = entity.getStore();
-        store.getExternalData().getWorld().execute(() -> {
-            try {
-                if (!entity.isValid()) {
-                    return;
-                }
-                Player component = store.getComponent(entity, Player.getComponentType());
-                if (component != null) {
-                    work.accept(playerRef, component.getHudManager());
-                }
-            } catch (RuntimeException e) {
-                errors.accept("Could not draw the ability slots of " + playerRef.getUsername(), e);
-            }
-        });
-    }
-
-    private static final class SlotsHud extends CustomUIHud {
+    private final class SlotsHud extends CustomUIHud {
 
         private volatile List<SlotView> slots;
-        private volatile String status;
+        private volatile List<BarView> bars;
 
-        SlotsHud(PlayerRef playerRef, List<SlotView> slots, String status) {
+        SlotsHud(PlayerRef playerRef, List<SlotView> slots, List<BarView> bars) {
             super(playerRef, KEY, 40);
             this.slots = slots;
-            this.status = status;
+            this.bars = bars;
         }
 
         @Override
         protected void build(UICommandBuilder commands) {
-            commands.append(LAYOUT);
-            fill(commands, slots, status);
+            commands.append(theme.get().layout("SlotHud.ui"));
+            fill(commands, slots, bars, theme.get());
         }
     }
 }

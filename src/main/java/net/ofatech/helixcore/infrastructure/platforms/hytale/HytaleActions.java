@@ -41,6 +41,7 @@ import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Action.Target;
+import net.ofatech.helixcore.domain.model.action.Marks;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
 import org.joml.Vector3d;
 
@@ -52,6 +53,71 @@ public final class HytaleActions implements ActionWorld {
 
     private final Map<UUID, Queue<Action>> waiting = new ConcurrentHashMap<>();
     private final BiConsumer<String, Throwable> errors;
+    // The marks holders placed on targets; every use is inside synchronized (marks).
+    private final Marks<Ref<EntityStore>> marks = new Marks<>();
+    private volatile BiConsumer<UUID, Action.Bonus> statuses = (holder, status) -> {};
+    private volatile java.util.function.Consumer<UUID> dispels = holder -> {};
+    private volatile Rites rites = (player, blockId, blocks) -> {};
+
+    /** Works a rite at a block a player looked at. */
+    @FunctionalInterface
+    public interface Rites {
+        void work(UUID player, String blockId, net.ofatech.helixcore.domain.model.action.Rite.Blocks blocks);
+    }
+
+    /** @param rites works the rite whose centre is the block of that id, reading the blocks around it */
+    public void rites(Rites rites) {
+        this.rites = rites;
+    }
+
+    private volatile java.util.function.Predicate<UUID> warded = holder -> false;
+    private volatile BiConsumer<UUID, String> curses = (holder, affliction) -> {};
+    private volatile BiConsumer<UUID, net.ofatech.helixcore.domain.model.action.Reaction> reacted =
+            (player, reaction) -> {};
+    private final Map<String, net.ofatech.helixcore.domain.model.action.Reaction> reactions =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    // Who each holder is tied to, and until when.
+    private record Tie(Ref<EntityStore> to, long until) {}
+
+    private final Map<UUID, Tie> links = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * @param warded whether a holder refuses links and curses
+     * @param curses gives a player an affliction someone else put on them
+     * @param reacted hears the player whose mark completed a reaction
+     */
+    public void reaching(
+            java.util.function.Predicate<UUID> warded,
+            BiConsumer<UUID, String> curses,
+            BiConsumer<UUID, net.ofatech.helixcore.domain.model.action.Reaction> reacted) {
+        this.warded = warded;
+        this.curses = curses;
+        this.reacted = reacted;
+    }
+
+    /** Registers what happens when marks meet on one target. */
+    public void reaction(net.ofatech.helixcore.domain.model.action.Reaction reaction) {
+        reactions.put(reaction.id(), reaction);
+    }
+
+    private volatile Copies copies = (player, from, time) -> {};
+
+    /** Hears a player copying the last ability of another holder. */
+    @FunctionalInterface
+    public interface Copies {
+        void copy(UUID player, UUID from, java.time.Duration time);
+    }
+
+    /**
+     * @param dispels ends the statuses a holder carries
+     * @param copies gives a player the last ability of another holder for a while
+     */
+    public void counters(java.util.function.Consumer<UUID> dispels, Copies copies) {
+        this.dispels = dispels;
+        this.copies = copies;
+    }
+
     private final HytaleActors actors;
     private volatile java.util.function.Function<UUID, java.util.Set<UUID>> companions = id -> java.util.Set.of();
 
@@ -84,9 +150,20 @@ public final class HytaleActions implements ActionWorld {
         this.companions = companions;
     }
 
-    /** Drops the actions still waiting for a player who left. */
+    /** Drops the actions still waiting for a player who left, and the marks they placed. */
     public void forget(PlayerId player) {
         waiting.remove(player.value());
+        links.remove(player.value());
+        synchronized (marks) {
+            marks.forget(player.value().toString());
+        }
+    }
+
+    /**
+     * @param statuses gives a holder, by id, the timed trait bonus a move put on them
+     */
+    public void statuses(BiConsumer<UUID, Action.Bonus> statuses) {
+        this.statuses = statuses;
     }
 
     /**
@@ -198,6 +275,156 @@ public final class HytaleActions implements ActionWorld {
                 Transform look = TargetUtil.getLook(self, commands);
                 ProjectileModule.get().spawnProjectile(self, commands, config, look.getPosition(), look.getDirection());
             }
+            case Action.Status status -> {
+                Action.Bonus bonus = new Action.Bonus(status.traitId(), status.value(), status.time());
+                for (Ref<EntityStore> target : targets(status.target(), status.range(), self, commands)) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (holder != null) {
+                        statuses.accept(holder, bonus);
+                    }
+                }
+            }
+            case Action.Dispel dispel -> {
+                List<Ref<EntityStore>> reached = dispel.target() == Target.SELF
+                        ? List.of(self)
+                        : targets(dispel.target(), dispel.range(), self, commands);
+                for (Ref<EntityStore> target : reached) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (holder != null) {
+                        dispels.accept(holder);
+                    }
+                    synchronized (marks) {
+                        marks.clear(target);
+                    }
+                    EffectControllerComponent effects =
+                            commands.getComponent(target, EffectControllerComponent.getComponentType());
+                    if (effects != null) {
+                        effects.clearEffects(target, commands);
+                    }
+                }
+            }
+            case Action.Copy copy -> {
+                UUID copier = playerId(self, commands);
+                for (Ref<EntityStore> target : targets(Target.LOOKED_AT, copy.range(), self, commands)) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (copier != null && holder != null) {
+                        copies.copy(copier, holder, copy.time());
+                    }
+                }
+            }
+            case Action.Mark mark -> {
+                String owner = owner(self, commands);
+                long now = System.currentTimeMillis();
+                synchronized (marks) {
+                    marks.purge(now, gone -> !gone.isValid());
+                    for (Ref<EntityStore> target : targets(mark.target(), mark.range(), self, commands)) {
+                        marks.add(
+                                owner,
+                                mark.markId(),
+                                target,
+                                mark.stacks(),
+                                mark.max(),
+                                now,
+                                mark.lasts().toMillis());
+                        marks.react(new ArrayList<>(new java.util.TreeMap<>(reactions).values()), target, now)
+                                .ifPresent(reaction -> happen(reaction, target, self, commands));
+                    }
+                }
+            }
+            case Action.WorkRite work -> {
+                UUID worker = playerId(self, commands);
+                org.joml.Vector3i at = TargetUtil.getTargetBlock(self, work.range(), commands);
+                if (worker != null && at != null) {
+                    var world = self.getStore().getExternalData().getWorld();
+                    // After this tick: what the rite does may add an entity or move the player.
+                    world.execute(() -> {
+                        try {
+                            int centre = HytaleConstructs.block(world, at.x, at.y, at.z);
+                            var type = centre
+                                            == com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType
+                                                    .EMPTY_ID
+                                    ? null
+                                    : com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType.getAssetMap()
+                                            .getAsset(centre);
+                            if (type == null || type.getId() == null) {
+                                return;
+                            }
+                            rites.work(worker, type.getId(), (x, y, z) -> {
+                                int block = HytaleConstructs.block(world, at.x + x, at.y + y, at.z + z);
+                                var found = block
+                                                == com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType
+                                                        .EMPTY_ID
+                                        ? null
+                                        : com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType
+                                                .getAssetMap()
+                                                .getAsset(block);
+                                return found == null || found.getId() == null ? "" : found.getId();
+                            });
+                        } catch (RuntimeException e) {
+                            errors.accept("Could not work a rite for " + worker, e);
+                        }
+                    });
+                }
+            }
+            case Action.Link link -> {
+                UUID linker = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+                for (Ref<EntityStore> target : targets(Target.LOOKED_AT, link.range(), self, commands)) {
+                    UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+                    if (linker != null && (holder == null || !warded.test(holder))) {
+                        links.put(
+                                linker,
+                                new Tie(
+                                        target,
+                                        System.currentTimeMillis() + link.time().toMillis()));
+                    }
+                }
+            }
+            case Action.Curse curse -> {
+                for (Ref<EntityStore> target : targets(curse.target(), curse.range(), self, commands)) {
+                    UUID cursed = playerId(target, commands);
+                    if (cursed != null && !warded.test(cursed)) {
+                        curses.accept(cursed, curse.afflictionId());
+                    }
+                }
+            }
+            case Action.Burst burst -> {
+                String owner = owner(self, commands);
+                int physical = DamageCause.getAssetMap().getIndex("Physical");
+                for (Ref<EntityStore> target : targets(burst.target(), burst.range(), self, commands)) {
+                    int stacks;
+                    synchronized (marks) {
+                        stacks = marks.take(owner, burst.markId(), target, System.currentTimeMillis());
+                    }
+                    double amount = burst.amount() + burst.perStack() * stacks;
+                    if (amount > 0) {
+                        DamageSystems.executeDamage(
+                                target, commands, new Damage(new Damage.EntitySource(self), physical, (float) amount));
+                    }
+                }
+            }
+            case Action.Cinematic cinematic -> {
+                PlayerRef watcher = commands.getComponent(self, PlayerRef.getComponentType());
+                if (watcher != null) {
+                    shot(cinematic, position(self, commands)).sendTo(watcher);
+                }
+            }
+            case Action.Shake shake -> {
+                var effect = com.hypixel.hytale.server.core.asset.type.camera.CameraEffect.getAssetMap()
+                        .getAsset(shake.effectId());
+                if (effect == null) {
+                    throw new IllegalArgumentException("The game has no camera effect " + shake.effectId());
+                }
+                List<Ref<EntityStore>> shaken = shake.target() == Target.SELF
+                        ? List.of(self)
+                        : targets(shake.target(), shake.range(), self, commands);
+                for (Ref<EntityStore> target : shaken) {
+                    PlayerRef watcher = commands.getComponent(target, PlayerRef.getComponentType());
+                    if (watcher != null) {
+                        watcher.getPacketHandler()
+                                .writeNoCache(effect.createCameraShakePacket((float) shake.intensity()));
+                    }
+                }
+            }
             case Action.Particles particles ->
                 ParticleUtil.spawnParticleEffect(particles.effectId(), position(self, commands), commands);
             case Action.Sound sound -> {
@@ -245,6 +472,17 @@ public final class HytaleActions implements ActionWorld {
         }
     }
 
+    // Who a mark belongs to: the holder's id, or for a creature that holds no powers, the entity itself.
+    private String owner(Ref<EntityStore> self, CommandBuffer<EntityStore> commands) {
+        UUID id = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+        return id == null ? "entity:" + System.identityHashCode(self) : id.toString();
+    }
+
+    private static UUID playerId(Ref<EntityStore> entity, CommandBuffer<EntityStore> commands) {
+        PlayerRef player = commands.getComponent(entity, PlayerRef.getComponentType());
+        return player == null ? null : player.getUuid();
+    }
+
     private static Vector3d position(Ref<EntityStore> entity, CommandBuffer<EntityStore> commands) {
         TransformComponent transform = commands.getComponent(entity, TransformComponent.getComponentType());
         if (transform == null) {
@@ -254,6 +492,63 @@ public final class HytaleActions implements ActionWorld {
     }
 
     // Only living things: the game's search also finds dropped items and projectiles.
+    // The marks of a reaction met on a target: it is hurt, takes the status, and the player is told.
+    private void happen(
+            net.ofatech.helixcore.domain.model.action.Reaction reaction,
+            Ref<EntityStore> target,
+            Ref<EntityStore> self,
+            CommandBuffer<EntityStore> commands) {
+        if (reaction.damage() > 0) {
+            DamageSystems.executeDamage(
+                    target,
+                    commands,
+                    new Damage(
+                            new Damage.EntitySource(self),
+                            DamageCause.getAssetMap().getIndex("Physical"),
+                            (float) reaction.damage()));
+        }
+        UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
+        if (holder != null && reaction.status().isPresent()) {
+            statuses.accept(holder, reaction.status().get());
+        }
+        UUID player = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+        if (player != null) {
+            reacted.accept(player, reaction);
+        }
+    }
+
+    // The keyframes of a shot around a place: each looks at the player's head.
+    private static com.hypixel.hytale.server.core.modules.camera.CameraSequenceBuilder shot(
+            Action.Cinematic cinematic, Vector3d at) {
+        var builder = new com.hypixel.hytale.server.core.modules.camera.CameraSequenceBuilder();
+        var ease = com.hypixel.hytale.protocol.EasingType.QuadInOut;
+        Vector3d head = new Vector3d(at.x, at.y + 1.6, at.z);
+        double far = Math.max(1, cinematic.distance());
+        float whole = Math.max(0.2f, cinematic.time().toMillis() / 1000f);
+        switch (cinematic.shot()) {
+            case "orbit" -> {
+                for (int step = 0; step <= 4; step++) {
+                    double angle = Math.PI / 2 * step;
+                    builder.keyframeLookingAt(
+                            new Vector3d(at.x + Math.cos(angle) * far, at.y + 2, at.z + Math.sin(angle) * far),
+                            head,
+                            whole / 4,
+                            ease);
+                }
+            }
+            case "front" -> {
+                builder.keyframeLookingAt(new Vector3d(at.x + far, at.y + 1.8, at.z), head, whole / 2, ease);
+                builder.keyframeLookingAt(new Vector3d(at.x + far / 2, at.y + 1.7, at.z), head, whole / 2, ease);
+            }
+            case "above" -> {
+                builder.keyframeLookingAt(new Vector3d(at.x + 1, at.y + 2, at.z), head, whole / 2, ease);
+                builder.keyframeLookingAt(new Vector3d(at.x + 1, at.y + 2 + far, at.z), head, whole / 2, ease);
+            }
+            default -> throw new IllegalArgumentException("There is no shot " + cinematic.shot());
+        }
+        return builder;
+    }
+
     private List<Ref<EntityStore>> targets(
             Target target, double range, Ref<EntityStore> self, CommandBuffer<EntityStore> commands) {
         List<Ref<EntityStore>> found = new ArrayList<>();
@@ -266,6 +561,17 @@ public final class HytaleActions implements ActionWorld {
                 }
             }
             case AROUND -> found.addAll(TargetUtil.getAllEntitiesInSphere(position(self, commands), range, commands));
+            case LINKED -> {
+                UUID id = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
+                Tie tie = id == null ? null : links.get(id);
+                if (tie != null
+                        && (System.currentTimeMillis() >= tie.until()
+                                || !tie.to().isValid())) {
+                    links.remove(id);
+                } else if (tie != null && tie.to().getStore() == self.getStore()) {
+                    found.add(tie.to());
+                }
+            }
             case GROUP -> {
                 UUID id = actors == null ? null : actors.idOf(self, commands);
                 Vector3d here = position(self, commands);

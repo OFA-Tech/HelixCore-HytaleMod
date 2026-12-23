@@ -17,11 +17,13 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,6 +95,109 @@ class AbilityServiceTest {
         assertThat(refused.error().code()).isEqualTo("Ability.Refused");
         assertThat(refused.error().description()).isEqualTo("Silenced.");
         assertThat(abilities.of(ANA).instance("demo:aura").toggled()).isFalse();
+    }
+
+    @Test
+    void anAbilityHasModesADailyLimitAndALockThatScreensCanAsk() {
+        abilities.register(new Ability("demo:bolt", Activation.PRESS) {
+            @Override
+            public List<String> modes() {
+                return List.of("Single", "Chain");
+            }
+
+            @Override
+            public int dailyUses() {
+                return 2;
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("bolt in " + mode(use.instance()));
+            }
+        });
+        abilities.grant(ANA, "demo:bolt");
+        abilities.grant(ANA, "demo:jab");
+
+        assertThat(abilities.mode(ANA, "demo:bolt"))
+                .as("the first mode until one is chosen")
+                .isEqualTo("Single");
+        assertThat(abilities.nextMode(ANA, "demo:bolt").value()).isEqualTo("Chain");
+        assertThat(abilities.nextMode(ANA, "demo:jab").error().code()).isEqualTo("Ability.NoModes");
+        abilities.use(ANA, "demo:bolt");
+        assertThat(abilities.nextMode(ANA, "demo:bolt").value())
+                .as("round to the first")
+                .isEqualTo("Single");
+        abilities.use(ANA, "demo:bolt");
+        assertThat(log).containsExactly("bolt in Chain", "bolt in Single");
+
+        assertThat(abilities.locked(ANA, "demo:bolt")).contains("Used 2 time(s) today");
+        assertThat(abilities.use(ANA, "demo:bolt").error().code()).isEqualTo("Ability.DailyLimit");
+        assertThat(abilities.locked(ANA, "demo:jab")).isEmpty();
+
+        clock.advance(24 * 60 * 60 * 1000L);
+        assertThat(abilities.locked(ANA, "demo:bolt")).as("a new day").isEmpty();
+        assertThat(abilities.use(ANA, "demo:bolt").isSuccess()).isTrue();
+
+        abilities.beforeUse((player, ability) ->
+                ability.id().equals("demo:jab") ? Optional.of("You are silenced") : Optional.empty());
+        assertThat(abilities.locked(ANA, "demo:jab")).contains("You are silenced");
+    }
+
+    @Test
+    void aChargedAbilityIsTwoPressesAndTheTimeBetweenThemIsItsTier() {
+        abilities.register(new Ability("demo:wave", Activation.CHARGE) {
+            @Override
+            public Optional<Cost> cost() {
+                return Optional.of(new Cost("mana", 40));
+            }
+
+            @Override
+            public Charge charge() {
+                return new Charge(
+                        List.of(new Charge.Tier(0, 0.25), new Charge.Tier(1, 1), new Charge.Tier(2, 2)), 0, 0);
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("wave " + use.kind() + " tier " + use.tier());
+            }
+        });
+        abilities.grant(ANA, "demo:wave");
+
+        assertThat(abilities.use(ANA, "demo:wave").value().kind()).isEqualTo(AbilityUse.Kind.CHARGING);
+        assertThat(energy.amounts.get("mana")).as("gathering costs nothing yet").isEqualTo(100.0);
+        clock.advance(1500);
+        assertThat(abilities.charging(ANA, "demo:wave")).contains(java.time.Duration.ofMillis(1500));
+        AbilityUse released = abilities.use(ANA, "demo:wave").value();
+        assertThat(released.kind()).isEqualTo(AbilityUse.Kind.RELEASED);
+        assertThat(released.tier()).isEqualTo(1);
+        assertThat(energy.amounts.get("mana")).isEqualTo(60.0);
+        assertThat(abilities.charging(ANA, "demo:wave")).isEmpty();
+
+        abilities.use(ANA, "demo:wave");
+        clock.advance(5000);
+        assertThat(abilities.use(ANA, "demo:wave").error().code())
+                .as("the top tier costs twice 40, and 60 is left")
+                .isEqualTo("Ability.NotEnoughEnergy");
+        assertThat(log).containsExactly("wave CHARGING tier 0", "wave RELEASED tier 1", "wave CHARGING tier 0");
+
+        // A timing window: let go between one and two seconds, or lose it.
+        abilities.register(new Ability("demo:draw", Activation.CHARGE) {
+            @Override
+            public Charge charge() {
+                return new Charge(List.of(new Charge.Tier(0, 1)), 1, 2);
+            }
+        });
+        abilities.grant(ANA, "demo:draw");
+        abilities.use(ANA, "demo:draw");
+        clock.advance(500);
+        assertThat(abilities.use(ANA, "demo:draw").error().code()).isEqualTo("Ability.ChargeTooShort");
+        abilities.use(ANA, "demo:draw");
+        clock.advance(2500);
+        assertThat(abilities.use(ANA, "demo:draw").error().code()).isEqualTo("Ability.ChargeLost");
+        abilities.use(ANA, "demo:draw");
+        clock.advance(1500);
+        assertThat(abilities.use(ANA, "demo:draw").isSuccess()).isTrue();
     }
 
     @Test
@@ -251,5 +356,84 @@ class AbilityServiceTest {
         public Clock withZone(ZoneId zone) {
             return this;
         }
+    }
+
+    @Test
+    void anAbilityThatCostsItemsTakesAllOrNoneAndAScrollIsUsedUpByReadingIt() {
+        java.util.Map<String, Integer> bag = new java.util.HashMap<>();
+        String[] held = {""};
+        abilities.inventory(new net.ofatech.helixcore.domain.ports.PlayerItems() {
+            @Override
+            public java.util.Set<String> worn(PlayerId player) {
+                return java.util.Set.of();
+            }
+
+            @Override
+            public Optional<String> held(PlayerId player) {
+                return held[0].isEmpty() ? Optional.empty() : Optional.of(held[0]);
+            }
+
+            @Override
+            public Optional<Stored> takeHeld(PlayerId player) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> bag(PlayerId player, int slot) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Stored> takeBag(PlayerId player, int slot) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean give(PlayerId player, Stored item) {
+                return false;
+            }
+
+            @Override
+            public int count(PlayerId player, String itemId) {
+                return bag.getOrDefault(itemId, 0);
+            }
+
+            @Override
+            public boolean take(PlayerId player, String itemId, int count) {
+                if (bag.getOrDefault(itemId, 0) < count) {
+                    return false;
+                }
+                bag.merge(itemId, -count, Integer::sum);
+                return true;
+            }
+        });
+        abilities.register(new Ability("demo:ritual", Activation.PRESS) {
+            @Override
+            public List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+                return List.of(
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 2),
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost("ash", 1));
+            }
+        });
+        abilities.grant(ANA, "demo:ritual");
+
+        bag.put("bone", 2);
+        assertThat(abilities.use(ANA, "demo:ritual").error().code()).isEqualTo("Ability.MissingItems");
+        assertThat(bag.get("bone")).as("none taken when not all are there").isEqualTo(2);
+        bag.put("ash", 1);
+        assertThat(abilities.use(ANA, "demo:ritual").isSuccess()).isTrue();
+        assertThat(bag).containsEntry("bone", 0).containsEntry("ash", 0);
+
+        abilities.scroll("Scroll_Of_Jab", "demo:jab");
+        assertThat(abilities.read(BO).error().code()).isEqualTo("Scrolls.None");
+        held[0] = "scroll_of_jab";
+        bag.put("scroll_of_jab", 1);
+        log.clear();
+        assertThat(abilities.read(BO).value().id())
+                .as("Bo never had the ability")
+                .isEqualTo("demo:jab");
+        assertThat(log).containsExactly("demo:jab PRESSED");
+        assertThat(bag.get("scroll_of_jab")).as("used up").isZero();
+        assertThat(abilities.read(BO).error().code()).as("no second reading").isEqualTo("Scrolls.None");
     }
 }

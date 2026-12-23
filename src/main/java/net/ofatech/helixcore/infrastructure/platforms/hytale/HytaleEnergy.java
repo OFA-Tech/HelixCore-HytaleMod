@@ -21,22 +21,33 @@ public final class HytaleEnergy implements Energy {
 
     public static final String MANA = "mana";
 
+    /** The game's own stats an ability can cost: {@code mana}, {@code stamina} and {@code health}. */
+    private static int stat(String resource) {
+        return switch (resource) {
+            case MANA -> DefaultEntityStatTypes.getMana();
+            case "stamina" -> DefaultEntityStatTypes.getStamina();
+            case "health" -> DefaultEntityStatTypes.getHealth();
+            default -> -1;
+        };
+    }
+
     @Override
     public double available(PlayerId player, String resource) {
-        if (!MANA.equals(resource)) {
+        int stat = stat(resource);
+        if (stat < 0) {
             return 0;
         }
         return onWorldThread(player, stats -> {
-            EntityStatValue mana = stats.get(DefaultEntityStatTypes.getMana());
-            return mana == null ? 0.0 : (double) mana.get();
+            EntityStatValue value = stats.get(stat);
+            return value == null ? 0.0 : (double) value.get();
         });
     }
 
     @Override
     public void spend(PlayerId player, String resource, double amount) {
-        if (MANA.equals(resource)) {
-            onWorldThread(player, stats ->
-                    (double) stats.subtractStatValue(DefaultEntityStatTypes.getMana(), (float) amount));
+        int stat = stat(resource);
+        if (stat >= 0) {
+            onWorldThread(player, stats -> (double) stats.subtractStatValue(stat, (float) amount));
         }
     }
 

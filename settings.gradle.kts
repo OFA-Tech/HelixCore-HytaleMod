@@ -14,10 +14,8 @@ plugins {
 }
 
 rootProject.name = providers.gradleProperty("mod_name").get()
-include("demo")
 
-// shortcut: builds ControlCore from the sibling checkout, since the API 2.6.0 HelixCore needs is not released yet;
-// replace with the published net.ofatech:controlcore once ControlCore 0.22.0 is out (CI needs that).
+// Builds ControlCore from the sibling checkout: GitHub Packages asks for a login even to read a public package.
 val controlCore = file("../ControlCore-HytaleMod")
 if (controlCore.isDirectory) {
     includeBuild(controlCore) {

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 
 /**
  * Another shape a player can take for a while: a wolf, an alien, a suit powering up. While in it the player has
@@ -15,14 +16,34 @@ import net.ofatech.controlcore.domain.guard.Guard;
  * @param gives what the player has while in the form; a {@code Look} of feature {@code model} changes their body
  * @param lasts how long the form holds before it ends by itself; empty for until left
  * @param cooldown how long after it ends the form cannot be entered again
+ * @param upkeep what holding it costs every second; when it cannot be paid the form ends. Empty for free
  */
-public record Form(String id, String name, List<Contribution> gives, Optional<Duration> lasts, Duration cooldown) {
+public record Form(
+        String id,
+        String name,
+        List<Contribution> gives,
+        Optional<Duration> lasts,
+        Duration cooldown,
+        Optional<Cost> upkeep) {
+
+    /** A form that costs nothing to hold. */
+    public Form(String id, String name, List<Contribution> gives, Optional<Duration> lasts, Duration cooldown) {
+        this(id, name, gives, lasts, cooldown, Optional.empty());
+    }
+
+    /**
+     * @return this form costing that much every second it is held; it ends when it cannot be paid
+     */
+    public Form costing(Cost each) {
+        return new Form(id, name, gives, lasts, cooldown, Optional.of(each));
+    }
 
     public Form {
         Guard.notBlank(id, "id");
         Guard.notBlank(name, "name");
         Guard.notNull(lasts, "lasts");
         Guard.notNull(cooldown, "cooldown");
+        Guard.notNull(upkeep, "upkeep");
         gives = List.copyOf(Guard.notNull(gives, "gives"));
         if (cooldown.isNegative()
                 || lasts.filter(time -> time.isNegative() || time.isZero()).isPresent()) {
@@ -32,14 +53,14 @@ public record Form(String id, String name, List<Contribution> gives, Optional<Du
 
     /** A form held until left, with no cooldown. */
     public static Form of(String id, String name, List<Contribution> gives) {
-        return new Form(id, name, gives, Optional.empty(), Duration.ZERO);
+        return new Form(id, name, gives, Optional.empty(), Duration.ZERO, Optional.empty());
     }
 
     public Form lasting(Duration time) {
-        return new Form(id, name, gives, Optional.of(time), cooldown);
+        return new Form(id, name, gives, Optional.of(time), cooldown, upkeep);
     }
 
     public Form withCooldown(Duration time) {
-        return new Form(id, name, gives, lasts, time);
+        return new Form(id, name, gives, lasts, time, upkeep);
     }
 }

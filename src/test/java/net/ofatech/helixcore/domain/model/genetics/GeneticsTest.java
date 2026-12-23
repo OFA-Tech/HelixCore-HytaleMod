@@ -172,4 +172,66 @@ class GeneticsTest {
                     .isEqualTo(new Pair("wolf", "wolf"));
         }
     }
+
+    @Test
+    void aMixKeepsItsBloodlinesAndARuleForItOnlyAddsAndRemoves() {
+        Contribution sunburn = new Contribution.TraitBonus("sunburn", 1);
+        Contribution charm = new Contribution.AbilityGrant("mesmerise");
+        Contribution bite = new Contribution.AbilityGrant("hybrid-bite");
+        Contribution ritual = new Contribution.AbilityGrant("dark-ritual");
+        Species vampire = new Species("v", "Vampire", Set.of("vampire"), List.of(sunburn, charm));
+        Species werewolf = new Species("w", "Werewolf", Set.of("werewolf"));
+        Species witch = new Species("x", "Witch", Set.of("witch"));
+        List<Species> pure = List.of(vampire, werewolf, witch);
+
+        Species two = Species.of(Set.of("vampire", "werewolf"), pure).orElseThrow();
+        assertThat(two.name()).isEqualTo("Vampire-Werewolf");
+        assertThat(two.id()).isEqualTo("v+w");
+        assertThat(two.gives()).as("everything of both").containsExactly(sunburn, charm);
+        assertThat(two.bloodlines()).isEqualTo(2);
+        assertThat(Species.of(Set.of("vampire", "werewolf", "witch"), pure)
+                        .orElseThrow()
+                        .name())
+                .isEqualTo("Vampire-Werewolf-Witch");
+
+        Species hybrid = new Species("h", "Hybrid", Set.of("vampire", "werewolf"), List.of(bite), List.of("sunburn"));
+        Species tribrid = new Species("t", "Tribrid", Set.of("vampire", "werewolf", "witch"), List.of(ritual));
+        List<Species> ruled = List.of(vampire, werewolf, witch, hybrid, tribrid);
+
+        Species named = Species.of(Set.of("vampire", "werewolf"), ruled).orElseThrow();
+        assertThat(named.name()).isEqualTo("Hybrid");
+        assertThat(named.id()).isEqualTo("h");
+        assertThat(named.gives())
+                .as("the vampire's gifts are not written again, and the hybrid's are added")
+                .containsExactlyInAnyOrder(sunburn, charm, bite);
+        assertThat(named.removes()).as("what the mix takes away").containsExactly("sunburn");
+
+        Species three =
+                Species.of(Set.of("vampire", "werewolf", "witch"), ruled).orElseThrow();
+        assertThat(three.name()).as("the most particular rule names it").isEqualTo("Tribrid");
+        assertThat(three.gives())
+                .as("and the hybrid's rule still holds for a tribrid")
+                .containsExactlyInAnyOrder(sunburn, charm, bite, ritual);
+        assertThat(three.removes()).containsExactly("sunburn");
+
+        assertThat(Species.of(Set.of("vampire", "witch"), ruled).orElseThrow().name())
+                .as("a mix nobody wrote a rule for")
+                .isEqualTo("Vampire-Witch");
+        assertThat(Species.of(Set.of("vampire"), ruled).orElseThrow()).isSameAs(vampire);
+    }
+
+    @Test
+    void aChildOfTwoRacesCarriesBothBloodlines() {
+        Race vampires = new Race("rv", "Vampire", Map.of("fang", new Race.Fixed("vamp", "vamp")));
+        Race wolves = new Race("rw", "Werewolf", Map.of("fur", new Race.Fixed("wolf", "wolf")));
+        Race witches = new Race("rx", "Witch", Map.of("craft", new Race.Fixed("witch", "witch")));
+
+        Genome child = Genomes.mixed(List.of(vampires, wolves, witches), Map.of(), new java.util.Random(3))
+                .value();
+
+        assertThat(child.pairs().keySet()).containsExactlyInAnyOrder("fang", "fur", "craft");
+        assertThat(child.pairs().get("fur").first()).isEqualTo("wolf");
+        assertThat(Genomes.mixed(List.of(), Map.of(), new java.util.Random(3)).isSuccess())
+                .isFalse();
+    }
 }

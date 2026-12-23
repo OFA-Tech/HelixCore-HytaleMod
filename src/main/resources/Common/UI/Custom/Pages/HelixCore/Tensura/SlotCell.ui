@@ -1,0 +1,56 @@
+$K = "Kit.ui";
+
+// One ability slot of the HUD: its icon (or its name, if it has none), its key, and under it its name or what
+// it is doing. The slot is lit while the ability is ready or switched on.
+Group {
+  Anchor: (Width: 92, Height: 128);
+  Padding: (Horizontal: 4);
+
+  Group {
+    Anchor: (Left: 0, Top: 0, Width: 84, Height: 84);
+
+    Group #Off {
+      Anchor: (Left: 0, Top: 0, Width: 84, Height: 84);
+      Background: "slot.png";
+    }
+
+    Group #On {
+      Anchor: (Left: 0, Top: 0, Width: 84, Height: 84);
+      Background: "slot_active.png";
+      Visible: false;
+    }
+
+    Group #Icon {
+      Anchor: (Left: 18, Top: 18, Width: 48, Height: 48);
+      Visible: false;
+    }
+
+    Label #Label {
+      Text: "";
+      Anchor: (Left: 15, Top: 15, Width: 54, Height: 54);
+      Style: (FontSize: 11, RenderBold: true, TextColor: $K.@OnSlot, HorizontalAlignment: Center, VerticalAlignment: Center, Wrap: true);
+    }
+  }
+
+  Group {
+    Anchor: (Left: 44, Top: 55, Width: 44, Height: 33);
+    Background: $K.@KeyBadge;
+
+    Label #Key {
+      Text: "";
+      Anchor: (Full: 0);
+      Style: (FontSize: 11, RenderBold: true, TextColor: $K.@OnKey, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+  }
+
+  Group {
+    Anchor: (Left: 0, Top: 90, Width: 84, Height: 36);
+    Background: $K.@Pill;
+
+    Label #Name {
+      Text: "";
+      Anchor: (Full: 0);
+      Style: (FontSize: 11, RenderBold: true, TextColor: $K.@OnPill, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+  }
+}

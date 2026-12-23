@@ -144,6 +144,46 @@ class GroupRulesTest {
         assertThat(groups.of(CY).orElseThrow().owner()).isEqualTo(ANA.value());
     }
 
+    private void joins(PlayerId owner, PlayerId member) {
+        now = now.plusSeconds(10);
+        groups.invite(owner, member);
+        groups.accept(member);
+    }
+
+    @Test
+    void amongEqualsTheLongestStandingMemberTakesTheLead() {
+        pack(ANA);
+        joins(ANA, CY);
+        joins(ANA, BO);
+
+        groups.leave(ANA);
+
+        assertThat(groups.of(BO).orElseThrow().owner())
+                .as("CY joined first, though BO's id is lower")
+                .isEqualTo(CY.value());
+    }
+
+    @Test
+    void aNewRankKeepsTheTimeAMemberJoinedAndLeavingLosesIt() {
+        pack(ANA);
+        joins(ANA, CY);
+        joins(ANA, BO);
+        groups.promote(ANA, BO, true);
+        groups.promote(ANA, CY, true);
+        groups.transfer(ANA, CY);
+        groups.transfer(CY, ANA);
+        groups.leave(ANA);
+        assertThat(groups.of(BO).orElseThrow().owner()).isEqualTo(CY.value());
+
+        joins(CY, ANA);
+        groups.promote(CY, ANA, true);
+        groups.leave(CY);
+
+        assertThat(groups.of(ANA).orElseThrow().owner())
+                .as("ANA came back after BO joined")
+                .isEqualTo(BO.value());
+    }
+
     @Test
     void anExileCannotComeBackUntilTheBanEndsAndIsNotToldWhy() {
         pack(ANA, BO);

@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.model.ability;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -43,6 +44,44 @@ public abstract class Ability {
     }
 
     /**
+     * Items each use takes from the player, next to its energy cost: reagents, ammunition, an offering.
+     * Switching a toggle off costs nothing.
+     *
+     * @return the items; by default none
+     */
+    public java.util.List<ItemCost> items() {
+        return java.util.List.of();
+    }
+
+    /**
+     * Words that use the ability when its owner says them in chat: a spell spoken aloud, a system call.
+     * Capitals, punctuation and extra spaces do not matter.
+     *
+     * @return the words, or empty for an ability that is not spoken
+     */
+    public String incantation() {
+        return "";
+    }
+
+    /**
+     * @return a sentence or two about what the ability does, shown on the skill wheel; by default nothing
+     */
+    public String description() {
+        return "";
+    }
+
+    /**
+     * The picture of the ability in the HUD and the skill wheel.
+     *
+     * @return the name of one of HelixCore's icons, such as {@code fang} or {@code bolt}, or the path of your own
+     *     square image relative to {@code Common/UI/Custom/}, such as {@code Pages/MyMod/Icons/storm.png}; by
+     *     default none, and the name is written instead
+     */
+    public String icon() {
+        return "";
+    }
+
+    /**
      * Where the skill wheel lists the ability: its inner ring.
      *
      * @return by default the id's mod part in title case: {@code demo:fire-bolt} is under "Demo"
@@ -70,6 +109,44 @@ public abstract class Ability {
             }
         }
         return name.toString();
+    }
+
+    /**
+     * How the ability is charged, for one whose activation is {@link Activation#CHARGE}. In {@code onUse} the
+     * use says how long it was charged and which tier it reached.
+     *
+     * @return the charge; by default one tier reached at once, which makes the two presses a wind-up
+     */
+    public Charge charge() {
+        return Charge.reaching(0);
+    }
+
+    /**
+     * The variants of the ability a player switches between, such as {@code Bolt} and {@code Chain}. The first
+     * is the one a player starts with.
+     *
+     * @return the names of the modes; none by default
+     */
+    public List<String> modes() {
+        return List.of();
+    }
+
+    /**
+     * @param instance a player's state of this ability
+     * @return the mode the player has it in: the one they chose, or the first; empty if it has no modes
+     */
+    public final String mode(AbilityInstance instance) {
+        List<String> all = modes();
+        return all.contains(instance.mode()) ? instance.mode() : all.isEmpty() ? "" : all.get(0);
+    }
+
+    /**
+     * How often a player may use the ability in one day of the server's clock.
+     *
+     * @return the limit; zero, the default, for no limit
+     */
+    public int dailyUses() {
+        return 0;
     }
 
     /**

@@ -94,6 +94,102 @@ public final class HytaleItems implements PlayerItems {
     }
 
     @Override
+    public int count(PlayerId player, String itemId) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    ItemContainer all = InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                    int found = 0;
+                    for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
+                        ItemStack stack = all.getItemStack(slot);
+                        if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
+                            found += stack.getQuantity();
+                        }
+                    }
+                    return found;
+                },
+                0);
+    }
+
+    // The day an ageing item was first carried, kept on the item itself so that it goes on in a chest.
+    private static final String SINCE = "HelixCoreAgedSince";
+
+    @Override
+    public int age(
+            PlayerId player,
+            java.util.Map<String, net.ofatech.helixcore.domain.model.need.Aging.OfItem> rules,
+            long today) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    int turned = 0;
+                    try {
+                        ItemContainer all =
+                                InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                        for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
+                            ItemStack stack = all.getItemStack(slot);
+                            var rule = ItemStack.isEmpty(stack)
+                                    ? null
+                                    : rules.get(stack.getItemId().toLowerCase(java.util.Locale.ROOT));
+                            if (rule == null) {
+                                continue;
+                            }
+                            Long since = stack.getFromMetadataOrNull(SINCE, com.hypixel.hytale.codec.Codec.LONG);
+                            if (since == null) {
+                                all.setItemStackForSlot(
+                                        slot, stack.withMetadata(SINCE, com.hypixel.hytale.codec.Codec.LONG, today));
+                            } else if (today - since >= rule.days()) {
+                                all.setItemStackForSlot(slot, new ItemStack(rule.becomes(), stack.getQuantity()));
+                                turned++;
+                            }
+                        }
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not age the items of " + playerRef.getUsername(), e);
+                    }
+                    return turned;
+                },
+                0);
+    }
+
+    @Override
+    public boolean take(PlayerId player, String itemId, int count) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    try {
+                        ItemContainer all =
+                                InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                        // Slot by slot, matched as count() matches: an item that carries something written on
+                        // it, such as the day it began to age, is still the item.
+                        int found = 0;
+                        for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
+                            ItemStack stack = all.getItemStack(slot);
+                            if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
+                                found += stack.getQuantity();
+                            }
+                        }
+                        if (all == null || found < count) {
+                            return false;
+                        }
+                        int left = count;
+                        for (short slot = 0; left > 0 && slot < all.getCapacity(); slot++) {
+                            ItemStack stack = all.getItemStack(slot);
+                            if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
+                                int here = Math.min(left, stack.getQuantity());
+                                all.removeItemStackFromSlot(slot, here);
+                                left -= here;
+                            }
+                        }
+                        return left == 0;
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not take " + count + " " + itemId + " from " + playerRef.getUsername(), e);
+                        return false;
+                    }
+                },
+                false);
+    }
+
+    @Override
     public boolean give(PlayerId player, Stored item) {
         return HytalePlayers.ask(
                 player,

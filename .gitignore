@@ -22,3 +22,11 @@ out/
 ### OS ###
 .DS_Store
 Thumbs.db
+
+### Written by the dev server, whose data folder is src/main/resources ###
+src/main/resources/packs/
+src/main/resources/*.tsv
+src/main/resources/flags.txt
+src/main/resources/groups.json
+src/main/resources/homes.json
+src/main/resources/bonds.json

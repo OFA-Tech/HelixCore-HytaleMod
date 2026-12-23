@@ -4,10 +4,6 @@ HelixCore is a framework: it ships no content. Your mod registers abilities, gen
 rest, and HelixCore runs them, saves them and shows them. If your content needs no logic of its own, you can skip
 Java and write a [data pack](Data-Packs) instead.
 
-The repository's
-[`demo/`](https://github.com/OFA-Tech/HelixCore-HytaleMod/tree/main/demo) folder is a complete, small mod that uses
-only the public API.
-
 ## 1. Add the dependency
 
 No release is published yet. These are the coordinates it will have; until then, build HelixCore yourself (see
@@ -66,9 +62,11 @@ HelixCoreApi.find().ifPresent(api -> {
 | `api.` | Page |
 |---|---|
 | `abilities()` | [Abilities and combos](Abilities-And-Combos) |
-| `powers()`, `energies()` | [Powers, traits and energies](Powers-And-Traits) |
+| `powers()`, `energies()`, `meters()` | [Powers, traits, energies and meters](Powers-And-Traits) |
 | `genetics()` | [Genetics and races](Genetics) |
-| `forms()`, `items()` | [Forms, items and accessories](Forms-And-Items) |
+| `needs()`, `afflictions()` | [Survival needs, weaknesses, afflictions and cycles](Needs) |
+| `standings()` | [Karma and other standings](Progression) |
+| `forms()`, `items()`, `weapons()` | [Forms, items and evolving weapons](Forms-And-Items) |
 | `actions()`, `movement()` | [Actions and kits](Actions-And-Kits) |
 | `levels()`, `choices()`, `progress()`, `shop()` | [Levels, classes, quests and shop](Progression) |
 | `groups()` | [Groups](Groups) |
@@ -76,6 +74,26 @@ HelixCoreApi.find().ifPresent(api -> {
 | `packs()` | [Data packs](Data-Packs) |
 
 Every public type has Javadoc.
+
+## Make the screens yours
+
+HelixCore draws its HUD, its character page and its notices from what you registered, in one of three pixel-art
+looks. Choose one when your mod starts:
+
+```java
+HelixCoreApi.get().theme(Theme.BLOOD_MOON); // or Theme.GRIMOIRE (the default), Theme.TENSURA
+```
+
+To ship your own look, copy one of the folders `Common/UI/Custom/Pages/HelixCore/Grimoire`, `BloodMoon` or
+`Tensura` into your asset pack under your own name, repaint the sprites, set your text colours at the top of its
+`Kit.ui`, and name the folder:
+
+```java
+HelixCoreApi.get().theme(new Theme("Pages/MyMod/Look"));
+```
+
+Keep every file name and every `#Id` in the layouts: HelixCore fills them by name. The look is for the whole
+server: if two mods set one, the last call wins.
 
 ## Testing in your dev server
 

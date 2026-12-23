@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.ability;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,14 +23,19 @@ import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityRules;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
 import net.ofatech.helixcore.domain.model.combo.ComboMatcher;
 import net.ofatech.helixcore.domain.model.combo.InputRecord;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
 
 public final class AbilityService implements AbilitiesApi {
 
@@ -39,6 +45,40 @@ public final class AbilityService implements AbilitiesApi {
     private final Energy energy;
     private final Clock clock;
     private final Map<String, Ability> abilities = new ConcurrentHashMap<>();
+    private final Map<String, String> incantations = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> scrolls = new java.util.concurrent.ConcurrentHashMap<>();
+    // Nothing carried and nothing taken, until the game's inventories are given.
+    private volatile PlayerItems inventory = new PlayerItems() {
+        @Override
+        public java.util.Set<String> worn(PlayerId player) {
+            return java.util.Set.of();
+        }
+
+        @Override
+        public Optional<String> held(PlayerId player) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Stored> takeHeld(PlayerId player) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> bag(PlayerId player, int slot) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Stored> takeBag(PlayerId player, int slot) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean give(PlayerId player, Stored item) {
+            return false;
+        }
+    };
     private final Map<String, Combo> combos = new ConcurrentHashMap<>();
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
@@ -53,6 +93,9 @@ public final class AbilityService implements AbilitiesApi {
         final Map<String, Set<String>> sourced = new HashMap<>();
 
         List<InputRecord> inputs = List.of();
+
+        /** When each charged ability that is charging now was started; never saved. */
+        final Map<String, Instant> charging = new HashMap<>();
 
         Session(PlayerAbilities saved) {
             this.saved = saved;
@@ -79,6 +122,65 @@ public final class AbilityService implements AbilitiesApi {
     @Override
     public void register(Ability ability) {
         abilities.put(Guard.notNull(ability, "ability").id(), ability);
+        String words = spoken(ability.incantation());
+        if (!words.isEmpty()) {
+            incantations.put(words, ability.id());
+        }
+    }
+
+    /**
+     * @param inventory what players carry, for the abilities that cost items and for scrolls
+     */
+    public void inventory(PlayerItems inventory) {
+        this.inventory = inventory;
+    }
+
+    /**
+     * Makes an item a scroll: reading it uses an ability once, whether or not the reader has the ability, and
+     * uses the scroll up. It costs no energy and starts no cooldown.
+     *
+     * @param itemId the game's id of the item
+     * @param abilityId the ability it holds
+     */
+    public void scroll(String itemId, String abilityId) {
+        scrolls.put(itemId.toLowerCase(java.util.Locale.ROOT), abilityId);
+    }
+
+    /**
+     * Reads the scroll a player holds.
+     *
+     * @return the ability it held, or {@code Scrolls.None} if they hold no scroll
+     */
+    public Result<Ability> read(PlayerId player) {
+        String held = inventory.held(player).orElse("");
+        String abilityId = scrolls.get(held.toLowerCase(java.util.Locale.ROOT));
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        if (ability == null || !inventory.take(player, held, 1)) {
+            return Result.failure(Error.notFound("Scrolls.None", "You are holding no scroll."));
+        }
+        ability.onUse(
+                player,
+                new AbilityUse(of(player).instance(ability.id()), AbilityUse.Kind.PRESSED, Optional.empty(), 0, 0));
+        signal(player, "scroll:" + ability.id());
+        return Result.success(ability);
+    }
+
+    /**
+     * Uses the ability whose incantation a player said, if they said one.
+     *
+     * @param said what the player wrote in chat
+     * @return the use, or empty if the words are no incantation
+     */
+    public Optional<Result<AbilityUse>> say(PlayerId player, String said) {
+        String abilityId = said == null ? null : incantations.get(spoken(said));
+        return abilityId == null ? Optional.empty() : Optional.of(use(player, abilityId));
+    }
+
+    // Capitals, punctuation and extra spaces do not matter in a spoken spell.
+    static String spoken(String words) {
+        return words.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim();
     }
 
     @Override
@@ -139,6 +241,37 @@ public final class AbilityService implements AbilitiesApi {
 
     @Override
     public Result<AbilityUse> use(PlayerId player, String abilityId) {
+        // The inventory is asked outside the session lock: asking waits for the player's world, and that world
+        // may be waiting for this session.
+        Ability priced = abilityId == null ? null : abilities.get(abilityId);
+        boolean pays = priced != null
+                && !priced.items().isEmpty()
+                && !of(player).instance(priced.id()).toggled();
+        if (pays) {
+            for (ItemCost item : priced.items()) {
+                if (inventory.count(player, item.itemId()) < item.count()) {
+                    Session session = session(player);
+                    synchronized (session) {
+                        session.inputs = List.of();
+                        session.charging.remove(priced.id());
+                    }
+                    listeners.forEach(listener -> listener.accept(player));
+                    return Result.failure(Error.conflict(
+                            "Ability.MissingItems",
+                            priced.displayName() + " needs " + item.count() + " " + item.itemId() + "."));
+                }
+            }
+        }
+        Result<AbilityUse> used = spend(player, abilityId);
+        if (pays && used.isSuccess() && used.value().kind() != AbilityUse.Kind.CHARGING) {
+            for (ItemCost item : priced.items()) {
+                inventory.take(player, item.itemId(), item.count());
+            }
+        }
+        return used;
+    }
+
+    private Result<AbilityUse> spend(PlayerId player, String abilityId) {
         Result<Ability> known = known(abilityId);
         if (!known.isSuccess()) {
             return Result.failure(known.error());
@@ -154,30 +287,138 @@ public final class AbilityService implements AbilitiesApi {
                     Optional<String> reason = check.apply(player, ability);
                     if (reason.isPresent()) {
                         session.inputs = List.of();
+                        session.charging.remove(ability.id());
                         return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
                     }
                 }
             }
             Instant now = clock.instant();
             Optional<Cost> cost = ability.cost();
+            boolean charges = ability.activation() == Activation.CHARGE;
+            double charged = 0;
+            int tier = 0;
+            if (charges) {
+                AbilityInstance before = session.saved.instance(ability.id());
+                Instant since = session.charging.remove(ability.id());
+                if (since == null) {
+                    if (now.isBefore(before.cooldownUntil())) {
+                        session.inputs = List.of();
+                        return Result.failure(Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+                    }
+                    // The first press only starts the charge: nothing is spent and nothing counts as used yet.
+                    session.charging.put(ability.id(), now);
+                    AbilityUse started = new AbilityUse(before, AbilityUse.Kind.CHARGING, Optional.empty());
+                    listeners.forEach(listener -> listener.accept(player));
+                    ability.onUse(player, started);
+                    return Result.success(started);
+                }
+                Charge charge = ability.charge();
+                charged = Duration.between(since, now).toMillis() / 1000.0;
+                String failed = charge.cancelAfter() > 0 && charged > charge.cancelAfter()
+                        ? "Ability.ChargeLost"
+                        : charged < charge.fizzleBefore() ? "Ability.ChargeTooShort" : null;
+                if (failed != null) {
+                    session.inputs = List.of();
+                    listeners.forEach(listener -> listener.accept(player));
+                    return Result.failure(Error.conflict(
+                            failed,
+                            ability.displayName()
+                                    + (failed.endsWith("Lost") ? " was held too long." : " was let go too soon.")));
+                }
+                tier = charge.tier(charged);
+                double times = charge.tiers().get(tier).costTimes();
+                cost = cost.map(base -> new Cost(base.resource(), base.amount() * times));
+            }
             double available =
                     cost.map(c -> energy.available(player, c.resource())).orElse(0.0);
-            Result<AbilityUse> result = AbilityRules.use(ability, session.saved.instance(ability.id()), available, now);
+            Result<AbilityUse> result =
+                    AbilityRules.use(ability, session.saved.instance(ability.id()), available, now, cost);
             if (!result.isSuccess()) {
                 // A refused press is not an input, so it cannot complete or continue a combo.
                 session.inputs = List.of();
+                if (charges) {
+                    listeners.forEach(listener -> listener.accept(player));
+                }
                 return result;
             }
-            AbilityUse use = result.value();
+            AbilityUse use = charges
+                    ? new AbilityUse(
+                            result.value().instance(),
+                            AbilityUse.Kind.RELEASED,
+                            result.value().spent(),
+                            charged,
+                            tier)
+                    : result.value();
             use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
-            change(player, session, session.saved.withInstance(ability.id(), use.instance()));
+            change(
+                    player,
+                    session,
+                    session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)));
             ability.onUse(player, use);
             if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
                 signal(player, "ability:" + ability.id());
                 combo(player, session, new InputRecord(ability.id(), now));
             }
-            return result;
+            return Result.success(use);
         }
+    }
+
+    @Override
+    public Optional<String> locked(PlayerId player, String abilityId) {
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        if (ability == null) {
+            return Optional.empty();
+        }
+        AbilityInstance instance = of(player).instance(ability.id());
+        if (instance.toggled()) {
+            return Optional.empty();
+        }
+        for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
+            Optional<String> reason = check.apply(player, ability);
+            if (reason.isPresent()) {
+                return reason;
+            }
+        }
+        long day = Math.floorDiv(clock.instant().getEpochSecond(), 86_400L);
+        return ability.dailyUses() > 0 && instance.usesOn(day) >= ability.dailyUses()
+                ? Optional.of("Used " + ability.dailyUses() + " time(s) today")
+                : Optional.empty();
+    }
+
+    @Override
+    public Optional<Duration> charging(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            Instant since = session.charging.get(abilityId);
+            return since == null ? Optional.empty() : Optional.of(Duration.between(since, clock.instant()));
+        }
+    }
+
+    @Override
+    public String mode(PlayerId player, String abilityId) {
+        Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        return ability == null ? "" : ability.mode(of(player).instance(ability.id()));
+    }
+
+    @Override
+    public Result<String> nextMode(PlayerId player, String abilityId) {
+        return known(abilityId).flatMap(ability -> {
+            Session session = session(player);
+            synchronized (session) {
+                if (!session.owns(ability.id())) {
+                    return Result.failure(notOwned(ability));
+                }
+                List<String> modes = ability.modes();
+                if (modes.isEmpty()) {
+                    return Result.failure(
+                            Error.conflict("Ability.NoModes", ability.displayName() + " has only one mode."));
+                }
+                AbilityInstance instance = session.saved.instance(ability.id());
+                String next = modes.get((modes.indexOf(ability.mode(instance)) + 1) % modes.size());
+                change(player, session, session.saved.withInstance(ability.id(), instance.withMode(next)));
+                return Result.success(next);
+            }
+        });
     }
 
     @Override
@@ -235,6 +476,112 @@ public final class AbilityService implements AbilitiesApi {
 
     private void signal(PlayerId player, String name) {
         signals.forEach(listener -> listener.accept(player, name));
+    }
+
+    @Override
+    public Optional<ComboMatcher.Progress> comboProgress(PlayerId player) {
+        Session session = session(player);
+        synchronized (session) {
+            if (session.inputs.isEmpty()) {
+                return Optional.empty();
+            }
+            List<Combo> possible = combos.values().stream()
+                    .filter(combo -> combo.steps().stream().allMatch(step -> session.owns(step.input())))
+                    .sorted((a, b) -> a.id().compareTo(b.id()))
+                    .toList();
+            return ComboMatcher.progress(session.inputs, possible, clock.instant());
+        }
+    }
+
+    /** The trait that shortens the cooldowns of a category of abilities, from 0 to 0.9; the category follows. */
+    public static final String HASTE = "helixcore:haste:";
+
+    private volatile java.util.function.ToDoubleBiFunction<PlayerId, String> traits = (player, trait) -> 0;
+
+    /** @param traits a player's value of a trait, for the cooldowns a trait shortens */
+    public void traits(java.util.function.ToDoubleBiFunction<PlayerId, String> traits) {
+        this.traits = traits;
+    }
+
+    // The instance with its cooldown shortened by the player's haste in the ability's category.
+    private AbilityInstance hastened(PlayerId player, Ability ability, AbilityInstance instance, Instant now) {
+        double haste = Math.max(
+                0,
+                Math.min(
+                        0.9,
+                        traits.applyAsDouble(player, HASTE + ability.category().toLowerCase(java.util.Locale.ROOT))));
+        if (haste == 0 || !instance.cooldownUntil().isAfter(now)) {
+            return instance;
+        }
+        long left = Duration.between(now, instance.cooldownUntil()).toMillis();
+        return new AbilityInstance(
+                instance.mastery(),
+                now.plusMillis((long) (left * (1 - haste))),
+                instance.toggled(),
+                instance.mode(),
+                instance.usesDay(),
+                instance.uses());
+    }
+
+    /**
+     * Keeps the player's slots under one name and brings back those kept under another: each form has its own.
+     *
+     * @param from the form they leave; empty for none
+     * @param to the form they enter; empty for none
+     */
+    public void loadout(PlayerId player, String from, String to) {
+        Session session = session(player);
+        synchronized (session) {
+            change(player, session, session.saved.withLoadout(from, to));
+        }
+    }
+
+    /**
+     * @return whether a player has an ability now, granted to them or given by any source
+     */
+    public boolean owns(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            return session.owns(abilityId);
+        }
+    }
+
+    @Override
+    public void switchOff(PlayerId player, String abilityId) {
+        Session session = session(player);
+        synchronized (session) {
+            AbilityInstance old = session.saved.instance(abilityId);
+            if (old.toggled()) {
+                change(
+                        player,
+                        session,
+                        session.saved.withInstance(
+                                abilityId,
+                                new AbilityInstance(
+                                        old.mastery(),
+                                        old.cooldownUntil(),
+                                        false,
+                                        old.mode(),
+                                        old.usesDay(),
+                                        old.uses())));
+            }
+        }
+    }
+
+    /** Ends every cooldown and daily count of a player's abilities, for testing. */
+    public void refresh(PlayerId player) {
+        Session session = session(player);
+        synchronized (session) {
+            PlayerAbilities next = session.saved;
+            for (Map.Entry<String, AbilityInstance> entry :
+                    session.saved.instances().entrySet()) {
+                AbilityInstance old = entry.getValue();
+                next = next.withInstance(
+                        entry.getKey(),
+                        new AbilityInstance(old.mastery(), Instant.MIN, old.toggled(), old.mode(), 0, 0));
+            }
+            change(player, session, next);
+        }
     }
 
     /** Drops what is kept in memory for a player who left; everything saved stays saved. */

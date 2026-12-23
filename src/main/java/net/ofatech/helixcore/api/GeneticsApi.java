@@ -56,6 +56,22 @@ public interface GeneticsApi {
     Result<Expression> express(PlayerId player, String geneId, Expression state);
 
     /**
+     * Gives a player the DNA of a character of mixed heritage: a hybrid of two races, a tribrid of three. Each
+     * race is rolled as a parent would be and the child takes an allele of each gene from each side.
+     *
+     * @param raceIds the races, in any order
+     * @param choices the allele picked for each gene a race lets the player choose
+     * @return the genome, or {@code Genetics.UnknownRace}
+     */
+    Result<Genome> assignMixed(PlayerId player, java.util.List<String> raceIds, Map<String, String> choices);
+
+    /**
+     * Says how many races one new character can be of on the race page: 1 for no mixing (the default), 2 for
+     * hybrids, 3 for tribrids. It limits the page only; {@link #assignMixed} takes any number.
+     */
+    void mixing(int most);
+
+    /**
      * Switches a gene for a while, as a full moon or a potion does; afterwards it is as it was before. Not saved:
      * it also ends when the player leaves.
      *

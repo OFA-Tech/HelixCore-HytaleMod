@@ -13,8 +13,21 @@ import net.ofatech.controlcore.domain.guard.Guard;
  * @param id unique id, for example {@code mymod:vampire}
  * @param name the name players see
  * @param loci how each gene of the starting DNA is filled, by gene id
+ * @param description a sentence or two for the player who is about to pick it; may be empty
  */
-public record Race(String id, String name, Map<String, Locus> loci) {
+public record Race(String id, String name, Map<String, Locus> loci, String description) {
+
+    /** A race with no description. */
+    public Race(String id, String name, Map<String, Locus> loci) {
+        this(id, name, loci, "");
+    }
+
+    /**
+     * @return this race with words for the player who is about to pick it
+     */
+    public Race withDescription(String words) {
+        return new Race(id, name, loci, words);
+    }
 
     /** How one gene of a new character is filled. */
     public sealed interface Locus {}
@@ -53,6 +66,7 @@ public record Race(String id, String name, Map<String, Locus> loci) {
     }
 
     public Race {
+        description = description == null ? "" : description;
         Guard.notBlank(id, "id");
         Guard.notBlank(name, "name");
         loci = Map.copyOf(Guard.notNull(loci, "loci"));

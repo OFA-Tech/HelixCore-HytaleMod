@@ -2,6 +2,7 @@ package net.ofatech.helixcore.api;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 
 /**
  * Entry point for other mods. Available once HelixCore finished {@code setup()}; declare {@code OFATech:HelixCore}
@@ -103,9 +104,87 @@ public interface HelixCoreApi {
     ActionsApi actions();
 
     /**
+     * @return values a player's deeds move, such as karma
+     */
+    StandingsApi standings();
+
+    /**
+     * @return bars that fill from what a player does, such as rage
+     */
+    MetersApi meters();
+
+    /**
+     * @return powers only one player on the server can hold at a time
+     */
+    UniquesApi uniques();
+
+    /**
+     * @return flags of the whole server: the progress everyone shares
+     */
+    FlagsApi flags();
+
+    /**
+     * @return duels: fights two players agree to, which nobody dies of
+     */
+    DuelsApi duels();
+
+    /**
+     * @return places players find and travel between
+     */
+    TravelApi travel();
+
+    /**
+     * @return homes: places that belong to players, with a list of who has been invited in
+     */
+    HomesApi homes();
+
+    /**
+     * @return things that grow older: what a player is, what is bonded to them, and the items they keep
+     */
+    AgingApi aging();
+
+    /**
+     * @return ties between two players that deepen with age
+     */
+    BondsApi bonds();
+
+    /**
+     * @return rites: patterns of blocks that do something when their centre is used
+     */
+    RitesApi rites();
+
+    /**
+     * @return training minigames that pay an energy for the points scored
+     */
+    TrainingApi training();
+
+    /**
+     * @return weapons that grow with their wielder and are released into stronger states
+     */
+    WeaponsApi weapons();
+
+    /**
+     * @return things that worsen with time until cured, such as a venom
+     */
+    AfflictionsApi afflictions();
+
+    /**
+     * @return what a race needs to survive: food, water, air
+     */
+    NeedsApi needs();
+
+    /**
      * @return loading content written as JSON
      */
     PacksApi packs();
+
+    /**
+     * Chooses the look of HelixCore's HUD and pages, for every player, from the next redraw: one of the three
+     * that ship with HelixCore, or a folder of a content mod's own asset pack. The last call wins.
+     *
+     * @param theme the look
+     */
+    void theme(Theme theme);
 
     /** Where the running API is kept; only HelixCore itself publishes it. */
     final class Holder {

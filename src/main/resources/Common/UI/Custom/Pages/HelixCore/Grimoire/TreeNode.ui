@@ -1,0 +1,53 @@
+$K = "Kit.ui";
+
+// One node of a skill tree in its place on the map: the medallion, and its name under it. A bought node is the
+// lit medallion, a locked one carries a lock, the chosen one a ring; the pill on it is its ranks or its cost.
+Group {
+  Anchor: (Left: 0, Top: 0, Width: 150, Height: 150);
+
+  Button #Button {
+    Anchor: (Left: 24, Top: 0, Width: 102, Height: 102);
+    Style: $K.@NodeStyle;
+
+    Group #On {
+      Anchor: (Left: 0, Top: 0, Width: 102, Height: 102);
+      Background: "node_on.png";
+      Visible: false;
+    }
+
+    Group #Sel {
+      Anchor: (Left: 0, Top: 0, Width: 102, Height: 102);
+      Background: "node_selected.png";
+      Visible: false;
+    }
+
+    Group #Icon {
+      Anchor: (Left: 27, Top: 27, Width: 48, Height: 48);
+      Visible: false;
+    }
+
+    Group #Lock {
+      Anchor: (Left: 66, Top: 0, Width: 36, Height: 36);
+      Background: "rung_locked.png";
+      Visible: false;
+    }
+
+    Group #BadgeBox {
+      Anchor: (Left: 21, Top: 70, Width: 60, Height: 34);
+      Background: $K.@Pill;
+      Visible: false;
+
+      Label #Badge {
+        Text: "";
+        Anchor: (Full: 0);
+        Style: (FontSize: 11, RenderBold: true, TextColor: $K.@OnPill, HorizontalAlignment: Center, VerticalAlignment: Center);
+      }
+    }
+  }
+
+  Label #Name {
+    Text: "";
+    Anchor: (Left: 0, Top: 106, Width: 150, Height: 40);
+    Style: (FontSize: 12, RenderBold: true, TextColor: $K.@Ink, HorizontalAlignment: Center, Wrap: true);
+  }
+}

@@ -42,6 +42,25 @@ public final class GeneticsService implements GeneticsApi {
     private final Clock clock;
     private final Map<String, Gene> genes = new ConcurrentHashMap<>();
     private final Map<String, Species> species = new ConcurrentHashMap<>();
+    // The species each online player was last given the gifts of.
+    private final Map<PlayerId, String> settled = new ConcurrentHashMap<>();
+    // Players who joined a moment ago and whose genes, items and statuses are still being given back.
+    private final Set<PlayerId> arriving = ConcurrentHashMap.newKeySet();
+
+    /**
+     * @param player a player
+     * @param arriving true from the moment they join until what they had is given back; the species they are
+     *     found to be in that time is the one they left as, and is not signalled
+     */
+    public void arriving(PlayerId player, boolean arriving) {
+        if (arriving) {
+            this.arriving.add(player);
+        } else {
+            this.arriving.remove(player);
+        }
+    }
+
+    private volatile int mixing = 1;
     private final Map<String, Race> races = new ConcurrentHashMap<>();
     private final Map<PlayerId, GeneticState> states = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, Temporary>> temporary = new ConcurrentHashMap<>();
@@ -150,6 +169,23 @@ public final class GeneticsService implements GeneticsApi {
         }
     }
 
+    /**
+     * Rolls one gene of a player again from the race they started as.
+     *
+     * @return the new genome, or why it could not be rolled
+     */
+    public synchronized Result<Genome> reroll(PlayerId player, String geneId) {
+        Race race = of(player).race().map(races::get).orElse(null);
+        Optional<Genome.Pair> pair = race == null ? Optional.empty() : Genomes.reroll(race, geneId, random);
+        if (pair.isEmpty()) {
+            return Result.failure(
+                    Error.conflict("Genetics.NotRolled", "The gene " + geneId + " is not one your race rolls."));
+        }
+        Genome next = of(player).genome().with(geneId, pair.get());
+        change(player, of(player).withGenome(next));
+        return Result.success(next);
+    }
+
     @Override
     public synchronized Result<Genome> mutate(PlayerId player, String geneId, String first, String second) {
         Gene gene = geneId == null ? null : genes.get(geneId);
@@ -208,6 +244,84 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     @Override
+    public synchronized Result<Genome> assignMixed(PlayerId player, List<String> raceIds, Map<String, String> choices) {
+        List<Race> parents = new java.util.ArrayList<>();
+        for (String raceId : raceIds) {
+            Race race = raceId == null ? null : races.get(raceId);
+            if (race == null) {
+                return Result.failure(Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+            }
+            parents.add(race);
+        }
+        return Genomes.mixed(parents, choices, random).onSuccess(genome -> {
+            temporary.remove(player);
+            // Kept as every race it came from, joined, so that what a character started as can still be told.
+            change(
+                    player,
+                    new GeneticState(
+                            genome, Map.of(), Set.of(), Optional.empty(), Optional.of(String.join("+", raceIds))));
+        });
+    }
+
+    /**
+     * As {@link #pick(PlayerId, String, Map)}, for a character of one race or of several.
+     *
+     * @return one line to show the player
+     */
+    public synchronized String pick(PlayerId player, List<String> raceIds, Map<String, String> choices) {
+        if (raceIds.size() == 1) {
+            return pick(player, raceIds.get(0), choices);
+        }
+        if (!of(player).genome().pairs().isEmpty()) {
+            return "Your character already has its DNA.";
+        }
+        Result<Genome> assigned = assignMixed(player, raceIds, choices);
+        return assigned.isSuccess()
+                ? "Your blood is of "
+                        + String.join(
+                                " and ",
+                                raceIds.stream().map(id -> races.get(id).name()).toList()) + "."
+                : assigned.error().description();
+    }
+
+    @Override
+    public void mixing(int most) {
+        mixing = Math.max(1, most);
+    }
+
+    /**
+     * @return how many races one new character can be of on the race page
+     */
+    public int mixing() {
+        return mixing;
+    }
+
+    /**
+     * Gives a player what their species gives and removes what it removes, until they are of another. Called whenever
+     * what a player has changes, since that is when their species can.
+     *
+     * @return the id of the species they became, if it changed; empty if it is the one they were
+     */
+    public Optional<String> settle(PlayerId player) {
+        Optional<Species> now = species(player);
+        String id = now.map(Species::id).orElse("");
+        String before = settled.put(player, id);
+        if (id.equals(before == null ? "" : before)) {
+            return Optional.empty();
+        }
+        // While they arrive, what they are is put together piece by piece: none of it is a change.
+        boolean returning = arriving.contains(player);
+        // Setting it changes what the player has, which calls back here: by then it is settled, and stops.
+        powers.suppress(
+                player,
+                "species",
+                now.map(species -> Set.copyOf(species.removes())).orElse(Set.of()));
+        powers.scale(player, "species", now.map(Species::scales).orElse(Map.of()));
+        powers.set(player, "species", now.map(Species::gives).orElse(List.of()));
+        return returning ? Optional.empty() : Optional.of(id);
+    }
+
+    @Override
     public synchronized Set<String> visibleGenes(PlayerId player) {
         Set<String> visible = new TreeSet<>(of(player).revealed());
         for (String geneId : of(player).genome().pairs().keySet()) {
@@ -224,30 +338,44 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     /** Ends temporary expressions whose time is up and checks the triggers; called every second. */
-    public synchronized void tick() {
+    public void tick() {
         Instant now = clock.instant();
-        for (PlayerId player : states.keySet()) {
+        Map<PlayerId, Set<String>> carried = new HashMap<>();
+        synchronized (this) {
+            for (PlayerId player : states.keySet()) {
+                carried.put(player, Set.copyOf(of(player).genome().pairs().keySet()));
+            }
+        }
+        // Asked outside the lock: a condition may wait for the player's world, which may want this lock.
+        Map<PlayerId, Map<String, Expression>> holding = new HashMap<>();
+        carried.forEach((player, genes) -> {
             Map<String, Expression> held = new HashMap<>();
             for (GeneTrigger trigger : triggers) {
-                if (of(player).genome().pairs().containsKey(trigger.geneId())
-                        && trigger.condition().holds(player, facts)) {
+                if (genes.contains(trigger.geneId()) && trigger.condition().holds(player, facts)) {
                     held.put(trigger.geneId(), trigger.state());
                 }
             }
-            if (!held.equals(triggered.getOrDefault(player, Map.of()))) {
-                triggered.put(player, held);
-                sync(player);
-            }
-        }
-        temporary.forEach((player, byGene) -> {
-            if (byGene.values().removeIf(entry -> !now.isBefore(entry.until()))) {
-                sync(player);
-            }
+            holding.put(player, held);
         });
+        synchronized (this) {
+            holding.forEach((player, held) -> {
+                // Not one who left while the conditions were asked.
+                if (states.containsKey(player) && !held.equals(triggered.getOrDefault(player, Map.of()))) {
+                    triggered.put(player, held);
+                    sync(player);
+                }
+            });
+            temporary.forEach((player, byGene) -> {
+                if (byGene.values().removeIf(entry -> !now.isBefore(entry.until()))) {
+                    sync(player);
+                }
+            });
+        }
     }
 
     /** Drops what is kept in memory for a player who left, temporary expressions included. */
     public synchronized void forget(PlayerId player) {
+        settled.remove(player);
         states.remove(player);
         temporary.remove(player);
         triggered.remove(player);

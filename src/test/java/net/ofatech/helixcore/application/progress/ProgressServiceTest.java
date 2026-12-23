@@ -42,6 +42,16 @@ class ProgressServiceTest {
         }
 
         @Override
+        public Set<String> keys(PlayerId player, String modId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void removeAll(PlayerId player) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void remove(PlayerId player, String modId, String key) {
             data.remove(player + "|" + key);
         }

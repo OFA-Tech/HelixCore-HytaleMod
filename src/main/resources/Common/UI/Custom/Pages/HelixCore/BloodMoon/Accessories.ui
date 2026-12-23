@@ -1,0 +1,80 @@
+$C = "../../../Common.ui";
+$K = "Kit.ui";
+
+// The slot look follows CORE - Custom Inventory (CC0), whose slot textures these are.
+@SlotStyle = ItemGridStyle(
+  SlotSize: 74,
+  SlotIconSize: 64,
+  SlotSpacing: 2,
+  SlotBackground: "Slot.png",
+  DurabilityBar: "DurabilityBar.png",
+  DurabilityBarBackground: "DurabilityBarBackground.png",
+  DurabilityBarAnchor: (Bottom: 10, Left: 13, Width: 48, Height: 2),
+  DurabilityBarColorStart: #a63232,
+  DurabilityBarColorEnd: #63b649
+);
+
+// The accessory slots over the player's own items: drag between the two.
+$C.@PageOverlay {
+  LayoutMode: Middle;
+
+  Group #Table {
+    Anchor: (Width: 836, Height: 810);
+    LayoutMode: Top;
+    Background: $K.@Cover;
+    Padding: (Full: 42);
+
+    Label {
+      Text: "Accessories";
+      Anchor: (Height: 44, Bottom: 8);
+      Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+
+    Group {
+      FlexWeight: 1;
+      LayoutMode: Top;
+      Background: $K.@Panel;
+      Padding: (Horizontal: 34, Vertical: 20);
+
+      Label #Info {
+        Text: "";
+        Anchor: (Height: 40, Bottom: 6);
+        Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+      }
+
+      Label #Names {
+        Text: "";
+        Anchor: (Height: 22, Bottom: 6);
+        Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      ItemGrid #AccessoryGrid {
+        Anchor: (Height: 80, Bottom: 14);
+        SlotsPerRow: 9;
+        InventorySectionId: -1071;
+        AreItemsDraggable: true;
+        RenderItemQualityBackground: true;
+        InfoDisplay: Tooltip;
+        Style: @SlotStyle;
+      }
+
+      Label {
+        Text: "Your items";
+        Anchor: (Height: 22, Bottom: 6);
+        Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);
+      }
+
+      ItemGrid #BagGrid {
+        Anchor: (Height: 390);
+        SlotsPerRow: 9;
+        InventorySectionId: -1072;
+        AreItemsDraggable: true;
+        RenderItemQualityBackground: true;
+        InfoDisplay: Tooltip;
+        Style: @SlotStyle;
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

@@ -62,6 +62,13 @@ public interface SummonsApi {
     void dismiss(PlayerId player);
 
     /**
+     * Tells every partner a player has out what to do.
+     *
+     * @param order assist, be passive, or come back
+     */
+    void order(PlayerId player, Summon.Order order);
+
+    /**
      * @param player the player
      * @return how many of each kind they own, by summon id
      */

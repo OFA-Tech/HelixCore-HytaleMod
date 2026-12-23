@@ -4,9 +4,9 @@ A Hytale framework mod that lets other mods give players powers, abilities, comb
 skill trees and quests. Built on [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) and following its
 architecture.
 
-**Status: written, not yet run in a server.** The rules and services are covered by tests
-(`./gradlew build -Pstrict`). Everything that touches Hytale itself compiles against server 0.7.6 but has never
-been started: expect fixes after the first run, and use [docs/first-run.md](docs/first-run.md) to find them in a
+**Status: written, not yet played.** The rules and services are covered by tests
+(`./gradlew build -Pstrict`). Everything that touches Hytale itself compiles against server 0.8.3, and
+the server starts with it, but no player has used it: expect fixes, and use [docs/first-run.md](docs/first-run.md) to find them in a
 sensible order.
 
 - [Wiki](https://github.com/OFA-Tech/HelixCore-HytaleMod/wiki): guides for server owners, players and mod authors,
@@ -66,11 +66,11 @@ ControlCore's Keymaps tab.
 ## Trying it in a dev server
 
 ```
-./gradlew :demo:runServer
+./gradlew runServer
 ```
 
-This starts a server with ControlCore, HelixCore and the demo, a small vampire example. Follow
-[docs/first-run.md](docs/first-run.md).
+This starts a server with ControlCore and HelixCore. HelixCore ships no content, so there is little to see until
+a content mod or a data pack is loaded. Follow [docs/first-run.md](docs/first-run.md).
 
 HelixCore turns itself off with one log line if the server's ControlCore is older than API 2.6.0.
 
@@ -80,8 +80,7 @@ HelixCore turns itself off with one log line if the server's ControlCore is olde
 ./gradlew build -Pstrict
 ```
 
-Until ControlCore 0.22.0 is released, the build takes ControlCore from a sibling checkout at
-`../ControlCore-HytaleMod` (branch `feat/api-2.6-helixcore-foundations`).
+The build takes ControlCore from a sibling checkout at `../ControlCore-HytaleMod` (tag `v0.22.0` or later).
 
 ## Layers
 

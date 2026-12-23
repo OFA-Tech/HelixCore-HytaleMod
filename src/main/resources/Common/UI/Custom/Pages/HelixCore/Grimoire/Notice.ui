@@ -1,0 +1,30 @@
+$K = "Kit.ui";
+
+// The one notice a player sees at a time, top centre: a level gained, a quest claimed.
+Group {
+  LayoutMode: Top;
+
+  Group {
+    LayoutMode: Center;
+    Anchor: (Top: 70, Height: 96);
+
+    Group {
+      Anchor: (Width: 440, Height: 96);
+      LayoutMode: Top;
+      Background: $K.@Tooltip;
+      Padding: (Horizontal: 22, Vertical: 16);
+
+      Label #NoticeTitle {
+        Text: "";
+        Anchor: (Height: 30);
+        Style: (FontSize: 20, RenderBold: true, TextColor: $K.@TitleTooltip, HorizontalAlignment: Center, VerticalAlignment: Center);
+      }
+
+      Label #NoticeBody {
+        Text: "";
+        FlexWeight: 1;
+        Style: (FontSize: 14, TextColor: $K.@InkTooltip, HorizontalAlignment: Center, Wrap: true);
+      }
+    }
+  }
+}

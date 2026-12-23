@@ -18,6 +18,7 @@ import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.hud.SlotView;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -55,13 +56,13 @@ class SlotHudServiceTest {
             clock);
     private final List<List<SlotView>> shown = new ArrayList<>();
     private int hidden;
-    private final List<String> statuses = new ArrayList<>();
-    private String energy = "";
+    private final List<List<BarView>> statuses = new ArrayList<>();
+    private List<BarView> energy = List.of();
     private final SlotHudService hud = new SlotHudService(
             abilities,
             new SlotHud() {
                 @Override
-                public void show(PlayerId player, List<SlotView> slots, String status) {
+                public void show(PlayerId player, List<SlotView> slots, List<BarView> status) {
                     shown.add(slots);
                     statuses.add(status);
                 }
@@ -145,15 +146,15 @@ class SlotHudServiceTest {
 
     @Test
     void theStatusLineIsSentWhenItChanges() {
-        energy = "Blood 20/20";
+        energy = List.of(new BarView("Blood", 20, 20));
         hud.show(ANA);
         int sent = statuses.size();
 
         hud.tick();
-        energy = "Blood 15/20";
+        energy = List.of(new BarView("Blood", 15, 20));
         hud.tick();
 
-        assertThat(statuses).hasSize(sent + 1).endsWith("Blood 15/20");
+        assertThat(statuses).hasSize(sent + 1).endsWith(List.of(new BarView("Blood", 15, 20)));
     }
 
     @Test

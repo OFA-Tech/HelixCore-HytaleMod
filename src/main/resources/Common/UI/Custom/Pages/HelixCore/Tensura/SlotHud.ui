@@ -1,0 +1,18 @@
+// The combat HUD, bottom right: energy bars over six ability slots.
+Group {
+
+  Group {
+    LayoutMode: Top;
+    Anchor: (Bottom: 24, Right: 24, Width: 560);
+
+    Group #Bars {
+      LayoutMode: Top;
+      Anchor: (Bottom: 6);
+    }
+
+    Group #Slots {
+      LayoutMode: Left;
+      Anchor: (Height: 128);
+    }
+  }
+}

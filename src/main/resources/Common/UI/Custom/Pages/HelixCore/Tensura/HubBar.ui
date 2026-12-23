@@ -1,0 +1,38 @@
+$K = "Kit.ui";
+
+// One bar of the hub: an energy, or experience. The server sets the width of #Fill.
+Group {
+  LayoutMode: Left;
+  Anchor: (Height: 38);
+
+  Group {
+    Anchor: (Width: 150, Height: 36, Right: 8);
+    Background: $K.@Pill;
+
+    Label #Name {
+      Text: "";
+      Anchor: (Full: 0);
+      Style: (FontSize: 12, RenderBold: true, TextColor: $K.@OnPill, HorizontalAlignment: Center, VerticalAlignment: Center);
+    }
+  }
+
+  Group {
+    Anchor: (Width: 320, Height: 24, Top: 6);
+
+    Group #Track {
+      Anchor: (Left: 0, Top: 0, Width: 320, Height: 24);
+      Background: $K.@BarTrack;
+    }
+
+    Group #Fill {
+      Anchor: (Left: 6, Top: 6, Width: 0, Height: 12);
+      Background: $K.@BarFill;
+    }
+  }
+
+  Label #Value {
+    Text: "";
+    Anchor: (Width: 96, Left: 10);
+    Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Ink, VerticalAlignment: Center);
+  }
+}

@@ -87,6 +87,17 @@ public final class HelixCommands {
             return answer(abilities.setSlot(p, slot, args.get(1)), "Slot " + slot + " now holds " + args.get(1));
         });
         commands.add(
+                "hx-mode",
+                "Switches one of your abilities to its next mode",
+                null,
+                List.of("ability"),
+                (player, args) -> {
+                    var mode = abilities.nextMode(player, args.get(0));
+                    return mode.isSuccess()
+                            ? args.get(0) + " is now in the mode " + mode.value()
+                            : mode.error().description();
+                });
+        commands.add(
                 "hx-grant",
                 "Gives you an ability",
                 ADMIN,
