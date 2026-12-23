@@ -184,7 +184,7 @@ public final class HytaleFacts implements PlayerFacts {
                     TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
                     if (transform == null
                             || !(world.getChunkStore().getGenerator()
-                                    instanceof com.hypixel.hytale.server.worldgen.chunk.ChunkGenerator generator)) {
+                                    instanceof com.hypixel.hytale.builtin.worldgen.chunk.ChunkGenerator generator)) {
                         return -1;
                     }
                     var position = transform.getPosition();

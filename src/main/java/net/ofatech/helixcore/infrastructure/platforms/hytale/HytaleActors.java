@@ -20,7 +20,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
@@ -240,7 +240,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
         @Nonnull
         @Override
         public Query<EntityStore> getQuery() {
-            return NPCEntity.getComponentType();
+            return NPCComponent.getComponentType();
         }
 
         @Override
@@ -249,7 +249,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 @Nonnull AddReason reason,
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
-            NPCEntity npc = commands.getComponent(ref, NPCEntity.getComponentType());
+            NPCComponent npc = commands.getComponent(ref, NPCComponent.getComponentType());
             UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
             String role = npc == null ? null : npc.getNPCTypeId();
             if (id == null || role == null || !known.test(role)) {

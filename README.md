@@ -4,9 +4,9 @@ A Hytale framework mod that lets other mods give players powers, abilities, comb
 skill trees and quests. Built on [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) and following its
 architecture.
 
-**Status: written, not yet run in a server.** The rules and services are covered by tests
-(`./gradlew build -Pstrict`). Everything that touches Hytale itself compiles against server 0.7.7 but has never
-been started: expect fixes after the first run, and use [docs/first-run.md](docs/first-run.md) to find them in a
+**Status: written, not yet played.** The rules and services are covered by tests
+(`./gradlew build -Pstrict`). Everything that touches Hytale itself compiles against server 0.8.3, and
+the server starts with it, but no player has used it: expect fixes, and use [docs/first-run.md](docs/first-run.md) to find them in a
 sensible order.
 
 - [Wiki](https://github.com/OFA-Tech/HelixCore-HytaleMod/wiki): guides for server owners, players and mod authors,

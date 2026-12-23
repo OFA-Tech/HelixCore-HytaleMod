@@ -21,7 +21,7 @@ import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.util.List;
@@ -261,7 +261,7 @@ public final class HytaleSummons implements Summoner {
             if (player == null || killer.equals(ref)) {
                 return;
             }
-            NPCEntity npc = store.getComponent(ref, NPCEntity.getComponentType());
+            NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
             com.hypixel.hytale.server.core.entity.UUIDComponent id =
                     store.getComponent(ref, com.hypixel.hytale.server.core.entity.UUIDComponent.getComponentType());
             String what = npc != null && npc.getNPCTypeId() != null
