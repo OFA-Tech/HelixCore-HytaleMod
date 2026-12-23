@@ -36,6 +36,11 @@ class JsonAbilityStoreTest {
         }
 
         @Override
+        public void removeAll(PlayerId player) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void remove(PlayerId player, String modId, String key) {
             values.remove(player + "|" + modId + "|" + key);
         }

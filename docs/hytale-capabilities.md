@@ -68,8 +68,8 @@ and should wait for the first run in the game.
 Built, none of it seen in a running game: the craft, zone, pickup, drop, respawn and swing signals
 (`HytaleSignals`); equipment refreshed when the inventory changes (the once-a-second look is kept until the event
 is seen to fire); the `weather:<word>` condition and the `sleeping`, `sitting`, `riding`, `rolling` states; flags
-shared with the game's flags both ways; standings moving the game's reputation; and in ControlCore the event
-`PlayerMouseButton(player, button, pressed)`. Statuses with a visible effect needed nothing: `Action.Effect`
+shared with the game's flags both ways; standings moving the game's reputation. ControlCore's event for mouse
+buttons pressed and let go was taken out before its release, until it is seen working in a game. Statuses with a visible effect needed nothing: `Action.Effect`
 already applies one of the game's effects.
 
 Not built, and why:
