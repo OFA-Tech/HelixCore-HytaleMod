@@ -15,8 +15,8 @@ There is no release yet. Build it from the repository:
 ./gradlew build
 ```
 
-The jar is in `build/libs/`. Until ControlCore 0.22.0 is released, the build expects ControlCore's repository
-checked out next to HelixCore's, at `../ControlCore-HytaleMod`.
+The jar is in `build/libs/`. The build expects ControlCore's repository checked out next to HelixCore's, at
+`../ControlCore-HytaleMod` (tag `v0.22.0` or later).
 
 ## Installing it
 

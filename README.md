@@ -80,8 +80,7 @@ HelixCore turns itself off with one log line if the server's ControlCore is olde
 ./gradlew build -Pstrict
 ```
 
-Until ControlCore 0.22.0 is released, the build takes ControlCore from a sibling checkout at
-`../ControlCore-HytaleMod` (branch `feat/api-2.6-helixcore-foundations`).
+The build takes ControlCore from a sibling checkout at `../ControlCore-HytaleMod` (tag `v0.22.0` or later).
 
 ## Layers
 

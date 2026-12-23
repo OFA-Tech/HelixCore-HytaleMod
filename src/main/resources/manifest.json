@@ -15,7 +15,7 @@
     "Dependencies": {
         "Hytale:AssetModule": "*",
         "Hytale:EntityModule": "*",
-        "OFATech:ControlCore": ">=0.21.0"
+        "OFATech:ControlCore": ">=0.22.0"
     },
     "OptionalDependencies": {
         
