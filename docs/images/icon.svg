@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a2358"/>
+      <stop offset="1" stop-color="#1f1030"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd76a"/>
+      <stop offset="1" stop-color="#e09a1f"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fb6e0"/>
+      <stop offset="1" stop-color="#5f7bb0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- tile with a frame like the in-game panel -->
+  <rect x="16" y="16" width="480" height="480" rx="72" fill="url(#bg)"/>
+  <rect x="34" y="34" width="444" height="444" rx="56" fill="none" stroke="#8a4fa0" stroke-width="6"/>
+  <path d="M 70 70 L 118 70 M 70 70 L 70 118" stroke="#d3a0e6" stroke-width="8" stroke-linecap="round"/>
+  <path d="M 442 70 L 394 70 M 442 70 L 442 118" stroke="#d3a0e6" stroke-width="8" stroke-linecap="round"/>
+  <path d="M 70 442 L 118 442 M 70 442 L 70 394" stroke="#d3a0e6" stroke-width="8" stroke-linecap="round"/>
+  <path d="M 442 442 L 394 442 M 442 442 L 442 394" stroke="#d3a0e6" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- a DNA double helix -->
+  <g stroke-linecap="round" fill="none">
+    <g stroke="#120819" stroke-width="22"><path d="M190 150H322M206 190H306M206 322H306M190 362H322"/></g>
+    <g stroke="url(#steel)" stroke-width="12"><path d="M190 150H322M206 190H306M206 322H306M190 362H322"/></g>
+    <path d="M336 112C336 190 176 178 176 256S336 322 336 400" stroke="#120819" stroke-width="42"/>
+    <path d="M336 112C336 190 176 178 176 256S336 322 336 400" stroke="#9fb6e0" stroke-width="26"/>
+    <path d="M176 112C176 190 336 178 336 256S176 322 176 400" stroke="#120819" stroke-width="42"/>
+    <path d="M176 112C176 190 336 178 336 256S176 322 176 400" stroke="#f2b233" stroke-width="26"/>
+  </g>
+</svg>
