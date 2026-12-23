@@ -1,7 +1,7 @@
 # HelixCore: a player-powers framework for Hytale
 
 Working name `HelixCore` (mod id `HelixCore`, group `OFATech`, package `net.ofatech.helixcore`),
-in a new repo at `D:\Development\OFA-TECH\HelixCore-HytaleMod`.
+in a new repo at `D:\Development\OFA-TECH\HytaleMod\HelixCore-HytaleMod`.
 
 ## Status (2026-11-29)
 
