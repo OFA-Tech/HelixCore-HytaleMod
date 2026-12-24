@@ -575,7 +575,7 @@ class GroupMembershipTest {
         assertThat(service().relations(pack))
                 .as("offering it again changes nothing")
                 .containsExactly(new Relation(pack, other, Relation.Kind.ALLY, made));
-        assertThat(groups.allianceOffers(ANA, pack)).isEmpty();
+        assertThat(groups.offers(ANA, pack)).isEmpty();
 
         store.saved = new SavedGroups(List.of(groups.find(pack).orElseThrow()), groups.relations(pack));
         assertThat(service().relations(pack)).isEmpty();

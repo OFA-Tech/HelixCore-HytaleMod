@@ -3,6 +3,8 @@ package net.ofatech.helixcore.api;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -224,6 +226,55 @@ public interface GroupsApi {
      */
     List<Relation> relations(String groupId);
 
+    /**
+     * Offers a partnership or an alliance to a group, or accepts the same offer from it. Once both agreed it takes
+     * the place of what they were to each other.
+     *
+     * @param kind {@code PARTNER} or {@code ALLY}
+     * @return the offer, and whether it holds now; {@code Group.NotOffered} for another kind,
+     *     {@code Group.NotOwner} or {@code Group.NoPermission} for who may not manage relationships
+     */
+    Result<Relation.Offer> offer(PlayerId player, String groupId, String otherGroupId, Relation.Kind kind);
+
+    /**
+     * @return the offers to a group nobody answered yet, the oldest first; none for who may not answer them
+     */
+    List<Relation.Offer> offers(PlayerId player, String groupId);
+
+    /**
+     * Declares a group a rival, which the other side need not agree to. It ends a partnership or an alliance, and
+     * changes nothing about who can hurt whom.
+     *
+     * @return the rivalry; the one there is when they are rivals already
+     */
+    Result<Relation> rival(PlayerId player, String groupId, String otherGroupId);
+
+    /**
+     * Ends a partnership or an alliance from either side, or a rivalry from the side that declared it.
+     *
+     * @return what they were; {@code Group.NoRelation} when they are neutral, {@code Group.NotYours} for a rivalry
+     *     the other side declared
+     */
+    Result<Relation> end(PlayerId player, String groupId, String otherGroupId);
+
+    /**
+     * Sets what a group is willing to share with a partner. Only what both sides ticked is shared.
+     *
+     * @return the partnership, or {@code Group.NoRelation} when they are not partners
+     */
+    Result<Relation> benefits(PlayerId player, String groupId, String otherGroupId, Set<Relation.Benefit> ticked);
+
+    /**
+     * @param player a member of the group
+     * @return the online members of its partners, where both sides share that; none for who is not a member
+     */
+    Set<UUID> partnersOnline(PlayerId player, String groupId);
+
+    /**
+     * Tells a mod about every relationship made or ended, after it is saved. One that takes the place of another is
+     * told after the end of the old one. Listeners are called one change at a time, in order.
+     */
+    void onRelation(Consumer<Relation.Change> listener);
     /**
      * @return whether these two may not hurt each other: members of any one group whose type has no friendly fire,
      *     or their main groups are allied and both types protect allies

@@ -29,13 +29,31 @@ public final class AllianceCommands {
      * @return what to tell the player
      */
     public String ally(PlayerId player, PlayerId other, String otherName, String named) {
+        return offer(player, other, otherName, named, Relation.Kind.ALLY, "an alliance", "allies");
+    }
+
+    /** {@link #ally} for a partnership. */
+    public String partner(PlayerId player, PlayerId other, String otherName, String named) {
+        return offer(player, other, otherName, named, Relation.Kind.PARTNER, "a partnership", "partners");
+    }
+
+    private String offer(
+            PlayerId player,
+            PlayerId other,
+            String otherName,
+            String named,
+            Relation.Kind kind,
+            String what,
+            String theyAre) {
         String mine = groups.selectedId(player);
-        List<Group> offered = groups.allianceOffers(player, mine).stream()
+        List<Group> offered = groups.offers(player, mine).stream()
+                .filter(offer -> offer.kind() == kind)
+                .flatMap(offer -> groups.find(offer.from()).stream())
                 .filter(group -> group.ranks().containsKey(other.value()))
                 .filter(group -> named.isBlank() || group.isCalled(named))
                 .toList();
         if (offered.size() > 1 && named.isBlank()) {
-            return otherName + " offers " + name(mine) + " an alliance from several groups: "
+            return otherName + " offers " + name(mine) + " " + what + " from several groups: "
                     + offered.stream().map(Group::name).collect(Collectors.joining(", "))
                     + ". Add --group=<name> to choose one.";
         }
@@ -43,14 +61,14 @@ public final class AllianceCommands {
         if (theirs.isEmpty()) {
             return noTarget(otherName, named);
         }
-        Result<Group> done = groups.ally(player, mine, theirs.get().id());
+        Result<Relation.Offer> done = groups.offer(player, mine, theirs.get().id(), kind);
         if (!done.isSuccess()) {
             return done.error().description();
         }
-        String name = name(mine);
-        return allied(mine, done.value().id())
-                ? name + " and " + done.value().name() + " are allies now."
-                : "Offered an alliance from " + name + " to " + done.value().name() + ". Its owner has to accept.";
+        String theirName = theirs.get().name();
+        return done.value().accepted()
+                ? name(mine) + " and " + theirName + " are " + theyAre + " now."
+                : "Offered " + what + " from " + name(mine) + " to " + theirName + ". Its owner has to accept.";
     }
 
     /** Ends an alliance or takes an offer back; the parameters are those of {@link #ally}. */

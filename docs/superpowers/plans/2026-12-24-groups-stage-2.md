@@ -135,7 +135,7 @@ Players notice nothing except that alliances keep working.
 - `Set<UUID> partnersOnline(PlayerId player, String groupId)`: online members of partners where both ticked `ONLINE`; for members of the group only.
 - `void onRelation(Consumer<Relation.Change> listener)` with `record Relation.Change(Step step, Relation relation)` and `Step { MADE, FIGHTING, ENDED }`.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `aPartnershipNeedsBoth` and `anOfferOfOneKindDoesNotAcceptAnother`.
   - `aRivalNeedsOnlyOneSideAndOnlyThatSideEndsIt`, and it changes nothing in `protectedFrom`.
   - `twoSidesHaveOneRelationshipAtATime`: an accepted alliance replaces a partnership or a rivalry; declaring a rival ends an alliance; listeners hear `ENDED` for the old one, then `MADE` for the new.
@@ -143,9 +143,9 @@ Players notice nothing except that alliances keep working.
   - `aSharedSignalReachesPartnersWithoutExperience`: with `SIGNALS` ticked by both, a nearby partner hears one kill and neither group earns from the copy; `companions(player)`, which powers use, does not include partners.
   - `endingAGroupEndsItsRelationshipsAndOffers`.
   - `theOnlyPartnerOfferIsAcceptedWhicheverGroupItCameFrom` and `severalPartnerOffersAreListed`, with the choice made in one method for every kind of offer; an alliance offer does not count for a partnership.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement. Offers are not saved, like invitations. Changes go through the existing one-at-a-time executor, after the save. `onSignal` adds partners only to who hears a shared signal.
-- [ ] **Step 4:** Strict build passes. Commit `Add partners, rivals and news about relationships`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Implement. Offers are not saved, like invitations. Changes go through the existing one-at-a-time executor, after the save. `onSignal` adds partners only to who hears a shared signal.
+- [x] **Step 4:** Strict build passes. Commit `Add partners, rivals and news about relationships`.
 
 ### Task 4: War and who can hurt whom
 

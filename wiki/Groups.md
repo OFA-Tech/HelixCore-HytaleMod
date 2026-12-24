@@ -88,8 +88,23 @@ that offer instead, whichever group it came from; with several offers it lists t
 whether one may not hurt the other; HelixCore takes that damage away itself. Sharing any group without friendly fire
 protects; an alliance counts between main groups only.
 
-`relations(groupId)` lists what a group is to other groups, one `Relation` for each. Today the only kind is an alliance.
+## Partners and rivals
 
+Two groups are one thing to each other at a time: partners, allies, rivals, or neutral. A new relationship takes the
+place of the old one. `relations(groupId)` lists them.
+
+- `offer(player, groupId, otherGroupId, kind)` offers a partnership or an alliance, or accepts the same offer from the
+  other side. An offer of one kind does not accept another. `offers(player, groupId)` lists the open ones.
+- `benefits(player, groupId, otherGroupId, ticked)` sets what a group shares with a partner. Only what both ticked
+  counts. `ONLINE` lets members see who is online on the other side, through `partnersOnline(player, groupId)`.
+  `SIGNALS` passes shared signals on to members near them whose main group is the partner; the copy earns no group
+  experience.
+- `rival(player, groupId, otherGroupId)` needs only one side, and only that side can end it. It changes nothing about
+  who can hurt whom.
+- `end(player, groupId, otherGroupId)` ends a relationship. `unally` ends only an alliance.
+- `onRelation(listener)` tells your mod what was made and what ended, after it is saved.
+
+There are no commands for partners and rivals yet; a mod can use these calls.
 ## Perks
 
 A `Group.Perk` gives contributions to members while its conditions hold. It can need:
@@ -117,7 +132,7 @@ a lone wolf's penalty.
 
 ## What is saved
 
-Groups, ranks, join times, main groups, alliances and bans are saved in `groups.json`. Invitations and requests are not. An entry
+Groups, ranks, join times, main groups, relationships and bans are saved in `groups.json`. Invitations, requests and offers are not. An entry
 that cannot be read is named in the log and stays in the file, so it can be repaired. When the file is protected, for
 example because a newer HelixCore made it, the Group tab says that groups are not being saved.
 

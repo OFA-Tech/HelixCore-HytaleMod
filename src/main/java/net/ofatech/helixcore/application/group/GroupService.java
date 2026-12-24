@@ -69,8 +69,9 @@ public final class GroupService implements GroupsApi {
     private final Relations relations;
 
     private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Relation.Change>> relationListeners = new CopyOnWriteArrayList<>();
     /** Changes the listeners are not told of yet. */
-    private final List<Group.Change> news = new ArrayList<>();
+    private final List<Runnable> news = new ArrayList<>();
 
     private volatile Executor announcer = Runnable::run;
     private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
@@ -181,8 +182,8 @@ public final class GroupService implements GroupsApi {
 
     /**
      * Called for every signal fired: gives the member's main group the experience it is worth and passes a
-     * shared signal on to the members of all their groups near them. A copy passed on earns experience only when it
-     * reaches someone with the same main group.
+     * shared signal on to the members of all their groups near them, and to those of partners that share signals. A
+     * copy passed on earns experience only when it reaches someone with the same main group.
      */
     public void onSignal(PlayerId player, String signal, int amount) {
         if (amount < 1) {
@@ -210,6 +211,11 @@ public final class GroupService implements GroupsApi {
             }
             if (radius != null && cause == null) {
                 others = companions(player);
+                Set<String> partners = partners(mainId, Relation.Benefit.SIGNALS);
+                online.stream()
+                        .filter(member -> partners.contains(side(member)))
+                        .forEach(others::add);
+                others.remove(player.value());
             }
         }
         if (others.isEmpty()) {
@@ -459,6 +465,7 @@ public final class GroupService implements GroupsApi {
     private void end(Group group) {
         groups.remove(group.id());
         nearbyCounts.remove(group.id());
+        relations.of(group.id()).forEach(relation -> changed(Relation.Step.ENDED, relation));
         relations.drop(group.id());
     }
 
@@ -470,29 +477,8 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> ally(PlayerId owner, String groupId, String otherGroupId) {
-        Result<Group> mine = allowed(owner, groupId, Group.Permission.RELATIONS);
-        if (!mine.isSuccess()) {
-            return mine;
-        }
-        if (groupId.equals(otherGroupId)) {
-            return Result.failure(notOwner());
-        }
-        Group theirs = groups.get(otherGroupId);
-        if (theirs == null) {
-            return Result.failure(noSuchGroup());
-        }
-        if (!allied(groupId, otherGroupId) && relations.offer(groupId, otherGroupId)) {
-            relations.set(new Relation(groupId, otherGroupId, Relation.Kind.ALLY, now()));
-            save();
-        }
-        return Result.success(theirs);
-    }
-
-    private boolean allied(String groupId, String otherGroupId) {
-        return relations
-                .between(groupId, otherGroupId)
-                .filter(relation -> relation.kind() == Relation.Kind.ALLY)
-                .isPresent();
+        Result<Relation.Offer> offer = offer(owner, groupId, otherGroupId, Relation.Kind.ALLY);
+        return offer.isSuccess() ? Result.success(groups.get(otherGroupId)) : Result.failure(offer.error());
     }
 
     @Override
@@ -500,21 +486,146 @@ public final class GroupService implements GroupsApi {
         return relations.of(groupId);
     }
 
+    @Override
+    public synchronized Result<Relation.Offer> offer(
+            PlayerId player, String groupId, String otherGroupId, Relation.Kind kind) {
+        if (kind != Relation.Kind.PARTNER && kind != Relation.Kind.ALLY) {
+            return Result.failure(
+                    Error.validation("Group.NotOffered", "Only a partnership or an alliance can be offered."));
+        }
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        boolean holds = between(groupId, otherGroupId, kind).isPresent();
+        if (!holds && relations.offer(groupId, otherGroupId, kind)) {
+            make(new Relation(groupId, otherGroupId, kind, now()));
+            holds = true;
+        }
+        return Result.success(new Relation.Offer(groupId, otherGroupId, kind, holds));
+    }
+
+    @Override
+    public synchronized List<Relation.Offer> offers(PlayerId player, String groupId) {
+        return may(player, groupId, Group.Permission.RELATIONS) ? relations.offersTo(groupId) : List.of();
+    }
+
+    @Override
+    public synchronized Result<Relation> rival(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        return Result.success(between(groupId, otherGroupId, Relation.Kind.RIVAL)
+                .orElseGet(() ->
+                        make(new Relation(groupId, otherGroupId, Relation.Kind.RIVAL, now(), groupId, 0, Map.of()))));
+    }
+
+    @Override
+    public synchronized Result<Relation> end(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        Optional<Relation> now = relations.between(groupId, otherGroupId);
+        if (now.isEmpty()) {
+            return Result.failure(noRelation());
+        }
+        if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(groupId)) {
+            return Result.failure(
+                    Error.forbidden("Group.NotYours", "Only the group that declared the rivalry can end it."));
+        }
+        unmake(now.get());
+        return Result.success(now.get());
+    }
+
+    @Override
+    public synchronized Result<Relation> benefits(
+            PlayerId player, String groupId, String otherGroupId, Set<Relation.Benefit> ticked) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        Optional<Relation> partners = between(groupId, otherGroupId, Relation.Kind.PARTNER);
+        if (partners.isEmpty()) {
+            return Result.failure(noRelation());
+        }
+        Relation next = partners.get().withBenefits(groupId, ticked);
+        relations.set(next);
+        save();
+        return Result.success(next);
+    }
+
+    @Override
+    public synchronized Set<UUID> partnersOnline(PlayerId player, String groupId) {
+        if (!isIn(player, groupId)) {
+            return Set.of();
+        }
+        Set<UUID> members = new HashSet<>();
+        partners(groupId, Relation.Benefit.ONLINE)
+                .forEach(partner -> members.addAll(groups.get(partner).members()));
+        members.remove(player.value());
+        members.retainAll(online);
+        return members;
+    }
+
+    @Override
+    public void onRelation(Consumer<Relation.Change> listener) {
+        relationListeners.add(Guard.notNull(listener, "listener"));
+    }
+
+    // The other group, if the player may manage what theirs is to it.
+    private Result<Group> other(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> mine = allowed(player, groupId, Group.Permission.RELATIONS);
+        if (!mine.isSuccess()) {
+            return mine;
+        }
+        if (groupId.equals(otherGroupId)) {
+            return Result.failure(notOwner());
+        }
+        Group theirs = groups.get(otherGroupId);
+        return theirs == null ? Result.failure(noSuchGroup()) : Result.success(theirs);
+    }
+
+    private Optional<Relation> between(String side, String other, Relation.Kind kind) {
+        return relations.between(side, other).filter(relation -> relation.kind() == kind);
+    }
+
+    // The partners of a side with which both share this.
+    private Set<String> partners(String side, Relation.Benefit benefit) {
+        return relations.of(side).stream()
+                .filter(relation -> relation.kind() == Relation.Kind.PARTNER && relation.shares(benefit))
+                .map(relation -> relation.other(side))
+                .collect(Collectors.toSet());
+    }
+
+    // Whose side a player is on in relationships: their main group; blank, which is no side, when they have none.
+    private String side(UUID member) {
+        return mainId(PlayerId.of(member));
+    }
+
+    private Relation make(Relation next) {
+        relations.between(next.first(), next.second()).ifPresent(old -> changed(Relation.Step.ENDED, old));
+        relations.set(next);
+        relations.settleOffers(next);
+        save();
+        changed(Relation.Step.MADE, next);
+        tell();
+        return next;
+    }
+
+    private void unmake(Relation old) {
+        relations.clear(old.first(), old.second());
+        save();
+        changed(Relation.Step.ENDED, old);
+        tell();
+    }
+
     /**
      * @return whether changes to groups are being saved
      */
     public boolean kept() {
         return store.kept();
-    }
-
-    /**
-     * @return the groups whose offer of an alliance to this one is open, the oldest offer first; none for who may not
-     *     answer them
-     */
-    public synchronized List<Group> allianceOffers(PlayerId owner, String groupId) {
-        return may(owner, groupId, Group.Permission.RELATIONS)
-                ? relations.offersTo(groupId).stream().map(groups::get).toList()
-                : List.of();
     }
 
     @Override
@@ -525,20 +636,12 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> unally(PlayerId owner, String groupId, String otherGroupId) {
-        Result<Group> mine = allowed(owner, groupId, Group.Permission.RELATIONS);
-        if (!mine.isSuccess()) {
-            return mine;
+        Result<Group> theirs = other(owner, groupId, otherGroupId);
+        if (theirs.isSuccess()) {
+            relations.takeBack(groupId, otherGroupId, Relation.Kind.ALLY);
+            between(groupId, otherGroupId, Relation.Kind.ALLY).ifPresent(this::unmake);
         }
-        Group theirs = groups.get(otherGroupId);
-        if (theirs == null) {
-            return Result.failure(noSuchGroup());
-        }
-        relations.takeBack(groupId, otherGroupId);
-        if (allied(groupId, otherGroupId)) {
-            relations.clear(groupId, otherGroupId);
-            save();
-        }
-        return Result.success(theirs);
+        return theirs;
     }
 
     @Override
@@ -560,17 +663,11 @@ public final class GroupService implements GroupsApi {
 
     // Tells the listeners what changed since the last time; called once everything is in place and saved.
     private void tell() {
-        List<Group.Change> changes = List.copyOf(news);
+        List<Runnable> changes = List.copyOf(news);
         news.clear();
-        for (Group.Change change : changes) {
+        for (Runnable change : changes) {
             try {
-                announcer.execute(() -> listeners.forEach(listener -> {
-                    try {
-                        listener.accept(change);
-                    } catch (RuntimeException | LinkageError e) {
-                        listenerErrors.accept("A mod failed on a group change", e);
-                    }
-                }));
+                announcer.execute(change);
             } catch (RejectedExecutionException e) {
                 // The server is stopping: nobody is left to tell.
                 return;
@@ -579,7 +676,21 @@ public final class GroupService implements GroupsApi {
     }
 
     private void changed(Group.Change.Kind kind, UUID player, String groupId) {
-        news.add(new Group.Change(kind, player, groupId));
+        news.add(() -> hear(listeners, new Group.Change(kind, player, groupId)));
+    }
+
+    private void changed(Relation.Step step, Relation relation) {
+        news.add(() -> hear(relationListeners, new Relation.Change(step, relation)));
+    }
+
+    private <T> void hear(List<Consumer<T>> all, T change) {
+        for (Consumer<T> listener : all) {
+            try {
+                listener.accept(change);
+            } catch (RuntimeException | LinkageError e) {
+                listenerErrors.accept("A mod failed on a group change", e);
+            }
+        }
     }
 
     @Override
@@ -594,7 +705,7 @@ public final class GroupService implements GroupsApi {
                         && !type(group).friendlyFire())) {
             return true;
         }
-        return allied(mine.id(), theirs.id())
+        return between(mine.id(), theirs.id(), Relation.Kind.ALLY).isPresent()
                 && type(mine).alliesProtected()
                 && type(theirs).alliesProtected();
     }
@@ -1097,6 +1208,10 @@ public final class GroupService implements GroupsApi {
 
     private static Error noSuchGroup() {
         return Error.notFound("Group.NotFound", "There is no such group.");
+    }
+
+    private static Error noRelation() {
+        return Error.notFound("Group.NoRelation", "The groups have no such relationship.");
     }
 
     private static Error noPermission() {

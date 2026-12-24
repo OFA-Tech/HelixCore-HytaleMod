@@ -41,6 +41,27 @@ public record Relation(
         SIGNALS
     }
 
+    /**
+     * A partnership or alliance one side proposes.
+     *
+     * @param from the side that offers
+     * @param to the side it is offered to
+     * @param kind what they would be to each other
+     * @param accepted whether both agreed, so it holds now
+     */
+    public record Offer(String from, String to, Kind kind, boolean accepted) {}
+
+    /** What happened to a relationship. */
+    public enum Step {
+        MADE,
+        /** The warning of a war is over. */
+        FIGHTING,
+        ENDED
+    }
+
+    /** News about a relationship. */
+    public record Change(Step step, Relation relation) {}
+
     /** One that both sides agreed to, sharing nothing yet. */
     public Relation(String first, String second, Kind kind, long since) {
         this(first, second, kind, since, "", 0, Map.of());
@@ -82,5 +103,18 @@ public record Relation(
      */
     public String other(String side) {
         return first.equals(side) ? second : first;
+    }
+
+    /** Whether both sides are willing to share something. */
+    public boolean shares(Benefit benefit) {
+        return benefits.getOrDefault(first, Set.of()).contains(benefit)
+                && benefits.getOrDefault(second, Set.of()).contains(benefit);
+    }
+
+    /** Sets what one side is willing to share. */
+    public Relation withBenefits(String side, Set<Benefit> ticked) {
+        Map<String, Set<Benefit>> next = new HashMap<>(benefits);
+        next.put(side, ticked);
+        return new Relation(first, second, kind, since, by, fightsFrom, next);
     }
 }

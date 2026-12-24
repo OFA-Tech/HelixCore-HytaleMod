@@ -10,10 +10,8 @@ import net.ofatech.helixcore.domain.model.group.Relation;
 /** The relationships between groups and the offers not yet answered. Has no lock: {@link GroupService} holds its own. */
 final class Relations {
 
-    private record Offer(String from, String to) {}
-
     private final List<Relation> all = new ArrayList<>();
-    private final Set<Offer> offers = new LinkedHashSet<>();
+    private final Set<Relation.Offer> offers = new LinkedHashSet<>();
 
     Relations(List<Relation> saved) {
         saved.forEach(this::set);
@@ -44,31 +42,32 @@ final class Relations {
     }
 
     /**
-     * Offers an alliance, or accepts the one the other side offered.
+     * Offers a relationship, unless the other side offered the same.
      *
-     * @return whether it was accepted
+     * @return whether the other side did, so both agree now
      */
-    boolean offer(String from, String to) {
-        if (offers.remove(new Offer(to, from))) {
-            offers.remove(new Offer(from, to));
+    boolean offer(String from, String to, Relation.Kind kind) {
+        if (offers.contains(new Relation.Offer(to, from, kind, false))) {
             return true;
         }
-        offers.add(new Offer(from, to));
+        offers.add(new Relation.Offer(from, to, kind, false));
         return false;
     }
 
-    void takeBack(String from, String to) {
-        offers.remove(new Offer(from, to));
+    /** Drops every offer between the two sides of a relationship. */
+    void settleOffers(Relation relation) {
+        offers.removeIf(offer -> relation.has(offer.from()) && relation.has(offer.to()));
+    }
+
+    void takeBack(String from, String to, Relation.Kind kind) {
+        offers.remove(new Relation.Offer(from, to, kind, false));
     }
 
     /**
-     * @return the sides whose offer to this one is open, the oldest offer first
+     * @return the open offers to a side, the oldest first
      */
-    List<String> offersTo(String side) {
-        return offers.stream()
-                .filter(offer -> offer.to().equals(side))
-                .map(Offer::from)
-                .toList();
+    List<Relation.Offer> offersTo(String side) {
+        return offers.stream().filter(offer -> offer.to().equals(side)).toList();
     }
 
     /** A side is no more: nothing points to it afterwards. */
