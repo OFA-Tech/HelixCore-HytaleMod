@@ -596,7 +596,13 @@ public final class Main extends JavaPlugin {
         encounters.announce(news);
         HytaleEncounters encounterWorld = new HytaleEncounters(encounters, errors);
         encounters.world(encounterWorld);
-        encounterWorld.registerAction();
+        encounterWorld.registerActions();
+        getEntityStoreRegistry()
+                .registerSystem(encounterWorld.scaling(
+                        getEntityStoreRegistry(),
+                        id -> actors.isNpc(id),
+                        (id, gives) -> powers.set(PlayerId.of(id), "encounter-scale", gives)));
+        actors.onGrown(encounterWorld::grow);
         getEntityStoreRegistry().registerSystem(encounterWorld.tracker());
         getEntityStoreRegistry().registerSystem(encounterWorld.fights());
         AgingService aging = new AgingService(
@@ -682,6 +688,7 @@ public final class Main extends JavaPlugin {
         facts.flags(flags::has);
         flags.game(HytaleFacts::gameFlag, (name, on) -> HytaleFacts.gameFlag(name, on, errors));
         flagsLater.set(flags);
+        encounters.beatenFlag(name -> flags.set(name, true));
         actions.onFlag((player, flag) -> flags.set(flag.name(), flag.on()));
         // A flag raised is news for everyone online: quests can count it.
         flags.onRaised(name -> com.hypixel.hytale.server.core.universe.Universe.get()

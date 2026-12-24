@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.creature;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,15 +13,24 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.EncountersApi;
 import net.ofatech.helixcore.api.EncountersApi.Paid;
+import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.creature.EncounterScale;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
 import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.ports.EncounterWorld;
 import net.ofatech.helixcore.domain.ports.StateStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
 import org.junit.jupiter.api.Test;
 
 class EncounterServiceTest {
@@ -218,5 +228,121 @@ class EncounterServiceTest {
 
         assertThat(news).hasSize(1);
         assertThat(errors).hasSize(1);
+    }
+
+    private final List<String> flags = new ArrayList<>();
+
+    @Test
+    void beatenTellsWhoFoughtAndRaisesTheFlagOnceInARunAlsoWhenNobodyIsPaid() {
+        List<Object> told = new ArrayList<>();
+        encounters.beatenFlag(flags::add);
+        encounters.onBeaten(told::add);
+        fight(RUN, ANA, BO);
+
+        encounters.beaten(RUN);
+        encounters.beaten(RUN);
+        encounters.beaten(NEXT_RUN);
+
+        assertThat(told).containsExactly(new EncountersApi.Beaten(RUN, "Den", Set.of(ANA, BO)));
+        assertThat(flags).containsExactly("beaten:Den");
+    }
+
+    @Test
+    void aFlagThatCannotBeRaisedDoesNotSilenceTheListeners() {
+        List<Object> told = new ArrayList<>();
+        encounters.beatenFlag(name -> {
+            throw new IllegalStateException("disk full");
+        });
+        encounters.onBeaten(told::add);
+        fight(RUN, ANA);
+
+        encounters.beaten(RUN);
+
+        assertThat(told).hasSize(1);
+        assertThat(errors).hasSize(1);
+    }
+
+    @Test
+    void aPhaseOfTheFileReachesTheListeners() {
+        List<Object> told = new ArrayList<>();
+        encounters.onPhase(told::add);
+        fight(RUN, ANA);
+
+        encounters.phase(RUN, "enraged");
+        encounters.phase(NEXT_RUN, "enraged");
+
+        assertThat(told).containsExactly(new EncountersApi.Phase(RUN, "Den", "enraged"));
+    }
+
+    @Test
+    void aPhaseIsSetInTheWorldOfTheRun() {
+        List<String> asked = new ArrayList<>();
+        encounters.world(new EncounterWorld() {
+            @Override
+            public List<String> installed() {
+                return List.of("Den");
+            }
+
+            @Override
+            public CompletableFuture<Optional<UUID>> start(String encounter, Home.Spot at) {
+                return CompletableFuture.completedFuture(Optional.empty());
+            }
+
+            @Override
+            public CompletableFuture<Boolean> stop(UUID run, String world) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            @Override
+            public CompletableFuture<Boolean> phase(UUID run, String world, String state) {
+                asked.add(world + " " + state);
+                return CompletableFuture.completedFuture(true);
+            }
+        });
+        fight(RUN, ANA);
+
+        assertThat(encounters.setPhase(RUN, "enraged").join()).isTrue();
+        assertThat(encounters.setPhase(NEXT_RUN, "enraged").join()).isFalse();
+        assertThat(asked).containsExactly("default enraged");
+    }
+
+    @Test
+    void aPackSaysHowAnEncounterGrows() {
+        var api = (HelixCoreApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {HelixCoreApi.class}, (proxy, method, args) -> encounters);
+
+        assertThat(new JsonPacks(api).load("scales.json", """
+                {"encounterScales": [{"encounter": "Den", "most": 3,
+                    "perPlayer": [{"trait": "helixcore:max-health", "base": 5, "perPoint": 10}]}]}""")).isEmpty();
+
+        assertThat(encounters.scaling("Den", 2))
+                .containsExactly(new Contribution.TraitBonus("helixcore:max-health", 25));
+    }
+
+    @Test
+    void creaturesGrowWithThePlayersBeyondTheFirstUpToTheMost() {
+        String lineage = "lineage-" + RUN;
+        fight(RUN, ANA);
+        assertThat(encounters.extraPlayers(lineage, run -> 4))
+                .as("nothing grows without a scale")
+                .isEmpty();
+
+        var scale = encounters.scale(
+                "mymod", 0, new EncounterScale("den", List.of(new Scaling("helixcore:max-health", 0, 50)), 2));
+
+        assertThat(encounters.scaled(lineage)).contains("Den");
+        assertThat(encounters.extraPlayers(lineage, run -> run.equals(RUN) ? 2 : 99))
+                .hasValue(1);
+        assertThat(encounters.extraPlayers(lineage, run -> 9)).hasValue(2);
+        assertThat(encounters.extraPlayers(lineage, run -> 0)).hasValue(0);
+        assertThat(encounters.extraPlayers("lineage-unknown", run -> 4)).isEmpty();
+        assertThat(encounters.scaling("Den", 2))
+                .containsExactly(new Contribution.TraitBonus("helixcore:max-health", 100));
+        assertThat(encounters.scaling("Den", 9))
+                .as("a saved count above a lowered most")
+                .containsExactly(new Contribution.TraitBonus("helixcore:max-health", 100));
+
+        scale.close();
+        assertThat(encounters.scaling("Den", 2)).isEmpty();
     }
 }

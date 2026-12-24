@@ -25,4 +25,11 @@ public interface EncounterWorld {
      * @return whether it was there to remove
      */
     CompletableFuture<Boolean> stop(UUID run, String world);
+
+    /**
+     * Puts a running encounter in one of the states of its own file.
+     *
+     * @return whether the file has that state and the run was there
+     */
+    CompletableFuture<Boolean> phase(UUID run, String world, String state);
 }

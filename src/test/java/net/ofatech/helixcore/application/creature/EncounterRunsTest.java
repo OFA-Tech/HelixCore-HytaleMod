@@ -60,6 +60,11 @@ class EncounterRunsTest {
             }
 
             @Override
+            public CompletableFuture<Boolean> phase(UUID run, String world, String state) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
             public CompletableFuture<Boolean> stop(UUID run, String world) {
                 asked.add("stop " + run.getLeastSignificantBits() + " in " + world);
                 return CompletableFuture.completedFuture(true);

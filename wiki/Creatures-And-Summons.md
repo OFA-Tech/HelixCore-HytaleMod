@@ -94,6 +94,28 @@ A pack says what that name gives:
   wait. A name no pack registered only fires its signal, with the 20 hours.
 - If the encounter unloads, its list of fighters starts again.
 
+### Beaten, phases and more players
+
+An encounter file can tell HelixCore two more things:
+
+```json
+{"Type": "HelixBeaten"}
+{"Type": "HelixPhase", "Phase": "enraged"}
+```
+
+`HelixBeaten` counts once in a run, also when nobody is paid. It sets the server flag `beaten:<encounter>`, which a
+pack asks for as `flag:beaten:<encounter>`, and code hears it with `onBeaten`. `HelixPhase` reaches `onPhase`.
+
+A pack can make the creatures of an encounter grow with the players in it:
+
+```json
+"encounterScales": [{"encounter": "Example_Encounter", "most": 4,
+                     "perPlayer": [{"trait": "helixcore:max-health", "base": 0, "perPoint": 100}]}]
+```
+
+The bonus is `base + perPoint * extra`, where `extra` is the players beyond the first, at most `most`. They are counted
+once for each creature, when it appears; who joins later changes nothing. Only roles that a pack registers in
+`creatures` hold traits, so only they grow.
 ### Starting and stopping
 
 Whoever has the permission `ofatech.helixcore.encounters` gets an Encounters tab in the hub: every installed encounter
@@ -105,8 +127,9 @@ A finished encounter stays in the list until it is stopped, unless its file remo
 itself. Its reward, `helixcore:sample-skeleton`, gives nothing until a pack says what it gives. Start it away from
 other elite skeletons, because it follows the nearest one.
 
-In code, `api.encounters()` does all of this: `installed`, `start`, `stop` and `running`, `reward` and `fighters`, and
-the listeners `onStart`, `onEnd` and `onReward`. An encounter that loads again starts its fight over, so it is
+In code, `api.encounters()` does all of this: `installed`, `start`, `stop` and `running`, `reward`, `scale`, `fighters` and
+`setPhase` (puts a run in one of the states of its file), and the listeners `onStart`, `onEnd`, `onReward`,
+`onBeaten` and `onPhase`. An encounter that loads again starts its fight over, so it is
 announced as a start too. `start` and `stop` never wait for a world: they return a future, and the hub and the
 commands send the answer to chat when it is not there at once.
 

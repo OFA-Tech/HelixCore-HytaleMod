@@ -68,6 +68,17 @@ public final class HytaleActors implements ActorFacts, Nearby {
     private volatile Predicate<String> known = role -> false;
     private volatile Appeared appeared = (id, role, saved, memory) -> saved;
     private volatile Consumer<UUID> left = id -> {};
+    private volatile Grown grown = (id, ref, commands) -> {};
+
+    /** Told of a creature after it appeared, to give it what depends on where it is. */
+    @FunctionalInterface
+    public interface Grown {
+        void grow(UUID id, Ref<EntityStore> ref, CommandBuffer<EntityStore> commands);
+    }
+
+    public void onGrown(Grown grown) {
+        this.grown = grown;
+    }
 
     /**
      * @param known whether NPCs of a role are creatures
@@ -384,6 +395,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
                     ref,
                     commands,
                     (saved, remembered) -> appeared.appeared(id.getUuid(), role, saved, remembered));
+            grown.grow(id.getUuid(), ref, commands);
         }
 
         @Override

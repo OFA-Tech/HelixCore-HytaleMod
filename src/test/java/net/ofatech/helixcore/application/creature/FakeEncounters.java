@@ -11,6 +11,7 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EncountersApi;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.creature.EncounterScale;
 import net.ofatech.helixcore.domain.model.world.Home;
 
 /** Encounters in a world made of a list. */
@@ -62,6 +63,22 @@ public final class FakeEncounters implements EncountersApi {
 
     @Override
     public void onReward(Consumer<Paid> listener) {}
+
+    @Override
+    public void onBeaten(Consumer<Beaten> listener) {}
+
+    @Override
+    public void onPhase(Consumer<Phase> listener) {}
+
+    @Override
+    public CompletableFuture<Boolean> setPhase(UUID run, String state) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Subscription scale(String modId, int priority, EncounterScale scale) {
+        throw new UnsupportedOperationException();
+    }
 
     @Override
     public Subscription reward(String modId, int priority, EncounterReward reward) {

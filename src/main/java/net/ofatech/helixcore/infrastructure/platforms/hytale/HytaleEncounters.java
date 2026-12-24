@@ -3,14 +3,22 @@ package net.ofatech.helixcore.infrastructure.platforms.hytale;
 import com.google.gson.JsonElement;
 import com.hypixel.hytale.builtin.encountermanager.EncounterManager;
 import com.hypixel.hytale.builtin.encountermanager.EncounterManagerPlugin;
+import com.hypixel.hytale.builtin.encountermanager.EncounterMembers;
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Component;
+import com.hypixel.hytale.component.ComponentRegistryProxy;
+import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefChangeSystem;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.entity.nameplate.Nameplate;
@@ -32,10 +40,12 @@ import com.hypixel.hytale.server.npc.asset.builder.BuilderDescriptorState;
 import com.hypixel.hytale.server.npc.asset.builder.BuilderSupport;
 import com.hypixel.hytale.server.npc.asset.builder.InstructionType;
 import com.hypixel.hytale.server.npc.asset.builder.validators.StringNotEmptyValidator;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.corecomponents.ActionBase;
 import com.hypixel.hytale.server.npc.corecomponents.builders.BuilderActionBase;
 import com.hypixel.hytale.server.npc.instructions.Action;
 import com.hypixel.hytale.server.npc.instructions.ExecutionSupport;
+import com.hypixel.hytale.server.npc.role.support.StateSupport;
 import com.hypixel.hytale.server.npc.sensorinfo.InfoProvider;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.io.IOException;
@@ -50,10 +60,12 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.creature.EncounterService;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.EncounterWorld;
 import net.ofatech.helixcore.infrastructure.persistence.EncounterCast;
@@ -65,17 +77,77 @@ public final class HytaleEncounters implements EncounterWorld {
     private final EncounterService encounters;
     private final BiConsumer<String, Throwable> errors;
     private volatile Set<String> cast = Set.of();
+    private ComponentType<EntityStore, Players> players;
+    private Predicate<UUID> creature = id -> false;
+    private BiConsumer<UUID, List<Contribution>> apply = (id, gives) -> {};
 
     public HytaleEncounters(EncounterService encounters, BiConsumer<String, Throwable> errors) {
         this.encounters = encounters;
         this.errors = errors;
     }
 
-    /** Teaches encounter files the action HelixReward; call it in setup, before Hytale reads them. */
-    public void registerAction() {
-        NPCPlugin.get().<Action>registerCoreComponentType("HelixReward", RewardBuilder::new);
+    /** Teaches encounter files HelixCore's actions; call it in setup, before Hytale reads them. */
+    public void registerActions() {
+        register("HelixReward", "Pay a HelixCore reward to every player who fought", "Reward", encounters::pay);
+        register("HelixBeaten", "Tell HelixCore the fight was won", null, (run, none) -> encounters.beaten(run));
+        register("HelixPhase", "Tell HelixCore the fight reached a phase", "Phase", encounters::phase);
     }
 
+    private void register(String type, String description, @Nullable String field, BiConsumer<UUID, String> run) {
+        NPCPlugin.get().<Action>registerCoreComponentType(type, () -> new ActionBuilder(type, description, field, run));
+    }
+
+    /**
+     * Makes creatures of an encounter grow with its players.
+     *
+     * @param registry where the count is saved on the creature, so it is the same after a reload
+     * @param creature whether an entity id is a HelixCore creature in the world
+     * @param apply gives a creature what it has on top
+     * @return the system that hears a spawned creature being tied to its encounter; register it once
+     */
+    public RefChangeSystem<EntityStore, SpawnLineage> scaling(
+            ComponentRegistryProxy<EntityStore> registry,
+            Predicate<UUID> creature,
+            BiConsumer<UUID, List<Contribution>> apply) {
+        players = registry.registerComponent(Players.class, "HelixCore_EncounterPlayers", Players.CODEC);
+        this.creature = creature;
+        this.apply = apply;
+        return new Spawned();
+    }
+
+    /** Grows a creature, by the count saved on it if it has one; on its world's thread, after it is known. */
+    public void grow(UUID id, Ref<EntityStore> ref, CommandBuffer<EntityStore> commands) {
+        if (!creature.test(id)) {
+            return;
+        }
+        Players saved = commands.getComponent(ref, players);
+        if (saved == null) {
+            SpawnLineage lineage = commands.getComponent(ref, SpawnLineage.getComponentType());
+            if (lineage == null || lineage.getLineageId() == null) {
+                return;
+            }
+            var encounter = encounters.scaled(lineage.getLineageId());
+            var extra = encounters.extraPlayers(lineage.getLineageId(), run -> members(run, commands));
+            if (encounter.isEmpty() || extra.isEmpty()) {
+                return;
+            }
+            saved = new Players(encounter.get(), extra.getAsInt());
+            commands.putComponent(ref, players, saved);
+        }
+        apply.accept(id, encounters.scaling(saved.encounter, saved.extra));
+    }
+
+    private static int members(UUID run, CommandBuffer<EntityStore> commands) {
+        Ref<EntityStore> encounter = commands.getStore()
+                .getExternalData()
+                .getWorld()
+                .getEntityStore()
+                .getRefFromUUID(run);
+        EncounterMembers members = encounter == null || !encounter.isValid()
+                ? null
+                : commands.getComponent(encounter, EncounterMembers.getComponentType());
+        return members == null ? 0 : members.getMemberTtl().size();
+    }
     /**
      * @return the system that follows encounters starting, loading and leaving; register it once
      */
@@ -168,6 +240,32 @@ public final class HytaleEncounters implements EncounterWorld {
                 false);
     }
 
+    // Looked up first: Hytale warns about a state the file does not have, and throws for a file with none.
+    @Override
+    public CompletableFuture<Boolean> phase(UUID run, String worldName, String state) {
+        return ask(
+                worldName,
+                world -> {
+                    Ref<EntityStore> entity = world.getEntityStore().getRefFromUUID(run);
+                    if (entity == null || !entity.isValid()) {
+                        return false;
+                    }
+                    Store<EntityStore> store = world.getEntityStore().getStore();
+                    StateSupport states = store.getComponent(entity, StateSupport.getComponentType());
+                    int index;
+                    try {
+                        index = states == null ? -1 : states.getStateHelper().getStateIndex(state);
+                    } catch (NullPointerException e) {
+                        return false;
+                    }
+                    if (index < 0) {
+                        return false;
+                    }
+                    states.setState(entity, state, null, store);
+                    return states.getStateIndex() == index;
+                },
+                false);
+    }
     // Hytale does this itself only for encounters whose file sets CleanupOnRemove.
     private static void removeSpawned(Store<EntityStore> store, String lineage) {
         List<Ref<EntityStore>> spawned = new ArrayList<>();
@@ -204,7 +302,7 @@ public final class HytaleEncounters implements EncounterWorld {
             answer = CompletableFuture.failedFuture(e);
         }
         return answer.exceptionally(e -> {
-            errors.accept("Could not start or stop an encounter in " + worldName, e);
+            errors.accept("Could not reach an encounter in " + worldName, e);
             return absent;
         });
     }
@@ -303,20 +401,106 @@ public final class HytaleEncounters implements EncounterWorld {
         }
     }
 
-    private final class RewardBuilder extends BuilderActionBase {
+    private static final class Players implements Component<EntityStore> {
 
-        private String reward = "";
+        static final BuilderCodec<Players> CODEC = BuilderCodec.builder(Players.class, Players::new)
+                .append(
+                        new KeyedCodec<>("Encounter", Codec.STRING),
+                        (saved, name) -> saved.encounter = name == null ? "" : name,
+                        saved -> saved.encounter)
+                .add()
+                .append(
+                        new KeyedCodec<>("Extra", Codec.INTEGER),
+                        (saved, extra) -> saved.extra = extra == null ? 0 : extra,
+                        saved -> saved.extra)
+                .add()
+                .build();
+
+        private String encounter = "";
+        private int extra;
+
+        Players() {}
+
+        Players(String encounter, int extra) {
+            this.encounter = encounter;
+            this.extra = extra;
+        }
+
+        @Override
+        @SuppressWarnings("MethodDoesntCallSuperMethod")
+        public Component<EntityStore> clone() {
+            return new Players(encounter, extra);
+        }
+    }
+
+    // Hytale adds a spawned creature first and ties it to its encounter just after.
+    private final class Spawned extends RefChangeSystem<EntityStore, SpawnLineage> {
+
+        @Nonnull
+        @Override
+        public ComponentType<EntityStore, SpawnLineage> componentType() {
+            return SpawnLineage.getComponentType();
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return NPCComponent.getComponentType();
+        }
+
+        @Override
+        public void onComponentAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull SpawnLineage lineage,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
+            if (id != null) {
+                grow(id.getUuid(), ref, commands);
+            }
+        }
+
+        @Override
+        public void onComponentSet(
+                @Nonnull Ref<EntityStore> ref,
+                SpawnLineage before,
+                @Nonnull SpawnLineage lineage,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {}
+
+        @Override
+        public void onComponentRemoved(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull SpawnLineage lineage,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {}
+    }
+
+    private final class ActionBuilder extends BuilderActionBase {
+
+        private final String type;
+        private final String description;
+        private final String field;
+        private final BiConsumer<UUID, String> run;
+        private String value = "";
+
+        ActionBuilder(String type, String description, @Nullable String field, BiConsumer<UUID, String> run) {
+            this.type = type;
+            this.description = description;
+            this.field = field;
+            this.run = run;
+        }
 
         @Nonnull
         @Override
         public String getShortDescription() {
-            return "Pay a HelixCore reward to every player who fought in the encounter";
+            return description;
         }
 
         @Nonnull
         @Override
         public String getLongDescription() {
-            return getShortDescription();
+            return description;
         }
 
         @Nonnull
@@ -328,14 +512,16 @@ public final class HytaleEncounters implements EncounterWorld {
         @Nonnull
         @Override
         public Builder<Action> readConfig(@Nonnull JsonElement data) {
-            requireString(
-                    data,
-                    "Reward",
-                    name -> reward = name,
-                    StringNotEmptyValidator.get(),
-                    BuilderDescriptorState.Stable,
-                    "The name of the HelixCore reward",
-                    null);
+            if (field != null) {
+                requireString(
+                        data,
+                        field,
+                        text -> value = text,
+                        StringNotEmptyValidator.get(),
+                        BuilderDescriptorState.Stable,
+                        "The name HelixCore is told",
+                        null);
+            }
             requireInstructionType(EnumSet.of(InstructionType.Encounter));
             return this;
         }
@@ -343,17 +529,21 @@ public final class HytaleEncounters implements EncounterWorld {
         @Nonnull
         @Override
         public Action build(@Nonnull BuilderSupport support) {
-            return new Reward(this, reward);
+            return new Told(this, type, value, run);
         }
     }
 
-    private final class Reward extends ActionBase {
+    private final class Told extends ActionBase {
 
-        private final String reward;
+        private final String type;
+        private final String value;
+        private final BiConsumer<UUID, String> run;
 
-        Reward(BuilderActionBase builder, String reward) {
+        Told(BuilderActionBase builder, String type, String value, BiConsumer<UUID, String> run) {
             super(builder);
-            this.reward = reward;
+            this.type = type;
+            this.value = value;
+            this.run = run;
         }
 
         @Override
@@ -367,9 +557,9 @@ public final class HytaleEncounters implements EncounterWorld {
             UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
             if (id != null) {
                 try {
-                    encounters.pay(id.getUuid(), reward);
+                    run.accept(id.getUuid(), value);
                 } catch (RuntimeException e) {
-                    errors.accept("Could not pay the encounter reward " + reward, e);
+                    errors.accept("The encounter action " + type + " " + value + " failed", e);
                 }
             }
             return true;

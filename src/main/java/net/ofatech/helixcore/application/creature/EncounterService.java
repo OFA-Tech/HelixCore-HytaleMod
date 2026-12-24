@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -16,9 +17,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -27,6 +30,8 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.creature.EncounterScale;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.EncounterWorld;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -36,9 +41,19 @@ public final class EncounterService implements EncountersApi {
 
     private record Claim(String reward, PlayerId player) {}
 
-    private record Run(String encounter, String lineage, Home.Spot at, Set<PlayerId> fighters, Set<Claim> claimed) {}
+    private record Run(
+            String encounter,
+            String lineage,
+            Home.Spot at,
+            Set<PlayerId> fighters,
+            Set<Claim> claimed,
+            AtomicBoolean beaten) {}
 
     private final Entries<EncounterReward> rewards;
+    private final Entries<EncounterScale> scales;
+    private final List<Consumer<Beaten>> beatenListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Phase>> phaseListeners = new CopyOnWriteArrayList<>();
+    private volatile Consumer<String> beatenFlag = name -> {};
     private final StateStore<EncounterReward.State> store;
     private final Predicate<PlayerId> online;
     private final BiConsumer<PlayerId, String> signals;
@@ -68,6 +83,7 @@ public final class EncounterService implements EncountersApi {
             Clock clock,
             BiConsumer<String, Throwable> errors) {
         rewards = new Entries<>(tables, "encounter-rewards", "Encounter rewards");
+        scales = new Entries<>(tables, "encounter-scales", "Encounter scaling");
         this.store = store;
         this.online = online;
         this.signals = signals;
@@ -96,7 +112,15 @@ public final class EncounterService implements EncountersApi {
      * @param lineage what it shares with every creature it spawns
      */
     public void began(UUID run, String encounter, String lineage, Home.Spot at) {
-        runs.put(run, new Run(encounter, lineage, at, ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet()));
+        runs.put(
+                run,
+                new Run(
+                        encounter,
+                        lineage,
+                        at,
+                        ConcurrentHashMap.newKeySet(),
+                        ConcurrentHashMap.newKeySet(),
+                        new AtomicBoolean()));
         tell(startListeners, new Running(run, encounter, at));
     }
 
@@ -188,6 +212,95 @@ public final class EncounterService implements EncountersApi {
                 // The server is stopping: nobody is left to tell.
             }
         }
+    }
+
+    /**
+     * @param flag raises a flag of the server
+     */
+    public void beatenFlag(Consumer<String> flag) {
+        beatenFlag = Guard.notNull(flag, "flag");
+    }
+
+    /** A run's file said the fight was won. */
+    public void beaten(UUID runId) {
+        Run run = runs.get(runId);
+        if (run == null || !run.beaten().compareAndSet(false, true)) {
+            return;
+        }
+        tell(beatenListeners, new Beaten(runId, run.encounter(), run.fighters()));
+        try {
+            beatenFlag.accept("beaten:" + run.encounter());
+        } catch (RuntimeException | LinkageError e) {
+            errors.accept("Could not raise the flag for beating " + run.encounter(), e);
+        }
+    }
+
+    /** A run's file said the fight reached a phase. */
+    public void phase(UUID runId, String phase) {
+        Run run = runs.get(runId);
+        if (run != null) {
+            tell(phaseListeners, new Phase(runId, run.encounter(), phase));
+        }
+    }
+
+    /**
+     * @param lineage what a creature shares with the encounter that spawned it
+     * @return the encounter whose creatures grow with its players, if this is one of them
+     */
+    public Optional<String> scaled(String lineage) {
+        return runs.values().stream()
+                .filter(run -> run.lineage().equals(lineage) && scale(run.encounter()) != null)
+                .map(Run::encounter)
+                .findAny();
+    }
+
+    /**
+     * @param members how many players are in a run now
+     * @return the players beyond the first that a creature appearing now grows by; empty if it does not grow
+     */
+    public OptionalInt extraPlayers(String lineage, ToIntFunction<UUID> members) {
+        for (var run : runs.entrySet()) {
+            EncounterScale scale = scale(run.getValue().encounter());
+            if (scale != null && run.getValue().lineage().equals(lineage)) {
+                return OptionalInt.of(Math.clamp(members.applyAsInt(run.getKey()) - 1L, 0, scale.most()));
+            }
+        }
+        return OptionalInt.empty();
+    }
+
+    /**
+     * @return what a creature of an encounter has on top, for that many extra players
+     */
+    public List<Contribution> scaling(String encounter, int extra) {
+        EncounterScale scale = scale(encounter);
+        return scale == null ? List.of() : scale.at(extra);
+    }
+
+    private EncounterScale scale(String encounter) {
+        return scales.get(encounter.toLowerCase(Locale.ROOT));
+    }
+
+    @Override
+    public void onBeaten(Consumer<Beaten> listener) {
+        beatenListeners.add(Guard.notNull(listener, "listener"));
+    }
+
+    @Override
+    public void onPhase(Consumer<Phase> listener) {
+        phaseListeners.add(Guard.notNull(listener, "listener"));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> setPhase(UUID run, String state) {
+        Run running = runs.get(run);
+        return running == null
+                ? CompletableFuture.completedFuture(false)
+                : world.phase(run, running.at().world(), state);
+    }
+
+    @Override
+    public Subscription scale(String modId, int priority, EncounterScale scale) {
+        return scales.put(modId, priority, scale.encounter().toLowerCase(Locale.ROOT), scale);
     }
 
     @Override

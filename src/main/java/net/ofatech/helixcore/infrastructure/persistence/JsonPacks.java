@@ -39,6 +39,7 @@ import net.ofatech.helixcore.domain.model.combo.ComboStep;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.creature.EncounterScale;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.Race;
@@ -936,6 +937,14 @@ public final class JsonPacks implements PacksApi {
         });
         each(pack, "quests", name, problems, o -> api.progress().register(PACKS, 0, quest(o)));
         each(pack, "forms", name, problems, o -> api.forms().register(PACKS, 0, form(o)));
+        each(
+                pack,
+                "encounterScales",
+                name,
+                problems,
+                o -> api.encounters()
+                        .scale(PACKS, 0, new EncounterScale(text(o, "encounter"), scalings(o, "perPlayer"), (int)
+                                number(o, "most"))));
         each(
                 pack,
                 "slots",

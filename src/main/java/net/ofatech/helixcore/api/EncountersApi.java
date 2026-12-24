@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.creature.EncounterScale;
 import net.ofatech.helixcore.domain.model.world.Home;
 
 /**
@@ -44,6 +45,23 @@ public interface EncountersApi {
      */
     record Running(UUID run, String encounter, Home.Spot at) {}
 
+    /**
+     * An encounter file said its fight was won.
+     *
+     * @param fighters who had fought in it
+     */
+    record Beaten(UUID run, String encounter, Set<PlayerId> fighters) {
+        public Beaten {
+            fighters = Set.copyOf(fighters);
+        }
+    }
+
+    /**
+     * An encounter file said its fight reached a phase.
+     *
+     * @param phase the name the file gave
+     */
+    record Phase(UUID run, String encounter, String phase) {}
     /**
      * @return the ids of the encounters that can be started, in order
      */
@@ -82,6 +100,40 @@ public interface EncountersApi {
      *     world's
      */
     void onEnd(Consumer<Running> listener);
+
+    /**
+     * @param listener told when the action {@code {"Type": "HelixBeaten"}} of an encounter file runs, once in a
+     *     run, also when nobody is paid; in order, on a thread that is not a world's. The server flag
+     *     {@code beaten:<encounter>} is set too
+     */
+    void onBeaten(Consumer<Beaten> listener);
+
+    /**
+     * @param listener told when the action {@code {"Type": "HelixPhase", "Phase": "..."}} of an encounter file
+     *     runs; in order, on a thread that is not a world's
+     */
+    void onPhase(Consumer<Phase> listener);
+
+    /**
+     * Puts a running encounter in one of the states of its own file.
+     *
+     * @return whether it did; {@code false} if the run is not there or its file has no such state. It comes like the
+     *     answer of {@link #start}
+     */
+    CompletableFuture<Boolean> setPhase(UUID run, String state);
+
+    default void scale(EncounterScale scale) {
+        scale(HelixCoreApi.UNNAMED_MOD, 0, scale);
+    }
+
+    /**
+     * Makes the creatures of an encounter grow with the players in it, counted once for each creature when it
+     * appears. Only roles registered as HelixCore creatures hold traits, so only they grow.
+     *
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @return close it to take it out again
+     */
+    Subscription scale(String modId, int priority, EncounterScale scale);
 
     default void reward(EncounterReward reward) {
         reward(HelixCoreApi.UNNAMED_MOD, 0, reward);
