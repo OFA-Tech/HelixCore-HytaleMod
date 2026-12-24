@@ -59,6 +59,8 @@ public record Group(
      *     been in the group longest; 0 for never
      * @param perPlayer how many groups of this type a player can be in unless the server's admins say otherwise; 0
      *     for no limit
+     * @param war whether groups of this type can go to war
+     * @param permissions the lowest rank that has each permission; one that is not in it is the owner's alone
      */
     public record Type(
             String id,
@@ -68,7 +70,9 @@ public record Group(
             boolean friendlyFire,
             boolean alliesProtected,
             int absentDays,
-            int perPlayer) {
+            int perPlayer,
+            boolean war,
+            Map<Permission, String> permissions) {
 
         /** A plain party: eight members, no hurting each other, three ranks. */
         public static final Type PARTY =
@@ -86,12 +90,32 @@ public record Group(
             this(id, name, maxMembers, ranks, friendlyFire, alliesProtected, absentDays, 1);
         }
 
+        /** A type that cannot go to war and leaves every permission to the owner. */
+        public Type(
+                String id,
+                String name,
+                int maxMembers,
+                List<String> ranks,
+                boolean friendlyFire,
+                boolean alliesProtected,
+                int absentDays,
+                int perPlayer) {
+            this(id, name, maxMembers, ranks, friendlyFire, alliesProtected, absentDays, perPlayer, false, Map.of());
+        }
+
         public Type {
             Guard.notBlank(id, "id");
             Guard.notBlank(name, "name");
             ranks = List.copyOf(Guard.notNull(ranks, "ranks"));
             if (ranks.isEmpty() || maxMembers < 0 || absentDays < 0 || perPlayer < 0) {
                 throw new DomainException("Group type " + id + " needs at least one rank and no negative numbers");
+            }
+            permissions = Map.copyOf(Guard.notNull(permissions, "permissions"));
+            for (String rank : permissions.values()) {
+                // Checked here because height() takes an unknown rank for the lowest, which every member has.
+                if (!ranks.contains(rank)) {
+                    throw new DomainException("Group type " + id + " gives a permission to the unknown rank " + rank);
+                }
             }
         }
 
@@ -110,6 +134,22 @@ public record Group(
         public int height(String rank) {
             return Math.max(0, ranks.indexOf(rank));
         }
+    }
+
+    /** Parts of running a group that a type can trust a rank with. Handing over and disbanding are never among them. */
+    public enum Permission {
+        INVITE,
+        /** Seeing and answering who asks to join. */
+        ANSWER,
+        KICK,
+        /** Moving members up and down, below one's own rank. */
+        RANKS,
+        /** Alliances and other relationships with groups. */
+        RELATIONS,
+        /** Signing contracts, once there are any. */
+        CONTRACTS,
+        /** Opening the group to requests, or closing it. */
+        EDIT
     }
 
     /**
@@ -253,6 +293,15 @@ public record Group(
     /** Whether a player who typed this means this group: its name, in any case, or its id. */
     public boolean isCalled(String text) {
         return id.equals(text) || name.equalsIgnoreCase(text);
+    }
+
+    /** Whether a member may do something under the rules of this group's type; the owner may do everything. */
+    public boolean may(UUID member, Permission permission, Type rules) {
+        String lowest = rules.permissions().get(permission);
+        return owner.equals(member)
+                || lowest != null
+                        && ranks.containsKey(member)
+                        && rules.height(ranks.get(member)) >= rules.height(lowest);
     }
 
     public Set<UUID> members() {

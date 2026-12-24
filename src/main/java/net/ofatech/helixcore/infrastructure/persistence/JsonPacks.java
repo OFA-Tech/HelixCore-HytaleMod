@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -254,7 +255,9 @@ public final class JsonPacks implements PacksApi {
                                 flag(o, "friendlyFire"),
                                 !o.has("alliesProtected") || flag(o, "alliesProtected"),
                                 (int) number(o, "absentDays", 0),
-                                (int) number(o, "perPlayer", 1))));
+                                (int) number(o, "perPlayer", 1),
+                                flag(o, "war"),
+                                permissions(o))));
         each(
                 pack,
                 "groupPerks",
@@ -1236,6 +1239,20 @@ public final class JsonPacks implements PacksApi {
                 problems.add(name + ": " + key + "[" + index + "]: " + e.getMessage());
             }
         }
+    }
+
+    private static Map<Group.Permission, String> permissions(JsonObject type) {
+        Map<Group.Permission, String> permissions = new EnumMap<>(Group.Permission.class);
+        if (type.has("permissions")) {
+            type.getAsJsonObject("permissions").entrySet().forEach(entry -> {
+                Group.Permission permission = Arrays.stream(Group.Permission.values())
+                        .filter(known -> known.name().equalsIgnoreCase(entry.getKey()))
+                        .findFirst()
+                        .orElseThrow(() -> new DomainException("unknown permission \"" + entry.getKey() + "\""));
+                permissions.put(permission, entry.getValue().getAsString());
+            });
+        }
+        return permissions;
     }
 
     private static JsonArray array(JsonObject o, String key) {

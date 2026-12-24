@@ -83,16 +83,16 @@ Tests: `GroupPermissionTest`, `RelationsTest`, `WarTest`, `DiplomacyCommandsTest
 - Pack keys: `"war": true` and `"permissions": {"invite": "beta", "kick": "beta"}`, permission names in lower case.
 - Error `Group.NoPermission` when the type gives the permission to a rank the player is below. `Group.NotOwner` stays for a permission the type says nothing about, and for transfer and disband.
 
-- [ ] **Step 1: Failing tests** with a type of ranks `cub, beta, alpha` that gives INVITE, ANSWER, KICK, RANKS, RELATIONS and EDIT to `beta`:
+- [x] **Step 1: Failing tests** with a type of ranks `cub, beta, alpha` that gives INVITE, ANSWER, KICK, RANKS, RELATIONS and EDIT to `beta`:
   - `aTypeThatSaysNothingKeepsEverythingForTheOwner`: every call by a `beta` of such a type gives `Group.NotOwner`.
   - `aRankCanBeTrustedWithEachPermission`: a `beta` can invite, answer, kick a `cub`, open the group and offer an alliance; a `cub` gets `Group.NoPermission` for each.
   - `nobodyActsOnAnEqualOrHigherRank`: `beta` kicking or demoting another `beta` or the `alpha` gives `Group.NoPermission`.
   - `nobodyRaisesAnyoneToTheirOwnRank`: `beta` promoting a `cub` gives `Group.NoSuchRank`; the `alpha` can.
   - `onlyTheOwnerHandsOverOrDisbands`.
   - `aPermissionForAnUnknownRankIsRefused`: the `Type` constructor throws `DomainException` naming the rank; in a pack it is one problem naming the pack and the other types still load.
-- [ ] **Step 2:** Run `./gradlew test --tests "*GroupPermissionTest"`. Expected: FAIL.
-- [ ] **Step 3:** Replace `owned(...)` with `allowed(player, groupId, permission)` in every call except `transfer` and `disband`: `invite` INVITE; `answer` and `requests` ANSWER; `kick` KICK; `promote` RANKS; `ally` and `unally` RELATIONS; `open` EDIT. A new rank must be below the acting player's own, which for the owner is today's rule. CONTRACTS is declared and not used until stage 3.
-- [ ] **Step 4:** `GroupRulesTest` and `GroupMembershipTest` pass unchanged; strict build passes. Commit `Let group types trust ranks with permissions`.
+- [x] **Step 2:** Run `./gradlew test --tests "*GroupPermissionTest"`. Expected: FAIL.
+- [x] **Step 3:** Replace `owned(...)` with `allowed(player, groupId, permission)` in every call except `transfer` and `disband`: `invite` INVITE; `answer` and `requests` ANSWER; `kick` KICK; `promote` RANKS; `ally` and `unally` RELATIONS; `open` EDIT. A new rank must be below the acting player's own, which for the owner is today's rule. CONTRACTS is declared and not used until stage 3.
+- [x] **Step 4:** `GroupRulesTest` and `GroupMembershipTest` pass unchanged; strict build passes. Commit `Let group types trust ranks with permissions`.
 
 ### Task 2: Versioned save and one record per relationship
 

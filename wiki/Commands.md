@@ -141,7 +141,7 @@ With several groups, these commands act on the group you selected; that is your 
 | `/hx-group-request <player>` | Asks to join that player's group, if it is open |
 | `/hx-group-leave` | Leaves the selected group |
 
-For the group's owner:
+For the group's owner, and for ranks the group's type trusts with it (see [Groups](Groups#what-ranks-may-do)). Handing over and disbanding are always the owner's:
 
 | Command | Does |
 |---|---|

@@ -244,7 +244,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> invite(PlayerId owner, String groupId, PlayerId invited) {
-        Result<Group> owned = owned(owner, groupId);
+        Result<Group> owned = allowed(owner, groupId, Group.Permission.INVITE);
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -302,7 +302,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized List<PlayerId> requests(PlayerId owner, String groupId) {
-        if (!owned(owner, groupId).isSuccess()) {
+        if (!may(owner, groupId, Group.Permission.ANSWER)) {
             return List.of();
         }
         return List.copyOf(requests.keySet()).stream()
@@ -318,7 +318,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> answer(PlayerId owner, String groupId, PlayerId requester, boolean approve) {
-        Result<Group> owned = owned(owner, groupId);
+        Result<Group> owned = allowed(owner, groupId, Group.Permission.ANSWER);
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -357,7 +357,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> open(PlayerId owner, String groupId, boolean open) {
-        return owned(owner, groupId).map(group -> put(group.withOpen(open)));
+        return allowed(owner, groupId, Group.Permission.EDIT).map(group -> put(group.withOpen(open)));
     }
 
     @Override
@@ -379,7 +379,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> kick(PlayerId owner, String groupId, PlayerId member, Duration ban) {
-        Result<Group> owned = member(owner, groupId, member);
+        Result<Group> owned = below(owner, groupId, member, Group.Permission.KICK);
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -397,7 +397,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> transfer(PlayerId owner, String groupId, PlayerId member) {
-        return member(owner, groupId, member).map(group -> {
+        return member(owned(owner, groupId), owner, member).map(group -> {
             Group next = put(group.withOwner(member.value(), type(group), now()));
             sync(next);
             return next;
@@ -411,14 +411,14 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> promote(PlayerId owner, String groupId, PlayerId member, boolean up) {
-        Result<Group> owned = member(owner, groupId, member);
+        Result<Group> owned = below(owner, groupId, member, Group.Permission.RANKS);
         if (!owned.isSuccess()) {
             return owned;
         }
         Group.Type rules = type(owned.value());
         int height = rules.height(owned.value().ranks().get(member.value())) + (up ? 1 : -1);
-        // The top rank is the owner's alone.
-        if (height < 0 || height >= rules.ranks().size() - 1) {
+        // The top rank is the owner's alone, and nobody else gives a rank as high as their own.
+        if (height < 0 || height >= height(owned.value(), owner)) {
             return Result.failure(Error.conflict("Group.NoSuchRank", "There is no rank to move them to."));
         }
         Group next = put(owned.value().withRank(member.value(), rules.ranks().get(height)));
@@ -457,14 +457,17 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> ally(PlayerId owner, PlayerId otherOwner) {
-        Result<Group> theirs = owned(otherOwner, mainId(otherOwner));
+        Result<Group> theirs = allowed(otherOwner, mainId(otherOwner), Group.Permission.RELATIONS);
         return theirs.isSuccess() ? ally(owner, mainId(owner), theirs.value().id()) : theirs;
     }
 
     @Override
     public synchronized Result<Group> ally(PlayerId owner, String groupId, String otherGroupId) {
-        Result<Group> mine = owned(owner, groupId);
-        if (!mine.isSuccess() || groupId.equals(otherGroupId)) {
+        Result<Group> mine = allowed(owner, groupId, Group.Permission.RELATIONS);
+        if (!mine.isSuccess()) {
+            return mine;
+        }
+        if (groupId.equals(otherGroupId)) {
             return Result.failure(notOwner());
         }
         Group theirs = groups.get(otherGroupId);
@@ -481,11 +484,11 @@ public final class GroupService implements GroupsApi {
     }
 
     /**
-     * @return the groups whose offer of an alliance to this one is open, the oldest offer first; none for who does not
-     *     own it
+     * @return the groups whose offer of an alliance to this one is open, the oldest offer first; none for who may not
+     *     answer them
      */
     public synchronized List<Group> allianceOffers(PlayerId owner, String groupId) {
-        return owned(owner, groupId).isSuccess()
+        return may(owner, groupId, Group.Permission.RELATIONS)
                 ? offers.stream()
                         .filter(offer -> offer.to().equals(groupId))
                         .map(offer -> groups.get(offer.from()))
@@ -501,7 +504,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> unally(PlayerId owner, String groupId, String otherGroupId) {
-        Result<Group> mine = owned(owner, groupId);
+        Result<Group> mine = allowed(owner, groupId, Group.Permission.RELATIONS);
         if (!mine.isSuccess()) {
             return mine;
         }
@@ -670,6 +673,11 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
+    public synchronized boolean may(PlayerId player, String groupId, Group.Permission permission) {
+        return allowed(player, groupId, permission).isSuccess();
+    }
+
+    @Override
     public int level(Group group) {
         return leveling.gain(Leveling.State.EMPTY, group.xp()).level();
     }
@@ -829,8 +837,38 @@ public final class GroupService implements GroupsApi {
                 : Result.failure(notOwner());
     }
 
-    private Result<Group> member(PlayerId owner, String groupId, PlayerId member) {
-        Result<Group> owned = owned(owner, groupId);
+    // The group, if the player may do this in it.
+    private Result<Group> allowed(PlayerId player, String groupId, Group.Permission permission) {
+        Group group = groups.get(groupId);
+        if (group != null && group.may(player.value(), permission, type(group))) {
+            return Result.success(group);
+        }
+        return group != null
+                        && group.ranks().containsKey(player.value())
+                        && type(group).permissions().containsKey(permission)
+                ? Result.failure(noPermission())
+                : Result.failure(notOwner());
+    }
+
+    // The group, if the player may do this in it to a member who ranks below them.
+    private Result<Group> below(PlayerId player, String groupId, PlayerId member, Group.Permission permission) {
+        Result<Group> allowed = member(allowed(player, groupId, permission), player, member);
+        return allowed.isSuccess() && height(allowed.value(), member) >= height(allowed.value(), player)
+                ? Result.failure(noPermission())
+                : allowed;
+    }
+
+    // How high a member stands. The owner is above every rank a member can be given, and above all in a one-rank type.
+    private int height(Group group, PlayerId member) {
+        Group.Type rules = type(group);
+        return group.owner().equals(member.value())
+                ? rules.ranks().size() - 1
+                : Math.min(
+                        rules.height(group.ranks().get(member.value())),
+                        rules.ranks().size() - 2);
+    }
+
+    private static Result<Group> member(Result<Group> owned, PlayerId owner, PlayerId member) {
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -1036,6 +1074,10 @@ public final class GroupService implements GroupsApi {
 
     private static Error noSuchGroup() {
         return Error.notFound("Group.NotFound", "There is no such group.");
+    }
+
+    private static Error noPermission() {
+        return Error.forbidden("Group.NoPermission", "Your rank in the group is not high enough for that.");
     }
 
     private static Error notOwner() {

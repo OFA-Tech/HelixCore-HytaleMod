@@ -26,7 +26,9 @@ import net.ofatech.helixcore.domain.model.progress.Leveling;
  * saved; invitations and requests are not.
  *
  * <p>Calls that take a group's id act on that group; the same calls without one act on the main group of the player
- * who acts. An owner's call for a group they do not own fails with {@code Group.NotOwner}. Every failure comes back with a code starting with {@code Group.}.
+ * who acts. An owner's call by anyone else fails with {@code Group.NotOwner}, unless the group's type
+ * trusts ranks with it: then members of that rank and above may make it, acting only on members below them, and lower
+ * ranks get {@code Group.NoPermission}. Every failure comes back with a code starting with {@code Group.}.
  */
 public interface GroupsApi {
 
@@ -297,6 +299,11 @@ public interface GroupsApi {
      * @return the group, or {@code Group.NotMember}
      */
     Result<Group> mainByAdmin(PlayerId player, String groupId);
+
+    /**
+     * @return whether a player is the group's owner or has a rank its type trusts with this
+     */
+    boolean may(PlayerId player, String groupId, Group.Permission permission);
 
     /**
      * @param group a group

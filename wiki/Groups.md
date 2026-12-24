@@ -26,8 +26,28 @@ A `Group.Type` sets, in order:
 | allies protected | whether members of allied groups are spared too |
 | absent days | after how many days offline an owner loses the lead; zero for never |
 | per player | how many groups of this type one player can be in; zero for no limit. Left out, it is one |
+| war | whether groups of this type can go to war. Wars are not in HelixCore yet, so it does nothing for now |
+| permissions | the lowest rank that has each permission. Left out, everything is the owner's |
 
 `Group.Type.PARTY` is always there, and is what `create(owner, name)` founds.
+
+### What ranks may do
+
+A type can trust ranks with parts of running the group. The rank named and every rank above it may do it; what the
+type does not name stays with the owner.
+
+| Permission | Allows |
+|---|---|
+| `INVITE` | inviting players |
+| `ANSWER` | seeing and answering requests to join |
+| `KICK` | kicking and exiling members below one's own rank |
+| `RANKS` | promoting and demoting members below one's own rank, never up to it |
+| `RELATIONS` | making and ending alliances |
+| `CONTRACTS` | nothing yet; kept for contracts between groups |
+| `EDIT` | opening the group to requests, or closing it |
+
+Handing over the group and disbanding it are always the owner's. `may(player, groupId, permission)` tells whether a
+player may do something. A member whose rank is too low gets `Group.NoPermission`.
 
 ## Joining and leaving
 

@@ -99,6 +99,28 @@ class JsonPacksTest {
     }
 
     @Test
+    void aGroupTypeSaysWhatItsRanksMayDoAndWhetherItGoesToWar() {
+        List<String> problems = packs.load("types.json", """
+                {"groupTypes": [
+                    {"id": "a", "name": "A", "ranks": ["cub", "alpha"], "permissions": {"kick": "betta"}},
+                    {"id": "b", "name": "B", "ranks": ["cub", "alpha"], "permissions": {"fly": "cub"}},
+                    {"id": "c", "name": "C", "ranks": ["cub", "alpha"], "war": true, "permissions": {"invite": "cub"}},
+                    {"id": "d", "name": "D", "ranks": ["alpha"]}]}""");
+
+        assertThat(problems).hasSize(2);
+        assertThat(problems.get(0)).startsWith("types.json: groupTypes[0]").contains("betta");
+        assertThat(problems.get(1)).startsWith("types.json: groupTypes[1]").contains("fly");
+        var types = calls.stream()
+                .map(call -> (net.ofatech.helixcore.domain.model.group.Group.Type) call.get(0))
+                .toList();
+        assertThat(types).extracting(type -> type.id()).containsExactly("c", "d");
+        assertThat(types).extracting(type -> type.war()).containsExactly(true, false);
+        assertThat(types.get(0).permissions())
+                .containsExactly(Map.entry(net.ofatech.helixcore.domain.model.group.Group.Permission.INVITE, "cub"));
+        assertThat(types.get(1).permissions()).isEmpty();
+    }
+
+    @Test
     void aGroupTypeSaysHowManyOfItsGroupsAPlayerCanBeIn() {
         assertThat(packs.load("types.json", """
                 {"groupTypes": [{"id": "pack", "name": "Pack", "ranks": ["alpha"]},
