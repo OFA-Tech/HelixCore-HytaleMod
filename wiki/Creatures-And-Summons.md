@@ -103,7 +103,8 @@ An encounter file can tell HelixCore two more things:
 {"Type": "HelixPhase", "Phase": "enraged"}
 ```
 
-`HelixBeaten` counts once in a run, also when nobody is paid. It sets the server flag `beaten:<encounter>`, which a
+`HelixBeaten` counts once each time the encounter is loaded (one that loads again starts its fight over), also when
+nobody is paid. It sets the server flag `beaten:<encounter>`, which a
 pack asks for as `flag:beaten:<encounter>`, and code hears it with `onBeaten`. `HelixPhase` reaches `onPhase`.
 
 A pack can make the creatures of an encounter grow with the players in it:

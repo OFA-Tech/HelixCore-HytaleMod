@@ -102,9 +102,10 @@ public interface EncountersApi {
     void onEnd(Consumer<Running> listener);
 
     /**
-     * @param listener told when the action {@code {"Type": "HelixBeaten"}} of an encounter file runs, once in a
-     *     run, also when nobody is paid; in order, on a thread that is not a world's. The server flag
-     *     {@code beaten:<encounter>} is set too
+     * @param listener told when the action {@code {"Type": "HelixBeaten"}} of an encounter file runs, once each time
+     *     the encounter is loaded, also when nobody is paid; in order, on a thread that is not a world's. The server
+     *     flag {@code beaten:<encounter>} is set too. An encounter that loads again starts its fight over and can be
+     *     beaten again, with the same run id
      */
     void onBeaten(Consumer<Beaten> listener);
 
