@@ -2,7 +2,7 @@
 
 > **Hold: do not publish.** Rivals wait for a patent lawyer's review, together with creature memory. The repository is public, so a pushed branch is published too. Do not push or merge any branch that has this file in its history until the review is done.
 
-Date: 2026-12-24. Status: **waiting for the lead's approval**. No code exists.
+Date: 2026-12-24. Status: **approved by the lead**, with all seven decisions as recommended and four added rules (marked **[lead]**). This is not the lawyer's approval: the hold above stays.
 
 Marks: **[call]** is my proposal and can be changed. **[guess]** was read in Hytale's 0.8.3 source or assets and never run; each one goes into `docs/in-game-checks.md` with its fallback when it is coded.
 
@@ -74,9 +74,11 @@ A creature becomes a rival when all of these hold:
 - the player is level 5 or higher **[call]**, has rivals switched on, and has fewer than 3 **[call]**;
 - a 25% roll succeeds **[call]**.
 
+These never become rivals **[lead]**: a member of a running encounter, a boss, and a tamed, bonded or owned creature. The original body is removed, so this would break a fight or delete someone's pet.
+
 It gets a name from its pack's list, and the player is told: "Grak killed you and will remember it."
 
-The original creature is removed once its record is saved, so there is never a second copy.
+The original creature is removed once its record is saved, so there is never a second copy. If the record cannot be saved, no rival is made and the original creature stays **[lead]**.
 
 ### The record
 
@@ -100,6 +102,7 @@ Then:
 1. The player gets a warning 60 seconds ahead **[call]**: "Grak has found your trail."
 2. When the time is up, every condition is checked again. If one fails, it stays away and the player is told it lost the trail.
 3. It appears on solid ground 24 to 40 blocks away. If no place fits after 16 tries, it stays away.
+4. The new body's id is saved before the visit starts. If that save fails, the visit does not happen **[lead]**. This needs an id chosen before the body is spawned **[guess]**. Fallback: spawn it, save its id, and remove it at once if the save fails.
 
 It leaves after 4 minutes without hitting or being hit by its player **[call]**, or when that player logs out or changes world.
 
@@ -114,8 +117,10 @@ Whether it walks 40 blocks to reach its player depends on the NPC's role **[gues
 | What happens | Result |
 |---|---|
 | It kills its player | One more win and one more level. It leaves |
-| It takes a killing blow and has escapes left | It survives, gains a scar and leaves. Nothing drops |
-| It takes a killing blow with no escapes left | It dies for good. The reward is paid |
+| It takes a killing blow, its player fought it during this visit, and it has escapes left | It survives, gains a scar and leaves. Nothing drops |
+| It takes a killing blow, its player fought it during this visit, and it has no escapes left | It dies for good. The reward is paid |
+| It takes a killing blow and its player did not fight it during this visit: a stranger, lava, a fall, another creature | It survives and leaves, with no scar, no escape used and no reward **[lead]** |
+| Its player opts out, the admin switch goes off, or an admin uses End | The body leaves at once **[lead]** |
 | It is removed any other way, for example by a command | It goes back to `AWAY`, with no win and no scar |
 
 A rival escapes twice **[call]**, so its third defeat is final. Turning the killing blow away uses the same step in the damage order as `second-chance` **[guess]**. Fallback: let the body die without drops and treat the death as the escape.
@@ -138,7 +143,7 @@ We ship titles for the usual damage kinds and no art **[call]**.
 ### Rewards
 
 - Only the final defeat pays. An escape pays nothing, not even the normal kill reward.
-- Paid: its player and those who fought or healed, if its player fought too.
+- Paid: its player and those who fought or healed. Its player always fought, or the defeat would not count.
 - It fires the signal `rival:defeated` and runs the pack's actions, with the encounters' 20-hour wait per player.
 
 ### What the player sees and controls
@@ -211,6 +216,8 @@ There is no ranking of rivals, and what happens to one never changes another.
 6. The Rivals tab, the admin page, the commands and the switches.
 
 ## Decisions for the lead
+
+All seven were answered yes on 2026-12-24.
 
 1. One saved record per rival, with a fresh body each visit. Recommended: yes.
 2. Off until an admin switches it on, even after the lawyer's review. Recommended: yes.
