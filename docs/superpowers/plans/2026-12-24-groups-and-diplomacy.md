@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md`
 
-**Status:** stage 1 approved on 2026-12-24 by the lead session, which the owner asked to decide. Its six tasks are coded; the dev server check is still to do. Stages 2 to 4 are not started.
+**Status:** stage 1 approved on 2026-12-24 by the lead session, which the owner asked to decide. Its six tasks are coded, and the dev server check passed on 2026-12-24 with a hand-written old save, because the run folder had no real `groups.json`. Stage 2 is planned in `2026-12-24-groups-stage-2.md`. Stages 2 to 4 are not started.
 
 ## Decisions, all approved
 
@@ -193,4 +193,4 @@ Each stage gets its own detailed plan before code, written against the code as i
 
 If 3.2 fails, 3.3 and 3.4 stay off, as the spec says.
 
-**To settle in the stage 2 plan:** leaving every group and joining again resets the 24-hour limit in stage 1. That is harmless without wars, but the main-group lock must not be avoidable that way.
+**To settle in the stage 2 plan:** leaving every group and joining again resets the 24-hour limit in stage 1. That is harmless without wars, but the main-group lock must not be avoidable that way. Settled in Task 5 of the stage 2 plan.

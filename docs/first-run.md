@@ -5,7 +5,7 @@ powers and quests will come from a separate content mod once the framework is re
 framework can be looked at in the game. To see more, drop a [data pack](../wiki/Data-Packs.md) with an ability, a
 tree and an energy into `mods/OFATech_HelixCore/packs/`.
 
-The server was last started on 2026-12-23 on Hytale 0.8.3 without a game client: it boots and HelixCore is enabled. The
+The server was last started on 2026-12-24 on Hytale 0.8.3 without a game client: it boots, HelixCore is enabled, and an old group save gets its main groups. The
 test pack was last loaded on 2026-11-30, on 0.7.7, with no problems. Nothing a player does has run yet. Run `./gradlew runServer`, join as an operator, and note the
 first step that does not behave as written, with the server log around it. When the client disconnects, the reason
 is in `%APPDATA%\Hytale\UserData\Logs\<date>_client.log`.
@@ -26,6 +26,23 @@ With a data pack or a content mod loaded, also check: an ability in a slot shows
 and counts its cooldown; the wheel shows it on the outer ring and the panel fills in when you point at it; a skill
 tree opens from the hub's Skills tab as a map of nodes with lines between them; a need drains its bar; bad air in
 a zone drains the game's own breath bar.
+
+## Groups: a short list for the owner
+
+Needs no data pack. The last three need a second player.
+
+| Try | Expect |
+|---|---|
+| Alt+H | The hub opens, and you do not crouch |
+| ControlCore's Keymaps tab: give the hub another key | The new key opens it, Alt+H no longer does |
+| `/hx-group-create Test`, then the hub's Group tab | One card "Main group, selected" |
+| `/hx-group`, `/hx-group-select Test`, `/hx-group-main Test` | Each answers with the group's name |
+| `/hx-group-leave` | It names the group you left, and the tab shows "No group" |
+| ControlCore's settings, HelixCore, Groups | "Groups per player" 5, "Bonus from other groups (%)" 0, "Groups per player: Party" 1; a change is still there after a restart |
+| Set "Groups per player: Party" to 2 and found a second party | Two cards. "Select" on the second, then "Make main"; making the first main again is refused until the next day |
+| The other player founds a group and invites you | An invitation card with "Accept" |
+| `/hx-group-ally <player>`, then the other player does the same | Both answers name both groups, and you cannot hurt each other |
+| `/hx-group-ally <player> --group=<name>` | The offer goes to the group named, not to their main one |
 
 ## Riskiest, in order
 
