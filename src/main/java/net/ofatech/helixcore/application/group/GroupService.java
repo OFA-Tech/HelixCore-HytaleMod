@@ -233,7 +233,7 @@ public final class GroupService implements GroupsApi {
             }
             if (radius != null && cause == null) {
                 others = companions(player);
-                Set<String> partners = partners(mainId, Relation.Benefit.SIGNALS);
+                Set<String> partners = partners(sideId(mainId), Relation.Benefit.SIGNALS);
                 online.stream()
                         .filter(member -> partners.contains(side(member)))
                         .forEach(others::add);
@@ -506,7 +506,29 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized List<Relation> relations(String groupId) {
-        return relations.of(groupId);
+        return relations.of(sideId(groupId));
+    }
+
+    /** Whose side a group is on in relationships: itself. */
+    public String sideId(String groupId) {
+        return groupId;
+    }
+
+    /** What that side is called; empty when there is none. */
+    public synchronized String sideName(String sideId) {
+        Group group = groups.get(sideId);
+        return group == null ? "" : group.name();
+    }
+
+    /** The groups on a side. */
+    public synchronized List<Group> groupsOf(String sideId) {
+        Group group = groups.get(sideId);
+        return group == null ? List.of() : List.of(group);
+    }
+
+    /** The relationship between the sides of two groups. */
+    public synchronized Optional<Relation> between(String groupId, String otherGroupId) {
+        return relations.between(sideId(groupId), sideId(otherGroupId));
     }
 
     @Override
@@ -524,8 +546,8 @@ public final class GroupService implements GroupsApi {
             return Result.failure(atWar());
         }
         boolean holds = between(groupId, otherGroupId, kind).isPresent();
-        if (!holds && relations.offer(groupId, otherGroupId, kind)) {
-            make(new Relation(groupId, otherGroupId, kind, now()));
+        if (!holds && relations.offer(sideId(groupId), sideId(otherGroupId), kind)) {
+            make(new Relation(sideId(groupId), sideId(otherGroupId), kind, now()));
             holds = true;
         }
         return Result.success(new Relation.Offer(groupId, otherGroupId, kind, holds));
@@ -533,7 +555,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized List<Relation.Offer> offers(PlayerId player, String groupId) {
-        return may(player, groupId, Group.Permission.RELATIONS) ? relations.offersTo(groupId) : List.of();
+        return may(player, groupId, Group.Permission.RELATIONS) ? relations.offersTo(sideId(groupId)) : List.of();
     }
 
     @Override
@@ -546,8 +568,14 @@ public final class GroupService implements GroupsApi {
             return Result.failure(atWar());
         }
         return Result.success(between(groupId, otherGroupId, Relation.Kind.RIVAL)
-                .orElseGet(() ->
-                        make(new Relation(groupId, otherGroupId, Relation.Kind.RIVAL, now(), groupId, 0, Map.of()))));
+                .orElseGet(() -> make(new Relation(
+                        sideId(groupId),
+                        sideId(otherGroupId),
+                        Relation.Kind.RIVAL,
+                        now(),
+                        sideId(groupId),
+                        0,
+                        Map.of()))));
     }
 
     @Override
@@ -556,14 +584,14 @@ public final class GroupService implements GroupsApi {
         if (!theirs.isSuccess()) {
             return Result.failure(theirs.error());
         }
-        Optional<Relation> now = relations.between(groupId, otherGroupId);
+        Optional<Relation> now = between(groupId, otherGroupId);
         if (now.isEmpty()) {
             return Result.failure(noRelation());
         }
         if (now.get().kind() == Relation.Kind.WAR) {
             return Result.failure(atWar());
         }
-        if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(groupId)) {
+        if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(sideId(groupId))) {
             return Result.failure(
                     Error.forbidden("Group.NotYours", "Only the group that declared the rivalry can end it."));
         }
@@ -582,7 +610,7 @@ public final class GroupService implements GroupsApi {
         if (partners.isEmpty()) {
             return Result.failure(noRelation());
         }
-        Relation next = partners.get().withBenefits(groupId, ticked);
+        Relation next = partners.get().withBenefits(sideId(groupId), ticked);
         relations.set(next);
         save();
         return Result.success(next);
@@ -594,8 +622,9 @@ public final class GroupService implements GroupsApi {
             return Set.of();
         }
         Set<UUID> members = new HashSet<>();
-        partners(groupId, Relation.Benefit.ONLINE)
-                .forEach(partner -> members.addAll(groups.get(partner).members()));
+        partners(sideId(groupId), Relation.Benefit.ONLINE).stream()
+                .flatMap(partner -> groupsOf(partner).stream())
+                .forEach(partner -> members.addAll(partner.members()));
         members.remove(player.value());
         members.retainAll(online);
         return members;
@@ -630,7 +659,8 @@ public final class GroupService implements GroupsApi {
             return Result.failure(atWar());
         }
         int most = warRules.declaredAtOnce();
-        long declared = wars().stream().filter(war -> war.by().equals(groupId)).count();
+        long declared =
+                wars().stream().filter(war -> war.by().equals(sideId(groupId))).count();
         if (most > 0 && declared >= most) {
             return Result.failure(
                     Error.validation("Group.TooManyWars", "Your group cannot declare another war at the same time."));
@@ -667,8 +697,8 @@ public final class GroupService implements GroupsApi {
         }
         long now = now();
         long fightsFrom = now + Duration.ofHours(warRules.warningHours()).toSeconds();
-        return Result.success(
-                make(new Relation(groupId, otherGroupId, Relation.Kind.WAR, now, groupId, fightsFrom, Map.of())));
+        return Result.success(make(new Relation(
+                sideId(groupId), sideId(otherGroupId), Relation.Kind.WAR, now, sideId(groupId), fightsFrom, Map.of())));
     }
 
     @Override
@@ -681,7 +711,7 @@ public final class GroupService implements GroupsApi {
         if (war.isEmpty()) {
             return Result.failure(noRelation());
         }
-        boolean agreed = relations.offer(groupId, otherGroupId, Relation.Kind.WAR);
+        boolean agreed = relations.offer(sideId(groupId), sideId(otherGroupId), Relation.Kind.WAR);
         if (agreed) {
             unmake(war.get());
         }
@@ -698,10 +728,10 @@ public final class GroupService implements GroupsApi {
         if (!theirs.isSuccess()) {
             return Result.failure(theirs.error());
         }
-        boolean offered = relations.offersTo(otherGroupId).stream()
-                .anyMatch(offer -> offer.from().equals(groupId));
+        boolean offered = relations.offersTo(sideId(otherGroupId)).stream()
+                .anyMatch(offer -> offer.from().equals(sideId(groupId)));
         for (Relation.Kind kind : Relation.Kind.values()) {
-            relations.takeBack(groupId, otherGroupId, kind);
+            relations.takeBack(sideId(groupId), sideId(otherGroupId), kind);
         }
         return Result.success(offered);
     }
@@ -785,7 +815,7 @@ public final class GroupService implements GroupsApi {
     }
 
     private Set<String> warsOf(String groupId) {
-        return relations.of(groupId).stream()
+        return relations(groupId).stream()
                 .filter(relation -> relation.kind() == Relation.Kind.WAR)
                 .map(Relation::id)
                 .collect(Collectors.toSet());
@@ -806,8 +836,7 @@ public final class GroupService implements GroupsApi {
         return waiting(player).map(waits -> {
             List<String> wars = wars().stream()
                     .filter(war -> waits.wars().contains(war.id()))
-                    .map(war -> groups.get(war.by()).name() + " against "
-                            + groups.get(war.other(war.by())).name())
+                    .map(war -> sideName(war.by()) + " against " + sideName(war.other(war.by())))
                     .toList();
             return "You lost your main group during a war. You get a new one when "
                     + (wars.size() == 1 ? "this war ends: " : "these wars end: ") + String.join(", ", wars)
@@ -830,8 +859,7 @@ public final class GroupService implements GroupsApi {
         }
         Group mine = mainOf(attacker.value());
         Group theirs = mainOf(target.value());
-        Optional<Relation> sides =
-                mine == null || theirs == null ? Optional.empty() : relations.between(mine.id(), theirs.id());
+        Optional<Relation> sides = mine == null || theirs == null ? Optional.empty() : between(mine.id(), theirs.id());
         if (sides.isPresent() && sides.get().fighting(now())) {
             return HarmRule.WAR;
         }
@@ -867,8 +895,8 @@ public final class GroupService implements GroupsApi {
         return theirs == null ? Result.failure(noSuchGroup()) : Result.success(theirs);
     }
 
-    private Optional<Relation> between(String side, String other, Relation.Kind kind) {
-        return relations.between(side, other).filter(relation -> relation.kind() == kind);
+    private Optional<Relation> between(String groupId, String otherGroupId, Relation.Kind kind) {
+        return between(groupId, otherGroupId).filter(relation -> relation.kind() == kind);
     }
 
     // The partners of a side with which both share this.
@@ -881,7 +909,7 @@ public final class GroupService implements GroupsApi {
 
     // Whose side a player is on in relationships: their main group; blank, which is no side, when they have none.
     private String side(UUID member) {
-        return mainId(PlayerId.of(member));
+        return sideId(mainId(PlayerId.of(member)));
     }
 
     private Relation make(Relation next) {

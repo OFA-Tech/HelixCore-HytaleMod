@@ -6,7 +6,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.PlayerId;
-import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
 
 /** Tells the members who are online what their groups became to others, and who joins which enemies they have. */
@@ -29,8 +28,10 @@ public final class RelationNews {
     /** Tells the members of both sides who are online. */
     public void changed(Relation.Change change) {
         Relation relation = change.relation();
-        Set<UUID> members = new HashSet<>(groups.onlineIn(relation.first()));
-        members.addAll(groups.onlineIn(relation.second()));
+        Set<UUID> members = new HashSet<>();
+        Stream.of(relation.first(), relation.second())
+                .flatMap(side -> groups.groupsOf(side).stream())
+                .forEach(group -> members.addAll(groups.onlineIn(group.id())));
         String title = relation.kind() == Relation.Kind.WAR ? "War" : "Groups";
         String text = text(change.step(), relation);
         members.forEach(member -> teller.tell(PlayerId.of(member), title, text));
@@ -62,8 +63,9 @@ public final class RelationNews {
         return " The fighting starts " + DiplomacyCommands.starting(groups.hoursUntil(war.fightsFrom())) + ".";
     }
 
-    private String name(String groupId) {
-        return groups.find(groupId).map(Group::name).orElse("a group that is no more");
+    private String name(String sideId) {
+        String name = groups.sideName(sideId);
+        return name.isEmpty() ? "a group that is no more" : name;
     }
 
     /** Tells a player who joined the server which groups their main group is at war with. */
@@ -74,7 +76,7 @@ public final class RelationNews {
                         .forEach(war -> teller.tell(
                                 player,
                                 "War",
-                                mine.name() + " is at war with " + name(war.other(mine.id())) + "."
+                                mine.name() + " is at war with " + name(war.other(groups.sideId(mine.id()))) + "."
                                         + (groups.hoursUntil(war.fightsFrom()) == 0 ? "" : starts(war)))));
     }
 }

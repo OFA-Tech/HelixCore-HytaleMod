@@ -515,8 +515,8 @@ public final class HubTabs {
         List<Card> cards = new ArrayList<>();
         boolean manages = groups.may(player, mine, Group.Permission.RELATIONS);
         for (Relation relation : groups.relations(mine)) {
-            String other = relation.other(mine);
-            String name = groupName(groups, other);
+            String other = relation.other(groups.sideId(mine));
+            String name = groups.sideName(other);
             String target = "|" + mine + "|" + other;
             boolean war = relation.kind() == Relation.Kind.WAR;
             long hours = groups.hoursUntil(relation.fightsFrom());
@@ -528,7 +528,7 @@ public final class HubTabs {
             };
             // Only the side that declared a rivalry can end it.
             boolean presses = manages
-                    && (relation.kind() != Relation.Kind.RIVAL || relation.by().equals(mine));
+                    && (relation.kind() != Relation.Kind.RIVAL || relation.by().equals(groups.sideId(mine)));
             cards.add(new Card(
                     war ? Suit.RED : Suit.GREEN,
                     name,
@@ -541,8 +541,9 @@ public final class HubTabs {
                     presses));
             if (manages && relation.kind() == Relation.Kind.PARTNER) {
                 for (Relation.Benefit benefit : Relation.Benefit.values()) {
-                    boolean ticked =
-                            relation.benefits().getOrDefault(mine, Set.of()).contains(benefit);
+                    boolean ticked = relation.benefits()
+                            .getOrDefault(groups.sideId(mine), Set.of())
+                            .contains(benefit);
                     cards.add(new Card(
                             Suit.GREEN,
                             benefit == Relation.Benefit.ONLINE
@@ -576,7 +577,7 @@ public final class HubTabs {
             };
             cards.add(Card.press(
                     Suit.VIOLET,
-                    what + " offered by " + groupName(groups, offer.from()),
+                    what + " offered by " + groups.sideName(offer.from()),
                     "",
                     "",
                     Mark.LIVE,
@@ -589,15 +590,15 @@ public final class HubTabs {
     private static String relationAct(GroupService groups, PlayerId player, String[] parts) {
         String mine = parts[1];
         String other = parts[2];
-        String name = groupName(groups, other);
+        String name = groups.sideName(groups.sideId(other));
         return switch (parts[0]) {
             case "relation-end" -> said(groups.end(player, mine, other), ended -> name + " and you are neutral now.");
             case "relation-share" -> {
                 Relation.Benefit benefit = Relation.Benefit.valueOf(parts[3]);
                 Set<Relation.Benefit> ticked = new HashSet<>();
-                groups.relations(mine).stream()
-                        .filter(relation -> relation.has(other))
-                        .forEach(relation -> ticked.addAll(relation.benefits().getOrDefault(mine, Set.of())));
+                groups.between(mine, other)
+                        .ifPresent(relation ->
+                                ticked.addAll(relation.benefits().getOrDefault(groups.sideId(mine), Set.of())));
                 boolean stops = ticked.remove(benefit);
                 if (!stops) {
                     ticked.add(benefit);
@@ -624,10 +625,6 @@ public final class HubTabs {
                                         + ".");
             }
         };
-    }
-
-    private static String groupName(GroupService groups, String groupId) {
-        return groups.find(groupId).map(Group::name).orElse("");
     }
 
     // One card per group the player is in, per invitation to them and per answer to who asks to join.

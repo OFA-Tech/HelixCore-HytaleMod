@@ -116,6 +116,26 @@ class WarTest {
     }
 
     @Test
+    void aGroupIsItsOwnSide() {
+        assertThat(groups.sideId(ana)).isEqualTo(ana);
+        assertThat(groups.sideName(ana)).isEqualTo("Ana Clan");
+        assertThat(groups.sideName("nobody")).isEmpty();
+        assertThat(groups.groupsOf(ana)).extracting(Group::id).containsExactly(ana);
+        assertThat(groups.groupsOf("nobody")).isEmpty();
+    }
+
+    @Test
+    void theRelationOfTwoGroupsIsFoundFromEither() {
+        assertThat(groups.between(ana, bo)).isEmpty();
+
+        groups.war(ANA, ana, bo);
+
+        assertThat(groups.between(ana, bo)).map(Relation::kind).contains(Kind.WAR);
+        assertThat(groups.between(bo, ana)).isEqualTo(groups.between(ana, bo));
+        assertThat(groups.between(ana, cy)).isEmpty();
+    }
+
+    @Test
     void warStartsAfterTheWarning() {
         ally(ANA, ana, BO, bo);
         shareAParty();

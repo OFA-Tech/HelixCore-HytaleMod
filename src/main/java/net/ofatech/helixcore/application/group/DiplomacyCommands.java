@@ -183,7 +183,7 @@ public final class DiplomacyCommands {
 
     /** Such as "Ana Clan against Bo Clan". */
     public String sides(Relation war) {
-        return name(war.by()) + " against " + name(war.other(war.by()));
+        return groups.sideName(war.by()) + " against " + groups.sideName(war.other(war.by()));
     }
 
     private String when(long second) {
@@ -199,9 +199,7 @@ public final class DiplomacyCommands {
     }
 
     private Optional<Relation> relation(String mine, String theirs) {
-        return groups.relations(mine).stream()
-                .filter(relation -> relation.has(theirs))
-                .findFirst();
+        return groups.between(mine, theirs);
     }
 
     /**
@@ -294,8 +292,9 @@ public final class DiplomacyCommands {
     }
 
     private boolean allied(String groupId, String other) {
-        return groups.relations(groupId).stream()
-                .anyMatch(relation -> relation.has(other) && relation.kind() == Relation.Kind.ALLY);
+        return groups.between(groupId, other)
+                .filter(relation -> relation.kind() == Relation.Kind.ALLY)
+                .isPresent();
     }
 
     private Optional<Group> target(PlayerId other, String named) {

@@ -84,11 +84,16 @@ public final class ContractService implements ContractsApi {
      * @param loaded the groups the contracts name, by id
      * @param gone those that are certainly over; one in neither is damaged in the save
      */
-    private record Known(Map<String, Group> loaded, Set<String> gone, List<Relation> wars) {
+    private record Known(Map<String, Group> loaded, Set<String> gone, List<Relation> wars, Map<String, String> sides) {
+
+        // Whose side a group the contracts name is on.
+        String side(String groupId) {
+            return sides.getOrDefault(groupId, groupId);
+        }
 
         Optional<Relation> war(String groupId, String otherGroupId) {
             return wars.stream()
-                    .filter(war -> Set.of(war.first(), war.second()).equals(Set.of(groupId, otherGroupId)))
+                    .filter(war -> Set.of(war.first(), war.second()).equals(Set.of(side(groupId), side(otherGroupId))))
                     .findFirst();
         }
     }
@@ -543,7 +548,10 @@ public final class ContractService implements ContractsApi {
                         contract.parties().get(Side.DOER).groupId())
                 .filter(one -> one.since() < contract.endsAt());
         if (war.isPresent()) {
-            Side by = contract.sideOf(war.get().by()).orElseThrow();
+            Side by = known.side(contract.parties().get(Side.PAYER).groupId())
+                            .equals(war.get().by())
+                    ? Side.PAYER
+                    : Side.DOER;
             return Optional.of(broken(contract, by, "declaring war on " + name(contract, by.other())));
         }
         return now >= contract.endsAt()
@@ -615,15 +623,17 @@ public final class ContractService implements ContractsApi {
     private Known known() {
         Map<String, Group> loaded = new HashMap<>();
         Set<String> gone = new HashSet<>();
+        Map<String, String> sides = new HashMap<>();
         for (Contract contract : saved.contracts()) {
             for (String id : groupsOf(contract)) {
+                sides.put(id, groups.sideId(id));
                 groups.find(id).ifPresent(group -> loaded.put(group.id(), group));
                 if (groups.gone(id)) {
                     gone.add(id);
                 }
             }
         }
-        return new Known(loaded, gone, groups.wars());
+        return new Known(loaded, gone, groups.wars(), sides);
     }
 
     // Its sides, and the group that hired fighters are sent against.
