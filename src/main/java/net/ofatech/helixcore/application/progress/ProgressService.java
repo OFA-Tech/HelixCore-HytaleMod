@@ -375,7 +375,12 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public synchronized Result<Quest> claim(PlayerId player, String questId) {
+    public Result<Quest> claim(PlayerId player, String questId) {
+        // The signal goes out without the lock, as in signal(...).
+        return claiming(player, questId).onSuccess(quest -> signal(player, "quest:" + quest.id(), 1));
+    }
+
+    private synchronized Result<Quest> claiming(PlayerId player, String questId) {
         return known(questId).flatMap(quest -> {
             Quest.State state = quests(player);
             if (state.claimed().contains(quest.id())) {
@@ -388,7 +393,6 @@ public final class ProgressService implements ProgressApi {
             saveQuests(player, quest.claimed(state));
             addSkillPoints(player, quest.skillPoints());
             syncQuests(player);
-            signal(player, "quest:" + quest.id(), 1);
             return Result.success(quest);
         });
     }

@@ -166,6 +166,20 @@ class ProgressServiceTest {
     }
 
     @Test
+    void listenersHearOfAClaimedQuestWithoutTheLock() {
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 3);
+        progress.signal(ANA, "ability:demo:pounce", 1);
+        List<String> heard = new java.util.ArrayList<>();
+        progress.onSignal((player, signal, amount) -> heard.add(signal + " " + Thread.holdsLock(progress)));
+
+        progress.claim(ANA, "demo:first-hunt");
+        progress.claim(ANA, "demo:first-hunt");
+
+        assertThat(heard).containsExactly("quest:demo:first-hunt false");
+    }
+
+    @Test
     void progressSurvivesARestartAndComesBackWhenThePlayerJoins() {
         progress.addSkillPoints(ANA, 3);
         progress.buy(ANA, "demo:hunter", "tough");
