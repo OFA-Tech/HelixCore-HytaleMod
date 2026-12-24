@@ -1,11 +1,14 @@
 package net.ofatech.helixcore.api;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.world.Home;
 
 /**
  * Hytale's encounters, and what HelixCore pays those who fought in them. Get it with {@link HelixCoreApi#encounters()}.
@@ -30,6 +33,52 @@ public interface EncountersApi {
             players = Set.copyOf(players);
         }
     }
+
+    /**
+     * An encounter in a loaded part of a world.
+     *
+     * @param run its entity id
+     * @param encounter the encounter's id
+     * @param at where it was when it started or loaded
+     */
+    record Running(UUID run, String encounter, Home.Spot at) {}
+
+    /**
+     * @return the ids of the encounters that can be started, in order
+     */
+    List<String> installed();
+
+    /**
+     * Starts an encounter. Call it from any thread; it waits for the world's answer.
+     *
+     * @param encounter the id of an installed encounter
+     * @return the run's entity id; empty if there is no such encounter or the world is not loaded
+     */
+    Optional<UUID> start(String encounter, Home.Spot at);
+
+    /**
+     * Stops a run and removes the creatures it spawned. Nobody is paid for it.
+     *
+     * @return whether it was running
+     */
+    boolean stop(UUID run);
+
+    /**
+     * @return every encounter in a loaded part of a world, by encounter id
+     */
+    List<Running> running();
+
+    /**
+     * @param listener told when an encounter starts, also when one is loaded again, which starts its fight over;
+     *     in order, on a thread that is not a world's
+     */
+    void onStart(Consumer<Running> listener);
+
+    /**
+     * @param listener told when an encounter is stopped, removed or unloaded; in order, on a thread that is not a
+     *     world's
+     */
+    void onEnd(Consumer<Running> listener);
 
     default void reward(EncounterReward reward) {
         reward(HelixCoreApi.UNNAMED_MOD, 0, reward);

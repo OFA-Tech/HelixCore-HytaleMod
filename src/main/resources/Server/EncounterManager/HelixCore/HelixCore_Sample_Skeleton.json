@@ -1,0 +1,124 @@
+{
+  "$Comment": "A sample: one of Hytale's elite skeletons in two phases, paid with HelixReward. It only runs when an admin or a mod starts it.",
+  "Class": "EncounterManager",
+  "Type": "Generic",
+  "StartState": "Start",
+  "CleanupOnRemove": true,
+  "Instructions": [
+    {
+      "$Comment": "Nothing moves on without a player near, so an unloaded skeleton is not taken for a dead one.",
+      "Sensor": {
+        "Type": "Player",
+        "Range": 40,
+        "Collector": { "Type": "EncounterMembers" }
+      },
+      "Instructions": [
+        {
+          "Sensor": { "Type": "State", "State": "Start" },
+          "Instructions": [
+            {
+              "$Comment": "After a reload the skeleton may still be there: go on with it instead of calling a second one.",
+              "Sensor": { "Type": "Target", "Range": 100, "TargetSlot": "Boss" },
+              "Actions": [ { "Type": "State", "State": "Phase_1" } ]
+            },
+            {
+              "Actions": [
+                {
+                  "Type": "Spawn",
+                  "Kind": "Skeleton_Elite",
+                  "SpawnAngle": 360,
+                  "DistanceRange": [ 3, 6 ],
+                  "CountRange": [ 1, 1 ],
+                  "DelayRange": [ 0, 0 ]
+                },
+                { "Type": "State", "State": "Spawning" }
+              ]
+            }
+          ]
+        },
+        {
+          "Sensor": { "Type": "State", "State": "Spawning" },
+          "Instructions": [
+            {
+              "Sensor": {
+                "Type": "Mob",
+                "Range": 12,
+                "LockOnTarget": true,
+                "LockedTargetSlot": "Boss",
+                "Rebind": true,
+                "Filters": [
+                  { "Type": "NPCGroup", "IncludeGroups": [ "Skeleton_Elite_Encounter_Target" ] }
+                ]
+              },
+              "Actions": [
+                { "Type": "SetEncounterBossBar", "Name": "server.npcRoles.Skeleton_Elite.name" },
+                { "Type": "State", "State": "Phase_1" }
+              ]
+            }
+          ]
+        },
+        {
+          "Sensor": { "Type": "State", "State": "Phase_1" },
+          "Instructions": [
+            {
+              "$Comment": "The change of phase is the one in Hytale's Encounter_Skeleton_Elite.",
+              "Sensor": {
+                "Type": "Target",
+                "Range": 100,
+                "TargetSlot": "Boss",
+                "Filters": [
+                  {
+                    "Type": "Stat",
+                    "StatTarget": "Value",
+                    "RelativeTo": "Health",
+                    "Stat": "Health",
+                    "RelativeToTarget": "Max",
+                    "ValueRange": [ 0, 0.2 ]
+                  }
+                ]
+              },
+              "ActionsBlocking": true,
+              "Actions": [
+                { "Type": "SetTargetNPCInvulnerable", "Invulnerable": true },
+                {
+                  "Type": "ChangeTargetRole",
+                  "Role": "Skeleton_Elite_Phase_2",
+                  "ChangeAppearance": true,
+                  "State": "Combat.Revive"
+                },
+                { "Type": "State", "State": "Phase_2" }
+              ]
+            },
+            {
+              "$Comment": "One great blow can kill it before the second phase.",
+              "Reference": "Encounter_Macro_Transition_TargetGone",
+              "Modify": { "_ExportStates": [ "Complete" ], "Slot": "Boss", "Range": 100 }
+            }
+          ]
+        },
+        {
+          "Sensor": { "Type": "State", "State": "Phase_2" },
+          "Instructions": [
+            {
+              "Reference": "Encounter_Macro_Transition_TargetGone",
+              "Modify": { "_ExportStates": [ "Complete" ], "Slot": "Boss", "Range": 100 }
+            }
+          ]
+        },
+        {
+          "Sensor": { "Type": "State", "State": "Complete" },
+          "Instructions": [
+            {
+              "Sensor": { "Type": "Any", "Once": true },
+              "Actions": [
+                { "Type": "ClearEncounterBossBar" },
+                { "Type": "HelixReward", "Reward": "helixcore:sample-skeleton" }
+              ]
+            },
+            { "Actions": [ { "Type": "Nothing" } ] }
+          ]
+        }
+      ]
+    }
+  ]
+}

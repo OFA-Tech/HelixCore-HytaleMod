@@ -56,6 +56,7 @@ import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
+import net.ofatech.helixcore.application.creature.EncounterCommands;
 import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
@@ -163,6 +164,7 @@ public final class Main extends JavaPlugin {
     private static final String CONTROLCORE_API = "2.7.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
+    private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
 
     // Kept so that the constructs still standing can be taken away when the server stops.
     private HytaleConstructs constructs;
@@ -521,6 +523,7 @@ public final class Main extends JavaPlugin {
                 errors);
         encounters.announce(news);
         HytaleEncounters encounterWorld = new HytaleEncounters(encounters, errors);
+        encounters.world(encounterWorld);
         encounterWorld.registerAction();
         getEntityStoreRegistry().registerSystem(encounterWorld.tracker());
         getEntityStoreRegistry().registerSystem(encounterWorld.fights());
@@ -821,6 +824,25 @@ public final class Main extends JavaPlugin {
                     memories.forget(forgotten);
                     return "Every creature forgets " + args.get(0) + ".";
                 });
+        EncounterCommands encounterCommands = new EncounterCommands(encounters, new HytaleTravel(errors));
+        command(
+                "hx-encounters",
+                "Lists the encounters you can start and the ones that run",
+                ENCOUNTERS,
+                java.util.List.of(),
+                (admin, args) -> encounterCommands.list(admin));
+        command(
+                "hx-encounter-start",
+                "Starts an encounter where you stand",
+                ENCOUNTERS,
+                java.util.List.of("encounter"),
+                (admin, args) -> encounterCommands.start(admin, args.get(0)));
+        command(
+                "hx-encounter-stop",
+                "Stops an encounter by its number in /hx-encounters",
+                ENCOUNTERS,
+                java.util.List.of("number"),
+                (admin, args) -> encounterCommands.stop(admin, args.get(0)));
 
         forms.upkeep(energies, (player, title, body) -> notices.post(player, title, body));
         progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
@@ -1838,26 +1860,32 @@ public final class Main extends JavaPlugin {
                         : "There is no drill " + args.get(0) + ".");
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
         HytaleHub hub = new HytaleHub(
-                player -> new HubSession(
-                        player,
-                        java.util.List.of(
-                                HubTabs.character(
-                                        levels, choices, genetics, energies, standings, afflictions, needs, aging),
-                                HubTabs.skills(
-                                        progress,
-                                        id -> abilities
-                                                .find(id)
-                                                .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
-                                                .orElse(id)),
-                                HubTabs.quests(progress),
-                                HubTabs.shop(shop, energies),
-                                HubTabs.group(groups, Main::nameOf),
-                                HubTabs.summons(summons),
-                                HubTabs.constructs(designs),
-                                HubTabs.weapons(weapons, progress),
-                                HubTabs.training(training),
-                                HubTabs.travel(travel),
-                                HubTabs.bonds(bonds, Main::nameOf))),
+                player -> {
+                    java.util.function.Predicate<PlayerId> mayRun =
+                            admin -> controlCore.permissions().has(admin, ENCOUNTERS);
+                    java.util.List<HubSession.Tab> tabs = new java.util.ArrayList<>(java.util.List.of(
+                            HubTabs.character(
+                                    levels, choices, genetics, energies, standings, afflictions, needs, aging),
+                            HubTabs.skills(
+                                    progress,
+                                    id -> abilities
+                                            .find(id)
+                                            .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                                            .orElse(id)),
+                            HubTabs.quests(progress),
+                            HubTabs.shop(shop, energies),
+                            HubTabs.group(groups, Main::nameOf),
+                            HubTabs.summons(summons),
+                            HubTabs.constructs(designs),
+                            HubTabs.weapons(weapons, progress),
+                            HubTabs.training(training),
+                            HubTabs.travel(travel),
+                            HubTabs.bonds(bonds, Main::nameOf)));
+                    if (mayRun.test(player)) {
+                        tabs.add(HubTabs.encounters(encounters, encounterCommands, mayRun));
+                    }
+                    return new HubSession(player, tabs);
+                },
                 theme::get,
                 (page, player) -> {
                     if (page.equals("wheel")) {

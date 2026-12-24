@@ -1,0 +1,63 @@
+package net.ofatech.helixcore.application.creature;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.event.Subscription;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.EncountersApi;
+import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.world.Home;
+
+/** Encounters in a world made of a list. */
+public final class FakeEncounters implements EncountersApi {
+
+    public final List<Running> runs = new ArrayList<>();
+
+    @Override
+    public List<String> installed() {
+        return List.of("Arena", "Den");
+    }
+
+    @Override
+    public Optional<UUID> start(String encounter, Home.Spot at) {
+        if (!installed().contains(encounter)) {
+            return Optional.empty();
+        }
+        UUID run = new UUID(1, runs.size() + 1);
+        runs.add(new Running(run, encounter, at));
+        return Optional.of(run);
+    }
+
+    @Override
+    public boolean stop(UUID run) {
+        return runs.removeIf(running -> running.run().equals(run));
+    }
+
+    @Override
+    public List<Running> running() {
+        return List.copyOf(runs);
+    }
+
+    @Override
+    public Set<PlayerId> fighters(UUID run) {
+        return Set.of();
+    }
+
+    @Override
+    public void onStart(Consumer<Running> listener) {}
+
+    @Override
+    public void onEnd(Consumer<Running> listener) {}
+
+    @Override
+    public void onReward(Consumer<Paid> listener) {}
+
+    @Override
+    public Subscription reward(String modId, int priority, EncounterReward reward) {
+        throw new UnsupportedOperationException();
+    }
+}

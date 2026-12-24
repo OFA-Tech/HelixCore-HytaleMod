@@ -205,6 +205,9 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now. Takes an online player's name, or a player id for someone offline |
+| `/hx-encounters` | Lists the encounters you can start and, with numbers, the ones that run. This and the next two need `ofatech.helixcore.encounters` instead |
+| `/hx-encounter-start <encounter>` | Starts an encounter where you stand |
+| `/hx-encounter-stop <number>` | Stops the encounter with that number in the list you were last shown, and removes the creatures it spawned |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |

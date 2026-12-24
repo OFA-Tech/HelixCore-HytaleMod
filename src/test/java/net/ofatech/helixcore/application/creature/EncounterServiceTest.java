@@ -19,6 +19,7 @@ import net.ofatech.helixcore.api.EncountersApi.Paid;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,7 @@ class EncounterServiceTest {
     private static final PlayerId ANA = PlayerId.of(new UUID(0, 1));
     private static final PlayerId BO = PlayerId.of(new UUID(0, 2));
     private static final PlayerId CY = PlayerId.of(new UUID(0, 3));
+    private static final Home.Spot HERE = new Home.Spot("default", 1, 2, 3);
     private static final UUID RUN = new UUID(0, 0xe1);
     private static final UUID NEXT_RUN = new UUID(0, 0xe2);
     private static final List<Action> PRIZE = List.of(new Action.Xp(50));
@@ -92,7 +94,7 @@ class EncounterServiceTest {
     }
 
     private void fight(UUID run, PlayerId... players) {
-        encounters.began(run, "Den", "lineage-" + run);
+        encounters.began(run, "Den", "lineage-" + run, HERE);
         for (PlayerId player : players) {
             encounters.fought("lineage-" + run, player);
         }

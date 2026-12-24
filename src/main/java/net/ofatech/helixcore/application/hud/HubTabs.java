@@ -640,6 +640,67 @@ public final class HubTabs {
                 });
     }
 
+    /**
+     * The encounters that can be started and the ones that run, for admins.
+     *
+     * @param allowed who may use it; asked again on every click
+     */
+    public static Tab encounters(
+            net.ofatech.helixcore.api.EncountersApi encounters,
+            net.ofatech.helixcore.application.creature.EncounterCommands commands,
+            java.util.function.Predicate<PlayerId> allowed) {
+        return new Simple(
+                "encounters",
+                "Encounters",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    if (allowed.test(player)) {
+                        for (var run : encounters.running()) {
+                            cards.add(new Card(
+                                    Suit.RED,
+                                    run.encounter(),
+                                    encounters.fighters(run.run()).size() + " fought",
+                                    "In " + net.ofatech.helixcore.application.creature.EncounterCommands.place(run),
+                                    Mark.LIVE,
+                                    "Running",
+                                    "Stop",
+                                    "stop|" + run.run(),
+                                    true));
+                        }
+                        for (String id : encounters.installed()) {
+                            cards.add(Card.press(
+                                    Suit.GOLD,
+                                    id,
+                                    "",
+                                    "Starts where you stand",
+                                    Mark.PLAIN,
+                                    "Start here",
+                                    "start|" + id));
+                        }
+                    }
+                    return new Page(
+                            "Encounters",
+                            cards.isEmpty() ? "There is no encounter to start." : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    if (!allowed.test(player)) {
+                        return "You may not do that.";
+                    }
+                    if (action.startsWith("start|")) {
+                        return commands.start(player, action.substring(6));
+                    }
+                    return encounters.running().stream()
+                            .filter(run -> action.equals("stop|" + run.run()))
+                            .findFirst()
+                            .map(commands::stop)
+                            .orElse("That is no longer running.");
+                });
+    }
+
     /** The places a player has found, each to travel to, and the ones still to find. */
     public static Tab travel(net.ofatech.helixcore.application.progress.TravelService travel) {
         return new Simple(

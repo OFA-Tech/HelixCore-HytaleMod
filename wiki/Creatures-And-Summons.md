@@ -94,7 +94,20 @@ A pack says what that name gives:
   wait. A name no pack registered only fires its signal, with the 20 hours.
 - If the encounter unloads, its list of fighters starts again.
 
-In code, `api.encounters()` registers rewards, reads who fought in a run and tells listeners who was paid.
+### Starting and stopping
+
+Whoever has the permission `ofatech.helixcore.encounters` gets an Encounters tab in the hub: every installed encounter
+with "Start here", and every running one with "Stop". `/hx-encounters`, `/hx-encounter-start` and
+`/hx-encounter-stop` do the same. Stopping removes the creatures the encounter spawned that are loaded, and pays nobody.
+A finished encounter stays in the list until it is stopped, unless its file removes it.
+
+`HelixCore_Sample_Skeleton` is a small sample with two phases, made of Hytale's own elite skeleton. It never starts by
+itself. Its reward, `helixcore:sample-skeleton`, gives nothing until a pack says what it gives. Start it away from
+other elite skeletons, because it follows the nearest one.
+
+In code, `api.encounters()` does all of this: `installed`, `start`, `stop` and `running`, `reward` and `fighters`, and
+the listeners `onStart`, `onEnd` and `onReward`. An encounter that loads again starts its fight over, so it is
+announced as a start too.
 
 ## Summons
 

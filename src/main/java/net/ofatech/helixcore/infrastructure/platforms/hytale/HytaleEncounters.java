@@ -2,6 +2,7 @@ package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
 import com.google.gson.JsonElement;
 import com.hypixel.hytale.builtin.encountermanager.EncounterManager;
+import com.hypixel.hytale.builtin.encountermanager.EncounterManagerPlugin;
 import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
@@ -12,11 +13,18 @@ import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.entity.nameplate.Nameplate;
+import com.hypixel.hytale.server.core.modules.entity.component.HiddenFromAdventurePlayers;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.asset.builder.Builder;
@@ -30,16 +38,27 @@ import com.hypixel.hytale.server.npc.instructions.Action;
 import com.hypixel.hytale.server.npc.instructions.ExecutionSupport;
 import com.hypixel.hytale.server.npc.sensorinfo.InfoProvider;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.creature.EncounterService;
+import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.ports.EncounterWorld;
+import org.joml.Vector3d;
 
 /** Everything HelixCore touches of Hytale's encounters: which run, who fights in them, and the reward action. */
-public final class HytaleEncounters {
+public final class HytaleEncounters implements EncounterWorld {
 
     private final EncounterService encounters;
     private final BiConsumer<String, Throwable> errors;
@@ -68,6 +87,101 @@ public final class HytaleEncounters {
         return new Fights();
     }
 
+    @Override
+    public List<String> installed() {
+        return NPCPlugin.get().getBuilderManager().getAllBuilders().values().stream()
+                .filter(info -> info.getBuilder().category() == EncounterManager.class
+                        && info.getBuilder().isSpawnable())
+                .map(info -> info.getKeyName())
+                .toList();
+    }
+
+    // The same parts as Hytale's own command /encounter add.
+    @Override
+    public Optional<UUID> start(String encounter, Home.Spot at) {
+        return ask(
+                at.world(),
+                world -> {
+                    var holder = EntityStore.REGISTRY.newHolder();
+                    UUID run = UUID.randomUUID();
+                    TransformComponent place = new TransformComponent();
+                    place.setPosition(new Vector3d(at.x(), at.y(), at.z()));
+                    var model = EncounterManagerPlugin.get().getMarkerModel();
+                    holder.addComponent(
+                            EncounterManager.getComponentType(),
+                            new EncounterManager(encounter, NPCPlugin.get().getIndex(encounter)));
+                    holder.addComponent(TransformComponent.getComponentType(), place);
+                    holder.addComponent(Nameplate.getComponentType(), new Nameplate(encounter));
+                    holder.addComponent(UUIDComponent.getComponentType(), new UUIDComponent(run));
+                    holder.ensureComponent(HiddenFromAdventurePlayers.getComponentType());
+                    holder.addComponent(ModelComponent.getComponentType(), new ModelComponent(model));
+                    holder.addComponent(PersistentModel.getComponentType(), new PersistentModel(model.toReference()));
+                    Ref<EntityStore> added = world.getEntityStore().getStore().addEntity(holder, AddReason.SPAWN);
+                    return added == null || !added.isValid() ? Optional.<UUID>empty() : Optional.of(run);
+                },
+                Optional.empty());
+    }
+
+    @Override
+    public boolean stop(UUID run, String worldName) {
+        return ask(
+                worldName,
+                world -> {
+                    Ref<EntityStore> entity = world.getEntityStore().getRefFromUUID(run);
+                    if (entity == null || !entity.isValid()) {
+                        return false;
+                    }
+                    Store<EntityStore> store = world.getEntityStore().getStore();
+                    SpawnLineage lineage = store.getComponent(entity, SpawnLineage.getComponentType());
+                    store.removeEntity(entity, RemoveReason.REMOVE);
+                    if (lineage != null && lineage.getLineageId() != null) {
+                        removeSpawned(store, lineage.getLineageId());
+                    }
+                    return true;
+                },
+                false);
+    }
+
+    // Hytale does this itself only for encounters whose file sets CleanupOnRemove.
+    private static void removeSpawned(Store<EntityStore> store, String lineage) {
+        List<Ref<EntityStore>> spawned = new ArrayList<>();
+        BiConsumer<ArchetypeChunk<EntityStore>, CommandBuffer<EntityStore>> collect = (chunk, commands) -> {
+            for (int index = 0; index < chunk.size(); index++) {
+                SpawnLineage own = chunk.getComponent(index, SpawnLineage.getComponentType());
+                if (own != null
+                        && lineage.equals(own.getLineageId())
+                        && chunk.getComponent(index, PlayerRef.getComponentType()) == null) {
+                    spawned.add(chunk.getReferenceTo(index));
+                }
+            }
+        };
+        store.forEachChunk(SpawnLineage.getComponentType(), collect);
+        for (Ref<EntityStore> creature : spawned) {
+            if (creature.isValid()) {
+                store.removeEntity(creature, RemoveReason.REMOVE);
+            }
+        }
+    }
+
+    private <T> T ask(String worldName, Function<World, T> work, T absent) {
+        World world = Universe.get().getWorld(worldName);
+        if (world == null || !world.isAlive()) {
+            return absent;
+        }
+        try {
+            return world.isInThread()
+                    ? work.apply(world)
+                    : CompletableFuture.supplyAsync(() -> work.apply(world), world)
+                            .get(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return absent;
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            errors.accept("Could not start or stop an encounter in " + worldName, e);
+            return absent;
+        }
+    }
+
     private final class Tracker extends RefSystem<EntityStore> {
 
         @Nonnull
@@ -85,13 +199,21 @@ public final class HytaleEncounters {
             EncounterManager encounter = commands.getComponent(ref, EncounterManager.getComponentType());
             UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
             SpawnLineage lineage = commands.getComponent(ref, SpawnLineage.getComponentType());
+            TransformComponent place = commands.getComponent(ref, TransformComponent.getComponentType());
             // Hytale gives no lineage to an encounter whose file it could not build.
             if (encounter != null
                     && encounter.getEncounterId() != null
                     && id != null
+                    && place != null
                     && lineage != null
                     && lineage.getLineageId() != null) {
-                encounters.began(id.getUuid(), encounter.getEncounterId(), lineage.getLineageId());
+                var at = place.getPosition();
+                String world = store.getExternalData().getWorld().getName();
+                encounters.began(
+                        id.getUuid(),
+                        encounter.getEncounterId(),
+                        lineage.getLineageId(),
+                        new Home.Spot(world, at.x, at.y, at.z));
             }
         }
 

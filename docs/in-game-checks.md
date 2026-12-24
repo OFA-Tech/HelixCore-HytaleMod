@@ -40,4 +40,7 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 |---|---|---|
 | A boss keeps its health when its role changes | Watch the boss bar at a phase change | Copy the health part across in `HytaleEncounters` |
 | The boss bar shows and goes away | Fight, leave the area, come back, win | Hytale's own part; correct the sample file |
+| An encounter HelixCore starts is built like one from `/encounter add` | Start `HelixCore_Sample_Skeleton` from the hub's Encounters tab and see a skeleton come | `HytaleEncounters.start`: compare its parts with Hytale's `EncounterCommand` |
+| Stopping removes the encounter and what it spawned | Stop the sample in each phase and see the skeleton go | `HytaleEncounters.stop` and `removeSpawned` |
+| The sample's file loads, changes phase at 20% health and pays once at the end | Look for errors about it in the log at start, then fight it to the end | `HelixCore_Sample_Skeleton.json`: compare it with Hytale's `Encounter_Skeleton_Elite` |
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |

@@ -52,8 +52,9 @@ Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updatin
 | `ofatech.helixcore.admin` | The admin [commands](Commands) |
 | `ofatech.helixcore.flight.break` | Breaking blocks while flying fast with a flight ability that allows it |
 | `ofatech.helixcore.construct` | Conjuring temporary blocks with a construct power |
+| `ofatech.helixcore.encounters` | Starting and stopping encounters, by command or in the hub's Encounters tab |
 
 ## Trying it without a server of your own
 
-In the repository, `./gradlew runServer` starts a server with ControlCore and HelixCore. HelixCore ships no
+In the repository, `./gradlew runServer` starts a server with ControlCore and HelixCore. Apart from one sample encounter, HelixCore ships no
 content: add a [data pack](Data-Packs) or a content mod to have races, powers and quests to try.

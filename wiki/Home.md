@@ -2,7 +2,7 @@
 
 **HelixCore** is a Hytale framework mod for powers. Other mods, or plain JSON files, use it to give players and
 NPCs abilities, combos, races with genetics, transformations, levels, classes, quests, groups, summons and items
-with powers. HelixCore itself ships no content.
+with powers. HelixCore itself ships no content, apart from one small sample encounter.
 
 > **Not yet played (0.1.0).** The rules are covered by tests and the server starts with HelixCore loaded, but
 > nothing a player does has been tried in a running game. Expect fixes. Requires Hytale server **0.8.0 or newer 0.8.x**

@@ -2,11 +2,13 @@ package net.ofatech.helixcore.application.creature;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +26,8 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.ports.EncounterWorld;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 /** Who fought in each running encounter, and what they are paid. */
@@ -31,7 +35,7 @@ public final class EncounterService implements EncountersApi {
 
     private record Claim(String reward, PlayerId player) {}
 
-    private record Run(String encounter, String lineage, Set<PlayerId> fighters, Set<Claim> claimed) {}
+    private record Run(String encounter, String lineage, Home.Spot at, Set<PlayerId> fighters, Set<Claim> claimed) {}
 
     private final Entries<EncounterReward> rewards;
     private final StateStore<EncounterReward.State> store;
@@ -42,6 +46,9 @@ public final class EncounterService implements EncountersApi {
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Run> runs = new ConcurrentHashMap<>();
     private final List<Consumer<Paid>> listeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Running>> startListeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Running>> endListeners = new CopyOnWriteArrayList<>();
+    private volatile EncounterWorld world;
     private volatile Executor announcer = Runnable::run;
 
     /**
@@ -76,16 +83,27 @@ public final class EncounterService implements EncountersApi {
     }
 
     /**
+     * @param world where encounters run
+     */
+    public void world(EncounterWorld world) {
+        this.world = Guard.notNull(world, "world");
+    }
+
+    /**
      * An encounter started or loaded.
      *
      * @param lineage what it shares with every creature it spawns
      */
-    public void began(UUID run, String encounter, String lineage) {
-        runs.put(run, new Run(encounter, lineage, ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet()));
+    public void began(UUID run, String encounter, String lineage, Home.Spot at) {
+        runs.put(run, new Run(encounter, lineage, at, ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet()));
+        tell(startListeners, new Running(run, encounter, at));
     }
 
     public void ended(UUID run) {
-        runs.remove(run);
+        Run ended = runs.remove(run);
+        if (ended != null) {
+            tell(endListeners, new Running(run, ended.encounter(), ended.at()));
+        }
     }
 
     /** A player hurt, or was hurt by, a creature of this lineage. */
@@ -126,7 +144,7 @@ public final class EncounterService implements EncountersApi {
             }
         }
         if (!paid.isEmpty()) {
-            tell(new Paid(runId, run.encounter(), reward.id(), paid));
+            tell(listeners, new Paid(runId, run.encounter(), reward.id(), paid));
         }
     }
 
@@ -143,20 +161,55 @@ public final class EncounterService implements EncountersApi {
         return true;
     }
 
-    private void tell(Paid paid) {
-        for (Consumer<Paid> listener : listeners) {
+    private <T> void tell(List<Consumer<T>> told, T news) {
+        for (Consumer<T> listener : told) {
             try {
                 announcer.execute(() -> {
                     try {
-                        listener.accept(paid);
+                        listener.accept(news);
                     } catch (RuntimeException | LinkageError e) {
-                        errors.accept("A listener to encounter rewards failed", e);
+                        errors.accept("A listener to encounters failed", e);
                     }
                 });
             } catch (RejectedExecutionException e) {
                 // The server is stopping: nobody is left to tell.
             }
         }
+    }
+
+    @Override
+    public List<String> installed() {
+        return world.installed().stream().sorted().toList();
+    }
+
+    @Override
+    public Optional<UUID> start(String encounter, Home.Spot at) {
+        return world.installed().contains(encounter) ? world.start(encounter, at) : Optional.empty();
+    }
+
+    @Override
+    public boolean stop(UUID run) {
+        Run running = runs.get(run);
+        return running != null && world.stop(run, running.at().world());
+    }
+
+    @Override
+    public List<Running> running() {
+        return runs.entrySet().stream()
+                .map(run -> new Running(
+                        run.getKey(), run.getValue().encounter(), run.getValue().at()))
+                .sorted(Comparator.comparing(Running::encounter).thenComparing(Running::run))
+                .toList();
+    }
+
+    @Override
+    public void onStart(Consumer<Running> listener) {
+        startListeners.add(Guard.notNull(listener, "listener"));
+    }
+
+    @Override
+    public void onEnd(Consumer<Running> listener) {
+        endListeners.add(Guard.notNull(listener, "listener"));
     }
 
     @Override
