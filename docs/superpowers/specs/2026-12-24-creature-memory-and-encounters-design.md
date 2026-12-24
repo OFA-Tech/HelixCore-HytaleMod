@@ -98,7 +98,7 @@ All numbers are defaults a pack can change **[call]**.
 
 - Regard halves every 3 days and familiarity every 7 days of real time **[call]**.
 - Fading is worked out when a row is read, so unloaded creatures need no timer.
-- A row is dropped when both values are under 0.05.
+- A row is dropped when both values are under 0.05 and it has not changed for a day. Without the day, the small steps for staying near could never add up.
 
 ### What it does
 
