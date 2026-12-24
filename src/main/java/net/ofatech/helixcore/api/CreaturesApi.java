@@ -17,8 +17,8 @@ import net.ofatech.helixcore.domain.model.creature.Creature;
  * }</pre>
  *
  * A registered NPC is a holder of powers like a player: pass {@code PlayerId.of(itsEntityId)} to
- * {@link PowersApi}, {@link AbilitiesApi}, {@link FormsApi} or {@link ActionsApi}. What it holds is not saved; it
- * is given again from its creature each time the NPC enters the world. Its abilities cost it no energy.
+ * {@link PowersApi}, {@link AbilitiesApi}, {@link FormsApi} or {@link ActionsApi}. Its level is saved with it;
+ * what it holds is not, and is given again from its creature each time the NPC enters the world. Its abilities cost it no energy.
  */
 public interface CreaturesApi {
 

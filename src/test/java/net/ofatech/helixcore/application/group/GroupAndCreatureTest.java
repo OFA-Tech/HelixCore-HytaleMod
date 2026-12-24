@@ -188,9 +188,9 @@ class GroupAndCreatureTest {
 
         assertThat(creatures.known("Wolf_Alpha")).isTrue();
         assertThat(creatures.known("Sheep")).isFalse();
-        creatures.appeared(WOLF, "Sheep");
+        creatures.appeared(WOLF, "Sheep", 0);
         assertThat(creatures.level(WOLF)).isEmpty();
-        creatures.appeared(WOLF, "Wolf_Alpha");
+        creatures.appeared(WOLF, "Wolf_Alpha", 0);
 
         assertThat(creatures.level(WOLF)).hasValue(7);
         assertThat(given.get(WOLF).get("creature"))

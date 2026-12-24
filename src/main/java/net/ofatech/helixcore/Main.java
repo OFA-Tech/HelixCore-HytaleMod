@@ -132,6 +132,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleCreatureMemory;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleDrill;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
@@ -266,7 +267,8 @@ public final class Main extends JavaPlugin {
         };
         AbilityService abilities = new AbilityService(tables, abilityStore, abilityEnergy, clock);
         PowerService powers = new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref));
-        getEntityStoreRegistry().registerSystem(actors.tracker());
+        HytaleCreatureMemory creatureMemory = new HytaleCreatureMemory(getEntityStoreRegistry(), errors);
+        getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));
         getEntityStoreRegistry().registerSystem(actors.fights());
         powersLater.set(powers);
         HytaleAppearance appearance = new HytaleAppearance(errors);
@@ -689,7 +691,7 @@ public final class Main extends JavaPlugin {
         creaturesLater.set(creatures);
         actors.bind(
                 creatures::known,
-                (id, role) -> creatures.appeared(PlayerId.of(id), role),
+                (id, role, level) -> creatures.appeared(PlayerId.of(id), role, level),
                 id -> creatures.left(PlayerId.of(id)));
         GroupService groups = new GroupService(
                 tables,

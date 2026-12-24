@@ -31,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
@@ -48,10 +47,20 @@ public final class HytaleActors implements ActorFacts, Nearby {
 
     private static final long FIGHT_MILLIS = 6000;
 
+    /** Told of a creature that entered the world. */
+    @FunctionalInterface
+    public interface Appeared {
+        /**
+         * @param saved the level saved on it; 0 for none
+         * @return the level to save on it
+         */
+        int appeared(UUID id, String role, int saved);
+    }
+
     private final Map<UUID, Ref<EntityStore>> npcs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> fought = new ConcurrentHashMap<>();
     private volatile Predicate<String> known = role -> false;
-    private volatile BiConsumer<UUID, String> appeared = (id, role) -> {};
+    private volatile Appeared appeared = (id, role, saved) -> saved;
     private volatile Consumer<UUID> left = id -> {};
 
     /**
@@ -59,7 +68,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
      * @param appeared called with the entity id and role of a creature that entered the world
      * @param left called with the entity id of a creature that left it
      */
-    public void bind(Predicate<String> known, BiConsumer<UUID, String> appeared, Consumer<UUID> left) {
+    public void bind(Predicate<String> known, Appeared appeared, Consumer<UUID> left) {
         this.known = known;
         this.appeared = appeared;
         this.left = left;
@@ -222,10 +231,11 @@ public final class HytaleActors implements ActorFacts, Nearby {
     }
 
     /**
+     * @param memory where a creature's level is saved
      * @return the system that follows creatures entering and leaving the world; register it once
      */
-    public RefSystem<EntityStore> tracker() {
-        return new Tracker();
+    public RefSystem<EntityStore> tracker(HytaleCreatureMemory memory) {
+        return new Tracker(memory);
     }
 
     /**
@@ -236,6 +246,12 @@ public final class HytaleActors implements ActorFacts, Nearby {
     }
 
     private final class Tracker extends RefSystem<EntityStore> {
+
+        private final HytaleCreatureMemory memory;
+
+        Tracker(HytaleCreatureMemory memory) {
+            this.memory = memory;
+        }
 
         @Nonnull
         @Override
@@ -256,7 +272,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 return;
             }
             npcs.put(id.getUuid(), ref);
-            appeared.accept(id.getUuid(), role);
+            memory.update(ref, commands, saved -> appeared.appeared(id.getUuid(), role, saved));
         }
 
         @Override

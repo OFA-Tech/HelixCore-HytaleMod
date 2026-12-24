@@ -1,0 +1,68 @@
+package net.ofatech.helixcore.application.creature;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.creature.Creature;
+import net.ofatech.helixcore.domain.ports.ActorFacts;
+import org.junit.jupiter.api.Test;
+
+/** A creature keeps its level when it unloads and when its role changes. */
+class CreatureLevelTest {
+
+    private static final PlayerId WOLF = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-0000000000aa"));
+
+    private final CreatureService creatures = new CreatureService(
+            TestTables.fresh(),
+            nothing(PowersApi.class),
+            nothing(AbilitiesApi.class),
+            nothing(ActorFacts.class),
+            new Random(1),
+            Clock.systemUTC(),
+            gone -> {});
+
+    private static <T> T nothing(Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(
+                CreatureLevelTest.class.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> null));
+    }
+
+    private int appear(String role, int saved) {
+        int level = creatures.appeared(WOLF, role, saved);
+        assertThat(creatures.level(WOLF)).hasValue(level);
+        creatures.left(WOLF);
+        return level;
+    }
+
+    @Test
+    void aSavedLevelIsUsedAgain() {
+        creatures.register(new Creature("Wolf", 1, 1000, List.of(), List.of(), List.of()));
+
+        int first = appear("Wolf", 0);
+
+        assertThat(first).isBetween(1, 1000);
+        assertThat(appear("Wolf", first)).isEqualTo(first);
+    }
+
+    @Test
+    void aSavedLevelMovesToTheNearestOneTheRoleAllows() {
+        creatures.register(new Creature("Boss_Calm", 10, 500, List.of(), List.of(), List.of()));
+        creatures.register(new Creature("Boss_Angry", 600, 900, List.of(), List.of(), List.of()));
+
+        assertThat(appear("Boss_Angry", 12)).isEqualTo(600);
+        assertThat(appear("Boss_Calm", 600)).isEqualTo(500);
+    }
+
+    @Test
+    void aRoleThatIsNoCreatureKeepsWhatWasSaved() {
+        assertThat(creatures.appeared(WOLF, "Sheep", 12)).isEqualTo(12);
+        assertThat(creatures.level(WOLF)).isEmpty();
+    }
+}

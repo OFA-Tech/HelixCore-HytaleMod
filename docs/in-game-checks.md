@@ -17,6 +17,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | War allows harm inside a shared party, also from arrows, area damage and summoned creatures, and only where PvP is on | Fight during a war while sharing a party | The damage check in `Main` that asks `protectedFrom` |
 | A damaged line in the constructs file is skipped, and the other blocks are still removed | Stop the server while a construct stands, damage one entry, start again | `JsonConstructStore`, which has unit tests, or how `HytaleConstructs` uses it |
 | Files and player values from before save versions load unchanged, with a copy kept | Start with a copy of an old data folder and compare what players have | The upgrade steps in `SavedJson` and the stores |
+| A creature keeps its level after unloading, a restart and a role change | Note the `kill-level` or the health of a creature with a wide level range, leave until it unloads, restart, come back | `HytaleCreatureMemory`: keep it in a file by creature id. The text itself has unit tests |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
 
 ## Designed, not built yet

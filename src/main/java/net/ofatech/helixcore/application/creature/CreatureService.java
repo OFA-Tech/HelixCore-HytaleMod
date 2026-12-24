@@ -91,15 +91,23 @@ public final class CreatureService implements CreaturesApi {
         return found == null ? OptionalInt.empty() : OptionalInt.of(found.level);
     }
 
-    /** An NPC of a registered role entered the world: it gets its level and what its creature gives. */
-    public void appeared(PlayerId actor, String role) {
+    /**
+     * An NPC of a registered role entered the world: it gets its level and what its creature gives.
+     *
+     * @param saved the level it had before; 0 for one that never had any
+     * @return the level it has now, to be saved with it
+     */
+    public int appeared(PlayerId actor, String role, int saved) {
         Creature creature = creatures.get(role);
         if (creature == null) {
-            return;
+            return saved;
         }
-        int level = creature.minLevel() + random.nextInt(creature.maxLevel() - creature.minLevel() + 1);
+        int level = saved > 0
+                ? Math.clamp(saved, creature.minLevel(), creature.maxLevel())
+                : creature.minLevel() + random.nextInt(creature.maxLevel() - creature.minLevel() + 1);
         actors.put(actor, new Actor(creature, level));
         powers.set(actor, SOURCE, creature.at(level));
+        return level;
     }
 
     /** An NPC left the world: everything kept for it is dropped. */
