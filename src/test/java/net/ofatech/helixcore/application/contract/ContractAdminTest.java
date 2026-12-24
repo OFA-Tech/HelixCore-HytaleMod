@@ -110,10 +110,12 @@ class ContractAdminTest {
         world.commands.withdraw(ANA, "1");
         String ended = world.words.status(world.latest());
 
+        world.toasts.clear();
         admin.moves(CY);
         admin.settle(CY, "1", "moved");
         admin.settle(CY, "1", "moved");
         Contract contract = world.latest();
+        assertThat(world.toasts).as("the end was told already").isEmpty();
         assertThat(world.words.status(contract)).isEqualTo(ended).contains("took it back");
         assertThat(contract.history()).anyMatch(entry -> entry.text().contains("player 3"));
         assertThat(world.waitingFor(world.ana)).isEqualTo(1);
