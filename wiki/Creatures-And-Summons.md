@@ -42,19 +42,20 @@ and costs nothing extra. `"memory": {}` takes these defaults:
                "memory": {"players": 16, "friendly": false, "regardDays": 3, "familiarityDays": 7,
                           "hostileAt": -0.3, "friendlyAt": 0.5,
                           "learns": {"hurtFamiliarity": 0.1, "hurtRegard": 0.05,
-                                     "killFamiliarity": 0.1, "killRegard": 0.3, "killRadius": 16,
+                                     "killFamiliarity": 0.1, "killRegard": 0.4, "killRadius": 16,
                                      "nearFamiliarity": 0.02, "nearRadius": 12}}}]
 ```
 
 - **Familiarity**, 0 to 1, is how well it knows a player. **Regard**, -1 to 1, is what it thinks of them.
 - Hurting it costs regard: the part of its health the hit took, at least `hurtRegard`. Killing one of its kind within
-  `killRadius` blocks costs `killRegard`. Staying within `nearRadius` blocks without a fight adds `nearFamiliarity` a
+  `killRadius` blocks costs `killRegard`; with the defaults, that one kill is a grudge for a bit over a day. Staying within `nearRadius` blocks without a fight adds `nearFamiliarity` a
   minute.
 - Regard halves every `regardDays` and familiarity every `familiarityDays` of real time.
 - At `hostileAt` or lower it is hostile to that player. At `friendlyAt` or higher it is friendly, only with
   `"friendly": true`. In between, the game decides as usual.
 - When it remembers more than `players`, it forgets the one it knows least.
 - A player it holds a grudge against is told "This Wolf Alpha remembers you.", at most once an hour for each creature.
+  Creatures of one role that turn on the player within 10 seconds share one notice.
 
 The `regard` [action](Data-Packs#actions) changes both values, for example to feed a creature. In code:
 

@@ -137,6 +137,12 @@ class CreatureMemoryServiceTest {
 
         assertThat(memories.view(PACKMATE, ANA)).isEqualTo(View.HOSTILE);
         assertThat(saved).as("not the dead one, nor another kind").containsOnlyKeys(PACKMATE);
+        now = now.plusSeconds(1);
+        assertThat(memories.view(PACKMATE, ANA)).as("a second later").isEqualTo(View.HOSTILE);
+        now = now.plus(Duration.ofHours(1));
+        assertThat(memories.view(PACKMATE, ANA)).as("an hour later").isEqualTo(View.HOSTILE);
+        now = now.plus(Duration.ofDays(2));
+        assertThat(memories.view(PACKMATE, ANA)).as("two days later").isEqualTo(View.NONE);
     }
 
     @Test
@@ -238,6 +244,44 @@ class CreatureMemoryServiceTest {
         now = now.plus(Duration.ofHours(1));
         memories.attacked(WOLF, ANA);
         assertThat(told).containsExactly("Wolf_Alpha", "Bear", "Wolf_Alpha");
+    }
+
+    @Test
+    void aPackThatSawAKillGivesOneNotice() {
+        PlayerId third = PlayerId.of(new UUID(0, 0xa3));
+        appear(WOLF, "Wolf");
+        appear(PACKMATE, "Wolf");
+        appear(third, "Wolf");
+        List<PlayerId> told = new ArrayList<>();
+        memories.onGrudge((player, role) -> told.add(player));
+
+        memories.killed(ANA, WOLF);
+        assertThat(told).containsExactly(ANA);
+
+        now = now.plusSeconds(30);
+        memories.attacked(PACKMATE, ANA);
+        memories.attacked(third, ANA);
+        assertThat(told).as("that notice spoke for all of them").containsExactly(ANA);
+
+        memories.hurt(PACKMATE, BO, 0.5);
+        assertThat(told).as("another player").containsExactly(ANA, BO);
+    }
+
+    @Test
+    void aListenerFromAModThatIsGoneDoesNotStopTheOthers() {
+        appear(WOLF, "Wolf");
+        List<Throwable> errors = new ArrayList<>();
+        memories.announce(Runnable::run, (message, cause) -> errors.add(cause));
+        List<Change> heard = new ArrayList<>();
+        memories.onChange(change -> {
+            throw new NoClassDefFoundError("gone");
+        });
+        memories.onChange(heard::add);
+
+        memories.change(WOLF, ANA, 0.1, 0.1);
+
+        assertThat(heard).hasSize(1);
+        assertThat(errors).singleElement().isInstanceOf(NoClassDefFoundError.class);
     }
 
     @Test

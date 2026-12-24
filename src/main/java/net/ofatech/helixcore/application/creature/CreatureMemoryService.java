@@ -36,10 +36,14 @@ public final class CreatureMemoryService implements MemoryApi {
 
     private static final int TICKS_A_MINUTE = 60;
     private static final Duration GRUDGE_TOLD_EVERY = Duration.ofHours(1);
+    /** Creatures of one role that turn on a player within this time share one notice. */
+    private static final Duration ONE_NOTICE = Duration.ofSeconds(10);
 
     private record Known(String role, Rules rules, CreatureMemory memory) {}
 
     private record Grudge(PlayerId creature, PlayerId player) {}
+
+    private record Notice(PlayerId player, String role) {}
 
     private final Clock clock;
     private final Nearby nearby;
@@ -50,6 +54,8 @@ public final class CreatureMemoryService implements MemoryApi {
     private final Map<UUID, Instant> forgotten;
     /** When each player was last told of each creature's grudge. */
     private final Map<Grudge, Instant> told = new HashMap<>();
+    /** When each player last got a notice for a role; guarded by told. */
+    private final Map<Notice, Instant> notices = new HashMap<>();
 
     private final List<Consumer<CreatureMemory.Change>> listeners = new CopyOnWriteArrayList<>();
     private volatile BiConsumer<PlayerId, String> grudgeTeller = (player, role) -> {};
@@ -271,6 +277,10 @@ public final class CreatureMemoryService implements MemoryApi {
             if (told.putIfAbsent(new Grudge(creature, player), now) != null) {
                 return;
             }
+            notices.values().removeIf(at -> !now.isBefore(at.plus(ONE_NOTICE)));
+            if (notices.putIfAbsent(new Notice(player, holder.role()), now) != null) {
+                return;
+            }
         }
         tell(() -> grudgeTeller.accept(player, holder.role()));
     }
@@ -280,7 +290,7 @@ public final class CreatureMemoryService implements MemoryApi {
             announcer.execute(() -> {
                 try {
                     news.run();
-                } catch (RuntimeException e) {
+                } catch (RuntimeException | LinkageError e) {
                     listenerErrors.accept("A listener to what creatures remember failed", e);
                 }
             });

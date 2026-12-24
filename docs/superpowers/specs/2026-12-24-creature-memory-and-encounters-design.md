@@ -1,5 +1,7 @@
 # Creature memory and encounters
 
+> **Hold: do not publish.** Creature memory waits for a patent lawyer's review, together with rivals. The repository is public, so a pushed branch is published too, and `.github/workflows/wiki.yml` copies `wiki/` to the GitHub wiki on every push to `main`. Do not push or merge any branch that has this file in its history until the review is done.
+
 Date: 2026-12-24. Status: **approved by the lead on 2026-12-24**, all six decisions as recommended. Rivals and tribe ranks are not part of the approval.
 
 Marks: **[call]** is my proposal and can be changed. **[guess]** was read in Hytale's 0.8.3 source or assets and never run; each one is in `docs/in-game-checks.md` with its fallback. Everything else describes the code as it is.
@@ -90,7 +92,7 @@ All numbers are defaults a pack can change **[call]**.
 | Event | Familiarity | Regard |
 |---|---|---|
 | The player hurts it | +0.1 | minus the part of its full health lost, at least 0.05 |
-| The player kills one of its kind within 16 blocks | +0.1 | -0.3 |
+| The player kills one of its kind within 16 blocks | +0.1 | -0.4, a grudge for a bit over a day |
 | The player stays within 12 blocks without a fight | +0.02 a minute | none |
 | The API, or the new `Regard` action | as given | as given |
 
@@ -112,7 +114,7 @@ Whether hostility leads to an attack depends on the NPC's role **[guess]**.
 
 ### Telling the player
 
-When a creature turns hostile because of a grudge, the player gets one notice: "This Wolf Alpha remembers you." It repeats at most once per creature per hour **[call]**.
+When a creature turns hostile because of a grudge, the player gets one notice: "This Wolf Alpha remembers you." It repeats at most once per creature per hour **[call]**. Creatures of one role that turn on a player within 10 seconds share one notice.
 
 ### Level
 

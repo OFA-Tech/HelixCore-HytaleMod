@@ -29,16 +29,19 @@ import javax.annotation.Nullable;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.View;
 import net.ofatech.helixcore.infrastructure.persistence.CreatureSave;
+import net.ofatech.helixcore.infrastructure.persistence.CreatureSaves;
 
 /** What is saved on a creature itself, so it loads, unloads and dies with it. */
 public final class HytaleCreatureMemory {
 
     private final ComponentType<EntityStore, Saved> type;
     private final BiConsumer<String, Throwable> errors;
+    private final CreatureSaves saves;
 
     public HytaleCreatureMemory(ComponentRegistryProxy<EntityStore> registry, BiConsumer<String, Throwable> errors) {
         type = registry.registerComponent(Saved.class, "HelixCore_Creature", Saved.CODEC);
         this.errors = errors;
+        saves = new CreatureSaves(errors);
     }
 
     /** Keeps what a creature remembers on the creature; safe to call from any thread. */
@@ -54,7 +57,11 @@ public final class HytaleCreatureMemory {
                     return;
                 }
                 Saved saved = store.getComponent(creature, type);
-                CreatureSave read = CreatureSave.read(saved == null ? "" : saved.data, errors);
+                UUIDComponent id = store.getComponent(creature, UUIDComponent.getComponentType());
+                if (id == null) {
+                    return;
+                }
+                CreatureSave read = saves.read(id.getUuid(), saved == null ? "" : saved.data);
                 if (read.readable()) {
                     store.putComponent(
                             creature,
@@ -133,15 +140,17 @@ public final class HytaleCreatureMemory {
     }
 
     /**
+     * @param id the creature's entity id
      * @param change is given the level, 0 for none, and the memory saved on the creature, and returns the level to save
      */
     void update(
+            UUID id,
             Ref<EntityStore> creature,
             CommandBuffer<EntityStore> commands,
             ToIntBiFunction<Integer, CreatureMemory> change) {
         Saved saved = commands.getComponent(creature, type);
         String before = saved == null ? "" : saved.data;
-        CreatureSave read = CreatureSave.read(before, errors);
+        CreatureSave read = saves.read(id, before);
         String after = read.with(change.applyAsInt(read.level(), read.memory()), read.memory())
                 .text();
         if (!after.equals(before)) {

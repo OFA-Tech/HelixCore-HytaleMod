@@ -77,7 +77,7 @@ public record CreatureMemory(Map<UUID, Row> rows) {
             double nearFamiliarity,
             double nearRadius) {
 
-        public static final Learning DEFAULT = new Learning(0.1, 0.05, 0.1, 0.3, 16, 0.02, 12);
+        public static final Learning DEFAULT = new Learning(0.1, 0.05, 0.1, 0.4, 16, 0.02, 12);
 
         public Learning {
             for (double number : new double[] {

@@ -357,7 +357,10 @@ public final class HytaleActors implements ActorFacts, Nearby {
             }
             npcs.put(id.getUuid(), ref);
             memory.update(
-                    ref, commands, (saved, remembered) -> appeared.appeared(id.getUuid(), role, saved, remembered));
+                    id.getUuid(),
+                    ref,
+                    commands,
+                    (saved, remembered) -> appeared.appeared(id.getUuid(), role, saved, remembered));
         }
 
         @Override
