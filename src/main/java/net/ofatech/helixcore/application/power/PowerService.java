@@ -150,6 +150,14 @@ public final class PowerService implements PowersApi {
         this.errors = errors;
     }
 
+    public Runnable lasting(Lasting.Worlds worlds, BiConsumer<String, Throwable> errors) {
+        // Its own thread: an undo that blocks must hold up nothing else.
+        var undo = java.util.concurrent.Executors.newSingleThreadExecutor(
+                Thread.ofPlatform().daemon().name("helixcore-undo").factory());
+        lasting(worlds, undo, errors);
+        return undo::shutdownNow;
+    }
+
     @Override
     public void set(PlayerId player, String source, List<Contribution> contributions) {
         Guard.notBlank(source, "source");

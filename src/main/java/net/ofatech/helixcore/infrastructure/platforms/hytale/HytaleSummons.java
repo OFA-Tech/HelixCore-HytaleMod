@@ -226,13 +226,19 @@ public final class HytaleSummons implements Summoner {
 
         private final BiConsumer<UUID, SignalService.Details> deaths;
 
+        private final BiConsumer<String, Throwable> errors;
+
         /**
          * @param listener hears kills made by players
          * @param deaths hears every player who died, whatever killed them
          */
-        public Kills(Listener listener, BiConsumer<UUID, SignalService.Details> deaths) {
+        public Kills(
+                Listener listener,
+                BiConsumer<UUID, SignalService.Details> deaths,
+                BiConsumer<String, Throwable> errors) {
             this.listener = listener;
             this.deaths = deaths;
+            this.errors = errors;
         }
 
         @Nonnull
@@ -247,6 +253,20 @@ public final class HytaleSummons implements Summoner {
                 @Nonnull DeathComponent component,
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
+            // Apart, so that a death that cannot be counted does not lose the kill.
+            try {
+                died(ref, component, store);
+            } catch (RuntimeException e) {
+                errors.accept("Could not count a death", e);
+            }
+            try {
+                killed(ref, component, store);
+            } catch (RuntimeException e) {
+                errors.accept("Could not count a kill", e);
+            }
+        }
+
+        private void died(Ref<EntityStore> ref, DeathComponent component, Store<EntityStore> store) {
             PlayerRef dead = store.getComponent(ref, PlayerRef.getComponentType());
             Damage death = component.getDeathInfo();
             if (dead != null) {
@@ -259,6 +279,10 @@ public final class HytaleSummons implements Summoner {
                                         : null,
                                 store));
             }
+        }
+
+        private void killed(Ref<EntityStore> ref, DeathComponent component, Store<EntityStore> store) {
+            Damage death = component.getDeathInfo();
             if (death == null || !(death.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }

@@ -18,6 +18,14 @@ import net.ofatech.controlcore.domain.model.PlayerId;
  * delays all others. At most 1024 events wait. When that is full, new events are not told to listeners, and the log
  * names the mod that took the most time. So do not count anything that must be right with a listener: use a quest or
  * a flag, which never miss a signal.
+ *
+ * <p>A copy of a signal that a group shares with members nearby counts for their quests and experience, but listeners
+ * are not told: only the one who did it is heard.
+ *
+ * <p>{@code hit} and {@code hurt} name the player as {@code other()} when players hurt themselves. A listener that
+ * causes the signal it listens to is called again, for ever if nothing ends it: damage dealt back on {@code hurt}
+ * can be answered by damage dealt back. Deal it with no attacker, so it arrives as {@code harmed}, and never deal
+ * damage from a {@code harmed} listener.
  */
 public interface SignalsApi {
 

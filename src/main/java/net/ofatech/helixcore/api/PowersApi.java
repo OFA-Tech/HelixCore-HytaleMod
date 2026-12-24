@@ -55,6 +55,8 @@ public interface PowersApi {
         /**
          * The holder's total changed, or the game put the holder back to its defaults, as it does on entering a
          * world. Set what the value means, never add to what is there: this can be called twice with one value.
+         * Do not change your own trait from here: that is a change, so this is called again, for ever if it changes
+         * the trait every time.
          *
          * @param holder a player, or a creature that holds powers
          * @param value the total of every source, never the trait's base

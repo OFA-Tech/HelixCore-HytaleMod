@@ -81,7 +81,7 @@ it), `second-chance` (a hit that would kill leaves a fifth of health, once every
 weakness). Register your own with `powers.register(new Trait(id, stacking, base))` and read them with
 `powers.trait(player, id)`. `powers.effect(modId, priority, traitId, effect)` gives a trait an effect in the game:
 `apply(holder, value)` when the total changes or the holder enters a world, `undo(holder)` when it is back at its base
-or the holder leaves.
+or the holder leaves. Do not change your own trait from either: that calls them again, for ever if the total changes every time.
 
 Looks: the feature is a part of the game's player skin (`eyes`, `haircut`, `bodyCharacteristic` for the skin tone,
 `skinFeature`, `ears`, ...) or `scale`. A value without a dot recolours the player's own part (`Red`); a value with
@@ -294,6 +294,11 @@ Subscription kills = api.signals().listen("mymod", "kill", event ->
   that nobody caused, know the other side too.
 - A listener hears what already happened and cannot change or cancel it. It runs on a thread of its own, so go to the
   world's thread before you touch the game, and do not wait: a slow listener delays those of every mod.
+- A signal that a group shares with members nearby counts for their quests and experience, but listeners hear only
+  the one who did it.
+- `hit` and `hurt` name the player as `other()` when players hurt themselves. A listener that causes its own signal
+  again goes round for ever: deal damage back with no attacker, so it arrives as `harmed`, and never deal damage from
+  a `harmed` listener.
 - At most 1024 events wait. When that is full, listeners miss the new ones, and the log names the slowest mod once.
   Quests, experience and everything HelixCore saves never miss any, so count with a quest or a flag.
 - `hit` and `hurt` reach quests before resistances, and listeners after them. A hit that is resisted completely counts

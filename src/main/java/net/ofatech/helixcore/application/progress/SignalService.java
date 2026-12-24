@@ -96,6 +96,11 @@ public final class SignalService implements SignalsApi {
         return () -> all.remove(added);
     }
 
+    /** Whether any mod listens, for whoever would have to gather the details first. */
+    public boolean listens(String signal) {
+        return all.stream().anyMatch(one -> one.signal.equals(signal));
+    }
+
     /** Queues an event for whoever listens to its name; never waits. */
     public void tell(PlayerId player, String signal, int amount, Details details) {
         List<Listening> listeners =

@@ -201,6 +201,7 @@ public final class Main extends JavaPlugin {
     // Tells other mods of group changes. Its own thread, so a slow listener holds nothing else up.
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
+    private Runnable stopUndo = () -> {};
 
     // Tells the listeners of other mods of signals. Apart from the news, which our own work also runs on.
     private final java.util.concurrent.ExecutorService listeners =
@@ -329,7 +330,7 @@ public final class Main extends JavaPlugin {
                 .registerSystem(creatureMemory.attitudes(
                         (creature, player) -> memories.view(PlayerId.of(creature), PlayerId.of(player))));
         powersLater.set(powers);
-        powers.lasting(actors::inWorld, news, errors);
+        stopUndo = powers.lasting(actors::inWorld, errors);
         KindsService kinds = new KindsService(tables, actors::inWorld, errors);
         powers.kinds(kinds);
         HytaleAppearance appearance = new HytaleAppearance(errors);
@@ -418,7 +419,9 @@ public final class Main extends JavaPlugin {
                             } else {
                                 signals.tell(player, signal, 1, details);
                             }
-                        }));
+                        },
+                        signals::listens,
+                        errors));
         LevelService levels = new LevelService(
                 tables,
                 new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY),
@@ -560,7 +563,8 @@ public final class Main extends JavaPlugin {
                                         .ifPresent(level -> progress.signal(player, "kill-level", level, details));
                             }
                         },
-                        (dead, details) -> progress.signal(PlayerId.of(dead), "death", 1, details)));
+                        (dead, details) -> progress.signal(PlayerId.of(dead), "death", 1, details),
+                        errors));
         getEntityStoreRegistry().registerSystem(summonWorld.assist());
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
@@ -822,8 +826,7 @@ public final class Main extends JavaPlugin {
         groups.onRelation(relationNews::changed);
         groups.limits(new GroupSettings(controlCore.settings(), groups::refresh));
         groups.wars(new net.ofatech.helixcore.application.group.WarSettings(controlCore.settings()));
-        progress.onSignal(groups::onSignal);
-        groups.echo(progress::signal);
+        groups.follow(progress);
         FlightPowers flightPowers = new FlightPowers(
                 player -> movement.isFlying(player.value()),
                 player -> powers.trait(player, HytaleTraitEffects.FLIGHT),
@@ -2686,6 +2689,7 @@ public final class Main extends JavaPlugin {
     protected void shutdown() {
         fast.shutdownNow();
         news.shutdownNow();
+        stopUndo.run();
         listeners.shutdownNow();
         if (multiversalTale != null) {
             multiversalTale.close();

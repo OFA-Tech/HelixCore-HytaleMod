@@ -308,6 +308,67 @@ class TraitEffectTest {
         assertThat(errors).isEmpty();
     }
 
+    @Test
+    void aSlowUndoRunsOnAThreadOfItsOwn() throws InterruptedException {
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var thread = new java.util.concurrent.atomic.AtomicReference<String>();
+        Runnable stop = powers.lasting(
+                (holder, work) -> {
+                    work.run();
+                    return true;
+                },
+                (message, error) -> errors.add(message));
+        powers.effect("mymod", 0, "mymod:gills", new TraitEffect() {
+            @Override
+            public void apply(PlayerId holder, double value) {}
+
+            @Override
+            public void undo(PlayerId holder) {
+                thread.set(Thread.currentThread().getName());
+                started.countDown();
+                try {
+                    release.await(2, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        powers.set(ANA, "genes", List.of(new TraitBonus("mymod:gills", 1)));
+
+        powers.forget(ANA);
+
+        assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(thread.get()).isEqualTo("helixcore-undo");
+        release.countDown();
+        stop.run();
+    }
+
+    @Test
+    void anotherThreadMayChangeWhatLastsWhileAnEffectIsApplied() {
+        var finished = new java.util.concurrent.atomic.AtomicBoolean();
+        powers.effect("mymod", 0, "mymod:gills", new TraitEffect() {
+            @Override
+            public void apply(PlayerId holder, double value) {
+                Thread other = new Thread(() -> powers.forget(ANA));
+                other.setDaemon(true);
+                other.start();
+                try {
+                    finished.set(other.join(java.time.Duration.ofSeconds(2)));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public void undo(PlayerId holder) {}
+        });
+
+        give("genes", "mymod:gills", 1);
+
+        assertThat(finished).isTrue();
+    }
+
     private void give(String source, String trait, double value) {
         powers.set(ANA, source, List.of(new TraitBonus(trait, value)));
         runAll();

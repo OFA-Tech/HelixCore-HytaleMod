@@ -154,6 +154,12 @@ public final class GroupService implements GroupsApi {
         this.echo = echo;
     }
 
+    public void follow(net.ofatech.helixcore.application.progress.ProgressService progress) {
+        progress.onSignal(this::onSignal);
+        // Counted only: a copy counts for quests and experience, but other mods must not hear it as done.
+        echo(progress::count);
+    }
+
     @Override
     public Subscription register(String modId, int priority, Group.Type type) {
         Subscription added =

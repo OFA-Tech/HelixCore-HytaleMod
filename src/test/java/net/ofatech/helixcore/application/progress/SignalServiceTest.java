@@ -21,6 +21,17 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class SignalServiceTest {
 
+    @Test
+    void aSignalIsListenedToOnlyWhileAModListensToIt() {
+        SignalService service = new SignalService(Runnable::run, System::nanoTime, (message, error) -> {});
+        assertThat(service.listens("hit")).isFalse();
+        var listening = service.listen("mymod", "hit", event -> {});
+        assertThat(service.listens("hit")).isTrue();
+        assertThat(service.listens("hurt")).isFalse();
+        listening.close();
+        assertThat(service.listens("hit")).isFalse();
+    }
+
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
     private static final PlayerId WOLF = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
 

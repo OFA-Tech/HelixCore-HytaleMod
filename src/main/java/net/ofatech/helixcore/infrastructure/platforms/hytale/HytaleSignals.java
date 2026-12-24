@@ -29,6 +29,7 @@ import com.hypixel.hytale.server.npc.components.NPCComponent;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -136,9 +137,16 @@ public final class HytaleSignals {
         }
 
         private final Listener listener;
+        private final Predicate<String> listened;
+        private final BiConsumer<String, Throwable> errors;
 
-        public Blows(Listener listener) {
+        /**
+         * @param listened whether any mod listens to a signal; without one, no details are gathered
+         */
+        public Blows(Listener listener, Predicate<String> listened, BiConsumer<String, Throwable> errors) {
             this.listener = listener;
+            this.listened = listened;
+            this.errors = errors;
         }
 
         @Nullable
@@ -164,6 +172,14 @@ public final class HytaleSignals {
             if (damage.isCancelled() || damage.getAmount() <= 0) {
                 return;
             }
+            try {
+                heard(index, chunk, store, damage);
+            } catch (RuntimeException e) {
+                errors.accept("Could not count damage", e);
+            }
+        }
+
+        private void heard(int index, ArchetypeChunk<EntityStore> chunk, Store<EntityStore> store, Damage damage) {
             boolean done = damage.getSource() instanceof Damage.EntitySource;
             Ref<EntityStore> attacker =
                     damage.getSource() instanceof Damage.EntitySource source ? source.getRef() : null;
@@ -172,12 +188,20 @@ public final class HytaleSignals {
                     : store.getComponent(attacker, PlayerRef.getComponentType());
             if (hitter != null) {
                 listener.heard(
-                        PlayerId.of(hitter.getUuid()), "hit", details(damage, chunk.getReferenceTo(index), store));
+                        PlayerId.of(hitter.getUuid()),
+                        "hit",
+                        listened.test("hit")
+                                ? details(damage, chunk.getReferenceTo(index), store)
+                                : SignalService.Details.NONE);
             }
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
             if (hurt != null) {
                 // An attacker who is gone by now, as behind an old arrow, still did it.
-                listener.heard(PlayerId.of(hurt.getUuid()), done ? "hurt" : "harmed", details(damage, attacker, store));
+                String name = done ? "hurt" : "harmed";
+                listener.heard(
+                        PlayerId.of(hurt.getUuid()),
+                        name,
+                        listened.test(name) ? details(damage, attacker, store) : SignalService.Details.NONE);
             }
         }
     }

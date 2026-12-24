@@ -46,6 +46,7 @@ One more fact shapes part 2: packs are loaded at the end of HelixCore's own `set
 - **Nothing HelixCore saves goes through this queue.** Quests, experience, meters, flags and rewards get their signal directly, before the event is queued, as today. An addon that must not miss anything should count with a quest or a flag, not with a listener; the javadoc says so.
 - So a listener hears what happened and **cannot change or cancel it**. It must go to the world's thread before it touches the game. A slow listener delays the others.
 - Today's `hit` and `hurt` are fired before resistances are taken off. Quests and packs keep them exactly so. Listeners get theirs from Hytale's later "inspect" stage, where encounters already count fighters, and only for damage above zero. **[guess]** that the amount there is final.
+- A group's shared copy of a signal counts for quests and experience, but listeners are not told of it.
 - `hurt` means "by another holder". Damage without an attacker (a fall, fire) gets a new signal, `harmed`, so existing quests do not start counting falls.
 
 ## 2. Open kinds
@@ -122,7 +123,7 @@ A werewolf who logs out under the full moon and joins by day: the condition is f
 - `apply(holder, value)`: the total changed, or the game reset the player (entering a world). It must **set**, not add, because it can be called twice with one value.
 - `undo(holder)`: the total is back at its base (zero, or what the registered trait gives with no bonuses), the effect was closed, or the holder left. The holder may already be gone.
 
-HelixCore remembers the last value it applied for each holder. The call is queued on the holder's world thread and reads the newest total when it runs, so two quick changes cannot end with the older one. `undo` for a holder who is gone runs on the news thread. HelixCore's own trait ids keep their built-in effect; an addon's effect on such an id is an addition, not a replacement.
+HelixCore remembers the last value it applied for each holder. The call is queued on the holder's world thread and reads the newest total when it runs, so two quick changes cannot end with the older one. `undo` for a holder who is gone runs on a thread of its own, so one that blocks holds up nothing else. HelixCore's own trait ids keep their built-in effect; an addon's effect on such an id is an addition, not a replacement.
 
 ## 5. Boss fights: only what is missing
 
