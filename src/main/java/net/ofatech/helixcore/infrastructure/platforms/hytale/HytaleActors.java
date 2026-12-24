@@ -103,6 +103,29 @@ public final class HytaleActors implements ActorFacts, Nearby {
     }
 
     /**
+     * Queues work on the thread of a holder's world. It is skipped if the holder has left that world by then.
+     *
+     * @return false if the holder is in no world, or in one that is closing
+     */
+    public boolean inWorld(PlayerId holder, Runnable work) {
+        Ref<EntityStore> entity = ref(holder.value());
+        if (entity == null) {
+            return false;
+        }
+        try {
+            entity.getStore().getExternalData().getWorld().execute(() -> {
+                if (entity.isValid()) {
+                    work.run();
+                }
+            });
+            return true;
+        } catch (RuntimeException e) {
+            // Hytale refuses work for a world that is closing.
+            return false;
+        }
+    }
+
+    /**
      * @param entity an entity
      * @param accessor where to read its components
      * @return the holder's id: a player's, or a followed NPC's; {@code null} for anything else

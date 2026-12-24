@@ -320,6 +320,7 @@ public final class Main extends JavaPlugin {
                 .registerSystem(creatureMemory.attitudes(
                         (creature, player) -> memories.view(PlayerId.of(creature), PlayerId.of(player))));
         powersLater.set(powers);
+        powers.lasting(actors::inWorld, news, errors);
         HytaleAppearance appearance = new HytaleAppearance(errors);
         powers.onChange(player -> appearance.apply(player, powers.looks(player)));
         powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.MAX_HEALTH, Trait.Stacking.ADD, 0));

@@ -40,9 +40,16 @@ public final class PowerService implements PowersApi {
     private final Map<PlayerId, Map<String, Set<String>>> suppressed = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, Map<String, Double>>> scaled = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
+    private final Entries<Registered> traitEffects;
+    // Until lasting(...) says where the worlds are, nobody is in one.
+    private volatile Lasting lasting =
+            new Lasting(this::wanted, (holder, work) -> false, Runnable::run, (message, error) -> {});
+
+    private record Registered(Lasting.Owner owner, TraitEffect effect) {}
 
     public PowerService(Tables tables, AbilityService abilities, TraitEffects effects) {
         traits = new Entries<>(tables, "traits", "Traits");
+        traitEffects = new Entries<>(tables, "trait-effects", "Trait effects");
         this.abilities = abilities;
         this.effects = effects;
     }
@@ -55,6 +62,64 @@ public final class PowerService implements PowersApi {
     @Override
     public Optional<Trait> find(String traitId) {
         return Optional.ofNullable(traits.get(traitId));
+    }
+
+    @Override
+    public Subscription effect(String modId, int priority, String traitId, TraitEffect effect) {
+        Guard.notNull(effect, "effect");
+        Subscription entry = traitEffects.put(
+                modId,
+                priority,
+                traitId,
+                new Registered(new Lasting.Owner("the effect of " + modId + " on the trait " + traitId), effect));
+        settleAll();
+        return () -> {
+            entry.close();
+            settleAll();
+        };
+    }
+
+    // An effect came or went: everyone who has something, or had something done to them, is looked at again.
+    private void settleAll() {
+        Set<PlayerId> holders = new HashSet<>(sources.keySet());
+        holders.addAll(lasting.holders());
+        holders.forEach(lasting::changed);
+    }
+
+    // What addons should be doing to a holder now.
+    private Map<String, Lasting.Wanted> wanted(PlayerId holder) {
+        Map<String, Lasting.Wanted> wanted = new TreeMap<>();
+        if (traitEffects.isEmpty()) {
+            return wanted;
+        }
+        traits(holder).forEach((id, value) -> {
+            Registered registered = traitEffects.get(id);
+            Trait trait = traits.get(id);
+            if (registered != null && value != (trait == null ? 0 : trait.base())) {
+                wanted.put(
+                        "trait " + id,
+                        new Lasting.Wanted(
+                                registered.owner(),
+                                value,
+                                () -> registered.effect().apply(holder, value),
+                                () -> registered.effect().undo(holder)));
+            }
+        });
+        return wanted;
+    }
+
+    /**
+     * Says where the effects of addons run.
+     *
+     * @param worlds runs work on the thread of a holder's world
+     * @param away runs what is left to do for a holder who is in no world
+     * @param errors receives what an addon threw
+     */
+    public void lasting(
+            Lasting.Worlds worlds,
+            java.util.concurrent.Executor away,
+            java.util.function.BiConsumer<String, Throwable> errors) {
+        lasting = new Lasting(this::wanted, worlds, away, errors);
     }
 
     @Override
@@ -150,6 +215,7 @@ public final class PowerService implements PowersApi {
             abilities.setSource(player, source, granted);
         });
         effects.apply(player, traits(player));
+        lasting.changed(player);
         listeners.forEach(listener -> listener.accept(player));
     }
 
@@ -261,6 +327,7 @@ public final class PowerService implements PowersApi {
     /** Applies a player's traits to the game again, for when the game put something back to its default. */
     public void reapply(PlayerId player) {
         effects.apply(player, traits(player));
+        lasting.reset(player);
     }
 
     /** Drops what is kept in memory for a player who left. */
@@ -268,5 +335,6 @@ public final class PowerService implements PowersApi {
         suppressed.remove(player);
         scaled.remove(player);
         sources.remove(player);
+        lasting.left(player);
     }
 }

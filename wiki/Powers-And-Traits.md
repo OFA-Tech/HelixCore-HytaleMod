@@ -52,6 +52,20 @@ powers.register(new Trait("mymod:reach", stacking, 0));   // add, multiply or ma
 double reach = powers.trait(playerId, "mymod:reach");
 ```
 
+A trait you invent is only a number until you give it an effect:
+
+```java
+Subscription effect = powers.effect("mymod", 0, "mymod:reach", new PowersApi.TraitEffect() {
+    public void apply(PlayerId holder, double value) { /* set the reach to value, never add to it */ }
+    public void undo(PlayerId holder) { /* back to normal; the holder may already be gone */ }
+});
+effect.close();   // when your mod stops: undo follows for everyone who had it
+```
+
+`apply` runs when the total changes and again when the holder enters a world, on the thread of that world. `undo`
+runs when the total is back at the trait's base, or when the holder leaves. Several effects on one trait: the
+highest priority is used. On one of HelixCore's own traits, yours comes on top of the built-in effect.
+
 ## Meters: bars that fill from what you do
 
 Rage from hits given and taken, corruption from kills, a signature gauge from landing techniques. A `Meter` sits

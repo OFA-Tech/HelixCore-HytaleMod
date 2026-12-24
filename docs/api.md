@@ -79,7 +79,9 @@ Built-in traits: `helixcore:max-health`, `max-mana`, `max-stamina` (added to the
 it), `second-chance` (a hit that would kill leaves a fifth of health, once every five minutes), `mining-haste`
 (block damage times one plus it), `dark-vision`, `wall-climb` (walk into a wall to go up, crouch to go down), and `helixcore:resistance-<damage cause id in lower case>` (damage taken times one minus it; negative is a
 weakness). Register your own with `powers.register(new Trait(id, stacking, base))` and read them with
-`powers.trait(player, id)`.
+`powers.trait(player, id)`. `powers.effect(modId, priority, traitId, effect)` gives a trait an effect in the game:
+`apply(holder, value)` when the total changes or the holder enters a world, `undo(holder)` when it is back at its base
+or the holder leaves.
 
 Looks: the feature is a part of the game's player skin (`eyes`, `haircut`, `bodyCharacteristic` for the skin tone,
 `skinFeature`, `ears`, ...) or `scale`. A value without a dot recolours the player's own part (`Red`); a value with

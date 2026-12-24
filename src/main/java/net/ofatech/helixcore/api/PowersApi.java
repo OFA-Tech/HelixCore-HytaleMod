@@ -48,6 +48,40 @@ public interface PowersApi {
      * @return the trait, if it is registered
      */
     Optional<Trait> find(String traitId);
+
+    /** What a trait does in the game, written by the mod that invented it. */
+    interface TraitEffect {
+
+        /**
+         * The holder's total changed, or the game put the holder back to its defaults, as it does on entering a
+         * world. Set what the value means, never add to what is there: this can be called twice with one value.
+         *
+         * @param holder a player, or a creature that holds powers
+         * @param value the total of every source, never the trait's base
+         */
+        void apply(PlayerId holder, double value);
+
+        /**
+         * Take the effect away: the total is back at the trait's base, another effect took over, this one was
+         * closed, or the holder left. The holder may already be gone. Not called when the server stops.
+         */
+        void undo(PlayerId holder);
+    }
+
+    /**
+     * Gives a trait an effect in the game. Without one, a trait you invent is only a number that needs and code can
+     * read. On one of HelixCore's own traits it comes on top of what that trait already does.
+     *
+     * <p>Both methods run on the thread of the holder's world, one at a time for each holder; {@code undo} for a
+     * holder who left runs on a background thread. One that throws is logged once and stops nobody else's.
+     *
+     * @param modId your mod's id
+     * @param priority with several effects on one trait, only the one with the highest is used
+     * @param traitId the trait's id
+     * @param effect what it does
+     * @return close it when your mod stops; {@code undo} then follows for everyone who had the effect
+     */
+    Subscription effect(String modId, int priority, String traitId, TraitEffect effect);
     /**
      * Replaces everything one source gives a player; an empty list removes the source. Not saved: set it again
      * when the player joins.
