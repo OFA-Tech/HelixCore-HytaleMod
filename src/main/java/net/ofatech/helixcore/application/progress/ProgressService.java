@@ -6,17 +6,19 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Quest;
@@ -36,14 +38,14 @@ public final class ProgressService implements ProgressApi {
     private final StateStore<SkillTree.State> skillStore;
     private final StateStore<Quest.State> questStore;
     private final PowersApi powers;
-    private final Map<String, SkillTree> trees = new ConcurrentHashMap<>();
-    private final Map<String, Quest> quests = new ConcurrentHashMap<>();
+    private final Entries<SkillTree> trees;
+    private final Entries<Quest> quests;
     private final Map<PlayerId, SkillTree.State> skills = new ConcurrentHashMap<>();
     private final Map<PlayerId, Quest.State> questStates = new ConcurrentHashMap<>();
 
     private final StateStore<Routine.State> routineStore;
     private final Clock clock;
-    private final Map<String, Routine> routines = new ConcurrentHashMap<>();
+    private final Entries<Routine> routines;
     private final Map<PlayerId, Routine.State> routineStates = new ConcurrentHashMap<>();
     private final List<SignalListener> listeners = new CopyOnWriteArrayList<>();
     private volatile BiConsumer<PlayerId, List<Action>> penalties = (player, actions) -> {};
@@ -66,8 +68,12 @@ public final class ProgressService implements ProgressApi {
 
     /** Progress without repeating quests kept between sessions; for tests and simple setups. */
     public ProgressService(
-            StateStore<SkillTree.State> skillStore, StateStore<Quest.State> questStore, PowersApi powers) {
+            Tables tables,
+            StateStore<SkillTree.State> skillStore,
+            StateStore<Quest.State> questStore,
+            PowersApi powers) {
         this(
+                tables,
                 skillStore,
                 questStore,
                 new StateStore<>() {
@@ -84,11 +90,15 @@ public final class ProgressService implements ProgressApi {
     }
 
     public ProgressService(
+            Tables tables,
             StateStore<SkillTree.State> skillStore,
             StateStore<Quest.State> questStore,
             StateStore<Routine.State> routineStore,
             PowersApi powers,
             Clock clock) {
+        trees = new Entries<>(tables, "skill-trees", "Skill trees");
+        quests = new Entries<>(tables, "quests", "Quests");
+        routines = new Entries<>(tables, "routines", "Repeating quests");
         this.skillStore = skillStore;
         this.questStore = questStore;
         this.routineStore = routineStore;
@@ -97,8 +107,8 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public void register(Routine routine) {
-        routines.put(Guard.notNull(routine, "routine").questId(), routine);
+    public Subscription register(String modId, int priority, Routine routine) {
+        return routines.put(modId, priority, Guard.notNull(routine, "routine").questId(), routine);
     }
 
     /**
@@ -153,21 +163,21 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public void register(SkillTree tree) {
-        trees.put(Guard.notNull(tree, "tree").id(), tree);
+    public Subscription register(String modId, int priority, SkillTree tree) {
+        return trees.put(modId, priority, Guard.notNull(tree, "tree").id(), tree);
     }
 
     @Override
-    public void register(Quest quest) {
-        quests.put(Guard.notNull(quest, "quest").id(), quest);
+    public Subscription register(String modId, int priority, Quest quest) {
+        return quests.put(modId, priority, Guard.notNull(quest, "quest").id(), quest);
     }
 
     public Collection<SkillTree> trees() {
-        return new TreeMap<>(trees).values();
+        return trees.values();
     }
 
     public Collection<Quest> registeredQuests() {
-        return new TreeMap<>(quests).values();
+        return quests.values();
     }
 
     /**

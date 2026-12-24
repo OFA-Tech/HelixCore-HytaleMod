@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.progress.TravelService;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
@@ -39,6 +40,7 @@ class ScaleAndWarpTest {
         Map<PlayerId, Waypoint.State> saved = new HashMap<>();
         List<String> sent = new ArrayList<>();
         TravelService travel = new TravelService(
+                TestTables.fresh(),
                 new StateStore<>() {
                     @Override
                     public Waypoint.State load(PlayerId player) {

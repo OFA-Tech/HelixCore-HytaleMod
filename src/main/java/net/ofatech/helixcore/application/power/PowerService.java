@@ -11,9 +11,12 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
@@ -32,20 +35,21 @@ public final class PowerService implements PowersApi {
 
     private final AbilityService abilities;
     private final TraitEffects effects;
-    private final Map<String, Trait> traits = new ConcurrentHashMap<>();
+    private final Entries<Trait> traits;
     private final Map<PlayerId, Map<String, List<Contribution>>> sources = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, Set<String>>> suppressed = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, Map<String, Double>>> scaled = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
 
-    public PowerService(AbilityService abilities, TraitEffects effects) {
+    public PowerService(Tables tables, AbilityService abilities, TraitEffects effects) {
+        traits = new Entries<>(tables, "traits", "Traits");
         this.abilities = abilities;
         this.effects = effects;
     }
 
     @Override
-    public void register(Trait trait) {
-        traits.put(Guard.notNull(trait, "trait").id(), trait);
+    public Subscription register(String modId, int priority, Trait trait) {
+        return traits.put(modId, priority, Guard.notNull(trait, "trait").id(), trait);
     }
 
     @Override

@@ -6,9 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AgingApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
@@ -22,8 +25,8 @@ public final class AgingService implements AgingApi {
     // Items are looked at this often: turning wine is not urgent, and every look walks an inventory.
     private static final int ITEMS_EVERY_SECONDS = 10;
 
-    private final Map<String, Aging> agings = new ConcurrentHashMap<>();
-    private final Map<String, Aging.OfItem> items = new ConcurrentHashMap<>();
+    private final Entries<Aging> agings;
+    private final Entries<Aging.OfItem> items;
     private final StateStore<Aging.State> store;
     private final PowersApi powers;
     private final PlayerFacts facts;
@@ -37,6 +40,7 @@ public final class AgingService implements AgingApi {
     private final Map<PlayerId, Integer> seconds = new ConcurrentHashMap<>();
 
     public AgingService(
+            Tables tables,
             StateStore<Aging.State> store,
             PowersApi powers,
             PlayerFacts facts,
@@ -44,6 +48,8 @@ public final class AgingService implements AgingApi {
             BiConsumer<PlayerId, List<Action>> actions,
             BiConsumer<PlayerId, String> signal,
             NeedService.Warnings notices) {
+        agings = new Entries<>(tables, "agings", "Ages");
+        items = new Entries<>(tables, "aging-items", "Items that age");
         this.store = store;
         this.powers = powers;
         this.facts = facts;
@@ -54,13 +60,13 @@ public final class AgingService implements AgingApi {
     }
 
     @Override
-    public void register(Aging aging) {
-        agings.put(aging.id(), aging);
+    public Subscription register(String modId, int priority, Aging aging) {
+        return agings.put(modId, priority, aging.id(), aging);
     }
 
     @Override
-    public void register(Aging.OfItem aging) {
-        items.put(aging.item().toLowerCase(java.util.Locale.ROOT), aging);
+    public Subscription register(String modId, int priority, Aging.OfItem aging) {
+        return items.put(modId, priority, aging.item().toLowerCase(java.util.Locale.ROOT), aging);
     }
 
     @Override
@@ -84,7 +90,7 @@ public final class AgingService implements AgingApi {
         Map<String, String> found = new LinkedHashMap<>();
         Aging.State state = store.load(player);
         long today = facts.day(player);
-        for (Aging aging : new java.util.TreeMap<>(agings).values()) {
+        for (Aging aging : agings.values()) {
             if (state.began(aging.id()) && powers.trait(player, aging.id()) > 0) {
                 long age = aging.age(state, today);
                 int stage = aging.stageAt(age);
@@ -114,7 +120,7 @@ public final class AgingService implements AgingApi {
         // Outside the lock: an action may fire a signal that comes back here.
         later.forEach(Runnable::run);
         if (!items.isEmpty() && seconds.merge(player, 1, Integer::sum) % ITEMS_EVERY_SECONDS == 0) {
-            inventory.age(player, Map.copyOf(items), today);
+            inventory.age(player, items.all(), today);
         }
     }
 

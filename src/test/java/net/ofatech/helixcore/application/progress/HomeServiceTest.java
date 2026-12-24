@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
@@ -100,6 +101,7 @@ class HomeServiceTest {
 
     private HomeService service() {
         return new HomeService(
+                TestTables.fresh(),
                 new HomeStore() {
                     @Override
                     public Collection<Home> load() {

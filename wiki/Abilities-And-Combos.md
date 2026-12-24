@@ -133,7 +133,7 @@ system call. Capitals, punctuation and extra spaces do not matter, so `System ca
 matches `system call generate thermal element`. The words stay in chat for others to read. Everything else about
 the ability is the same: cost, cooldown, locks, combos. Set it with `incantation(...)` on a
 `ScriptedAbility.Spec`, by overriding `Ability.incantation()`, or with `"incantation"` in a pack. Two abilities
-with the same words: the one registered last answers.
+with the same words: the one whose id comes first in the alphabet answers.
 
 ## Abilities that cost items, and scrolls
 

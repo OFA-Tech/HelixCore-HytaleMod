@@ -20,6 +20,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -75,7 +76,7 @@ class GroupAndCreatureTest {
 
     @Test
     void membersShareThePerksTheirGroupQualifiesFor() {
-        GroupService groups = new GroupService(store, powers);
+        GroupService groups = new GroupService(TestTables.fresh(), store, powers);
         groups.configure(new Leveling(10, 100, 1, 0, 0));
         groups.reward("kill", 50);
         groups.register(new Group.Perk("demo:kin", "Kinship", 1, 2, List.of(new TraitBonus("demo:health", 10))));
@@ -110,7 +111,7 @@ class GroupAndCreatureTest {
 
     @Test
     void theOwnerLeavingHandsTheGroupOnAndTheLastMemberEndsIt() {
-        GroupService groups = new GroupService(store, powers);
+        GroupService groups = new GroupService(TestTables.fresh(), store, powers);
         groups.register(new Group.Perk("demo:kin", "Kinship", 1, 1, List.of(new TraitBonus("demo:health", 10))));
         groups.load(ANA);
         groups.load(BO);
@@ -135,7 +136,7 @@ class GroupAndCreatureTest {
 
         // Groups come back from what was saved.
         groups.create(ANA, "Night Pack");
-        assertThat(new GroupService(store, powers).of(ANA)).isPresent();
+        assertThat(new GroupService(TestTables.fresh(), store, powers).of(ANA)).isPresent();
     }
 
     @Test
@@ -158,6 +159,7 @@ class GroupAndCreatureTest {
                     return Result.success(null);
                 });
         CreatureService creatures = new CreatureService(
+                TestTables.fresh(),
                 powers,
                 abilities,
                 new ActorFacts() {

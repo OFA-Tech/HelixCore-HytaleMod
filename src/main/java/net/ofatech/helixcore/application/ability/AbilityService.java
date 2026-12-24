@@ -14,11 +14,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityRules;
@@ -44,8 +47,7 @@ public final class AbilityService implements AbilitiesApi {
     private final AbilityStore store;
     private final Energy energy;
     private final Clock clock;
-    private final Map<String, Ability> abilities = new ConcurrentHashMap<>();
-    private final Map<String, String> incantations = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Entries<Ability> abilities;
     private final Map<String, String> scrolls = new java.util.concurrent.ConcurrentHashMap<>();
     // Nothing carried and nothing taken, until the game's inventories are given.
     private volatile PlayerItems inventory = new PlayerItems() {
@@ -79,7 +81,7 @@ public final class AbilityService implements AbilitiesApi {
             return false;
         }
     };
-    private final Map<String, Combo> combos = new ConcurrentHashMap<>();
+    private final Entries<Combo> combos;
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
     private final List<BiConsumer<PlayerId, String>> signals = new CopyOnWriteArrayList<>();
@@ -113,19 +115,17 @@ public final class AbilityService implements AbilitiesApi {
         }
     }
 
-    public AbilityService(AbilityStore store, Energy energy, Clock clock) {
+    public AbilityService(Tables tables, AbilityStore store, Energy energy, Clock clock) {
+        abilities = new Entries<>(tables, "abilities", "Abilities");
+        combos = new Entries<>(tables, "combos", "Combos");
         this.store = store;
         this.energy = energy;
         this.clock = clock;
     }
 
     @Override
-    public void register(Ability ability) {
-        abilities.put(Guard.notNull(ability, "ability").id(), ability);
-        String words = spoken(ability.incantation());
-        if (!words.isEmpty()) {
-            incantations.put(words, ability.id());
-        }
+    public Subscription register(String modId, int priority, Ability ability) {
+        return abilities.put(modId, priority, Guard.notNull(ability, "ability").id(), ability);
     }
 
     /**
@@ -172,8 +172,13 @@ public final class AbilityService implements AbilitiesApi {
      * @return the use, or empty if the words are no incantation
      */
     public Optional<Result<AbilityUse>> say(PlayerId player, String said) {
-        String abilityId = said == null ? null : incantations.get(spoken(said));
-        return abilityId == null ? Optional.empty() : Optional.of(use(player, abilityId));
+        String words = said == null ? "" : spoken(said);
+        return words.isEmpty()
+                ? Optional.empty()
+                : abilities.values().stream()
+                        .filter(ability -> words.equals(spoken(ability.incantation())))
+                        .findFirst()
+                        .map(ability -> use(player, ability.id()));
     }
 
     // Capitals, punctuation and extra spaces do not matter in a spoken spell.
@@ -189,8 +194,8 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     @Override
-    public void register(Combo combo) {
-        combos.put(Guard.notNull(combo, "combo").id(), combo);
+    public Subscription register(String modId, int priority, Combo combo) {
+        return combos.put(modId, priority, Guard.notNull(combo, "combo").id(), combo);
     }
 
     @Override

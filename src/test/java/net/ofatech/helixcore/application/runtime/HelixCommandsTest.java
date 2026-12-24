@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.power.EnergyService;
@@ -71,6 +72,7 @@ class HelixCommandsTest {
     void start() {
         PowerService[] powersLater = new PowerService[1];
         EnergyService energies = new EnergyService(
+                TestTables.fresh(),
                 new Energy() {
                     @Override
                     public double available(PlayerId player, String resource) {
@@ -86,6 +88,7 @@ class HelixCommandsTest {
                 Clock.systemUTC());
         StateStore<PlayerAbilities> abilityState = memory(PlayerAbilities.EMPTY);
         AbilityService abilities = new AbilityService(
+                TestTables.fresh(),
                 new AbilityStore() {
                     @Override
                     public PlayerAbilities load(PlayerId player) {
@@ -99,10 +102,11 @@ class HelixCommandsTest {
                 },
                 energies,
                 Clock.systemUTC());
-        PowerService powers = new PowerService(abilities, (player, values) -> {});
+        PowerService powers = new PowerService(TestTables.fresh(), abilities, (player, values) -> {});
         powersLater[0] = powers;
         StateStore<GeneticState> geneticState = memory(GeneticState.EMPTY);
         GeneticsService genetics = new GeneticsService(
+                TestTables.fresh(),
                 new GeneticsStore() {
                     @Override
                     public GeneticState load(PlayerId player) {
@@ -133,8 +137,8 @@ class HelixCommandsTest {
                 },
                 new Random(1),
                 Clock.systemUTC());
-        ProgressService progress =
-                new ProgressService(memory(SkillTree.State.EMPTY), memory(Quest.State.EMPTY), powers);
+        ProgressService progress = new ProgressService(
+                TestTables.fresh(), memory(SkillTree.State.EMPTY), memory(Quest.State.EMPTY), powers);
         abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
 
         abilities.register(new Ability("demo:bite", Activation.PRESS) {});

@@ -6,10 +6,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.MetersApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Meter;
@@ -26,7 +29,7 @@ public final class MeterService implements MetersApi {
     private final BiConsumer<PlayerId, List<Action>> actions;
     private final NeedService.Warnings warnings;
     private final Clock clock;
-    private final Map<String, Meter> meters = new ConcurrentHashMap<>();
+    private final Entries<Meter> meters;
     private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
     // When each "player|energy" last gained, in milliseconds since 1970.
     private final Map<String, Long> gained = new ConcurrentHashMap<>();
@@ -41,11 +44,13 @@ public final class MeterService implements MetersApi {
      * @param clock tells the time
      */
     public MeterService(
+            Tables tables,
             EnergyService energies,
             PowersApi powers,
             BiConsumer<PlayerId, List<Action>> actions,
             NeedService.Warnings warnings,
             Clock clock) {
+        meters = new Entries<>(tables, "meters", "Meters");
         this.energies = energies;
         this.powers = powers;
         this.actions = actions;
@@ -54,8 +59,8 @@ public final class MeterService implements MetersApi {
     }
 
     @Override
-    public void register(Meter meter) {
-        meters.put(Guard.notNull(meter, "meter").energy(), meter);
+    public Subscription register(String modId, int priority, Meter meter) {
+        return meters.put(modId, priority, Guard.notNull(meter, "meter").energy(), meter);
     }
 
     /** Called for every signal fired. */

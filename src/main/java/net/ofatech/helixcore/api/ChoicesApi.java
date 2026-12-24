@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.progress.Choice;
@@ -22,7 +23,20 @@ public interface ChoicesApi {
      *
      * @param choice the option
      */
-    void register(Choice choice);
+    default void register(Choice choice) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, choice);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param choice what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Choice choice);
 
     /**
      * Lets a player choose an option from now on. Fires the signal {@code unlock:<id>} the first time.

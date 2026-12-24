@@ -2,6 +2,7 @@ package net.ofatech.helixcore.api;
 
 import java.util.List;
 import java.util.Map;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
@@ -33,7 +34,20 @@ public interface ItemsApi {
      *
      * @param slot the kind of slot
      */
-    void register(AccessorySlot slot);
+    default void register(AccessorySlot slot) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, slot);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param slot what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, AccessorySlot slot);
 
     /**
      * Lets an item go in a kind of accessory slot. An item that fits no kind cannot be an accessory.
@@ -79,5 +93,18 @@ public interface ItemsApi {
      *
      * @param upgrade the upgrade; one for the same item replaces the first
      */
-    default void register(net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade) {}
+    default void register(net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, upgrade);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param upgrade what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade);
 }

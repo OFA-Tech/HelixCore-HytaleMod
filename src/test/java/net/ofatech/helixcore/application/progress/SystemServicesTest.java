@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.application.hud.TreeSession;
@@ -96,7 +97,12 @@ class SystemServicesTest {
     }
 
     private final ProgressService progress = new ProgressService(
-            memory(SkillTree.State.EMPTY), memory(Quest.State.EMPTY), memory(Routine.State.EMPTY), powers, clock);
+            TestTables.fresh(),
+            memory(SkillTree.State.EMPTY),
+            memory(Quest.State.EMPTY),
+            memory(Routine.State.EMPTY),
+            powers,
+            clock);
 
     @Test
     void theHubListsTreesAndClaimsAQuestWithoutACommand() {
@@ -132,7 +138,7 @@ class SystemServicesTest {
     @Test
     void aTreeIsAMapWithForksRanksAndPathsThatKarmaOpens() {
         double[] gold = {0};
-        StandingService standings = new StandingService(memory(Standing.State.EMPTY));
+        StandingService standings = new StandingService(TestTables.fresh(), memory(Standing.State.EMPTY));
         standings.register(new Standing(
                 "karma",
                 "Karma",
@@ -290,7 +296,7 @@ class SystemServicesTest {
 
     @Test
     void experienceBecomesLevelsThatPayPointsAndFireSignals() {
-        LevelService levels = new LevelService(memory(Leveling.State.EMPTY), powers, progress);
+        LevelService levels = new LevelService(TestTables.fresh(), memory(Leveling.State.EMPTY), powers, progress);
         levels.configure(new Leveling(3, 100, 2, 3, 1));
         levels.reward("kill", 60);
         progress.onSignal(levels::onSignal);
@@ -310,7 +316,7 @@ class SystemServicesTest {
 
     @Test
     void attributePointsBuyTraitBonusesAndRanksFollowTheLevel() {
-        LevelService levels = new LevelService(memory(Leveling.State.EMPTY), powers, progress);
+        LevelService levels = new LevelService(TestTables.fresh(), memory(Leveling.State.EMPTY), powers, progress);
         levels.configure(new Leveling(50, 10, 1, 2, 0));
         levels.register(new Attribute(
                 "demo:agility",
@@ -338,8 +344,8 @@ class SystemServicesTest {
 
     @Test
     void aPlayerHoldsOneOptionPerGroupAndOnlyOnesTheyUnlocked() {
-        ChoiceService choices =
-                new ChoiceService(memory(Choice.State.EMPTY), powers, (player, signal) -> signals.add(signal));
+        ChoiceService choices = new ChoiceService(
+                TestTables.fresh(), memory(Choice.State.EMPTY), powers, (player, signal) -> signals.add(signal));
         choices.register(new Choice("class", "demo:mage", "Mage", true, List.of(new TraitBonus("demo:mana", 50))));
         choices.register(
                 new Choice("class", "demo:necromancer", "Necromancer", false, List.of(new TraitBonus("demo:army", 1))));
@@ -370,6 +376,7 @@ class SystemServicesTest {
         Map<String, Double> purse = new HashMap<>(Map.of("gold", 70.0));
         List<List<Action>> ran = new ArrayList<>();
         ShopService shop = new ShopService(
+                TestTables.fresh(),
                 new Energy() {
                     @Override
                     public double available(PlayerId player, String resource) {
@@ -436,6 +443,7 @@ class SystemServicesTest {
         double[] mana = {3};
         List<String> told = new ArrayList<>();
         SummonService partners = new SummonService(
+                TestTables.fresh(),
                 new Summoner() {
                     @Override
                     public boolean spawn(PlayerId owner, String summonId, String role) {
@@ -528,6 +536,7 @@ class SystemServicesTest {
     void aSummonIsCapturedFromAFreshKillOwnedUpToItsMaximumAndCalledOnceEach() {
         Map<String, Integer> out = new HashMap<>();
         SummonService summons = new SummonService(
+                TestTables.fresh(),
                 new Summoner() {
                     @Override
                     public boolean spawn(PlayerId owner, String summonId, String role) {

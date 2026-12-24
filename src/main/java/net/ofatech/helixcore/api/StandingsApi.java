@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.Optional;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 
@@ -15,7 +16,20 @@ public interface StandingsApi {
      *
      * @param standing the standing
      */
-    void register(Standing standing);
+    default void register(Standing standing) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, standing);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param standing what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Standing standing);
 
     /**
      * Makes a signal move a standing every time it fires, for the player it fires for.

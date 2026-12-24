@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
@@ -68,6 +69,7 @@ class NeedServiceTest {
             });
 
     private final EnergyService energies = new EnergyService(
+            TestTables.fresh(),
             new Energy() {
                 @Override
                 public double available(PlayerId player, String resource) {
@@ -95,6 +97,7 @@ class NeedServiceTest {
             Clock.fixed(Instant.parse("2026-11-29T12:00:00Z"), ZoneOffset.UTC));
 
     private final NeedService needs = new NeedService(
+            TestTables.fresh(),
             energies,
             powers,
             new PlayerFacts() {
@@ -269,6 +272,7 @@ class NeedServiceTest {
         };
         Map<PlayerId, Affliction.State> saved = new HashMap<>();
         AfflictionService afflictions = new AfflictionService(
+                TestTables.fresh(),
                 new StateStore<>() {
                     @Override
                     public Affliction.State load(PlayerId player) {

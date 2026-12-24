@@ -5,12 +5,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -27,7 +29,7 @@ public final class EnergyService implements Energy, EnergiesApi {
     private final BiFunction<PlayerId, String, Boolean> has;
     private final BiFunction<PlayerId, String, Boolean> denied;
     private final Clock clock;
-    private final Map<String, Resource> resources = new ConcurrentHashMap<>();
+    private final Entries<Resource> resources;
     private final Map<PlayerId, Resource.State> states = new ConcurrentHashMap<>();
 
     /**
@@ -38,11 +40,13 @@ public final class EnergyService implements Energy, EnergiesApi {
      * @param clock tells the time for regeneration
      */
     public EnergyService(
+            Tables tables,
             Energy game,
             StateStore<Resource.State> store,
             BiFunction<PlayerId, String, Boolean> has,
             BiFunction<PlayerId, String, Boolean> denied,
             Clock clock) {
+        resources = new Entries<>(tables, "energies", "Energies");
         this.denied = denied;
         this.game = game;
         this.store = store;
@@ -51,12 +55,13 @@ public final class EnergyService implements Energy, EnergiesApi {
     }
 
     @Override
-    public void register(Resource resource) {
-        resources.put(Guard.notNull(resource, "resource").id(), resource);
+    public Subscription register(String modId, int priority, Resource resource) {
+        return resources.put(
+                modId, priority, Guard.notNull(resource, "resource").id(), resource);
     }
 
     public Collection<Resource> registered() {
-        return new TreeMap<>(resources).values();
+        return resources.values();
     }
 
     @Override

@@ -3,11 +3,13 @@ package net.ofatech.helixcore.application.progress;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.StandingsApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
@@ -15,7 +17,7 @@ import net.ofatech.helixcore.domain.ports.StateStore;
 public final class StandingService implements StandingsApi {
 
     private final StateStore<Standing.State> store;
-    private final Map<String, Standing> standings = new ConcurrentHashMap<>();
+    private final Entries<Standing> standings;
     // signal -> standing -> amount
     private final Map<String, Map<String, Double>> rewards = new ConcurrentHashMap<>();
     private final Map<PlayerId, Standing.State> states = new ConcurrentHashMap<>();
@@ -32,20 +34,22 @@ public final class StandingService implements StandingsApi {
         changed = listener;
     }
 
-    public StandingService(StateStore<Standing.State> store) {
+    public StandingService(Tables tables, StateStore<Standing.State> store) {
+        standings = new Entries<>(tables, "standings", "Standings");
         this.store = store;
     }
 
     @Override
-    public void register(Standing standing) {
-        standings.put(Guard.notNull(standing, "standing").id(), standing);
+    public Subscription register(String modId, int priority, Standing standing) {
+        return standings.put(
+                modId, priority, Guard.notNull(standing, "standing").id(), standing);
     }
 
     /**
      * @return every registered standing, in id order
      */
     public Collection<Standing> registered() {
-        return new TreeMap<>(standings).values();
+        return standings.values();
     }
 
     @Override

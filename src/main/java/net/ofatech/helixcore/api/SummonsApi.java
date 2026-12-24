@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.Map;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.summon.Summon;
@@ -28,7 +29,20 @@ public interface SummonsApi {
      *
      * @param summon the summon
      */
-    void register(Summon summon);
+    default void register(Summon summon) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, summon);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param summon what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Summon summon);
 
     /**
      * Gives a player one more of a kind of summon. Fires the signal {@code capture:<id>}.

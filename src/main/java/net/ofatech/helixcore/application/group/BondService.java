@@ -10,11 +10,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.BondsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.group.Bond;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -27,7 +30,7 @@ public final class BondService implements BondsApi {
 
     private record Offer(PlayerId from, String kind, long until) {}
 
-    private final Map<String, Bond.Kind> kinds = new ConcurrentHashMap<>();
+    private final Entries<Bond.Kind> kinds;
     // Every use is inside synchronized (this).
     private final List<Bond> bonds = new ArrayList<>();
     private final Map<PlayerId, Offer> offers = new HashMap<>();
@@ -50,12 +53,14 @@ public final class BondService implements BondsApi {
      * @param clock the time
      */
     public BondService(
+            Tables tables,
             BondStore store,
             PowersApi powers,
             BiPredicate<PlayerId, PlayerId> near,
             BiConsumer<PlayerId, String> signal,
             NeedService.Warnings notices,
             Clock clock) {
+        kinds = new Entries<>(tables, "bonds", "Kinds of bond");
         this.store = store;
         this.powers = powers;
         this.near = near;
@@ -66,12 +71,12 @@ public final class BondService implements BondsApi {
     }
 
     @Override
-    public void register(Bond.Kind kind) {
-        kinds.put(kind.id(), kind);
+    public Subscription register(String modId, int priority, Bond.Kind kind) {
+        return kinds.put(modId, priority, kind.id(), kind);
     }
 
     public List<Bond.Kind> kinds() {
-        return new ArrayList<>(new java.util.TreeMap<>(kinds).values());
+        return new ArrayList<>(kinds.values());
     }
 
     @Override

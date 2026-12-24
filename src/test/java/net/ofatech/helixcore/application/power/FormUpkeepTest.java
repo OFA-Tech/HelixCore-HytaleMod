@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.power.Form;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -27,7 +28,7 @@ class FormUpkeepTest {
 
     @Test
     void aFormIsPaidForEverySecondAndEndsWhenItCannotBe() {
-        FormService forms = new FormService(powers, (player, signal) -> {}, Clock.systemUTC());
+        FormService forms = new FormService(TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
         forms.upkeep(
                 new Energy() {
                     @Override

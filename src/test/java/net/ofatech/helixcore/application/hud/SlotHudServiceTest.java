@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
@@ -33,6 +34,7 @@ class SlotHudServiceTest {
     private final TestClock clock = new TestClock();
     private final Map<PlayerId, PlayerAbilities> saved = new HashMap<>();
     private final AbilityService abilities = new AbilityService(
+            TestTables.fresh(),
             new AbilityStore() {
                 @Override
                 public PlayerAbilities load(PlayerId player) {

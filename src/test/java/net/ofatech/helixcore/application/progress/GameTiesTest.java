@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.ports.FlagStore;
@@ -52,7 +53,7 @@ class GameTiesTest {
     @Test
     void aStandingThatMovesTellsByHowMuchItReallyMoved() {
         Map<PlayerId, Standing.State> saved = new HashMap<>();
-        StandingService standings = new StandingService(new StateStore<>() {
+        StandingService standings = new StandingService(TestTables.fresh(), new StateStore<>() {
             @Override
             public Standing.State load(PlayerId player) {
                 return saved.getOrDefault(player, new Standing.State(Map.of()));

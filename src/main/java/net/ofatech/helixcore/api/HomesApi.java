@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.List;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
@@ -27,7 +28,20 @@ public interface HomesApi {
      *
      * @param resident the townsperson
      */
-    void register(Resident resident);
+    default void register(Resident resident) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, resident);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param resident what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Resident resident);
 
     /**
      * Invites a player into every home of the owner, or takes the invitation back.

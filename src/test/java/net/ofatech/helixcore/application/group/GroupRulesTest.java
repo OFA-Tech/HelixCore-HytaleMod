@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
@@ -56,6 +57,7 @@ class GroupRulesTest {
                     return null;
                 });
         groups = new GroupService(
+                TestTables.fresh(),
                 new GroupStore() {
                     @Override
                     public Collection<Group> load() {

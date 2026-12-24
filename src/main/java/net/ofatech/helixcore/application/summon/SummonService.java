@@ -9,12 +9,15 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.summon.Summon;
@@ -30,7 +33,7 @@ public final class SummonService implements SummonsApi {
     private final StateStore<Summon.State> store;
     private final BiConsumer<PlayerId, String> signal;
     private final Clock clock;
-    private final Map<String, Summon> summons = new ConcurrentHashMap<>();
+    private final Entries<Summon> summons;
     private final Map<PlayerId, Summon.State> states = new ConcurrentHashMap<>();
     private final Map<PlayerId, Kill> lastKills = new HashMap<>();
     private static final String PARTNER = "partner:";
@@ -50,7 +53,12 @@ public final class SummonService implements SummonsApi {
      * @param clock the time
      */
     public SummonService(
-            Summoner summoner, StateStore<Summon.State> store, BiConsumer<PlayerId, String> signal, Clock clock) {
+            Tables tables,
+            Summoner summoner,
+            StateStore<Summon.State> store,
+            BiConsumer<PlayerId, String> signal,
+            Clock clock) {
+        summons = new Entries<>(tables, "summons", "Summons");
         this.summoner = summoner;
         this.store = store;
         this.signal = signal;
@@ -58,9 +66,14 @@ public final class SummonService implements SummonsApi {
     }
 
     @Override
-    public void register(Summon summon) {
-        summons.put(Guard.notNull(summon, "summon").id(), summon);
-        summoner.bind(summon.id(), summon.bond().leash(), summon.bond().sharedDamage());
+    public Subscription register(String modId, int priority, Summon summon) {
+        Subscription added =
+                summons.put(modId, priority, Guard.notNull(summon, "summon").id(), summon);
+        bind(summon.id());
+        return () -> {
+            added.close();
+            bind(summon.id());
+        };
     }
 
     /**
@@ -131,7 +144,7 @@ public final class SummonService implements SummonsApi {
     }
 
     public Collection<Summon> registered() {
-        return new TreeMap<>(summons).values();
+        return summons.values();
     }
 
     /** Called for every signal fired: remembers what a player killed last, so they can capture it. */
@@ -233,5 +246,13 @@ public final class SummonService implements SummonsApi {
 
     private static Result<Summon> unknown(String summonId) {
         return Result.failure(Error.notFound("Summon.Unknown", "There is no summon " + summonId + "."));
+    }
+
+    // The leash is that of the summon in use, which need not be the one just registered.
+    private void bind(String summonId) {
+        Summon used = summons.get(summonId);
+        if (used != null) {
+            summoner.bind(used.id(), used.bond().leash(), used.bond().sharedDamage());
+        }
     }
 }

@@ -11,12 +11,15 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ItemsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
@@ -32,7 +35,7 @@ public final class EquipmentService implements ItemsApi {
     private final StateStore<AccessorySlot.State> store;
     private final PowersApi powers;
     private final List<ItemPower> itemPowers = new CopyOnWriteArrayList<>();
-    private final Map<String, AccessorySlot> slots = new ConcurrentHashMap<>();
+    private final Entries<AccessorySlot> slots;
     private final Map<String, Set<String>> fits = new ConcurrentHashMap<>();
     private final Map<PlayerId, AccessorySlot.State> states = new ConcurrentHashMap<>();
     /** What each online player carried at the last look, so powers are only set again when it changes. */
@@ -40,7 +43,7 @@ public final class EquipmentService implements ItemsApi {
 
     private record Carried(Set<String> worn, Optional<String> held, Set<String> accessories) {}
 
-    private final Map<String, net.ofatech.helixcore.domain.model.item.ItemUpgrade> upgrades = new ConcurrentHashMap<>();
+    private final Entries<net.ofatech.helixcore.domain.model.item.ItemUpgrade> upgrades;
     private volatile StateStore<net.ofatech.helixcore.domain.model.item.ItemUpgrade.State> levels;
     private volatile net.ofatech.helixcore.domain.ports.Energy energy;
 
@@ -56,8 +59,9 @@ public final class EquipmentService implements ItemsApi {
     }
 
     @Override
-    public void register(net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade) {
-        upgrades.put(upgrade.itemId(), upgrade);
+    public Subscription register(
+            String modId, int priority, net.ofatech.helixcore.domain.model.item.ItemUpgrade upgrade) {
+        return upgrades.put(modId, priority, upgrade.itemId(), upgrade);
     }
 
     /**
@@ -122,7 +126,9 @@ public final class EquipmentService implements ItemsApi {
         return itemId + " is now level " + next + ".";
     }
 
-    public EquipmentService(PlayerItems items, StateStore<AccessorySlot.State> store, PowersApi powers) {
+    public EquipmentService(Tables tables, PlayerItems items, StateStore<AccessorySlot.State> store, PowersApi powers) {
+        slots = new Entries<>(tables, "accessory-slots", "Accessory slots");
+        upgrades = new Entries<>(tables, "item-upgrades", "Item upgrades");
         this.items = items;
         this.store = store;
         this.powers = powers;
@@ -134,8 +140,8 @@ public final class EquipmentService implements ItemsApi {
     }
 
     @Override
-    public void register(AccessorySlot slot) {
-        slots.put(Guard.notNull(slot, "slot").id(), slot);
+    public Subscription register(String modId, int priority, AccessorySlot slot) {
+        return slots.put(modId, priority, Guard.notNull(slot, "slot").id(), slot);
     }
 
     @Override
@@ -146,7 +152,7 @@ public final class EquipmentService implements ItemsApi {
 
     @Override
     public List<AccessorySlot> slots() {
-        return List.copyOf(new TreeMap<>(slots).values());
+        return List.copyOf(slots.values());
     }
 
     @Override

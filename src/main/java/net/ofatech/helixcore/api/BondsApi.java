@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.List;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Bond;
@@ -17,7 +18,20 @@ public interface BondsApi {
      *
      * @param kind the kind
      */
-    void register(Bond.Kind kind);
+    default void register(Bond.Kind kind) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, kind);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param kind what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Bond.Kind kind);
 
     /**
      * Offers another player a bond; the offer stands for 60 seconds.

@@ -5,9 +5,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Air;
@@ -34,15 +37,15 @@ public final class NeedService implements NeedsApi {
     private final PowersApi powers;
     private final BiConsumer<PlayerId, List<Action>> actions;
     private final Warnings warnings;
-    private final Map<String, Need> needs = new ConcurrentHashMap<>();
+    private final Entries<Need> needs;
     private final Map<Integer, Air> zoneAir = new ConcurrentHashMap<>();
     private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
     // "player|energy" of every meter that is empty now, so the warning and the penalties are given once.
     private final Set<String> empty = ConcurrentHashMap.newKeySet();
-    private final Map<String, Breath> breaths = new ConcurrentHashMap<>();
+    private final Entries<Breath> breaths;
     // Who stands in air their body cannot breathe; the game's breathing check reads it many times a second.
     private final Set<PlayerId> choking = ConcurrentHashMap.newKeySet();
-    private final Map<String, Weakness> weaknesses = new ConcurrentHashMap<>();
+    private final Entries<Weakness> weaknesses;
     // "player|weakness" of everyone exposed now, so the warning and what is carried are given once.
     private final Set<String> exposed = ConcurrentHashMap.newKeySet();
     private final PlayerFacts facts;
@@ -55,11 +58,15 @@ public final class NeedService implements NeedsApi {
      * @param warnings tells the player when a meter runs out
      */
     public NeedService(
+            Tables tables,
             EnergyService energies,
             PowersApi powers,
             PlayerFacts facts,
             BiConsumer<PlayerId, List<Action>> actions,
             Warnings warnings) {
+        needs = new Entries<>(tables, "needs", "Needs");
+        breaths = new Entries<>(tables, "breaths", "Breathing");
+        weaknesses = new Entries<>(tables, "weaknesses", "Weaknesses");
         this.energies = energies;
         this.powers = powers;
         this.actions = actions;
@@ -68,18 +75,18 @@ public final class NeedService implements NeedsApi {
     }
 
     @Override
-    public void register(Need need) {
-        needs.put(need.energy(), need);
+    public Subscription register(String modId, int priority, Need need) {
+        return needs.put(modId, priority, need.energy(), need);
     }
 
     @Override
-    public void register(Weakness weakness) {
-        weaknesses.put(weakness.id(), weakness);
+    public Subscription register(String modId, int priority, Weakness weakness) {
+        return weaknesses.put(modId, priority, weakness.id(), weakness);
     }
 
     @Override
-    public void register(Breath breath) {
-        breaths.put(breath.id(), breath);
+    public Subscription register(String modId, int priority, Breath breath) {
+        return breaths.put(modId, priority, breath.id(), breath);
     }
 
     /**

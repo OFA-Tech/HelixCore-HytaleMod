@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.hud.WheelSession.Cell;
 import net.ofatech.helixcore.application.hud.WheelSession.View;
@@ -27,6 +28,7 @@ class WheelSessionTest {
 
     private final Map<PlayerId, PlayerAbilities> saved = new HashMap<>();
     private final AbilityService abilities = new AbilityService(
+            TestTables.fresh(),
             new AbilityStore() {
                 @Override
                 public PlayerAbilities load(PlayerId player) {

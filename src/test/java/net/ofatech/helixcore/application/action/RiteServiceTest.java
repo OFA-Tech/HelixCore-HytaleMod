@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Rite;
@@ -118,6 +119,7 @@ class RiteServiceTest {
     @Test
     void aRiteWorksOnceItIsDrawnPaidForAndTheHourIsRight() {
         RiteService rites = new RiteService(
+                TestTables.fresh(),
                 items,
                 facts,
                 (player, actions) -> happened.add("did " + actions.size()),

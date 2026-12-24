@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.progress.TravelService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
@@ -92,6 +93,7 @@ class DuelServiceTest {
         boolean[] open = {true};
         List<String> sent = new ArrayList<>();
         TravelService travel = new TravelService(
+                TestTables.fresh(),
                 new StateStore<>() {
                     @Override
                     public Waypoint.State load(PlayerId player) {

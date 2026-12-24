@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Bond;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -63,6 +64,7 @@ class BondServiceTest {
 
     private BondService service() {
         BondService bonds = new BondService(
+                TestTables.fresh(),
                 new BondStore() {
                     @Override
                     public Collection<Bond> load() {

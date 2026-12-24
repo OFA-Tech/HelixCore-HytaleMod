@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ class AllianceCommandsTest {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         groups = new GroupService(
+                TestTables.fresh(),
                 new GroupStore() {
                     @Override
                     public Collection<Group> load() {

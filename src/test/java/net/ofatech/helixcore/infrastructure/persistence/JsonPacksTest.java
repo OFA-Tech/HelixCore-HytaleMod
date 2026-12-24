@@ -95,7 +95,8 @@ class JsonPacksTest {
         assertThat(problems.get("e.json")).isEmpty();
         assertThat(calls)
                 .containsExactly(
-                        List.of(new AccessorySlot("ring", "Ring", 1)), List.of(new AccessorySlot("belt", "Belt", 1)));
+                        List.of("packs", 0, new AccessorySlot("ring", "Ring", 1)),
+                        List.of("packs", 0, new AccessorySlot("belt", "Belt", 1)));
     }
 
     @Test
@@ -111,7 +112,7 @@ class JsonPacksTest {
         assertThat(problems.get(0)).startsWith("types.json: groupTypes[0]").contains("betta");
         assertThat(problems.get(1)).startsWith("types.json: groupTypes[1]").contains("fly");
         var types = calls.stream()
-                .map(call -> (net.ofatech.helixcore.domain.model.group.Group.Type) call.get(0))
+                .map(call -> (net.ofatech.helixcore.domain.model.group.Group.Type) call.getLast())
                 .toList();
         assertThat(types).extracting(type -> type.id()).containsExactly("c", "d");
         assertThat(types).extracting(type -> type.war()).containsExactly(true, false);
@@ -127,7 +128,7 @@ class JsonPacksTest {
                                 {"id": "guild", "name": "Guild", "ranks": ["master"], "perPlayer": 3}]}""")).isEmpty();
 
         assertThat(calls)
-                .extracting(call -> ((net.ofatech.helixcore.domain.model.group.Group.Type) call.get(0)).perPlayer())
+                .extracting(call -> ((net.ofatech.helixcore.domain.model.group.Group.Type) call.getLast()).perPlayer())
                 .containsExactly(1, 3);
     }
 

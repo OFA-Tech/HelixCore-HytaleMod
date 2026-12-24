@@ -8,10 +8,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AfflictionsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -27,7 +30,7 @@ public final class AfflictionService implements AfflictionsApi {
     private final BiConsumer<PlayerId, List<Action>> actions;
     private final NeedService.Warnings warnings;
     private final Clock clock;
-    private final Map<String, Affliction> afflictions = new ConcurrentHashMap<>();
+    private final Entries<Affliction> afflictions;
     private final Map<PlayerId, Affliction.State> states = new ConcurrentHashMap<>();
     private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
     // The stage each "player|affliction" was last seen in, so a stage is entered once.
@@ -43,11 +46,13 @@ public final class AfflictionService implements AfflictionsApi {
      * @param clock tells the time
      */
     public AfflictionService(
+            Tables tables,
             StateStore<Affliction.State> store,
             PowersApi powers,
             BiConsumer<PlayerId, List<Action>> actions,
             NeedService.Warnings warnings,
             Clock clock) {
+        afflictions = new Entries<>(tables, "afflictions", "Afflictions");
         this.store = store;
         this.powers = powers;
         this.actions = actions;
@@ -56,8 +61,9 @@ public final class AfflictionService implements AfflictionsApi {
     }
 
     @Override
-    public void register(Affliction affliction) {
-        afflictions.put(Guard.notNull(affliction, "affliction").id(), affliction);
+    public Subscription register(String modId, int priority, Affliction affliction) {
+        return afflictions.put(
+                modId, priority, Guard.notNull(affliction, "affliction").id(), affliction);
     }
 
     /**

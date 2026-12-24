@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.Optional;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -33,21 +34,60 @@ public interface LevelsApi {
      *
      * @param attribute the attribute
      */
-    void register(Leveling.Attribute attribute);
+    default void register(Leveling.Attribute attribute) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, attribute);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param attribute what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Leveling.Attribute attribute);
 
     /**
      * Registers a rank; registering the same id again replaces it.
      *
      * @param rank the rank
      */
-    void register(Leveling.Rank rank);
+    default void register(Leveling.Rank rank) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, rank);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param rank what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Leveling.Rank rank);
 
     /**
      * Registers a milestone; registering the same id again replaces it.
      *
      * @param milestone the milestone
      */
-    void register(Leveling.Milestone milestone);
+    default void register(Leveling.Milestone milestone) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, milestone);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param milestone what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Leveling.Milestone milestone);
 
     /**
      * Makes a signal worth experience each time it fires, times its amount. HelixCore fires {@code kill} and

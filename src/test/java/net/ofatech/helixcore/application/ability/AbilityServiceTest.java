@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
@@ -39,7 +40,7 @@ class AbilityServiceTest {
     private final FakeEnergy energy = new FakeEnergy();
     private final MemoryStore store = new MemoryStore();
     private final TestClock clock = new TestClock();
-    private AbilityService abilities = new AbilityService(store, energy, clock);
+    private AbilityService abilities = new AbilityService(TestTables.fresh(), store, energy, clock);
 
     private final class Logged extends Ability {
 
@@ -296,7 +297,7 @@ class AbilityServiceTest {
         abilities.use(ANA, "demo:kick");
         abilities.forget(ANA);
 
-        abilities = new AbilityService(store, energy, clock);
+        abilities = new AbilityService(TestTables.fresh(), store, energy, clock);
         register(abilities);
 
         assertThat(abilities.of(ANA).granted()).containsExactly("demo:kick");

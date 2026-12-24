@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -37,6 +38,7 @@ class ProgressServiceTest {
     @BeforeEach
     void start() {
         abilities = new AbilityService(
+                TestTables.fresh(),
                 new AbilityStore() {
                     @Override
                     public PlayerAbilities load(PlayerId player) {
@@ -56,9 +58,10 @@ class ProgressServiceTest {
                     public void spend(PlayerId player, String resource, double amount) {}
                 },
                 Clock.systemUTC());
-        powers = new PowerService(abilities, (player, values) -> {});
+        powers = new PowerService(TestTables.fresh(), abilities, (player, values) -> {});
         powers.register(new Trait("demo:health", Trait.Stacking.ADD, 0));
         progress = new ProgressService(
+                TestTables.fresh(),
                 new JsonStateStore<>(playerData, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
                 new JsonStateStore<>(playerData, "quests", Quest.State.class, Quest.State.EMPTY),
                 powers);

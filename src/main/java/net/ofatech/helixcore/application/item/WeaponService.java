@@ -5,15 +5,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.WeaponsApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.item.Weapon;
@@ -34,7 +36,7 @@ public final class WeaponService implements WeaponsApi {
     private final Energy energies;
     private final Function<PlayerId, Requirement.Facts> facts;
     private final NeedService.Warnings warnings;
-    private final Map<String, Weapon> weapons = new ConcurrentHashMap<>();
+    private final Entries<Weapon> weapons;
     private final Map<PlayerId, Weapon.State> states = new ConcurrentHashMap<>();
     private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
     // The stage each "player|weapon" is released into now; absent means its first stage.
@@ -51,12 +53,14 @@ public final class WeaponService implements WeaponsApi {
      * @param warnings tells the wielder when a stage is unlocked or the weapon seals itself
      */
     public WeaponService(
+            Tables tables,
             StateStore<Weapon.State> store,
             PowersApi powers,
             Function<PlayerId, Optional<String>> held,
             Energy energies,
             Function<PlayerId, Requirement.Facts> facts,
             NeedService.Warnings warnings) {
+        weapons = new Entries<>(tables, "weapons", "Weapons");
         this.store = store;
         this.powers = powers;
         this.held = held;
@@ -66,15 +70,15 @@ public final class WeaponService implements WeaponsApi {
     }
 
     @Override
-    public void register(Weapon weapon) {
-        weapons.put(Guard.notNull(weapon, "weapon").id(), weapon);
+    public Subscription register(String modId, int priority, Weapon weapon) {
+        return weapons.put(modId, priority, Guard.notNull(weapon, "weapon").id(), weapon);
     }
 
     /**
      * @return every registered weapon, in id order
      */
     public Collection<Weapon> registered() {
-        return new TreeMap<>(weapons).values();
+        return weapons.values();
     }
 
     /** Called for every signal fired: the weapons the player wields gain the experience it is worth. */

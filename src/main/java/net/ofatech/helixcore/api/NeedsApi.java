@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Need;
@@ -17,7 +18,20 @@ public interface NeedsApi {
      *
      * @param need the need
      */
-    void register(Need need);
+    default void register(Need need) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, need);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param need what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Need need);
 
     /**
      * Registers what a body must find in the air to breathe it. Where the air does not fit, the game's own breath
@@ -25,7 +39,20 @@ public interface NeedsApi {
      *
      * @param breath the requirement
      */
-    void register(Breath breath);
+    default void register(Breath breath) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, breath);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param breath what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Breath breath);
 
     /**
      * Registers something that harms a body while it is exposed to it, such as sunlight. A second weakness with
@@ -33,7 +60,20 @@ public interface NeedsApi {
      *
      * @param weakness the weakness
      */
-    void register(Weakness weakness);
+    default void register(Weakness weakness) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, weakness);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param weakness what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Weakness weakness);
 
     /**
      * Says what there is to breathe in a zone of the world. Everywhere else the air is {@link Air#EARTH}. Under

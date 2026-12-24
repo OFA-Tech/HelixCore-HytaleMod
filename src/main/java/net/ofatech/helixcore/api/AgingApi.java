@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.need.Aging;
 
@@ -16,14 +17,40 @@ public interface AgingApi {
      *
      * @param aging the age
      */
-    void register(Aging aging);
+    default void register(Aging aging) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, aging);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param aging what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Aging aging);
 
     /**
      * Registers an item that turns into another with time.
      *
      * @param aging the item, what it becomes and how long it takes
      */
-    void register(Aging.OfItem aging);
+    default void register(Aging.OfItem aging) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, aging);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param aging what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Aging.OfItem aging);
 
     /**
      * @return a player's age in days; zero for one that has not begun

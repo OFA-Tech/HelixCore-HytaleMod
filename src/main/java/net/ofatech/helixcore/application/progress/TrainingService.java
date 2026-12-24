@@ -1,14 +1,14 @@
 package net.ofatech.helixcore.application.progress;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.TrainingApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.hud.DrillSession;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.domain.model.progress.Drill;
@@ -24,13 +24,14 @@ public final class TrainingService implements TrainingApi {
         void fire(PlayerId player, String signal, int amount);
     }
 
-    private final Map<String, Drill> drills = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Entries<Drill> drills;
     private final EnergyService energies;
     private final PowersApi powers;
     private final Signals signals;
     private volatile BiConsumer<PlayerId, DrillSession> pages = (player, session) -> {};
 
-    public TrainingService(EnergyService energies, PowersApi powers, Signals signals) {
+    public TrainingService(Tables tables, EnergyService energies, PowersApi powers, Signals signals) {
+        drills = new Entries<>(tables, "drills", "Drills");
         this.energies = energies;
         this.powers = powers;
         this.signals = signals;
@@ -44,8 +45,8 @@ public final class TrainingService implements TrainingApi {
     }
 
     @Override
-    public void register(Drill drill) {
-        drills.put(drill.id(), drill);
+    public Subscription register(String modId, int priority, Drill drill) {
+        return drills.put(modId, priority, drill.id(), drill);
     }
 
     public List<Drill> drills() {

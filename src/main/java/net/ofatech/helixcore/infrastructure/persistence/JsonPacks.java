@@ -75,6 +75,9 @@ import net.ofatech.helixcore.domain.model.world.Waypoint;
 /** Reads data packs: turns JSON into the same registrations a mod makes in code. Format: wiki/Data-Packs.md. */
 public final class JsonPacks implements PacksApi {
 
+    // One mod id for all packs, so a pack still replaces what an earlier one registered.
+    private static final String PACKS = "packs";
+
     private final HelixCoreApi api;
     // The cycles packs registered, by id, for the "phase" condition; a cycle may be in an earlier pack.
     private final Map<String, Cycle> cycles = new java.util.concurrent.ConcurrentHashMap<>();
@@ -176,12 +179,15 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.energies()
-                        .register(new Resource(
-                                text(o, "id"),
-                                text(o, "name"),
-                                number(o, "max"),
-                                number(o, "perSecond", 0),
-                                flag(o, "startsEmpty"))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Resource(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        number(o, "max"),
+                                        number(o, "perSecond", 0),
+                                        flag(o, "startsEmpty"))));
         if (pack.has("leveling")) {
             try {
                 JsonObject o = pack.getAsJsonObject("leveling");
@@ -211,6 +217,8 @@ public final class JsonPacks implements PacksApi {
             }
             api.levels()
                     .register(
+                            PACKS,
+                            0,
                             new Leveling.Attribute(text(o, "id"), text(o, "name"), (int) number(o, "max", 99), scales));
         });
         each(
@@ -219,19 +227,25 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.levels()
-                        .register(new Leveling.Rank(
-                                text(o, "id"), text(o, "name"), (int) number(o, "minLevel", 1), gives(o))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Leveling.Rank(
+                                        text(o, "id"), text(o, "name"), (int) number(o, "minLevel", 1), gives(o))));
         each(
                 pack,
                 "milestones",
                 name,
                 problems,
                 o -> api.levels()
-                        .register(new Leveling.Milestone(
-                                text(o, "id"),
-                                (int) number(o, "minLevel", 1),
-                                o.has("choice") ? Optional.of(text(o, "choice")) : Optional.empty(),
-                                gives(o))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Leveling.Milestone(
+                                        text(o, "id"),
+                                        (int) number(o, "minLevel", 1),
+                                        o.has("choice") ? Optional.of(text(o, "choice")) : Optional.empty(),
+                                        gives(o))));
         each(pack, "reactions", name, problems, o -> api.actions().on(text(o, "when"), actions(o, "do")));
         each(
                 pack,
@@ -239,44 +253,53 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.choices()
-                        .register(new Choice(
-                                text(o, "group"), text(o, "id"), text(o, "name"), flag(o, "open"), gives(o))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Choice(
+                                        text(o, "group"), text(o, "id"), text(o, "name"), flag(o, "open"), gives(o))));
         each(
                 pack,
                 "groupTypes",
                 name,
                 problems,
                 o -> api.groups()
-                        .register(new Group.Type(
-                                text(o, "id"),
-                                text(o, "name"),
-                                (int) number(o, "maxMembers", 0),
-                                texts(o, "ranks"),
-                                flag(o, "friendlyFire"),
-                                !o.has("alliesProtected") || flag(o, "alliesProtected"),
-                                (int) number(o, "absentDays", 0),
-                                (int) number(o, "perPlayer", 1),
-                                flag(o, "war"),
-                                permissions(o))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Group.Type(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        (int) number(o, "maxMembers", 0),
+                                        texts(o, "ranks"),
+                                        flag(o, "friendlyFire"),
+                                        !o.has("alliesProtected") || flag(o, "alliesProtected"),
+                                        (int) number(o, "absentDays", 0),
+                                        (int) number(o, "perPlayer", 1),
+                                        flag(o, "war"),
+                                        permissions(o))));
         each(
                 pack,
                 "groupPerks",
                 name,
                 problems,
                 o -> api.groups()
-                        .register(new Group.Perk(
-                                text(o, "id"),
-                                text(o, "name"),
-                                o.has("type") ? Optional.of(text(o, "type")) : Optional.empty(),
-                                (int) number(o, "minLevel", 1),
-                                (int) number(o, "minOnline", 0),
-                                (int) number(o, "minNearby", 0),
-                                number(o, "radius", 0),
-                                text(o, "minRank", ""),
-                                gives(o),
-                                scalings(o, "perNearby"),
-                                (int) number(o, "nearbyCap", 0),
-                                (int) number(o, "minDays", 0))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Group.Perk(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        o.has("type") ? Optional.of(text(o, "type")) : Optional.empty(),
+                                        (int) number(o, "minLevel", 1),
+                                        (int) number(o, "minOnline", 0),
+                                        (int) number(o, "minNearby", 0),
+                                        number(o, "radius", 0),
+                                        text(o, "minRank", ""),
+                                        gives(o),
+                                        scalings(o, "perNearby"),
+                                        (int) number(o, "nearbyCap", 0),
+                                        (int) number(o, "minDays", 0))));
         if (pack.has("groups")) {
             try {
                 JsonObject o = pack.getAsJsonObject("groups");
@@ -310,13 +333,16 @@ public final class JsonPacks implements PacksApi {
             }
             int minLevel = (int) number(o, "minLevel", 1);
             api.creatures()
-                    .register(new Creature(
-                            text(o, "role"),
-                            minLevel,
-                            (int) number(o, "maxLevel", minLevel),
-                            gives(o),
-                            scalings(o, "perLevel"),
-                            tactics));
+                    .register(
+                            PACKS,
+                            0,
+                            new Creature(
+                                    text(o, "role"),
+                                    minLevel,
+                                    (int) number(o, "maxLevel", minLevel),
+                                    gives(o),
+                                    scalings(o, "perLevel"),
+                                    tactics));
         });
         each(pack, "summons", name, problems, o -> {
             Optional<Cost> upkeep = Optional.empty();
@@ -325,13 +351,17 @@ public final class JsonPacks implements PacksApi {
                 upkeep = Optional.of(new Cost(text(cost, "energy"), number(cost, "amount")));
             }
             api.summons()
-                    .register(new Summon(
-                            text(o, "id"),
-                            text(o, "name"),
-                            text(o, "role"),
-                            o.has("capturedFrom") ? Optional.of(text(o, "capturedFrom")) : Optional.empty(),
-                            (int) number(o, "max", 1),
-                            new Summon.Bond(gives(o), upkeep, number(o, "leash", 0), number(o, "sharesDamage", 0))));
+                    .register(
+                            PACKS,
+                            0,
+                            new Summon(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    text(o, "role"),
+                                    o.has("capturedFrom") ? Optional.of(text(o, "capturedFrom")) : Optional.empty(),
+                                    (int) number(o, "max", 1),
+                                    new Summon.Bond(
+                                            gives(o), upkeep, number(o, "leash", 0), number(o, "sharesDamage", 0))));
         });
         each(
                 pack,
@@ -339,15 +369,18 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.progress()
-                        .register(new Routine(text(o, "quest"), seconds(o, "every"), actions(o, "penalty"))));
+                        .register(PACKS, 0, new Routine(text(o, "quest"), seconds(o, "every"), actions(o, "penalty"))));
         each(pack, "offers", name, problems, o -> {
             JsonObject price = o.getAsJsonObject("price");
             api.shop()
-                    .register(new Offer(
-                            text(o, "id"),
-                            text(o, "name"),
-                            new Cost(text(price, "energy"), number(price, "amount")),
-                            actions(o, "gives")));
+                    .register(
+                            PACKS,
+                            0,
+                            new Offer(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    new Cost(text(price, "energy"), number(price, "amount")),
+                                    actions(o, "gives")));
         });
         each(
                 pack,
@@ -355,12 +388,15 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.powers()
-                        .register(new Trait(
-                                text(o, "id"),
-                                Trait.Stacking.valueOf(
-                                        text(o, "stacking", "add").toUpperCase(Locale.ROOT)),
-                                number(o, "base", 0))));
-        each(pack, "abilities", name, problems, o -> api.abilities().register(ability(o)));
+                        .register(
+                                PACKS,
+                                0,
+                                new Trait(
+                                        text(o, "id"),
+                                        Trait.Stacking.valueOf(
+                                                text(o, "stacking", "add").toUpperCase(Locale.ROOT)),
+                                        number(o, "base", 0))));
+        each(pack, "abilities", name, problems, o -> api.abilities().register(PACKS, 0, ability(o)));
         each(pack, "cycles", name, problems, o -> {
             List<Cycle.Phase> phases = new ArrayList<>();
             for (JsonElement element : array(o, "phases")) {
@@ -382,34 +418,40 @@ public final class JsonPacks implements PacksApi {
                         actions(stage, "onEnter"),
                         stage.has("ends") && stage.get("ends").getAsBoolean()));
             }
-            api.afflictions().register(new Affliction(text(o, "id"), text(o, "name"), stages));
+            api.afflictions().register(PACKS, 0, new Affliction(text(o, "id"), text(o, "name"), stages));
         });
-        each(pack, "needs", name, problems, o -> api.needs().register(need(o)));
+        each(pack, "needs", name, problems, o -> api.needs().register(PACKS, 0, need(o)));
         each(
                 pack,
                 "weaknesses",
                 name,
                 problems,
                 o -> api.needs()
-                        .register(new Weakness(
-                                text(o, "id"),
-                                text(o, "name"),
-                                condition(text(o, "when")),
-                                text(o, "warning", ""),
-                                actions(o, "whileExposed"),
-                                gives(o))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Weakness(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        condition(text(o, "when")),
+                                        text(o, "warning", ""),
+                                        actions(o, "whileExposed"),
+                                        gives(o))));
         each(
                 pack,
                 "breathing",
                 name,
                 problems,
                 o -> api.needs()
-                        .register(new Breath(
-                                text(o, "id"),
-                                text(o, "gas"),
-                                number(o, "least", 0),
-                                number(o, "most", 1),
-                                text(o, "warning", ""))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Breath(
+                                        text(o, "id"),
+                                        text(o, "gas"),
+                                        number(o, "least", 0),
+                                        number(o, "most", 1),
+                                        text(o, "warning", ""))));
         each(pack, "air", name, problems, o -> {
             Map<String, Double> gases = new HashMap<>();
             o.getAsJsonObject("gases")
@@ -417,8 +459,8 @@ public final class JsonPacks implements PacksApi {
                     .forEach(gas -> gases.put(gas.getKey(), gas.getValue().getAsDouble()));
             api.needs().air((int) number(o, "zone"), new Air(gases));
         });
-        each(pack, "combos", name, problems, o -> api.abilities().register(combo(o)));
-        each(pack, "genes", name, problems, o -> api.genetics().register(gene(o)));
+        each(pack, "combos", name, problems, o -> api.abilities().register(PACKS, 0, combo(o)));
+        each(pack, "genes", name, problems, o -> api.genetics().register(PACKS, 0, gene(o)));
         each(
                 pack,
                 "triggers",
@@ -436,14 +478,17 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.genetics()
-                        .register(new Species(
-                                text(o, "id"),
-                                text(o, "name"),
-                                new LinkedHashSet<>(texts(o, "tags")),
-                                gives(o),
-                                texts(o, "removes"),
-                                scales(o))));
-        each(pack, "races", name, problems, o -> api.genetics().register(race(o)));
+                        .register(
+                                PACKS,
+                                0,
+                                new Species(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        new LinkedHashSet<>(texts(o, "tags")),
+                                        gives(o),
+                                        texts(o, "removes"),
+                                        scales(o))));
+        each(pack, "races", name, problems, o -> api.genetics().register(PACKS, 0, race(o)));
         each(pack, "meters", name, problems, o -> {
             Map<String, Double> gains = new HashMap<>();
             if (o.has("gains")) {
@@ -462,8 +507,15 @@ public final class JsonPacks implements PacksApi {
                         gives(threshold)));
             }
             api.meters()
-                    .register(new Meter(
-                            text(o, "energy"), gains, number(o, "decay", 0), seconds(o, "decayAfter"), thresholds));
+                    .register(
+                            PACKS,
+                            0,
+                            new Meter(
+                                    text(o, "energy"),
+                                    gains,
+                                    number(o, "decay", 0),
+                                    seconds(o, "decayAfter"),
+                                    thresholds));
         });
         each(
                 pack,
@@ -471,11 +523,15 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.uniques()
-                        .register(new Unique(
-                                text(o, "id"),
-                                text(o, "name"),
-                                gives(o),
-                                o.has("takenByKill") && o.get("takenByKill").getAsBoolean())));
+                        .register(
+                                PACKS,
+                                0,
+                                new Unique(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        gives(o),
+                                        o.has("takenByKill")
+                                                && o.get("takenByKill").getAsBoolean())));
         if (pack.has("homes") && pack.get("homes").isJsonObject()) {
             try {
                 JsonObject o = pack.getAsJsonObject("homes");
@@ -504,7 +560,10 @@ public final class JsonPacks implements PacksApi {
                 name,
                 problems,
                 o -> api.homes()
-                        .register(new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
+                        .register(
+                                PACKS,
+                                0,
+                                new Resident(text(o, "id"), text(o, "name"), text(o, "role"), text(o, "flag", ""))));
         if (pack.has("mixedRaces")) {
             try {
                 api.genetics().mixing(pack.get("mixedRaces").getAsInt());
@@ -611,16 +670,19 @@ public final class JsonPacks implements PacksApi {
                         text(point, "block")));
             }
             api.rites()
-                    .register(new Rite(
-                            text(o, "id"),
-                            text(o, "name"),
-                            text(o, "centre"),
-                            rings,
-                            points,
-                            itemCosts(o),
-                            o.has("when") ? Optional.of(condition(text(o, "when"))) : Optional.empty(),
-                            o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
-                            actions(o, "do")));
+                    .register(
+                            PACKS,
+                            0,
+                            new Rite(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    text(o, "centre"),
+                                    rings,
+                                    points,
+                                    itemCosts(o),
+                                    o.has("when") ? Optional.of(condition(text(o, "when"))) : Optional.empty(),
+                                    o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
+                                    actions(o, "do")));
         });
         each(pack, "bonds", name, problems, o -> {
             List<Bond.Stage> stages = new ArrayList<>();
@@ -633,12 +695,15 @@ public final class JsonPacks implements PacksApi {
                         gives(stage)));
             }
             api.bonds()
-                    .register(new Bond.Kind(
-                            text(o, "id"),
-                            text(o, "name"),
-                            (int) number(o, "most", 1),
-                            number(o, "radius", 0),
-                            stages));
+                    .register(
+                            PACKS,
+                            0,
+                            new Bond.Kind(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    (int) number(o, "most", 1),
+                                    number(o, "radius", 0),
+                                    stages));
         });
         each(pack, "aging", name, problems, o -> {
             List<Aging.Stage> stages = new ArrayList<>();
@@ -657,21 +722,24 @@ public final class JsonPacks implements PacksApi {
                 grows.add(new Aging.Growth(text(growth, "trait"), number(growth, "perDay"), number(growth, "most")));
             }
             api.aging()
-                    .register(new Aging(
-                            text(o, "id"),
-                            text(o, "name"),
-                            o.has("playedDay") ? Optional.of(seconds(o, "playedDay")) : Optional.empty(),
-                            !o.has("keeps") || o.get("keeps").getAsBoolean(),
-                            stages,
-                            grows));
+                    .register(
+                            PACKS,
+                            0,
+                            new Aging(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    o.has("playedDay") ? Optional.of(seconds(o, "playedDay")) : Optional.empty(),
+                                    !o.has("keeps") || o.get("keeps").getAsBoolean(),
+                                    stages,
+                                    grows));
         });
         each(
                 pack,
                 "itemAging",
                 name,
                 problems,
-                o -> api.aging()
-                        .register(new Aging.OfItem(text(o, "item"), text(o, "becomes"), (int) number(o, "days", 1))));
+                o -> api.aging().register(PACKS, 0, new Aging.OfItem(text(o, "item"), text(o, "becomes"), (int)
+                        number(o, "days", 1))));
         each(pack, "scrolls", name, problems, o -> scrolls.accept(text(o, "item"), text(o, "ability")));
         each(pack, "waypoints", name, problems, o -> {
             Optional<Cost> fee = Optional.empty();
@@ -680,28 +748,34 @@ public final class JsonPacks implements PacksApi {
                 fee = Optional.of(new Cost(text(cost, "energy"), number(cost, "amount")));
             }
             api.travel()
-                    .register(new Waypoint(
-                            text(o, "id"),
-                            text(o, "name"),
-                            text(o, "world", ""),
-                            number(o, "x"),
-                            number(o, "y"),
-                            number(o, "z"),
-                            fee,
-                            o.has("known") && o.get("known").getAsBoolean()));
+                    .register(
+                            PACKS,
+                            0,
+                            new Waypoint(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    text(o, "world", ""),
+                                    number(o, "x"),
+                                    number(o, "y"),
+                                    number(o, "z"),
+                                    fee,
+                                    o.has("known") && o.get("known").getAsBoolean()));
         });
         each(pack, "drills", name, problems, o -> {
             JsonObject pays = o.has("pays") ? o.getAsJsonObject("pays") : new JsonObject();
             api.training()
-                    .register(new Drill(
-                            text(o, "id"),
-                            text(o, "name"),
-                            Drill.Kind.valueOf(text(o, "kind", "timing").toUpperCase(Locale.ROOT)),
-                            (int) number(o, "rounds", 5),
-                            (int) number(o, "size", 3),
-                            seconds(o, "time"),
-                            text(pays, "energy", ""),
-                            number(pays, "amount", 0)));
+                    .register(
+                            PACKS,
+                            0,
+                            new Drill(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    Drill.Kind.valueOf(text(o, "kind", "timing").toUpperCase(Locale.ROOT)),
+                                    (int) number(o, "rounds", 5),
+                                    (int) number(o, "size", 3),
+                                    seconds(o, "time"),
+                                    text(pays, "energy", ""),
+                                    number(pays, "amount", 0)));
         });
         each(pack, "weapons", name, problems, o -> {
             Map<String, Long> xpFrom = new HashMap<>();
@@ -727,7 +801,9 @@ public final class JsonPacks implements PacksApi {
                         upkeep,
                         text(stage, "notice", "")));
             }
-            api.weapons().register(new Weapon(text(o, "id"), text(o, "name"), text(o, "item", ""), xpFrom, stages));
+            api.weapons()
+                    .register(
+                            PACKS, 0, new Weapon(text(o, "id"), text(o, "name"), text(o, "item", ""), xpFrom, stages));
         });
         each(pack, "standings", name, problems, o -> {
             List<Standing.Rank> ranks = new ArrayList<>();
@@ -736,8 +812,15 @@ public final class JsonPacks implements PacksApi {
                 ranks.add(new Standing.Rank(text(rank, "name"), number(rank, "from"), number(rank, "to")));
             }
             api.standings()
-                    .register(new Standing(
-                            text(o, "id"), text(o, "name"), number(o, "min", -100), number(o, "max", 100), ranks));
+                    .register(
+                            PACKS,
+                            0,
+                            new Standing(
+                                    text(o, "id"),
+                                    text(o, "name"),
+                                    number(o, "min", -100),
+                                    number(o, "max", 100),
+                                    ranks));
             if (o.has("rewards")) {
                 o.getAsJsonObject("rewards")
                         .entrySet()
@@ -749,7 +832,7 @@ public final class JsonPacks implements PacksApi {
             }
         });
         each(pack, "trees", name, problems, o -> {
-            api.progress().register(tree(o));
+            api.progress().register(PACKS, 0, tree(o));
             for (JsonElement element : array(o, "nodes")) {
                 JsonObject node = element.getAsJsonObject();
                 if (node.has("items")) {
@@ -757,47 +840,53 @@ public final class JsonPacks implements PacksApi {
                 }
             }
         });
-        each(pack, "quests", name, problems, o -> api.progress().register(quest(o)));
+        each(pack, "quests", name, problems, o -> api.progress().register(PACKS, 0, quest(o)));
         each(
                 pack,
                 "forms",
                 name,
                 problems,
                 o -> api.forms()
-                        .register(new Form(
-                                text(o, "id"),
-                                text(o, "name"),
-                                gives(o),
-                                o.has("lasts") ? Optional.of(seconds(o, "lasts")) : Optional.empty(),
-                                o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
-                                o.has("upkeep")
-                                        ? Optional.of(new Cost(
-                                                text(o.getAsJsonObject("upkeep"), "energy"),
-                                                number(o.getAsJsonObject("upkeep"), "amount")))
-                                        : Optional.empty())));
+                        .register(
+                                PACKS,
+                                0,
+                                new Form(
+                                        text(o, "id"),
+                                        text(o, "name"),
+                                        gives(o),
+                                        o.has("lasts") ? Optional.of(seconds(o, "lasts")) : Optional.empty(),
+                                        o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
+                                        o.has("upkeep")
+                                                ? Optional.of(new Cost(
+                                                        text(o.getAsJsonObject("upkeep"), "energy"),
+                                                        number(o.getAsJsonObject("upkeep"), "amount")))
+                                                : Optional.empty())));
         each(
                 pack,
                 "slots",
                 name,
                 problems,
-                o -> api.items()
-                        .register(new AccessorySlot(text(o, "id"), text(o, "name"), (int) number(o, "count", 1))));
+                o -> api.items().register(PACKS, 0, new AccessorySlot(text(o, "id"), text(o, "name"), (int)
+                        number(o, "count", 1))));
         each(
                 pack,
                 "upgrades",
                 name,
                 problems,
                 o -> api.items()
-                        .register(new net.ofatech.helixcore.domain.model.item.ItemUpgrade(
-                                text(o, "item"),
-                                (int) number(o, "levels", 1),
-                                o.has("price")
-                                        ? Optional.of(new Cost(
-                                                text(o.getAsJsonObject("price"), "energy"),
-                                                number(o.getAsJsonObject("price"), "amount")))
-                                        : Optional.empty(),
-                                itemCosts(o),
-                                gives(o))));
+                        .register(
+                                PACKS,
+                                0,
+                                new net.ofatech.helixcore.domain.model.item.ItemUpgrade(
+                                        text(o, "item"),
+                                        (int) number(o, "levels", 1),
+                                        o.has("price")
+                                                ? Optional.of(new Cost(
+                                                        text(o.getAsJsonObject("price"), "energy"),
+                                                        number(o.getAsJsonObject("price"), "amount")))
+                                                : Optional.empty(),
+                                        itemCosts(o),
+                                        gives(o))));
         each(pack, "items", name, problems, o -> {
             if (o.has("slot")) {
                 api.items().fit(text(o, "item"), text(o, "slot"));

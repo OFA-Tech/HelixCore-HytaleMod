@@ -2,6 +2,7 @@ package net.ofatech.helixcore.api;
 
 import java.time.Duration;
 import java.util.Optional;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.power.Form;
@@ -17,7 +18,20 @@ public interface FormsApi {
      *
      * @param form the form
      */
-    void register(Form form);
+    default void register(Form form) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, form);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param form what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Form form);
 
     /**
      * Puts a player in a form, ending the one they were in. Fires the signal {@code form:<id>}.

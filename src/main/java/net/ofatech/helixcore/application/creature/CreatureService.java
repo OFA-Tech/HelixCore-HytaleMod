@@ -9,11 +9,14 @@ import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.CreaturesApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.Creature.Tactic;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
@@ -28,7 +31,7 @@ public final class CreatureService implements CreaturesApi {
     private final RandomGenerator random;
     private final Clock clock;
     private final Consumer<PlayerId> gone;
-    private final Map<String, Creature> creatures = new ConcurrentHashMap<>();
+    private final Entries<Creature> creatures;
     private final Map<PlayerId, Actor> actors = new ConcurrentHashMap<>();
 
     /** One NPC in the world: what it is, its level, and when each of its tactics may be used again. */
@@ -52,12 +55,14 @@ public final class CreatureService implements CreaturesApi {
      * @param gone called with an NPC that left the world, to drop everything kept for it
      */
     public CreatureService(
+            Tables tables,
             PowersApi powers,
             AbilitiesApi abilities,
             ActorFacts facts,
             RandomGenerator random,
             Clock clock,
             Consumer<PlayerId> gone) {
+        creatures = new Entries<>(tables, "creatures", "Creatures");
         this.powers = powers;
         this.abilities = abilities;
         this.facts = facts;
@@ -67,8 +72,9 @@ public final class CreatureService implements CreaturesApi {
     }
 
     @Override
-    public void register(Creature creature) {
-        creatures.put(Guard.notNull(creature, "creature").role(), creature);
+    public Subscription register(String modId, int priority, Creature creature) {
+        return creatures.put(
+                modId, priority, Guard.notNull(creature, "creature").role(), creature);
     }
 
     /**

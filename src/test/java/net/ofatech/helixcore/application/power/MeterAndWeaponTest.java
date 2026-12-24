@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.item.WeaponService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -89,6 +90,7 @@ class MeterAndWeaponTest {
     }
 
     private final EnergyService energies = new EnergyService(
+            TestTables.fresh(),
             new Energy() {
                 @Override
                 public double available(PlayerId player, String resource) {
@@ -145,6 +147,7 @@ class MeterAndWeaponTest {
         energies.register(new Resource("rage", "Rage", 100, 0).startingEmpty());
         Action transform = new Action.EnterForm("hulk");
         MeterService meters = new MeterService(
+                TestTables.fresh(),
                 energies,
                 powers,
                 (player, actions) -> ran.addAll(actions),
@@ -187,6 +190,7 @@ class MeterAndWeaponTest {
     void aWeaponGrowsWhileWieldedUnlocksStagesAndIsReleasedWhileItCanBePaidFor() {
         energies.register(new Resource("spirit", "Spirit", 100, 0).startingEmpty());
         WeaponService weapons = new WeaponService(
+                TestTables.fresh(),
                 memory(Weapon.State.EMPTY),
                 powers,
                 player -> inHand,

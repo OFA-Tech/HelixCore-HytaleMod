@@ -1,15 +1,15 @@
 package net.ofatech.helixcore.application.progress;
 
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ShopApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.progress.Offer;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -19,27 +19,32 @@ public final class ShopService implements ShopApi {
     private final Energy energy;
     private final BiConsumer<PlayerId, List<Action>> actions;
     private final BiConsumer<PlayerId, String> signal;
-    private final Map<String, Offer> offers = new ConcurrentHashMap<>();
+    private final Entries<Offer> offers;
 
     /**
      * @param energy where prices are paid from
      * @param actions runs what an offer gives
      * @param signal receives {@code buy:<id>}
      */
-    public ShopService(Energy energy, BiConsumer<PlayerId, List<Action>> actions, BiConsumer<PlayerId, String> signal) {
+    public ShopService(
+            Tables tables,
+            Energy energy,
+            BiConsumer<PlayerId, List<Action>> actions,
+            BiConsumer<PlayerId, String> signal) {
+        offers = new Entries<>(tables, "offers", "Shop offers");
         this.energy = energy;
         this.actions = actions;
         this.signal = signal;
     }
 
     @Override
-    public void register(Offer offer) {
-        offers.put(Guard.notNull(offer, "offer").id(), offer);
+    public Subscription register(String modId, int priority, Offer offer) {
+        return offers.put(modId, priority, Guard.notNull(offer, "offer").id(), offer);
     }
 
     @Override
     public List<Offer> offers() {
-        return List.copyOf(new TreeMap<>(offers).values());
+        return List.copyOf(offers.values());
     }
 
     @Override

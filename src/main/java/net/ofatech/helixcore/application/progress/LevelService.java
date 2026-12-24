@@ -6,8 +6,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
@@ -15,6 +15,8 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute;
@@ -29,12 +31,12 @@ public final class LevelService implements LevelsApi {
     private final StateStore<Leveling.State> store;
     private final PowersApi powers;
     private final ProgressApi progress;
-    private final Map<String, Attribute> attributes = new ConcurrentHashMap<>();
-    private final Map<String, Rank> ranks = new ConcurrentHashMap<>();
+    private final Entries<Attribute> attributes;
+    private final Entries<Rank> ranks;
     private final Map<String, Long> rewards = new ConcurrentHashMap<>();
     private final Map<PlayerId, Leveling.State> states = new ConcurrentHashMap<>();
     private volatile Leveling leveling = Leveling.DEFAULT;
-    private final Map<String, Leveling.Milestone> milestones = new ConcurrentHashMap<>();
+    private final Entries<Leveling.Milestone> milestones;
     private volatile java.util.function.BiPredicate<PlayerId, String> chosen = (player, choice) -> false;
 
     /**
@@ -42,7 +44,10 @@ public final class LevelService implements LevelsApi {
      * @param powers where attributes and ranks give what they give
      * @param progress receives the skill points and signals of a level gained
      */
-    public LevelService(StateStore<Leveling.State> store, PowersApi powers, ProgressApi progress) {
+    public LevelService(Tables tables, StateStore<Leveling.State> store, PowersApi powers, ProgressApi progress) {
+        attributes = new Entries<>(tables, "attributes", "Attributes");
+        ranks = new Entries<>(tables, "ranks", "Ranks");
+        milestones = new Entries<>(tables, "milestones", "Milestones");
         this.store = store;
         this.powers = powers;
         this.progress = progress;
@@ -54,18 +59,20 @@ public final class LevelService implements LevelsApi {
     }
 
     @Override
-    public void register(Attribute attribute) {
-        attributes.put(Guard.notNull(attribute, "attribute").id(), attribute);
+    public Subscription register(String modId, int priority, Attribute attribute) {
+        return attributes.put(
+                modId, priority, Guard.notNull(attribute, "attribute").id(), attribute);
     }
 
     @Override
-    public void register(Rank rank) {
-        ranks.put(Guard.notNull(rank, "rank").id(), rank);
+    public Subscription register(String modId, int priority, Rank rank) {
+        return ranks.put(modId, priority, Guard.notNull(rank, "rank").id(), rank);
     }
 
     @Override
-    public void register(Leveling.Milestone milestone) {
-        milestones.put(Guard.notNull(milestone, "milestone").id(), milestone);
+    public Subscription register(String modId, int priority, Leveling.Milestone milestone) {
+        return milestones.put(
+                modId, priority, Guard.notNull(milestone, "milestone").id(), milestone);
     }
 
     /**
@@ -76,7 +83,7 @@ public final class LevelService implements LevelsApi {
     }
 
     public Collection<Attribute> attributes() {
-        return new TreeMap<>(attributes).values();
+        return attributes.values();
     }
 
     public Leveling leveling() {
@@ -186,7 +193,7 @@ public final class LevelService implements LevelsApi {
     private void syncMilestones(PlayerId player) {
         int level = of(player).level();
         List<Contribution> gives = new ArrayList<>();
-        for (Leveling.Milestone milestone : new TreeMap<>(milestones).values()) {
+        for (Leveling.Milestone milestone : milestones.values()) {
             if (milestone.minLevel() <= level
                     && milestone
                             .choice()

@@ -46,6 +46,11 @@ HelixCoreApi.find().ifPresent(api -> {
 ## The rules that hold everywhere
 
 - **Ids** are `yourmod:name`.
+- **Two mods, one id.** Say who you are when you register: `api.energies().register("mymod", 0, resource)`. The higher
+  priority is used, then the mod id that comes first in the alphabet, whatever the loading order. Admins see each clash
+  on ControlCore's Health page. Use a priority above 0 only to replace another mod's entry on purpose. The call returns a
+  `Subscription`; close it to take the entry out. Calls without a mod id still work and all count as one mod named
+  `unnamed`; data packs count as one named `packs`. HelixCore's own entries always give way.
 - **Holders** are ControlCore `PlayerId`s. An NPC is a holder too: `PlayerId.of(itsEntityId)`. See
   [NPCs and summons](Creatures-And-Summons).
 - **Failures** you can expect come back as ControlCore `Result`s with a code such as `Ability.OnCooldown`. Nothing

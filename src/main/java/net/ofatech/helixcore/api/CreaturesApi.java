@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.OptionalInt;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 
@@ -27,7 +28,20 @@ public interface CreaturesApi {
      *
      * @param creature the creature
      */
-    void register(Creature creature);
+    default void register(Creature creature) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, creature);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param creature what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Creature creature);
 
     /**
      * @param actor an NPC, by its entity id

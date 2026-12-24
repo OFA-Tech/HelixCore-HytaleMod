@@ -13,12 +13,15 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.random.RandomGenerator;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
@@ -40,8 +43,8 @@ public final class GeneticsService implements GeneticsApi {
     private final PlayerFacts facts;
     private final RandomGenerator random;
     private final Clock clock;
-    private final Map<String, Gene> genes = new ConcurrentHashMap<>();
-    private final Map<String, Species> species = new ConcurrentHashMap<>();
+    private final Entries<Gene> genes;
+    private final Entries<Species> species;
     // The species each online player was last given the gifts of.
     private final Map<PlayerId, String> settled = new ConcurrentHashMap<>();
     // Players who joined a moment ago and whose genes, items and statuses are still being given back.
@@ -61,7 +64,7 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     private volatile int mixing = 1;
-    private final Map<String, Race> races = new ConcurrentHashMap<>();
+    private final Entries<Race> races;
     private final Map<PlayerId, GeneticState> states = new ConcurrentHashMap<>();
     private final Map<PlayerId, Map<String, Temporary>> temporary = new ConcurrentHashMap<>();
     private final List<GeneTrigger> triggers = new CopyOnWriteArrayList<>();
@@ -71,7 +74,15 @@ public final class GeneticsService implements GeneticsApi {
     private record Temporary(Expression state, Instant until) {}
 
     public GeneticsService(
-            GeneticsStore store, PowersApi powers, PlayerFacts facts, RandomGenerator random, Clock clock) {
+            Tables tables,
+            GeneticsStore store,
+            PowersApi powers,
+            PlayerFacts facts,
+            RandomGenerator random,
+            Clock clock) {
+        genes = new Entries<>(tables, "genes", "Genes");
+        species = new Entries<>(tables, "species", "Species");
+        races = new Entries<>(tables, "races", "Races");
         this.facts = facts;
         this.store = store;
         this.powers = powers;
@@ -80,18 +91,18 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     @Override
-    public void register(Gene gene) {
-        genes.put(Guard.notNull(gene, "gene").id(), gene);
+    public Subscription register(String modId, int priority, Gene gene) {
+        return genes.put(modId, priority, Guard.notNull(gene, "gene").id(), gene);
     }
 
     @Override
-    public void register(Species kind) {
-        species.put(Guard.notNull(kind, "species").id(), kind);
+    public Subscription register(String modId, int priority, Species kind) {
+        return species.put(modId, priority, Guard.notNull(kind, "species").id(), kind);
     }
 
     @Override
-    public void register(Race race) {
-        races.put(Guard.notNull(race, "race").id(), race);
+    public Subscription register(String modId, int priority, Race race) {
+        return races.put(modId, priority, Guard.notNull(race, "race").id(), race);
     }
 
     @Override

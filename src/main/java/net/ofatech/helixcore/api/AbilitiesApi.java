@@ -3,6 +3,7 @@ package net.ofatech.helixcore.api;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.ability.Ability;
@@ -30,7 +31,20 @@ public interface AbilitiesApi {
      *
      * @param ability the ability
      */
-    void register(Ability ability);
+    default void register(Ability ability) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, ability);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param ability what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Ability ability);
 
     /**
      * @param abilityId an ability's id
@@ -44,7 +58,20 @@ public interface AbilitiesApi {
      *
      * @param combo the combo
      */
-    void register(Combo combo);
+    default void register(Combo combo) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, combo);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param combo what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Combo combo);
 
     /**
      * Lets a player use an ability.

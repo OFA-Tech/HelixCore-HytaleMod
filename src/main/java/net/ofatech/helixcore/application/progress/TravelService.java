@@ -1,14 +1,15 @@
 package net.ofatech.helixcore.application.progress;
 
 import java.util.Collection;
-import java.util.Map;
 import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.TravelApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
@@ -19,7 +20,7 @@ import net.ofatech.helixcore.domain.ports.Traveller;
 /** The places there are, which of them each player has found, and the journeys between them. */
 public final class TravelService implements TravelApi {
 
-    private final Map<String, Waypoint> waypoints = new ConcurrentHashMap<>();
+    private final Entries<Waypoint> waypoints;
     private final StateStore<Waypoint.State> store;
     private final Traveller traveller;
     private final Energy energy;
@@ -27,11 +28,13 @@ public final class TravelService implements TravelApi {
     private final NeedService.Warnings notices;
 
     public TravelService(
+            Tables tables,
             StateStore<Waypoint.State> store,
             Traveller traveller,
             Energy energy,
             BiConsumer<PlayerId, String> signal,
             NeedService.Warnings notices) {
+        waypoints = new Entries<>(tables, "waypoints", "Places");
         this.store = store;
         this.traveller = traveller;
         this.energy = energy;
@@ -80,15 +83,15 @@ public final class TravelService implements TravelApi {
     }
 
     @Override
-    public void register(Waypoint waypoint) {
-        waypoints.put(waypoint.id(), waypoint);
+    public Subscription register(String modId, int priority, Waypoint waypoint) {
+        return waypoints.put(modId, priority, waypoint.id(), waypoint);
     }
 
     /**
      * @return every registered place, in id order
      */
     public Collection<Waypoint> registered() {
-        TreeMap<String, Waypoint> all = new TreeMap<>(waypoints);
+        TreeMap<String, Waypoint> all = new TreeMap<>(waypoints.all());
         owned.get().forEach(place -> all.putIfAbsent(place.place().id(), place.place()));
         return all.values();
     }

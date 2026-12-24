@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -32,6 +33,7 @@ class EnergyServiceTest {
     @BeforeEach
     void start() {
         energies = new EnergyService(
+                TestTables.fresh(),
                 new Energy() {
                     @Override
                     public double available(PlayerId player, String resource) {

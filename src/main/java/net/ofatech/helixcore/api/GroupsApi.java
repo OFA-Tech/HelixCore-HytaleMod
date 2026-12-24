@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -41,14 +42,40 @@ public interface GroupsApi {
      *
      * @param type the type
      */
-    void register(Group.Type type);
+    default void register(Group.Type type) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, type);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param type what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Group.Type type);
 
     /**
      * Registers a perk; registering the same id again replaces it.
      *
      * @param perk the perk
      */
-    void register(Group.Perk perk);
+    default void register(Group.Perk perk) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, perk);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param perk what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Group.Perk perk);
 
     /**
      * Sets what players who are in no group have, such as a lone wolf's penalty.

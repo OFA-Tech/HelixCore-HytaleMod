@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -109,6 +110,7 @@ class AgingServiceTest {
 
     private AgingService service() {
         return new AgingService(
+                TestTables.fresh(),
                 new StateStore<>() {
                     @Override
                     public Aging.State load(PlayerId player) {

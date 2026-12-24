@@ -47,6 +47,8 @@ import net.ofatech.helixcore.api.ShopApi;
 import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.api.WeaponsApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.ability.DiscoveryService;
 import net.ofatech.helixcore.application.action.ActionService;
@@ -201,6 +203,7 @@ public final class Main extends JavaPlugin {
         AtomicReference<Theme> theme = new AtomicReference<>(Theme.GRIMOIRE);
         AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
         SavesApi saves = controlCore.saves();
+        Tables tables = controlCore.clashes()::table;
         PlayerValues data =
                 new PlayerValues((player, key) -> saves.player(player, "helixcore", key, SavedJson.FORMAT), player -> {
                     NoticeService shown = noticesLater.get();
@@ -221,6 +224,7 @@ public final class Main extends JavaPlugin {
                 npc,
                 Resource.State.EMPTY);
         EnergyService energies = new EnergyService(
+                tables,
                 new HytaleEnergy(),
                 energyStore,
                 (player, resource) -> powersLater.get().energies(player).contains(resource),
@@ -259,30 +263,38 @@ public final class Main extends JavaPlugin {
                 }
             }
         };
-        AbilityService abilities = new AbilityService(abilityStore, abilityEnergy, clock);
-        PowerService powers = new PowerService(abilities, new HytaleTraitEffects(errors, actors::ref));
+        AbilityService abilities = new AbilityService(tables, abilityStore, abilityEnergy, clock);
+        PowerService powers = new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref));
         getEntityStoreRegistry().registerSystem(actors.tracker());
         getEntityStoreRegistry().registerSystem(actors.fights());
         powersLater.set(powers);
         HytaleAppearance appearance = new HytaleAppearance(errors);
         powers.onChange(player -> appearance.apply(player, powers.looks(player)));
-        powers.register(new Trait(HytaleTraitEffects.MAX_HEALTH, Trait.Stacking.ADD, 0));
-        powers.register(new Trait(HytaleTraitEffects.MAX_MANA, Trait.Stacking.ADD, 0));
-        powers.register(new Trait(HytaleTraitEffects.MAX_STAMINA, Trait.Stacking.ADD, 0));
-        powers.register(new Trait(HytaleTraitEffects.MOVE_SPEED, Trait.Stacking.MULTIPLY, 1));
-        powers.register(new Trait(HytaleTraitEffects.FLIGHT, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.FALL_IMMUNITY, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.WATER_BREATHING, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.STRENGTH, Trait.Stacking.ADD, 0));
-        powers.register(new Trait(HytaleTraitSystems.SECOND_CHANCE, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.MINING_HASTE, Trait.Stacking.ADD, 0));
-        powers.register(new Trait(HytaleTraitSystems.DARK_VISION, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.WALL_CLIMB, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.INVULNERABLE, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(TrainingService.GAIN, Trait.Stacking.MULTIPLY, 1));
-        powers.register(new Trait(HytaleTraitSystems.SILENCED, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.GUARD, Trait.Stacking.MAX, 0));
-        powers.register(new Trait(HytaleTraitSystems.PIERCE, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.MAX_HEALTH, Trait.Stacking.ADD, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.MAX_MANA, Trait.Stacking.ADD, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.MAX_STAMINA, Trait.Stacking.ADD, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.MOVE_SPEED, Trait.Stacking.MULTIPLY, 1));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.FLIGHT, Trait.Stacking.MAX, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.FALL_IMMUNITY, Trait.Stacking.MAX, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.WATER_BREATHING, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.STRENGTH, Trait.Stacking.ADD, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.SECOND_CHANCE, Trait.Stacking.MAX, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.MINING_HASTE, Trait.Stacking.ADD, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.DARK_VISION, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.WALL_CLIMB, Trait.Stacking.MAX, 0));
+        powers.register(
+                "helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.INVULNERABLE, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(TrainingService.GAIN, Trait.Stacking.MULTIPLY, 1));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.SILENCED, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.GUARD, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.PIERCE, Trait.Stacking.MAX, 0));
         HytaleMovement movement = new HytaleMovement(
                 player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS), powers::reapply, errors);
         getEntityStoreRegistry().registerSystem(movement.system());
@@ -310,7 +322,7 @@ public final class Main extends JavaPlugin {
                                 || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
         HytaleFacts facts = new HytaleFacts();
         GeneticsService genetics =
-                new GeneticsService(new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
+                new GeneticsService(tables, new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
         // Subscribed before anything gives a player back what they had, so that none of it counts as a change of
         // species; three seconds is far longer than a join takes and far shorter than picking a race.
         controlCore.events().subscribe(PlayerJoined.class, joined -> {
@@ -322,6 +334,7 @@ public final class Main extends JavaPlugin {
                     java.util.concurrent.TimeUnit.SECONDS);
         });
         ProgressService progress = new ProgressService(
+                tables,
                 new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
                 new JsonStateStore<>(data, "quests", Quest.State.class, Quest.State.EMPTY),
                 new JsonStateStore<>(data, "routines", Routine.State.class, Routine.State.EMPTY),
@@ -329,14 +342,18 @@ public final class Main extends JavaPlugin {
                 clock);
         progress.inventory(new HytaleItems(errors));
         LevelService levels = new LevelService(
-                new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY), powers, progress);
+                tables,
+                new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY),
+                powers,
+                progress);
         progress.onSignal(levels::onSignal);
         ChoiceService choices = new ChoiceService(
+                tables,
                 new JsonStateStore<>(data, "choices", Choice.State.class, Choice.State.EMPTY),
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1));
         StandingService standings = new StandingService(
-                new JsonStateStore<>(data, "standings", Standing.State.class, Standing.State.EMPTY));
+                tables, new JsonStateStore<>(data, "standings", Standing.State.class, Standing.State.EMPTY));
         progress.onSignal(standings::onSignal);
         standings.onChange((player, standing, by) -> HytaleFacts.reputation(player, standing, by, errors));
         // Who a player is, for the skill tree nodes that need a level, a karma, a class, a trait or a mastery.
@@ -395,9 +412,11 @@ public final class Main extends JavaPlugin {
         });
         progress.wallet(energies);
         abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
-        FormService forms = new FormService(powers, (player, signal) -> progress.signal(player, signal, 1), clock);
+        FormService forms =
+                new FormService(tables, powers, (player, signal) -> progress.signal(player, signal, 1), clock);
         forms.onSwitch(abilities::loadout);
         EquipmentService equipment = new EquipmentService(
+                tables,
                 new HytaleItems(errors),
                 new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
                 powers);
@@ -413,6 +432,7 @@ public final class Main extends JavaPlugin {
         AtomicReference<CreatureService> creaturesLater = new AtomicReference<>();
         HytaleSummons summonWorld = new HytaleSummons(errors);
         SummonService summons = new SummonService(
+                tables,
                 summonWorld,
                 new JsonStateStore<>(data, "summons", Summon.State.class, Summon.State.EMPTY),
                 (player, signal) -> progress.signal(player, signal, 1),
@@ -465,6 +485,7 @@ public final class Main extends JavaPlugin {
         actions.present(holder -> npc.test(holder)
                 || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
         AgingService aging = new AgingService(
+                tables,
                 new JsonStateStore<>(data, "aging", Aging.State.class, Aging.State.EMPTY),
                 powers,
                 facts,
@@ -653,7 +674,7 @@ public final class Main extends JavaPlugin {
         progress.onSignal((player, signal, amount) -> actions.onSignal(player, signal));
         levels.choices((player, choice) -> choices.of(player).active().containsValue(choice));
         CreatureService creatures =
-                new CreatureService(powers, abilities, actors, new java.util.Random(), clock, holder -> {
+                new CreatureService(tables, powers, abilities, actors, new java.util.Random(), clock, holder -> {
                     abilities.forget(holder);
                     genetics.forget(holder);
                     powers.forget(holder);
@@ -670,6 +691,7 @@ public final class Main extends JavaPlugin {
                 (id, role) -> creatures.appeared(PlayerId.of(id), role),
                 id -> creatures.left(PlayerId.of(id)));
         GroupService groups = new GroupService(
+                tables,
                 new JsonGroupStore(
                         saved(saves, "groups.json", SavedJson.FORMAT),
                         getDataDirectory().resolve("groups.json"),
@@ -715,7 +737,7 @@ public final class Main extends JavaPlugin {
         // Telekinesis does not lift those a hit would not hurt: members of the holder's own group and its allies.
         movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
         ShopService shop =
-                new ShopService(energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
+                new ShopService(tables, energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
 
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
 
@@ -725,11 +747,12 @@ public final class Main extends JavaPlugin {
         progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
                 .ifPresent(text -> notices.post(player, text[0], text[1])));
 
-        NeedService needs = new NeedService(energies, powers, facts, actions::run, notices::post);
+        NeedService needs = new NeedService(tables, energies, powers, facts, actions::run, notices::post);
         needsLater.set(needs);
-        MeterService meters = new MeterService(energies, powers, actions::run, notices::post, clock);
+        MeterService meters = new MeterService(tables, energies, powers, actions::run, notices::post, clock);
         progress.onSignal(meters::onSignal);
         WeaponService weapons = new WeaponService(
+                tables,
                 new JsonStateStore<>(data, "weapons", Weapon.State.class, Weapon.State.EMPTY),
                 powers,
                 new HytaleItems(errors)::held,
@@ -763,6 +786,7 @@ public final class Main extends JavaPlugin {
             }
         });
         AfflictionService afflictions = new AfflictionService(
+                tables,
                 new JsonStateStore<>(data, "afflictions", Affliction.State.class, Affliction.State.EMPTY),
                 powers,
                 actions::run,
@@ -1190,6 +1214,7 @@ public final class Main extends JavaPlugin {
                             return "Opening your accessories";
                         }));
         UniqueService uniques = new UniqueService(
+                tables,
                 new FileUniqueStore(
                         saved(saves, "uniques.tsv", FileUniqueStore.FORMAT),
                         getDataDirectory().resolve("uniques.tsv"),
@@ -1288,9 +1313,10 @@ public final class Main extends JavaPlugin {
                 java.util.List.of(),
                 (player, args) -> duels.giveUp(player) ? "You yield." : "You are not in a duel.");
         HytaleTravel places = new HytaleTravel(errors);
-        powers.register(new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
+        powers.register("helixcore", Entries.BUILT_IN, new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
         HytaleHomes rooms = new HytaleHomes(errors, (player, line) -> notices.post(player, "Home", line));
         HomeService homes = new HomeService(
+                tables,
                 new JsonHomeStore(
                         saved(saves, "homes.json", SavedJson.FORMAT),
                         getDataDirectory().resolve("homes.json"),
@@ -1403,6 +1429,7 @@ public final class Main extends JavaPlugin {
                             : "A block with " + args.get(0) + " in its id now makes the closed room around it a home.";
                 });
         TravelService travel = new TravelService(
+                tables,
                 new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),
                 places,
                 energies,
@@ -1457,6 +1484,7 @@ public final class Main extends JavaPlugin {
         java.util.concurrent.atomic.AtomicReference<BondService> bondsLater =
                 new java.util.concurrent.atomic.AtomicReference<>();
         BondService bonds = new BondService(
+                tables,
                 new JsonBondStore(
                         saved(saves, "bonds.json", SavedJson.FORMAT),
                         getDataDirectory().resolve("bonds.json"),
@@ -1570,6 +1598,7 @@ public final class Main extends JavaPlugin {
                     }
                 });
         RiteService rites = new RiteService(
+                tables,
                 new HytaleItems(errors),
                 facts,
                 actions::run,
@@ -1615,6 +1644,8 @@ public final class Main extends JavaPlugin {
                 clock);
         spellsLater.set(spells);
         abilities.register(
+                "helixcore",
+                Entries.BUILT_IN,
                 new net.ofatech.helixcore.domain.model.ability.Ability(
                         net.ofatech.helixcore.domain.model.ability.CustomSpell.ABILITY,
                         net.ofatech.helixcore.domain.model.ability.Activation.PRESS) {
@@ -1670,7 +1701,7 @@ public final class Main extends JavaPlugin {
                         ? java.util.Optional.of(spells.refusal(player)).filter(reason -> !reason.isEmpty())
                         : java.util.Optional.empty());
         HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
-        TrainingService training = new TrainingService(energies, powers, progress::signal);
+        TrainingService training = new TrainingService(tables, energies, powers, progress::signal);
         training.onOpen(drillPage::open);
         controlCore
                 .events()

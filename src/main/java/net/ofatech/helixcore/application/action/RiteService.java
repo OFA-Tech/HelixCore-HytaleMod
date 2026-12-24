@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.RitesApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Rite;
@@ -18,7 +21,7 @@ import net.ofatech.helixcore.domain.ports.PlayerItems;
 /** The rites there are, and working one. */
 public final class RiteService implements RitesApi {
 
-    private final Map<String, Rite> rites = new ConcurrentHashMap<>();
+    private final Entries<Rite> rites;
     private final PlayerItems items;
     private final PlayerFacts facts;
     private final BiConsumer<PlayerId, List<Action>> actions;
@@ -28,11 +31,13 @@ public final class RiteService implements RitesApi {
     private final Map<String, Long> ready = new ConcurrentHashMap<>();
 
     public RiteService(
+            Tables tables,
             PlayerItems items,
             PlayerFacts facts,
             BiConsumer<PlayerId, List<Action>> actions,
             BiConsumer<PlayerId, String> signal,
             Clock clock) {
+        rites = new Entries<>(tables, "rites", "Rites");
         this.items = items;
         this.facts = facts;
         this.actions = actions;
@@ -41,8 +46,8 @@ public final class RiteService implements RitesApi {
     }
 
     @Override
-    public void register(Rite rite) {
-        rites.put(rite.id(), rite);
+    public Subscription register(String modId, int priority, Rite rite) {
+        return rites.put(modId, priority, rite.id(), rite);
     }
 
     /**
@@ -62,7 +67,7 @@ public final class RiteService implements RitesApi {
      */
     public String use(PlayerId player, String blockId, Rite.Blocks blocks) {
         List<Rite> here = new ArrayList<>();
-        for (Rite rite : new java.util.TreeMap<>(rites).values()) {
+        for (Rite rite : rites.values()) {
             if (HomeRules.named(blockId, List.of(rite.centre()))) {
                 here.add(rite);
             }

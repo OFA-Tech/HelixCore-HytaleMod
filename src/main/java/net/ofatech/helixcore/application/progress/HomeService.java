@@ -9,11 +9,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.HomesApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
@@ -32,7 +35,7 @@ public final class HomeService implements HomesApi {
 
     // By Home.id(); every use is inside synchronized (this).
     private final Map<String, Home> homes = new LinkedHashMap<>();
-    private final Map<String, Resident> residents = new LinkedHashMap<>();
+    private final Entries<Resident> residents;
     private final HomeStore store;
     private final Places places;
     private final Rooms rooms;
@@ -56,6 +59,7 @@ public final class HomeService implements HomesApi {
      * @param flags tells whether a flag of the server is set, for the townspeople who wait for one
      */
     public HomeService(
+            Tables tables,
             HomeStore store,
             Places places,
             Rooms rooms,
@@ -63,6 +67,7 @@ public final class HomeService implements HomesApi {
             BiConsumer<PlayerId, String> signal,
             NeedService.Warnings notices,
             Predicate<String> flags) {
+        residents = new Entries<>(tables, "residents", "Residents");
         this.store = store;
         this.places = places;
         this.rooms = rooms;
@@ -83,8 +88,8 @@ public final class HomeService implements HomesApi {
     }
 
     @Override
-    public synchronized void register(Resident resident) {
-        residents.put(resident.id(), resident);
+    public Subscription register(String modId, int priority, Resident resident) {
+        return residents.put(modId, priority, resident.id(), resident);
     }
 
     /**

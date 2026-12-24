@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -23,12 +22,15 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -52,8 +54,8 @@ public final class GroupService implements GroupsApi {
     private final PowersApi powers;
     private final Nearby nearby;
     private final Clock clock;
-    private final Map<String, Group.Type> types = new ConcurrentHashMap<>();
-    private final Map<String, Group.Perk> perks = new ConcurrentHashMap<>();
+    private final Entries<Group.Type> types;
+    private final Entries<Group.Perk> perks;
     private final Map<String, Long> rewards = new ConcurrentHashMap<>();
     private final Map<String, Double> shared = new ConcurrentHashMap<>();
     // Insertion order is join order for members added while the server runs.
@@ -87,8 +89,8 @@ public final class GroupService implements GroupsApi {
     private record Offer(String from, String to) {}
 
     /** Groups without proximity, for tests and simple setups. */
-    public GroupService(GroupStore store, PowersApi powers) {
-        this(store, powers, (center, others, radius) -> Set.of(), Clock.systemUTC());
+    public GroupService(Tables tables, GroupStore store, PowersApi powers) {
+        this(tables, store, powers, (center, others, radius) -> Set.of(), Clock.systemUTC());
     }
 
     /**
@@ -97,12 +99,14 @@ public final class GroupService implements GroupsApi {
      * @param nearby who is near whom, for perks and shared signals
      * @param clock the time
      */
-    public GroupService(GroupStore store, PowersApi powers, Nearby nearby, Clock clock) {
+    public GroupService(Tables tables, GroupStore store, PowersApi powers, Nearby nearby, Clock clock) {
+        types = new Entries<>(tables, "group-types", "Types of group");
+        perks = new Entries<>(tables, "group-perks", "Group perks");
         this.store = store;
         this.powers = powers;
         this.nearby = nearby;
         this.clock = clock;
-        types.put(Group.Type.PARTY.id(), Group.Type.PARTY);
+        types.put("helixcore", Entries.BUILT_IN, Group.Type.PARTY.id(), Group.Type.PARTY);
         // A group from before groups had an age starts ageing now.
         long loaded = clock.instant().getEpochSecond();
         store.load().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
@@ -129,14 +133,19 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public void register(Group.Type type) {
-        types.put(Guard.notNull(type, "type").id(), type);
-        limits.added(type);
+    public Subscription register(String modId, int priority, Group.Type type) {
+        Subscription added =
+                types.put(modId, priority, Guard.notNull(type, "type").id(), type);
+        limit(type.id());
+        return () -> {
+            added.close();
+            limit(type.id());
+        };
     }
 
     @Override
-    public void register(Group.Perk perk) {
-        perks.put(Guard.notNull(perk, "perk").id(), perk);
+    public Subscription register(String modId, int priority, Group.Perk perk) {
+        return perks.put(modId, priority, Guard.notNull(perk, "perk").id(), perk);
     }
 
     @Override
@@ -683,7 +692,7 @@ public final class GroupService implements GroupsApi {
     }
 
     public Collection<Group.Perk> perks() {
-        return new TreeMap<>(perks).values();
+        return perks.values();
     }
 
     /**
@@ -1082,5 +1091,13 @@ public final class GroupService implements GroupsApi {
 
     private static Error notOwner() {
         return Error.forbidden("Group.NotOwner", "Only a group's owner can do that.");
+    }
+
+    // The limit's setting is named after the type in use, which need not be the one just registered.
+    private void limit(String typeId) {
+        Group.Type used = types.get(typeId);
+        if (used != null) {
+            limits.added(used);
+        }
     }
 }

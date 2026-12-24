@@ -2,16 +2,18 @@ package net.ofatech.helixcore.application.power;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.UniquesApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService.Warnings;
 import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.ports.UniqueStore;
@@ -19,7 +21,7 @@ import net.ofatech.helixcore.domain.ports.UniqueStore;
 /** Who holds each one-holder power, and what holding it gives. */
 public final class UniqueService implements UniquesApi {
 
-    private final Map<String, Unique> uniques = new LinkedHashMap<>();
+    private final Entries<Unique> uniques;
     private final Map<String, UUID> holders = new HashMap<>();
     private final UniqueStore store;
     private final PowersApi powers;
@@ -30,7 +32,8 @@ public final class UniqueService implements UniquesApi {
      * @param powers carries what a held power gives
      * @param warnings tells a player what they gained or lost
      */
-    public UniqueService(UniqueStore store, PowersApi powers, Warnings warnings) {
+    public UniqueService(Tables tables, UniqueStore store, PowersApi powers, Warnings warnings) {
+        uniques = new Entries<>(tables, "uniques", "One-holder powers");
         this.store = store;
         this.powers = powers;
         this.warnings = warnings;
@@ -38,8 +41,8 @@ public final class UniqueService implements UniquesApi {
     }
 
     @Override
-    public synchronized void register(Unique unique) {
-        uniques.put(unique.id(), unique);
+    public Subscription register(String modId, int priority, Unique unique) {
+        return uniques.put(modId, priority, unique.id(), unique);
     }
 
     public synchronized List<Unique> registered() {

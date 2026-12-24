@@ -7,11 +7,18 @@ import net.ofatech.helixcore.domain.model.hud.Theme;
 /**
  * Entry point for other mods. Available once HelixCore finished {@code setup()}; declare {@code OFATech:HelixCore}
  * in your manifest {@code Dependencies} so it loads first.
+ *
+ * <p>When several mods register the same id, the higher priority is used, then the mod id that comes first in the
+ * alphabet, whatever the loading order. A mod registering an id again replaces its own. Upper and lower case are the
+ * same in an id.
  */
 public interface HelixCoreApi {
 
     /** Version of this API contract (semantic versioning). */
     String VERSION = "0.1.0";
+
+    /** Who registers something with a call that names no mod: all such calls count as one mod, so the last one is used. */
+    String UNNAMED_MOD = "unnamed";
 
     /**
      * @return the running API

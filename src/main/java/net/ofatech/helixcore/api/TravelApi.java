@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
@@ -15,7 +16,20 @@ public interface TravelApi {
      *
      * @param waypoint the place
      */
-    void register(Waypoint waypoint);
+    default void register(Waypoint waypoint) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, waypoint);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param waypoint what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Waypoint waypoint);
 
     /**
      * Marks a place as found by a player.

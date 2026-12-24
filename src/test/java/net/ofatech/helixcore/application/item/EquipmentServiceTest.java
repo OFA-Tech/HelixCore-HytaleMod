@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
@@ -85,6 +86,7 @@ class EquipmentServiceTest {
                     return null;
                 });
         equipment = new EquipmentService(
+                TestTables.fresh(),
                 items,
                 new StateStore<>() {
                     @Override

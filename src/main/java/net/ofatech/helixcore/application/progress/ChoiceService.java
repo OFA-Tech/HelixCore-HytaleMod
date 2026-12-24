@@ -3,15 +3,17 @@ package net.ofatech.helixcore.application.progress;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
@@ -22,7 +24,7 @@ public final class ChoiceService implements ChoicesApi {
     private final StateStore<Choice.State> store;
     private final PowersApi powers;
     private final BiConsumer<PlayerId, String> signal;
-    private final Map<String, Choice> choices = new ConcurrentHashMap<>();
+    private final Entries<Choice> choices;
     private final Map<PlayerId, Choice.State> states = new ConcurrentHashMap<>();
 
     /**
@@ -30,19 +32,21 @@ public final class ChoiceService implements ChoicesApi {
      * @param powers where the chosen options give what they give
      * @param signal receives {@code unlock:<id>} and {@code choice:<id>}
      */
-    public ChoiceService(StateStore<Choice.State> store, PowersApi powers, BiConsumer<PlayerId, String> signal) {
+    public ChoiceService(
+            Tables tables, StateStore<Choice.State> store, PowersApi powers, BiConsumer<PlayerId, String> signal) {
+        choices = new Entries<>(tables, "choices", "Classes and other choices");
         this.store = store;
         this.powers = powers;
         this.signal = signal;
     }
 
     @Override
-    public void register(Choice choice) {
-        choices.put(Guard.notNull(choice, "choice").id(), choice);
+    public Subscription register(String modId, int priority, Choice choice) {
+        return choices.put(modId, priority, Guard.notNull(choice, "choice").id(), choice);
     }
 
     public Collection<Choice> registered() {
-        return new TreeMap<>(choices).values();
+        return choices.values();
     }
 
     @Override

@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
@@ -22,11 +23,50 @@ import net.ofatech.helixcore.domain.model.genetics.Species;
  */
 public interface GeneticsApi {
 
-    void register(Gene gene);
+    default void register(Gene gene) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, gene);
+    }
 
-    void register(Species species);
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param gene what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Gene gene);
 
-    void register(Race race);
+    default void register(Species species) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, species);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param species what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Species species);
+
+    default void register(Race race) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, race);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param race what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Race race);
 
     /**
      * Registers a trigger: a gene switched by itself while a condition holds.

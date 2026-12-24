@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
@@ -34,6 +35,7 @@ class PowerServiceTest {
     private final List<String> log = new ArrayList<>();
     private final Map<PlayerId, PlayerAbilities> saved = new HashMap<>();
     private final AbilityService abilities = new AbilityService(
+            TestTables.fresh(),
             new AbilityStore() {
                 @Override
                 public PlayerAbilities load(PlayerId player) {
@@ -56,7 +58,8 @@ class PowerServiceTest {
             },
             Clock.systemUTC());
     private final List<Map<String, Double>> applied = new ArrayList<>();
-    private final PowerService powers = new PowerService(abilities, (player, values) -> applied.add(values));
+    private final PowerService powers =
+            new PowerService(TestTables.fresh(), abilities, (player, values) -> applied.add(values));
 
     @BeforeEach
     void register() {

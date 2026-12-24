@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Trait;
@@ -27,7 +28,20 @@ public interface PowersApi {
      *
      * @param trait the trait
      */
-    void register(Trait trait);
+    default void register(Trait trait) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, trait);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param trait what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Trait trait);
 
     /**
      * @param traitId a trait's id

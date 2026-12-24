@@ -13,6 +13,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -69,6 +70,7 @@ class GeneticsServiceTest {
     @BeforeEach
     void start() {
         abilities = new AbilityService(
+                TestTables.fresh(),
                 new AbilityStore() {
                     @Override
                     public PlayerAbilities load(PlayerId player) {
@@ -88,9 +90,10 @@ class GeneticsServiceTest {
                     public void spend(PlayerId player, String resource, double amount) {}
                 },
                 clock);
-        powers = new PowerService(abilities, (player, values) -> {});
+        powers = new PowerService(TestTables.fresh(), abilities, (player, values) -> {});
         powers.register(new Trait("demo:strength", Trait.Stacking.ADD, 0));
-        genetics = new GeneticsService(new JsonGeneticsStore(playerData), powers, facts, new Random(5), clock);
+        genetics = new GeneticsService(
+                TestTables.fresh(), new JsonGeneticsStore(playerData), powers, facts, new Random(5), clock);
         genetics.register(Gene.of(
                 "demo:vampirism",
                 new Allele(

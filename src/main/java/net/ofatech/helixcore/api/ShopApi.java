@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.util.List;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.progress.Offer;
@@ -22,7 +23,20 @@ public interface ShopApi {
      *
      * @param offer the offer
      */
-    void register(Offer offer);
+    default void register(Offer offer) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, offer);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param offer what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Offer offer);
 
     /**
      * @return the offers, in id order

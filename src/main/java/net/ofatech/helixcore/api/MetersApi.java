@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.helixcore.domain.model.power.Meter;
 
 /**
@@ -15,5 +16,18 @@ public interface MetersApi {
      *
      * @param meter the meter
      */
-    void register(Meter meter);
+    default void register(Meter meter) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, meter);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param meter what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Meter meter);
 }

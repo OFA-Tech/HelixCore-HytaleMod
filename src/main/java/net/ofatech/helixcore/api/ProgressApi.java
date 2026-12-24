@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.progress.Quest;
@@ -12,9 +13,35 @@ import net.ofatech.helixcore.domain.model.progress.SkillTree;
  */
 public interface ProgressApi {
 
-    void register(SkillTree tree);
+    default void register(SkillTree tree) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, tree);
+    }
 
-    void register(Quest quest);
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param tree what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, SkillTree tree);
+
+    default void register(Quest quest) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, quest);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param quest what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Quest quest);
 
     /**
      * Makes a registered quest repeat by itself, as a daily quest does: every player gets it without asking, and
@@ -23,7 +50,20 @@ public interface ProgressApi {
      *
      * @param routine the quest, its period and its penalty
      */
-    void register(Routine routine);
+    default void register(Routine routine) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, routine);
+    }
+
+    /**
+     * The same, saying which mod registers it. {@link HelixCoreApi} says which mod's is used when several register
+     * the same id.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param routine what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Routine routine);
 
     /**
      * @param player the player

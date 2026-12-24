@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.helixcore.domain.model.power.Unique;
@@ -51,8 +52,8 @@ class UniqueServiceTest {
             });
 
     private UniqueService service() {
-        UniqueService uniques =
-                new UniqueService(store, powers, (player, title, body) -> told.add(player.value() + ": " + body));
+        UniqueService uniques = new UniqueService(
+                TestTables.fresh(), store, powers, (player, title, body) -> told.add(player.value() + ": " + body));
         uniques.register(STONE);
         return uniques;
     }

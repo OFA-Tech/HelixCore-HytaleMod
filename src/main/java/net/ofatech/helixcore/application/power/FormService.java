@@ -7,14 +7,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FormsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.power.Form;
@@ -27,7 +29,7 @@ public final class FormService implements FormsApi {
     private final PowersApi powers;
     private final BiConsumer<PlayerId, String> signal;
     private final Clock clock;
-    private final Map<String, Form> forms = new ConcurrentHashMap<>();
+    private final Entries<Form> forms;
     private volatile Energy energy;
     private volatile NeedService.Warnings notices = (player, title, body) -> {};
     private final Map<PlayerId, Held> held = new HashMap<>();
@@ -41,15 +43,16 @@ public final class FormService implements FormsApi {
      * @param signal receives {@code form:<id>} when a player enters a form
      * @param clock the time
      */
-    public FormService(PowersApi powers, BiConsumer<PlayerId, String> signal, Clock clock) {
+    public FormService(Tables tables, PowersApi powers, BiConsumer<PlayerId, String> signal, Clock clock) {
+        forms = new Entries<>(tables, "forms", "Forms");
         this.powers = powers;
         this.signal = signal;
         this.clock = clock;
     }
 
     @Override
-    public void register(Form form) {
-        forms.put(Guard.notNull(form, "form").id(), form);
+    public Subscription register(String modId, int priority, Form form) {
+        return forms.put(modId, priority, Guard.notNull(form, "form").id(), form);
     }
 
     public List<Form> registered() {
