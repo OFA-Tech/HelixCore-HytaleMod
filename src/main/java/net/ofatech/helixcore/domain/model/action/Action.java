@@ -28,6 +28,9 @@ public sealed interface Action {
     /** Hurts the targets. */
     record Damage(Target target, double range, double amount) implements Action {}
 
+    /** Changes how well the creatures among the targets know the player, and what they think of them. */
+    record Regard(Target target, double range, double familiarity, double regard) implements Action {}
+
     /** Gives health back to the targets. */
     record Heal(Target target, double range, double amount) implements Action {}
 

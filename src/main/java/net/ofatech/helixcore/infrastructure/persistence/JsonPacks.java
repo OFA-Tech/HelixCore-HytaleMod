@@ -36,6 +36,7 @@ import net.ofatech.helixcore.domain.model.action.Rite;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
 import net.ofatech.helixcore.domain.model.creature.Creature;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.Race;
@@ -342,7 +343,10 @@ public final class JsonPacks implements PacksApi {
                                     (int) number(o, "maxLevel", minLevel),
                                     gives(o),
                                     scalings(o, "perLevel"),
-                                    tactics));
+                                    tactics,
+                                    o.has("memory")
+                                            ? Optional.of(memory(o.getAsJsonObject("memory")))
+                                            : Optional.empty()));
         });
         each(pack, "summons", name, problems, o -> {
             Optional<Cost> upkeep = Optional.empty();
@@ -1227,6 +1231,8 @@ public final class JsonPacks implements PacksApi {
                     switch (text(a, "do")) {
                         case "damage" -> new Action.Damage(target, range, number(a, "amount"));
                         case "heal" -> new Action.Heal(target, range, number(a, "amount"));
+                        case "regard" ->
+                            new Action.Regard(target, range, number(a, "familiarity", 0), number(a, "amount", 0));
                         case "effect" -> new Action.Effect(target, range, text(a, "effect"), seconds(a, "time"));
                         case "launch" -> new Action.Launch(number(a, "forward", 0), number(a, "up", 0));
                         case "push" -> new Action.Push(target, range, number(a, "speed"));
@@ -1346,6 +1352,33 @@ public final class JsonPacks implements PacksApi {
 
     private static JsonArray array(JsonObject o, String key) {
         return o.has(key) ? o.getAsJsonArray(key) : new JsonArray();
+    }
+
+    private static CreatureMemory.Rules memory(JsonObject o) {
+        CreatureMemory.Rules normal = CreatureMemory.Rules.DEFAULT;
+        CreatureMemory.Learning usual = normal.learning();
+        JsonObject learns = o.has("learns") ? o.getAsJsonObject("learns") : new JsonObject();
+        return new CreatureMemory.Rules(
+                (int) number(o, "players", normal.players()),
+                o.has("friendly") ? flag(o, "friendly") : normal.friendly(),
+                days(o, "regardDays", normal.regardHalf()),
+                days(o, "familiarityDays", normal.familiarityHalf()),
+                number(o, "hostileAt", normal.hostileAt()),
+                number(o, "friendlyAt", normal.friendlyAt()),
+                new CreatureMemory.Learning(
+                        number(learns, "hurtFamiliarity", usual.hurtFamiliarity()),
+                        number(learns, "hurtRegard", usual.hurtRegard()),
+                        number(learns, "killFamiliarity", usual.killFamiliarity()),
+                        number(learns, "killRegard", usual.killRegard()),
+                        number(learns, "killRadius", usual.killRadius()),
+                        number(learns, "nearFamiliarity", usual.nearFamiliarity()),
+                        number(learns, "nearRadius", usual.nearRadius())));
+    }
+
+    private static Duration days(JsonObject o, String key, Duration otherwise) {
+        return o.has(key)
+                ? Duration.ofMillis((long) (number(o, key) * Duration.ofDays(1).toMillis()))
+                : otherwise;
     }
 
     private static String text(JsonObject o, String key) {

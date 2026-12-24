@@ -115,6 +115,7 @@ import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
+import net.ofatech.helixcore.infrastructure.persistence.FileForgottenStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
@@ -272,10 +273,19 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));
         getEntityStoreRegistry().registerSystem(actors.fights());
         CreatureMemoryService memories = new CreatureMemoryService(
-                clock, actors, actors, (creature, memory) -> creatureMemory.save(actors.ref(creature.value()), memory));
+                clock,
+                actors,
+                actors,
+                new FileForgottenStore(
+                        saved(saves, "forgotten-by-creatures.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("forgotten-by-creatures.json"),
+                        errors),
+                (creature, memory) -> creatureMemory.save(actors.ref(creature.value()), memory));
         getEntityStoreRegistry()
                 .registerSystem(actors.hits(
-                        (creature, player, part) -> memories.hurt(PlayerId.of(creature), PlayerId.of(player), part)));
+                        (creature, player, part) -> memories.hurt(PlayerId.of(creature), PlayerId.of(player), part),
+                        (creature, player) -> memories.attacked(PlayerId.of(creature), PlayerId.of(player))));
+        memories.announce(news, errors);
         getEntityStoreRegistry()
                 .registerSystem(creatureMemory.attitudes(
                         (creature, player) -> memories.view(PlayerId.of(creature), PlayerId.of(player))));
@@ -732,6 +742,8 @@ public final class Main extends JavaPlugin {
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
+        actionWorld.regards((creature, player, change) ->
+                memories.change(PlayerId.of(creature), PlayerId.of(player), change.familiarity(), change.regard()));
         command(
                 "hx-info",
                 "Tells what a player online is: race, level, group and standings",
@@ -770,6 +782,27 @@ public final class Main extends JavaPlugin {
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
 
         noticesLater.set(notices);
+        memories.onGrudge(
+                (player, role) -> notices.post(player, "Grudge", "This " + role.replace('_', ' ') + " remembers you."));
+        command(
+                "hx-creatures-forget",
+                "Makes every creature forget a player, by name if online or by player id",
+                HelixCommands.ADMIN,
+                java.util.List.of("player"),
+                (player, args) -> {
+                    PlayerId forgotten;
+                    try {
+                        forgotten = PlayerId.of(java.util.UUID.fromString(args.get(0)));
+                    } catch (IllegalArgumentException e) {
+                        forgotten = HytalePlayers.byName(args.get(0)).orElse(null);
+                    }
+                    if (forgotten == null) {
+                        return "There is no player " + args.get(0)
+                                + " online. For someone who is offline, give their player id.";
+                    }
+                    memories.forget(forgotten);
+                    return "Every creature forgets " + args.get(0) + ".";
+                });
 
         forms.upkeep(energies, (player, title, body) -> notices.post(player, title, body));
         progress.onSignal((player, signal, amount) -> notice(signal, player, levels, progress, choices, summons)
@@ -2012,6 +2045,11 @@ public final class Main extends JavaPlugin {
             @Override
             public CreaturesApi creatures() {
                 return creatures;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.MemoryApi memory() {
+                return memories;
             }
 
             @Override

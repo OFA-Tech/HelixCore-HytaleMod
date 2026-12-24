@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
@@ -257,18 +258,22 @@ public final class HytaleActors implements ActorFacts, Nearby {
     }
 
     /**
-     * @return the system that hears players hurting creatures, after armour and protection; register it once
+     * @param attacked told of a creature that hurt a player, and the player
+     * @return the system that hears players and creatures hurting each other, after armour and protection; register it
+     *     once
      */
-    public DamageEventSystem hits(Hurt hurt) {
-        return new Hits(hurt);
+    public DamageEventSystem hits(Hurt hurt, BiConsumer<UUID, UUID> attacked) {
+        return new Hits(hurt, attacked);
     }
 
     private final class Hits extends DamageEventSystem {
 
         private final Hurt hurt;
+        private final BiConsumer<UUID, UUID> attacked;
 
-        Hits(Hurt hurt) {
+        Hits(Hurt hurt, BiConsumer<UUID, UUID> attacked) {
             this.hurt = hurt;
+            this.attacked = attacked;
         }
 
         @Nullable
@@ -281,7 +286,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
         @Nonnull
         @Override
         public Query<EntityStore> getQuery() {
-            return Query.and(NPCComponent.getComponentType(), EntityStatMap.getComponentType());
+            return Query.and(EntityStatMap.getComponentType());
         }
 
         @Override
@@ -291,13 +296,24 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull Damage damage) {
-            if (damage.isCancelled()
+            if (npcs.isEmpty()
+                    || damage.isCancelled()
                     || damage.getAmount() <= 0
                     || !(damage.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }
-            UUIDComponent id = chunk.getComponent(index, UUIDComponent.getComponentType());
             Ref<EntityStore> attacker = source.getRef();
+            PlayerRef victim = chunk.getComponent(index, PlayerRef.getComponentType());
+            if (victim != null) {
+                UUIDComponent hitter = attacker == null || !attacker.isValid()
+                        ? null
+                        : store.getComponent(attacker, UUIDComponent.getComponentType());
+                if (hitter != null && npcs.containsKey(hitter.getUuid())) {
+                    attacked.accept(hitter.getUuid(), victim.getUuid());
+                }
+                return;
+            }
+            UUIDComponent id = chunk.getComponent(index, UUIDComponent.getComponentType());
             PlayerRef player = attacker == null || !attacker.isValid()
                     ? null
                     : store.getComponent(attacker, PlayerRef.getComponentType());

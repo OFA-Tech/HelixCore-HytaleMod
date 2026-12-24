@@ -22,6 +22,8 @@ import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Action.Target;
 import net.ofatech.helixcore.domain.model.combo.Combo;
+import net.ofatech.helixcore.domain.model.creature.Creature;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
@@ -73,6 +75,40 @@ class JsonPacksTest {
 
         assertThat(packs.load("helix-test.json", json)).isEmpty();
         assertThat(calls).as("it registers something of every kind").hasSizeGreaterThan(40);
+    }
+
+    @Test
+    void aCreatureRemembersOnlyWhenItsPackSaysSo() {
+        assertThat(packs.load("plain.json", "{\"creatures\": [{\"role\": \"Wolf\"}]}"))
+                .isEmpty();
+        assertThat(only(Creature.class).memory()).isEmpty();
+
+        calls.clear();
+        assertThat(packs.load("default.json", "{\"creatures\": [{\"role\": \"Wolf\", \"memory\": {}}]}"))
+                .isEmpty();
+        assertThat(only(Creature.class).memory()).contains(CreatureMemory.Rules.DEFAULT);
+
+        calls.clear();
+        assertThat(packs.load("own.json", """
+                {"creatures": [{"role": "Wolf", "memory": {"players": 4, "friendly": true, "regardDays": 0.5,
+                  "familiarityDays": 2, "hostileAt": -0.6, "friendlyAt": 0.7, "learns": {"killRegard": 0.9}}}]}""")).isEmpty();
+        assertThat(only(Creature.class).memory())
+                .contains(new CreatureMemory.Rules(
+                        4,
+                        true,
+                        Duration.ofHours(12),
+                        Duration.ofDays(2),
+                        -0.6,
+                        0.7,
+                        new CreatureMemory.Learning(0.1, 0.05, 0.1, 0.9, 16, 0.02, 12)));
+    }
+
+    @Test
+    void anActionCanChangeWhatCreaturesThink() {
+        assertThat(packs.load("feed.json", """
+                {"reactions": [{"when": "fed", "do": [
+                  {"do": "regard", "target": "looked-at", "range": 6, "amount": 0.2, "familiarity": 0.1}]}]}""")).isEmpty();
+        assertThat(calls.toString()).contains(new Action.Regard(Target.LOOKED_AT, 6, 0.1, 0.2).toString());
     }
 
     @Test

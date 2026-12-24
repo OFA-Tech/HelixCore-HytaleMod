@@ -24,6 +24,8 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
 | Marking a creature as changed is enough for Hytale to write its memory to disk | The same check as the first of these rows, but restart without walking away | `markDirty` in `HytaleCreatureMemory` |
 | HelixCore loads after Hytale's NPC plugin, so its attitude rules can be added | Start the server and look for an error naming `Attitudes` | The Hytale plugins named in `manifest_dependencies` in `gradle.properties` |
+| A creature's hit on a player names the creature as its source, so the grudge notice shows | Hurt a creature that remembers until it is hostile, wait an hour, let it hit you: "This ... remembers you." again | `HytaleActors.Hits`: read the shooter from a projectile's source too |
+| `/hx-creatures-forget` also reaches a creature that was not loaded | Anger a creature, leave until it unloads, use the command, come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
 
 ## Designed, not built yet

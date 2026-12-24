@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -16,10 +17,12 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Change;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Row;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Rules;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.View;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
+import net.ofatech.helixcore.domain.ports.ForgottenStore;
 import org.junit.jupiter.api.Test;
 
 class CreatureMemoryServiceTest {
@@ -36,6 +39,7 @@ class CreatureMemoryServiceTest {
     private final Map<UUID, Double> away = new HashMap<>();
 
     private final Map<PlayerId, CreatureMemory> saved = new HashMap<>();
+    private Map<UUID, Instant> forgotten = Map.of();
 
     private final CreatureMemoryService memories = new CreatureMemoryService(
             new Clock() {
@@ -68,6 +72,17 @@ class CreatureMemoryServiceTest {
                 @Override
                 public double healthFraction(PlayerId actor) {
                     return 1;
+                }
+            },
+            new ForgottenStore() {
+                @Override
+                public Map<UUID, Instant> load() {
+                    return forgotten;
+                }
+
+                @Override
+                public void save(Map<UUID, Instant> next) {
+                    forgotten = Map.copyOf(next);
                 }
             },
             saved::put);
@@ -151,6 +166,78 @@ class CreatureMemoryServiceTest {
         assertThat(row(WOLF, ANA).familiarity()).isEqualTo(0.06, within(0.001));
         assertThat(row(WOLF, ANA).regard()).isZero();
         assertThat(saved).as("neither the one that fights nor the one too far").containsOnlyKeys(WOLF);
+    }
+
+    @Test
+    void otherModsReadAndChangeIt() {
+        appear(WOLF, "Wolf");
+        List<Change> heard = new ArrayList<>();
+        memories.onChange(change -> {
+            throw new IllegalStateException("a broken listener");
+        });
+        memories.onChange(heard::add);
+        List<String> errors = new ArrayList<>();
+        memories.announce(Runnable::run, (message, cause) -> errors.add(message));
+
+        memories.change(WOLF, ANA, 0.4, -0.6);
+        memories.change(BEAR, ANA, 0.4, -0.6);
+
+        assertThat(memories.of(WOLF, ANA)).isEqualTo(new Row(0.4, -0.6, now));
+        assertThat(memories.of(WOLF, BO)).isEqualTo(new Row(0, 0, now));
+        assertThat(memories.remembered(WOLF)).containsOnlyKeys(ANA);
+        assertThat(memories.remembered(BEAR)).isEmpty();
+        assertThat(heard).containsExactly(new Change(WOLF, ANA, new Row(0.4, -0.6, now), View.NONE, View.HOSTILE));
+        assertThat(errors).hasSize(1);
+
+        now = now.plus(Duration.ofDays(3));
+        assertThat(memories.of(WOLF, ANA).regard()).as("already faded").isEqualTo(-0.3, within(1e-9));
+        assertThat(memories.remembered(WOLF).get(ANA).regard()).isEqualTo(-0.3, within(1e-9));
+    }
+
+    @Test
+    void aForgottenPlayerIsForgottenByLoadedAndUnloadedCreatures() {
+        appear(WOLF, "Wolf");
+        memories.change(WOLF, ANA, 0.4, -0.6);
+        memories.change(WOLF, BO, 0.4, -0.6);
+        CreatureMemory unloaded = saved.getOrDefault(WOLF, CreatureMemory.EMPTY);
+
+        memories.forget(ANA);
+
+        assertThat(saved.get(WOLF).rows()).containsOnlyKeys(BO.value());
+        assertThat(forgotten).containsOnlyKeys(ANA.value());
+
+        now = now.plusSeconds(60);
+        memories.appeared(PACKMATE, "Wolf", Rules.DEFAULT, unloaded);
+        assertThat(memories.view(PACKMATE, ANA)).isEqualTo(View.NONE);
+        assertThat(memories.view(PACKMATE, BO)).isEqualTo(View.HOSTILE);
+        assertThat(saved.get(PACKMATE).rows()).as("dropped from the save too").containsOnlyKeys(BO.value());
+
+        memories.change(WOLF, ANA, 0, -0.5);
+        memories.appeared(BEAR, "Bear", Rules.DEFAULT, saved.get(WOLF));
+        assertThat(memories.view(BEAR, ANA)).as("what came after counts").isEqualTo(View.HOSTILE);
+    }
+
+    @Test
+    void aPlayerIsToldOfAGrudgeOnceAnHour() {
+        appear(WOLF, "Wolf_Alpha");
+        appear(BEAR, "Bear");
+        List<String> told = new ArrayList<>();
+        memories.onGrudge((player, role) -> told.add(role));
+
+        memories.attacked(WOLF, ANA);
+        assertThat(told).as("it only fights").isEmpty();
+
+        memories.hurt(WOLF, ANA, 0.5);
+        memories.hurt(WOLF, ANA, 0.5);
+        memories.attacked(WOLF, ANA);
+        assertThat(told).containsExactly("Wolf_Alpha");
+
+        memories.hurt(BEAR, ANA, 0.5);
+        assertThat(told).as("another creature").containsExactly("Wolf_Alpha", "Bear");
+
+        now = now.plus(Duration.ofHours(1));
+        memories.attacked(WOLF, ANA);
+        assertThat(told).containsExactly("Wolf_Alpha", "Bear", "Wolf_Alpha");
     }
 
     @Test

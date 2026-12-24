@@ -76,6 +76,7 @@ HelixCoreApi.find().ifPresent(api -> {
 | `levels()`, `choices()`, `progress()`, `shop()` | [Levels, classes, quests and shop](Progression) |
 | `groups()` | [Groups](Groups) |
 | `creatures()`, `summons()` | [NPCs and summons](Creatures-And-Summons) |
+| `memory()` | [Creatures that remember](Creatures-And-Summons#creatures-that-remember) |
 | `packs()` | [Data packs](Data-Packs) |
 
 Every public type has Javadoc.

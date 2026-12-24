@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
 
 /**
  * What one creature remembers about players. Both values fade with real time, worked out when they are read, so a
@@ -52,6 +53,9 @@ public record CreatureMemory(Map<UUID, Row> rows) {
             regard = Math.clamp(regard, -1, 1);
         }
     }
+
+    /** A change in what a creature remembers about a player, and what it made of them before and after. */
+    public record Change(PlayerId creature, PlayerId player, Row row, View before, View after) {}
 
     /**
      * What events teach a creature about a player.
@@ -170,6 +174,19 @@ public record CreatureMemory(Map<UUID, Row> rows) {
             return row.familiarity() < FAINT
                     && Math.abs(row.regard()) < FAINT
                     && !now.isBefore(row.last().plus(FAINT_KEPT));
+        });
+        return new CreatureMemory(kept);
+    }
+
+    /**
+     * @param forgotten players to forget, each with when; what was learnt after that stays
+     * @return the memory without them
+     */
+    public CreatureMemory forgetting(Map<UUID, Instant> forgotten) {
+        Map<UUID, Row> kept = new HashMap<>(rows);
+        kept.entrySet().removeIf(entry -> {
+            Instant at = forgotten.get(entry.getKey());
+            return at != null && !entry.getValue().last().isAfter(at);
         });
         return new CreatureMemory(kept);
     }

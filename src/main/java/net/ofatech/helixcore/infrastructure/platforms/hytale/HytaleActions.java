@@ -57,6 +57,18 @@ public final class HytaleActions implements ActionWorld {
     private final Marks<Ref<EntityStore>> marks = new Marks<>();
     private volatile BiConsumer<UUID, Action.Bonus> statuses = (holder, status) -> {};
     private volatile java.util.function.Consumer<UUID> dispels = holder -> {};
+    private volatile Regards regards = (creature, player, change) -> {};
+
+    /** Changes what a creature thinks of a player. */
+    @FunctionalInterface
+    public interface Regards {
+        void change(UUID creature, UUID player, Action.Regard change);
+    }
+
+    public void regards(Regards regards) {
+        this.regards = regards;
+    }
+
     private volatile Rites rites = (player, blockId, blocks) -> {};
 
     /** Works a rite at a block a player looked at. */
@@ -225,6 +237,18 @@ public final class HytaleActions implements ActionWorld {
                     EntityStatMap stats = commands.getComponent(target, EntityStatMap.getComponentType());
                     if (stats != null) {
                         stats.addStatValue(DefaultEntityStatTypes.getHealth(), (float) heal.amount());
+                    }
+                }
+            }
+            case Action.Regard regard -> {
+                UUID player = playerId(self, commands);
+                if (player == null || actors == null) {
+                    return;
+                }
+                for (Ref<EntityStore> target : targets(regard.target(), regard.range(), self, commands)) {
+                    UUID creature = actors.idOf(target, commands);
+                    if (creature != null) {
+                        regards.change(creature, player, regard);
                     }
                 }
             }

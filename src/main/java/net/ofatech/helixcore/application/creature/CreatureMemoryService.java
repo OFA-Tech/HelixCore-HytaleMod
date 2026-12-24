@@ -1,53 +1,89 @@
 package net.ofatech.helixcore.application.creature;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
+import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.MemoryApi;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Learning;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Row;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Rules;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.View;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
+import net.ofatech.helixcore.domain.ports.ForgottenStore;
 import net.ofatech.helixcore.domain.ports.Nearby;
 
 /** What the creatures in the world remember about players, and what teaches them. */
-public final class CreatureMemoryService {
+public final class CreatureMemoryService implements MemoryApi {
 
     private static final int TICKS_A_MINUTE = 60;
+    private static final Duration GRUDGE_TOLD_EVERY = Duration.ofHours(1);
 
     private record Known(String role, Rules rules, CreatureMemory memory) {}
+
+    private record Grudge(PlayerId creature, PlayerId player) {}
 
     private final Clock clock;
     private final Nearby nearby;
     private final ActorFacts facts;
     private final BiConsumer<PlayerId, CreatureMemory> save;
     private final Map<PlayerId, Known> known = new ConcurrentHashMap<>();
+    private final ForgottenStore store;
+    private final Map<UUID, Instant> forgotten;
+    /** When each player was last told of each creature's grudge. */
+    private final Map<Grudge, Instant> told = new HashMap<>();
+
+    private final List<Consumer<CreatureMemory.Change>> listeners = new CopyOnWriteArrayList<>();
+    private volatile BiConsumer<PlayerId, String> grudgeTeller = (player, role) -> {};
+    private volatile Executor announcer = Runnable::run;
+    private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
     private int ticks;
 
     /**
      * @param nearby finds the creatures near a player or a kill
      * @param facts whether a creature is fighting
+     * @param store whom creatures were told to forget
      * @param save receives a creature's memory each time it changes
      */
     public CreatureMemoryService(
-            Clock clock, Nearby nearby, ActorFacts facts, BiConsumer<PlayerId, CreatureMemory> save) {
+            Clock clock,
+            Nearby nearby,
+            ActorFacts facts,
+            ForgottenStore store,
+            BiConsumer<PlayerId, CreatureMemory> save) {
         this.clock = clock;
         this.nearby = nearby;
         this.facts = facts;
+        this.store = store;
         this.save = save;
+        forgotten = new ConcurrentHashMap<>(store.load());
     }
 
     /** A creature whose kind remembers players entered the world, with what was saved on it. */
     public void appeared(PlayerId creature, String role, Rules rules, CreatureMemory memory) {
-        known.put(creature, new Known(role, rules, memory));
+        CreatureMemory kept = memory.forgetting(forgotten);
+        known.put(creature, new Known(role, rules, kept));
+        if (!kept.equals(memory)) {
+            save.accept(creature, kept);
+        }
     }
 
     public void left(PlayerId creature) {
@@ -100,9 +136,81 @@ public final class CreatureMemoryService {
         }
     }
 
+    /** A creature hurt a player. */
+    public void attacked(PlayerId creature, PlayerId player) {
+        if (view(creature, player) == View.HOSTILE) {
+            tellGrudge(creature, player);
+        }
+    }
+
     /**
-     * @return what the creature makes of the player now; safe to ask from any thread
+     * @param told hears a player, and the role of a creature that is after them because of a grudge
      */
+    public void onGrudge(BiConsumer<PlayerId, String> told) {
+        grudgeTeller = Guard.notNull(told, "told");
+    }
+
+    /**
+     * Sets how listeners are told of changes; until this is called they are told on the thread that made the change.
+     *
+     * @param executor runs one task at a time, in order
+     * @param errors receives what a listener threw
+     */
+    public void announce(Executor executor, BiConsumer<String, Throwable> errors) {
+        announcer = Guard.notNull(executor, "executor");
+        listenerErrors = Guard.notNull(errors, "errors");
+    }
+
+    @Override
+    public Row of(PlayerId creature, PlayerId player) {
+        Known remembers = known.get(creature);
+        Instant now = clock.instant();
+        return remembers == null ? new Row(0, 0, now) : remembers.memory().of(player.value(), now, remembers.rules());
+    }
+
+    @Override
+    public void change(PlayerId creature, PlayerId player, double familiarity, double regard) {
+        learn(creature, player, what -> familiarity, what -> regard);
+    }
+
+    @Override
+    public Map<PlayerId, Row> remembered(PlayerId creature) {
+        Known remembers = known.get(creature);
+        if (remembers == null) {
+            return Map.of();
+        }
+        Instant now = clock.instant();
+        Map<PlayerId, Row> rows = new HashMap<>();
+        for (UUID player : remembers.memory().rows().keySet()) {
+            rows.put(PlayerId.of(player), remembers.memory().of(player, now, remembers.rules()));
+        }
+        return rows;
+    }
+
+    @Override
+    public void forget(PlayerId player) {
+        Instant now = clock.instant();
+        synchronized (forgotten) {
+            forgotten.put(player.value(), now);
+            store.save(Map.copyOf(forgotten));
+        }
+        for (PlayerId creature : known.keySet()) {
+            alter(
+                    creature,
+                    player,
+                    now,
+                    before -> before.memory().rows().containsKey(player.value())
+                            ? before.memory().forgetting(Map.of(player.value(), now))
+                            : before.memory());
+        }
+    }
+
+    @Override
+    public void onChange(Consumer<CreatureMemory.Change> listener) {
+        listeners.add(Guard.notNull(listener, "listener"));
+    }
+
+    @Override
     public View view(PlayerId creature, PlayerId player) {
         Known creatureKnown = known.get(creature);
         return creatureKnown == null
@@ -115,21 +223,69 @@ public final class CreatureMemoryService {
             PlayerId player,
             ToDoubleFunction<Learning> familiarity,
             ToDoubleFunction<Learning> regard) {
-        Known after = known.computeIfPresent(creature, (id, before) -> {
+        Instant now = clock.instant();
+        alter(creature, player, now, before -> {
             Learning what = before.rules().learning();
-            return new Known(
-                    before.role(),
-                    before.rules(),
-                    before.memory()
-                            .change(
-                                    player.value(),
-                                    familiarity.applyAsDouble(what),
-                                    regard.applyAsDouble(what),
-                                    clock.instant(),
-                                    before.rules()));
+            return before.memory()
+                    .change(
+                            player.value(),
+                            familiarity.applyAsDouble(what),
+                            regard.applyAsDouble(what),
+                            now,
+                            before.rules());
         });
-        if (after != null) {
-            save.accept(creature, after.memory());
+    }
+
+    // Changes what a creature remembers about a player, saves it and tells whoever listens.
+    private void alter(PlayerId creature, PlayerId player, Instant now, Function<Known, CreatureMemory> how) {
+        AtomicReference<Known> old = new AtomicReference<>();
+        Known after = known.computeIfPresent(creature, (id, before) -> {
+            old.set(before);
+            return new Known(before.role(), before.rules(), how.apply(before));
+        });
+        if (after == null || after.equals(old.get())) {
+            return;
+        }
+        save.accept(creature, after.memory());
+        View before = old.get().memory().view(player.value(), now, after.rules());
+        CreatureMemory.Change change = new CreatureMemory.Change(
+                creature,
+                player,
+                after.memory().of(player.value(), now, after.rules()),
+                before,
+                after.memory().view(player.value(), now, after.rules()));
+        listeners.forEach(listener -> tell(() -> listener.accept(change)));
+        if (change.after() == View.HOSTILE && before != View.HOSTILE) {
+            tellGrudge(creature, player);
+        }
+    }
+
+    private void tellGrudge(PlayerId creature, PlayerId player) {
+        Known holder = known.get(creature);
+        if (holder == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        synchronized (told) {
+            told.values().removeIf(at -> !now.isBefore(at.plus(GRUDGE_TOLD_EVERY)));
+            if (told.putIfAbsent(new Grudge(creature, player), now) != null) {
+                return;
+            }
+        }
+        tell(() -> grudgeTeller.accept(player, holder.role()));
+    }
+
+    private void tell(Runnable news) {
+        try {
+            announcer.execute(() -> {
+                try {
+                    news.run();
+                } catch (RuntimeException e) {
+                    listenerErrors.accept("A listener to what creatures remember failed", e);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // The server is stopping: nobody is left to tell.
         }
     }
 }

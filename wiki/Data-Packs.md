@@ -117,6 +117,7 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 |---|---|---|
 | `damage` | `target`, `range`, `amount` | hurts the targets |
 | `heal` | `target`, `range`, `amount` | gives health back |
+| `regard` | `target`, `range`, `amount`, `familiarity` | changes what the [creatures that remember](Creatures-And-Summons#creatures-that-remember) among the targets think of the player (-1 to 1) and how well they know them (0 to 1) |
 | `effect` | `target`, `range`, `effect`, `time` | puts one of the game's entity effects on the targets |
 | `launch` | `forward`, `up` | throws the player along where they look and upwards, in blocks per second |
 | `push` | `target`, `range`, `speed` | pushes the targets away; a negative speed pulls them in |

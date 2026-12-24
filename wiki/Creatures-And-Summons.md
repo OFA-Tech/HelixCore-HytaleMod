@@ -32,6 +32,44 @@ level range, the level moves to the nearest one in it.
 
 **Not for NPCs yet:** genes, skill trees, quests, accessories and item powers, movement kits, and looks.
 
+## Creatures that remember
+
+A creature with a `memory` remembers players, also after it unloads or the server restarts. Without one it does not,
+and costs nothing extra. `"memory": {}` takes these defaults:
+
+```json
+"creatures": [{"role": "Wolf_Alpha",
+               "memory": {"players": 16, "friendly": false, "regardDays": 3, "familiarityDays": 7,
+                          "hostileAt": -0.3, "friendlyAt": 0.5,
+                          "learns": {"hurtFamiliarity": 0.1, "hurtRegard": 0.05,
+                                     "killFamiliarity": 0.1, "killRegard": 0.3, "killRadius": 16,
+                                     "nearFamiliarity": 0.02, "nearRadius": 12}}}]
+```
+
+- **Familiarity**, 0 to 1, is how well it knows a player. **Regard**, -1 to 1, is what it thinks of them.
+- Hurting it costs regard: the part of its health the hit took, at least `hurtRegard`. Killing one of its kind within
+  `killRadius` blocks costs `killRegard`. Staying within `nearRadius` blocks without a fight adds `nearFamiliarity` a
+  minute.
+- Regard halves every `regardDays` and familiarity every `familiarityDays` of real time.
+- At `hostileAt` or lower it is hostile to that player. At `friendlyAt` or higher it is friendly, only with
+  `"friendly": true`. In between, the game decides as usual.
+- When it remembers more than `players`, it forgets the one it knows least.
+- A player it holds a grudge against is told "This Wolf Alpha remembers you.", at most once an hour for each creature.
+
+The `regard` [action](Data-Packs#actions) changes both values, for example to feed a creature. In code:
+
+```java
+MemoryApi memory = HelixCoreApi.get().memory();
+memory.change(creatureId, playerId, 0.1, 0.2);  // familiarity, regard
+memory.of(creatureId, playerId).regard();       // already faded
+memory.view(creatureId, playerId);              // HOSTILE, FRIENDLY or NONE
+memory.onChange(change -> { });                 // on a background thread
+memory.forget(playerId);                        // every creature, also those not loaded now
+```
+
+Only creatures in the world can be read or changed; for others there is nothing to read and a change does nothing.
+`/hx-creatures-forget <player>` does the same as `forget`.
+
 ## Summons
 
 A `Summon` is a creature a player owns a number of and calls to their side:

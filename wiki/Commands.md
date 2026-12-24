@@ -204,6 +204,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
 | `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
+| `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now. Takes an online player's name, or a player id for someone offline |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |

@@ -80,6 +80,9 @@ public interface HelixCoreApi {
      */
     CreaturesApi creatures();
 
+    /** What creatures remember about players. */
+    MemoryApi memory();
+
     /**
      * @return parties, guilds and clans whose members share perks
      */
