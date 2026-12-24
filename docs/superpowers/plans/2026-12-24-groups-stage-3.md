@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md`, sections "Contracts" and "Keeping items safe".
 
-**Status:** waiting for the lead's review. No code is written.
+**Status:** approved by the lead session on 2026-12-24, with yes to all 14 decisions and four changes (settling, failed saves, the sign screen, the setting going off), which are worked in below.
 
 ## What the Hytale 0.8.3 source says about saving items
 
@@ -25,7 +25,7 @@ Read in the source, not seen in game:
 
 Our own `HytaleItems` cannot be used for contracts. It waits 2 seconds for the world and then answers "nothing was taken", while the queued work can still take the item.
 
-## Decisions for the lead
+## Decisions, all approved
 
 The design leaves these open, or a literal reading causes harm.
 
@@ -192,7 +192,7 @@ Errors: `Contract.NotFound`, `Contract.NotYours`, `Contract.AtWar`, `Contract.To
 public record ItemMove(long number, Way way, UUID player, String contractId, Contract.Side side, Contract.Part part,
         String owner, AccessorySlot.Stored item, int count, long at, Seen seen) {
     enum Way { IN, OUT }
-    enum Seen { RUNNING, MOVED, NOT_MOVED, UNKNOWN }  // what the player's file said after a restart
+    enum Seen { RUNNING, UNSAVED, MOVED, NOT_MOVED, UNKNOWN }  // what the player's file is known to say
 }
 public interface ItemMover {
     record Stack(AccessorySlot.Stored item, int count, boolean worn) {}
@@ -200,14 +200,17 @@ public interface ItemMover {
     // true: moved and in the player's file. false: nothing moved. Failed future: moved, but the file is uncertain.
     CompletableFuture<Boolean> take(PlayerId player, Stack exactly, long number);
     CompletableFuture<Boolean> give(PlayerId player, AccessorySlot.Stored item, long number);
-    CompletableFuture<Optional<Long>> lastNumber(PlayerId player);
+    CompletableFuture<Boolean> save(PlayerId player);         // only saves the player again; moves nothing
+    CompletableFuture<Optional<Long>> lastNumber(PlayerId player);   // asked only on joining, when it comes from the file
 }
 // ItemTransfers
 CompletableFuture<Result<Contract.Held>> handIn(PlayerId player, String contractId, Contract.Side side, Contract.Part part, String itemId, int missing);
 CompletableFuture<Integer> collect(PlayerId player, String owner);   // stacks given; owner is "group:<id>" or "player:<uuid>"
 List<ItemMove> unfinished();
 Result<ItemMove> settle(long number, boolean moved);                  // an admin's answer
-void joined(PlayerId player);                                         // fills in Seen
+void joined(PlayerId player);                                         // fills in Seen from the file just loaded
+void left(PlayerId player);                                           // UNSAVED becomes UNKNOWN
+void tick();                                                          // retries saves, never moves
 ```
 
 Errors: `Contract.NothingHeld`, `Contract.WrongItem`, `Contract.Worn`, `Contract.PlayersNotSaved` (that world does not save players), `Contract.Moving` (that player has an unfinished move).
@@ -222,11 +225,24 @@ The order, which is the point of this task:
 | 4 | save the player and wait for the file | the same |
 | 5 | save it as held and drop the record, in one write | drop the record |
 
-"Nothing moved" drops the record and, for a collection, puts the stack back in the list, in one write. If step 4 or 5 fails, the record stays as unfinished. A player with an unfinished move starts no other, so the number on them always answers for that move: at least the record's number means moved, lower or none means not moved.
+"Nothing moved" drops the record and, for a collection, puts the stack back in the list, in one write. If step 4 or 5 fails, the record stays as unfinished.
+
+**When a save fails and the server keeps running.** The bag has already changed, so the number on the live player proves nothing about the file.
+
+- Step 4 failed: the record becomes `UNSAVED`. Every 30 seconds, while the player is online, `tick` asks only for the player's save again. Once it succeeds, the move goes on with step 5. The move itself is never repeated.
+- The player leaves first: the record becomes `UNKNOWN`. When they join again, their bag and number come from the file, and that gives `MOVED` or `NOT_MOVED`.
+- Step 5 failed: the player's file is already right, so the record is `MOVED` and `tick` retries only our own write.
+- After a restart every record starts as `UNKNOWN` until its player joins. Then an admin settles it.
+
+**What an admin may answer.** `RUNNING` and `UNSAVED` cannot be settled. `MOVED` and `NOT_MOVED` accept only the matching answer; the other is refused with a text saying what the player's file shows. `UNKNOWN` accepts both, but the second press warns that a wrong answer loses or doubles the item, and that waiting until the player joins gives the answer.
+
+A player with an unfinished move starts no other, so the number on them always answers for that move: at least the record's number means moved, lower or none means not moved.
 
 - [ ] **Step 1: Write the failing tests** with a fake world that has a live inventory, a saved inventory and a stop after any step:
   - `anItemIsInExactlyOnePlaceWhereverTheServerStops`: for each way and each step, stop, load again, let an admin settle by what `Seen` says, and count bag, held, lists and records. The total never changes.
   - `aSaveThatIsRefusedMovesNothing`, `aStackThatChangedIsNotTaken`, `aPlayerWhoLeftLosesNothing`, `aFullBagLeavesTheRestInTheList`, `wornItemsAreRefused`, `nothingIsRepeatedAfterARestart`, `twoPressesMoveOneStack`.
+  - `aFailedPlayerSaveIsRetriedAndFinishesOnce`, `theLivePlayerIsNeverReadAsIfItWereTheFile`, `leavingBeforeTheRetryWaitsForTheNextJoin`, `aFailedWriteOfOurOwnFinishesLaterWithoutMovingAgain`.
+  - `anAnswerAgainstThePlayersFileIsRefused`, for both answers, and `aMoveThatIsStillBeingSavedCannotBeSettled`.
   - `settledAfterTheContractEndedGoesToTheGroupsList`, `aGroupThatIsGoneLeavesItsListToItsLastOwner`.
 - [ ] **Step 2: Run them.** Expected: they fail on the stubs.
 - [ ] **Step 3: Write `ItemTransfers`.** Saves go through `ContractService`, so contracts, lists and records are always in one write.
@@ -249,7 +265,7 @@ Map<String, List<Contract.Held>> collections();                        // for ad
 
 A hand-in fills the payment or deposit that side owes before the signing, and the goods after it.
 
-- [ ] **Step 1: Write the failing tests.** Signing is refused with `Contract.NotPaidUp`; a hand-in clears both signatures; withdrawing puts everything in the right lists; goods over three visits fulfil the contract at the last one; the end date breaks it and the supplier's goods return; an unfinished move holds back the end date; a broken non-aggression contract pays the deposit to the other side; an ending puts each `Payout` in the right list in one write; with the setting off, an offer with items and a hand-in answer `Contract.ItemsOff` and collecting still works; collecting needs the permission.
+- [ ] **Step 1: Write the failing tests.** Signing is refused with `Contract.NotPaidUp`; a hand-in clears both signatures; withdrawing puts everything in the right lists; goods over three visits fulfil the contract at the last one; the end date breaks it and the supplier's goods return; an unfinished move holds back the end date; a broken non-aggression contract pays the deposit to the other side; an ending puts each `Payout` in the right list in one write; with the setting off, an offer with items and a hand-in answer `Contract.ItemsOff`; contracts with items that were already open when it went off still end by date, by breaking and by cancelling, pay out, and can be collected; collecting needs the permission.
 - [ ] **Step 2: Run them.** Expected: they fail on the stubs.
 - [ ] **Step 3: Write it.**
 - [ ] **Step 4: Strict build, then commit** "Add deposits and delivery contracts".
@@ -288,7 +304,7 @@ They act from the group the player selected. The other side is the named player'
 | `/hx-contract-handin N` | hands in the stack in the hand |
 | `/hx-contract-collect` | collects for the selected group, then the player's own list |
 
-- [ ] **Step 1: Write the failing tests.** A list that changed since cannot act on another contract; signing first shows the full terms and what the other side handed in, and signs on the second use within 30 seconds; an unknown item id is refused before the offer is made; the war text names each non-aggression contract that would break and its deposit; tab buttons show only to members with the permission; withdraw and cancel need a second press; the target of hired fighters sees nothing; a toast goes to online members with the permission for an offer, a signature, an ending and items to collect, and once on joining when items wait.
+- [ ] **Step 1: Write the failing tests.** A list that changed since cannot act on another contract; signing first shows the full terms and what the other side handed in, and signs on the second use within 30 seconds; for non-aggression that text names both ways around it, a member who joins to break it and a member who leaves before killing; an unknown item id is refused before the offer is made; the war text names each non-aggression contract that would break and its deposit; tab buttons show only to members with the permission; withdraw and cancel need a second press; the target of hired fighters sees nothing; a toast goes to online members with the permission for an offer, a signature, an ending and items to collect, and once on joining when items wait.
 - [ ] **Step 2: Run them.** Expected: they fail on the stubs.
 - [ ] **Step 3: Write it.** Contract cards come after the relationship cards. When contracts cannot be saved, the first card says so.
 - [ ] **Step 4: Strict build, then commit** "Add contract commands, cards and toasts".
@@ -306,7 +322,7 @@ The tab "All groups" and these commands need the permission the group admin comm
 | `/hx-item-moves` | numbers the unfinished moves, with player, item, time and what the player's file says |
 | `/hx-item-settle N moved\|not-moved` | settles one |
 
-- [ ] **Step 1: Write the failing tests.** The tab is hidden and its actions refused without the permission; it lists groups, wars, contracts and unfinished moves; settling needs a second press and uses the record's own number; a move still running cannot be settled; every settlement is in the contract's history with the admin's name.
+- [ ] **Step 1: Write the failing tests.** The tab is hidden and its actions refused without the permission; it lists groups, wars, contracts and unfinished moves; settling needs a second press and uses the record's own number; for `UNKNOWN` that press carries the warning of Task 3; an answer against the player's file is refused and says what the file shows; a move still running or being saved cannot be settled; every settlement is in the contract's history with the admin's name.
 - [ ] **Step 2: Run them.** Expected: they fail on the stubs.
 - [ ] **Step 3: Write it.** Unfinished moves are also logged once at the start of the server.
 - [ ] **Step 4: Strict build, then commit** "Give admins a page for groups, contracts and unfinished item moves".
@@ -314,6 +330,6 @@ The tab "All groups" and these commands need the permission the group admin comm
 ## Known limits
 
 - A spy can join a group, make it their main one and break its contract on purpose. A deposit is a risk each group takes knowingly; the sign screen says so.
-- A member who leaves the group before killing breaks nothing.
+- A member who leaves the group before killing breaks nothing. The sign screen says this too.
 - If a player's file is damaged and Hytale falls back to its backup copy, that player's bag is older than our records.
 - A power cut can lose the last writes of either file.
