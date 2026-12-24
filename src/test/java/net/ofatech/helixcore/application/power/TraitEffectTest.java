@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi.TraitEffect;
+import net.ofatech.helixcore.application.Addon;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -116,6 +117,49 @@ class TraitEffectTest {
         powers.reapply(ANA);
         runAll();
         assertThat(calls).containsExactly("gills 2.0", "gills 2.0");
+
+        give("quests", "mymod:other", 1);
+        assertThat(calls).as("only once for each world").hasSize(2);
+    }
+
+    @Test
+    void enteringAWorldWhileAnEffectIsAppliedAppliesItAgainAfterwards() {
+        powers.effect("mymod", 0, "mymod:gills", new TraitEffect() {
+            @Override
+            public void apply(PlayerId holder, double value) {
+                calls.add("start");
+                if (calls.size() == 1) {
+                    powers.reapply(ANA);
+                    world.remove().run();
+                }
+                calls.add("end");
+            }
+
+            @Override
+            public void undo(PlayerId holder) {}
+        });
+        give("genes", "mymod:gills", 1);
+        assertThat(calls).containsExactly("start", "end", "start", "end");
+    }
+
+    @Test
+    void nothingIsKeptForAHolderWhoHasNothing() {
+        java.util.Map<String, Lasting.Wanted> wanted = new java.util.HashMap<>();
+        Lasting lasting = new Lasting(
+                holder -> java.util.Map.copyOf(wanted),
+                (holder, work) -> {
+                    work.run();
+                    return true;
+                },
+                Runnable::run);
+        lasting.changed(ANA);
+        assertThat(lasting.holders()).isEmpty();
+
+        wanted.put("a", new Lasting.Wanted(new Addon("a", (message, error) -> {}), 1, () -> {}, () -> {}));
+        lasting.changed(ANA);
+        assertThat(lasting.holders()).containsExactly(ANA);
+        lasting.left(ANA);
+        assertThat(lasting.holders()).isEmpty();
     }
 
     @Test

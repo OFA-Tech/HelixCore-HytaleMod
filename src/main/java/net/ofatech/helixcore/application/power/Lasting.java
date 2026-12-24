@@ -112,15 +112,7 @@ public final class Lasting {
         try {
             settle(state.applied, wanted.apply(holder), again);
         } finally {
-            boolean gone;
-            synchronized (this) {
-                gone = state.left;
-            }
-            if (gone) {
-                undoAll(holder, state);
-            } else {
-                finish(holder, state);
-            }
+            finish(holder, state);
         }
     }
 
@@ -159,9 +151,8 @@ public final class Lasting {
         boolean more;
         boolean gone;
         synchronized (this) {
-            // Left while this was finishing, unless this was the undoing itself.
+            // With nothing applied there is nothing to undo, and the state is dropped below, left and all.
             gone = state.left && !state.applied.isEmpty();
-            state.left = false;
             more = state.pending;
             if (!gone) {
                 state.pending = false;
