@@ -2,41 +2,49 @@ package net.ofatech.helixcore.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory.Row;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class CreatureSaveTest {
 
-    private final List<Integer> given = new ArrayList<>();
+    private static final CreatureMemory GRUDGE = new CreatureMemory(Map.of(
+            new UUID(0, 1), new Row(0.1, -0.5, Instant.parse("2026-12-24T12:00:00Z")),
+            new UUID(0, 2), new Row(0.7, 0.25, Instant.parse("2026-12-20T08:30:00Z"))));
+
     private final List<String> errors = new ArrayList<>();
 
-    private String update(String text, int next) {
-        return CreatureSave.update(
-                text,
-                saved -> {
-                    given.add(saved);
-                    return next;
-                },
-                (message, cause) -> errors.add(message));
+    private CreatureSave read(String text) {
+        return CreatureSave.read(text, (message, cause) -> errors.add(message));
     }
 
     @Test
-    void theLevelComesBack() {
-        String saved = update("", 12);
-        assertThat(update(saved, 12)).isEqualTo(saved);
+    void theLevelAndTheMemoryComeBack() {
+        CreatureSave saved = read("").with(12, GRUDGE);
+        CreatureSave back = read(saved.text());
 
-        assertThat(given).containsExactly(0, 12);
-        assertThat(saved).contains("\"version\":1");
+        assertThat(saved.text()).contains("\"version\":1");
+        assertThat(back.level()).isEqualTo(12);
+        assertThat(back.memory()).isEqualTo(GRUDGE);
+        assertThat(back.with(12, GRUDGE).text()).as("nothing changed").isEqualTo(saved.text());
         assertThat(errors).isEmpty();
     }
 
     @Test
-    void noVersionMeansZero() {
-        assertThat(update("{\"level\":9}", 9)).contains("\"version\":1").contains("\"level\":9");
-        assertThat(given).containsExactly(9);
+    void aCreatureWithoutAVersionOrAMemoryLoads() {
+        CreatureSave saved = read("{\"level\":9}");
+
+        assertThat(saved.level()).isEqualTo(9);
+        assertThat(saved.memory()).isEqualTo(CreatureMemory.EMPTY);
+        assertThat(saved.with(9, CreatureMemory.EMPTY).text()).contains("\"version\":1");
+        assertThat(errors).isEmpty();
     }
 
     @ParameterizedTest
@@ -45,15 +53,16 @@ class CreatureSaveTest {
                 "{\"version\":2,\"level\":9}",
                 "{\"version\":1,\"level\":\"high\"}",
                 "{\"version\":1,\"level\":-3}",
+                "{\"version\":1,\"level\":9,\"memory\":{\"nobody\":{}}}",
                 "{\"version\":1,",
                 "[]"
             })
     void whatCannotBeReadIsKeptAndDoesNothing(String text) {
-        assertThat(update(text, 12)).isEqualTo(text);
+        CreatureSave saved = read(text);
 
-        assertThat(given)
-                .as("the creature still gets a level, only not from there")
-                .containsExactly(0);
+        assertThat(saved.level()).isZero();
+        assertThat(saved.memory()).isEqualTo(CreatureMemory.EMPTY);
+        assertThat(saved.with(12, GRUDGE).text()).isEqualTo(text);
         assertThat(errors).hasSize(1);
     }
 }

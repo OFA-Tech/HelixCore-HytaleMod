@@ -3,6 +3,7 @@ package net.ofatech.helixcore.domain.model.creature;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -19,6 +20,7 @@ import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
  * @param gives what every one of them has
  * @param perLevel traits that grow with its level: the bonus is {@code base + perPoint * level}
  * @param tactics when it uses which ability; the abilities are granted with them
+ * @param memory how it remembers players; empty if it does not
  */
 public record Creature(
         String role,
@@ -26,7 +28,19 @@ public record Creature(
         int maxLevel,
         List<Contribution> gives,
         List<Scaling> perLevel,
-        List<Tactic> tactics) {
+        List<Tactic> tactics,
+        Optional<CreatureMemory.Rules> memory) {
+
+    /** A creature that does not remember players. */
+    public Creature(
+            String role,
+            int minLevel,
+            int maxLevel,
+            List<Contribution> gives,
+            List<Scaling> perLevel,
+            List<Tactic> tactics) {
+        this(role, minLevel, maxLevel, gives, perLevel, tactics, Optional.empty());
+    }
 
     /**
      * One ability a creature uses by itself while it fights.
@@ -49,6 +63,7 @@ public record Creature(
 
     public Creature {
         Guard.notBlank(role, "role");
+        Guard.notNull(memory, "memory");
         gives = List.copyOf(Guard.notNull(gives, "gives"));
         perLevel = List.copyOf(Guard.notNull(perLevel, "perLevel"));
         tactics = List.copyOf(Guard.notNull(tactics, "tactics"));

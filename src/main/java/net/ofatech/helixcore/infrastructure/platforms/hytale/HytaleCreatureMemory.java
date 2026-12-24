@@ -30,7 +30,8 @@ public final class HytaleCreatureMemory {
     void update(Ref<EntityStore> creature, CommandBuffer<EntityStore> commands, IntUnaryOperator level) {
         Saved saved = commands.getComponent(creature, type);
         String before = saved == null ? "" : saved.data;
-        String after = CreatureSave.update(before, level, errors);
+        CreatureSave read = CreatureSave.read(before, errors);
+        String after = read.with(level.applyAsInt(read.level()), read.memory()).text();
         if (!after.equals(before)) {
             commands.putComponent(creature, type, new Saved(after));
         }

@@ -54,6 +54,39 @@ public record CreatureMemory(Map<UUID, Row> rows) {
     }
 
     /**
+     * What events teach a creature about a player.
+     *
+     * @param hurtFamiliarity added to familiarity when the player hurts it
+     * @param hurtRegard the least regard lost when the player hurts it; a bigger hit costs the part of its health lost
+     * @param killFamiliarity added to familiarity when the player kills one of its kind
+     * @param killRegard the regard lost when the player kills one of its kind
+     * @param killRadius how near it must be to such a kill, in blocks
+     * @param nearFamiliarity added to familiarity for each minute the player stays near without a fight
+     * @param nearRadius how near that is, in blocks
+     */
+    public record Learning(
+            double hurtFamiliarity,
+            double hurtRegard,
+            double killFamiliarity,
+            double killRegard,
+            double killRadius,
+            double nearFamiliarity,
+            double nearRadius) {
+
+        public static final Learning DEFAULT = new Learning(0.1, 0.05, 0.1, 0.3, 16, 0.02, 12);
+
+        public Learning {
+            for (double number : new double[] {
+                hurtFamiliarity, hurtRegard, killFamiliarity, killRegard, killRadius, nearFamiliarity, nearRadius
+            }) {
+                if (!(number >= 0) || Double.isInfinite(number)) {
+                    throw new DomainException("What a creature learns needs numbers of zero or more");
+                }
+            }
+        }
+    }
+
+    /**
      * How a kind of creature remembers.
      *
      * @param players how many players one creature remembers
@@ -62,6 +95,7 @@ public record CreatureMemory(Map<UUID, Row> rows) {
      * @param familiarityHalf how long until familiarity is half of what it was
      * @param hostileAt the regard at which, and below which, it is hostile
      * @param friendlyAt the regard at which, and above which, it is friendly, if it may be
+     * @param learning what events teach it
      */
     public record Rules(
             int players,
@@ -69,11 +103,14 @@ public record CreatureMemory(Map<UUID, Row> rows) {
             Duration regardHalf,
             Duration familiarityHalf,
             double hostileAt,
-            double friendlyAt) {
+            double friendlyAt,
+            Learning learning) {
 
-        public static final Rules DEFAULT = new Rules(16, false, Duration.ofDays(3), Duration.ofDays(7), -0.3, 0.5);
+        public static final Rules DEFAULT =
+                new Rules(16, false, Duration.ofDays(3), Duration.ofDays(7), -0.3, 0.5, Learning.DEFAULT);
 
         public Rules {
+            Guard.notNull(learning, "learning");
             if (players < 1) {
                 throw new DomainException("A creature with a memory must remember at least one player");
             }

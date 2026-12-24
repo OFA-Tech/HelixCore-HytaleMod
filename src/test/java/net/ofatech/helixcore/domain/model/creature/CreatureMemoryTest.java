@@ -24,7 +24,7 @@ class CreatureMemoryTest {
     private static final Offset<Double> CLOSE = within(1e-9);
 
     private static Rules rules(int players, boolean friendly) {
-        return new Rules(players, friendly, RULES.regardHalf(), RULES.familiarityHalf(), -0.3, 0.5);
+        return new Rules(players, friendly, RULES.regardHalf(), RULES.familiarityHalf(), -0.3, 0.5, RULES.learning());
     }
 
     private static Instant days(long days) {
@@ -138,9 +138,10 @@ class CreatureMemoryTest {
     @Test
     void rulesAndNumbersThatCannotWorkAreRefused() {
         assertThatThrownBy(() -> rules(0, false)).isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> new Rules(1, false, Duration.ZERO, Duration.ofDays(1), -0.3, 0.5))
+        assertThatThrownBy(() -> new Rules(1, false, Duration.ZERO, Duration.ofDays(1), -0.3, 0.5, RULES.learning()))
                 .isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> new Rules(1, false, Duration.ofDays(1), Duration.ofDays(1), 0.1, 0.5))
+        assertThatThrownBy(
+                        () -> new Rules(1, false, Duration.ofDays(1), Duration.ofDays(1), 0.1, 0.5, RULES.learning()))
                 .isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> new Row(Double.NaN, 0, NOW)).isInstanceOf(DomainException.class);
     }
