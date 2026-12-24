@@ -239,6 +239,40 @@ class GroupMembershipTest {
         assertThat(groups.main(ANA, pack).isSuccess()).isTrue();
     }
 
+    // A pack as saved before join times were kept: Gson leaves the fields it does not find null.
+    private void loadOldPack(PlayerId owner, PlayerId... betas) {
+        Map<UUID, String> ranks = new HashMap<>(Map.of(owner.value(), "alpha"));
+        List.of(betas).forEach(beta -> ranks.put(beta.value(), "beta"));
+        saved.clear();
+        saved.add(new Group("old", "Old Pack", "pack", owner.value(), ranks, 0, null, null, false, 0, 0, null, null));
+        groups = service();
+        List.of(ANA, BO, CY, DEE).forEach(groups::load);
+    }
+
+    @Test
+    void whoJoinedBeforeJoinTimesWereKeptInheritsBeforeANewerMember() {
+        loadOldPack(ANA, CY);
+        groups.invite(ANA, BO);
+        groups.accept(BO);
+
+        groups.leave(ANA);
+
+        assertThat(groups.find("old").orElseThrow().owner())
+                .as("BO joined later, though BO's id is lower")
+                .isEqualTo(CY.value());
+    }
+
+    @Test
+    void amongMembersFromBeforeJoinTimesTheLowestIdInherits() {
+        loadOldPack(DEE, CY, BO, ANA);
+
+        groups.leave(DEE);
+        assertThat(groups.find("old").orElseThrow().owner()).isEqualTo(ANA.value());
+
+        groups.leave(ANA);
+        assertThat(groups.find("old").orElseThrow().owner()).isEqualTo(BO.value());
+    }
+
     @Test
     void losingTheMainGroupMovesItToTheLongestHeldOne() {
         String party = found(ANA, "party", "Day Party", BO);
