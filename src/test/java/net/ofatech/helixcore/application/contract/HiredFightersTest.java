@@ -406,8 +406,11 @@ class HiredFightersTest {
         store.refuses = true;
         contracts.killed(BO, ANA);
         after(Duration.ofDays(8));
-        contracts.tick();
         store.refuses = false;
+        // The kill's write fails once more, and the write that would end the contract would work.
+        store.failing = 1;
+        contracts.tick();
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
 
         contracts.tick();
 
@@ -468,13 +471,10 @@ class HiredFightersTest {
 
     @Test
     void aKillDoesNotCountForAContractSignedAfterIt() {
-        store.refuses = true;
-        contracts.killed(BO, CY);
-        store.refuses = false;
-        after(Duration.ofSeconds(1));
         Contract contract = hired();
+        after(Duration.ofSeconds(-1));
 
-        contracts.tick();
+        contracts.killed(BO, CY);
 
         assertThat(latest(contract).progress()).isZero();
     }

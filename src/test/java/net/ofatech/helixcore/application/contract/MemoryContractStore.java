@@ -8,6 +8,9 @@ public final class MemoryContractStore implements ContractStore {
 
     SavedContracts saved = SavedContracts.EMPTY;
     public boolean refuses;
+    /** How many of the next writes fail, with the store otherwise working. */
+    int failing;
+
     int saves;
 
     @Override
@@ -17,6 +20,10 @@ public final class MemoryContractStore implements ContractStore {
 
     @Override
     public boolean save(SavedContracts contracts) {
+        if (failing > 0) {
+            failing--;
+            return false;
+        }
         if (!refuses) {
             saves++;
             saved = contracts;
