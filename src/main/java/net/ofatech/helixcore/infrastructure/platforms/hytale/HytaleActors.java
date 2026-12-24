@@ -7,12 +7,14 @@ import com.hypixel.hytale.component.ComponentAccessor;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
@@ -34,7 +36,9 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 import net.ofatech.helixcore.domain.ports.Nearby;
 
@@ -52,15 +56,16 @@ public final class HytaleActors implements ActorFacts, Nearby {
     public interface Appeared {
         /**
          * @param saved the level saved on it; 0 for none
+         * @param memory what it remembers about players
          * @return the level to save on it
          */
-        int appeared(UUID id, String role, int saved);
+        int appeared(UUID id, String role, int saved, CreatureMemory memory);
     }
 
     private final Map<UUID, Ref<EntityStore>> npcs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> fought = new ConcurrentHashMap<>();
     private volatile Predicate<String> known = role -> false;
-    private volatile Appeared appeared = (id, role, saved) -> saved;
+    private volatile Appeared appeared = (id, role, saved, memory) -> saved;
     private volatile Consumer<UUID> left = id -> {};
 
     /**
@@ -245,6 +250,69 @@ public final class HytaleActors implements ActorFacts, Nearby {
         return new Fights();
     }
 
+    /** Told of a creature a player hurt, with the part of its full health the hit took. */
+    @FunctionalInterface
+    public interface Hurt {
+        void hurt(UUID creature, UUID player, double part);
+    }
+
+    /**
+     * @return the system that hears players hurting creatures, after armour and protection; register it once
+     */
+    public DamageEventSystem hits(Hurt hurt) {
+        return new Hits(hurt);
+    }
+
+    private final class Hits extends DamageEventSystem {
+
+        private final Hurt hurt;
+
+        Hits(Hurt hurt) {
+            this.hurt = hurt;
+        }
+
+        @Nullable
+        @Override
+        public SystemGroup<EntityStore> getGroup() {
+            DamageModule damage = DamageModule.get();
+            return damage == null ? null : damage.getInspectDamageGroup();
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return Query.and(NPCComponent.getComponentType(), EntityStatMap.getComponentType());
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (damage.isCancelled()
+                    || damage.getAmount() <= 0
+                    || !(damage.getSource() instanceof Damage.EntitySource source)) {
+                return;
+            }
+            UUIDComponent id = chunk.getComponent(index, UUIDComponent.getComponentType());
+            Ref<EntityStore> attacker = source.getRef();
+            PlayerRef player = attacker == null || !attacker.isValid()
+                    ? null
+                    : store.getComponent(attacker, PlayerRef.getComponentType());
+            if (id == null || player == null || !npcs.containsKey(id.getUuid())) {
+                return;
+            }
+            EntityStatValue health =
+                    chunk.getComponent(index, EntityStatMap.getComponentType()).get(DefaultEntityStatTypes.getHealth());
+            double part = health == null || health.getMax() <= 0
+                    ? 0
+                    : Math.min(1, (double) damage.getAmount() / health.getMax());
+            hurt.hurt(id.getUuid(), player.getUuid(), part);
+        }
+    }
+
     private final class Tracker extends RefSystem<EntityStore> {
 
         private final HytaleCreatureMemory memory;
@@ -272,7 +340,8 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 return;
             }
             npcs.put(id.getUuid(), ref);
-            memory.update(ref, commands, saved -> appeared.appeared(id.getUuid(), role, saved));
+            memory.update(
+                    ref, commands, (saved, remembered) -> appeared.appeared(id.getUuid(), role, saved, remembered));
         }
 
         @Override

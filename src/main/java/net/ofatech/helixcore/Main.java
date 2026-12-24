@@ -54,6 +54,7 @@ import net.ofatech.helixcore.application.ability.DiscoveryService;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
+import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
@@ -270,6 +271,14 @@ public final class Main extends JavaPlugin {
         HytaleCreatureMemory creatureMemory = new HytaleCreatureMemory(getEntityStoreRegistry(), errors);
         getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));
         getEntityStoreRegistry().registerSystem(actors.fights());
+        CreatureMemoryService memories = new CreatureMemoryService(
+                clock, actors, actors, (creature, memory) -> creatureMemory.save(actors.ref(creature.value()), memory));
+        getEntityStoreRegistry()
+                .registerSystem(actors.hits(
+                        (creature, player, part) -> memories.hurt(PlayerId.of(creature), PlayerId.of(player), part)));
+        getEntityStoreRegistry()
+                .registerSystem(creatureMemory.attitudes(
+                        (creature, player) -> memories.view(PlayerId.of(creature), PlayerId.of(player))));
         powersLater.set(powers);
         HytaleAppearance appearance = new HytaleAppearance(errors);
         powers.onChange(player -> appearance.apply(player, powers.looks(player)));
@@ -468,6 +477,7 @@ public final class Main extends JavaPlugin {
                             }
                             // Worth experience by the level of what died, for creatures that have one.
                             if (victim != null) {
+                                memories.killed(player, PlayerId.of(victim));
                                 creaturesLater
                                         .get()
                                         .level(PlayerId.of(victim))
@@ -691,8 +701,14 @@ public final class Main extends JavaPlugin {
         creaturesLater.set(creatures);
         actors.bind(
                 creatures::known,
-                (id, role, level) -> creatures.appeared(PlayerId.of(id), role, level),
-                id -> creatures.left(PlayerId.of(id)));
+                (id, role, level, memory) -> {
+                    creatures.memory(role).ifPresent(rules -> memories.appeared(PlayerId.of(id), role, rules, memory));
+                    return creatures.appeared(PlayerId.of(id), role, level);
+                },
+                id -> {
+                    memories.left(PlayerId.of(id));
+                    creatures.left(PlayerId.of(id));
+                });
         GroupService groups = new GroupService(
                 tables,
                 new JsonGroupStore(
@@ -858,6 +874,11 @@ public final class Main extends JavaPlugin {
         ticks.put("actions", actions::tick);
         ticks.put("progress", progress::tick);
         ticks.put("creatures", creatures::tick);
+        ticks.put(
+                "creature memory",
+                () -> memories.tick(com.hypixel.hytale.server.core.universe.Universe.get().getPlayers().stream()
+                        .map(online -> PlayerId.of(online.getUuid()))
+                        .toList()));
         ticks.put("partners", () -> summons.tick(onWorld));
         ticks.put("equipment", equipment::tick);
         // The game says when an inventory changes, so a ring put on works at once; the tick above stays until

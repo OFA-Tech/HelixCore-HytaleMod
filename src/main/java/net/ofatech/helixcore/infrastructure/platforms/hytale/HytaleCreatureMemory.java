@@ -5,12 +5,29 @@ import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Component;
+import com.hypixel.hytale.component.ComponentAccessor;
 import com.hypixel.hytale.component.ComponentRegistryProxy;
 import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.system.StoreSystem;
+import com.hypixel.hytale.server.core.asset.type.attitude.Attitude;
+import com.hypixel.hytale.server.core.entity.Dirty;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.blackboard.Blackboard;
+import com.hypixel.hytale.server.npc.blackboard.view.attitude.AttitudeView;
+import com.hypixel.hytale.server.npc.blackboard.view.attitude.IAttitudeProvider;
+import com.hypixel.hytale.server.spawning.SpawnLineage;
+import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.function.IntUnaryOperator;
+import java.util.function.BiFunction;
+import java.util.function.ToIntBiFunction;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory.View;
 import net.ofatech.helixcore.infrastructure.persistence.CreatureSave;
 
 /** What is saved on a creature itself, so it loads, unloads and dies with it. */
@@ -24,16 +41,112 @@ public final class HytaleCreatureMemory {
         this.errors = errors;
     }
 
+    /** Keeps what a creature remembers on the creature; safe to call from any thread. */
+    public void save(@Nullable Ref<EntityStore> creature, CreatureMemory memory) {
+        if (creature == null) {
+            return;
+        }
+        Store<EntityStore> store = creature.getStore();
+        // Later, because a store cannot be changed while its systems run, and a hit is heard in one.
+        store.getExternalData().getWorld().execute(() -> {
+            try {
+                if (!creature.isValid()) {
+                    return;
+                }
+                Saved saved = store.getComponent(creature, type);
+                CreatureSave read = CreatureSave.read(saved == null ? "" : saved.data, errors);
+                if (read.readable()) {
+                    store.putComponent(
+                            creature,
+                            type,
+                            new Saved(read.with(read.level(), memory).text()));
+                    markDirty(store.getComponent(creature, Dirty.getComponentType()));
+                }
+            } catch (RuntimeException e) {
+                errors.accept("Could not save what a creature remembers", e);
+            }
+        });
+    }
+
+    // Hytale writes a creature to disk only when it is marked as changed.
+    private static void markDirty(@Nullable Dirty dirty) {
+        if (dirty != null) {
+            dirty.markDirty();
+        }
+    }
+
     /**
-     * @param level is given the level saved on the creature, 0 for none, and returns the one to save
+     * @param view what a creature makes of a player, by their ids; asked from any thread
+     * @return the system that lets a grudge decide how a creature treats a player; register it once
      */
-    void update(Ref<EntityStore> creature, CommandBuffer<EntityStore> commands, IntUnaryOperator level) {
+    public StoreSystem<EntityStore> attitudes(BiFunction<UUID, UUID, View> view) {
+        return new Attitudes(view);
+    }
+
+    private static final class Attitudes extends StoreSystem<EntityStore> {
+
+        // After scripted overrides (0), before spawn lineage and reputation (both 100) and species (200).
+        private static final int PRIORITY = IAttitudeProvider.OVERRIDE_PRIORITY + 50;
+
+        private final BiFunction<UUID, UUID, View> view;
+
+        Attitudes(BiFunction<UUID, UUID, View> view) {
+            this.view = view;
+        }
+
+        @Override
+        public void onSystemAddedToStore(@Nonnull Store<EntityStore> store) {
+            store.getResource(Blackboard.getResourceType())
+                    .getView(AttitudeView.class, 0)
+                    .registerProvider(
+                            PRIORITY, (creature, role, target, accessor) -> attitude(creature, target, accessor));
+        }
+
+        @Override
+        public void onSystemRemovedFromStore(@Nonnull Store<EntityStore> store) {}
+
+        @Nullable
+        private Attitude attitude(
+                Ref<EntityStore> creature, Ref<EntityStore> target, ComponentAccessor<EntityStore> accessor) {
+            PlayerRef player = accessor.getComponent(target, PlayerRef.getComponentType());
+            UUIDComponent id =
+                    player == null ? null : accessor.getComponent(creature, UUIDComponent.getComponentType());
+            if (id == null) {
+                return null;
+            }
+            View seen = view.apply(id.getUuid(), player.getUuid());
+            if (seen == View.NONE || sameLineage(creature, target, accessor)) {
+                return null;
+            }
+            return seen == View.HOSTILE ? Attitude.HOSTILE : Attitude.FRIENDLY;
+        }
+
+        private static boolean sameLineage(
+                Ref<EntityStore> creature, Ref<EntityStore> target, ComponentAccessor<EntityStore> accessor) {
+            SpawnLineage mine = accessor.getComponent(creature, SpawnLineage.getComponentType());
+            SpawnLineage theirs = accessor.getComponent(target, SpawnLineage.getComponentType());
+            return mine != null
+                    && theirs != null
+                    && mine.getLineageId() != null
+                    && mine.getLineageId().equals(theirs.getLineageId());
+        }
+    }
+
+    /**
+     * @param change is given the level, 0 for none, and the memory saved on the creature, and returns the level to save
+     */
+    void update(
+            Ref<EntityStore> creature,
+            CommandBuffer<EntityStore> commands,
+            ToIntBiFunction<Integer, CreatureMemory> change) {
         Saved saved = commands.getComponent(creature, type);
         String before = saved == null ? "" : saved.data;
         CreatureSave read = CreatureSave.read(before, errors);
-        String after = read.with(level.applyAsInt(read.level()), read.memory()).text();
+        String after = read.with(change.applyAsInt(read.level(), read.memory()), read.memory())
+                .text();
         if (!after.equals(before)) {
             commands.putComponent(creature, type, new Saved(after));
+            markDirty(commands.getComponent(creature, Dirty.getComponentType()));
         }
     }
 

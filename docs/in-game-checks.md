@@ -18,6 +18,12 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | A damaged line in the constructs file is skipped, and the other blocks are still removed | Stop the server while a construct stands, damage one entry, start again | `JsonConstructStore`, which has unit tests, or how `HytaleConstructs` uses it |
 | Files and player values from before save versions load unchanged, with a copy kept | Start with a copy of an old data folder and compare what players have | The upgrade steps in `SavedJson` and the stores |
 | A creature keeps its level after unloading, a restart and a role change | Note the `kill-level` or the health of a creature with a wide level range, leave until it unloads, restart, come back | `HytaleCreatureMemory`: keep it in a file by creature id. The text itself has unit tests |
+| A component HelixCore registers is saved with the creature | Hit a creature, leave until it unloads, restart, come back | Keep memory in a file by creature id, inside `HytaleCreatureMemory` |
+| A creature keeps its id after unloading and after a role change | Compare the id before and after | Store our own id in the same component |
+| An NPC with a grudge attacks because its attitude is hostile | Hit a neutral creature, wait for calm, go back | Also set the creature's target, as summons do |
+| Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
+| Marking a creature as changed is enough for Hytale to write its memory to disk | The same check as the first of these rows, but restart without walking away | `markDirty` in `HytaleCreatureMemory` |
+| HelixCore loads after Hytale's NPC plugin, so its attitude rules can be added | Start the server and look for an error naming `Attitudes` | The Hytale plugins named in `manifest_dependencies` in `gradle.properties` |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
 
 ## Designed, not built yet
@@ -26,10 +32,6 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
-| A component HelixCore registers is saved with the creature | Hit a creature, leave until it unloads, restart, come back | Keep memory in a file by creature id, inside `HytaleCreatureMemory` |
-| A creature keeps its id after unloading and after a role change | Compare the id before and after | Store our own id in the same component |
-| An NPC with a grudge attacks because its attitude is hostile | Hit a neutral creature, wait for calm, go back | Also set the creature's target, as summons do |
-| Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
 | A boss keeps its health when its role changes | Watch the boss bar at a phase change | Copy the health part across in `HytaleEncounters` |
 | Everything an encounter spawns shares its spawn lineage | Start the sample and list who belongs to it | Mark the creatures when they spawn |
 | Our reward action is known before Hytale reads encounter files | Start the server and look for an unknown action in the log | Fix the load order in the manifest, or listen for a world event signal |

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -19,6 +20,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.Creature.Tactic;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 
 public final class CreatureService implements CreaturesApi {
@@ -83,6 +85,15 @@ public final class CreatureService implements CreaturesApi {
      */
     public boolean known(String role) {
         return role != null && creatures.containsKey(role);
+    }
+
+    /**
+     * @param role an NPC role
+     * @return how creatures of that role remember players; empty if they do not
+     */
+    public Optional<CreatureMemory.Rules> memory(String role) {
+        Creature creature = creatures.get(role);
+        return creature == null ? Optional.empty() : creature.memory();
     }
 
     @Override
