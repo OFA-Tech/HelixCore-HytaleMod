@@ -10,6 +10,7 @@ public final class ContractSettings implements ContractRules {
 
     private final Setting<Integer> offerDays;
     private final Setting<Integer> openAtOnce;
+    private final Setting<Boolean> items;
 
     public ContractSettings(SettingsApi settings) {
         offerDays = register(
@@ -27,6 +28,14 @@ public final class ContractSettings implements ContractRules {
                 "Contracts at a time",
                 "How many contracts a group can have offered or signed at once. 0 is no limit. "
                         + "Offers it only received do not count.");
+        items = register(
+                settings,
+                "contract-items",
+                SettingType.bool(),
+                DEFAULT.items(),
+                "Contracts with items",
+                "Off until item payments are proven safe on this server's version of Hytale. "
+                        + "What is already handed in can be collected either way.");
     }
 
     private static <T> Setting<T> register(
@@ -46,5 +55,10 @@ public final class ContractSettings implements ContractRules {
     @Override
     public int openAtOnce() {
         return openAtOnce.get();
+    }
+
+    @Override
+    public boolean items() {
+        return items.get();
     }
 }

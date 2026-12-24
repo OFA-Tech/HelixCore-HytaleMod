@@ -13,6 +13,11 @@ public interface ContractRules {
         public int openAtOnce() {
             return 10;
         }
+
+        @Override
+        public boolean items() {
+            return false;
+        }
     };
 
     /**
@@ -24,4 +29,9 @@ public interface ContractRules {
      * @return how many contracts a group can have offered or signed at a time; 0 for no limit
      */
     int openAtOnce();
+
+    /**
+     * @return whether contracts may ask for items; what is already handed in can be collected either way
+     */
+    boolean items();
 }

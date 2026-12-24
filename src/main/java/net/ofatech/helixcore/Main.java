@@ -60,6 +60,7 @@ import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractSettings;
+import net.ofatech.helixcore.application.contract.ItemTransfers;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.creature.EncounterCommands;
@@ -157,6 +158,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHomes;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItemMoves;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItems;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNotice;
@@ -1468,6 +1470,22 @@ public final class Main extends JavaPlugin {
         // A war can break a contract, so do not wait for the next tick.
         groups.onRelation(change -> contracts.tick());
         controlCore.scheduler().every(Duration.ofSeconds(5), contracts::tick);
+        ItemTransfers transfers = new ItemTransfers(
+                contracts,
+                new HytaleItemMoves(getEntityStoreRegistry(), errors),
+                // Each write of the contracts waits for the disk, which no world may do.
+                Thread::startVirtualThread,
+                errors);
+        controlCore.scheduler().every(Duration.ofSeconds(30), guarded("item moves", transfers::tick));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerEnteredWorld.class,
+                        entered -> transfers.joined(entered.player().id()));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerLeft.class, left -> transfers.left(left.player().id()));
         taken.blows((victim, attacker, amount, health) -> {
             // Before the duel hears of it: the blow that ends a duel is still part of it.
             if (amount > 0) {
