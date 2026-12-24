@@ -14,12 +14,15 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Trait;
+import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
 import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,10 @@ class GroupMembershipTest {
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
     private static final PlayerId CY = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
     private static final PlayerId DEE = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000004"));
+
+    private static final Map<String, Trait> TRAITS = Map.of(
+            "demo:health", new Trait("demo:health", Trait.Stacking.ADD, 0),
+            "demo:gills", new Trait("demo:gills", Trait.Stacking.MAX, 0));
 
     private final Map<PlayerId, Map<String, List<Contribution>>> given = new HashMap<>();
     private final List<Group> saved = new ArrayList<>();
@@ -54,6 +61,9 @@ class GroupMembershipTest {
                         List<Contribution> gives = (List<Contribution>) args[2];
                         given.computeIfAbsent((PlayerId) args[0], id -> new HashMap<>())
                                 .put((String) args[1], gives);
+                    }
+                    if (method.getName().equals("find")) {
+                        return Optional.ofNullable(TRAITS.get(args[0]));
                     }
                     return null;
                 });
@@ -289,6 +299,92 @@ class GroupMembershipTest {
         assertThat(groups.find(pack).orElseThrow().owner()).isEqualTo(ANA.value());
         groups.load(ANA);
         assertThat(groups.find(pack).orElseThrow().ownerSeen()).isEqualTo(now.getEpochSecond());
+    }
+
+    private void perk(String type, Contribution... gives) {
+        groups.register(
+                new Group.Perk("demo:" + type, type, Optional.of(type), 1, 0, 0, 0, "", List.of(gives), List.of(), 0));
+    }
+
+    private void nearbyPerk(String type, double perMember) {
+        groups.register(new Group.Perk(
+                "demo:near-" + type,
+                type,
+                Optional.of(type),
+                1,
+                0,
+                0,
+                32,
+                "",
+                List.of(),
+                List.of(new Scaling("demo:health", 0, perMember)),
+                0));
+    }
+
+    private static Contribution health(double value) {
+        return new Contribution.TraitBonus("demo:health", value);
+    }
+
+    private List<Contribution> bonuses(PlayerId player) {
+        return given.get(player).get("group");
+    }
+
+    @Test
+    void onlyTheMainGroupGivesByDefault() {
+        perk("party", health(4));
+        perk("pack", health(10));
+        found(ANA, "party", "Day Party");
+        found(ANA, "pack", "Night Pack");
+
+        assertThat(bonuses(ANA)).containsExactly(health(4));
+    }
+
+    @Test
+    void aShareOfTheOtherGroupsNumbersCanBeAllowed() {
+        limits(1, 5, 50);
+        perk("party", health(4));
+        perk(
+                "pack",
+                health(10),
+                new Contribution.AbilityGrant("demo:howl"),
+                new Contribution.TraitBonus("demo:gills", 1),
+                new Contribution.TraitBonus("demo:unknown", 1));
+        found(ANA, "party", "Day Party");
+        found(ANA, "pack", "Night Pack");
+
+        assertThat(bonuses(ANA)).containsExactly(health(4), health(5));
+    }
+
+    @Test
+    void changingTheMainGroupMovesTheBonuses() {
+        perk("party", health(4));
+        perk("pack", health(10));
+        found(ANA, "party", "Day Party");
+        String pack = found(ANA, "pack", "Night Pack");
+
+        groups.main(ANA, pack);
+
+        assertThat(bonuses(ANA)).containsExactly(health(10));
+    }
+
+    @Test
+    void updatingOneGroupKeepsTheNearbyBonusOfAnother() {
+        limits(1, 5, 100);
+        nearbyPerk("party", 1);
+        nearbyPerk("pack", 10);
+        found(ANA, "party", "Day Party", BO);
+        String pack = found(ANA, "pack", "Night Pack", BO);
+        together.addAll(Set.of(ANA.value(), BO.value()));
+
+        groups.tick();
+        assertThat(bonuses(ANA)).containsExactly(health(1), health(10));
+
+        join(pack, CY);
+        assertThat(bonuses(ANA)).containsExactly(health(1), health(10));
+
+        groups.forget(BO);
+        groups.load(BO);
+        assertThat(bonuses(BO)).as("who was near is not kept for one who left").isEmpty();
     }
 
     @Test

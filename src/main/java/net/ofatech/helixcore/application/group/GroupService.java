@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -59,6 +60,8 @@ public final class GroupService implements GroupsApi {
     private final Map<String, String> offers = new HashMap<>();
 
     private final Set<UUID> online = new HashSet<>();
+    /** By group id: how many other members were near each member when last looked at. */
+    private final Map<String, Map<UUID, Integer>> nearbyCounts = new HashMap<>();
     // Set while a shared signal is being passed on, so the copies are not shared again.
     private final ThreadLocal<Boolean> echoing = ThreadLocal.withInitial(() -> false);
     private volatile Leveling leveling = Leveling.DEFAULT;
@@ -336,6 +339,7 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Group> disband(PlayerId owner) {
         return owned(owner).map(group -> {
             groups.remove(group.id());
+            nearbyCounts.remove(group.id());
             offers.remove(group.id());
             for (Group other : List.copyOf(groups.values())) {
                 if (other.allies().contains(group.id())) {
@@ -491,6 +495,7 @@ public final class GroupService implements GroupsApi {
     /** A player went offline: what was pending for them is dropped and their group's perks are worked out again. */
     public synchronized void forget(PlayerId player) {
         online.remove(player.value());
+        nearbyCounts.values().forEach(counts -> counts.remove(player.value()));
         invitations.remove(player.value());
         requests.remove(player.value());
         seen(player.value());
@@ -527,7 +532,8 @@ public final class GroupService implements GroupsApi {
                 synchronized (this) {
                     Group current = groups.get(group.id());
                     if (current != null) {
-                        sync(current, counts);
+                        nearbyCounts.put(current.id(), counts);
+                        sync(current);
                     }
                 }
             }
@@ -667,6 +673,7 @@ public final class GroupService implements GroupsApi {
         Group next = group.withoutMember(member);
         if (next.members().isEmpty()) {
             groups.remove(group.id());
+            nearbyCounts.remove(group.id());
         } else {
             if (next.owner().equals(member)) {
                 next = next.withOwner(heir(next).orElseThrow(), type(next), now());
@@ -702,11 +709,10 @@ public final class GroupService implements GroupsApi {
                         .thenComparing(Comparator.naturalOrder()));
     }
 
-    // Gives a player what their main group gives, or what loners have.
+    // Gives a player what their groups give, or what loners have.
     private void refresh(UUID player) {
-        Group main = mainOf(player);
-        if (main != null) {
-            sync(main);
+        if (mainOf(player) != null) {
+            give(player);
             return;
         }
         PlayerId id = PlayerId.of(player);
@@ -730,42 +736,67 @@ public final class GroupService implements GroupsApi {
         return perk.type().map(group.type()::equals).orElse(true);
     }
 
+    // Works out again what every member who is online gets.
     private void sync(Group group) {
-        sync(group, Map.of());
+        group.members().forEach(this::give);
     }
 
-    // nearbyCounts: how many other members are near each member; a member not in it has nobody near.
-    private void sync(Group group, Map<UUID, Integer> nearbyCounts) {
+    // Gives a player what their groups give now: all of the main one, and a share of the others' numbers.
+    private void give(UUID member) {
+        if (!online.contains(member)) {
+            return;
+        }
+        double share = limits.otherBonusPercent() / 100.0;
+        List<Contribution> gives = new ArrayList<>();
+        for (Group group : allOf(member)) {
+            if (group.mains().containsKey(member)) {
+                gives.addAll(gives(group, member));
+            } else if (share > 0) {
+                gives(group, member)
+                        .forEach(contribution -> shareOf(contribution, share).ifPresent(gives::add));
+            }
+        }
+        powers.set(PlayerId.of(member), SOURCE, gives);
+    }
+
+    private Optional<Contribution> shareOf(Contribution contribution, double share) {
+        if (contribution instanceof Contribution.TraitBonus bonus) {
+            OptionalDouble part = powers.find(bonus.traitId())
+                    .map(trait -> trait.share(bonus.value(), share))
+                    .orElse(OptionalDouble.empty());
+            if (part.isPresent()) {
+                return Optional.of(new Contribution.TraitBonus(bonus.traitId(), part.getAsDouble()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    // What the perks of one group are worth to one member.
+    private List<Contribution> gives(Group group, UUID member) {
         int level = level(group);
         Group.Type rules = type(group);
         long here = group.members().stream().filter(online::contains).count();
-        for (UUID member : group.members()) {
-            if (!online.contains(member) || !group.mains().containsKey(member)) {
+        int near = nearbyCounts.getOrDefault(group.id(), Map.of()).getOrDefault(member, 0);
+        int height = rules.height(group.ranks().get(member));
+        List<Contribution> gives = new ArrayList<>();
+        for (Group.Perk perk : perks()) {
+            if (!fits(perk, group)
+                    || perk.minLevel() > level
+                    || perk.minOnline() > here
+                    || perk.minNearby() > near
+                    || perk.minDays() > group.ageDays(now())
+                    || (!perk.minRank().isEmpty() && rules.height(perk.minRank()) > height)) {
                 continue;
             }
-            int near = nearbyCounts.getOrDefault(member, 0);
-            int height = rules.height(group.ranks().get(member));
-            List<Contribution> gives = new ArrayList<>();
-            for (Group.Perk perk : perks()) {
-                if (!fits(perk, group)
-                        || perk.minLevel() > level
-                        || perk.minOnline() > here
-                        || perk.minNearby() > near
-                        || perk.minDays() > group.ageDays(now())
-                        || (!perk.minRank().isEmpty() && rules.height(perk.minRank()) > height)) {
-                    continue;
-                }
-                gives.addAll(perk.gives());
-                int counted = perk.nearbyCap() > 0 ? Math.min(near, perk.nearbyCap()) : near;
-                if (counted > 0) {
-                    for (Scaling scale : perk.perNearby()) {
-                        gives.add(new Contribution.TraitBonus(
-                                scale.traitId(), scale.base() + scale.perPoint() * counted));
-                    }
+            gives.addAll(perk.gives());
+            int counted = perk.nearbyCap() > 0 ? Math.min(near, perk.nearbyCap()) : near;
+            if (counted > 0) {
+                for (Scaling scale : perk.perNearby()) {
+                    gives.add(new Contribution.TraitBonus(scale.traitId(), scale.base() + scale.perPoint() * counted));
                 }
             }
-            powers.set(PlayerId.of(member), SOURCE, gives);
         }
+        return gives;
     }
 
     private static Error notIn() {

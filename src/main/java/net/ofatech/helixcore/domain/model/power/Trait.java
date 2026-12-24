@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.model.power;
 
 import java.util.Collection;
+import java.util.OptionalDouble;
 import net.ofatech.controlcore.domain.guard.Guard;
 
 /**
@@ -25,6 +26,19 @@ public record Trait(String id, Stacking stacking, double base) {
     public Trait {
         Guard.notBlank(id, "id");
         Guard.notNull(stacking, "stacking");
+    }
+
+    /**
+     * @param bonus a bonus to this trait
+     * @param fraction how much of it to give, from 0 to 1
+     * @return that part of the bonus; empty for {@code MAX}, since half of an on/off trait means nothing
+     */
+    public OptionalDouble share(double bonus, double fraction) {
+        return switch (stacking) {
+            case ADD -> OptionalDouble.of(bonus * fraction);
+            case MULTIPLY -> OptionalDouble.of(1 + (bonus - 1) * fraction);
+            case MAX -> OptionalDouble.empty();
+        };
     }
 
     public double combine(Collection<Double> bonuses) {

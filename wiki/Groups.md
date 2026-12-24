@@ -63,7 +63,10 @@ A `Group.Perk` gives contributions to members while its conditions hold. It can 
 - a number of members nearby, within a radius;
 - a rank.
 
-It can also grow with each member nearby, up to a cap. `loners(gives)` sets what players in no group have, such as
+Only the main group's perks count in full. An admin can let the other groups give a share of their number bonuses
+(none by default). Abilities, looks and on/off traits only ever come from the main group.
+
+A perk can also grow with each member nearby, up to a cap. `loners(gives)` sets what players in no group have, such as
 a lone wolf's penalty.
 
 ## Shared progress

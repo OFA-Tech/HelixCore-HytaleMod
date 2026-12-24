@@ -2,6 +2,7 @@ package net.ofatech.helixcore.api;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -28,6 +29,11 @@ public interface PowersApi {
      */
     void register(Trait trait);
 
+    /**
+     * @param traitId a trait's id
+     * @return the trait, if it is registered
+     */
+    Optional<Trait> find(String traitId);
     /**
      * Replaces everything one source gives a player; an empty list removes the source. Not saved: set it again
      * when the player joins.

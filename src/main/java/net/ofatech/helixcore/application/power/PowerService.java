@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -45,6 +46,11 @@ public final class PowerService implements PowersApi {
     @Override
     public void register(Trait trait) {
         traits.put(Guard.notNull(trait, "trait").id(), trait);
+    }
+
+    @Override
+    public Optional<Trait> find(String traitId) {
+        return Optional.ofNullable(traits.get(traitId));
     }
 
     @Override
