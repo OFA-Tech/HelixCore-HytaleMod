@@ -69,6 +69,7 @@ import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
+import net.ofatech.helixcore.domain.model.rival.RivalKind;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
@@ -326,7 +327,16 @@ public final class JsonPacks implements PacksApi {
                 problems.add(name + ": groups: " + e.getMessage());
             }
         }
+        try {
+            // Before the creatures, so that one excluded in the same pack gives no warning.
+            texts(pack, "neverRivals").forEach(role -> api.rivals().exclude(role));
+        } catch (RuntimeException e) {
+            problems.add(name + ": neverRivals: " + e.getMessage());
+        }
         each(pack, "creatures", name, problems, o -> {
+            // Read first, so that a mistake in it leaves out the whole entry like any other mistake.
+            Optional<RivalKind> rival =
+                    o.has("rival") ? Optional.of(rival(o.getAsJsonObject("rival"))) : Optional.empty();
             List<Creature.Tactic> tactics = new ArrayList<>();
             for (JsonElement element : array(o, "tactics")) {
                 JsonObject tactic = element.getAsJsonObject();
@@ -348,6 +358,7 @@ public final class JsonPacks implements PacksApi {
                                     o.has("memory")
                                             ? Optional.of(memory(o.getAsJsonObject("memory")))
                                             : Optional.empty()));
+            rival.ifPresent(kind -> api.rivals().register(PACKS, 0, text(o, "role"), kind));
         });
         each(
                 pack,
@@ -1389,6 +1400,29 @@ public final class JsonPacks implements PacksApi {
                         number(learns, "killRadius", usual.killRadius()),
                         number(learns, "nearFamiliarity", usual.nearFamiliarity()),
                         number(learns, "nearRadius", usual.nearRadius())));
+    }
+
+    private static RivalKind rival(JsonObject o) {
+        Map<String, String> titles = new HashMap<>();
+        Map<String, RivalKind.Art> art = new HashMap<>();
+        if (o.has("scars")) {
+            o.getAsJsonObject("scars").entrySet().forEach(entry -> {
+                JsonObject scar = entry.getValue().getAsJsonObject();
+                if (scar.has("title")) {
+                    titles.put(entry.getKey(), text(scar, "title"));
+                }
+                if (scar.has("slot") || scar.has("attachment")) {
+                    art.put(entry.getKey(), new RivalKind.Art(text(scar, "slot"), text(scar, "attachment")));
+                }
+            });
+        }
+        return new RivalKind(
+                number(o, "chance", 0.25),
+                (int) number(o, "escapes", 2),
+                texts(o, "names"),
+                titles,
+                art,
+                actions(o, "actions"));
     }
 
     private static Duration days(JsonObject o, String key, Duration otherwise) {

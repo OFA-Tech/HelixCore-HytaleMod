@@ -37,6 +37,7 @@ import net.ofatech.helixcore.domain.model.power.Form;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.progress.Quest;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
+import net.ofatech.helixcore.domain.model.rival.RivalKind;
 import org.junit.jupiter.api.Test;
 
 class JsonPacksTest {
@@ -102,6 +103,36 @@ class JsonPacksTest {
                         -0.6,
                         0.7,
                         new CreatureMemory.Learning(0.1, 0.05, 0.1, 0.9, 16, 0.02, 12)));
+    }
+
+    @Test
+    void aPackNamesRivalsAndExcludesRoles() {
+        assertThat(packs.load("rivals.json", """
+                {"neverRivals": ["My_Dragon", "My_Horse"],
+                 "creatures": [{"role": "Wolf", "rival": {"chance": 0.5, "escapes": 1, "names": ["Grak"],
+                   "scars": {"Fire": {"title": "the Burned", "slot": "Face", "attachment": "Burn"},
+                             "Ice": {"title": "the Cold"}},
+                   "actions": [{"do": "xp", "amount": 50}]}}]}""")).isEmpty();
+        assertThat(calls).contains(List.of("My_Dragon"), List.of("My_Horse"));
+        assertThat(only(RivalKind.class))
+                .isEqualTo(new RivalKind(
+                        0.5,
+                        1,
+                        List.of("Grak"),
+                        Map.of("Fire", "the Burned", "Ice", "the Cold"),
+                        Map.of("Fire", new RivalKind.Art("Face", "Burn")),
+                        List.of(new Action.Xp(50))));
+
+        calls.clear();
+        assertThat(packs.load("usual.json", """
+                {"creatures": [{"role": "Wolf", "rival": {"names": ["Grak"]}}]}""")).isEmpty();
+        assertThat(only(RivalKind.class))
+                .isEqualTo(new RivalKind(0.25, 2, List.of("Grak"), Map.of(), Map.of(), List.of()));
+
+        assertThat(packs.load("nameless.json", "{\"creatures\": [{\"role\": \"Wolf\", \"rival\": {}}]}"))
+                .singleElement()
+                .asString()
+                .startsWith("nameless.json: creatures[0]");
     }
 
     @Test

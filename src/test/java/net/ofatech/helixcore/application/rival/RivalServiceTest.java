@@ -118,7 +118,10 @@ class RivalServiceTest {
                 random,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         rivals.register(
-                "mypack", 0, "Example_Role", new RivalKind(0.25, 2, List.of("Grak", "Morn"), Map.of(), List.of()));
+                "mypack",
+                0,
+                "Example_Role",
+                new RivalKind(0.25, 2, List.of("Grak", "Morn"), Map.of(), Map.of(), List.of()));
         return rivals;
     }
 

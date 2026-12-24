@@ -178,6 +178,8 @@ api.rivals().onChange(listener);          // made, coming, arrived, escaped, won
 
 The names above are placeholders. The names we ship will be our own.
 
+A pack can also list roles in `neverRivals` **[lead]**. The API adds `register`, `exclude`, `forget` and `refuse`, so a mod can do what a pack, an admin and a player can.
+
 ## Code layout
 
 | Part | Where | Depends on Hytale |

@@ -8,18 +8,26 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.RivalsApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -34,7 +42,7 @@ import net.ofatech.helixcore.domain.ports.RivalWorld;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 /** The rivals there are, and what happens to them. */
-public final class RivalService {
+public final class RivalService implements RivalsApi {
 
     /** Players below this level are too new to be hunted. */
     private static final int LEAST_LEVEL = 5;
@@ -84,6 +92,16 @@ public final class RivalService {
     /** By the entity id of the body. */
     private final Map<UUID, Visit> visits = new ConcurrentHashMap<>();
 
+    /** Lower case roles that never become rivals, by who excluded them. */
+    private final Map<Object, String> excluded = new ConcurrentHashMap<>();
+
+    /** Registered roles nobody looked at yet, spelled as registered: the game's own lookup needs that. */
+    private final Set<String> unchecked = new HashSet<>();
+
+    private final Set<String> warned = new HashSet<>();
+    private Predicate<String> risky;
+    private final List<Consumer<Change>> listeners = new CopyOnWriteArrayList<>();
+    private volatile Executor announcer = Runnable::run;
     private volatile RivalWorld world;
     private Instant nextLook = Instant.MIN;
 
@@ -128,11 +146,12 @@ public final class RivalService {
         }
     }
 
-    /**
-     * @param role the game's NPC role that becomes rivals this way
-     */
-    public Subscription register(String modId, int priority, String role, RivalKind kind) {
-        return kinds.put(modId, priority, role, Guard.notNull(kind, "kind"));
+    @Override
+    public synchronized Subscription register(String modId, int priority, String role, RivalKind kind) {
+        Subscription registered = kinds.put(modId, priority, role, Guard.notNull(kind, "kind"));
+        unchecked.add(role);
+        check();
+        return registered;
     }
 
     /**
@@ -148,19 +167,26 @@ public final class RivalService {
                 Rival won = before.won(clock.instant());
                 settle(won, before);
                 notices.accept(player, title(won) + " beat you again and grows stronger.");
+                tell(won, What.WON);
             }
             return Optional.empty();
         }
-        RivalKind kind = kinds.get(killer.role());
+        return become(player, killer, true);
+    }
+
+    private synchronized Optional<Rival> become(PlayerId player, Killer killer, boolean roll) {
+        RivalKind kind = kind(killer.role());
         List<Rival> theirs = of(player);
         if (kind == null
                 || !on.getAsBoolean()
                 || !killer.free()
+                || visits.containsKey(killer.body())
+                || !facts.online(player)
                 || choices.load(player).refused()
                 || facts.level(player) < LEAST_LEVEL
                 || facts.dueling(player)
                 || theirs.size() >= MOST_PER_PLAYER
-                || random.nextDouble() >= kind.chance()) {
+                || (roll && random.nextDouble() >= kind.chance())) {
             return Optional.empty();
         }
         Rival made = Rival.made(
@@ -170,7 +196,8 @@ public final class RivalService {
             rivals.remove(made.id());
             return Optional.empty();
         }
-        notices.accept(player, made.name() + " killed you and will remember it.");
+        notices.accept(player, made.name() + (roll ? " killed you and will remember it." : " is after you now."));
+        tell(made, What.MADE);
         return Optional.of(made);
     }
 
@@ -182,10 +209,12 @@ public final class RivalService {
         return names.get(random.nextInt(names.size()));
     }
 
+    @Override
     public List<Rival> all() {
         return new ArrayList<>(rivals.values());
     }
 
+    @Override
     public List<Rival> of(PlayerId player) {
         return rivals.values().stream()
                 .filter(rival -> rival.player().equals(player))
@@ -285,21 +314,30 @@ public final class RivalService {
                     notices.accept(player, title(rival) + " gave up hunting you.");
                 }
             }
-            if (!good
-                    || rivals.values().stream().filter(RivalService::active).count() >= MOST_OUT
-                    || of(player).stream().anyMatch(RivalService::active)) {
+            if (!good || !room(player)) {
                 return;
             }
             for (Rival rival : of(player)) {
-                if (kinds.get(rival.role()) != null
+                if (kind(rival.role()) != null
                         && !now.isBefore(rival.lastSeen().plus(REST))
                         && random.nextDouble() < RETURN_CHANCE) {
-                    rivals.put(rival.id(), rival.coming(now.plus(WARNING)));
-                    notices.accept(player, title(rival) + " has found your trail.");
+                    warn(rival);
                     return;
                 }
             }
         }
+    }
+
+    private boolean room(PlayerId player) {
+        return rivals.values().stream().filter(RivalService::active).count() < MOST_OUT
+                && of(player).stream().noneMatch(RivalService::active);
+    }
+
+    private void warn(Rival rival) {
+        Rival coming = rival.coming(clock.instant().plus(WARNING));
+        rivals.put(rival.id(), coming);
+        notices.accept(rival.player(), title(rival) + " has found your trail.");
+        tell(coming, What.COMING);
     }
 
     private static boolean active(Rival rival) {
@@ -315,13 +353,14 @@ public final class RivalService {
             if (rival == null || !(rival.state() instanceof State.Coming coming) || now.isBefore(coming.arrives())) {
                 return;
             }
-            RivalKind kind = kinds.get(rival.role());
+            RivalKind kind = kind(rival.role());
             UUID body = UUID.randomUUID();
             rivals.put(id, rival.out(body, facts.level(rival.player()), now));
             // Saved before the body exists, so a restart can never leave a body nobody knows.
             if (good && kind != null && store.save(all())) {
                 visits.put(body, new Visit(id, rival.player(), kind, now));
-                if (appears(rivals.get(id), body)) {
+                if (appears(rivals.get(id), kind, body)) {
+                    tell(rivals.get(id), What.ARRIVED);
                     return;
                 }
                 visits.remove(body);
@@ -334,9 +373,9 @@ public final class RivalService {
         }
     }
 
-    private boolean appears(Rival rival, UUID body) {
+    private boolean appears(Rival rival, RivalKind kind, UUID body) {
         try {
-            return world.appear(rival, body, title(rival));
+            return world.appear(rival, body, kind.fullName(rival), kind.look(rival));
         } catch (RuntimeException | LinkageError e) {
             errors.accept("Could not bring the rival " + rival.name() + " into the world", e);
             return false;
@@ -397,9 +436,11 @@ public final class RivalService {
             return defeated(rival, visit, body);
         }
         settle(next, rival);
-        notices.accept(
-                visit.player,
-                title(next) + (next.escapes() > rival.escapes() ? " got away and will remember this." : " went away."));
+        boolean escaped = next.escapes() > rival.escapes();
+        notices.accept(visit.player, title(next) + (escaped ? " got away and will remember this." : " went away."));
+        if (escaped) {
+            tell(next, What.ESCAPED);
+        }
         return Blow.TURNED;
     }
 
@@ -455,9 +496,7 @@ public final class RivalService {
         of(player).stream().filter(RivalService::active).forEach(this::sendAway);
     }
 
-    /**
-     * @param refused whether the player wants no rivals; those they have wait until they do
-     */
+    @Override
     public synchronized void refuse(PlayerId player, boolean refused) {
         choices.save(player, new RivalChoice(refused));
         if (refused) {
@@ -465,11 +504,114 @@ public final class RivalService {
         }
     }
 
+    @Override
+    public Subscription exclude(String role) {
+        Object handle = new Object();
+        excluded.put(handle, Guard.notBlank(role, "role").toLowerCase(Locale.ROOT));
+        return () -> excluded.remove(handle);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> make(PlayerId creature, PlayerId player) {
+        Guard.notNull(player, "player");
+        return world.take(
+                creature.value(), killer -> become(player, killer, false).isPresent());
+    }
+
+    @Override
+    public synchronized boolean send(UUID id) {
+        Rival rival = rivals.get(id);
+        if (rival == null
+                || !(rival.state() instanceof State.Away)
+                || !on.getAsBoolean()
+                || !facts.online(rival.player())
+                || choices.load(rival.player()).refused()
+                || kind(rival.role()) == null
+                || !room(rival.player())) {
+            return false;
+        }
+        warn(rival);
+        return true;
+    }
+
+    @Override
+    public void forget(PlayerId player) {
+        of(player).forEach(rival -> end(rival.id()));
+    }
+
+    @Override
+    public boolean refused(PlayerId player) {
+        return choices.load(player).refused();
+    }
+
+    @Override
+    public void onChange(Consumer<Change> listener) {
+        listeners.add(Guard.notNull(listener, "listener"));
+    }
+
     /**
-     * Ends a rival's story, paying nobody.
+     * Sets how listeners are told of changes; until this is called they are told on the thread that made the change.
      *
-     * @return whether there was one and its end is saved; if it could not be saved, it only goes away
+     * @param executor runs one task at a time, in order
      */
+    public void announce(Executor executor) {
+        announcer = Guard.notNull(executor, "executor");
+    }
+
+    private void tell(Rival rival, What what) {
+        Change change = new Change(rival, what);
+        for (Consumer<Change> listener : listeners) {
+            try {
+                announcer.execute(() -> {
+                    try {
+                        listener.accept(change);
+                    } catch (RuntimeException | LinkageError e) {
+                        errors.accept("A listener to what happens to rivals failed", e);
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                // The server is stopping: nobody is left to tell.
+            }
+        }
+    }
+
+    /**
+     * Warns once about each role that should not become rivals, now and as more are registered.
+     *
+     * @param looksRisky whether a role looks like a boss or a pet
+     */
+    public synchronized void warnAbout(Predicate<String> looksRisky) {
+        risky = Guard.notNull(looksRisky, "looksRisky");
+        check();
+    }
+
+    private void check() {
+        if (risky == null) {
+            return;
+        }
+        for (String role : unchecked) {
+            if (!excluded(role) && risky.test(role) && warned.add(role.toLowerCase(Locale.ROOT))) {
+                errors.accept(
+                        role
+                                + " looks like a boss or a tamed animal, but may become a rival: after it kills a player it"
+                                + " is taken out of the world. Add it to neverRivals in a data pack if that is wrong.",
+                        null);
+            }
+        }
+        unchecked.clear();
+    }
+
+    private boolean excluded(String role) {
+        return excluded.containsValue(role.toLowerCase(Locale.ROOT));
+    }
+
+    /** How a role becomes a rival; null if it does not. */
+    private RivalKind kind(String role) {
+        return excluded(role) ? null : kinds.get(role);
+    }
+
+    // One whose end cannot be saved only goes away.
+    @Override
     public synchronized boolean end(UUID rival) {
         Rival known = rivals.get(rival);
         return known != null && end(known, true);
@@ -488,6 +630,7 @@ public final class RivalService {
         if (remove && rival.state() instanceof State.Out out) {
             leave(out.body());
         }
+        tell(rival.end(), What.ENDED);
         return true;
     }
 

@@ -492,6 +492,7 @@ public final class Main extends JavaPlugin {
                     }
                 });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
+        AtomicReference<RivalService> rivalsLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
                         (killer, victim, what) -> {
@@ -854,6 +855,7 @@ public final class Main extends JavaPlugin {
                                 + " online. For someone who is offline, give their player id.";
                     }
                     memories.forget(forgotten);
+                    rivalsLater.get().forget(forgotten);
                     return "Every creature forgets " + args.get(0) + ".";
                 });
         EncounterCommands encounterCommands =
@@ -1546,12 +1548,16 @@ public final class Main extends JavaPlugin {
                 errors,
                 new java.util.Random(),
                 clock);
-        HytaleRivals rivalWorld =
-                new HytaleRivals(getEntityStoreRegistry(), rivals, creatures::level, encounterWorld::casts, errors);
+        HytaleRivals rivalWorld = new HytaleRivals(
+                getEntityStoreRegistry(), rivals, creatures::level, actors::ref, encounterWorld::casts, errors);
         rivals.world(rivalWorld);
+        rivalsLater.set(rivals);
+        rivals.announce(news);
         rivalWorld.systems().forEach(getEntityStoreRegistry()::registerSystem);
-        getEventRegistry()
-                .register(com.hypixel.hytale.server.npc.AllNPCsLoadedEvent.class, loaded -> encounterWorld.readCast());
+        getEventRegistry().register(com.hypixel.hytale.server.npc.AllNPCsLoadedEvent.class, loaded -> {
+            encounterWorld.readCast();
+            rivals.warnAbout(rivalWorld::risky);
+        });
         creatures.ownLevels(creature -> rivals.level(creature.value()));
         actionWorld.healed((healer, healed) -> {
             encounters.healed(PlayerId.of(healer), PlayerId.of(healed));
@@ -2201,6 +2207,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.EncountersApi encounters() {
                 return encounters;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.RivalsApi rivals() {
+                return rivals;
             }
 
             @Override

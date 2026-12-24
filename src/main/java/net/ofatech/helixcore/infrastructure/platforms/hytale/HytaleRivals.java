@@ -23,6 +23,8 @@ import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.component.system.StoreSystem;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.asset.type.attitude.Attitude;
+import com.hypixel.hytale.server.core.asset.type.model.config.Model;
+import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
@@ -48,12 +50,14 @@ import com.hypixel.hytale.server.spawning.ISpawnableWithModel;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import com.hypixel.hytale.server.spawning.SpawnTestResult;
 import com.hypixel.hytale.server.spawning.SpawningContext;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
@@ -79,21 +83,25 @@ public final class HytaleRivals implements RivalWorld {
     private final RivalService rivals;
     private final Predicate<String> cast;
     private final Function<PlayerId, OptionalInt> levels;
+    private final Function<UUID, Ref<EntityStore>> creatures;
     private final BiConsumer<String, Throwable> errors;
 
     /**
      * @param levels the level of a creature; empty for an NPC HelixCore does not follow
+     * @param creatures the entity of a creature; null for one that is not loaded
      * @param cast whether an installed encounter names a role
      */
     public HytaleRivals(
             ComponentRegistryProxy<EntityStore> registry,
             RivalService rivals,
             Function<PlayerId, OptionalInt> levels,
+            Function<UUID, Ref<EntityStore>> creatures,
             Predicate<String> cast,
             BiConsumer<String, Throwable> errors) {
         type = registry.registerComponent(Mark.class, "HelixCore_Rival", Mark.CODEC);
         this.rivals = rivals;
         this.levels = levels;
+        this.creatures = creatures;
         this.cast = cast;
         this.errors = errors;
     }
@@ -119,7 +127,7 @@ public final class HytaleRivals implements RivalWorld {
     }
 
     @Override
-    public boolean appear(Rival rival, UUID body, String name) {
+    public boolean appear(Rival rival, UUID body, String name, Map<String, String> look) {
         return HytalePlayers.ask(
                 rival.player(),
                 (playerRef, entity, store, world) -> {
@@ -152,7 +160,7 @@ public final class HytaleRivals implements RivalWorld {
                                                         role,
                                                         new Vector3d(spot.xSpawn, spot.ySpawn, spot.zSpawn),
                                                         new Rotation3f(),
-                                                        spot.getModel(),
+                                                        scarred(spot.getModel(), look),
                                                         (npc, holder, into) -> {
                                                             holder.putComponent(
                                                                     UUIDComponent.getComponentType(),
@@ -173,6 +181,71 @@ public final class HytaleRivals implements RivalWorld {
                     }
                 },
                 false);
+    }
+
+    /** The same model with other attachments; what the model does not have is left out. */
+    private static Model scarred(Model model, Map<String, String> look) {
+        ModelAsset asset = look.isEmpty() || model.getModelAssetId() == null
+                ? null
+                : ModelAsset.getAssetMap().getAsset(model.getModelAssetId());
+        if (asset == null || asset.getRandomAttachmentSets() == null) {
+            return model;
+        }
+        Map<String, String> shown = model.getRandomAttachmentIds() == null
+                ? new HashMap<>()
+                : new HashMap<>(model.getRandomAttachmentIds());
+        look.forEach((slot, attachment) -> {
+            var set = asset.getRandomAttachmentSets().get(slot);
+            if (set != null && set.containsKey(attachment)) {
+                shown.put(slot, attachment);
+            }
+        });
+        return Model.createScaledModel(
+                asset, model.getScale(), shown, model.getConditionalAttachmentIds(), null, false);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> take(UUID creature, Predicate<Killer> becomes) {
+        Ref<EntityStore> entity = creatures.apply(creature);
+        if (entity == null || !entity.isValid()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        Store<EntityStore> store = entity.getStore();
+        try {
+            return CompletableFuture.supplyAsync(
+                    () -> {
+                        NPCComponent npc =
+                                entity.isValid() ? store.getComponent(entity, NPCComponent.getComponentType()) : null;
+                        OptionalInt level = levels.apply(PlayerId.of(creature));
+                        if (npc == null
+                                || npc.getNPCTypeId() == null
+                                || level.isEmpty()
+                                || store.getComponent(entity, DeathComponent.getComponentType()) != null
+                                || !becomes.test(killer(entity, npc, creature, level.getAsInt(), store))) {
+                            return false;
+                        }
+                        store.removeEntity(entity, RemoveReason.REMOVE);
+                        return true;
+                    },
+                    store.getExternalData().getWorld());
+        } catch (RuntimeException e) {
+            // Its world is closing.
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+
+    /**
+     * @return whether a role looks like a boss or a tamed animal; only once Hytale has read its NPC files
+     */
+    public boolean risky(String role) {
+        Killer looks =
+                Killer.of(new UUID(0, 0), role, 1, file(NPCPlugin.get().getIndex(role)), cast.test(role), false, false);
+        return looks.boss() || looks.tamed();
+    }
+
+    private static String file(int role) {
+        var file = role < 0 ? null : NPCPlugin.get().getRoleBuilderInfo(role);
+        return file == null || file.getPath() == null ? "" : file.getPath().toString();
     }
 
     @Override
@@ -411,7 +484,6 @@ public final class HytaleRivals implements RivalWorld {
     }
 
     private Killer killer(Ref<EntityStore> entity, NPCComponent npc, UUID id, int level, Store<EntityStore> store) {
-        var file = NPCPlugin.get().getRoleBuilderInfo(npc.getRoleIndex());
         // Hytale gives a lineage only to what an encounter spawns; HelixCore gives one to what a player calls.
         boolean spawnedFor = store.getComponent(entity, SpawnLineage.getComponentType()) != null
                 || store.getComponent(entity, type) != null;
@@ -419,7 +491,7 @@ public final class HytaleRivals implements RivalWorld {
                 id,
                 npc.getNPCTypeId(),
                 level,
-                file == null || file.getPath() == null ? "" : file.getPath().toString(),
+                file(npc.getRoleIndex()),
                 cast.test(npc.getNPCTypeId()),
                 spawnedFor,
                 instance(store.getExternalData().getWorld()));

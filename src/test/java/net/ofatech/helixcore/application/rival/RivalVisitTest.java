@@ -16,8 +16,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.RivalsApi.What;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.rival.RivalService.Blow;
 import net.ofatech.helixcore.application.rival.RivalService.Stance;
@@ -61,6 +65,9 @@ class RivalVisitTest {
     private final List<PlayerId> paid = new ArrayList<>();
     private final Map<UUID, String> bodies = new HashMap<>();
     private final List<State> savedOnArrival = new ArrayList<>();
+    private final List<What> changes = new ArrayList<>();
+    private final List<Map<String, String>> looks = new ArrayList<>();
+    private final Set<UUID> loaded = new HashSet<>();
     private RivalService rivals;
 
     @BeforeEach
@@ -178,14 +185,21 @@ class RivalVisitTest {
             }
 
             @Override
-            public boolean appear(Rival rival, UUID body, String name) {
+            public boolean appear(Rival rival, UUID body, String name, Map<String, String> look) {
                 file.stream()
                         .filter(saved -> saved.id().equals(rival.id()))
                         .forEach(saved -> savedOnArrival.add(saved.state()));
                 if (room) {
                     bodies.put(body, name);
+                    looks.add(look);
                 }
                 return room;
+            }
+
+            @Override
+            public CompletableFuture<Boolean> take(UUID creature, Predicate<Killer> becomes) {
+                return CompletableFuture.completedFuture(
+                        loaded.contains(creature) && becomes.test(killer(creature)) && loaded.remove(creature));
             }
 
             @Override
@@ -193,7 +207,13 @@ class RivalVisitTest {
                 bodies.remove(body);
             }
         });
-        made.register("mypack", 0, "Example_Role", new RivalKind(1, 2, List.of("Grak"), Map.of(), PRIZE));
+        made.register(
+                "mypack",
+                0,
+                "Example_Role",
+                new RivalKind(
+                        1, 2, List.of("Grak"), Map.of(), Map.of("Fire", new RivalKind.Art("Face", "Burn")), PRIZE));
+        made.onChange(change -> changes.add(change.what()));
         return made;
     }
 
@@ -533,6 +553,122 @@ class RivalVisitTest {
         assertThat(grak().state()).isEqualTo(new State.Away());
         assertThat(grak().wins() + grak().escapes()).isZero();
         assertThat(rivals.belongs(GRAK, body)).isFalse();
+    }
+
+    @Test
+    void otherModsHearWhatHappens() {
+        rivals.killed(BO, killer(new UUID(7, 7)));
+        offline.add(BO);
+        UUID body = arrived();
+        hit(body, ANA, true);
+        now = now.plus(Duration.ofHours(20));
+        body = arrived();
+        rivals.killed(ANA, killer(body));
+        rivals.end(GRAK);
+
+        assertThat(changes)
+                .containsExactly(
+                        What.MADE,
+                        What.COMING,
+                        What.ARRIVED,
+                        What.ESCAPED,
+                        What.COMING,
+                        What.ARRIVED,
+                        What.WON,
+                        What.ENDED);
+        assertThat(looks).as("the scar shows on the next body").containsExactly(Map.of(), Map.of("Face", "Burn"));
+    }
+
+    @Test
+    void aListenerThatFailsHarmsNothing() {
+        rivals.onChange(change -> {
+            throw new NoClassDefFoundError("a mod that is gone");
+        });
+        tick();
+
+        assertThat(grak().state()).isInstanceOf(State.Coming.class);
+        assertThat(errors).hasSize(1);
+    }
+
+    @Test
+    void sendingSkipsTheWaitAndTheRollButNotTheWarningOrThePlayersChoice() {
+        now = START.minus(Duration.ofHours(19));
+        roll = 1;
+        rivals.refuse(ANA, true);
+        assertThat(rivals.refused(ANA)).isTrue();
+        assertThat(rivals.send(GRAK)).as("its player wants none").isFalse();
+        rivals.refuse(ANA, false);
+        on = false;
+        assertThat(rivals.send(GRAK)).as("switched off").isFalse();
+        on = true;
+        offline.add(ANA);
+        assertThat(rivals.send(GRAK)).as("nobody to warn").isFalse();
+        offline.clear();
+
+        assertThat(rivals.send(GRAK)).isTrue();
+        assertThat(rivals.send(GRAK)).as("it is already coming").isFalse();
+        assertThat(told).containsExactly("Grak has found your trail.");
+        assertThat(bodies).isEmpty();
+        pass(Duration.ofSeconds(60));
+        assertThat(bodies).hasSize(1);
+    }
+
+    @Test
+    void aModMakesARivalWithoutTheRollButWithinTheRules() {
+        UUID wolf = new UUID(7, 7);
+        rivals.register("mypack", 0, "Example_Role", new RivalKind(0, 2, List.of("Grak"), Map.of(), Map.of(), PRIZE));
+        assertThat(rivals.make(PlayerId.of(wolf), BO)).as("not loaded").isCompletedWithValue(false);
+        loaded.add(wolf);
+        rivals.refuse(BO, true);
+        assertThat(rivals.make(PlayerId.of(wolf), BO)).as("they want none").isCompletedWithValue(false);
+        rivals.refuse(BO, false);
+        assertThat(rivals.killed(BO, killer(wolf)))
+                .as("the roll never succeeds")
+                .isEmpty();
+
+        assertThat(rivals.make(PlayerId.of(wolf), BO)).isCompletedWithValue(true);
+        assertThat(rivals.of(BO)).hasSize(1);
+        assertThat(loaded).isEmpty();
+        UUID body = arrived();
+        loaded.add(body);
+        assertThat(rivals.make(PlayerId.of(body), CY)).as("a rival's own body").isCompletedWithValue(false);
+    }
+
+    @Test
+    void anExcludedRoleMakesAndSendsNoRivals() {
+        Subscription excluded = rivals.exclude("example_role");
+
+        assertThat(rivals.killed(BO, killer(new UUID(7, 7)))).isEmpty();
+        assertThat(rivals.send(GRAK)).isFalse();
+        tick();
+        assertThat(grak().state()).isEqualTo(new State.Away());
+        excluded.close();
+        assertThat(rivals.send(GRAK)).isTrue();
+    }
+
+    @Test
+    void forgettingAPlayerEndsAllTheirRivals() {
+        arrived();
+        rivals.forget(ANA);
+
+        assertThat(rivals.all()).isEmpty();
+        assertThat(file).isEmpty();
+        assertThat(bodies).isEmpty();
+    }
+
+    @Test
+    void aRoleThatLooksLikeABossOrAPetIsWarnedAboutOnce() {
+        rivals.warnAbout(role -> role.contains("boss"));
+        assertThat(errors).isEmpty();
+        RivalKind kind = new RivalKind(1, 2, List.of("Grak"), Map.of(), Map.of(), PRIZE);
+        rivals.exclude("Other_Boss");
+        rivals.register("mypack", 0, "other_boss", kind);
+        assertThat(errors).as("it is excluded").isEmpty();
+
+        rivals.register("mypack", 0, "my_boss", kind);
+        rivals.register("mypack", 0, "my_boss", kind);
+        rivals.warnAbout(role -> role.contains("boss"));
+        assertThat(errors).singleElement().asString().contains("my_boss").contains("taken out of the world");
     }
 
     @Test

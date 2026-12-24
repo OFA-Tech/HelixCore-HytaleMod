@@ -33,7 +33,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | An arrow or a spell names the player who shot it as its source | Fight an encounter only from afar and see that you are paid | `HytaleEncounters.Fights`: read the shooter from the projectile |
 | Healing a fighter with a HelixCore ability gets the healer paid | Heal someone who fought, without hitting anything | The heal action in `HytaleActions` |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
-| A creature's killing blow on a player names the creature as its source, also with an arrow or a spell | Once packs can name rivals: switch rivals on, use a kind with chance 1, and die to it at level 5 or higher, once in melee and once from afar | `HytaleRivals.Deaths`: read the shooter from the projectile |
+| A creature's killing blow on a player names the creature as its source, also with an arrow or a spell | Switch rivals on, use a kind with chance 1, and die to it at level 5 or higher, once in melee and once from afar | `HytaleRivals.Deaths`: read the shooter from the projectile |
 | A creature that became a rival can be taken out of the world while its player's death is handled | The same check: the creature is gone, drops nothing, and the log has no error | `HytaleRivals.Deaths`: remove it one tick later |
 | Everything an encounter spawns, and every summon, has a spawn lineage, so it never becomes a rival | Die to an encounter's creature and to another player's summon, with chance 1 | `HytaleRivals.killer`: ask `HytaleEncounters` and `HytaleSummons` instead |
 | Bosses are named in an installed encounter's file, or have "boss" in their role's name or folder; tamed animals have "tamed" there. Hytale has no mark for either | Compare the list of roles with the bosses and tamed animals in the game | `Killer.of`: add the missing names, or let a pack mark a role |
@@ -44,6 +44,8 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | A rival leaves other players alone until they hurt it | Stand near another player's rival, then hit it | `HytaleRivals.Attitudes`: answer neutral instead of ignore |
 | A killing blow can be turned away just before the damage is done, and is worked out as Hytale rounds it | Beat a rival with escapes left: it vanishes, drops nothing and gives no kill reward | `HytaleRivals.Blows`: let it die without drops and count the death as the escape |
 | A rival beaten for good dies like any creature | Beat it a third time: it falls, drops its loot, and you are paid once | `HytaleRivals.Blows`: keep the mark on the body until it is gone |
+| A scar shows as another entry of one of the model's random attachment sets | Give a kind a scar with a `slot` and `attachment` its model has, let the rival escape from that damage and return | `HytaleRivals.scarred`: leave the look alone, the title still tells |
+| Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | A body left from an earlier visit is taken out when it loads | Stop the server while a rival is out, start it again and go back there | `HytaleRivals.Tracker` |
 
 ## Designed, not built yet

@@ -21,8 +21,8 @@ class RivalTest {
     private static final UUID BODY = new UUID(0, 2);
     private static final PlayerId ANA = PlayerId.of(new UUID(0, 3));
     private static final Map<String, Double> BURNT = Map.of("Fire", 30.0, "Physical", 10.0);
-    private static final RivalKind KIND =
-            new RivalKind(0.25, 2, List.of("Grak"), Map.of("Fire", "the Burned", "Physical", "the Cut"), List.of());
+    private static final RivalKind KIND = new RivalKind(
+            0.25, 2, List.of("Grak"), Map.of("Fire", "the Burned", "Physical", "the Cut"), Map.of(), List.of());
 
     private static Rival made(int level) {
         return Rival.made(ID, ANA, "Example_Role", "Grak", level, NOW);
@@ -172,7 +172,7 @@ class RivalTest {
 
     @Test
     void theUsualKindsOfDamageHaveATitleWithoutAPack() {
-        RivalKind plain = new RivalKind(0.25, 2, List.of("Grak"), Map.of(), List.of());
+        RivalKind plain = new RivalKind(0.25, 2, List.of("Grak"), Map.of(), Map.of(), List.of());
 
         assertThat(plain.fullName(out().fought().struckDown(2, Map.of("Ice", 5.0), LATER)))
                 .isEqualTo("Grak the Frostbitten");
@@ -181,13 +181,13 @@ class RivalTest {
     @Test
     void whatCannotWorkIsRefused() {
         assertThatThrownBy(() -> made(0)).isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> new RivalKind(1.1, 2, List.of("Grak"), Map.of(), List.of()))
+        assertThatThrownBy(() -> new RivalKind(1.1, 2, List.of("Grak"), Map.of(), Map.of(), List.of()))
                 .isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> new RivalKind(Double.NaN, 2, List.of("Grak"), Map.of(), List.of()))
+        assertThatThrownBy(() -> new RivalKind(Double.NaN, 2, List.of("Grak"), Map.of(), Map.of(), List.of()))
                 .isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> new RivalKind(0.5, -1, List.of("Grak"), Map.of(), List.of()))
+        assertThatThrownBy(() -> new RivalKind(0.5, -1, List.of("Grak"), Map.of(), Map.of(), List.of()))
                 .isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> new RivalKind(0.5, 2, List.of(), Map.of(), List.of()))
+        assertThatThrownBy(() -> new RivalKind(0.5, 2, List.of(), Map.of(), Map.of(), List.of()))
                 .isInstanceOf(DomainException.class);
     }
 }

@@ -86,6 +86,9 @@ public interface HelixCoreApi {
     /** Who fought in Hytale's encounters, and what they are paid. */
     EncountersApi encounters();
 
+    /** Creatures that killed a player and come back for them. */
+    RivalsApi rivals();
+
     /**
      * @return parties, guilds and clans whose members share perks
      */
