@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -243,41 +242,31 @@ public final class EncounterService implements EncountersApi {
         }
     }
 
+    /** What a creature appearing now grows by. */
+    public record Growth(String encounter, int extra) {}
+
     /**
      * @param lineage what a creature shares with the encounter that spawned it
-     * @return the encounter whose creatures grow with its players, if this is one of them
-     */
-    public Optional<String> scaled(String lineage) {
-        return runs.values().stream()
-                .filter(run -> run.lineage().equals(lineage) && scale(run.encounter()) != null)
-                .map(Run::encounter)
-                .findAny();
-    }
-
-    /**
      * @param members how many players are in a run now
-     * @return the players beyond the first that a creature appearing now grows by; empty if it does not grow
+     * @return the players beyond the first that it grows by; empty if it does not grow
      */
-    public OptionalInt extraPlayers(String lineage, ToIntFunction<UUID> members) {
+    public Optional<Growth> growth(String lineage, ToIntFunction<UUID> members) {
         for (var run : runs.entrySet()) {
-            EncounterScale scale = scale(run.getValue().encounter());
+            String encounter = run.getValue().encounter();
+            EncounterScale scale = scales.get(encounter);
             if (scale != null && run.getValue().lineage().equals(lineage)) {
-                return OptionalInt.of(Math.clamp(members.applyAsInt(run.getKey()) - 1L, 0, scale.most()));
+                int extra = Math.clamp(members.applyAsInt(run.getKey()) - 1L, 0, scale.most());
+                return Optional.of(new Growth(encounter, extra));
             }
         }
-        return OptionalInt.empty();
+        return Optional.empty();
     }
-
     /**
      * @return what a creature of an encounter has on top, for that many extra players
      */
     public List<Contribution> scaling(String encounter, int extra) {
-        EncounterScale scale = scale(encounter);
+        EncounterScale scale = scales.get(encounter);
         return scale == null ? List.of() : scale.at(extra);
-    }
-
-    private EncounterScale scale(String encounter) {
-        return scales.get(encounter.toLowerCase(Locale.ROOT));
     }
 
     @Override
@@ -300,7 +289,7 @@ public final class EncounterService implements EncountersApi {
 
     @Override
     public Subscription scale(String modId, int priority, EncounterScale scale) {
-        return scales.put(modId, priority, scale.encounter().toLowerCase(Locale.ROOT), scale);
+        return scales.put(modId, priority, scale.encounter(), scale);
     }
 
     @Override

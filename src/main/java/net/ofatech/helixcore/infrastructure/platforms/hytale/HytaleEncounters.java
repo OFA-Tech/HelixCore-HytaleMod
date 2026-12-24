@@ -126,12 +126,11 @@ public final class HytaleEncounters implements EncounterWorld {
             if (lineage == null || lineage.getLineageId() == null) {
                 return;
             }
-            var encounter = encounters.scaled(lineage.getLineageId());
-            var extra = encounters.extraPlayers(lineage.getLineageId(), run -> members(run, commands));
-            if (encounter.isEmpty() || extra.isEmpty()) {
+            var growth = encounters.growth(lineage.getLineageId(), run -> members(run, commands));
+            if (growth.isEmpty()) {
                 return;
             }
-            saved = new Players(encounter.get(), extra.getAsInt());
+            saved = new Players(growth.get().encounter(), growth.get().extra());
             commands.putComponent(ref, players, saved);
         }
         apply.accept(id, encounters.scaling(saved.encounter, saved.extra));

@@ -323,19 +323,18 @@ class EncounterServiceTest {
     void creaturesGrowWithThePlayersBeyondTheFirstUpToTheMost() {
         String lineage = "lineage-" + RUN;
         fight(RUN, ANA);
-        assertThat(encounters.extraPlayers(lineage, run -> 4))
+        assertThat(encounters.growth(lineage, run -> 4))
                 .as("nothing grows without a scale")
                 .isEmpty();
 
         var scale = encounters.scale(
                 "mymod", 0, new EncounterScale("den", List.of(new Scaling("helixcore:max-health", 0, 50)), 2));
 
-        assertThat(encounters.scaled(lineage)).contains("Den");
-        assertThat(encounters.extraPlayers(lineage, run -> run.equals(RUN) ? 2 : 99))
-                .hasValue(1);
-        assertThat(encounters.extraPlayers(lineage, run -> 9)).hasValue(2);
-        assertThat(encounters.extraPlayers(lineage, run -> 0)).hasValue(0);
-        assertThat(encounters.extraPlayers("lineage-unknown", run -> 4)).isEmpty();
+        assertThat(encounters.growth(lineage, run -> run.equals(RUN) ? 2 : 99))
+                .contains(new EncounterService.Growth("Den", 1));
+        assertThat(encounters.growth(lineage, run -> 9).orElseThrow().extra()).isEqualTo(2);
+        assertThat(encounters.growth(lineage, run -> 0).orElseThrow().extra()).isZero();
+        assertThat(encounters.growth("lineage-unknown", run -> 4)).isEmpty();
         assertThat(encounters.scaling("Den", 2))
                 .containsExactly(new Contribution.TraitBonus("helixcore:max-health", 100));
         assertThat(encounters.scaling("Den", 9))
