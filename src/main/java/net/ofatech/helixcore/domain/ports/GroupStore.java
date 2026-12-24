@@ -16,6 +16,12 @@ public interface GroupStore {
     void save(SavedGroups groups);
 
     /**
+     * @param groupId a group that was not loaded
+     * @return whether it may still be in the save: it is damaged there, or the groups could not be read at all
+     */
+    boolean unread(String groupId);
+
+    /**
      * @return whether changes are being kept; false when the save is protected or the last write failed
      */
     boolean kept();

@@ -43,7 +43,7 @@ type does not name stays with the owner.
 | `KICK` | kicking and exiling members below one's own rank |
 | `RANKS` | promoting and demoting members below one's own rank, never up to it |
 | `RELATIONS` | making and ending relationships, war and peace included |
-| `CONTRACTS` | nothing yet; kept for contracts between groups |
+| `CONTRACTS` | offering, signing, withdrawing and cancelling [contracts](#contracts) |
 | `EDIT` | opening the group to requests, or closing it |
 
 Handing over the group and disbanding it are always the owner's. `may(player, groupId, permission)` tells whether a
@@ -146,6 +146,28 @@ Whoever leaves or loses their main group in that time has none until every war t
 take no side, get no group bonuses, and a group they join meanwhile does not become their main one. They are told why
 in chat and in the Group tab, and again each time they join the server. Then the group they have been in longest
 becomes the main one. `waiting(player)` gives the wars they wait for.
+
+## Contracts
+
+`api.contracts()` holds agreements between two groups that the server judges by itself. For now there is one kind,
+non-aggression (`Contract.NON_AGGRESSION`), without items, and only other mods can offer it; commands and a page come
+later.
+
+- **Offer**: `offer(player, groupId, otherGroupId, offer)`. It counts once both groups `sign`, the offering one too. An
+  offer not signed by both in time expires.
+- **Before that** either group can `withdraw`. **After it** a contract is cancelled only when both ask to `cancel`, or
+  by an admin with `cancelByAdmin`.
+- **It ends well** on its end date, 1 to 90 days after both signed.
+- **It is broken** when a member kills a member of the other group, when a group declares war on the other, or when a
+  group disbands. Only a player's main group counts. Killing someone who struck first breaks nothing, and neither does
+  a duel. A fight is over after 30 seconds without a hit.
+
+Two groups at war cannot agree on non-aggression (`Contract.AtWar`). When the server cannot save, every change is
+refused with `Contract.NotSaved`. `onChange` tells of every step. Ended contracts stay listed for 90 days.
+
+Admins set two rules in ControlCore's settings, under HelixCore, Groups: `helixcore:contract-offer-days` (7 unless
+changed, 1 to 30) and `helixcore:contracts-open`, how many contracts a group can have offered or signed at a time (10
+unless changed, zero for no limit).
 
 ## Perks
 

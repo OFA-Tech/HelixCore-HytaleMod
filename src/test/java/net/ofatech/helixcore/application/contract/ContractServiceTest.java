@@ -1,0 +1,445 @@
+package net.ofatech.helixcore.application.contract;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.group.MemoryGroupStore;
+import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.Contract.Side;
+import net.ofatech.helixcore.domain.model.contract.Contract.State;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.SavedGroups;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Non-aggression, and what every contract shares. */
+class ContractServiceTest {
+
+    private static final PlayerId ANA = player(1);
+    private static final PlayerId BO = player(2);
+    private static final PlayerId CY = player(3);
+    private static final PlayerId DEE = player(4);
+
+    private final MemoryGroupStore groupStore = new MemoryGroupStore();
+    private final MemoryContractStore store = new MemoryContractStore();
+    private final List<String> heard = new ArrayList<>();
+    private final List<String> problems = new ArrayList<>();
+    private Instant now = Instant.parse("2026-12-24T12:00:00Z");
+    private final Clock clock = new Clock() {
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    };
+    private boolean duelling;
+    private GroupService groups;
+    private ContractService contracts;
+    private String ana;
+    private String bo;
+
+    private static PlayerId player(long number) {
+        return PlayerId.of(new UUID(0, number));
+    }
+
+    @BeforeEach
+    void start() {
+        groups = groups();
+        ana = groups.create(ANA, "clan", "Ana Clan").value().id();
+        bo = groups.create(BO, "clan", "Bo Clan").value().id();
+        contracts = contracts();
+    }
+
+    private GroupService groups() {
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
+        GroupService service =
+                new GroupService(TestTables.fresh(), groupStore, powers, (center, others, radius) -> Set.of(), clock);
+        service.register(new Group.Type(
+                "clan",
+                "Clan",
+                0,
+                List.of("member", "chief"),
+                false,
+                true,
+                0,
+                3,
+                true,
+                Map.of(Group.Permission.CONTRACTS, "chief")));
+        List.of(ANA, BO, CY, DEE).forEach(service::load);
+        return service;
+    }
+
+    private ContractService contracts() {
+        ContractService service = new ContractService(store, groups, clock, (one, other) -> duelling);
+        service.announce(Runnable::run, (message, cause) -> problems.add(message));
+        service.onChange(change -> heard.add(change.step().name()));
+        return service;
+    }
+
+    private void restart() {
+        groups = groups();
+        contracts = contracts();
+    }
+
+    private void after(Duration time) {
+        now = now.plus(time);
+    }
+
+    private static Contract.Offer peace(int days) {
+        return new Contract.Offer(Contract.NON_AGGRESSION, Side.PAYER, List.of(), "", 0, days);
+    }
+
+    private Contract offered() {
+        return contracts.offer(ANA, ana, bo, peace(7)).value();
+    }
+
+    private Contract signed() {
+        String id = offered().id();
+        contracts.sign(ANA, ana, id);
+        return contracts.sign(BO, bo, id).value();
+    }
+
+    private Contract latest(Contract contract) {
+        return contracts.find(contract.id()).orElseThrow();
+    }
+
+    private void join(PlayerId owner, String groupId, PlayerId member) {
+        groups.invite(owner, groupId, member);
+        assertThat(groups.accept(member, groupId).isSuccess()).isTrue();
+    }
+
+    private void brokenBy(Contract contract, String breaker) {
+        assertThat(latest(contract).state()).isEqualTo(State.BROKEN);
+        assertThat(latest(contract).history().getLast().text()).startsWith(breaker + " broke it");
+    }
+
+    @Test
+    void itCountsOnlyOnceBothHaveSigned() {
+        Contract offer = offered();
+        assertThat(offer.state()).isEqualTo(State.OFFERED);
+
+        assertThat(contracts.sign(ANA, ana, offer.id()).value().state()).isEqualTo(State.OFFERED);
+        Contract signed = contracts.sign(BO, bo, offer.id()).value();
+
+        assertThat(signed.state()).isEqualTo(State.SIGNED);
+        assertThat(signed.endsAt()).isEqualTo(now.plus(Duration.ofDays(7)).getEpochSecond());
+        assertThat(heard).containsExactly("OFFERED", "CHANGED", "SIGNED");
+        assertThat(contracts.of(bo)).containsExactly(signed);
+    }
+
+    @Test
+    void onlyWhoMaySignActsForAGroup() {
+        join(BO, bo, CY);
+        Contract offer = offered();
+
+        assertThat(contracts.sign(CY, bo, offer.id()).error().code()).isEqualTo("Group.NoPermission");
+        assertThat(contracts.sign(DEE, bo, offer.id()).error().code()).isEqualTo("Group.NotOwner");
+        assertThat(contracts.offer(CY, bo, ana, peace(7)).error().code()).isEqualTo("Group.NoPermission");
+    }
+
+    @Test
+    void aGroupActsOnlyOnItsOwnContracts() {
+        String cy = groups.create(CY, "clan", "Cy Clan").value().id();
+
+        assertThat(contracts.sign(CY, cy, offered().id()).error().code()).isEqualTo("Contract.NotYours");
+        assertThat(contracts.sign(CY, cy, "none").error().code()).isEqualTo("Contract.NotFound");
+    }
+
+    @Test
+    void whatMakesNoSenseIsRefused() {
+        assertThat(contracts.offer(ANA, ana, ana, peace(7)).error().code()).isEqualTo("Contract.BadOffer");
+        assertThat(contracts.offer(ANA, ana, "none", peace(7)).error().code()).isEqualTo("Group.NotFound");
+        Contract.Offer race = new Contract.Offer("example:race", Side.PAYER, List.of(), "", 0, 7);
+        assertThat(contracts.offer(ANA, ana, bo, race).error().code()).isEqualTo("Contract.UnknownTerm");
+        assertThat(contracts.all()).isEmpty();
+    }
+
+    @Test
+    void itemsAreRefusedWhileTheyAreOff() {
+        Contract.Offer deposit = new Contract.Offer(
+                Contract.NON_AGGRESSION,
+                Side.PAYER,
+                List.of(new Contract.Owed(Side.PAYER, Contract.Part.DEPOSIT, "Gold", 1)),
+                "",
+                0,
+                7);
+
+        assertThat(contracts.offer(ANA, ana, bo, deposit).error().code()).isEqualTo("Contract.ItemsOff");
+    }
+
+    @Test
+    void anOfferExpiresAfterSevenDaysAndNotASecondEarlier() {
+        Contract offer = offered();
+
+        after(Duration.ofDays(7).minusSeconds(1));
+        contracts.tick();
+        assertThat(latest(offer).state()).isEqualTo(State.OFFERED);
+
+        after(Duration.ofSeconds(1));
+        contracts.tick();
+        assertThat(latest(offer).state()).isEqualTo(State.EXPIRED);
+        assertThat(contracts.sign(BO, bo, offer.id()).error().code()).isEqualTo("Contract.WrongState");
+    }
+
+    @Test
+    void theEndDateFulfilsIt() {
+        Contract contract = signed();
+
+        after(Duration.ofDays(7).minusSeconds(1));
+        contracts.tick();
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+
+        after(Duration.ofSeconds(1));
+        contracts.tick();
+        assertThat(latest(contract).state()).isEqualTo(State.FULFILLED);
+        assertThat(heard).endsWith("ENDED");
+    }
+
+    @Test
+    void theEleventhOpenContractIsRefusedButOffersReceivedDoNotCount() {
+        for (int count = 0; count < 10; count++) {
+            assertThat(contracts.offer(ANA, ana, bo, peace(7)).isSuccess()).isTrue();
+        }
+
+        assertThat(contracts.offer(ANA, ana, bo, peace(7)).error().code()).isEqualTo("Contract.TooMany");
+        assertThat(contracts.offer(BO, bo, ana, peace(7)).isSuccess()).isTrue();
+    }
+
+    @Test
+    void eitherSideCanWithdrawBeforeBothSigned() {
+        Contract first = offered();
+        Contract second = offered();
+
+        assertThat(contracts.withdraw(ANA, ana, first.id()).value().state()).isEqualTo(State.CANCELLED);
+        assertThat(contracts.withdraw(BO, bo, second.id()).value().state()).isEqualTo(State.CANCELLED);
+        assertThat(contracts.withdraw(BO, bo, signed().id()).error().code()).isEqualTo("Contract.WrongState");
+    }
+
+    @Test
+    void aSignedOneIsCancelledOnlyByBoth() {
+        Contract contract = signed();
+
+        assertThat(contracts.cancel(ANA, ana, contract.id()).value().state()).isEqualTo(State.SIGNED);
+        assertThat(contracts.cancel(ANA, ana, contract.id()).value().state()).isEqualTo(State.SIGNED);
+        assertThat(contracts.cancel(BO, bo, contract.id()).value().state()).isEqualTo(State.CANCELLED);
+    }
+
+    @Test
+    void anAdminCancelsAnyThatIsOpen() {
+        Contract contract = signed();
+
+        assertThat(contracts.cancelByAdmin(contract.id()).value().state()).isEqualTo(State.CANCELLED);
+        assertThat(contracts.cancelByAdmin(contract.id()).error().code()).isEqualTo("Contract.WrongState");
+    }
+
+    @Test
+    void aKillBreaksItForTheSideOfTheKiller() {
+        Contract contract = signed();
+
+        contracts.struck(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        brokenBy(contract, "Bo Clan");
+    }
+
+    @Test
+    void defendingYourselfBreaksNothing() {
+        Contract contract = signed();
+
+        contracts.struck(ANA, BO);
+        after(Duration.ofSeconds(29));
+        contracts.struck(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+    }
+
+    @Test
+    void anOldFightIsNoExcuse() {
+        Contract contract = signed();
+
+        contracts.struck(ANA, BO);
+        after(Duration.ofSeconds(31));
+        contracts.struck(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        brokenBy(contract, "Bo Clan");
+    }
+
+    @Test
+    void aDuelBreaksNothing() {
+        Contract contract = signed();
+        duelling = true;
+
+        contracts.struck(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+    }
+
+    @Test
+    void onlyMembersWithItAsTheirMainGroupBreakIt() {
+        groups.create(CY, "clan", "Cy Clan");
+        join(BO, bo, CY);
+        Contract contract = signed();
+
+        contracts.struck(CY, ANA);
+        contracts.killed(CY, ANA);
+
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+    }
+
+    @Test
+    void aKillBeforeBothSignedBreaksNothing() {
+        Contract offer = offered();
+
+        contracts.struck(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        assertThat(latest(offer).state()).isEqualTo(State.OFFERED);
+    }
+
+    @Test
+    void declaringWarBreaksItForWhoDeclares() {
+        Contract contract = signed();
+
+        assertThat(groups.war(BO, bo, ana).isSuccess()).isTrue();
+        contracts.tick();
+
+        brokenBy(contract, "Bo Clan");
+    }
+
+    @Test
+    void groupsAtWarCannotAgreeOnIt() {
+        Contract offer = offered();
+        contracts.sign(ANA, ana, offer.id());
+        groups.war(BO, bo, ana);
+
+        assertThat(contracts.sign(BO, bo, offer.id()).error().code()).isEqualTo("Contract.AtWar");
+        assertThat(contracts.offer(ANA, ana, bo, peace(7)).error().code()).isEqualTo("Contract.AtWar");
+    }
+
+    @Test
+    void disbandingBreaksItAndCancelsAnOffer() {
+        Contract contract = signed();
+        Contract offer = offered();
+
+        groups.disband(BO, bo);
+        contracts.tick();
+
+        brokenBy(contract, "Bo Clan");
+        assertThat(latest(offer).state()).isEqualTo(State.CANCELLED);
+    }
+
+    @Test
+    void aDamagedGroupLeavesItAsItIs() {
+        Contract contract = signed();
+        groupStore.saved = new SavedGroups(
+                groupStore.saved.groups().stream()
+                        .filter(group -> !group.id().equals(bo))
+                        .toList(),
+                List.of());
+        groupStore.unread.add(bo);
+        restart();
+
+        after(Duration.ofDays(30));
+        contracts.tick();
+
+        assertThat(latest(contract)).isEqualTo(contract);
+    }
+
+    @Test
+    void theLastKnownOwnerIsKept() {
+        join(BO, bo, CY);
+        Contract contract = signed();
+
+        assertThat(groups.transfer(BO, bo, CY).isSuccess()).isTrue();
+        contracts.tick();
+
+        assertThat(latest(contract).parties().get(Side.DOER).owner()).isEqualTo(CY.value());
+        // Not news for anyone.
+        assertThat(heard).endsWith("SIGNED");
+    }
+
+    @Test
+    void whatCannotBeSavedDoesNotHappen() {
+        Contract contract = signed();
+        List<Contract> before = contracts.all();
+        store.refuses = true;
+
+        assertThat(contracts.offer(ANA, ana, bo, peace(7)).error().code()).isEqualTo("Contract.NotSaved");
+        assertThat(contracts.cancelByAdmin(contract.id()).error().code()).isEqualTo("Contract.NotSaved");
+        assertThat(contracts.all()).isEqualTo(before);
+        assertThat(contracts.kept()).isFalse();
+
+        after(Duration.ofDays(8));
+        contracts.tick();
+        assertThat(contracts.all()).isEqualTo(before);
+
+        store.refuses = false;
+        contracts.tick();
+        assertThat(latest(contract).state()).isEqualTo(State.FULFILLED);
+    }
+
+    @Test
+    void itSurvivesARestart() {
+        Contract contract = signed();
+
+        restart();
+
+        assertThat(contracts.all()).containsExactly(contract);
+    }
+
+    @Test
+    void anEndedOneIsForgottenAfterNinetyDays() {
+        Contract contract = signed();
+        contracts.cancelByAdmin(contract.id());
+
+        after(Duration.ofDays(90));
+        contracts.tick();
+        assertThat(contracts.all()).hasSize(1);
+
+        after(Duration.ofSeconds(1));
+        contracts.tick();
+        assertThat(contracts.all()).isEmpty();
+    }
+
+    @Test
+    void aBrokenListenerDoesNotStopTheNext() {
+        List<Contract> second = new ArrayList<>();
+        contracts.onChange(change -> {
+            throw new NoClassDefFoundError("gone");
+        });
+        contracts.onChange(change -> second.add(change.contract()));
+
+        Result<Contract> offer = contracts.offer(ANA, ana, bo, peace(7));
+
+        assertThat(second).containsExactly(offer.value());
+        assertThat(problems).hasSize(1);
+    }
+}

@@ -177,7 +177,7 @@ Errors: `Contract.NotFound`, `Contract.NotYours`, `Contract.AtWar`, `Contract.To
   - `JsonContractStoreTest`: everything comes back the same; one damaged contract stays in the file after the next save and the rest load; a newer version is never written over; a file without a contract list is kept as `.broken`.
 - [ ] **Step 2: Run them.** Expected: they fail on the stubs.
 - [ ] **Step 3: Write the store and the service.** Listeners run through the same single-thread executor as group news. The tick refreshes each party's name and owner, so a group that ends is still known by its last owner. Ended contracts older than 90 days go.
-- [ ] **Step 4: Wire `Main`.** `killed` from the existing kill listener when the victim is a player; `struck` from a player-hits-player listener in `HytaleActors`; `tick` on its own 5 second task; the war listener through `groups.onRelation`.
+- [ ] **Step 4: Wire `Main`.** `killed` from the existing kill listener when the victim is a player; `struck` from the hook that already tells duels of every hit between players; `tick` on its own 5 second task; the war listener through `groups.onRelation`.
 - [ ] **Step 5: Add to `docs/in-game-checks.md`**: a player's arrow and summon name the player as the striker. Fallback: read the shooter from the projectile.
 - [ ] **Step 6: Strict build, then commit** "Let groups sign non-aggression contracts".
 

@@ -94,6 +94,9 @@ public interface HelixCoreApi {
      */
     GroupsApi groups();
 
+    /** Contracts between two groups that the server judges by itself. */
+    ContractsApi contracts();
+
     /**
      * @return creatures a player owns and calls to their side
      */

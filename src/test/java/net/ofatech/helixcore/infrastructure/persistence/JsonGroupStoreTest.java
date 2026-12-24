@@ -190,6 +190,30 @@ class JsonGroupStoreTest {
     }
 
     @Test
+    void onlyAGroupThatMayStillBeInTheSaveIsUnread() throws IOException {
+        String damaged = old("g2", BO, "").replace("\"owner\":\"" + BO + "\",", "");
+        Files.writeString(file, "[" + old("g1", ANA, "") + "," + damaged + "]");
+        store.load();
+
+        assertThat(store.unread("g2")).isTrue();
+        assertThat(store.unread("gone")).isFalse();
+    }
+
+    @Test
+    void whenAnIdOrTheWholeFileCannotBeReadAnyGroupMayBeInIt() throws IOException {
+        Files.writeString(file, "[7]");
+        store.load();
+        assertThat(store.unread("gone")).isTrue();
+
+        saves.restart();
+        Files.writeString(file, "{ broken");
+        JsonGroupStore second =
+                new JsonGroupStore(saves.file(file, JsonGroupStore.FORMAT), file, (message, cause) -> {});
+        second.load();
+        assertThat(second.unread("gone")).isTrue();
+    }
+
+    @Test
     void aRelationshipWithAGroupThatIsGoneIsNotKeptByTheStore() {
         Relation stale = new Relation("g1", "gone", Kind.ALLY, 5);
         store.save(new SavedGroups(List.of(now("g1", ANA)), List.of(stale)));

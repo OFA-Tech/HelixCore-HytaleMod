@@ -1,7 +1,11 @@
 package net.ofatech.helixcore.domain.model.contract;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.guard.DomainException;
@@ -200,6 +204,57 @@ public record Contract(
     /** Whether a side handed in all it owes before signing. Goods come later. */
     public boolean paidUp(Side side) {
         return missing(side, Part.PAYMENT) == 0 && missing(side, Part.DEPOSIT) == 0;
+    }
+
+    /** The side a group is on; empty if it is on neither. */
+    public Optional<Side> sideOf(String groupId) {
+        return parties.entrySet().stream()
+                .filter(party -> party.getValue().groupId().equals(groupId))
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    public boolean open() {
+        return state == State.OFFERED || state == State.SIGNED;
+    }
+
+    /** The same with that group on its side, as it is now. */
+    public Contract with(Side side, Party party) {
+        Map<Side, Party> next = new EnumMap<>(parties);
+        next.put(side, party);
+        return copy(next, state, signedAt, cancelAgreed, history);
+    }
+
+    /** Signed by a side too. It counts from that second on when the other had signed already. */
+    public Contract signedBy(Side side, long now) {
+        Party party = parties.get(side);
+        Contract next = with(side, new Party(party.groupId(), party.name(), party.owner(), true))
+                .noted(now, party.name() + " signed it");
+        return parties.get(side.other()).signed()
+                ? next.copy(next.parties, State.SIGNED, now, cancelAgreed, next.history)
+                : next;
+    }
+
+    /** Wanted cancelled by a side too. */
+    public Contract cancelWantedBy(Side side, long now) {
+        Set<Side> next = EnumSet.of(side);
+        next.addAll(cancelAgreed);
+        return copy(parties, state, signedAt, next, history)
+                .noted(now, parties.get(side).name() + " wants to cancel it");
+    }
+
+    public Contract ended(State ending, long now, String text) {
+        return copy(parties, ending, signedAt, cancelAgreed, history).noted(now, text);
+    }
+
+    private Contract noted(long now, String text) {
+        List<Entry> next = new ArrayList<>(history);
+        next.add(new Entry(now, text));
+        return copy(parties, state, signedAt, cancelAgreed, next);
+    }
+
+    private Contract copy(Map<Side, Party> parties, State state, long signedAt, Set<Side> agreed, List<Entry> history) {
+        return new Contract(id, offer, parties, state, offeredAt, signedAt, held, progress, counted, agreed, history);
     }
 
     private static void check(boolean holds, String otherwise) {

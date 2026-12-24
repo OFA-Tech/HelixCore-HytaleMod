@@ -41,6 +41,9 @@ public final class JsonGroupStore implements GroupStore {
     /** The same for relationships, with those that name a damaged group: they count again once it is repaired. */
     private final List<JsonElement> keptRelations = new ArrayList<>();
 
+    /** Whether any group may be missing, because the save or an entry's id could not be read. */
+    private boolean anyUnread;
+
     private boolean failureTold;
     private volatile boolean kept = true;
 
@@ -65,6 +68,7 @@ public final class JsonGroupStore implements GroupStore {
             case NEWER, UPGRADE_FAILED, UNREADABLE -> false;
             default -> true;
         };
+        anyUnread = !kept || save.state() == Save.State.DAMAGED;
         if (json.isEmpty()) {
             return SavedGroups.EMPTY;
         }
@@ -84,6 +88,7 @@ public final class JsonGroupStore implements GroupStore {
         } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
+            anyUnread = true;
             return SavedGroups.EMPTY;
         }
         List<Group> read = JsonEntries.each(
@@ -149,6 +154,11 @@ public final class JsonGroupStore implements GroupStore {
                     new IllegalStateException(written.error().code()));
         }
         failureTold = !kept;
+    }
+
+    @Override
+    public synchronized boolean unread(String groupId) {
+        return anyUnread || damagedIds().contains(groupId) || damagedIds().size() < damagedGroups.size();
     }
 
     @Override

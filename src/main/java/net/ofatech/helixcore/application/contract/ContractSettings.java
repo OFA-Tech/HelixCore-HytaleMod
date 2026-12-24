@@ -1,0 +1,50 @@
+package net.ofatech.helixcore.application.contract;
+
+import net.ofatech.controlcore.api.Setting;
+import net.ofatech.controlcore.api.SettingsApi;
+import net.ofatech.controlcore.domain.model.settings.SettingDefinition;
+import net.ofatech.controlcore.domain.model.settings.SettingType;
+
+/** The rules of contracts as ControlCore server settings. */
+public final class ContractSettings implements ContractRules {
+
+    private final Setting<Integer> offerDays;
+    private final Setting<Integer> openAtOnce;
+
+    public ContractSettings(SettingsApi settings) {
+        offerDays = register(
+                settings,
+                "contract-offer-days",
+                SettingType.integer(1, 30),
+                DEFAULT.offerDays(),
+                "Days a contract offer stays open",
+                "An offer both groups have not signed by then expires.");
+        openAtOnce = register(
+                settings,
+                "contracts-open",
+                SettingType.integer(0, 100),
+                DEFAULT.openAtOnce(),
+                "Contracts at a time",
+                "How many contracts a group can have offered or signed at once. 0 is no limit. "
+                        + "Offers it only received do not count.");
+    }
+
+    private static <T> Setting<T> register(
+            SettingsApi settings, String key, SettingType<T> type, T byDefault, String name, String description) {
+        return settings.register(SettingDefinition.server("helixcore", key, type, byDefault)
+                        .named(name)
+                        .describedAs(description)
+                        .inCategory("Groups"))
+                .value();
+    }
+
+    @Override
+    public int offerDays() {
+        return offerDays.get();
+    }
+
+    @Override
+    public int openAtOnce() {
+        return openAtOnce.get();
+    }
+}

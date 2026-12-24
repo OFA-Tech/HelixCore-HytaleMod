@@ -1,6 +1,8 @@
 package net.ofatech.helixcore.application.group;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
 import net.ofatech.helixcore.domain.ports.GroupStore;
@@ -10,6 +12,9 @@ public final class MemoryGroupStore implements GroupStore {
 
     public SavedGroups saved = SavedGroups.EMPTY;
     public boolean kept = true;
+
+    /** The groups that are damaged in the save, by id. */
+    public final Set<String> unread = new HashSet<>();
 
     void holds(Group... groups) {
         saved = new SavedGroups(List.of(groups), List.of());
@@ -23,6 +28,11 @@ public final class MemoryGroupStore implements GroupStore {
     @Override
     public void save(SavedGroups groups) {
         saved = groups;
+    }
+
+    @Override
+    public boolean unread(String groupId) {
+        return unread.contains(groupId);
     }
 
     @Override

@@ -178,6 +178,21 @@ A group has a type (its rules), a rank per member, experience from what members 
 - `reward` makes a member's signal worth group experience; `share` also fires it for the members near them.
 - The action target `GROUP` reaches the other members in range: a roar that strengthens the pack.
 
+## Contracts (`api.contracts()`)
+
+Agreements between two groups that the server judges by itself. For now that is non-aggression without items.
+
+```java
+var peace = new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, List.of(), "", 0, 7);
+api.contracts().offer(player, groupId, otherGroupId, peace);
+```
+
+- Both groups `sign`, the offering one too, and it counts from then on. The player needs the group's `CONTRACTS`
+  permission.
+- `withdraw` before both signed, `cancel` afterwards; a cancellation needs both groups.
+- `onChange` tells of every step on a background thread. The contract's `state()` and `history()` say how it ended.
+- A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
+
 ## NPCs with powers (`api.creatures()`)
 
 A `Creature` says what every NPC of a role is: its level range, what all of them have, traits that grow with

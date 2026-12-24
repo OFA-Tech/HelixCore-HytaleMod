@@ -1,0 +1,27 @@
+package net.ofatech.helixcore.application.contract;
+
+/** What the server's admins allow about contracts. Read each time, so a change counts at once. */
+public interface ContractRules {
+
+    ContractRules DEFAULT = new ContractRules() {
+        @Override
+        public int offerDays() {
+            return 7;
+        }
+
+        @Override
+        public int openAtOnce() {
+            return 10;
+        }
+    };
+
+    /**
+     * @return after how many days an offer that was not signed expires
+     */
+    int offerDays();
+
+    /**
+     * @return how many contracts a group can have offered or signed at a time; 0 for no limit
+     */
+    int openAtOnce();
+}

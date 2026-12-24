@@ -904,6 +904,14 @@ public final class GroupService implements GroupsApi {
         return store.kept();
     }
 
+    /**
+     * @return whether a group is certainly over; false for one that is only damaged in the save, or when the groups
+     *     could not be read
+     */
+    public synchronized boolean gone(String groupId) {
+        return !groups.containsKey(groupId) && !store.unread(groupId);
+    }
+
     @Override
     public synchronized Result<Group> unally(PlayerId owner, PlayerId otherOwner) {
         Group theirs = mainOf(otherOwner.value());
@@ -1246,7 +1254,10 @@ public final class GroupService implements GroupsApi {
     }
 
     // The group, if the player may do this in it.
-    private Result<Group> allowed(PlayerId player, String groupId, Group.Permission permission) {
+    /**
+     * @return the group, if the player may do this in it; otherwise why not
+     */
+    public synchronized Result<Group> allowed(PlayerId player, String groupId, Group.Permission permission) {
         Group group = groups.get(groupId);
         if (group != null && group.may(player.value(), permission, type(group))) {
             return Result.success(group);

@@ -31,6 +31,7 @@ import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.AfflictionsApi;
 import net.ofatech.helixcore.api.ChoicesApi;
+import net.ofatech.helixcore.api.ContractsApi;
 import net.ofatech.helixcore.api.CreaturesApi;
 import net.ofatech.helixcore.api.EnergiesApi;
 import net.ofatech.helixcore.api.FormsApi;
@@ -57,6 +58,8 @@ import net.ofatech.helixcore.application.ability.FlightPowers;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
+import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.contract.ContractSettings;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.creature.EncounterCommands;
@@ -131,6 +134,7 @@ import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonConstructStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonContractStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
@@ -495,12 +499,16 @@ public final class Main extends JavaPlugin {
                 });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
         AtomicReference<RivalService> rivalsLater = new AtomicReference<>();
+        AtomicReference<ContractService> contractsLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
                         (killer, victim, what) -> {
                             PlayerId player = PlayerId.of(killer);
                             if (victim != null && uniquesLater.get() != null) {
                                 uniquesLater.get().onKill(player, PlayerId.of(victim));
+                            }
+                            if (victim != null && what.equals("player") && contractsLater.get() != null) {
+                                contractsLater.get().killed(player, PlayerId.of(victim));
                             }
                             progress.signal(player, "kill", 1);
                             if (!what.isEmpty()) {
@@ -1446,8 +1454,27 @@ public final class Main extends JavaPlugin {
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body),
                 clock);
-        taken.blows((victim, attacker, amount, health) ->
-                duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health));
+        ContractService contracts = new ContractService(
+                new JsonContractStore(
+                        saved(saves, "contracts.json", JsonContractStore.FORMAT),
+                        getDataDirectory().resolve("contracts.json"),
+                        errors),
+                groups,
+                clock,
+                (one, other) -> duels.opponent(one).filter(other::equals).isPresent());
+        contracts.announce(news, errors);
+        contracts.rules(new ContractSettings(controlCore.settings()));
+        contractsLater.set(contracts);
+        // A war can break a contract, so do not wait for the next tick.
+        groups.onRelation(change -> contracts.tick());
+        controlCore.scheduler().every(Duration.ofSeconds(5), contracts::tick);
+        taken.blows((victim, attacker, amount, health) -> {
+            // Before the duel hears of it: the blow that ends a duel is still part of it.
+            if (amount > 0) {
+                contracts.struck(PlayerId.of(attacker), PlayerId.of(victim));
+            }
+            return duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health);
+        });
         ticks.put("duels", duels::tick);
         controlCore
                 .events()
@@ -2253,6 +2280,11 @@ public final class Main extends JavaPlugin {
             @Override
             public GroupsApi groups() {
                 return groups;
+            }
+
+            @Override
+            public ContractsApi contracts() {
+                return contracts;
             }
 
             @Override
