@@ -38,8 +38,9 @@ One more fact shapes part 2: packs are loaded at the end of HelixCore's own `set
 | `what()` | Optional NPC role of the other side, or `player` |
 | `damage()` | Optional final damage, after resistances |
 | `cause()` | Optional id of Hytale's damage cause |
+| `item()` | Optional item id, for `give` in part 6 |
 
-- Filled for `hit`, `hurt`, `kill` and `death`. Every other signal has only the first row.
+- Filled for `hit`, `hurt`, `kill` and `death`. The signals of part 6 fill `other()`, `what()` and `item()`. Every other signal has only the first row.
 - Listeners run on the existing `helixcore-news` thread, one at a time and in order. An event is queued only if somebody listens to its name.
 - So a listener hears what happened and **cannot change or cancel it**. It must go to the world's thread before it touches the game. A slow listener delays the others.
 - Today's `hit` and `hurt` are fired before resistances are taken off. Quests and packs keep them exactly so. Listeners get theirs from Hytale's later "inspect" stage, where encounters already count fighters, and only for damage above zero. **[guess]** that the amount there is final.
@@ -124,8 +125,99 @@ HelixCore remembers the last value it applied for each holder. The call is queue
 - Players are counted once per creature, when it spawns, from Hytale's own list of encounter members **[guess]**. Later joiners change nothing: raising maximum health in a fight would lower the health percentage and could start the next phase early.
 - It works only for roles registered as HelixCore creatures, because only they hold traits.
 
-## What would break existing addons
+## 6. Using, giving to and talking to an NPC
 
+### What Hytale 0.8.3 has
+
+- **Use: yes, for every NPC, without touching its role file.** `RoleBuilderSystem` gives every NPC the `Use` interaction `UseNPCInteraction`. When a player uses one, `UseEntityInteraction` fires `UseEntityEvent.Pre`, which can be cancelled, and then `UseEntityEvent.Post`, on the player and on the world's thread. Both carry the NPC and the held item.
+- **The event does not mean that the NPC answered.** It fires before `StateSupport.willInteractWith` is asked. An NPC whose role has no `InteractionInstruction` always refuses there, so nothing else happens.
+- **The key prompt** comes from the `Interactable` component. Roles that talk or trade switch it on themselves. Code can add it to any other NPC, as Hytale's own `EntityMakeInteractableCommand` does. **[guess]** that the player's game sends no "use" without it.
+- **With an item in hand** the key still works: `Item` takes over the empty hand's interactions. **[guess]** for items that define a `Use` of their own: those probably do that instead.
+- **Give: no event.** It is a use with an item in hand, and we take the item.
+- **Talk: no event.** Hytale only has shops and objectives that a role file opens.
+- `PlayerInteractEvent` looks right by its name, but nothing in the server fires it.
+
+### What we add
+
+New `NpcsApi`, `api.npcs()`:
+
+`usable(modId, priority, role, hint, use -> true)` puts the prompt on NPCs of that role and calls the addon when a player uses one.
+
+- The handler gets the player, the NPC's id and role, the held item id and count, and `take(count)`.
+- It returns whether it dealt with the use. The highest priority is asked first, and the first "yes" ends it: Hytale's own answer, such as a shop, is then cancelled. If all say "no", Hytale goes on as today.
+- It runs **on the world's thread, at once**, unlike the listeners of part 1, because the answer decides what Hytale does next. It must be quick.
+- `take(count)` removes the items from the hand in that same moment, all or nothing. Only then is it a gift.
+- For a role that already handles its own interaction, we leave the prompt alone.
+- `Interactable` is saved with the NPC. We take it off when the registration closes. After a crash a prompt that does nothing can be left over; it is harmless. An NPC with the prompt is also skipped by Hytale's `DespawnSystem`, so the wiki must say not to put it on common wild animals.
+
+In a pack, for simple gifts: `"npcs": [{"role": "Kweebec_Merchant", "hint": "...", "takes": ["Food_Bread"]}]`. It takes one of a listed item and fires `give`; what follows is an ordinary reaction.
+
+Signals, for quests, packs and listeners, each with and without the id, as `kill` has today:
+
+| Signal | When |
+|---|---|
+| `use`, `use:<role>` | A player used an NPC and nobody cancelled it, or an addon dealt with it. It does not promise that the NPC reacted |
+| `give`, `give:<item>` | Items were taken. The amount is how many |
+| `talk`, `talk:<role>` | Fired by `api.npcs().talked(player, npc)`. Our dialogue will call it, and an addon with its own dialogue can too |
+
+A hit is already the `hit` signal, and part 1 adds who was hit. Trades are not covered: Hytale's shops would need their own check.
+
+### If it does not work in the game
+
+- No prompt or no event on an NPC without interaction in its role: the addon ships a role file with an `InteractionInstruction`. The event then comes the same way.
+- An item with its own `Use` blocks giving: the player uses the NPC with an empty hand, and the addon opens a page where they pick the item.
+
+## Two questions, answered without a design
+
+### Can one saved record serve tribes, owned summons and families?
+
+**Yes, but not by joining what exists, because none of it is such a record:**
+
+| Today | What is saved |
+|---|---|
+| Owned summons (`Summon.State`) | Only a **number** per kind. No single creature has a name or a level |
+| Creature memory (`CreatureSave`) | Level and memory, **on the body**. It is gone when the body is |
+| Powers and energy of NPCs (`NpcMemory`) | **Nothing.** It is kept in memory until the NPC leaves |
+| Townspeople (`Home.residents`) | The id of the body |
+| Rivals (`Rival`) | A real record: own id, role, name, level, and a body that comes and goes |
+
+The rival shape is the right one: **the record is the individual, and the body can be replaced.** The record would hold its own id, role, name, level, gear, whom it belongs to (a player, a group, a tribe or nobody), its body if it is out, its memory, and its relationships to other ids.
+
+- Only individuals get one: named, owned, tamed, in a tribe or in a family. Wild creatures stay as they are.
+- When a creature becomes an individual, its level and memory **move** into the record and its body keeps only the record's id. So each fact is in one place.
+- A summon that is only counted, such as a shadow soldier, stays a number until it gets a name, level or gear.
+- Dead individuals stay as a short entry, or family trees would lose people.
+- Rivals should keep their own file until the lawyer has looked, so they can still be held back alone. They can move later.
+
+To settle in its own design: one file per owner or tribe, so a small change does not rewrite everything; gear must be moved as safely as contract items; and old summon numbers must load unchanged.
+
+### Can code add or steer behaviour? Can a player ride and steer a creature?
+
+Read in the source, not run.
+
+**Behaviour: yes, in three ways.**
+
+| Way | Hytale class | Limit |
+|---|---|---|
+| Add new senses, actions and movements in Java | `NPCPlugin.registerCoreComponentType` | Only role files that name them use them. Hytale's mounts, shops and encounters are built this way |
+| Steer an existing creature | `MarkedEntitySupport.setMarkedEntity` (target), `AttitudeView.registerProvider` and `WorldSupport.overrideAttitude` (friend or enemy), `StateSupport.setState`, `NPCComponent.setLeashPoint` | Only what its role already knows: it must read that target slot or have that state. We already use the target and the provider |
+| Give it another role | `RoleChangeSystem.requestRoleChange` | The body is taken out and put back. Its components, and so our memory, are kept; its timers are lost |
+
+I found no way to add a behaviour to a loaded role without a role file. So an addon with new AI ships Java parts plus a role file that uses them.
+
+**Riding: yes, and Hytale ships it.**
+
+| Way | Hytale class | Notes |
+|---|---|---|
+| Creature mount | `ActionMount`, `NPCMountComponent`, `NPCMountSystems` | In the shipped file `Template_Livestock`. One rider. Speed comes from a `MovementConfig` |
+| Seats | `MountedComponent.forEntity`, `MountInteraction` | Driver and passengers. Shipped only for the boat and the minecart. On a creature, its own AI would probably move it too **[guess]** |
+
+- The rider's game does the steering and tells the server where the mount is (`MountMovement`). `GamePacketHandler.handleMountMovement` has no speed check of its own, so a cheating player could move a mount anywhere.
+- While ridden, the creature has an empty role: it does not fight or act by itself.
+- Mounting changes its role, so **its reference in the world changes**. `HytaleSummons` keeps that reference and would lose a ridden summon. The mount design must find creatures by their id instead.
+- Not checked: flying and swimming mounts.
+
+## What would break existing addons
 HelixCore is at 0.1.0 with no release tag, so this is the cheapest moment.
 
 | Change | Breaks |
@@ -135,11 +227,11 @@ HelixCore is at 0.1.0 with no release tag, so this is the cheapest moment.
 | New methods on API interfaces | Only a mod that implements our interfaces itself, such as a test fake |
 | Pack format | Nothing: every pack of today loads unchanged. A pack that uses the new parts has those entries refused by an older HelixCore |
 
-From the first release on, these are promises: the pack words `kind`, `is:` and `keepOnLogout`, the colon rule, the flag name `beaten:<encounter>`, and the meaning of each `Event` method.
+From the first release on, these are promises: the pack words `kind`, `is:` and `keepOnLogout`, the colon rule, the flag name `beaten:<encounter>`, the signal names `use`, `give` and `talk`, and the meaning of each `Event` method.
 
 ## Tests and order
 
-Tests first, one commit per part: 4, 2, 1, 3, 5. Part 2's contribution kinds use part 4's apply and undo. Beyond the normal cases, each part tests a throwing addon, a `LinkageError`, a closed registration, and a call back into HelixCore from another thread, which must not hang. Part 2 also loads a pack before its mod registers, and tests a missing kind under `not:`.
+Tests first, one commit per part: 4, 2, 1, 6, 3, 5. Part 2's contribution kinds use part 4's apply and undo. Beyond the normal cases, each part tests a throwing addon, a `LinkageError`, a closed registration, and a call back into HelixCore from another thread, which must not hang. Part 2 also loads a pack before its mod registers, and tests a missing kind under `not:`. Part 6 also tests that a failed `take` gives nothing, and that a throwing handler counts as "no".
 
 ## Decisions for the lead
 
@@ -148,3 +240,6 @@ Tests first, one commit per part: 4, 2, 1, 3, 5. Part 2's contribution kinds use
 3. A form's time left stands still while away. **Recommended: yes.** The other choice is that it runs on.
 4. The beaten flag is for the whole server, not per player. **Recommended: yes.** An addon can keep its own list from `onBeaten`.
 5. Boss scaling is counted at spawn only. **Recommended: yes.**
+6. An addon's use handler may stop Hytale's own answer, such as a shop. **Recommended: yes.** Otherwise a dialogue and a shop could open together.
+7. `talk` is fired by dialogues, not by every use. **Recommended: yes.** Otherwise a "talk to" quest would count every shop visit.
+8. Later, one record per individual with a replaceable body, and rivals apart until the lawyer has looked. **Recommended: yes.**
