@@ -186,8 +186,8 @@ The date is empty with no calendar, and for a moment after a start. It never wai
 
 ## Contracts (`api.contracts()`)
 
-Agreements between two groups that the server judges by itself: non-aggression, with or without deposits, and
-deliveries. Anything with items needs the server setting `helixcore:contract-items`, which is off by default.
+Agreements between two groups that the server judges by itself: non-aggression, with or without deposits,
+deliveries, and fighters hired to defeat members of a third group. Anything with items needs the server setting `helixcore:contract-items`, which is off by default.
 
 ```java
 var peace = new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, List.of(), "", 0, 7);
@@ -202,6 +202,10 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
   `collections()` shows what waits for whom. `handIn` and `collect` answer later, so never wait for them on a world's
   thread.
 - `withdraw` before both signed, `cancel` afterwards; a cancellation needs both groups.
+- Hired fighters name a `targetGroupId` and a `goal`. A defeat counts when the target is the victim's main group and the
+  fighters are the killer's. The same player counts once a day, and duels never count.
+- `register` adds a kind of contract of your own. Your mod calls `fulfilled` or `broken` when it is decided. At the end
+  date an undecided one is broken by the doer, or cancelled if your mod is gone. `terms()` lists every kind.
 - `onChange` tells of every step on a background thread. The contract's `state()` and `history()` say how it ended.
 - A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
 

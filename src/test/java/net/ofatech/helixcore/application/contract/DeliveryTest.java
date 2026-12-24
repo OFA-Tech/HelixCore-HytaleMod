@@ -148,7 +148,7 @@ class DeliveryTest {
     }
 
     private ContractService contracts() {
-        ContractService service = new ContractService(store, groups, clock, (one, other) -> false);
+        ContractService service = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
         service.rules(new ContractRules() {
             @Override
             public int offerDays() {

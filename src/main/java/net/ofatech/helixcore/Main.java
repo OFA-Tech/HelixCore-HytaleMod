@@ -1457,6 +1457,7 @@ public final class Main extends JavaPlugin {
                 (player, title, body) -> notices.post(player, title, body),
                 clock);
         ContractService contracts = new ContractService(
+                tables,
                 new JsonContractStore(
                         saved(saves, "contracts.json", JsonContractStore.FORMAT),
                         getDataDirectory().resolve("contracts.json"),

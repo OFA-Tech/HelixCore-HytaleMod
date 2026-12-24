@@ -189,7 +189,7 @@ class ItemTransfersTest {
     }
 
     private void services() {
-        contracts = new ContractService(store, groups, clock, (one, other) -> false);
+        contracts = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
         transfers = new ItemTransfers(contracts, world, Runnable::run, (message, cause) -> problems.add(message));
     }
 

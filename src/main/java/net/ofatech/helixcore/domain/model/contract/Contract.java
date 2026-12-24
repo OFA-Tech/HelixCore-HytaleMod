@@ -3,7 +3,9 @@ package net.ofatech.helixcore.domain.model.contract;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -113,7 +115,7 @@ public record Contract(
     /**
      * What one group proposes to the other.
      *
-     * @param term the id of what is agreed
+     * @param term the id of what is agreed, kept in lower case
      * @param targetGroupId the group the hired fighters fight; blank for any other term
      * @param goal how many of its members they have to defeat; zero for any other term
      * @param days how long it runs once both have signed
@@ -122,6 +124,7 @@ public record Contract(
 
         public Offer {
             Guard.notBlank(term, "term");
+            term = term.toLowerCase(Locale.ROOT);
             Guard.notNull(offeredBy, "offeredBy");
             Guard.notNull(targetGroupId, "targetGroupId");
             owed = List.copyOf(owed);
@@ -238,6 +241,20 @@ public record Contract(
             }
         }
         return with;
+    }
+
+    /** Whether defeating that player counts now: the same one counts once a day. */
+    public boolean counts(UUID victim, long now) {
+        Long last = counted.get(victim);
+        return last == null || now - last >= DAY;
+    }
+
+    /** With one more member of the target defeated. */
+    public Contract defeated(UUID victim, long now) {
+        Map<UUID, Long> next = new HashMap<>(counted);
+        next.put(victim, now);
+        return new Contract(
+                id, offer, parties, state, offeredAt, signedAt, held, progress + 1, next, cancelAgreed, history);
     }
 
     /** Signed by a side too. It counts from that second on when the other had signed already. */

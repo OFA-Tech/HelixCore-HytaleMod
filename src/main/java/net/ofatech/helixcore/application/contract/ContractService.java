@@ -18,11 +18,14 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Ending;
@@ -44,14 +47,24 @@ import net.ofatech.helixcore.domain.ports.ContractStore;
  */
 public final class ContractService implements ContractsApi {
 
-    private static final Set<String> TERMS =
-            Set.of(Contract.NON_AGGRESSION, Contract.DELIVERY, Contract.HIRED_FIGHTERS);
+    /** The terms this service judges by itself. */
+    private static final List<Term> BUILT_IN = List.of(
+            new Term(
+                    Contract.NON_AGGRESSION,
+                    "Non-aggression",
+                    "Neither group kills members of the other or declares war on it."),
+            new Term(Contract.DELIVERY, "Delivery", "One group hands in goods and gets a payment for them."),
+            new Term(
+                    Contract.HIRED_FIGHTERS,
+                    "Hired fighters",
+                    "One group is paid to defeat members of a third group. The same player counts once a day."));
 
     private static final long DAY = 86_400;
 
     /** How long an ended contract stays in the history. */
     private static final long KEPT_FOR = 90 * DAY;
 
+    private final Entries<Term> terms;
     private final ContractStore store;
     private final GroupService groups;
     private final Clock clock;
@@ -67,7 +80,7 @@ public final class ContractService implements ContractsApi {
     /**
      * The groups as they were a moment ago.
      *
-     * @param loaded the sides of the contracts there are, by id
+     * @param loaded the groups the contracts name, by id
      * @param gone those that are certainly over; one in neither is damaged in the save
      */
     private record Known(Map<String, Group> loaded, Set<String> gone, List<Relation> wars) {
@@ -86,7 +99,13 @@ public final class ContractService implements ContractsApi {
      * @param duelling whether two players are in a duel with each other
      */
     public ContractService(
-            ContractStore store, GroupService groups, Clock clock, BiPredicate<PlayerId, PlayerId> duelling) {
+            Tables tables,
+            ContractStore store,
+            GroupService groups,
+            Clock clock,
+            BiPredicate<PlayerId, PlayerId> duelling) {
+        terms = new Entries<>(tables, "contract-terms", "Kinds of contract");
+        BUILT_IN.forEach(term -> register("helixcore", Entries.BUILT_IN, term));
         this.store = store;
         this.groups = groups;
         this.clock = clock;
@@ -129,8 +148,12 @@ public final class ContractService implements ContractsApi {
         if (theirs.isEmpty()) {
             return Result.failure(Error.notFound("Group.NotFound", "There is no such group."));
         }
-        if (!TERMS.contains(offer.term())) {
-            return Result.failure(Error.notFound("Contract.UnknownTerm", "There is no such kind of contract."));
+        if (!terms.containsKey(offer.term())) {
+            return Result.failure(unknownTerm());
+        }
+        if (offer.term().equals(Contract.HIRED_FIGHTERS)
+                && groups.find(offer.targetGroupId()).isEmpty()) {
+            return Result.failure(Error.notFound("Group.NotFound", "There is no such group to fight."));
         }
         if (!offer.owed().isEmpty() && !rules.items()) {
             return Result.failure(itemsOff());
@@ -299,6 +322,61 @@ public final class ContractService implements ContractsApi {
     }
 
     @Override
+    public Subscription register(String modId, int priority, Term term) {
+        return terms.put(modId, priority, term.id(), term);
+    }
+
+    @Override
+    public List<Term> terms() {
+        return List.copyOf(terms.values());
+    }
+
+    @Override
+    public Result<Contract> fulfilled(String contractId) {
+        return byMod(
+                contractId,
+                contract ->
+                        Result.success(new End(Ending.FULFILLED, name(contract, Side.DOER) + " did what was agreed")));
+    }
+
+    @Override
+    public Result<Contract> broken(String contractId, String groupId) {
+        return byMod(
+                contractId,
+                contract -> contract.sideOf(groupId)
+                        .map(side -> Result.success(broken(contract, side, "not doing what was agreed")))
+                        .orElseGet(() -> Result.failure(notYours())));
+    }
+
+    // Ends a contract the way the mod that judges its term says.
+    private Result<Contract> byMod(String contractId, Function<Contract, Result<End>> how) {
+        Known known = known();
+        synchronized (this) {
+            Optional<Contract> found = saved.find(contractId);
+            if (found.isEmpty()) {
+                return Result.failure(notFound());
+            }
+            Contract contract = found.get();
+            String term = contract.offer().term();
+            if (BUILT_IN.stream().anyMatch(one -> one.id().equals(term))) {
+                return Result.failure(
+                        Error.validation("Contract.BuiltIn", "HelixCore judges that kind of contract itself."));
+            }
+            if (!terms.containsKey(term)) {
+                return Result.failure(unknownTerm());
+            }
+            if (contract.state() != State.SIGNED
+                    || judged(known, contract, now()).isPresent()) {
+                return Result.failure(wrongState());
+            }
+            Result<End> end = how.apply(contract);
+            return end.isSuccess()
+                    ? end(contract, end.value().ending(), end.value().text())
+                    : Result.failure(end.error());
+        }
+    }
+
+    @Override
     public synchronized List<Contract> of(String groupId) {
         return all().stream()
                 .filter(contract -> contract.sideOf(groupId).isPresent())
@@ -327,33 +405,51 @@ public final class ContractService implements ContractsApi {
         }
     }
 
-    /** Hears of a player killing another: that breaks non-aggression, unless the victim started the fight. */
+    /**
+     * Hears of a player killing another. That breaks non-aggression, unless the victim started the fight, and counts
+     * for hired fighters either way. A duel is neither.
+     */
     public void killed(PlayerId killer, PlayerId victim) {
         long now = now();
-        if (duelling.test(killer, victim)
-                || fights.startedBy(killer.value(), victim.value(), now)
-                        .filter(victim.value()::equals)
-                        .isPresent()) {
+        if (duelling.test(killer, victim)) {
             return;
         }
+        boolean provoked = fights.startedBy(killer.value(), victim.value(), now)
+                .filter(victim.value()::equals)
+                .isPresent();
         Optional<Group> theirs = groups.of(victim);
         Optional<Group> ours = groups.of(killer);
         if (ours.isPresent() && theirs.isPresent()) {
-            killed(ours.get(), theirs.get(), now);
+            killed(ours.get(), theirs.get(), victim.value(), provoked, now);
         }
     }
 
-    private synchronized void killed(Group ours, Group theirs, long now) {
+    private synchronized void killed(Group ours, Group theirs, UUID victim, boolean provoked, long now) {
         for (Contract contract : saved.contracts()) {
             Optional<Side> side = contract.sideOf(ours.id());
-            if (contract.state() == State.SIGNED
-                    && contract.offer().term().equals(Contract.NON_AGGRESSION)
-                    && now < contract.endsAt()
-                    && side.isPresent()
+            if (contract.state() != State.SIGNED || now >= contract.endsAt() || side.isEmpty()) {
+                continue;
+            }
+            String term = contract.offer().term();
+            if (term.equals(Contract.NON_AGGRESSION)
+                    && !provoked
                     && contract.sideOf(theirs.id()).equals(side.map(Side::other))) {
                 End end = broken(contract, side.get(), "killing a member of " + theirs.name());
                 end(contract, end.ending(), end.text());
+            } else if (term.equals(Contract.HIRED_FIGHTERS)
+                    && side.get() == Side.DOER
+                    && contract.offer().targetGroupId().equals(theirs.id())
+                    && contract.counts(victim, now)) {
+                defeated(contract.defeated(victim, now), theirs);
             }
+        }
+    }
+
+    private void defeated(Contract contract, Group target) {
+        if (contract.progress() < contract.offer().goal()) {
+            change(Step.PROGRESS, contract);
+        } else {
+            end(contract, Ending.FULFILLED, name(contract, Side.DOER) + " defeated enough members of " + target.name());
         }
     }
 
@@ -411,8 +507,11 @@ public final class ContractService implements ContractsApi {
                                 : new End(Ending.CANCELLED, name(contract, side) + " disbanded"));
             }
         }
-        if (contract.parties().values().stream()
-                .anyMatch(party -> !known.loaded().containsKey(party.groupId()))) {
+        if (contract.offer().term().equals(Contract.HIRED_FIGHTERS)
+                && known.gone().contains(contract.offer().targetGroupId())) {
+            return Optional.of(new End(Ending.CANCELLED, "The group to fight disbanded"));
+        }
+        if (!known.loaded().keySet().containsAll(groupsOf(contract))) {
             // Damaged in the save: it cannot act, so nothing is judged until someone repairs it.
             return Optional.empty();
         }
@@ -447,6 +546,9 @@ public final class ContractService implements ContractsApi {
         if (now < contract.endsAt()
                 || saved.moves().stream().anyMatch(move -> move.contractId().equals(contract.id()))) {
             return Optional.empty();
+        }
+        if (!terms.containsKey(contract.offer().term())) {
+            return Optional.of(new End(Ending.CANCELLED, "The mod that judges it is not on this server any more"));
         }
         return Optional.of(
                 goodsMissing && !rules.items()
@@ -499,14 +601,24 @@ public final class ContractService implements ContractsApi {
         Map<String, Group> loaded = new HashMap<>();
         Set<String> gone = new HashSet<>();
         for (Contract contract : saved.contracts()) {
-            for (Party party : contract.parties().values()) {
-                groups.find(party.groupId()).ifPresent(group -> loaded.put(group.id(), group));
-                if (groups.gone(party.groupId())) {
-                    gone.add(party.groupId());
+            for (String id : groupsOf(contract)) {
+                groups.find(id).ifPresent(group -> loaded.put(group.id(), group));
+                if (groups.gone(id)) {
+                    gone.add(id);
                 }
             }
         }
         return new Known(loaded, gone, groups.wars());
+    }
+
+    // Its sides, and the group that hired fighters are sent against.
+    private static Set<String> groupsOf(Contract contract) {
+        Set<String> ids = new HashSet<>();
+        contract.parties().values().forEach(party -> ids.add(party.groupId()));
+        if (contract.offer().term().equals(Contract.HIRED_FIGHTERS)) {
+            ids.add(contract.offer().targetGroupId());
+        }
+        return ids;
     }
 
     // The group's contract, if it is in one of those states.
@@ -516,7 +628,7 @@ public final class ContractService implements ContractsApi {
             return Result.failure(notFound());
         }
         if (contract.get().sideOf(groupId).isEmpty()) {
-            return Result.failure(Error.forbidden("Contract.NotYours", "Your group is not part of that contract."));
+            return Result.failure(notYours());
         }
         // It may be over since the last look, so an offer cannot be signed in between.
         Contract current = contract.get();
@@ -619,6 +731,14 @@ public final class ContractService implements ContractsApi {
 
     private static Error notFound() {
         return Error.notFound("Contract.NotFound", "There is no such contract.");
+    }
+
+    private static Error notYours() {
+        return Error.forbidden("Contract.NotYours", "That group is not part of that contract.");
+    }
+
+    private static Error unknownTerm() {
+        return Error.notFound("Contract.UnknownTerm", "There is no such kind of contract.");
     }
 
     static Error wrongState() {

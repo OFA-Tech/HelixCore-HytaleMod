@@ -95,7 +95,8 @@ class ContractServiceTest {
     }
 
     private ContractService contracts() {
-        ContractService service = new ContractService(store, groups, clock, (one, other) -> duelling);
+        ContractService service =
+                new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> duelling);
         service.announce(Runnable::run, (message, cause) -> problems.add(message));
         service.onChange(change -> heard.add(change.step().name()));
         return service;

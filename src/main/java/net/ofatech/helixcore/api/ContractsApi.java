@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.event.Subscription;
+import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.contract.Contract;
@@ -23,7 +25,7 @@ public interface ContractsApi {
      *
      * @param groupId the group that offers, on the side {@link Contract.Offer#offeredBy()} names
      * @param otherGroupId the group it is offered to
-     * @return the contract, or {@code Group.NotFound}, {@code Contract.AtWar} for non-aggression during a war, {@code
+     * @return the contract, or {@code Group.NotFound} also for the group to fight, {@code Contract.AtWar} for non-aggression during a war, {@code
      *     Contract.TooMany}, {@code Contract.UnknownTerm}, {@code Contract.ItemsOff} or {@code Contract.BadOffer}
      */
     Result<Contract> offer(PlayerId player, String groupId, String otherGroupId, Contract.Offer offer);
@@ -81,6 +83,36 @@ public interface ContractsApi {
      */
     Result<Contract> cancelByAdmin(String contractId);
 
+    /**
+     * Adds a kind of contract that your mod judges: call {@link #fulfilled} or {@link #broken} when it is decided. One
+     * that is still open at its end date is broken by the side that had to do something, or cancelled if no mod
+     * registers its term any more.
+     *
+     * @param modId the mod that adds it
+     * @param priority the highest one is used when several mods add the same id
+     * @return close it to take the term away again
+     */
+    Subscription register(String modId, int priority, Term term);
+
+    /** Every kind of contract there is, by id. HelixCore's own three are among them. */
+    List<Term> terms();
+
+    /**
+     * Ends a signed contract as done, so the doer gets the payment.
+     *
+     * @return the contract, or {@code Contract.NotFound}, {@code Contract.WrongState}, {@code Contract.UnknownTerm} if
+     *     no mod registers its term, or {@code Contract.BuiltIn} for a term HelixCore judges itself
+     */
+    Result<Contract> fulfilled(String contractId);
+
+    /**
+     * Ends a signed contract as broken by one of its groups.
+     *
+     * @return the contract, or what {@link #fulfilled} answers, or {@code Contract.NotYours} if that group is not part
+     *     of it
+     */
+    Result<Contract> broken(String contractId, String groupId);
+
     /** Every contract and offer of a group, the newest first. Ended ones are kept for 90 days. */
     List<Contract> of(String groupId);
 
@@ -95,6 +127,21 @@ public interface ContractsApi {
      * @param listener it can call this API, but not touch a world directly
      */
     void onChange(Consumer<Change> listener);
+
+    /**
+     * A kind of contract.
+     *
+     * @param id such as {@code mymod:escort}; upper and lower case are the same
+     * @param text what is agreed, shown to both groups before they sign
+     */
+    record Term(String id, String name, String text) {
+
+        public Term {
+            Guard.notBlank(id, "id");
+            Guard.notBlank(name, "name");
+            Guard.notBlank(text, "text");
+        }
+    }
 
     /**
      * @param contract as it is after the change
