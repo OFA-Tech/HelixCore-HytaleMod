@@ -12,14 +12,14 @@ for example). You choose once.
 You have six ability slots, shown at the bottom right with their cooldowns and your energy.
 
 1. Bind the keys. "Ability slot 1" to "6", "Skill wheel" and "Accessories" have no keys until you choose them:
-   open your preferences with `/prefs` and go to the key binds. "Character" starts on Ctrl+R; change it there too.
+   open your preferences with `/prefs` and go to the key binds. "Character" starts on Alt + Ability 4 (Alt+H on the default controls); change it there too.
 2. Put an ability in a slot: `/hx-slot 1 <ability>`, or right-click it in the skill wheel and click a slot.
 3. Press the key.
 
 `/hx-wheel` (or its key) opens the skill wheel: categories on the inner ring, groups on the middle one, powers
 on the outer one. Point at a power to read about it in the panel beside the wheel; click it to use it.
 
-Ctrl+R (the "Character" key) or `/hx-hub` opens your character page. Its tabs are Character (level, attributes, genes,
+Alt + Ability 4 (the "Character" key; Alt+H on the default controls) or `/hx-hub` opens your character page. Its tabs are Character (level, attributes, genes,
 classes and titles), Skills, Quests, Shop, Group and Summons. Everything is a card: one with a button can be
 used now, one with a lock says why it is locked, one with a check is done. Disbanding or leaving a group asks
 for a second press.

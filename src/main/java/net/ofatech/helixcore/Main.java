@@ -20,6 +20,7 @@ import net.ofatech.controlcore.domain.event.PlayerLeft;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.hud.HudElement;
 import net.ofatech.controlcore.domain.model.hud.ToastLevel;
+import net.ofatech.controlcore.domain.model.keys.GameAction;
 import net.ofatech.controlcore.domain.model.keys.Key;
 import net.ofatech.controlcore.domain.model.keys.KeyAction;
 import net.ofatech.controlcore.domain.model.keys.KeyBinds;
@@ -1647,7 +1648,7 @@ public final class Main extends JavaPlugin {
                         .displayName("Character")
                         .describedAs("Opens your character: level, skills, quests, shop, group and summons;"
                                 + " /hx-hub does the same.")
-                        .defaultKeys(Key.CTRL, Key.R)
+                        .defaultKeys(Key.ALT, GameAction.ABILITY_4)
                         .onPress(hub::open));
         command(
                 "hx-construct-save",

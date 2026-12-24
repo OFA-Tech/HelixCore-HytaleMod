@@ -15,7 +15,7 @@ is in `%APPDATA%\Hytale\UserData\Logs\<date>_client.log`.
 | 1 | Start the server | One line per mod; no "HelixCore is off" line | `Main.setup`, ControlCore API version |
 | 2 | Join | No page opens (there is no race to pick) and you stay connected | `HytaleSlotHud`, `Grimoire/SlotHud.ui`, `SlotCell.ui`, `Kit.ui`: the HUD is the first custom UI the client loads |
 | 3 | Look at the bottom right | Six pixel-art slots, each with a key badge and "Empty" under it | the sprites and their nine-slice borders in `Kit.ui`; the scale `TEXEL` in `tools/gen_ui.py` |
-| 4 | Ctrl+R, then `/hx-hub` | Both open the hub: a leather book cover with a rail of six tabs and a parchment page; "No species", level 1 | `HytaleHub`, `Grimoire/Hub.ui`, `HubCard.ui`, `HubTab.ui`, `HubBar.ui` |
+| 4 | Alt+H (Alt + Ability 4), then `/hx-hub` | Both open the hub: a leather book cover with a rail of six tabs and a parchment page; "No species", level 1 | `HytaleHub`, `Grimoire/Hub.ui`, `HubCard.ui`, `HubTab.ui`, `HubBar.ui` |
 | 5 | In the hub, click each tab | Each says there is nothing yet (no trees, no quests, an empty shop) | `HubTabs` |
 | 6 | `/hx-wheel` | Three ring bands and a panel saying "You have no powers yet." | `HytaleWheel`, `Grimoire/Wheel.ui`, `wheel_rings@2x.png` |
 | 7 | `/hx-xp 500` | A card "Level up" at the top of the screen for 5 s; the hub shows the new level | `NoticeService`, `HytaleNotice`, `Notice.ui` |
