@@ -181,6 +181,14 @@ A group has a type (its rules), a rank per member, experience from what members 
 - `reward` makes a member's signal worth group experience; `share` also fires it for the members near them.
 - The action target `GROUP` reaches the other members in range: a roar that strengthens the pack.
 
+## Factions (`api.factions()`)
+
+Groups joined into one. Only group types that can go to war take part. `invite` offers another group to join, or to
+found a faction with a new name; `accept` takes the offer. Offers are not kept through a restart. A group decides
+itself whether it joins or `leave`s; only the leading group can invite, `remove` and hand over the `lead`. In every
+call the player needs the group's permission for relationships. A faction with one group left ends, and `end` ends
+one for admins. `onChange` tells what happened once it is saved.
+
 ## Calendar (`api.calendar()`)
 
 `kept()` says whether a pack gave the server a calendar, `seasons()` lists its seasons with their days, and

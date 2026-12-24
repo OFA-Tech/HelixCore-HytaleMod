@@ -94,6 +94,9 @@ public interface HelixCoreApi {
      */
     GroupsApi groups();
 
+    /** Groups joined into factions. */
+    FactionsApi factions();
+
     /** Contracts between two groups that the server judges by itself. */
     ContractsApi contracts();
 

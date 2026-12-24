@@ -70,6 +70,8 @@ public final class GroupService implements GroupsApi {
 
     private final Relations relations;
 
+    private final Factions factions = new Factions(this);
+
     private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<Relation.Change>> relationListeners = new CopyOnWriteArrayList<>();
     /** Changes the listeners are not told of yet. */
@@ -119,6 +121,7 @@ public final class GroupService implements GroupsApi {
         long loaded = clock.instant().getEpochSecond();
         SavedGroups saved = store.load();
         saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
+        factions.load(saved.factions());
         relations = new Relations(saved.relations().stream()
                 .filter(relation -> groups.containsKey(relation.first()) && groups.containsKey(relation.second()))
                 .toList());
@@ -271,6 +274,9 @@ public final class GroupService implements GroupsApi {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.length() < 2 || trimmed.length() > 24) {
             return Result.failure(Error.validation("Group.BadName", "A group's name has 2 to 24 characters."));
+        }
+        if (factions.named(trimmed)) {
+            return Result.failure(Error.conflict("Group.NameTaken", "A faction is already called that."));
         }
         Group group = new Group(UUID.randomUUID().toString(), trimmed, type, owner.value(), now());
         entered(group, owner.value());
@@ -488,6 +494,7 @@ public final class GroupService implements GroupsApi {
     private void end(Group group) {
         groups.remove(group.id());
         nearbyCounts.remove(group.id());
+        factions.dropped(group.id());
         relations.of(group.id()).forEach(relation -> changed(Relation.Step.ENDED, relation));
         relations.drop(group.id());
     }
@@ -507,6 +514,31 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized List<Relation> relations(String groupId) {
         return relations.of(sideId(groupId));
+    }
+
+    public net.ofatech.helixcore.api.FactionsApi factions() {
+        return factions;
+    }
+
+    /** Whether a group or a faction is called that, whatever the capitals. */
+    synchronized boolean nameTaken(String name) {
+        return factions.named(name)
+                || groups.values().stream().anyMatch(group -> group.name().equalsIgnoreCase(name));
+    }
+
+    boolean heldBack(String groupId) {
+        return store.heldBack(groupId);
+    }
+
+    /** Saves a change to the factions and then tells of it. */
+    void changedFactions() {
+        save();
+        tell();
+    }
+
+    /** Something listeners hear at the next {@link #tell}. */
+    void later(Runnable change) {
+        news.add(change);
     }
 
     /** Whose side a group is on in relationships: itself. */
@@ -1001,7 +1033,7 @@ public final class GroupService implements GroupsApi {
         news.add(() -> hear(relationListeners, new Relation.Change(step, relation)));
     }
 
-    private <T> void hear(List<Consumer<T>> all, T change) {
+    <T> void hear(List<Consumer<T>> all, T change) {
         for (Consumer<T> listener : all) {
             try {
                 listener.accept(change);
@@ -1271,11 +1303,11 @@ public final class GroupService implements GroupsApi {
                 .forEach(group -> groups.put(group.id(), group.withoutMain(member)));
     }
 
-    private Group.Type type(Group group) {
+    Group.Type type(Group group) {
         return types.getOrDefault(group.type(), Group.Type.PARTY);
     }
 
-    private long now() {
+    long now() {
         return clock.instant().getEpochSecond();
     }
 
@@ -1472,7 +1504,7 @@ public final class GroupService implements GroupsApi {
     }
 
     private void save() {
-        store.save(new SavedGroups(List.copyOf(groups.values()), relations.all(), waiting));
+        store.save(new SavedGroups(List.copyOf(groups.values()), relations.all(), waiting, factions.all()));
     }
 
     private boolean fits(Group.Perk perk, Group group) {

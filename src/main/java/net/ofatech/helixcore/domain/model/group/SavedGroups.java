@@ -10,10 +10,17 @@ import java.util.UUID;
  * @param groups every group
  * @param relations every relationship between two of them
  * @param waiting by player: who has no main group for now
+ * @param factions every faction
  */
-public record SavedGroups(List<Group> groups, List<Relation> relations, Map<UUID, Waiting> waiting) {
+public record SavedGroups(
+        List<Group> groups, List<Relation> relations, Map<UUID, Waiting> waiting, List<Faction> factions) {
 
     public static final SavedGroups EMPTY = new SavedGroups(List.of(), List.of());
+
+    /** No factions. */
+    public SavedGroups(List<Group> groups, List<Relation> relations, Map<UUID, Waiting> waiting) {
+        this(groups, relations, waiting, List.of());
+    }
 
     /** Nobody waits for a main group. */
     public SavedGroups(List<Group> groups, List<Relation> relations) {
@@ -24,5 +31,6 @@ public record SavedGroups(List<Group> groups, List<Relation> relations, Map<UUID
         groups = List.copyOf(groups);
         relations = List.copyOf(relations);
         waiting = Map.copyOf(waiting);
+        factions = List.copyOf(factions);
     }
 }

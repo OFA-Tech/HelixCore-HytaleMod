@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.api.SaveFormat;
+import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.Relation.Benefit;
@@ -258,7 +259,12 @@ class JsonGroupStoreTest {
     @Test
     void aProtectedSaveIsReportedOnce() throws IOException {
         saves.restart();
-        saves.file(file, SaveFormat.version(2).upgrade(0, old -> old).upgrade(1, old -> old))
+        saves.file(
+                        file,
+                        SaveFormat.version(3)
+                                .upgrade(0, old -> old)
+                                .upgrade(1, old -> old)
+                                .upgrade(2, old -> old))
                 .write("{\"later\":true}");
         String newer = Files.readString(file);
         JsonGroupStore older = restarted();
@@ -271,6 +277,75 @@ class JsonGroupStoreTest {
         assertThat(older.kept()).isFalse();
         assertThat(problems).singleElement().asString().contains("Could not save the groups");
         assertThat(file).hasContent(newer);
+    }
+
+    private static Faction pact() {
+        return new Faction("faction:p", "Pact", "g1", Map.of("g1", 5L, "g2", 9L));
+    }
+
+    private static SavedGroups two(Faction... factions) {
+        return new SavedGroups(List.of(now("g1", ANA), now("g2", BO)), List.of(), Map.of(), List.of(factions));
+    }
+
+    @Test
+    void factionsAreKept() {
+        store.save(two(pact()));
+
+        assertThat(restarted().load()).isEqualTo(two(pact()));
+    }
+
+    @Test
+    void aBuildBeforeFactionsLeavesTheFileAlone() throws IOException {
+        store.save(two(pact()));
+        String newer = Files.readString(file);
+        saves.restart();
+        JsonGroupStore older = new JsonGroupStore(
+                saves.file(file, SaveFormat.version(1).upgrade(0, old -> old)),
+                file,
+                (message, cause) -> problems.add(message));
+
+        assertThat(older.load()).isEqualTo(SavedGroups.EMPTY);
+        assertThat(older.kept()).isFalse();
+        assertThat(older.unread("g1")).isTrue();
+        older.save(SavedGroups.EMPTY);
+
+        assertThat(file).hasContent(newer);
+    }
+
+    @Test
+    void aDamagedFactionIsWrittenBackAndItsGroupsAndRelationsAreHeld() throws IOException {
+        store.save(two(pact()));
+        Relation war = new Relation("faction:p", "g3", Relation.Kind.WAR, 5);
+        store.save(new SavedGroups(
+                List.of(now("g1", ANA), now("g2", BO), now("g3", CY)), List.of(war), Map.of(), List.of(pact())));
+        Files.writeString(file, Files.readString(file).replace("\"lead\":\"g1\"", "\"lead\":\"nobody\""));
+        store = restarted();
+
+        SavedGroups loaded = store.load();
+        store.save(loaded);
+
+        assertThat(loaded.factions()).isEmpty();
+        assertThat(loaded.relations()).isEmpty();
+        assertThat(store.heldBack("g1")).isTrue();
+        assertThat(store.heldBack("g2")).isTrue();
+        assertThat(store.heldBack("g3")).isFalse();
+        assertThat(Files.readString(file)).contains("nobody", "\"faction:p\"", "Pact");
+        assertThat(restarted().load().relations()).isEmpty();
+    }
+
+    @Test
+    void aFactionWithADamagedGroupWaitsWhole() throws IOException {
+        store.save(two(pact()));
+        Files.writeString(file, Files.readString(file).replace("\"name\":\"Pack g2\"", "\"name\":\"\""));
+        store = restarted();
+
+        SavedGroups loaded = store.load();
+        store.save(loaded);
+
+        assertThat(loaded.factions()).isEmpty();
+        assertThat(store.heldBack("g1")).isTrue();
+        Files.writeString(file, Files.readString(file).replace("\"name\":\"\"", "\"name\":\"Pack g2\""));
+        assertThat(restarted().load().factions()).containsExactly(pact());
     }
 
     @Test

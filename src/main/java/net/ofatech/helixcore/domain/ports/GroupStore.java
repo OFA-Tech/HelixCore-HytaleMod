@@ -22,6 +22,11 @@ public interface GroupStore {
     boolean unread(String groupId);
 
     /**
+     * @return whether that group is in a faction that is damaged in the save, so it must not join another
+     */
+    boolean heldBack(String groupId);
+
+    /**
      * @return whether changes are being kept; false when the save is protected or the last write failed
      */
     boolean kept();

@@ -34,6 +34,7 @@ import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.ContractsApi;
 import net.ofatech.helixcore.api.CreaturesApi;
 import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.api.FactionsApi;
 import net.ofatech.helixcore.api.FormsApi;
 import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.api.GroupsApi;
@@ -2503,6 +2504,11 @@ public final class Main extends JavaPlugin {
             @Override
             public GroupsApi groups() {
                 return groups;
+            }
+
+            @Override
+            public FactionsApi factions() {
+                return groups.factions();
             }
 
             @Override

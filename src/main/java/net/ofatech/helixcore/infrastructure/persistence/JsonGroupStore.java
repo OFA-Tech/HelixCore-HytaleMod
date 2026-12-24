@@ -5,9 +5,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +20,7 @@ import java.util.stream.Collectors;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
@@ -27,8 +30,9 @@ import net.ofatech.helixcore.domain.ports.GroupStore;
 /** Keeps the groups and their relationships in one JSON file in the mod's data folder. */
 public final class JsonGroupStore implements GroupStore {
 
-    /** Version 0 was a plain list of groups that each named their allies. */
-    public static final SaveFormat FORMAT = SaveFormat.version(1).upgrade(0, GroupUpgrades::relations);
+    /** Version 0 was a plain list of groups that each named their allies; factions came with version 2. */
+    public static final SaveFormat FORMAT =
+            SaveFormat.version(2).upgrade(0, GroupUpgrades::relations).upgrade(1, old -> old);
 
     private static final Gson GSON = new Gson();
 
@@ -40,6 +44,10 @@ public final class JsonGroupStore implements GroupStore {
 
     /** The same for relationships, with those that name a damaged group: they count again once it is repaired. */
     private final List<JsonElement> keptRelations = new ArrayList<>();
+
+    private final List<JsonElement> keptFactions = new ArrayList<>();
+    /** The groups named by a faction that was set aside. */
+    private final Set<String> heldBack = new HashSet<>();
 
     /** Whether any group may be missing, because the save or an entry's id could not be read. */
     private boolean anyUnread;
@@ -62,6 +70,8 @@ public final class JsonGroupStore implements GroupStore {
     public synchronized SavedGroups load() {
         damagedGroups.clear();
         keptRelations.clear();
+        keptFactions.clear();
+        heldBack.clear();
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         kept = switch (save.state()) {
@@ -75,6 +85,7 @@ public final class JsonGroupStore implements GroupStore {
         JsonArray groups;
         JsonArray relations;
         JsonObject waiting;
+        JsonArray factions;
         try {
             JsonObject saved = GSON.fromJson(json.get(), JsonObject.class);
             if (!saved.has("groups")) {
@@ -85,6 +96,8 @@ public final class JsonGroupStore implements GroupStore {
             relations = listed == null || listed.isJsonNull() ? new JsonArray() : listed.getAsJsonArray();
             JsonElement waits = saved.get("waiting");
             waiting = waits == null || waits.isJsonNull() ? new JsonObject() : waits.getAsJsonObject();
+            JsonElement joined = saved.get("factions");
+            factions = joined == null || joined.isJsonNull() ? new JsonArray() : joined.getAsJsonArray();
         } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
@@ -107,6 +120,32 @@ public final class JsonGroupStore implements GroupStore {
                 (entry, cause) -> keptRelations.add(entry)));
         Set<String> damaged = damagedIds();
         read.forEach(group -> damaged.remove(group.id()));
+        List<Faction> joined = new ArrayList<>(JsonEntries.each(
+                factions,
+                file,
+                "faction",
+                entry -> GSON.fromJson(entry, Faction.class),
+                errors,
+                (entry, cause) -> keptFactions.add(entry)));
+        Set<String> groupIds = read.stream().map(Group::id).collect(Collectors.toSet());
+        // A faction with a group that cannot be read waits whole, or it would end over a mistake in the file.
+        joined.removeIf(faction -> {
+            boolean waits = faction.joined().keySet().stream().anyMatch(id -> !groupIds.contains(id) && unread(id));
+            if (waits) {
+                keptFactions.add(GSON.toJsonTree(faction));
+            }
+            return waits;
+        });
+        for (JsonElement entry : keptFactions) {
+            if (entry instanceof JsonObject faction) {
+                if (faction.get("joined") instanceof JsonObject members) {
+                    heldBack.addAll(members.keySet());
+                }
+                if (faction.get("id") instanceof JsonPrimitive id) {
+                    damaged.add(id.getAsString());
+                }
+            }
+        }
         between.removeIf(relation -> {
             boolean waits = damaged.contains(relation.first()) || damaged.contains(relation.second());
             if (waits) {
@@ -114,7 +153,7 @@ public final class JsonGroupStore implements GroupStore {
             }
             return waits;
         });
-        return new SavedGroups(read, between, waiting(waiting));
+        return new SavedGroups(read, between, waiting(waiting), joined);
     }
 
     // One that cannot be read is left out: that player gets a main group at once.
@@ -145,6 +184,7 @@ public final class JsonGroupStore implements GroupStore {
         all.add("groups", list(groups.groups(), damagedGroups));
         all.add("relations", list(groups.relations(), keptRelations));
         all.add("waiting", GSON.toJsonTree(groups.waiting()));
+        all.add("factions", list(groups.factions(), keptFactions));
         Result<Void> written = save.write(GSON.toJson(all));
         kept = written.isSuccess();
         // Groups are saved at every change, so a save that keeps failing is reported once.
@@ -159,6 +199,11 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public synchronized boolean unread(String groupId) {
         return anyUnread || damagedIds().contains(groupId) || damagedIds().size() < damagedGroups.size();
+    }
+
+    @Override
+    public synchronized boolean heldBack(String groupId) {
+        return heldBack.contains(groupId);
     }
 
     @Override

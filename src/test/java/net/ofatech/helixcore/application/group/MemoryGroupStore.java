@@ -16,6 +16,9 @@ public final class MemoryGroupStore implements GroupStore {
     /** The groups that are damaged in the save, by id. */
     public final Set<String> unread = new HashSet<>();
 
+    /** The groups whose faction is damaged in the save, by id. */
+    public final Set<String> heldBack = new HashSet<>();
+
     void holds(Group... groups) {
         saved = new SavedGroups(List.of(groups), List.of());
     }
@@ -33,6 +36,11 @@ public final class MemoryGroupStore implements GroupStore {
     @Override
     public boolean unread(String groupId) {
         return unread.contains(groupId);
+    }
+
+    @Override
+    public boolean heldBack(String groupId) {
+        return heldBack.contains(groupId);
     }
 
     @Override
