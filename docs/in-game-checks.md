@@ -26,6 +26,10 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | HelixCore loads after Hytale's NPC plugin, so its attitude rules can be added | Start the server and look for an error naming `Attitudes` | The Hytale plugins named in `manifest_dependencies` in `gradle.properties` |
 | A creature's hit on a player names the creature as its source, so the grudge notice shows | Hurt a creature that remembers until it is hostile, wait an hour, let it hit you: "This ... remembers you." again | `HytaleActors.Hits`: read the shooter from a projectile's source too |
 | `/hx-creatures-forget` also reaches a creature that was not loaded | Anger a creature, leave until it unloads, use the command, come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
+| Hytale knows the `HelixReward` action before it reads encounter files | Start the server with an encounter that uses it and look for an unknown action in the log | The Hytale plugins named in `manifest_dependencies`, or listen for a world event signal in `HytaleEncounters` |
+| Everything an encounter spawns shares its spawn lineage, also after a role change | Fight only creatures it spawned, in each phase, and see that you are paid | Mark the creatures when they spawn, in `HytaleEncounters` |
+| An arrow or a spell names the player who shot it as its source | Fight an encounter only from afar and see that you are paid | `HytaleEncounters.Fights`: read the shooter from the projectile |
+| Healing a fighter with a HelixCore ability gets the healer paid | Heal someone who fought, without hitting anything | The heal action in `HytaleActions` |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
 
 ## Designed, not built yet
@@ -35,7 +39,5 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 | Assumed | How to check | If it is wrong |
 |---|---|---|
 | A boss keeps its health when its role changes | Watch the boss bar at a phase change | Copy the health part across in `HytaleEncounters` |
-| Everything an encounter spawns shares its spawn lineage | Start the sample and list who belongs to it | Mark the creatures when they spawn |
-| Our reward action is known before Hytale reads encounter files | Start the server and look for an unknown action in the log | Fix the load order in the manifest, or listen for a world event signal |
 | The boss bar shows and goes away | Fight, leave the area, come back, win | Hytale's own part; correct the sample file |
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |

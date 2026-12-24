@@ -37,6 +37,7 @@ import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.Race;
@@ -348,6 +349,21 @@ public final class JsonPacks implements PacksApi {
                                             ? Optional.of(memory(o.getAsJsonObject("memory")))
                                             : Optional.empty()));
         });
+        each(
+                pack,
+                "encounterRewards",
+                name,
+                problems,
+                o -> api.encounters()
+                        .reward(
+                                PACKS,
+                                0,
+                                new EncounterReward(
+                                        text(o, "id"),
+                                        actions(o, "actions"),
+                                        o.has("waitHours")
+                                                ? millis(number(o, "waitHours") * 3600)
+                                                : EncounterReward.DEFAULT_COOLDOWN)));
         each(pack, "summons", name, problems, o -> {
             Optional<Cost> upkeep = Optional.empty();
             if (o.has("upkeep")) {

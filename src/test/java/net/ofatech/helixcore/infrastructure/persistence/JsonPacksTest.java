@@ -24,6 +24,7 @@ import net.ofatech.helixcore.domain.model.action.Action.Target;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
@@ -101,6 +102,22 @@ class JsonPacksTest {
                         -0.6,
                         0.7,
                         new CreatureMemory.Learning(0.1, 0.05, 0.1, 0.9, 16, 0.02, 12)));
+    }
+
+    @Test
+    void anEncounterRewardWaitsTwentyHoursUnlessItsPackSaysOtherwise() {
+        assertThat(packs.load("den.json", """
+                {"encounterRewards": [{"id": "mypack:den", "actions": [{"do": "xp", "amount": 50}]}]}""")).isEmpty();
+        assertThat(only(EncounterReward.class))
+                .isEqualTo(new EncounterReward("mypack:den", List.of(new Action.Xp(50)), Duration.ofHours(20)));
+
+        calls.clear();
+        assertThat(packs.load("daily.json", """
+                {"encounterRewards": [{"actions": []}, {"id": "mypack:den", "waitHours": 0.5}]}"""))
+                .singleElement()
+                .asString()
+                .startsWith("daily.json: encounterRewards[0]");
+        assertThat(only(EncounterReward.class).cooldown()).isEqualTo(Duration.ofMinutes(30));
     }
 
     @Test

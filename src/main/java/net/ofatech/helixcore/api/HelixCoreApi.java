@@ -83,6 +83,9 @@ public interface HelixCoreApi {
     /** What creatures remember about players. */
     MemoryApi memory();
 
+    /** Who fought in Hytale's encounters, and what they are paid. */
+    EncountersApi encounters();
+
     /**
      * @return parties, guilds and clans whose members share perks
      */

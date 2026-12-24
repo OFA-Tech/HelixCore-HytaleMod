@@ -56,6 +56,7 @@ import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
+import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
@@ -95,6 +96,7 @@ import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
+import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
@@ -136,6 +138,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleCreatureMemory;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleDrill;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEncounters;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleEnergy;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleFacts;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHomes;
@@ -507,6 +510,21 @@ public final class Main extends JavaPlugin {
                         joined -> actions.restore(joined.player().id()));
         actions.present(holder -> npc.test(holder)
                 || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
+        EncounterService encounters = new EncounterService(
+                tables,
+                new JsonStateStore<>(
+                        data, "encounter-rewards", EncounterReward.State.class, EncounterReward.State.EMPTY),
+                player -> com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value()) != null,
+                (player, signal) -> progress.signal(player, signal, 1),
+                (player, prize) -> actions.run(player, prize),
+                clock,
+                errors);
+        encounters.announce(news);
+        HytaleEncounters encounterWorld = new HytaleEncounters(encounters, errors);
+        encounterWorld.registerAction();
+        getEntityStoreRegistry().registerSystem(encounterWorld.tracker());
+        getEntityStoreRegistry().registerSystem(encounterWorld.fights());
+        actionWorld.healed((healer, healed) -> encounters.healed(PlayerId.of(healer), PlayerId.of(healed)));
         AgingService aging = new AgingService(
                 tables,
                 new JsonStateStore<>(data, "aging", Aging.State.class, Aging.State.EMPTY),
@@ -2050,6 +2068,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.MemoryApi memory() {
                 return memories;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.EncountersApi encounters() {
+                return encounters;
             }
 
             @Override

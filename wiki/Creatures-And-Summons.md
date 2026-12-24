@@ -71,6 +71,31 @@ memory.forget(playerId);                        // every creature, also those no
 Only creatures in the world can be read or changed; for others there is nothing to read and a change does nothing.
 `/hx-creatures-forget <player>` does the same as `forget`.
 
+## Encounter rewards
+
+Hytale runs its own encounters, from files in `Server/EncounterManager`. HelixCore adds one action to them, which pays
+the players who fought:
+
+```json
+{"Type": "HelixReward", "Reward": "mypack:den"}
+```
+
+A pack says what that name gives:
+
+```json
+"encounterRewards": [{"id": "mypack:den", "waitHours": 20,
+                      "actions": [{"do": "giveItem", "item": "Example_Item"}, {"do": "xp", "amount": 50}]}]
+```
+
+- **Who is paid**: players who hurt, or were hurt by, a creature the encounter spawned, and players who healed one of
+  them with a HelixCore `heal` action. Standing near does not count, and whoever left the server is not paid.
+- Each of them gets the signal `encounter:mypack:den` and the actions, once in a run of the encounter.
+- The same player is not paid for the same name again for `waitHours`: 20 unless the pack says otherwise, 0 for no
+  wait. A name no pack registered only fires its signal, with the 20 hours.
+- If the encounter unloads, its list of fighters starts again.
+
+In code, `api.encounters()` registers rewards, reads who fought in a run and tells listeners who was paid.
+
 ## Summons
 
 A `Summon` is a creature a player owns a number of and calls to their side:

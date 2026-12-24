@@ -148,7 +148,7 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 - A reaction runs its actions for the player a signal fires for. HelixCore fires `kill`, `kill:<NPC role>`,
   `kill:player`, `kill-level` (amount: the level of the creature killed), `death`, `level-up`, `level:<n>`,
   `quest:<id>`, `quest-failed:<id>`, `ability:<id>`, `combo:<id>`, `form:<id>`, `choice:<id>`, `unlock:<id>`,
-  `buy:<id>` and `capture:<id>`.
+  `buy:<id>`, `capture:<id>` and `encounter:<reward>`.
 - A creature's abilities should be scripted ones: an NPC uses them by itself while it fights and pays no energy.
 
 - `activation`: `press` (default) or `toggle`. `stacking`: `add`, `multiply` or `max`.

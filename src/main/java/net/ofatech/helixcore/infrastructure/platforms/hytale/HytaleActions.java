@@ -20,6 +20,7 @@ import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageCause;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.modules.physics.component.Velocity;
 import com.hypixel.hytale.server.core.modules.projectile.ProjectileModule;
@@ -67,6 +68,13 @@ public final class HytaleActions implements ActionWorld {
 
     public void regards(Regards regards) {
         this.regards = regards;
+    }
+
+    private volatile BiConsumer<UUID, UUID> healed = (healer, player) -> {};
+
+    /** @param healed hears a player whose action gave another player health, and that player */
+    public void healed(BiConsumer<UUID, UUID> healed) {
+        this.healed = healed;
     }
 
     private volatile Rites rites = (player, blockId, blocks) -> {};
@@ -235,8 +243,16 @@ public final class HytaleActions implements ActionWorld {
             case Action.Heal heal -> {
                 for (Ref<EntityStore> target : targets(heal.target(), heal.range(), self, commands)) {
                     EntityStatMap stats = commands.getComponent(target, EntityStatMap.getComponentType());
-                    if (stats != null) {
-                        stats.addStatValue(DefaultEntityStatTypes.getHealth(), (float) heal.amount());
+                    if (stats == null) {
+                        continue;
+                    }
+                    EntityStatValue health = stats.get(DefaultEntityStatTypes.getHealth());
+                    float before = health == null ? 0 : health.get();
+                    float after = stats.addStatValue(DefaultEntityStatTypes.getHealth(), (float) heal.amount());
+                    UUID healer = playerId(self, commands);
+                    UUID player = playerId(target, commands);
+                    if (after > before && healer != null && player != null && !healer.equals(player)) {
+                        healed.accept(healer, player);
                     }
                 }
             }
