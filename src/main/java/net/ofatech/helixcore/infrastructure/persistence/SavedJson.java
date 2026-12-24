@@ -26,9 +26,13 @@ public final class SavedJson {
         }
     }
 
-    static void write(Save save, String json, String what, Path file, BiConsumer<String, Throwable> errors) {
-        save.write(json)
+    /**
+     * @return whether it was saved; if not, {@code errors} was told
+     */
+    static boolean write(Save save, String json, String what, Path file, BiConsumer<String, Throwable> errors) {
+        return save.write(json)
                 .onFailure(error -> errors.accept(
-                        "Could not save " + what + " to " + file, new IllegalStateException(error.code())));
+                        "Could not save " + what + " to " + file, new IllegalStateException(error.code())))
+                .isSuccess();
     }
 }
