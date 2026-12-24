@@ -102,7 +102,7 @@ class SignalServiceTest {
     @Test
     void aFullQueueDropsTheNewEventsAndNamesTheSlowestModOnce() {
         signals.listen("quick", "kill", event -> now += 1);
-        signals.listen("slow", "kill", event -> now += 50);
+        signals.listen("turtle", "kill", event -> now += 50);
         fill();
         queue.remove().run();
         signals.tell(ANA, "kill", 1, Details.NONE);
@@ -112,7 +112,7 @@ class SignalServiceTest {
         signals.tell(ANA, "kill", 1, Details.NONE);
         signals.tell(ANA, "kill", 1, Details.NONE);
         assertThat(queue).hasSize(1024);
-        assertThat(errors).singleElement().asString().contains("slow").doesNotContain("quick");
+        assertThat(errors).singleElement().asString().contains("turtle").doesNotContain("quick");
         runAll();
 
         fill();
@@ -144,26 +144,34 @@ class SignalServiceTest {
         signals.tell(ANA, "kill", 1, Details.NONE);
         runAll();
         old.close();
-        signals.listen("slow", "kill", event -> now += 50);
+        signals.listen("turtle", "kill", event -> now += 50);
         fill();
         queue.remove().run();
         fill();
-        assertThat(errors).singleElement().asString().contains("slow");
+        assertThat(errors).singleElement().asString().contains("turtle");
     }
 
     @Test
     void aServerThatStopsRefusesQuietly() {
-        SignalService stopping = new SignalService(
+        boolean[] stopping = {true};
+        SignalService signals = new SignalService(
                 work -> {
-                    throw new RejectedExecutionException();
+                    if (stopping[0]) {
+                        throw new RejectedExecutionException();
+                    }
+                    queue.add(work);
                 },
                 () -> now,
                 (message, error) -> errors.add(message));
-        stopping.listen("mymod", "kill", noting("mymod"));
+        signals.listen("mymod", "kill", noting("mymod"));
         for (int i = 0; i < 2000; i++) {
-            stopping.tell(ANA, "kill", 1, Details.NONE);
+            signals.tell(ANA, "kill", 1, Details.NONE);
         }
         assertThat(errors).isEmpty();
+
+        stopping[0] = false;
+        signals.tell(ANA, "kill", 1, Details.NONE);
+        assertThat(queue).as("what was refused holds no place").hasSize(1);
     }
 
     @Test
