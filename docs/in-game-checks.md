@@ -63,7 +63,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | With an item in hand the key still uses the NPC, and the held item is the one in the event | Give a listed item with the key, and try an item that has a use of its own | `HytaleNpcs.Held`: give through a page with an empty hand |
 | Taking the item inside the use event leaves no ghost item and no error | Give one of a stack and the last one, then check the bag and the log | `HytaleNpcs.Held.take`: take on the next tick, and count the gift only then |
 | Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
-| The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again | `HytaleNpcs.prompt` |
+| The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |
 
 ## Designed, not built yet
 

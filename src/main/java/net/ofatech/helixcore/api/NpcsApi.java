@@ -54,7 +54,9 @@ public interface NpcsApi {
         /**
          * Takes items out of the hand: all of them or none. Only this makes it a gift. It takes whatever is in the
          * hand, also an item with data of its own, such as a named or empowered one, so ask {@link #plain()} first
-         * unless you want those too. Works only until the handler returns, and on its thread.
+         * unless you want those too. What is taken stays taken, also if you then return {@code false} or throw: the
+         * {@code give} signals fire and the game's own answer still comes. Works only until the handler returns, and on
+         * its thread.
          *
          * @param count at least 1
          * @return whether they were taken

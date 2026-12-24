@@ -286,6 +286,16 @@ public final class HytaleNpcs implements NpcWorld {
                 @Nonnull Ref<EntityStore> ref,
                 @Nonnull RemoveReason reason,
                 @Nonnull Store<EntityStore> store,
-                @Nonnull CommandBuffer<EntityStore> commands) {}
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            // One that only unloads comes back with its prompt saved on it, and closing must still be able to take it
+            // off.
+            if (reason == RemoveReason.UNLOAD) {
+                return;
+            }
+            UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+            if (id != null) {
+                prompted.remove(id.getUuid());
+            }
+        }
     }
 }
