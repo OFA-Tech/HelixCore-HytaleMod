@@ -1,0 +1,70 @@
+package net.ofatech.helixcore.application.group;
+
+import java.util.Optional;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.group.Group;
+
+/**
+ * What {@code /hx-group-ally} and {@code /hx-group-unally} do: from the group the player selected to the main group
+ * of the other player, unless another of theirs is named. The answers name both groups.
+ */
+public final class AllianceCommands {
+
+    private final GroupService groups;
+
+    public AllianceCommands(GroupService groups) {
+        this.groups = groups;
+    }
+
+    /**
+     * @param otherName the other player's name, for the answer
+     * @param named the name of the other player's group; blank for their main one
+     * @return what to tell the player
+     */
+    public String ally(PlayerId player, PlayerId other, String otherName, String named) {
+        Optional<Group> theirs = target(other, named);
+        if (theirs.isEmpty()) {
+            return noTarget(otherName, named);
+        }
+        String mine = groups.selectedId(player);
+        Result<Group> done = groups.ally(player, mine, theirs.get().id());
+        if (!done.isSuccess()) {
+            return done.error().description();
+        }
+        String name = name(mine);
+        return done.value().allies().contains(mine)
+                ? name + " and " + done.value().name() + " are allies now."
+                : "Offered an alliance from " + name + " to " + done.value().name() + ". Its owner has to accept.";
+    }
+
+    /** Ends an alliance or takes an offer back; the parameters are those of {@link #ally}. */
+    public String unally(PlayerId player, PlayerId other, String otherName, String named) {
+        Optional<Group> theirs = target(other, named);
+        if (theirs.isEmpty()) {
+            return noTarget(otherName, named);
+        }
+        String mine = groups.selectedId(player);
+        boolean allied = theirs.get().allies().contains(mine);
+        Result<Group> done = groups.unally(player, mine, theirs.get().id());
+        if (!done.isSuccess()) {
+            return done.error().description();
+        }
+        String both = name(mine) + " and " + done.value().name();
+        return allied
+                ? both + " are no longer allies."
+                : both + " were not allies. An offer from " + name(mine) + " is taken back.";
+    }
+
+    private Optional<Group> target(PlayerId other, String named) {
+        return named.isBlank() ? groups.of(other) : groups.named(other, named);
+    }
+
+    private static String noTarget(String otherName, String named) {
+        return named.isBlank() ? otherName + " is in no group." : otherName + " is in no group called " + named + ".";
+    }
+
+    private String name(String groupId) {
+        return groups.find(groupId).map(Group::name).orElse("");
+    }
+}

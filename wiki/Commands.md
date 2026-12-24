@@ -152,8 +152,8 @@ For the group's owner:
 | `/hx-group-promote <player>` | Moves a member one rank up |
 | `/hx-group-demote <player>` | Moves a member one rank down |
 | `/hx-group-transfer <player>` | Hands the group to a member |
-| `/hx-group-ally <player>` | Offers an alliance to another group's owner, or accepts theirs |
-| `/hx-group-unally <player>` | Ends an alliance |
+| `/hx-group-ally <player>` | Offers an alliance to that player's main group, or accepts theirs. Add `--group=<name>` for another of their groups |
+| `/hx-group-unally <player>` | Ends an alliance with that player's main group, or takes your offer back; also takes `--group=<name>` |
 | `/hx-group-disband` | Ends the group |
 
 For admins (`ofatech.helixcore.admin`):

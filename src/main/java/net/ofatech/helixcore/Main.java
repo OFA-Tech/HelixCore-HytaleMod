@@ -55,6 +55,7 @@ import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
+import net.ofatech.helixcore.application.group.AllianceCommands;
 import net.ofatech.helixcore.application.group.BondService;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.GroupSettings;
@@ -1057,20 +1058,10 @@ public final class Main extends JavaPlugin {
                 "hx-group-approve",
                 "Lets a player who asked join your group",
                 (owner, other) -> groups.answer(owner, groups.selectedId(owner), other, true));
-        groupCommand(
-                "hx-group-ally",
-                "Offers an alliance to a group's owner, or accepts theirs",
-                (owner, other) -> groups.ally(owner, groups.selectedId(owner), groups.selectedId(other)));
-        groupCommand("hx-group-unally", "Ends an alliance with a group's owner", (owner, other) -> {
-            String mine = groups.selectedId(owner);
-            // The other player may have selected another of their groups since: the allied one is meant.
-            String theirs = groups.all(other).stream()
-                    .filter(group -> group.allies().contains(mine))
-                    .findFirst()
-                    .map(Group::id)
-                    .orElse(groups.selectedId(other));
-            return groups.unally(owner, mine, theirs);
-        });
+        AllianceCommands alliances = new AllianceCommands(groups);
+        allianceCommand(
+                "hx-group-ally", "Offers an alliance to a player's main group, or accepts theirs", alliances::ally);
+        allianceCommand("hx-group-unally", "Ends an alliance with a player's main group", alliances::unally);
         command(
                 "hx-group-open",
                 "Lets players ask to join your group: on or off",
@@ -2260,6 +2251,24 @@ public final class Main extends JavaPlugin {
                                     : done.error().description();
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
+    }
+
+    // Names another online player, and can name one of their groups with --group.
+    private void allianceCommand(String name, String description, Alliance action) {
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        name,
+                        description,
+                        null,
+                        java.util.List.of("player"),
+                        "group",
+                        (player, args) -> HytalePlayers.byName(args.get(0))
+                                .map(other -> action.run(player, other, args.get(0), args.get(1)))
+                                .orElse("There is no player " + args.get(0) + " online.")));
+    }
+
+    private interface Alliance {
+        String run(PlayerId player, PlayerId other, String otherName, String named);
     }
 
     private static String accessory(
