@@ -31,7 +31,7 @@ Everything is under `mods/OFATech_HelixCore/`:
 | Path | Holds |
 |---|---|
 | `packs/` | Your [data packs](Data-Packs), read at start in name order |
-| `groups.json` | Groups, their ranks, join times, alliances and bans |
+| `groups.json` | Groups, their ranks, join times, main groups, alliances and bans. `groups.json.before-main-groups` is the copy made when a save from before main groups is first read |
 
 What each player has (DNA, slots, skills, quests, level, class, accessories, summons) is saved with ControlCore's
 player data. What NPCs have is never saved.
