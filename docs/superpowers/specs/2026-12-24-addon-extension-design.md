@@ -1,6 +1,6 @@
 # What an addon can extend in HelixCore
 
-Date: 2026-12-24. Status: **waiting for the lead's approval. No code before that.**
+Date: 2026-12-24. Status: **approved by the lead, all eight decisions as recommended, with five changes that are worked in below.**
 
 Marks: **[guess]** was read in Hytale's 0.8.3 source and never run; it goes into `docs/in-game-checks.md` with its fallback when it is coded.
 
@@ -41,7 +41,9 @@ One more fact shapes part 2: packs are loaded at the end of HelixCore's own `set
 | `item()` | Optional item id, for `give` in part 6 |
 
 - Filled for `hit`, `hurt`, `kill` and `death`. The signals of part 6 fill `other()`, `what()` and `item()`. Every other signal has only the first row.
-- Listeners run on the existing `helixcore-news` thread, one at a time and in order. An event is queued only if somebody listens to its name.
+- Listeners run on one thread of their own, `helixcore-signals`, one at a time and in order. An event is queued only if somebody listens to its name.
+- **The queue holds at most 1024 events.** When it is full, the **new** event is dropped, for listeners only. The log then names the mod whose listeners have used the most time since the queue was last empty, once per mod.
+- **Nothing HelixCore saves goes through this queue.** Quests, experience, meters, flags and rewards get their signal directly, before the event is queued, as today. An addon that must not miss anything should count with a quest or a flag, not with a listener; the javadoc says so.
 - So a listener hears what happened and **cannot change or cancel it**. It must go to the world's thread before it touches the game. A slow listener delays the others.
 - Today's `hit` and `hurt` are fired before resistances are taken off. Quests and packs keep them exactly so. Listeners get theirs from Hytale's later "inspect" stage, where encounters already count fighters, and only for damage above zero. **[guess]** that the amount there is final.
 - `hurt` means "by another holder". Damage without an attacker (a fall, fire) gets a new signal, `harmed`, so existing quests do not start counting falls.
@@ -78,7 +80,7 @@ Action and contribution kinds run on the holder's world thread, queued. A holder
 - `kind` is read first in `needs` and `gives`, so an addon may use a field called `level` or `trait`.
 - `when` may also be a list, and then all must hold: `"when": ["moon:2", "night"]`. This closes the gap found with the werewolf pack. "If" needs nothing else.
 
-### When the mod is missing
+### When the mod is missing, or its kind throws
 
 The entry is **kept**, not refused, because at load time every addon's kind is still unknown. The kind is looked up each time it is used, so an addon that is reloaded works again. In HelixCore's `start()`, which Hytale calls after every mod's `setup()` **[guess]**, each unknown kind is logged once with its pack, place and id, and each `check` runs.
 
@@ -89,16 +91,27 @@ The entry is **kept**, not refused, because at load time every addon's kind is s
 | Condition | The **whole** `when` is false, also under `not:`. Otherwise `not:is:...` would become true for everybody. An `if` then runs its `else` |
 | Contribution | Gives nothing. What granted it stays saved |
 
+**A kind that throws counts exactly as a missing one in this table.** So does one that throws a `LinkageError`. A contribution that throws in `apply` gives nothing and is tried again only when it would be applied anyway. Each kind's failure is logged once, with its mod, until the kind is registered again; conditions are asked every second and would fill the log otherwise.
+
 No player save holds a kind's data, so nothing can be lost.
 
 ## 3. Forms that survive logout
 
-Opt-in: `form.keptOnLogout()` in code, `"keepOnLogout": true` in a pack. The default is today's behaviour.
+Opt-in, in one of two ways. The default is today's behaviour.
+
+| Code | Pack | On joining |
+|---|---|---|
+| `form.keptOnLogout()` | `"keepOnLogout": true` | Always given again |
+| `form.keptOnLogout(condition)` | `"keepOnLogout": "moon:2"`, or a list as in `when` | Given again only if the condition holds **then** |
+
+The condition is the same one that `when` uses. It is asked once per join, when the player has entered the world, because before that there is no world to ask about night or moon. While the player is online it does nothing: reactions end the form then, as today.
+
+A werewolf who logs out under the full moon and joins by day: the condition is false, so he joins as himself, and the form counts as ended when he left. Its cooldown runs from that moment, and the save is dropped. If the condition cannot be answered because its kind's mod is missing or throws, he also joins as himself, but the save is left untouched.
 
 - Saved per player under the key `form` through `PlayerValues`, so it has ControlCore's save version from the first day: form id, time left, and when the cooldown ends.
 - Time left stands still while the player is away, and upkeep is not charged. The cooldown of a kept form runs on by the clock, also while away, which closes the skip for these forms.
 - Written on entering, on leaving, once a minute and at logout, **before** the existing `forms.leave(player)` in the logout code. After a crash a player can have up to a minute too much.
-- On joining, the form is given again from the **registered** form, so a changed form gives its new powers. Its ability slots come back too. The signal `form:<id>` is not fired again, or a quest could be farmed by logging in.
+- When the condition holds, the form is given again from the **registered** form, so a changed form gives its new powers. Its ability slots come back too. The signal `form:<id>` is not fired again, or a quest could be farmed by logging in.
 - If the form is not registered: the player joins as themselves, the save is left untouched, and one log line names the form. When the mod is back, the form resumes at the next join. Entering another form replaces it.
 - If the form is registered but no longer kept, the save is dropped.
 
@@ -118,7 +131,7 @@ HelixCore remembers the last value it applied for each holder. The call is queue
 - `api.encounters().onBeaten(...)` tells run, encounter and fighters, every time.
 - It sets the server flag `beaten:<encounter>`. Mods read it with `api.flags().has(...)`, packs with `flag:beaten:<encounter>`. No new flag system.
 
-**Phases.** A file says `{"Type": "HelixPhase", "Phase": "enraged"}`, and code hears it with `onPhase(...)`. The other way, `setPhase(run, state)` puts the encounter file in one of its own states and returns a `CompletableFuture<Boolean>`, as `start` does. **[guess]** that Hytale's `StateSupport.setState` works on an encounter from outside; what it does with an unknown state must be read first. Fallback: leave `setPhase` out, since `onPhase` does not need it.
+**Phases.** A file says `{"Type": "HelixPhase", "Phase": "enraged"}`, and code hears it with `onPhase(...)`. The other way, `setPhase(run, state)` puts the encounter file in one of its own states and returns a `CompletableFuture<Boolean>`, as `start` does. Read in the source: `StateSupport.setState` refuses an unknown state with a warning and changes nothing. A file with no states at all makes it throw, also before anything changes; we catch that. Both answer `false`. **[guess]** that it works on a running encounter from outside. Fallback: leave `setPhase` out, since `onPhase` does not need it.
 
 **Scaling.** `scale(modId, priority, new EncounterScale(encounter, perPlayer, most))`, and `"encounterScales"` in a pack. `perPlayer` is the list of trait scalings that creature levels already use, with the number of extra players in place of the level.
 
@@ -145,12 +158,13 @@ New `NpcsApi`, `api.npcs()`:
 
 - The handler gets the player, the NPC's id and role, the held item id and count, and `take(count)`.
 - It returns whether it dealt with the use. The highest priority is asked first, and the first "yes" ends it: Hytale's own answer, such as a shop, is then cancelled. If all say "no", Hytale goes on as today.
+- If another mod already cancelled `UseEntityEvent.Pre`, no handler is called, nothing is taken and no signal is fired.
 - It runs **on the world's thread, at once**, unlike the listeners of part 1, because the answer decides what Hytale does next. It must be quick.
-- `take(count)` removes the items from the hand in that same moment, all or nothing. Only then is it a gift.
+- `take(count)` removes the items from the hand in that same moment, all or nothing. Only then is it a gift. It takes whatever is in the hand, also an item with its own saved data, so the handler decides whether that is right; the javadoc says so.
 - For a role that already handles its own interaction, we leave the prompt alone.
 - `Interactable` is saved with the NPC. We take it off when the registration closes. After a crash a prompt that does nothing can be left over; it is harmless. An NPC with the prompt is also skipped by Hytale's `DespawnSystem`, so the wiki must say not to put it on common wild animals.
 
-In a pack, for simple gifts: `"npcs": [{"role": "Kweebec_Merchant", "hint": "...", "takes": ["Food_Bread"]}]`. It takes one of a listed item and fires `give`; what follows is an ordinary reaction.
+In a pack, for simple gifts: `"npcs": [{"role": "Kweebec_Merchant", "hint": "...", "takes": ["Food_Bread"]}]`. It takes one of a listed item and fires `give`; what follows is an ordinary reaction. It takes only a **plain** item, never one with its own saved data, such as a named or empowered one: the player only pressed a key. Then nothing is taken and Hytale goes on as today.
 
 Signals, for quests, packs and listeners, each with and without the id, as `kill` has today:
 
@@ -231,7 +245,7 @@ From the first release on, these are promises: the pack words `kind`, `is:` and 
 
 ## Tests and order
 
-Tests first, one commit per part: 4, 2, 1, 6, 3, 5. Part 2's contribution kinds use part 4's apply and undo. Beyond the normal cases, each part tests a throwing addon, a `LinkageError`, a closed registration, and a call back into HelixCore from another thread, which must not hang. Part 2 also loads a pack before its mod registers, and tests a missing kind under `not:`. Part 6 also tests that a failed `take` gives nothing, and that a throwing handler counts as "no".
+Tests first, one commit per part: 4, 2, 1, 6, 3, 5. Part 2's contribution kinds use part 4's apply and undo. Beyond the normal cases, each part tests a throwing addon, a `LinkageError`, a closed registration, and a call back into HelixCore from another thread, which must not hang. Every test has a time limit. Part 2 also loads a pack before its mod registers, and tests a missing kind under `not:`. Part 6 also tests that a failed `take` gives nothing, and that a throwing handler counts as "no".
 
 ## Decisions for the lead
 
