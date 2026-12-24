@@ -696,7 +696,7 @@ public final class HubTabs {
                     return encounters.running().stream()
                             .filter(run -> action.equals("stop|" + run.run()))
                             .findFirst()
-                            .map(commands::stop)
+                            .map(run -> commands.stop(player, run))
                             .orElse("That is no longer running.");
                 });
     }

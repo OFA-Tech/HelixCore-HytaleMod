@@ -3,7 +3,9 @@ package net.ofatech.helixcore.application.creature;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EncountersApi;
 import net.ofatech.helixcore.api.EncountersApi.Running;
@@ -15,12 +17,17 @@ public final class EncounterCommands {
 
     private final EncountersApi encounters;
     private final Places places;
+    private final BiConsumer<PlayerId, String> tell;
     /** The runs each admin was last shown, in the order of their numbers. */
     private final Map<PlayerId, List<Running>> shown = new ConcurrentHashMap<>();
 
-    public EncounterCommands(EncountersApi encounters, Places places) {
+    /**
+     * @param tell says something to a player in chat, from any thread; used for an answer that came later
+     */
+    public EncounterCommands(EncountersApi encounters, Places places, BiConsumer<PlayerId, String> tell) {
         this.encounters = encounters;
         this.places = places;
+        this.tell = tell;
     }
 
     /** Lists the installed encounters and, with numbers, the running ones. */
@@ -54,9 +61,14 @@ public final class EncounterCommands {
         if (here.isEmpty()) {
             return "You are not in a world.";
         }
-        return encounters.start(encounter, here.get()).isPresent()
-                ? "Started " + encounter + " here."
-                : "Could not start " + encounter + ". The server log may say why.";
+        return answer(
+                admin,
+                encounters
+                        .start(encounter, here.get())
+                        .thenApply(run -> run.isPresent()
+                                ? "Started " + encounter + " here."
+                                : "Could not start " + encounter + ". The server log may say why."),
+                "Asked " + here.get().world() + " to start " + encounter);
     }
 
     /**
@@ -73,13 +85,26 @@ public final class EncounterCommands {
         if (index < 0 || index >= running.size()) {
             return "There is no encounter " + number + " in the list you were shown. Use /hx-encounters.";
         }
-        return stop(running.get(index));
+        return stop(admin, running.get(index));
     }
 
-    public String stop(Running run) {
-        return encounters.stop(run.run())
-                ? "Stopped " + run.encounter() + "."
-                : run.encounter() + " is no longer running.";
+    public String stop(PlayerId admin, Running run) {
+        return answer(
+                admin,
+                encounters
+                        .stop(run.run())
+                        .thenApply(stopped -> stopped
+                                ? "Stopped " + run.encounter() + "."
+                                : run.encounter() + " is no longer running."),
+                "Asked " + run.at().world() + " to stop " + run.encounter());
+    }
+
+    private String answer(PlayerId admin, CompletableFuture<String> answer, String asked) {
+        if (answer.isDone()) {
+            return answer.join();
+        }
+        answer.thenAccept(text -> tell.accept(admin, text));
+        return asked + ". The answer comes in chat.";
     }
 
     public static String place(Running run) {

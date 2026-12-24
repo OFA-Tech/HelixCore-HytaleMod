@@ -107,7 +107,8 @@ other elite skeletons, because it follows the nearest one.
 
 In code, `api.encounters()` does all of this: `installed`, `start`, `stop` and `running`, `reward` and `fighters`, and
 the listeners `onStart`, `onEnd` and `onReward`. An encounter that loads again starts its fight over, so it is
-announced as a start too.
+announced as a start too. `start` and `stop` never wait for a world: they return a future, and the hub and the
+commands send the answer to chat when it is not there at once.
 
 ## Summons
 

@@ -2,6 +2,7 @@ package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.NameMatching;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -36,6 +37,14 @@ public final class HytalePlayers {
                 player,
                 (playerRef, entity, store, world) -> world.getWorldConfig().isPvpEnabled(),
                 true);
+    }
+
+    /** Says something to a player in chat, from any thread; nothing happens if they are offline. */
+    public static void say(PlayerId player, String text) {
+        PlayerRef playerRef = Universe.get().getPlayer(player.value());
+        if (playerRef != null) {
+            playerRef.sendMessage(Message.raw(text));
+        }
     }
 
     /** Work on a player's entity. */

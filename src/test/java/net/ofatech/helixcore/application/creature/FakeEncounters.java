@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -16,6 +17,8 @@ import net.ofatech.helixcore.domain.model.world.Home;
 public final class FakeEncounters implements EncountersApi {
 
     public final List<Running> runs = new ArrayList<>();
+    /** Set it to a new future to make the world answer only when that completes. */
+    public CompletableFuture<Void> world = CompletableFuture.completedFuture(null);
 
     @Override
     public List<String> installed() {
@@ -23,7 +26,11 @@ public final class FakeEncounters implements EncountersApi {
     }
 
     @Override
-    public Optional<UUID> start(String encounter, Home.Spot at) {
+    public CompletableFuture<Optional<UUID>> start(String encounter, Home.Spot at) {
+        return world.thenApply(ready -> begin(encounter, at));
+    }
+
+    private Optional<UUID> begin(String encounter, Home.Spot at) {
         if (!installed().contains(encounter)) {
             return Optional.empty();
         }
@@ -33,8 +40,8 @@ public final class FakeEncounters implements EncountersApi {
     }
 
     @Override
-    public boolean stop(UUID run) {
-        return runs.removeIf(running -> running.run().equals(run));
+    public CompletableFuture<Boolean> stop(UUID run) {
+        return world.thenApply(ready -> runs.removeIf(running -> running.run().equals(run)));
     }
 
     @Override

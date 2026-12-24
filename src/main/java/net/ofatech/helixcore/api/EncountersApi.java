@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -49,19 +50,21 @@ public interface EncountersApi {
     List<String> installed();
 
     /**
-     * Starts an encounter. Call it from any thread; it waits for the world's answer.
+     * Starts an encounter. Call it from any thread. It never waits: the answer is there at once on the thread of that
+     * world, and otherwise comes on that thread. Do not wait for it on another world's thread. It never comes if the
+     * world stops first.
      *
      * @param encounter the id of an installed encounter
      * @return the run's entity id; empty if there is no such encounter or the world is not loaded
      */
-    Optional<UUID> start(String encounter, Home.Spot at);
+    CompletableFuture<Optional<UUID>> start(String encounter, Home.Spot at);
 
     /**
      * Stops a run and removes the creatures it spawned. Nobody is paid for it.
      *
-     * @return whether it was running
+     * @return whether it was running; it comes like the answer of {@link #start}
      */
-    boolean stop(UUID run);
+    CompletableFuture<Boolean> stop(UUID run);
 
     /**
      * @return every encounter in a loaded part of a world, by encounter id

@@ -44,9 +44,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import javax.annotation.Nonnull;
@@ -98,7 +95,7 @@ public final class HytaleEncounters implements EncounterWorld {
 
     // The same parts as Hytale's own command /encounter add.
     @Override
-    public Optional<UUID> start(String encounter, Home.Spot at) {
+    public CompletableFuture<Optional<UUID>> start(String encounter, Home.Spot at) {
         return ask(
                 at.world(),
                 world -> {
@@ -123,7 +120,7 @@ public final class HytaleEncounters implements EncounterWorld {
     }
 
     @Override
-    public boolean stop(UUID run, String worldName) {
+    public CompletableFuture<Boolean> stop(UUID run, String worldName) {
         return ask(
                 worldName,
                 world -> {
@@ -163,23 +160,24 @@ public final class HytaleEncounters implements EncounterWorld {
         }
     }
 
-    private <T> T ask(String worldName, Function<World, T> work, T absent) {
+    // Hub clicks come on the thread of the player's own world, so waiting here would hold up everyone in it.
+    private <T> CompletableFuture<T> ask(String worldName, Function<World, T> work, T absent) {
         World world = Universe.get().getWorld(worldName);
         if (world == null || !world.isAlive()) {
-            return absent;
+            return CompletableFuture.completedFuture(absent);
         }
+        CompletableFuture<T> answer;
         try {
-            return world.isInThread()
-                    ? work.apply(world)
-                    : CompletableFuture.supplyAsync(() -> work.apply(world), world)
-                            .get(2, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return absent;
-        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            answer = world.isInThread()
+                    ? CompletableFuture.completedFuture(work.apply(world))
+                    : CompletableFuture.supplyAsync(() -> work.apply(world), world);
+        } catch (RuntimeException e) {
+            answer = CompletableFuture.failedFuture(e);
+        }
+        return answer.exceptionally(e -> {
             errors.accept("Could not start or stop an encounter in " + worldName, e);
             return absent;
-        }
+        });
     }
 
     private final class Tracker extends RefSystem<EntityStore> {

@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -183,14 +184,18 @@ public final class EncounterService implements EncountersApi {
     }
 
     @Override
-    public Optional<UUID> start(String encounter, Home.Spot at) {
-        return world.installed().contains(encounter) ? world.start(encounter, at) : Optional.empty();
+    public CompletableFuture<Optional<UUID>> start(String encounter, Home.Spot at) {
+        return world.installed().contains(encounter)
+                ? world.start(encounter, at)
+                : CompletableFuture.completedFuture(Optional.empty());
     }
 
     @Override
-    public boolean stop(UUID run) {
+    public CompletableFuture<Boolean> stop(UUID run) {
         Run running = runs.get(run);
-        return running != null && world.stop(run, running.at().world());
+        return running == null
+                ? CompletableFuture.completedFuture(false)
+                : world.stop(run, running.at().world());
     }
 
     @Override

@@ -824,7 +824,8 @@ public final class Main extends JavaPlugin {
                     memories.forget(forgotten);
                     return "Every creature forgets " + args.get(0) + ".";
                 });
-        EncounterCommands encounterCommands = new EncounterCommands(encounters, new HytaleTravel(errors));
+        EncounterCommands encounterCommands =
+                new EncounterCommands(encounters, new HytaleTravel(errors), HytalePlayers::say);
         command(
                 "hx-encounters",
                 "Lists the encounters you can start and the ones that run",

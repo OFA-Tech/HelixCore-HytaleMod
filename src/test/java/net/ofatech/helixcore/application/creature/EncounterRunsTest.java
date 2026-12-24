@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EncountersApi.Running;
 import net.ofatech.helixcore.application.TestTables;
@@ -53,15 +54,15 @@ class EncounterRunsTest {
             }
 
             @Override
-            public Optional<UUID> start(String encounter, Home.Spot at) {
+            public CompletableFuture<Optional<UUID>> start(String encounter, Home.Spot at) {
                 asked.add("start " + encounter + " in " + at.world());
-                return Optional.of(RUN);
+                return CompletableFuture.completedFuture(Optional.of(RUN));
             }
 
             @Override
-            public boolean stop(UUID run, String world) {
+            public CompletableFuture<Boolean> stop(UUID run, String world) {
                 asked.add("stop " + run.getLeastSignificantBits() + " in " + world);
-                return true;
+                return CompletableFuture.completedFuture(true);
             }
         });
     }
@@ -73,13 +74,13 @@ class EncounterRunsTest {
 
     @Test
     void anInstalledEncounterStartsWhereAsked() {
-        assertThat(encounters.start("Den", HERE)).contains(RUN);
+        assertThat(encounters.start("Den", HERE).join()).contains(RUN);
         assertThat(asked).containsExactly("start Den in default");
     }
 
     @Test
     void anUnknownEncounterNeverReachesTheWorld() {
-        assertThat(encounters.start("Nowhere", HERE)).isEmpty();
+        assertThat(encounters.start("Nowhere", HERE).join()).isEmpty();
         assertThat(asked).isEmpty();
     }
 
@@ -98,13 +99,13 @@ class EncounterRunsTest {
     void stoppingAsksTheWorldTheEncounterIsIn() {
         encounters.began(RUN, "Den", "a", HERE);
 
-        assertThat(encounters.stop(RUN)).isTrue();
+        assertThat(encounters.stop(RUN).join()).isTrue();
         assertThat(asked).containsExactly("stop 225 in default");
     }
 
     @Test
     void whatIsNotRunningCannotBeStopped() {
-        assertThat(encounters.stop(RUN)).isFalse();
+        assertThat(encounters.stop(RUN).join()).isFalse();
         assertThat(asked).isEmpty();
     }
 

@@ -2,9 +2,11 @@ package net.ofatech.helixcore.application.creature;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EncountersApi.Running;
 import net.ofatech.helixcore.application.hud.HubSession;
@@ -21,16 +23,20 @@ class EncounterCommandsTest {
     private static final Home.Spot HERE = new Home.Spot("default", 10.7, 64, -3.2);
 
     private boolean allowed = true;
+    private final List<String> told = new ArrayList<>();
     private final FakeEncounters encounters = new FakeEncounters();
-    private final EncounterCommands commands = new EncounterCommands(encounters, new Places() {
-        @Override
-        public Optional<Home.Spot> where(PlayerId player) {
-            return player.equals(ANA) ? Optional.of(HERE) : Optional.empty();
-        }
+    private final EncounterCommands commands = new EncounterCommands(
+            encounters,
+            new Places() {
+                @Override
+                public Optional<Home.Spot> where(PlayerId player) {
+                    return player.equals(ANA) ? Optional.of(HERE) : Optional.empty();
+                }
 
-        @Override
-        public void move(PlayerId player, Home.Spot to) {}
-    });
+                @Override
+                public void move(PlayerId player, Home.Spot to) {}
+            },
+            (player, text) -> told.add(text));
     private final HubSession.Tab tab = HubTabs.encounters(encounters, commands, player -> allowed);
 
     @Test
@@ -65,6 +71,35 @@ class EncounterCommandsTest {
         assertThat(encounters.runs).hasSize(1);
         assertThat(commands.stop(ANA, "2")).isEqualTo("Stopped Arena.");
         assertThat(encounters.runs).isEmpty();
+    }
+
+    @Test
+    void aStartTheWorldHasNotAnsweredYetIsNotCalledAFailure() {
+        encounters.world = new CompletableFuture<>();
+
+        assertThat(commands.start(ANA, "Den")).isEqualTo("Asked default to start Den. The answer comes in chat.");
+        assertThat(told).isEmpty();
+
+        encounters.world.complete(null);
+        assertThat(told).containsExactly("Started Den here.");
+        assertThat(encounters.runs).hasSize(1);
+    }
+
+    @Test
+    void aStopTheWorldHasNotAnsweredYetIsNotCalledDone() {
+        commands.start(ANA, "Den");
+        commands.list(ANA);
+        encounters.world = new CompletableFuture<>();
+
+        assertThat(commands.stop(ANA, "1")).isEqualTo("Asked default to stop Den. The answer comes in chat.");
+        encounters.world.complete(null);
+        assertThat(told).containsExactly("Stopped Den.");
+    }
+
+    @Test
+    void anAnswerThatIsThereAtOnceIsNotRepeatedInChat() {
+        assertThat(commands.start(ANA, "Den")).isEqualTo("Started Den here.");
+        assertThat(told).isEmpty();
     }
 
     @Test
