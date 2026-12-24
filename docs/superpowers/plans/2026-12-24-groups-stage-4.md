@@ -8,7 +8,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md` (Factions, Whose side someone is on, Hidden membership).
 
-**Status:** waiting for the lead's approval. No code yet.
+**Status:** approved by the lead. Tasks 1 and 2 first. Decisions 5, 6, 7, 9, 10 and 11 wait for the owner: do not code them; do the parts of Tasks 3 and 4 that do not depend on them.
 
 ## Constraints
 
@@ -17,6 +17,9 @@
 - Stage 3 saves load unchanged. `groups.json` goes to version 2; `contracts.json` does not change.
 - A group can be in one faction. A faction cannot join a faction. A faction gives no bonuses.
 - Old data packs load unchanged.
+- Faction names: 2 to 24 characters after trimming, as group names, and unique without regard to capitals against faction and group names. A new or renamed group cannot take a faction's name either.
+- A stage 3 build must refuse a version 2 `groups.json` (protected, file untouched), never read it as empty and overwrite it.
+- A change that rewrites relations (joining, last group left) saves the faction, the relations and the waiting players in one write.
 - Player-facing text goes in `wiki/Groups.md`; code that mods use goes in `docs/api.md`.
 
 ## Where side is decided today
@@ -41,7 +44,7 @@ The design says "side" is one rule. In the code it is not yet: `side(UUID)` is u
 
 1. **Friendly fire in a faction.** Two members of different groups in a faction cannot hurt each other, unless either main group's type has friendly fire. No faction types.
 2. **Who may join.** Only group types that can go to war. Otherwise a party would be at war through its faction.
-3. **Who decides.** A member with the relationship permission, on both sides. A faction is founded by one group offering a name to another.
+3. **Who decides.** A group's own members with the relationship permission decide whether it joins or leaves. Inside a faction, everything the faction does (war, peace, alliance, inviting, removing, handing over the lead) is decided only by members of the leading group with that permission. A faction is founded by one group offering a name to another.
 4. **War lock.** While a war is declared (warning included) against the group or the faction: no joining, leaving, removing or handing over the lead.
 5. **Hired fighters.** A group cannot join while it has an open hired-fighters contract whose two sides or target would end up in the same faction. Offering such a contract inside a faction is refused.
 6. **Non-aggression of a member group.** A faction cannot declare war on a side while a member group *other than the leading one* has a non-aggression contract with a group there, so nobody loses a deposit through someone else's decision. The leading group's own contract breaks as today, after the confirm screen.
@@ -71,6 +74,7 @@ The design says "side" is one rule. In the code it is not yet: `side(UUID)` is u
 | "Online at your partners", `partnersOnline` | hidden left out | |
 | `/hx-player`, `/hx-group-why` | main group only; "you share a group" only between its own members | outsider gets the server-rules text |
 | Admin "All groups" tab, admin commands | admins see everything | non-admin cannot open them (existing) |
+| Owner of a secret group (`Led by ...` on pages and lists) | the owner cannot hide in a group they own: the owner's name is public | hiding as owner is refused; handing the group over is allowed, then hiding works; receiving the lead unhides |
 | Group tab, `/hx-group` | own groups only; members see hidden members | |
 | Contract history, contract toasts | no player names of members | no history entry holds the hidden name |
 | Group news and toasts, shared signals, companions | co-members only | |
