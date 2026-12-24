@@ -7,9 +7,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -71,6 +73,10 @@ public final class ContractService implements ContractsApi {
     private final Clock clock;
     private final BiPredicate<PlayerId, PlayerId> duelling;
     private final Fights fights = new Fights();
+    /** Kills not counted yet, the oldest first; lost at a restart. */
+    private final Queue<Kill> kills = new ConcurrentLinkedQueue<>();
+
+    private volatile Executor counter = Runnable::run;
     private final List<Consumer<Change>> listeners = new CopyOnWriteArrayList<>();
     private volatile ContractRules rules = ContractRules.DEFAULT;
     private volatile Executor announcer = Runnable::run;
@@ -98,6 +104,9 @@ public final class ContractService implements ContractsApi {
         }
     }
 
+    /** A kill that may matter to a contract, as it was when it happened. */
+    private record Kill(String ours, String theirs, String theirName, UUID victim, boolean provoked, long at) {}
+
     /** How a contract is over, and the line about it in its history. */
     private record End(Ending ending, String text) {}
 
@@ -121,6 +130,11 @@ public final class ContractService implements ContractsApi {
 
     public void rules(ContractRules next) {
         rules = next;
+    }
+
+    /** Where kills are counted and saved; until this is called, on the thread that reports them. */
+    public void countsOn(Executor executor) {
+        counter = executor;
     }
 
     /** The part that moves items; it needs this service first. */
@@ -250,6 +264,9 @@ public final class ContractService implements ContractsApi {
     }
 
     private Result<Contract> cancel(Known known, String groupId, String contractId) {
+        if (!countKills()) {
+            return Result.failure(notSaved());
+        }
         Result<Contract> found = own(known, groupId, contractId, State.SIGNED);
         if (!found.isSuccess()) {
             return found;
@@ -318,6 +335,9 @@ public final class ContractService implements ContractsApi {
 
     @Override
     public synchronized Result<Contract> cancelByAdmin(String contractId) {
+        if (!countKills()) {
+            return Result.failure(notSaved());
+        }
         Optional<Contract> contract = saved.find(contractId);
         if (contract.isEmpty()) {
             return Result.failure(notFound());
@@ -427,7 +447,8 @@ public final class ContractService implements ContractsApi {
 
     /**
      * Hears of a player killing another. That breaks non-aggression, unless the victim started the fight, and counts
-     * for hired fighters either way. A duel is neither.
+     * for hired fighters either way. A duel is neither. What the kill was is decided now; it is counted on the
+     * thread that saves, and waits until it could be saved.
      */
     public void killed(PlayerId killer, PlayerId victim) {
         long now = now();
@@ -439,38 +460,72 @@ public final class ContractService implements ContractsApi {
                 .isPresent();
         Optional<Group> theirs = groups.of(victim);
         Optional<Group> ours = groups.of(killer);
-        if (ours.isPresent() && theirs.isPresent()) {
-            killed(ours.get(), theirs.get(), victim.value(), provoked, now);
+        if (ours.isEmpty() || theirs.isEmpty()) {
+            return;
+        }
+        Group other = theirs.get();
+        kills.add(new Kill(ours.get().id(), other.id(), other.name(), victim.value(), provoked, now));
+        try {
+            counter.execute(this::countKills);
+        } catch (RejectedExecutionException e) {
+            // The server is stopping.
+            countKills();
         }
     }
 
-    private synchronized void killed(Group ours, Group theirs, UUID victim, boolean provoked, long now) {
+    // Oldest first. Whatever else would end or change a signed contract calls this first and goes no further while
+    // a kill still waits, so no contract ends as kept over a kill from before its end.
+    private synchronized boolean countKills() {
+        for (Kill kill = kills.peek(); kill != null; kill = kills.peek()) {
+            if (!count(kill)) {
+                return false;
+            }
+            kills.poll();
+        }
+        return true;
+    }
+
+    // Everything one kill does is one write, so it counts once or not yet.
+    private boolean count(Kill kill) {
+        SavedContracts next = saved;
+        List<Change> news = new ArrayList<>();
         for (Contract contract : saved.contracts()) {
-            Optional<Side> side = contract.sideOf(ours.id());
-            if (contract.state() != State.SIGNED || now >= contract.endsAt() || side.isEmpty()) {
+            Optional<Side> side = contract.sideOf(kill.ours());
+            if (contract.state() != State.SIGNED
+                    || kill.at() < contract.signedAt()
+                    || kill.at() >= contract.endsAt()
+                    || side.isEmpty()) {
                 continue;
             }
             String term = contract.offer().term();
+            Contract after = contract;
+            End end = null;
             if (term.equals(Contract.NON_AGGRESSION)
-                    && !provoked
-                    && contract.sideOf(theirs.id()).equals(side.map(Side::other))) {
-                End end = broken(contract, side.get(), "killing a member of " + theirs.name());
-                end(contract, end.ending(), end.text());
+                    && !kill.provoked()
+                    && contract.sideOf(kill.theirs()).equals(side.map(Side::other))) {
+                end = broken(contract, side.get(), "killing a member of " + kill.theirName());
             } else if (term.equals(Contract.HIRED_FIGHTERS)
                     && side.get() == Side.DOER
-                    && contract.offer().targetGroupId().equals(theirs.id())
-                    && contract.counts(victim, now)) {
-                defeated(contract.defeated(victim, now), theirs);
+                    && contract.offer().targetGroupId().equals(kill.theirs())
+                    && contract.counts(kill.victim(), kill.at())) {
+                after = contract.defeated(kill.victim(), kill.at());
+                if (after.progress() >= after.offer().goal()) {
+                    end = new End(
+                            Ending.FULFILLED,
+                            name(after, Side.DOER) + " defeated enough members of " + kill.theirName());
+                }
+            } else {
+                continue;
+            }
+            if (end == null) {
+                next = next.with(after);
+                news.add(new Change(Step.PROGRESS, after));
+            } else {
+                next = next.ended(after, end.ending(), kill.at(), end.text());
+                news.add(new Change(Step.ENDED, next.find(after.id()).orElseThrow()));
             }
         }
-    }
-
-    private void defeated(Contract contract, Group target) {
-        if (contract.progress() < contract.offer().goal()) {
-            change(Step.PROGRESS, contract);
-        } else {
-            end(contract, Ending.FULFILLED, name(contract, Side.DOER) + " defeated enough members of " + target.name());
-        }
+        return next.equals(saved) || commit(next, news);
     }
 
     /** Called every few seconds: ends what is over. What cannot be saved is tried again the next time. */
@@ -480,6 +535,9 @@ public final class ContractService implements ContractsApi {
     }
 
     private synchronized void judge(Known known) {
+        if (!countKills()) {
+            return;
+        }
         long now = now();
         SavedContracts next = saved;
         List<Change> news = new ArrayList<>();

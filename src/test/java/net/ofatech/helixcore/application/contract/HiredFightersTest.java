@@ -380,4 +380,102 @@ class HiredFightersTest {
         with.tick();
         assertThat(with.find(contract.id()).orElseThrow().state()).isEqualTo(State.BROKEN);
     }
+
+    private Contract peace() {
+        return signed(new Contract.Offer(Contract.NON_AGGRESSION, Side.PAYER, List.of(), "", 0, 7));
+    }
+
+    @Test
+    void aKillThatCannotBeSavedIsCountedLaterWithItsOwnTime() {
+        Contract contract = peace();
+        long at = now.getEpochSecond();
+        store.refuses = true;
+        contracts.killed(BO, ANA);
+        store.refuses = false;
+        after(Duration.ofDays(1));
+
+        contracts.tick();
+
+        assertThat(latest(contract).state()).isEqualTo(State.BROKEN);
+        assertThat(latest(contract).history().getLast().at()).isEqualTo(at);
+    }
+
+    @Test
+    void aContractDoesNotEndAsKeptWhileAKillFromBeforeItsEndWaits() {
+        Contract contract = peace();
+        store.refuses = true;
+        contracts.killed(BO, ANA);
+        after(Duration.ofDays(8));
+        contracts.tick();
+        store.refuses = false;
+
+        contracts.tick();
+
+        assertThat(latest(contract).history().getLast().text()).startsWith("Bo Clan broke it by killing");
+    }
+
+    @Test
+    void aWaitingKillCountsOnce() {
+        Contract contract = hired();
+        store.refuses = true;
+        contracts.killed(BO, CY);
+        store.refuses = false;
+
+        contracts.tick();
+        contracts.tick();
+
+        assertThat(latest(contract).progress()).isEqualTo(1);
+    }
+
+    @Test
+    void anAdminCancelDoesNotWipeAWaitingKill() {
+        Contract contract = peace();
+        store.refuses = true;
+        contracts.killed(BO, ANA);
+        store.refuses = false;
+
+        assertThat(code(contracts.cancelByAdmin(contract.id()))).isEqualTo("Contract.WrongState");
+
+        assertThat(latest(contract).history().getLast().text()).startsWith("Bo Clan broke it by killing");
+    }
+
+    @Test
+    void bothCancellingDoesNotWipeAWaitingKill() {
+        Contract contract = peace();
+        contracts.cancel(ANA, ana, contract.id());
+        store.refuses = true;
+        contracts.killed(BO, ANA);
+        store.refuses = false;
+
+        contracts.cancel(BO, bo, contract.id());
+
+        assertThat(latest(contract).history().getLast().text()).startsWith("Bo Clan broke it by killing");
+    }
+
+    @Test
+    void theThreadThatReportsAKillDoesNotWrite() {
+        Contract contract = hired();
+        List<Runnable> tasks = new ArrayList<>();
+        contracts.countsOn(tasks::add);
+        int before = store.saves;
+
+        contracts.killed(BO, CY);
+
+        assertThat(store.saves).isEqualTo(before);
+        tasks.forEach(Runnable::run);
+        assertThat(latest(contract).progress()).isEqualTo(1);
+    }
+
+    @Test
+    void aKillDoesNotCountForAContractSignedAfterIt() {
+        store.refuses = true;
+        contracts.killed(BO, CY);
+        store.refuses = false;
+        after(Duration.ofSeconds(1));
+        Contract contract = hired();
+
+        contracts.tick();
+
+        assertThat(latest(contract).progress()).isZero();
+    }
 }

@@ -1526,6 +1526,7 @@ public final class Main extends JavaPlugin {
                 clock,
                 (one, other) -> duels.opponent(one).filter(other::equals).isPresent());
         contracts.announce(news, errors);
+        contracts.countsOn(Thread::startVirtualThread);
         contracts.rules(new ContractSettings(controlCore.settings()));
         contractsLater.set(contracts);
         ContractWords contractWords = new ContractWords(contracts, groups);
