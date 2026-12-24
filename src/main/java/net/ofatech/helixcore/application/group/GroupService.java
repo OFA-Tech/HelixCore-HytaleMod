@@ -72,6 +72,8 @@ public final class GroupService implements GroupsApi {
     private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
 
     private final Set<UUID> online = new HashSet<>();
+    /** The group each player's commands and Group tab act on, by id, where they chose one. */
+    private final Map<UUID, String> selections = new HashMap<>();
     /** By group id: how many other members were near each member when last looked at. */
     private final Map<String, Map<UUID, Integer>> nearbyCounts = new HashMap<>();
     // While a shared signal is being passed on, the main group of whoever caused it; the copies are not shared again.
@@ -115,6 +117,7 @@ public final class GroupService implements GroupsApi {
      */
     public void limits(GroupLimits next) {
         limits = Guard.notNull(next, "limits");
+        types.values().forEach(next::added);
     }
 
     /**
@@ -127,6 +130,7 @@ public final class GroupService implements GroupsApi {
     @Override
     public void register(Group.Type type) {
         types.put(Guard.notNull(type, "type").id(), type);
+        limits.added(type);
     }
 
     @Override
@@ -608,6 +612,49 @@ public final class GroupService implements GroupsApi {
         return group != null && group.ranks().containsKey(player.value());
     }
 
+    /**
+     * Chooses the group a player's commands and Group tab act on, until they leave the server.
+     *
+     * @return the group, or {@code Group.NotMember}
+     */
+    public synchronized Result<Group> select(PlayerId player, String groupId) {
+        if (!isIn(player, groupId)) {
+            return Result.failure(notIn());
+        }
+        selections.put(player.value(), groupId);
+        return Result.success(groups.get(groupId));
+    }
+
+    /**
+     * @return the group a player selected, or their main one; empty when they are in none
+     */
+    public synchronized Optional<Group> selected(PlayerId player) {
+        return find(selectedId(player));
+    }
+
+    /**
+     * @return the id of {@link #selected}, or a blank one, which no group has
+     */
+    public synchronized String selectedId(PlayerId player) {
+        String chosen = selections.get(player.value());
+        return isIn(player, chosen) ? chosen : mainId(player);
+    }
+
+    /**
+     * @param text the name or the id of a group
+     * @return the one of the player's own groups it names
+     */
+    public synchronized Optional<Group> named(PlayerId player, String text) {
+        return allOf(player.value()).stream()
+                .filter(group -> group.id().equals(text) || group.name().equalsIgnoreCase(text))
+                .findFirst();
+    }
+
+    /** Works out again what everyone online gets, for when an admin changed what groups give. */
+    public synchronized void refresh() {
+        List.copyOf(online).forEach(this::refresh);
+    }
+
     @Override
     public int level(Group group) {
         return leveling.gain(Leveling.State.EMPTY, group.xp()).level();
@@ -650,6 +697,7 @@ public final class GroupService implements GroupsApi {
     /** A player went offline: what was pending for them is dropped and their group's perks are worked out again. */
     public synchronized void forget(PlayerId player) {
         online.remove(player.value());
+        selections.remove(player.value());
         nearbyCounts.values().forEach(counts -> counts.remove(player.value()));
         invitations.remove(player.value());
         requests.remove(player.value());

@@ -19,7 +19,7 @@ is in `%APPDATA%\Hytale\UserData\Logs\<date>_client.log`.
 | 5 | In the hub, click each tab | Each says there is nothing yet (no trees, no quests, an empty shop) | `HubTabs` |
 | 6 | `/hx-wheel` | Three ring bands and a panel saying "You have no powers yet." | `HytaleWheel`, `Grimoire/Wheel.ui`, `wheel_rings@2x.png` |
 | 7 | `/hx-xp 500` | A card "Level up" at the top of the screen for 5 s; the hub shows the new level | `NoticeService`, `HytaleNotice`, `Notice.ui` |
-| 8 | `/hx-group-create Test`, then the hub's Group tab | Your group with you as owner; "Disband" asks for a second press | `GroupService`, `HubTabs.group` |
+| 8 | `/hx-group-create Test`, then the hub's Group tab | A card for the group marked "Main group, selected", you as owner; "Disband" asks for a second press | `GroupService`, `HubTabs.group` |
 | 9 | `/hx-accessories` | The accessories page opens (still in the game's default look) | `HytaleAccessories`, `Accessories.ui` |
 
 With a data pack or a content mod loaded, also check: an ability in a slot shows its icon, lights up when ready

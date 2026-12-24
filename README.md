@@ -49,7 +49,7 @@ sensible order.
 For everyone: `/hx-abilities`, `/hx-slot <slot> <ability>`, `/hx-wheel`, `/hx-status`, `/hx-races`,
 `/hx-race-pick`, `/hx-genome`, `/hx-skills`, `/hx-buy <tree> <node>`, `/hx-quests`, `/hx-quest-start <quest>`,
 `/hx-quest-claim <quest>`, `/hx-accessories`, `/hx-level`, `/hx-attr <attribute> <points>`, `/hx-choices`, `/hx-choose <option>`,
-`/hx-shop`, `/hx-shop-buy <offer>`, `/hx-summons`, `/hx-summon <summon|none>`, `/hx-capture`, `/hx-group`, `/hx-group-create <name>`, `/hx-group-invite <player>`, `/hx-group-accept`,
+`/hx-shop`, `/hx-shop-buy <offer>`, `/hx-summons`, `/hx-summon <summon|none>`, `/hx-capture`, `/hx-group`, `/hx-group-select <group>`, `/hx-group-main <group>`, `/hx-group-create <name>`, `/hx-group-invite <player>`, `/hx-group-accept`,
 `/hx-group-leave` and the owner's `/hx-group-kick`, `-exile`, `-transfer`, `-promote`, `-demote`, `-approve`,
 `-ally`, `-unally <player>`, `/hx-group-open <on|off>`, `/hx-group-disband`, also `/hx-group-request <player>`, `/hx-equip <slot> <number>`, `/hx-unequip <slot> <number>`.
 

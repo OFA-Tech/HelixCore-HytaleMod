@@ -1,0 +1,132 @@
+package net.ofatech.helixcore.application.hud;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.hud.HubSession.Card;
+import net.ofatech.helixcore.application.hud.HubSession.Tab;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.ports.GroupStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** The hub's Group tab for a player in several groups. */
+class HubGroupTabTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+
+    private GroupService groups;
+    private Tab tab;
+    private String party;
+    private String pack;
+
+    @BeforeEach
+    void start() {
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
+        groups = new GroupService(
+                new GroupStore() {
+                    @Override
+                    public Collection<Group> load() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void save(Collection<Group> all) {}
+                },
+                powers);
+        groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 0));
+        tab = HubTabs.group(groups, id -> id.equals(ANA.value()) ? "Ana" : "Bo");
+        party = groups.create(ANA, "party", "Day Party").value().id();
+        pack = groups.create(ANA, "pack", "Night Pack").value().id();
+    }
+
+    private Card card(PlayerId player, String title) {
+        return tab.page(player).cards().stream()
+                .filter(shown -> shown.title().equals(title))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no card " + title));
+    }
+
+    private String press(PlayerId player, String title) {
+        return tab.act(player, card(player, title).action());
+    }
+
+    private List<String> titles(PlayerId player) {
+        return tab.page(player).cards().stream().map(Card::title).toList();
+    }
+
+    @Test
+    void everyGroupHasACardAndTheMainOneIsMarked() {
+        assertThat(card(ANA, "Day Party").note()).isEqualTo("Main group, selected");
+        assertThat(card(ANA, "Day Party").button()).isEmpty();
+        assertThat(card(ANA, "Night Pack").note()).isEmpty();
+        assertThat(card(ANA, "Night Pack").button()).isEqualTo("Select");
+    }
+
+    @Test
+    void makeMainAcceptAndApproveWorkFromTheTab() {
+        press(ANA, "Night Pack");
+        assertThat(card(ANA, "Night Pack").button()).isEqualTo("Make main");
+        assertThat(press(ANA, "Night Pack")).isEqualTo("Night Pack is your main group now.");
+        assertThat(groups.of(ANA).orElseThrow().id()).isEqualTo(pack);
+
+        groups.invite(ANA, party, BO);
+        assertThat(press(BO, "Invitation to Day Party")).isEqualTo("You joined Day Party.");
+
+        groups.open(ANA, pack, true);
+        groups.request(BO, pack);
+        press(ANA, "Refuse Bo");
+        assertThat(titles(ANA)).doesNotContain("Approve Bo", "Refuse Bo");
+        groups.request(BO, pack);
+        press(ANA, "Approve Bo");
+        assertThat(groups.all(BO)).hasSize(2);
+    }
+
+    @Test
+    void theCardsBelowShowTheSelectedGroup() {
+        assertThat(tab.page(ANA).title()).isEqualTo("Day Party");
+        assertThat(titles(ANA)).contains("Disband Day Party");
+
+        press(ANA, "Night Pack");
+
+        assertThat(tab.page(ANA).title()).isEqualTo("Night Pack");
+        assertThat(titles(ANA)).contains("Disband Night Pack").doesNotContain("Disband Day Party");
+    }
+
+    @Test
+    void leavingActsOnTheSelectedGroupOnly() {
+        groups.invite(ANA, party, BO);
+        groups.accept(BO);
+        groups.invite(ANA, pack, BO);
+        groups.accept(BO);
+        press(BO, "Night Pack");
+
+        assertThat(press(BO, "Leave Night Pack")).isEqualTo("You left Night Pack.");
+
+        assertThat(groups.all(BO)).extracting(Group::id).containsExactly(party);
+    }
+
+    @Test
+    void aRefusedMainChangeSaysWhy() {
+        groups.main(ANA, pack);
+        press(ANA, "Day Party");
+
+        assertThat(press(ANA, "Day Party")).isEqualTo("The main group can be changed once every 24 hours.");
+    }
+
+    @Test
+    void aPlayerInNoGroupStillSeesTheirInvitations() {
+        groups.invite(ANA, party, BO);
+
+        assertThat(tab.page(BO).title()).isEqualTo("No group");
+        assertThat(titles(BO)).containsExactly("Invitation to Day Party");
+    }
+}

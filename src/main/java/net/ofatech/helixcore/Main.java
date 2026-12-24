@@ -57,6 +57,7 @@ import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
 import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.group.GroupSettings;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.application.hud.NoticeService;
@@ -651,6 +652,7 @@ public final class Main extends JavaPlugin {
         GroupService groups = new GroupService(
                 new JsonGroupStore(getDataDirectory().resolve("groups.json"), errors), powers, actors, clock);
         groups.announce(news, errors);
+        groups.limits(new GroupSettings(controlCore.settings(), groups::refresh));
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
@@ -942,17 +944,52 @@ public final class Main extends JavaPlugin {
                             return "Opening the race picker";
                         }));
         systemCommands(levels, choices, shop);
+        command("hx-group", "Shows your groups", null, java.util.List.of(), (player, args) -> {
+            String selected = groups.selectedId(player);
+            String all = groups.all(player).stream()
+                    .map(group -> group.name() + ": level " + groups.level(group) + ", " + group.xp()
+                            + " experience, " + group.members().size() + " member(s)"
+                            + (group.owner().equals(player.value()) ? "; you are the owner" : "")
+                            + (group.mains().containsKey(player.value()) ? "; your main group" : "")
+                            + (group.id().equals(selected) ? "; selected" : ""))
+                    .collect(java.util.stream.Collectors.joining(" | "));
+            return all.isEmpty() ? "You are in no group." : all;
+        });
         command(
-                "hx-group",
-                "Shows your group",
+                "hx-group-select",
+                "Chooses which of your groups your group commands act on",
                 null,
-                java.util.List.of(),
-                (player, args) -> groups.of(player)
-                        .map(group ->
-                                group.name() + ": level " + groups.level(group) + ", " + group.xp() + " experience, "
-                                        + group.members().size() + " member(s)"
-                                        + (group.owner().equals(player.value()) ? "; you are the owner" : ""))
-                        .orElse("You are in no group."));
+                java.util.List.of("group"),
+                (player, args) -> groups.named(player, args.get(0))
+                        .map(group -> groups.select(player, group.id()))
+                        .map(done -> done.isSuccess()
+                                ? done.value().name() + " is selected."
+                                : done.error().description())
+                        .orElse("You are in no group called " + args.get(0) + "."));
+        command(
+                "hx-group-main",
+                "Makes one of your groups your main one, once a day",
+                null,
+                java.util.List.of("group"),
+                (player, args) -> groups.named(player, args.get(0))
+                        .map(group -> groups.main(player, group.id()))
+                        .map(done -> done.isSuccess()
+                                ? done.value().name() + " is your main group now."
+                                : done.error().description())
+                        .orElse("You are in no group called " + args.get(0) + "."));
+        command(
+                "hx-group-main-for",
+                "Makes one of a player's groups their main one, at any time",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "group"),
+                (admin, args) -> HytalePlayers.byName(args.get(0))
+                        .map(player -> groups.named(player, args.get(1))
+                                .map(group -> groups.mainByAdmin(player, group.id()))
+                                .map(done -> done.isSuccess()
+                                        ? done.value().name() + " is the main group of " + args.get(0) + " now."
+                                        : done.error().description())
+                                .orElse(args.get(0) + " is in no group called " + args.get(1) + "."))
+                        .orElse("There is no player " + args.get(0) + " online."));
         command("hx-group-create", "Founds a group", null, java.util.List.of("name"), (player, args) -> {
             var made = groups.create(player, args.get(0));
             return made.isSuccess()
@@ -966,7 +1003,7 @@ public final class Main extends JavaPlugin {
                 java.util.List.of("player"),
                 (player, args) -> HytalePlayers.byName(args.get(0))
                         .map(invited -> {
-                            var sent = groups.invite(player, invited);
+                            var sent = groups.invite(player, groups.selectedId(player), invited);
                             if (sent.isSuccess()) {
                                 controlCore
                                         .notifications()
@@ -990,45 +1027,65 @@ public final class Main extends JavaPlugin {
                     : joined.error().description();
         });
         command("hx-group-leave", "Leaves your group", null, java.util.List.of(), (player, args) -> {
-            groups.leave(player);
-            return "You are in no group.";
+            var left = groups.leave(player, groups.selectedId(player));
+            return left.isSuccess()
+                    ? "You left " + left.value().name() + "."
+                    : left.error().description();
         });
         groupCommand(
                 "hx-group-kick",
                 "Removes a member from your group",
-                (owner, other) -> groups.kick(owner, other, Duration.ZERO));
+                (owner, other) -> groups.kick(owner, groups.selectedId(owner), other, Duration.ZERO));
         groupCommand(
                 "hx-group-exile",
                 "Removes a member and bars them for a week",
-                (owner, other) -> groups.kick(owner, other, Duration.ofDays(7)));
-        groupCommand("hx-group-transfer", "Hands your group to a member", groups::transfer);
+                (owner, other) -> groups.kick(owner, groups.selectedId(owner), other, Duration.ofDays(7)));
         groupCommand(
-                "hx-group-promote", "Moves a member one rank up", (owner, other) -> groups.promote(owner, other, true));
+                "hx-group-transfer",
+                "Hands your group to a member",
+                (owner, other) -> groups.transfer(owner, groups.selectedId(owner), other));
+        groupCommand(
+                "hx-group-promote",
+                "Moves a member one rank up",
+                (owner, other) -> groups.promote(owner, groups.selectedId(owner), other, true));
         groupCommand(
                 "hx-group-demote",
                 "Moves a member one rank down",
-                (owner, other) -> groups.promote(owner, other, false));
+                (owner, other) -> groups.promote(owner, groups.selectedId(owner), other, false));
         groupCommand("hx-group-request", "Asks to join a player's group", groups::request);
         groupCommand(
                 "hx-group-approve",
                 "Lets a player who asked join your group",
-                (owner, other) -> groups.answer(owner, other, true));
-        groupCommand("hx-group-ally", "Offers an alliance to a group's owner, or accepts theirs", groups::ally);
-        groupCommand("hx-group-unally", "Ends an alliance with a group's owner", groups::unally);
+                (owner, other) -> groups.answer(owner, groups.selectedId(owner), other, true));
+        groupCommand(
+                "hx-group-ally",
+                "Offers an alliance to a group's owner, or accepts theirs",
+                (owner, other) -> groups.ally(owner, groups.selectedId(owner), groups.selectedId(other)));
+        groupCommand("hx-group-unally", "Ends an alliance with a group's owner", (owner, other) -> {
+            String mine = groups.selectedId(owner);
+            // The other player may have selected another of their groups since: the allied one is meant.
+            String theirs = groups.all(other).stream()
+                    .filter(group -> group.allies().contains(mine))
+                    .findFirst()
+                    .map(Group::id)
+                    .orElse(groups.selectedId(other));
+            return groups.unally(owner, mine, theirs);
+        });
         command(
                 "hx-group-open",
                 "Lets players ask to join your group: on or off",
                 null,
                 java.util.List.of("state"),
                 (player, args) -> {
-                    var changed = groups.open(player, args.get(0).equals("on"));
+                    var changed = groups.open(
+                            player, groups.selectedId(player), args.get(0).equals("on"));
                     return changed.isSuccess()
                             ? changed.value().name()
                                     + (changed.value().open() ? " takes requests." : " takes no requests.")
                             : changed.error().description();
                 });
         command("hx-group-disband", "Ends your group", null, java.util.List.of(), (player, args) -> {
-            var ended = groups.disband(player);
+            var ended = groups.disband(player, groups.selectedId(player));
             return ended.isSuccess()
                     ? ended.value().name() + " is no more."
                     : ended.error().description();

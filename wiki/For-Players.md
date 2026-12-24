@@ -80,7 +80,10 @@ wear it and back to take it off, or double-click it. An item only goes in the ki
 
 `/hx-group-create <name>` founds a party; `/hx-group-invite <player>` invites, and they have a minute to
 `/hx-group-accept`. Depending on the kind of group, members cannot hurt each other, and being near each other can
-make you stronger. All group commands are on the [Commands](Commands) page.
+make you stronger.
+
+You can be in several groups. The first is your main group, and its bonuses are the ones you get; you can make another
+one your main group once a day. The hub's Group tab lists your groups, invitations and who asks to join. All group commands are on the [Commands](Commands) page.
 
 ## Summons
 

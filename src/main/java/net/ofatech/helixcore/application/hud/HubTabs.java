@@ -328,7 +328,8 @@ public final class HubTabs {
     }
 
     /**
-     * The player's group: members, perks, and leaving or disbanding it.
+     * The player's groups, invitations and requests; then the selected group: members, perks, and leaving or
+     * disbanding it.
      *
      * @param names the name of a player, online or not
      */
@@ -337,7 +338,8 @@ public final class HubTabs {
                 "group",
                 "Group",
                 player -> {
-                    Optional<Group> mine = groups.of(player);
+                    Optional<Group> mine = groups.selected(player);
+                    List<Card> cards = membershipCards(groups, names, player);
                     if (mine.isEmpty()) {
                         return new Page(
                                 "No group",
@@ -345,12 +347,11 @@ public final class HubTabs {
                                 "",
                                 "",
                                 List.of(),
-                                List.of());
+                                cards);
                     }
                     Group group = mine.get();
                     int level = groups.level(group);
                     boolean owner = group.owner().equals(player.value());
-                    List<Card> cards = new ArrayList<>();
                     group.ranks().entrySet().stream()
                             .sorted(Map.Entry.comparingByKey())
                             .forEach(member -> cards.add(Card.show(
@@ -378,7 +379,7 @@ public final class HubTabs {
                             Mark.PLAIN,
                             "",
                             owner ? "Disband" : "Leave",
-                            owner ? "group-disband" : "group-leave",
+                            (owner ? "group-disband|" : "group-leave|") + group.id(),
                             true));
                     return new Page(
                             group.name(),
@@ -389,12 +390,73 @@ public final class HubTabs {
                             cards);
                 },
                 (player, action) -> {
-                    if (action.equals("group-disband")) {
-                        return said(groups.disband(player), group -> group.name() + " is no more.");
-                    }
-                    groups.leave(player);
-                    return "You left the group.";
+                    String[] parts = action.split("\\|", 3);
+                    String id = parts[1];
+                    return switch (parts[0]) {
+                        case "group-select" -> said(groups.select(player, id), group -> group.name() + " is selected.");
+                        case "group-main" ->
+                            said(groups.main(player, id), group -> group.name() + " is your main group now.");
+                        case "group-accept" ->
+                            said(groups.accept(player, id), group -> "You joined " + group.name() + ".");
+                        case "group-approve", "group-refuse" -> {
+                            UUID asked = UUID.fromString(parts[2]);
+                            boolean approve = parts[0].equals("group-approve");
+                            yield said(
+                                    groups.answer(player, id, PlayerId.of(asked), approve),
+                                    group -> names.apply(asked)
+                                            + (approve ? " joined " : " was refused by ")
+                                            + group.name() + ".");
+                        }
+                        case "group-disband" ->
+                            said(groups.disband(player, id), group -> group.name() + " is no more.");
+                        default -> said(groups.leave(player, id), group -> "You left " + group.name() + ".");
+                    };
                 });
+    }
+
+    // One card per group the player is in, per invitation to them and per answer to who asks to join.
+    private static List<Card> membershipCards(GroupService groups, Function<UUID, String> names, PlayerId player) {
+        List<Card> cards = new ArrayList<>();
+        String selected = groups.selectedId(player);
+        for (Group group : groups.all(player)) {
+            boolean main = group.mains().containsKey(player.value());
+            boolean shown = group.id().equals(selected);
+            cards.add(new Card(
+                    Suit.GOLD,
+                    group.name(),
+                    "Lv " + groups.level(group),
+                    "",
+                    shown ? Mark.LIVE : Mark.PLAIN,
+                    main ? shown ? "Main group, selected" : "Main group" : shown ? "Selected" : "",
+                    !shown ? "Select" : main ? "" : "Make main",
+                    !shown ? "group-select|" + group.id() : main ? "" : "group-main|" + group.id(),
+                    false));
+        }
+        for (Group group : groups.invitations(player)) {
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    "Invitation to " + group.name(),
+                    "",
+                    group.members().size() + " member(s)",
+                    Mark.LIVE,
+                    "Accept",
+                    "group-accept|" + group.id()));
+        }
+        for (PlayerId asked : groups.requests(player, selected)) {
+            String name = names.apply(asked.value());
+            String target = "|" + selected + "|" + asked.value();
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    "Approve " + name,
+                    "",
+                    "Asks to join.",
+                    Mark.LIVE,
+                    "Approve",
+                    "group-approve" + target));
+            cards.add(Card.press(
+                    Suit.VIOLET, "Refuse " + name, "", "Asks to join.", Mark.LIVE, "Refuse", "group-refuse" + target));
+        }
+        return cards;
     }
 
     /** The summons the player owns, to call or send away. */

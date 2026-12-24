@@ -37,4 +37,9 @@ public interface GroupLimits {
      * @return how much of the number bonuses of the groups that are not their main one a player gets, 0 to 100
      */
     int otherBonusPercent();
+
+    /**
+     * @param type a type of group that was registered, for limits kept per type
+     */
+    default void added(Group.Type type) {}
 }

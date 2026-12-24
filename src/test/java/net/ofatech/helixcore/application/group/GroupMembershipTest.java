@@ -611,6 +611,34 @@ class GroupMembershipTest {
     }
 
     @Test
+    void theSelectionFallsBackToTheMainGroup() {
+        assertThat(groups.selected(ANA)).isEmpty();
+        String party = found(ANA, "party", "Day Party");
+        String pack = found(ANA, "pack", "Night Pack");
+        assertThat(groups.selected(ANA).orElseThrow().id()).isEqualTo(party);
+
+        assertThat(groups.select(ANA, "nowhere").error().code()).isEqualTo("Group.NotMember");
+        assertThat(groups.select(ANA, pack).isSuccess()).isTrue();
+        assertThat(groups.selected(ANA).orElseThrow().id()).isEqualTo(pack);
+
+        groups.leave(ANA, pack);
+        assertThat(groups.selected(ANA).orElseThrow().id()).isEqualTo(party);
+    }
+
+    @Test
+    void changingTheShareWorksOutTheBonusesAgain() {
+        perk("pack", health(10));
+        found(ANA, "party", "Day Party");
+        found(ANA, "pack", "Night Pack");
+        assertThat(bonuses(ANA)).isEmpty();
+
+        limits(1, 5, 50);
+        groups.refresh();
+
+        assertThat(bonuses(ANA)).containsExactly(health(5));
+    }
+
+    @Test
     void onlyWhoIsInNoGroupAtAllIsALoner() {
         List<Contribution> penalty = List.of(new Contribution.TraitBonus("demo:strength", -0.1));
         groups.loners(penalty);

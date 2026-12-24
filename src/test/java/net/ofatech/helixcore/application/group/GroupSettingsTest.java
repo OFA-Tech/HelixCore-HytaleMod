@@ -1,0 +1,74 @@
+package net.ofatech.helixcore.application.group;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.api.Setting;
+import net.ofatech.controlcore.api.SettingsApi;
+import net.ofatech.controlcore.domain.model.settings.SettingDefinition;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.group.Group;
+import org.junit.jupiter.api.Test;
+
+class GroupSettingsTest {
+
+    private final Map<String, Object> values = new HashMap<>();
+    private final Map<String, Consumer<?>> listeners = new HashMap<>();
+    private final List<String> changes = new ArrayList<>();
+
+    private final GroupSettings limits = new GroupSettings(settings(), () -> changes.add("bonus"));
+
+    private SettingsApi settings() {
+        return proxy(SettingsApi.class, (method, args) -> {
+            SettingDefinition<?> definition = (SettingDefinition<?>) args[0];
+            String id = definition.id().toString();
+            values.putIfAbsent(id, definition.defaultValue());
+            return Result.success(proxy(Setting.class, (called, with) -> {
+                if (called.equals("onChange")) {
+                    listeners.put(id, (Consumer<?>) with[0]);
+                    return null;
+                }
+                return values.get(id);
+            }));
+        });
+    }
+
+    private interface Call {
+        Object with(String method, Object[] args);
+    }
+
+    private <T> T proxy(Class<T> type, Call call) {
+        return type.cast(Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {type},
+                (proxy, method, args) -> call.with(method.getName(), args)));
+    }
+
+    @Test
+    void everyTypeHasItsOwnLimit() {
+        Group.Type guild = new Group.Type("MyMod:guild", "Guild", 0, List.of("master"), false, true, 0, 3);
+        limits.added(guild);
+
+        assertThat(values)
+                .containsEntry("helixcore:groups-per-player", 5)
+                .containsEntry("helixcore:other-group-bonus", 0)
+                .containsEntry("helixcore:group-limit-mymod-guild", 3);
+        values.put("helixcore:group-limit-mymod-guild", 1);
+        assertThat(limits.perType(guild)).isEqualTo(1);
+        assertThat(limits.perType(Group.Type.PARTY))
+                .as("one with no setting keeps its own")
+                .isEqualTo(1);
+    }
+
+    @Test
+    void onlyTheBonusAsksForNewBonuses() {
+        assertThat(listeners).containsOnlyKeys("helixcore:other-group-bonus");
+        listeners.get("helixcore:other-group-bonus").accept(null);
+        assertThat(changes).containsExactly("bonus");
+    }
+}

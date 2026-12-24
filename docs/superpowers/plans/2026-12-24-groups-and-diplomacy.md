@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md`
 
-**Status:** stage 1 approved on 2026-12-24 by the lead session, which the owner asked to decide. Stages 2 to 4 are not started.
+**Status:** stage 1 approved on 2026-12-24 by the lead session, which the owner asked to decide. Its six tasks are coded; the dev server check is still to do. Stages 2 to 4 are not started.
 
 ## Decisions, all approved
 
@@ -69,14 +69,14 @@ Tests go in `GroupMembershipTest` (new, same fixture style as `GroupRulesTest`) 
 - `Group withMain(UUID member, long chosenAt)`, `Group withoutMain(UUID member)`; `withoutMember` also drops the main entry; every other `with…` keeps it.
 - The constructor for a new group makes it the owner's main one with 0. The service corrects that in Task 2.
 
-- [ ] **Step 1: Failing tests**, using a file written by today's code as a literal string:
+- [x] **Step 1: Failing tests**, using a file written by today's code as a literal string:
   - `anOldSaveLoadsAndEveryMemberKeepsTheirGroupAsMain`: `mains` missing gives `mains` equal to all members with 0; ranks, xp, allies, bans, join times and founding are unchanged.
   - `theOldFileIsKeptOnceAsABackup`: loading a list where an entry has no `mains` copies it to `groups.json.before-main-groups`; a second load of an old file does not overwrite an existing backup.
   - `aSavedMainGroupComesBack`: save, load, equal.
   - `oneDamagedGroupIsNamedAndTheOthersLoad`: middle entry has no owner; two groups load, one error names the entry's `name` (or its position when it has none), and the file is copied to `groups.json.broken`.
-- [ ] **Step 2:** Run `./gradlew test --tests "*JsonGroupStoreTest"`. Expected: FAIL.
-- [ ] **Step 3:** Add the field. A null `mains` becomes all members with 0 in the compact constructor. Load through `JsonArray`, one entry at a time, catching `RuntimeException` per entry. A file that is not a list keeps today's behaviour.
-- [ ] **Step 4:** Full strict build passes. Commit `Save each member's main group with the group`.
+- [x] **Step 2:** Run `./gradlew test --tests "*JsonGroupStoreTest"`. Expected: FAIL.
+- [x] **Step 3:** Add the field. A null `mains` becomes all members with 0 in the compact constructor. Load through `JsonArray`, one entry at a time, catching `RuntimeException` per entry. A file that is not a list keeps today's behaviour.
+- [x] **Step 4:** Full strict build passes. Commit `Save each member's main group with the group`.
 
 ### Task 2: Several memberships, limits and the main group
 
@@ -88,7 +88,7 @@ Tests go in `GroupMembershipTest` (new, same fixture style as `GroupRulesTest`) 
 - `GroupsApi`: `List<Group> all(PlayerId player)` (main first, then by join time), `Result<Group> main(PlayerId player, String groupId)`, `Result<Group> mainByAdmin(PlayerId player, String groupId)`, `Optional<Group> find(String groupId)`.
 - Error codes: `Group.AlreadyInOne` stays and now means the limit of that type is reached; new `Group.TooMany` (limit per player), `Group.AlreadyMember`, `Group.MainTooSoon`.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `aPlayerCanJoinOneGroupOfEachKind`: ANA in a party founds a pack; `all(ANA)` has both, `of(ANA)` is the party.
   - `theLimitsOfTheTypeAndOfThePlayerHold`: a second party gives `Group.AlreadyInOne`; with a player limit of 1 a pack gives `Group.TooMany`; limit 0 lets both through; inviting a member gives `Group.AlreadyMember`.
   - `loweringALimitRemovesNobody`.
@@ -96,9 +96,9 @@ Tests go in `GroupMembershipTest` (new, same fixture style as `GroupRulesTest`) 
   - `losingTheMainGroupMovesItToTheLongestHeldOne`: by leaving, kick and disband; the time of the last choice moves with it, so the daily limit still holds.
   - `aSaveWithTwoMainGroupsOrNoneIsPutRight`: two keep the first in the file; none gets the longest-held membership.
   - `anAbsentOwnersReturnCountsForEveryGroupTheyOwn`: `ownerSeen` is updated in all of them on `load` and `forget`.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Replace `find(UUID)` with `mainOf(UUID)` and `allOf(UUID)`, and settle each of its 13 callers on one of them. `loners` apply only when `allOf` is empty. Normalise main groups in the service constructor.
-- [ ] **Step 4:** `GroupRulesTest` and `GroupAndCreatureTest` pass unchanged; strict build passes. Commit `Let players be in several groups with one main group`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Replace `find(UUID)` with `mainOf(UUID)` and `allOf(UUID)`, and settle each of its 13 callers on one of them. `loners` apply only when `allOf` is empty. Normalise main groups in the service constructor.
+- [x] **Step 4:** `GroupRulesTest` and `GroupAndCreatureTest` pass unchanged; strict build passes. Commit `Let players be in several groups with one main group`.
 
 ### Task 3: Bonuses from the main group, a share from the others
 
@@ -109,29 +109,29 @@ Tests go in `GroupMembershipTest` (new, same fixture style as `GroupRulesTest`) 
 - `Optional<Trait> PowersApi.find(String traitId)`.
 - In `GroupService`, `sync(Group)` calls a new `give(UUID member)`, which sets the one source `group` from all of that member's groups. The last nearby counts are kept per group id.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `aShareOfABonusFollowsHowTheTraitStacks`: half of +10 is +5, half of x1.2 is x1.1, `MAX` is empty.
   - `onlyTheMainGroupGivesByDefault`.
   - `aShareOfTheOtherGroupsNumbersCanBeAllowed`: at 50%, +10 in the other group gives +5, and its ability is not given.
   - `changingTheMainGroupMovesTheBonuses`.
   - `updatingOneGroupKeepsTheNearbyBonusOfAnother`: both groups have a nearby perk at 100%; after a tick both count; when someone joins one, the other's bonus stays.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement. Counts of a player who goes offline and of a group that ends are dropped. An unregistered trait is not shared.
-- [ ] **Step 4:** Strict build passes. Commit `Give bonuses by main group, with an optional share from the others`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Implement. Counts of a player who goes offline and of a group that ends are dropped. An unregistered trait is not shared.
+- [x] **Step 4:** Strict build passes. Commit `Give bonuses by main group, with an optional share from the others`.
 
 ### Task 4: Experience, shared signals and protection
 
 **Files:** `GroupService.java`; wiki Groups.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `experienceGoesToTheMainGroupOnly`.
   - `aSharedSignalReachesEachCompanionOnceOverAllGroups`: ANA and BO share a party and a pack; BO hears one kill. CY, only in the pack, hears it too.
   - `aRepeatedSignalEarnsExperienceOnlyWithTheSameMainGroup`: the copy earns for BO when both main groups match, and nothing when they differ.
   - `sharingAnyGroupWithoutFriendlyFireProtects`: both in a friendly-fire pack and in a party: protected.
   - `anAllianceCountsBetweenMainGroups`: allied main groups protect; an alliance of another group of theirs does not.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** `echoing` holds the main group id of whoever caused the signal instead of true or false. `companions` covers all groups.
-- [ ] **Step 4:** Strict build passes. Commit `Share signals over every group and count experience for the main one`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** `echoing` holds the main group id of whoever caused the signal instead of true or false. `companions` covers all groups.
+- [x] **Step 4:** Strict build passes. Commit `Share signals over every group and count experience for the main one`.
 
 ### Task 5: Calls that name the group, several invitations, and news for other mods
 
@@ -142,16 +142,16 @@ Tests go in `GroupMembershipTest` (new, same fixture style as `GroupRulesTest`) 
 - `List<Group> invitations(PlayerId player)`, `List<PlayerId> requests(PlayerId owner, String groupId)`.
 - `record Group.Change(Kind kind, UUID player, String groupId)` with `Kind { JOINED, LEFT, MAIN }`, and `void onChange(Consumer<Group.Change> listener)`.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `invitationsFromTwoGroupsStayOpenTogether`, each ending after 60 seconds on its own.
   - `aRequestToOneGroupIsNotAnsweredByAnother`.
   - `theOwnerOfTwoGroupsActsOnTheOneNamed`, and naming a group they do not own gives `Group.NotOwner`.
   - `anAllianceNeedsBothOwnersForTheGroupsNamed`; one group can have offers open to two others.
   - `otherModsHearOfJoiningLeavingAndMainChanges`: founding is `JOINED`, disbanding is `LEFT` for every member, automatic main changes count.
   - `aFailingListenerStopsNothing`.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Pending invitations and requests are kept per player and group; offers per pair. Changes go to an `Executor` set by `Main`, one at a time and in order, so no listener runs inside the service's lock. Tests use `Runnable::run`. Without one set, changes are delivered on the calling thread.
-- [ ] **Step 4:** Strict build passes. Commit `Name the group in every group call and tell other mods what changed`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Pending invitations and requests are kept per player and group; offers per pair. Changes go to an `Executor` set by `Main`, one at a time and in order, so no listener runs inside the service's lock. Tests use `Runnable::run`. Without one set, changes are delivered on the calling thread.
+- [x] **Step 4:** Strict build passes. Commit `Name the group in every group call and tell other mods what changed`.
 
 ### Task 6: Settings, commands and the Group tab
 
@@ -163,10 +163,10 @@ Tests go in `GroupMembershipTest` (new, same fixture style as `GroupRulesTest`) 
 - Commands: `/hx-group` lists all groups and marks the main and selected ones; new `/hx-group-select <group>`, `/hx-group-main <group>` (name or id, among your own), and for admins `/hx-group-main-for <player> <group>`. Every other group command acts on the selected group.
 - Group tab: one card per group (select, make main), one card per open invitation (accept), one per request to the selected group (approve, refuse), then today's cards for the selected group.
 
-- [ ] **Step 1: Failing tests** on the tab's page and actions: `everyGroupHasACardAndTheMainOneIsMarked`, `makeMainAcceptAndApproveWorkFromTheTab`, `theCardsBelowShowTheSelectedGroup`, `leavingActsOnTheSelectedGroupOnly`, `aRefusedMainChangeSaysWhy`. In `GroupMembershipTest`: `theSelectionFallsBackToTheMainGroup`.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement. `/hx-group-leave` names the group left instead of "You are in no group."
-- [ ] **Step 4:** Strict build and `WikiTest` pass. Commit `Manage several groups from the Group tab, commands and settings`.
+- [x] **Step 1: Failing tests** on the tab's page and actions: `everyGroupHasACardAndTheMainOneIsMarked`, `makeMainAcceptAndApproveWorkFromTheTab`, `theCardsBelowShowTheSelectedGroup`, `leavingActsOnTheSelectedGroupOnly`, `aRefusedMainChangeSaysWhy`. In `GroupMembershipTest`: `theSelectionFallsBackToTheMainGroup`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Implement. `/hx-group-leave` names the group left instead of "You are in no group."
+- [x] **Step 4:** Strict build and `WikiTest` pass. Commit `Manage several groups from the Group tab, commands and settings`.
 
 Typing a name (founding a group) and picking a player (invite, kick, ranks) stay commands until the shared hub has text fields and a player picker. That gap exists today.
 

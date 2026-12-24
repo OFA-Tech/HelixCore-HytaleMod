@@ -56,6 +56,9 @@ several groups open at once: `invitations(player)` lists them, and `accept(playe
 `onChange(listener)` tells your mod when a player joins or leaves a group and when their main group changes. The
 listener runs after the change, on a thread of its own.
 
+Admins set the limits and the share in ControlCore's settings, under HelixCore, Groups: `helixcore:groups-per-player`,
+`helixcore:other-group-bonus` and one `helixcore:group-limit-<type>` for each type.
+
 ## Alliances
 
 Two owners who both call `ally` for each other ally their main groups; with group ids, the groups named. `protectedFrom(attacker, target)` answers

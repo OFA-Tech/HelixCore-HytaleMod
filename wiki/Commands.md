@@ -128,14 +128,18 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 
 ### Groups
 
+With several groups, these commands act on the group you selected; that is your main group until you select another.
+
 | Command | Does |
 |---|---|
-| `/hx-group` | Shows your group |
+| `/hx-group` | Shows your groups, and which is your main and your selected one |
+| `/hx-group-select <group>` | Selects one of your groups, by name |
+| `/hx-group-main <group>` | Makes one of your groups your main one, once every 24 hours |
 | `/hx-group-create <name>` | Founds a group |
 | `/hx-group-invite <player>` | Invites a player; the invitation holds for a minute |
-| `/hx-group-accept` | Joins the group you were invited to |
+| `/hx-group-accept` | Joins the group you were last invited to |
 | `/hx-group-request <player>` | Asks to join that player's group, if it is open |
-| `/hx-group-leave` | Leaves your group |
+| `/hx-group-leave` | Leaves the selected group |
 
 For the group's owner:
 
@@ -151,6 +155,12 @@ For the group's owner:
 | `/hx-group-ally <player>` | Offers an alliance to another group's owner, or accepts theirs |
 | `/hx-group-unally <player>` | Ends an alliance |
 | `/hx-group-disband` | Ends the group |
+
+For admins (`ofatech.helixcore.admin`):
+
+| Command | Does |
+|---|---|
+| `/hx-group-main-for <player> <group>` | Makes one of that player's groups their main one, at any time |
 
 ## For admins
 
