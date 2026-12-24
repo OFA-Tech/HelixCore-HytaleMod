@@ -7,13 +7,16 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 import net.ofatech.helixcore.domain.ports.ContractStore;
 
@@ -27,8 +30,8 @@ public final class JsonContractStore implements ContractStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
-    /** Contracts that could not be read. They are written back, so someone can still repair them. */
-    private final List<JsonElement> damaged = new ArrayList<>();
+    /** What could not be read, by list. It is written back, so someone can still repair it. */
+    private final Map<String, List<JsonElement>> damaged = new HashMap<>();
 
     private boolean failureTold;
     private volatile boolean kept = true;
@@ -57,32 +60,55 @@ public final class JsonContractStore implements ContractStore {
             return SavedContracts.EMPTY;
         }
         JsonArray contracts;
+        JsonArray lists;
+        JsonArray moves;
+        long lastMove;
         try {
-            contracts = GSON.fromJson(json.get(), JsonObject.class).getAsJsonArray("contracts");
+            JsonObject all = GSON.fromJson(json.get(), JsonObject.class);
+            contracts = all.getAsJsonArray("contracts");
             if (contracts == null) {
                 throw new JsonParseException("It has no list of contracts");
             }
+            lists = all.has("lists") ? all.getAsJsonArray("lists") : new JsonArray();
+            moves = all.has("moves") ? all.getAsJsonArray("moves") : new JsonArray();
+            lastMove = all.has("lastMove") ? all.get("lastMove").getAsLong() : 0;
         } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the contracts in " + file + "; starting with none", e);
             return SavedContracts.EMPTY;
         }
-        return new SavedContracts(JsonEntries.each(
-                contracts,
+        return new SavedContracts(
+                read(contracts, "contracts", "contract", Contract.class),
+                read(lists, "lists", "stack to collect", SavedContracts.Listed.class),
+                read(moves, "moves", "item move", ItemMove.class),
+                lastMove);
+    }
+
+    private <T> List<T> read(JsonArray entries, String list, String one, Class<T> type) {
+        return JsonEntries.each(
+                entries,
                 file,
-                "contract",
-                entry -> GSON.fromJson(entry, Contract.class),
+                one,
+                entry -> GSON.fromJson(entry, type),
                 errors,
-                (entry, cause) -> damaged.add(entry)));
+                (entry, cause) ->
+                        damaged.computeIfAbsent(list, name -> new ArrayList<>()).add(entry));
+    }
+
+    private JsonArray written(String list, List<?> entries) {
+        JsonArray all = new JsonArray();
+        entries.forEach(entry -> all.add(GSON.toJsonTree(entry)));
+        damaged.getOrDefault(list, List.of()).forEach(all::add);
+        return all;
     }
 
     @Override
     public synchronized boolean save(SavedContracts contracts) {
-        JsonArray list = new JsonArray();
-        contracts.contracts().forEach(contract -> list.add(GSON.toJsonTree(contract)));
-        damaged.forEach(list::add);
         JsonObject all = new JsonObject();
-        all.add("contracts", list);
+        all.add("contracts", written("contracts", contracts.contracts()));
+        all.add("lists", written("lists", contracts.lists()));
+        all.add("moves", written("moves", contracts.moves()));
+        all.addProperty("lastMove", contracts.lastMove());
         Result<Void> written = save.write(GSON.toJson(all));
         kept = written.isSuccess();
         // A failed save is tried again every few seconds, so it is reported once.

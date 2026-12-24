@@ -14,6 +14,7 @@ import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Part;
 import net.ofatech.helixcore.domain.model.contract.Contract.Party;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +87,59 @@ class JsonContractStoreTest {
 
         store.save(loaded);
         assertThat(Files.readString(file)).contains("700").contains("\"one\"");
+    }
+
+    private static SavedContracts withItems() {
+        Contract.Held stack = new Contract.Held(6, Side.PAYER, Part.PAYMENT, new Stored("Gold", "{}"), 10);
+        ItemMove move = new ItemMove(
+                7,
+                ItemMove.Way.IN,
+                new UUID(0, 1),
+                "one",
+                Side.PAYER,
+                Part.PAYMENT,
+                SavedContracts.ofGroup("a"),
+                new Stored("Gold", "{}"),
+                10,
+                400);
+        return new SavedContracts(
+                List.of(fighters("one")),
+                List.of(new SavedContracts.Listed(SavedContracts.ofGroup("a"), stack)),
+                List.of(move),
+                7);
+    }
+
+    @Test
+    void listsAndUnfinishedMovesComeBackAsTheyWere() {
+        assertThat(open().save(withItems())).isTrue();
+        saves.restart();
+
+        assertThat(open().load()).isEqualTo(withItems());
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void aFileFromBeforeThereWereItemsLoads() throws IOException {
+        Files.writeString(file, "{\"saveVersion\": 1, \"data\": {\"contracts\": []}}");
+
+        assertThat(open().load()).isEqualTo(SavedContracts.EMPTY);
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void aDamagedMoveStaysInTheFile() throws IOException {
+        open().save(withItems());
+        Files.writeString(file, Files.readString(file).replaceFirst("\"way\":\\s*\"IN\"", "\"way\":\"SIDEWAYS\""));
+        saves.restart();
+
+        JsonContractStore store = open();
+        SavedContracts loaded = store.load();
+        assertThat(loaded.moves()).isEmpty();
+        assertThat(loaded.lists()).hasSize(1);
+        assertThat(problems).hasSize(1);
+
+        store.save(loaded);
+        assertThat(Files.readString(file)).contains("SIDEWAYS");
     }
 
     @Test
