@@ -1198,7 +1198,7 @@ public final class JsonPacks implements PacksApi {
                         : Optional.empty());
         // true, false, or a condition as in "when".
         if (!(o.get("keepOnLogout") instanceof com.google.gson.JsonPrimitive said && said.isBoolean())) {
-            return o.has("keepOnLogout") ? form.keptOnLogout(when(o, "keepOnLogout", this::condition)) : form;
+            return o.has("keepOnLogout") ? form.keptOnLogout(when(o, "keepOnLogout", JsonPacks::whenJoining)) : form;
         }
         return said.getAsBoolean() ? form.keptOnLogout() : form;
     }
@@ -1244,6 +1244,22 @@ public final class JsonPacks implements PacksApi {
             return condition(when.substring(4)).not();
         }
         return plain(when);
+    }
+
+    // Only what can be told without looking around the player: the world may not be loaded when they join, and a
+    // wrong "no" would lose the kept form.
+    private static GeneTrigger.Condition whenJoining(String when) {
+        if (when.startsWith("not:")) {
+            return whenJoining(when.substring(4)).not();
+        }
+        String[] parts = when.split(":", 2);
+        return switch (parts[0]) {
+            case "season" -> GeneTrigger.Condition.knownSeason(parts[1].trim());
+            case "moon", "night", "day", "flag", "is" -> plain(when);
+            default ->
+                throw new DomainException("keepOnLogout cannot ask " + when
+                        + ": it takes only moon:, night, day, season:, flag: and is:");
+        };
     }
 
     // Every condition that needs nothing of this pack; the phases of its cycles are in condition().

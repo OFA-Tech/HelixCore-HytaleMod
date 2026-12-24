@@ -502,10 +502,9 @@ public final class Main extends JavaPlugin {
         FormService forms =
                 new FormService(tables, powers, (player, signal) -> progress.signal(player, signal, 1), clock);
         forms.onSwitch(abilities::loadout);
-        forms.keeping(
-                new NpcMemory<>(new JsonStateStore<>(data, "form", FormSave.class, FormSave.NONE), npc, FormSave.NONE),
-                facts,
-                errors);
+        NpcMemory<FormSave> formStore =
+                new NpcMemory<>(new JsonStateStore<>(data, "form", FormSave.class, FormSave.NONE), npc, FormSave.NONE);
+        forms.keeping(formStore, facts, errors);
         EquipmentService equipment = new EquipmentService(
                 tables,
                 new HytaleItems(errors),
@@ -801,6 +800,7 @@ public final class Main extends JavaPlugin {
                     genetics.forget(holder);
                     powers.forget(holder);
                     forms.forget(holder);
+                    formStore.forget(holder);
                     actions.drop(holder);
                     actionWorld.forget(holder);
                     npcAbilities.remove(holder);

@@ -53,6 +53,7 @@ class SharedSignalTest {
                 Clock.systemUTC());
         groups.register(new Group.Type("pack", "Pack", 3, List.of("alpha"), true, true, 7));
         groups.follow(progress);
+        progress.register(new Quest("my:hunt", "Hunt", List.of(new Quest.Task("kill", 5)), 0, List.of()));
         groups.share("kill", 48);
         groups.load(ANA);
         groups.load(BO);
@@ -60,11 +61,13 @@ class SharedSignalTest {
         groups.invite(ANA, BO);
         groups.accept(BO);
         counted.clear();
+        progress.start(BO, "my:hunt");
 
         progress.signal(ANA, "kill", 1);
 
         assertThat(counted).containsExactlyInAnyOrder(ANA, BO);
         assertThat(told).containsExactly(ANA);
+        assertThat(progress.quests(BO).progress().get("my:hunt")).containsEntry("kill", 1);
     }
 
     private static <T> T unused(Class<T> type) {

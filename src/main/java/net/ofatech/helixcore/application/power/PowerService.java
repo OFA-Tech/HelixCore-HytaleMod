@@ -45,7 +45,8 @@ public final class PowerService implements PowersApi {
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
     private final Entries<Registered> traitEffects;
     // Until lasting(...) says where the worlds are, nobody is in one.
-    private volatile Lasting lasting = new Lasting(this::wanted, (holder, work) -> false, Runnable::run);
+    private volatile Lasting lasting =
+            new Lasting(this::wanted, (holder, work) -> false, Runnable::run, (message, error) -> {});
     private volatile BiConsumer<String, Throwable> errors = (message, error) -> {};
     private volatile KindsService kinds;
 
@@ -146,8 +147,12 @@ public final class PowerService implements PowersApi {
      */
     public void lasting(
             Lasting.Worlds worlds, java.util.concurrent.Executor away, BiConsumer<String, Throwable> errors) {
-        lasting = new Lasting(this::wanted, worlds, away);
+        lasting = new Lasting(this::wanted, worlds, away, errors);
         this.errors = errors;
+    }
+
+    void slowUndo(java.time.Duration after) {
+        lasting.slow = after;
     }
 
     public Runnable lasting(Lasting.Worlds worlds, BiConsumer<String, Throwable> errors) {

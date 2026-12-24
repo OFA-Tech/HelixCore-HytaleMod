@@ -41,6 +41,8 @@ public final class FormService implements FormsApi {
     private final Map<PlayerId, Map<String, Instant>> ready = new HashMap<>();
     // Who has been in a world since they joined, and was given their kept form if there was one.
     private final Set<PlayerId> arrived = new HashSet<>();
+    // Who started leaving and is not forgotten yet.
+    private final Set<PlayerId> leaving = new HashSet<>();
     private final Set<String> missing = new HashSet<>();
     private Instant write = Instant.MIN;
     private volatile PlayerFacts facts;
@@ -185,11 +187,14 @@ public final class FormService implements FormsApi {
 
     /** A player is leaving the server: a kept form is saved as it is, and any other one ends. */
     public synchronized void suspend(PlayerId player) {
+        leaving.add(player);
         Held was = held.get(player);
         if (was == null) {
             return;
         }
-        if (was.form().kept().isEmpty()) {
+        Instant now = clock.instant();
+        boolean over = was.until().filter(until -> !now.isBefore(until)).isPresent();
+        if (over || was.form().kept().isEmpty()) {
             leave(player);
             return;
         }
@@ -206,7 +211,7 @@ public final class FormService implements FormsApi {
         FormSave saved;
         Form form;
         synchronized (this) {
-            if (!arrived.add(player)) {
+            if (leaving.contains(player) || !arrived.add(player)) {
                 return;
             }
             saved = store.load(player);
@@ -239,7 +244,8 @@ public final class FormService implements FormsApi {
             return;
         }
         synchronized (this) {
-            if (!arrived.contains(player)
+            if (leaving.contains(player)
+                    || !arrived.contains(player)
                     || held.containsKey(player)
                     || !store.load(player).equals(saved)) {
                 return;
@@ -350,5 +356,6 @@ public final class FormService implements FormsApi {
         held.remove(player);
         ready.remove(player);
         arrived.remove(player);
+        leaving.remove(player);
     }
 }

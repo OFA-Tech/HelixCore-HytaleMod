@@ -119,6 +119,16 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             return (player, facts) -> facts.season(player).equalsIgnoreCase(name);
         }
 
+        /** {@link #season}, with no answer while there is no season to go by, as before the day is known. */
+        static Condition knownSeason(String name) {
+            return asking((player, facts) -> {
+                String season = facts.season(player);
+                return season.isEmpty()
+                        ? java.util.Optional.empty()
+                        : java.util.Optional.of(season.equalsIgnoreCase(name));
+            });
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }

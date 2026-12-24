@@ -21,6 +21,10 @@ public final class Addon {
         this.errors = errors;
     }
 
+    public String name() {
+        return name;
+    }
+
     public void run(Runnable work) {
         ask(() -> {
             work.run();

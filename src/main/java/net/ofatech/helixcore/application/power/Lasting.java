@@ -1,12 +1,18 @@
 package net.ofatech.helixcore.application.power;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.Addon;
@@ -47,12 +53,21 @@ public final class Lasting {
     private final Worlds worlds;
     private final Executor away;
     private final Map<PlayerId, State> states = new HashMap<>();
+    private final BiConsumer<String, Throwable> errors;
+    private final Set<String> slowOnes = ConcurrentHashMap.newKeySet();
+    volatile Duration slow = Duration.ofSeconds(5);
 
     /**
      * @param wanted what a holder should have now, each under a key of its own
      * @param away runs what is left to do for a holder who is in no world
+     * @param errors told once of each thing whose undo takes long
      */
-    Lasting(Function<PlayerId, Map<String, Wanted>> wanted, Worlds worlds, Executor away) {
+    Lasting(
+            Function<PlayerId, Map<String, Wanted>> wanted,
+            Worlds worlds,
+            Executor away,
+            BiConsumer<String, Throwable> errors) {
+        this.errors = errors;
         this.wanted = wanted;
         this.worlds = worlds;
         this.away = away;
@@ -121,7 +136,7 @@ public final class Lasting {
             Wanted next = now.get(had.getKey());
             if (next == null || next.owner() != had.getValue().owner()) {
                 applied.remove(had.getKey());
-                had.getValue().owner().run(had.getValue().undo());
+                undo(had.getKey(), had.getValue());
             }
         }
         now.forEach((key, next) -> {
@@ -130,6 +145,24 @@ public final class Lasting {
                 next.owner().run(next.apply());
             }
         });
+    }
+
+    // Watched while it runs: one that never returns would otherwise go unnoticed.
+    private void undo(String key, Wanted had) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        done.orTimeout(slow.toMillis(), TimeUnit.MILLISECONDS).whenComplete((ok, late) -> {
+            if (late != null && slowOnes.add(had.owner().name() + " " + key)) {
+                errors.accept(
+                        "Undoing " + key + " of " + had.owner().name()
+                                + " takes long; the undos of others who leave wait for it",
+                        null);
+            }
+        });
+        try {
+            had.owner().run(had.undo());
+        } finally {
+            done.complete(null);
+        }
     }
 
     // The caller has set running, and it stays set until this is done: a holder who is back already waits for it.

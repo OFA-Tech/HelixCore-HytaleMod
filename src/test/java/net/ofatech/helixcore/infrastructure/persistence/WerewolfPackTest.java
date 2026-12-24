@@ -131,6 +131,29 @@ class WerewolfPackTest {
         assertThat(kept.get("my:wolf").orElseThrow().holds(ANA, facts)).isFalse();
     }
 
+    @Test
+    void aConditionThatLooksAroundThePlayerCannotKeepAForm() {
+        var forms = new net.ofatech.helixcore.application.power.FormService(
+                TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
+        var withForms = (HelixCoreApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {HelixCoreApi.class}, (proxy, method, args) -> forms);
+
+        var problems = new JsonPacks(withForms).load("forms.json", """
+                {"forms": [{"id": "my:a", "name": "A", "gives": [], "keepOnLogout": "sunlight"},
+                           {"id": "my:b", "name": "B", "gives": [], "keepOnLogout": "not:weather:rain"},
+                           {"id": "my:c", "name": "C", "gives": [], "keepOnLogout": ["night", "has-item:Bone"]},
+                           {"id": "my:d", "name": "D", "gives": [], "keepOnLogout": "not:season:winter"},
+                           {"id": "my:e", "name": "E", "gives": [], "keepOnLogout": ["day", "not:flag:x"]}]}""");
+
+        assertThat(problems).hasSize(3);
+        assertThat(problems.toString()).contains("sunlight", "weather:rain", "has-item:Bone", "keepOnLogout");
+        var kept = forms.registered().stream()
+                .collect(java.util.stream.Collectors.toMap(form -> form.id(), form -> form.kept()));
+        assertThat(kept).containsOnlyKeys("my:d", "my:e");
+        // Before the main world's day is known there is no season to go by.
+        assertThat(kept.get("my:d").orElseThrow().ask(ANA, facts)).isEmpty();
+    }
+
     private Map<String, String> shape(int phase, boolean atNight) {
         moon = phase;
         night = atNight;

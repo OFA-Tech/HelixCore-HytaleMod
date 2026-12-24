@@ -105,7 +105,7 @@ Opt-in, in one of two ways. The default is today's behaviour.
 | `form.keptOnLogout()` | `"keepOnLogout": true` | Always given again |
 | `form.keptOnLogout(condition)` | `"keepOnLogout": "moon:2"`, or a list as in `when` | Given again only if the condition holds **then** |
 
-The condition is the same one that `when` uses. It is asked once per join, when the player has entered the world, because before that there is no world to ask about night or moon. While the player is online it does nothing: reactions end the form then, as today.
+The condition is the same kind that `when` uses, but a pack may use only `moon:`, `night`, `day`, `season:`, `flag:` and `is:` (also with `not:`): the others look around the player, and an unloaded chunk would read as "no" and lose the form. An API condition answers empty while it cannot tell. It is asked once per join, when the player has entered the world, because before that there is no world to ask about night or moon. While the player is online it does nothing: reactions end the form then, as today.
 
 A werewolf who logs out under the full moon and joins by day: the condition is false, so he joins as himself, and the form counts as ended when he left. Its cooldown runs from that moment, and the save is dropped. If the condition cannot be answered because its kind's mod is missing or throws, he also joins as himself, but the save is left untouched.
 

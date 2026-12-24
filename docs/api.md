@@ -81,7 +81,8 @@ it), `second-chance` (a hit that would kill leaves a fifth of health, once every
 weakness). Register your own with `powers.register(new Trait(id, stacking, base))` and read them with
 `powers.trait(player, id)`. `powers.effect(modId, priority, traitId, effect)` gives a trait an effect in the game:
 `apply(holder, value)` when the total changes or the holder enters a world, `undo(holder)` when it is back at its base
-or the holder leaves. Do not change your own trait from either: that calls them again, for ever if the total changes every time.
+or the holder leaves. Undos of those who leave run one after another on one thread, so one that never returns holds up all
+the later ones; one that takes over five seconds is logged once. Do not change your own trait from either: that calls them again, for ever if the total changes every time.
 
 Looks: the feature is a part of the game's player skin (`eyes`, `haircut`, `bodyCharacteristic` for the skin tone,
 `skinFeature`, `ears`, ...) or `scale`. A value without a dot recolours the player's own part (`Red`); a value with
@@ -242,6 +243,10 @@ forms.register(werewolf.keptOnLogout((player, facts) -> facts.night(player)));
 On joining, the player is in it again with the time that was left and no second `form:<id>` signal, if the condition
 holds then (`keptOnLogout()` always holds). If it does not, the cooldown counts from when they left. If nobody can
 say, because the mod that answers or the form's own mod is missing, the save waits.
+
+The condition is asked as the player enters the world, when blocks, items and places around them may not be loaded.
+If yours cannot tell yet, answer empty (`GeneTrigger.Condition.asking`), never `false`: empty keeps the save,
+`false` drops it.
 
 ```java
 forms.register(Form.of("mymod:wolf", "Wolf", List.of(

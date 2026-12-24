@@ -13,6 +13,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
@@ -181,16 +183,63 @@ class FormKeepTest {
         forms.register(bat);
         forms.enter(ANA, "demo:wolf");
         logOut();
-        meanwhile[0] = () -> forms.forget(ANA);
+        meanwhile[0] = () -> elsewhere(() -> forms.forget(ANA));
         forms.entered(ANA);
         assertThat(forms.current(ANA)).as("the player left").isEmpty();
 
-        meanwhile[0] = () -> {
+        meanwhile[0] = () -> elsewhere(() -> {
             forms.enter(ANA, "demo:bat");
             forms.leave(ANA);
-        };
+        });
         forms.entered(ANA);
         assertThat(forms.current(ANA)).as("the save was replaced").isEmpty();
+        assertThat(errors).as("nothing waited for our lock").isEmpty();
+    }
+
+    // Fails instead of hanging when the caller holds the lock the work needs.
+    private static void elsewhere(Runnable work) {
+        CompletableFuture.runAsync(work).orTimeout(2, TimeUnit.SECONDS).join();
+    }
+
+    @Test
+    void aLateArrivalAfterThePlayerStartedLeavingGivesNothing() {
+        Runnable[] meanwhile = {() -> {}};
+        forms.register(wolf.keptOnLogout((player, asked) -> {
+            meanwhile[0].run();
+            return true;
+        }));
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        meanwhile[0] = () -> forms.suspend(ANA);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA))
+                .as("leaving while the condition is asked")
+                .isEmpty();
+
+        forms.forget(ANA);
+        meanwhile[0] = () -> {};
+        forms.entered(ANA);
+        forms.suspend(ANA);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("arriving after leaving").isEmpty();
+
+        forms.forget(ANA);
+        forms.suspend(ANA);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("first arrival after leaving").isEmpty();
+    }
+
+    @Test
+    void aFormWhoseTimeIsUpEndsAtLogoutInsteadOfBeingSaved() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        now = now.plusSeconds(301);
+        logOut();
+        forms.entered(ANA);
+
+        assertThat(forms.current(ANA)).isEmpty();
+        assertThat(switches).isEmpty();
+        assertThat(forms.enter(ANA, "demo:wolf").error().code()).isEqualTo("Form.OnCooldown");
     }
 
     @Test

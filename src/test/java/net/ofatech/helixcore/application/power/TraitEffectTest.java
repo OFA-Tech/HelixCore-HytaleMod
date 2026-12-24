@@ -83,6 +83,37 @@ class TraitEffectTest {
     }
 
     @Test
+    void anUndoThatTakesLongIsLoggedOnceWhileItStillRuns() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        powers.slowUndo(java.time.Duration.ofMillis(20));
+        powers.effect("mymod", 0, "mymod:gills", new TraitEffect() {
+            @Override
+            public void apply(PlayerId holder, double value) {}
+
+            @Override
+            public void undo(PlayerId holder) {
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        for (int visit = 0; visit < 2; visit++) {
+            give("genes", "mymod:gills", 2);
+            powers.forget(ANA);
+            Thread leaving = new Thread(away.remove());
+            leaving.start();
+            for (int i = 0; i < 200 && errors.isEmpty(); i++) {
+                Thread.sleep(10);
+            }
+            assertThat(errors).singleElement().asString().contains("mymod").contains("mymod:gills");
+            release.countDown();
+            leaving.join();
+        }
+    }
+
+    @Test
     void theBaseOfARegisteredTraitIsNoEffect() {
         powers.register(new Trait("mymod:size", Trait.Stacking.MULTIPLY, 1));
         powers.effect("mymod", 0, "mymod:size", noting("size"));
@@ -151,7 +182,8 @@ class TraitEffectTest {
                     work.run();
                     return true;
                 },
-                Runnable::run);
+                Runnable::run,
+                (message, error) -> {});
         lasting.changed(ANA);
         assertThat(lasting.holders()).isEmpty();
 

@@ -27,6 +27,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -124,6 +125,17 @@ public final class HytaleSignals {
                 null);
     }
 
+    static void half(String name, Runnable work, Set<String> failed, BiConsumer<String, Throwable> errors) {
+        try {
+            work.run();
+        } catch (RuntimeException | LinkageError e) {
+            // Once: this runs on every blow.
+            if (failed.add(name)) {
+                errors.accept("Could not count a " + name + " blow; this is logged once", e);
+            }
+        }
+    }
+
     /**
      * Hears the damage that was really done: {@code hit} for the player who did it, {@code hurt} for the player it was
      * done to, or {@code harmed} if nobody did it, such as a fall.
@@ -139,6 +151,7 @@ public final class HytaleSignals {
         private final Listener listener;
         private final Predicate<String> listened;
         private final BiConsumer<String, Throwable> errors;
+        private final Set<String> failed = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
         /**
          * @param listened whether any mod listens to a signal; without one, no details are gathered
@@ -172,37 +185,47 @@ public final class HytaleSignals {
             if (damage.isCancelled() || damage.getAmount() <= 0) {
                 return;
             }
-            try {
-                heard(index, chunk, store, damage);
-            } catch (RuntimeException e) {
-                errors.accept("Could not count damage", e);
-            }
+            heard(index, chunk, store, damage);
         }
 
         private void heard(int index, ArchetypeChunk<EntityStore> chunk, Store<EntityStore> store, Damage damage) {
             boolean done = damage.getSource() instanceof Damage.EntitySource;
             Ref<EntityStore> attacker =
                     damage.getSource() instanceof Damage.EntitySource source ? source.getRef() : null;
-            PlayerRef hitter = attacker == null || !attacker.isValid()
-                    ? null
-                    : store.getComponent(attacker, PlayerRef.getComponentType());
-            if (hitter != null) {
-                listener.heard(
-                        PlayerId.of(hitter.getUuid()),
-                        "hit",
-                        listened.test("hit")
-                                ? details(damage, chunk.getReferenceTo(index), store)
-                                : SignalService.Details.NONE);
-            }
-            PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
-            if (hurt != null) {
-                // An attacker who is gone by now, as behind an old arrow, still did it.
-                String name = done ? "hurt" : "harmed";
-                listener.heard(
-                        PlayerId.of(hurt.getUuid()),
-                        name,
-                        listened.test(name) ? details(damage, attacker, store) : SignalService.Details.NONE);
-            }
+            half(
+                    "hit",
+                    () -> {
+                        PlayerRef hitter = attacker == null || !attacker.isValid()
+                                ? null
+                                : store.getComponent(attacker, PlayerRef.getComponentType());
+                        if (hitter != null) {
+                            listener.heard(
+                                    PlayerId.of(hitter.getUuid()),
+                                    "hit",
+                                    listened.test("hit")
+                                            ? details(damage, chunk.getReferenceTo(index), store)
+                                            : SignalService.Details.NONE);
+                        }
+                    },
+                    failed,
+                    errors);
+            half(
+                    "hurt",
+                    () -> {
+                        PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
+                        if (hurt != null) {
+                            // An attacker who is gone by now, as behind an old arrow, still did it.
+                            String name = done ? "hurt" : "harmed";
+                            listener.heard(
+                                    PlayerId.of(hurt.getUuid()),
+                                    name,
+                                    listened.test(name)
+                                            ? details(damage, attacker, store)
+                                            : SignalService.Details.NONE);
+                        }
+                    },
+                    failed,
+                    errors);
         }
     }
 
