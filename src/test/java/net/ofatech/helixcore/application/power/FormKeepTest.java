@@ -140,6 +140,60 @@ class FormKeepTest {
     }
 
     @Test
+    void theNextJoinGivesItAgainButChangingWorldsNeverDoes() {
+        boolean[] broken = {true};
+        forms.register(wolf.keptOnLogout((player, asked) -> {
+            if (broken[0]) {
+                throw new IllegalStateException("not now");
+            }
+            return true;
+        }));
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        forms.entered(ANA);
+        broken[0] = false;
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("another world, same visit").isEmpty();
+
+        logOut();
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isPresent();
+        logOut();
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isPresent();
+    }
+
+    @Test
+    void aFormEnteredBeforeArrivingIsNotGivenTwice() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        forms.entered(ANA);
+        assertThat(switches).containsExactly(">demo:wolf");
+    }
+
+    @Test
+    void whatHappensWhileTheConditionIsAskedWins() {
+        Runnable[] meanwhile = {() -> {}};
+        forms.register(wolf.keptOnLogout((player, asked) -> {
+            meanwhile[0].run();
+            return true;
+        }));
+        forms.register(bat);
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        meanwhile[0] = () -> forms.forget(ANA);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("the player left").isEmpty();
+
+        meanwhile[0] = () -> {
+            forms.enter(ANA, "demo:bat");
+            forms.leave(ANA);
+        };
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("the save was replaced").isEmpty();
+    }
+
+    @Test
     void aFormThatIsNotKeptEndsAtLogout() {
         forms.register(wolf);
         forms.enter(ANA, "demo:wolf");

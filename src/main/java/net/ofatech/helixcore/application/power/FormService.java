@@ -210,7 +210,7 @@ public final class FormService implements FormsApi {
                 return;
             }
             saved = store.load(player);
-            if (saved.form() == null || held.containsKey(player)) {
+            if (saved.form() == null) {
                 return;
             }
             form = forms.get(saved.form());
