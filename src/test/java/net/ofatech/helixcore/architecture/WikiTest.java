@@ -61,7 +61,8 @@ class WikiTest {
 
     @Test
     void everyCommandIsOnTheCommandsPage() throws IOException {
-        String page = Files.readString(WIKI.resolve("Commands.md"));
+        // Rivals stay out of the published wiki until a lawyer has looked at them, so their commands are in docs/.
+        String page = Files.readString(WIKI.resolve("Commands.md")) + Files.readString(Path.of("docs", "rivals.md"));
         Set<String> commands = new TreeSet<>();
         for (Path source : files(Path.of("src/main/java"), ".java")) {
             commands.addAll(found(COMMAND, Files.readString(source)));
@@ -69,7 +70,7 @@ class WikiTest {
         assertThat(commands).as("commands found in the code").hasSizeGreaterThan(40);
         for (String command : commands) {
             assertThat(Pattern.compile("`/" + command + "[ `]").matcher(page).find())
-                    .as("/%s is on wiki/Commands.md", command)
+                    .as("/%s is on wiki/Commands.md or docs/rivals.md", command)
                     .isTrue();
         }
     }

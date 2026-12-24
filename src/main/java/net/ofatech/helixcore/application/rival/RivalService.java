@@ -382,7 +382,8 @@ public final class RivalService implements RivalsApi {
         }
     }
 
-    private String title(Rival rival) {
+    @Override
+    public String title(Rival rival) {
         RivalKind kind = kinds.get(rival.role());
         return kind == null ? rival.name() : kind.fullName(rival);
     }

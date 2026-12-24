@@ -4,6 +4,23 @@ Not published yet: this page stays out of `wiki/`, and its branch is not pushed 
 
 A creature that kills a player can become that player's rival. It gets a name, comes back later, grows stronger and carries scars. It escapes twice, and the next defeat is final. Rivals are off until an admin switches them on.
 
+## Players
+
+While rivals are switched on, the hub has a **Rivals** tab. It shows each rival's name, kind, level, scars, how often it beat and escaped the player, and whether it is on its way. The switch **Rivals may hunt me** is on by default. Off means no new rivals and no visits; a rival that is out leaves at once.
+
+## Admins
+
+Rivals are switched on in ControlCore's settings, under HelixCore, Rivals. The tab **All rivals** and these commands need the permission `ofatech.helixcore.rivals`:
+
+| Command | What it does |
+|---|---|
+| `/hx-rivals` | lists every rival with a number |
+| `/hx-rival-send <number>` | sends one now: skips the wait and the roll, not the 60 second warning or the player's own switch |
+| `/hx-rival-end <number>` | ends one for good and pays nobody; its body leaves at once |
+| `/hx-rivals-forget <player>` | ends every rival of a player, by name if online or by player id |
+
+The numbers are those of the list you were last shown. `/hx-creatures-forget` ends the player's rivals too.
+
 ## Data packs
 
 Add `rival` to an entry of `creatures`:

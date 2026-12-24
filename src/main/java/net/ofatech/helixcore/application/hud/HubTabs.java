@@ -43,6 +43,7 @@ import net.ofatech.helixcore.domain.model.progress.Offer;
 import net.ofatech.helixcore.domain.model.progress.Quest;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
+import net.ofatech.helixcore.domain.model.rival.Rival;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 
 /**
@@ -701,6 +702,130 @@ public final class HubTabs {
                 });
     }
 
+    /** A player's own rivals, and whether any may hunt them. */
+    public static Tab rivals(net.ofatech.helixcore.api.RivalsApi rivals) {
+        return new Simple(
+                "rivals",
+                "Rivals",
+                player -> {
+                    boolean refused = rivals.refused(player);
+                    List<Card> cards = new ArrayList<>();
+                    cards.add(new Card(
+                            Suit.GOLD,
+                            "Rivals may hunt me",
+                            "",
+                            "Off means no new rivals, and those you have wait.",
+                            refused ? Mark.PLAIN : Mark.LIVE,
+                            refused ? "Off" : "On",
+                            refused ? "Switch on" : "Switch off",
+                            refused ? "allow" : "refuse",
+                            false));
+                    var theirs = rivals.of(player);
+                    for (Rival rival : theirs) {
+                        String scars =
+                                rival.scars().isEmpty() ? "" : " Scars: " + String.join(", ", rival.scars()) + ".";
+                        cards.add(Card.show(
+                                Suit.RED,
+                                rivals.title(rival),
+                                "Lv " + rival.level(),
+                                label(rival.role()) + ". Beat you again: " + rival.wins() + ". Escaped you: "
+                                        + rival.escapes() + "." + scars,
+                                rival.state() instanceof Rival.State.Away ? Mark.PLAIN : Mark.LIVE,
+                                switch (rival.state()) {
+                                    case Rival.State.Away away -> "Away";
+                                    case Rival.State.Coming coming -> "On its way";
+                                    case Rival.State.Out out -> "Hunting you now";
+                                    case Rival.State.Ended ended -> "Gone for good";
+                                }));
+                    }
+                    return new Page(
+                            "Rivals",
+                            theirs.isEmpty()
+                                    ? "Nothing hunts you."
+                                    : "Creatures that killed you, remember it and come back for you.",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    boolean refuse = action.equals("refuse");
+                    if (!refuse && !action.equals("allow")) {
+                        return "";
+                    }
+                    rivals.refuse(player, refuse);
+                    return refuse ? "No rival will hunt you. Those you have wait." : "Rivals may hunt you again.";
+                });
+    }
+
+    /**
+     * Every rival there is, for admins.
+     *
+     * @param allowed who may use it; asked again on every click
+     */
+    public static Tab rivalAdmin(
+            net.ofatech.helixcore.api.RivalsApi rivals,
+            net.ofatech.helixcore.application.rival.RivalCommands commands,
+            java.util.function.Predicate<PlayerId> allowed) {
+        return new Simple(
+                "rival-admin",
+                "All rivals",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    Map<PlayerId, String> hunted = new java.util.LinkedHashMap<>();
+                    for (Rival rival : allowed.test(player) ? rivals.all() : List.<Rival>of()) {
+                        String name = rivals.title(rival);
+                        String level = "Lv " + rival.level();
+                        String hunts = "Hunts " + commands.player(rival);
+                        hunted.put(rival.player(), commands.player(rival));
+                        cards.add(
+                                rival.state() instanceof Rival.State.Away
+                                        ? Card.press(
+                                                Suit.GOLD,
+                                                name,
+                                                level,
+                                                hunts,
+                                                Mark.PLAIN,
+                                                "Send now",
+                                                "send|" + rival.id())
+                                        : Card.show(Suit.GOLD, name, level, hunts, Mark.LIVE, "On its way or out"));
+                        cards.add(new Card(
+                                Suit.RED,
+                                "End " + name,
+                                level,
+                                hunts + ". Its story is over and nobody is paid.",
+                                Mark.PLAIN,
+                                "",
+                                "End",
+                                "end|" + rival.id(),
+                                true));
+                    }
+                    hunted.forEach((who, name) -> cards.add(new Card(
+                            Suit.RED,
+                            "Forget " + name,
+                            "",
+                            "Ends all their rivals.",
+                            Mark.PLAIN,
+                            "",
+                            "Forget",
+                            "forget|" + who.value(),
+                            true)));
+                    return new Page(
+                            "All rivals", cards.isEmpty() ? "There are no rivals." : "", "", "", List.of(), cards);
+                },
+                (player, action) -> {
+                    if (!allowed.test(player)) {
+                        return "You may not do that.";
+                    }
+                    String[] asked = action.split("\\|", 2);
+                    java.util.UUID id = java.util.UUID.fromString(asked[1]);
+                    return switch (asked[0]) {
+                        case "send" -> commands.send(id);
+                        case "end" -> commands.end(id);
+                        default -> commands.forget(PlayerId.of(id));
+                    };
+                });
+    }
     /** The places a player has found, each to travel to, and the ones still to find. */
     public static Tab travel(net.ofatech.helixcore.application.progress.TravelService travel) {
         return new Simple(

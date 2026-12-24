@@ -93,6 +93,7 @@ import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.progress.TrainingService;
 import net.ofatech.helixcore.application.progress.TravelService;
+import net.ofatech.helixcore.application.rival.RivalCommands;
 import net.ofatech.helixcore.application.rival.RivalService;
 import net.ofatech.helixcore.application.rival.RivalSettings;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
@@ -175,6 +176,7 @@ public final class Main extends JavaPlugin {
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
     private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
+    private static final String RIVALS = "ofatech.helixcore.rivals";
 
     // Closed when the server stops, so that MultiversalTale asks us nothing more.
     private net.ofatech.controlcore.domain.event.Subscription multiversalTale;
@@ -844,15 +846,9 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("player"),
                 (player, args) -> {
-                    PlayerId forgotten;
-                    try {
-                        forgotten = PlayerId.of(java.util.UUID.fromString(args.get(0)));
-                    } catch (IllegalArgumentException e) {
-                        forgotten = HytalePlayers.byName(args.get(0)).orElse(null);
-                    }
+                    PlayerId forgotten = byNameOrId(args.get(0));
                     if (forgotten == null) {
-                        return "There is no player " + args.get(0)
-                                + " online. For someone who is offline, give their player id.";
+                        return nobody(args.get(0));
                     }
                     memories.forget(forgotten);
                     rivalsLater.get().forget(forgotten);
@@ -1501,6 +1497,7 @@ public final class Main extends JavaPlugin {
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body),
                 flags::has);
+        RivalSettings rivalsOn = new RivalSettings(controlCore.settings());
         RivalService rivals = new RivalService(
                 tables,
                 new JsonRivalStore(
@@ -1543,7 +1540,7 @@ public final class Main extends JavaPlugin {
                                 player,
                                 new EncounterReward("rival:defeated", prize, EncounterReward.DEFAULT_COOLDOWN),
                                 "rival:defeated")),
-                new RivalSettings(controlCore.settings()),
+                rivalsOn,
                 (player, line) -> notices.post(player, "Rival", line),
                 errors,
                 new java.util.Random(),
@@ -1552,6 +1549,37 @@ public final class Main extends JavaPlugin {
                 getEntityStoreRegistry(), rivals, creatures::level, actors::ref, encounterWorld::casts, errors);
         rivals.world(rivalWorld);
         rivalsLater.set(rivals);
+        RivalCommands rivalCommands = new RivalCommands(rivals, id -> {
+            var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(id);
+            return online == null ? id.toString() : online.getUsername();
+        });
+        command(
+                "hx-rivals",
+                "Lists every rival with a number",
+                RIVALS,
+                java.util.List.of(),
+                (admin, args) -> rivalCommands.list(admin));
+        command(
+                "hx-rival-send",
+                "Sends a rival to its player now, by its number in /hx-rivals",
+                RIVALS,
+                java.util.List.of("number"),
+                (admin, args) -> rivalCommands.send(admin, args.get(0)));
+        command(
+                "hx-rival-end",
+                "Ends a rival for good, by its number in /hx-rivals",
+                RIVALS,
+                java.util.List.of("number"),
+                (admin, args) -> rivalCommands.end(admin, args.get(0)));
+        command(
+                "hx-rivals-forget",
+                "Ends every rival of a player, by name if online or by player id",
+                RIVALS,
+                java.util.List.of("player"),
+                (admin, args) -> {
+                    PlayerId forgotten = byNameOrId(args.get(0));
+                    return forgotten == null ? nobody(args.get(0)) : rivalCommands.forget(forgotten);
+                });
         rivals.announce(news);
         rivalWorld.systems().forEach(getEntityStoreRegistry()::registerSystem);
         getEventRegistry().register(com.hypixel.hytale.server.npc.AllNPCsLoadedEvent.class, loaded -> {
@@ -1989,6 +2017,14 @@ public final class Main extends JavaPlugin {
                             HubTabs.bonds(bonds, Main::nameOf)));
                     if (mayRun.test(player)) {
                         tabs.add(HubTabs.encounters(encounters, encounterCommands, mayRun));
+                    }
+                    if (rivalsOn.getAsBoolean()) {
+                        tabs.add(HubTabs.rivals(rivals));
+                    }
+                    java.util.function.Predicate<PlayerId> mayEnd =
+                            admin -> controlCore.permissions().has(admin, RIVALS);
+                    if (mayEnd.test(player)) {
+                        tabs.add(HubTabs.rivalAdmin(rivals, rivalCommands, mayEnd));
                     }
                     return new HubSession(player, tabs);
                 },
@@ -2564,6 +2600,18 @@ public final class Main extends JavaPlugin {
             java.util.List<String> arguments,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
         getCommandRegistry().registerCommand(new HxCommand(name, description, permission, arguments, handler::apply));
+    }
+
+    private static PlayerId byNameOrId(String player) {
+        try {
+            return PlayerId.of(UUID.fromString(player));
+        } catch (IllegalArgumentException e) {
+            return HytalePlayers.byName(player).orElse(null);
+        }
+    }
+
+    private static String nobody(String player) {
+        return "There is no player " + player + " online. For someone who is offline, give their player id.";
     }
 
     // A group command that names another online player.

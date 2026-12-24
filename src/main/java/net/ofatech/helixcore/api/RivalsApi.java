@@ -57,6 +57,11 @@ public interface RivalsApi {
     List<Rival> of(PlayerId player);
 
     /**
+     * @return its name with the title of its newest scar
+     */
+    String title(Rival rival);
+
+    /**
      * Makes a creature a player's rival without the roll. Every other rule holds: its kind must allow it, and the
      * player needs the level and room for one more. The creature is taken out of the world.
      *
