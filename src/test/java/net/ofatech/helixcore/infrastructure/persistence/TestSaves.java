@@ -95,7 +95,9 @@ public final class TestSaves {
             }
 
             @Override
-            public void flush() {}
+            public boolean flush() {
+                return true;
+            }
 
             @Override
             public Map<PlayerId, Map<String, String>> all() {
