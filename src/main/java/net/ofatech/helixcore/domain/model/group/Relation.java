@@ -42,12 +42,12 @@ public record Relation(
     }
 
     /**
-     * A partnership or alliance one side proposes.
+     * A partnership, an alliance or peace one side proposes.
      *
      * @param from the side that offers
      * @param to the side it is offered to
-     * @param kind what they would be to each other
-     * @param accepted whether both agreed, so it holds now
+     * @param kind what they would be to each other; {@link Kind#WAR} for peace, which ends that war
+     * @param accepted whether both agreed
      */
     public record Offer(String from, String to, Kind kind, boolean accepted) {}
 
@@ -103,6 +103,11 @@ public record Relation(
      */
     public String other(String side) {
         return first.equals(side) ? second : first;
+    }
+
+    /** Whether this is a war whose warning is over at that second (since 1970). */
+    public boolean fighting(long now) {
+        return kind == Kind.WAR && now >= fightsFrom;
     }
 
     /** Whether both sides are willing to share something. */

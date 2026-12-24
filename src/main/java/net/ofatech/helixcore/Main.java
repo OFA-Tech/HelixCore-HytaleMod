@@ -701,6 +701,7 @@ public final class Main extends JavaPlugin {
                 clock);
         groups.announce(news, errors);
         groups.limits(new GroupSettings(controlCore.settings(), groups::refresh));
+        groups.wars(new net.ofatech.helixcore.application.group.WarSettings(controlCore.settings()));
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));

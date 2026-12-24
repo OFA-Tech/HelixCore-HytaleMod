@@ -31,6 +31,7 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -87,6 +88,9 @@ public final class GroupService implements GroupsApi {
     private volatile List<Contribution> loners = List.of();
     private volatile Echo echo = (player, signal, amount) -> {};
     private volatile GroupLimits limits = GroupLimits.DEFAULT;
+    private volatile WarRules warRules = WarRules.DEFAULT;
+    /** The wars whose fighting was told of, by id. */
+    private Set<String> fighting;
 
     /** Groups without proximity, for tests and simple setups. */
     public GroupService(Tables tables, GroupStore store, PowersApi powers) {
@@ -114,6 +118,11 @@ public final class GroupService implements GroupsApi {
         relations = new Relations(saved.relations().stream()
                 .filter(relation -> groups.containsKey(relation.first()) && groups.containsKey(relation.second()))
                 .toList());
+        // A war whose warning ended while the server was off is not news.
+        fighting = wars().stream()
+                .filter(war -> war.fighting(loaded))
+                .map(Relation::id)
+                .collect(Collectors.toSet());
         // A save changed by hand, or cut off between two groups, can leave a player with no main group or several.
         groups.values().stream()
                 .flatMap(group -> group.members().stream())
@@ -497,6 +506,9 @@ public final class GroupService implements GroupsApi {
         if (!theirs.isSuccess()) {
             return Result.failure(theirs.error());
         }
+        if (between(groupId, otherGroupId, Relation.Kind.WAR).isPresent()) {
+            return Result.failure(atWar());
+        }
         boolean holds = between(groupId, otherGroupId, kind).isPresent();
         if (!holds && relations.offer(groupId, otherGroupId, kind)) {
             make(new Relation(groupId, otherGroupId, kind, now()));
@@ -516,6 +528,9 @@ public final class GroupService implements GroupsApi {
         if (!theirs.isSuccess()) {
             return Result.failure(theirs.error());
         }
+        if (between(groupId, otherGroupId, Relation.Kind.WAR).isPresent()) {
+            return Result.failure(atWar());
+        }
         return Result.success(between(groupId, otherGroupId, Relation.Kind.RIVAL)
                 .orElseGet(() ->
                         make(new Relation(groupId, otherGroupId, Relation.Kind.RIVAL, now(), groupId, 0, Map.of()))));
@@ -530,6 +545,9 @@ public final class GroupService implements GroupsApi {
         Optional<Relation> now = relations.between(groupId, otherGroupId);
         if (now.isEmpty()) {
             return Result.failure(noRelation());
+        }
+        if (now.get().kind() == Relation.Kind.WAR) {
+            return Result.failure(atWar());
         }
         if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(groupId)) {
             return Result.failure(
@@ -574,6 +592,120 @@ public final class GroupService implements GroupsApi {
         relationListeners.add(Guard.notNull(listener, "listener"));
     }
 
+    /**
+     * @param next what the admins allow; until this is called {@link WarRules#DEFAULT} applies
+     */
+    public void wars(WarRules next) {
+        warRules = Guard.notNull(next, "warRules");
+    }
+
+    @Override
+    public synchronized Result<Relation> war(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        if (!warRules.allowed()
+                || !type(groups.get(groupId)).war()
+                || !type(theirs.value()).war()) {
+            return Result.failure(Error.validation("Group.NoWar", "These groups cannot go to war."));
+        }
+        if (between(groupId, otherGroupId, Relation.Kind.WAR).isPresent()) {
+            return Result.failure(atWar());
+        }
+        int most = warRules.declaredAtOnce();
+        long declared = wars().stream().filter(war -> war.by().equals(groupId)).count();
+        if (most > 0 && declared >= most) {
+            return Result.failure(
+                    Error.validation("Group.TooManyWars", "Your group cannot declare another war at the same time."));
+        }
+        long now = now();
+        long fightsFrom = now + Duration.ofHours(warRules.warningHours()).toSeconds();
+        return Result.success(
+                make(new Relation(groupId, otherGroupId, Relation.Kind.WAR, now, groupId, fightsFrom, Map.of())));
+    }
+
+    @Override
+    public synchronized Result<Relation.Offer> peace(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        Optional<Relation> war = between(groupId, otherGroupId, Relation.Kind.WAR);
+        if (war.isEmpty()) {
+            return Result.failure(noRelation());
+        }
+        boolean agreed = relations.offer(groupId, otherGroupId, Relation.Kind.WAR);
+        if (agreed) {
+            unmake(war.get());
+        }
+        return Result.success(new Relation.Offer(groupId, otherGroupId, Relation.Kind.WAR, agreed));
+    }
+
+    @Override
+    public synchronized List<Relation> wars() {
+        return relations.all().stream()
+                .filter(relation -> relation.kind() == Relation.Kind.WAR)
+                .toList();
+    }
+
+    @Override
+    public synchronized Result<Relation> endWarByAdmin(String relationId) {
+        Optional<Relation> war =
+                wars().stream().filter(one -> one.id().equals(relationId)).findFirst();
+        war.ifPresent(this::unmake);
+        return war.map(Result::success).orElseGet(() -> Result.failure(noRelation()));
+    }
+
+    // Ends the wars once they are switched off, and tells of each whose warning is over.
+    private synchronized void tickWars() {
+        if (!warRules.allowed()) {
+            wars().forEach(this::unmake);
+        }
+        Set<String> now = new HashSet<>();
+        for (Relation war : wars()) {
+            if (war.fighting(now())) {
+                now.add(war.id());
+                if (!fighting.contains(war.id())) {
+                    changed(Relation.Step.FIGHTING, war);
+                }
+            }
+        }
+        fighting = now;
+        tell();
+    }
+
+    @Override
+    public synchronized HarmRule harm(PlayerId attacker, PlayerId target) {
+        if (attacker.equals(target)) {
+            return HarmRule.SERVER_RULES;
+        }
+        Group mine = mainOf(attacker.value());
+        Group theirs = mainOf(target.value());
+        Optional<Relation> sides =
+                mine == null || theirs == null ? Optional.empty() : relations.between(mine.id(), theirs.id());
+        if (sides.isPresent() && sides.get().fighting(now())) {
+            return HarmRule.WAR;
+        }
+        if (allOf(attacker.value()).stream()
+                .anyMatch(group -> group.ranks().containsKey(target.value())
+                        && !type(group).friendlyFire())) {
+            return HarmRule.SHARED_GROUP;
+        }
+        return sides.isPresent()
+                        && sides.get().kind() == Relation.Kind.ALLY
+                        && type(mine).alliesProtected()
+                        && type(theirs).alliesProtected()
+                ? HarmRule.ALLIED
+                : HarmRule.SERVER_RULES;
+    }
+
+    @Override
+    public boolean protectedFrom(PlayerId attacker, PlayerId target) {
+        HarmRule rule = harm(attacker, target);
+        return rule == HarmRule.SHARED_GROUP || rule == HarmRule.ALLIED;
+    }
+
     // The other group, if the player may manage what theirs is to it.
     private Result<Group> other(PlayerId player, String groupId, String otherGroupId) {
         Result<Group> mine = allowed(player, groupId, Group.Permission.RELATIONS);
@@ -616,6 +748,7 @@ public final class GroupService implements GroupsApi {
 
     private void unmake(Relation old) {
         relations.clear(old.first(), old.second());
+        relations.settleOffers(old);
         save();
         changed(Relation.Step.ENDED, old);
         tell();
@@ -691,23 +824,6 @@ public final class GroupService implements GroupsApi {
                 listenerErrors.accept("A mod failed on a group change", e);
             }
         }
-    }
-
-    @Override
-    public synchronized boolean protectedFrom(PlayerId attacker, PlayerId target) {
-        Group mine = mainOf(attacker.value());
-        Group theirs = mainOf(target.value());
-        if (mine == null || theirs == null || attacker.equals(target)) {
-            return false;
-        }
-        if (allOf(attacker.value()).stream()
-                .anyMatch(group -> group.ranks().containsKey(target.value())
-                        && !type(group).friendlyFire())) {
-            return true;
-        }
-        return between(mine.id(), theirs.id(), Relation.Kind.ALLY).isPresent()
-                && type(mine).alliesProtected()
-                && type(theirs).alliesProtected();
     }
 
     @Override
@@ -862,9 +978,10 @@ public final class GroupService implements GroupsApi {
 
     /**
      * Works out again the perks that depend on who is near whom, and hands on the lead of groups whose owner
-     * stayed away too long; called every few seconds.
+     * stayed away too long, and starts and ends wars; called every few seconds.
      */
     public void tick() {
+        tickWars();
         List<Group> all;
         synchronized (this) {
             all = List.copyOf(groups.values());
@@ -1208,6 +1325,10 @@ public final class GroupService implements GroupsApi {
 
     private static Error noSuchGroup() {
         return Error.notFound("Group.NotFound", "There is no such group.");
+    }
+
+    private static Error atWar() {
+        return Error.validation("Group.AtWar", "The groups are at war. Only peace changes that.");
     }
 
     private static Error noRelation() {

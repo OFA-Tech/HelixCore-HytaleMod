@@ -37,6 +37,11 @@ public final class AllianceCommands {
         return offer(player, other, otherName, named, Relation.Kind.PARTNER, "a partnership", "partners");
     }
 
+    /** {@link #ally} for peace. */
+    public String peace(PlayerId player, PlayerId other, String otherName, String named) {
+        return offer(player, other, otherName, named, Relation.Kind.WAR, "peace", "at peace");
+    }
+
     private String offer(
             PlayerId player,
             PlayerId other,
@@ -61,7 +66,9 @@ public final class AllianceCommands {
         if (theirs.isEmpty()) {
             return noTarget(otherName, named);
         }
-        Result<Relation.Offer> done = groups.offer(player, mine, theirs.get().id(), kind);
+        Result<Relation.Offer> done = kind == Relation.Kind.WAR
+                ? groups.peace(player, mine, theirs.get().id())
+                : groups.offer(player, mine, theirs.get().id(), kind);
         if (!done.isSuccess()) {
             return done.error().description();
         }

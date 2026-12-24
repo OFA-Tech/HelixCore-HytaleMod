@@ -10,6 +10,7 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -232,6 +233,7 @@ public interface GroupsApi {
      *
      * @param kind {@code PARTNER} or {@code ALLY}
      * @return the offer, and whether it holds now; {@code Group.NotOffered} for another kind,
+     *     {@code Group.AtWar} for two sides at war,
      *     {@code Group.NotOwner} or {@code Group.NoPermission} for who may not manage relationships
      */
     Result<Relation.Offer> offer(PlayerId player, String groupId, String otherGroupId, Relation.Kind kind);
@@ -245,7 +247,7 @@ public interface GroupsApi {
      * Declares a group a rival, which the other side need not agree to. It ends a partnership or an alliance, and
      * changes nothing about who can hurt whom.
      *
-     * @return the rivalry; the one there is when they are rivals already
+     * @return the rivalry; the one there is when they are rivals already; {@code Group.AtWar} for two sides at war
      */
     Result<Relation> rival(PlayerId player, String groupId, String otherGroupId);
 
@@ -253,7 +255,7 @@ public interface GroupsApi {
      * Ends a partnership or an alliance from either side, or a rivalry from the side that declared it.
      *
      * @return what they were; {@code Group.NoRelation} when they are neutral, {@code Group.NotYours} for a rivalry
-     *     the other side declared
+     *     the other side declared, {@code Group.AtWar} for a war, which ends by {@link #peace}
      */
     Result<Relation> end(PlayerId player, String groupId, String otherGroupId);
 
@@ -275,9 +277,44 @@ public interface GroupsApi {
      * told after the end of the old one. Listeners are called one change at a time, in order.
      */
     void onRelation(Consumer<Relation.Change> listener);
+
     /**
-     * @return whether these two may not hurt each other: members of any one group whose type has no friendly fire,
-     *     or their main groups are allied and both types protect allies
+     * Declares war on a group, in place of what they were to each other. The fighting starts once the warning is
+     * over, {@link Relation#fightsFrom}; from then on no shared group protects the members of the two sides from each
+     * other. It never switches on PvP where the server or the world has it off.
+     *
+     * @return the war; {@code Group.NoWar} when wars are off or either type cannot go to war, {@code Group.AtWar}
+     *     when they already are, {@code Group.TooManyWars} when the group declared as many as it may
+     */
+    Result<Relation> war(PlayerId player, String groupId, String otherGroupId);
+
+    /**
+     * Offers peace, or accepts the peace the other side offered; they are neutral afterwards.
+     *
+     * @return the offer, and whether there is peace now; {@code Group.NoRelation} when they are not at war
+     */
+    Result<Relation.Offer> peace(PlayerId player, String groupId, String otherGroupId);
+
+    /**
+     * @return every war, those whose warning is still running included
+     */
+    List<Relation> wars();
+
+    /**
+     * Ends a war whatever its sides want.
+     *
+     * @param relationId the war's {@link Relation#id}
+     * @return the war as it was, or {@code Group.NoRelation}
+     */
+    Result<Relation> endWarByAdmin(String relationId);
+
+    /**
+     * @return what decides whether one player can hurt another
+     */
+    HarmRule harm(PlayerId attacker, PlayerId target);
+
+    /**
+     * @return whether these two may not hurt each other: {@link #harm} is {@code SHARED_GROUP} or {@code ALLIED}
      */
     boolean protectedFrom(PlayerId attacker, PlayerId target);
 

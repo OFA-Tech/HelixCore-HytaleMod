@@ -26,7 +26,7 @@ A `Group.Type` sets, in order:
 | allies protected | whether members of allied groups are spared too |
 | absent days | after how many days offline an owner loses the lead; zero for never |
 | per player | how many groups of this type one player can be in; zero for no limit. Left out, it is one |
-| war | whether groups of this type can go to war. Wars are not in HelixCore yet, so it does nothing for now |
+| war | whether groups of this type can go to war. A party cannot |
 | permissions | the lowest rank that has each permission. Left out, everything is the owner's |
 
 `Group.Type.PARTY` is always there, and is what `create(owner, name)` founds.
@@ -42,7 +42,7 @@ type does not name stays with the owner.
 | `ANSWER` | seeing and answering requests to join |
 | `KICK` | kicking and exiling members below one's own rank |
 | `RANKS` | promoting and demoting members below one's own rank, never up to it |
-| `RELATIONS` | making and ending alliances |
+| `RELATIONS` | making and ending relationships, war and peace included |
 | `CONTRACTS` | nothing yet; kept for contracts between groups |
 | `EDIT` | opening the group to requests, or closing it |
 
@@ -57,7 +57,7 @@ player may do something. A member whose rank is too low gets `Group.NoPermission
 - **Kick and exile**: `kick` with a ban bars the player from that group for a while. They are refused with
   `Group.Refused` and are not told why.
 - `promote` moves a member one rank up or down. The owner's rank is only given by `transfer`.
-- `disband` ends the group and its alliances.
+- `disband` ends the group and its relationships, wars included.
 
 ## Several groups and the main one
 
@@ -104,7 +104,32 @@ place of the old one. `relations(groupId)` lists them.
 - `end(player, groupId, otherGroupId)` ends a relationship. `unally` ends only an alliance.
 - `onRelation(listener)` tells your mod what was made and what ended, after it is saved.
 
-There are no commands for partners and rivals yet; a mod can use these calls.
+There are no commands for partners, rivals and war yet; a mod can use these calls.
+
+## War
+
+`war(player, groupId, otherGroupId)` declares war, in place of what the groups were to each other. Both types must
+allow war. The fighting starts after a warning, 24 hours unless an admin changed it, and `onRelation` tells of
+`FIGHTING` then. Two groups at war can become nothing else until there is peace (`Group.AtWar`).
+
+`harm(attacker, target)` names what decides whether one player can hurt another. The first that fits does:
+
+| Rule | When | Can they hurt each other |
+|---|---|---|
+| `WAR` | their main groups are at war and the warning is over | as the server's rules say, even when they share a group |
+| `SHARED_GROUP` | they share a group without friendly fire | no |
+| `ALLIED` | their main groups are allied and both types protect allies | no |
+| `SERVER_RULES` | anything else | as the server's rules say |
+
+War only takes the protection of groups away. It never switches PvP on where the server or the world has it off.
+
+A war ends when both sides call `peace`, when either group ends, or when an admin ends it with
+`endWarByAdmin(relationId)`. The two are neutral afterwards. `wars()` lists every war.
+
+Admins set the rules in ControlCore's settings, under HelixCore, Groups: `helixcore:wars` (switching it off ends every
+war), `helixcore:war-warning-hours` (0 to 168) and `helixcore:wars-declared`, how many wars a group can have declared
+at a time (one unless changed, zero for no limit).
+
 ## Perks
 
 A `Group.Perk` gives contributions to members while its conditions hold. It can need:

@@ -71,4 +71,18 @@ class GroupSettingsTest {
         listeners.get("helixcore:other-group-bonus").accept(null);
         assertThat(changes).containsExactly("bonus");
     }
+
+    @Test
+    void theRulesOfWarAreSettings() {
+        WarSettings wars = new WarSettings(settings());
+
+        assertThat(values)
+                .containsEntry("helixcore:wars", true)
+                .containsEntry("helixcore:war-warning-hours", 24)
+                .containsEntry("helixcore:wars-declared", 1);
+        values.put("helixcore:wars", false);
+        assertThat(wars.allowed()).isFalse();
+        assertThat(wars.warningHours()).isEqualTo(24);
+        assertThat(wars.declaredAtOnce()).isEqualTo(1);
+    }
 }

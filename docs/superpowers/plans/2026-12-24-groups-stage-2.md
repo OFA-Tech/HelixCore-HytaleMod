@@ -158,7 +158,7 @@ Players notice nothing except that alliances keep working.
 - `enum HarmRule { WAR, SHARED_GROUP, ALLIED, SERVER_RULES }`; `HarmRule GroupsApi.harm(PlayerId attacker, PlayerId target)`. `protectedFrom` is true for `SHARED_GROUP` and `ALLIED`.
 - `interface WarRules { boolean allowed(); int warningHours(); int declaredAtOnce(); }` with `DEFAULT` (true, 24, 1), set by `GroupService.wars(WarRules)`. `WarSettings` registers `helixcore:wars` (on), `helixcore:war-warning-hours` (0 to 168, default 24) and `helixcore:wars-declared` (0 to 100, default 1).
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `warStartsAfterTheWarning`: at 23 h 59 min allies-of-old are neutral and a shared party still protects; at 24 h `harm` is `WAR` even inside a shared party. `FIGHTING` is told once.
   - `theFirstRuleThatFitsDecides`: one case for each of the four, in the spec's order; a member with no main group is still protected by a shared party.
   - `bothTypesMustAllowWar`; a party gives `Group.NoWar`.
@@ -170,9 +170,9 @@ Players notice nothing except that alliances keep working.
   - `switchingWarsOffEndsThemAll`: listeners hear `ENDED` for each.
   - `changingTheWarningLeavesDeclaredWarsAlone`.
   - `aWarSurvivesARestart`, and one whose warning ended while the server was off is fighting after the load without `FIGHTING` being told again.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement. `tick` tells `FIGHTING`; `harm` compares the clock itself, so it does not wait for a tick.
-- [ ] **Step 4:** Strict build passes. Commit `Add war between groups`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Implement. `tick` tells `FIGHTING`; `harm` compares the clock itself, so it does not wait for a tick.
+- [x] **Step 4:** Strict build passes. Commit `Add war between groups`.
 
 ### Task 5: The main group during a war
 
