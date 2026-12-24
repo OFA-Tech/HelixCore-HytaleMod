@@ -6,7 +6,7 @@ HelixCore has not been played in a running game yet, so a problem you meet may b
 | What you see | Why, and what to do |
 |---|---|
 | A log line saying HelixCore is off | The server's ControlCore is older than API 2.6.0. Update ControlCore |
-| Pressing an ability key does nothing | HelixCore's keys have no defaults. Bind "Ability slot 1" to "6" in ControlCore's key binds, and put an ability in the slot with `/hx-slot` |
+| Pressing an ability key does nothing | The ability keys have no defaults. Bind "Ability slot 1" to "6" in ControlCore's key binds, and put an ability in the slot with `/hx-slot` |
 | "On cooldown", or the ability is refused | The slot counts down the cooldown. An ability also needs its energy: `/hx-status` shows yours. A player has an energy only while something gives it |
 | A pack's content is missing | The log names each wrong entry with its place, such as `mypack.json: abilities[2]: ...`. The rest of the file still loads. Packs are read only when the server starts |
 | An action does nothing | Effect, projectile, particle, sound, model and item ids are the game's own. A wrong one is logged when the action runs |

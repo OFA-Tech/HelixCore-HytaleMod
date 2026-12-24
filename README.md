@@ -60,8 +60,8 @@ With `ofatech.helixcore.admin`: `/hx-grant`, `/hx-revoke`, `/hx-use <ability>`, 
 
 Flight breaks blocks only for players with `ofatech.helixcore.flight.break`.
 
-Keys: "Ability slot 1" to "6", "Skill wheel" and "Accessories" are ControlCore key actions with no default keys; bind them in
-ControlCore's Keymaps tab.
+Keys: Ctrl+R ("Character") opens the hub. "Ability slot 1" to "6", "Skill wheel" and "Accessories" have no default keys.
+All are ControlCore key actions; change them in ControlCore's Keymaps tab.
 
 ## Trying it in a dev server
 

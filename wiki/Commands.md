@@ -193,5 +193,5 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 
 ## Keys
 
-"Ability slot 1" to "6", "Skill wheel" and "Accessories" are ControlCore key actions with no default keys. Bind
-them in ControlCore's key binds.
+"Character" opens your character page and is Ctrl+R by default. "Ability slot 1" to "6", "Skill wheel" and
+"Accessories" have no default keys. All are ControlCore key actions: change them in ControlCore's key binds.

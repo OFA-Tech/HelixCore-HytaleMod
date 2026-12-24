@@ -22,7 +22,7 @@ The jar is in `build/libs/`. The build expects ControlCore's repository checked 
 
 1. Put the ControlCore jar and the HelixCore jar in the server's `mods/` folder.
 2. Start the server. Each mod writes one line when it is enabled.
-3. Bind the keys: HelixCore's key actions have no default keys. See [For players](For-Players).
+3. Bind the keys: only the character page has a default key, Ctrl+R. See [For players](For-Players).
 
 ## Where it keeps things
 
