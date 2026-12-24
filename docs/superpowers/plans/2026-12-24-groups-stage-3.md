@@ -102,15 +102,14 @@ Tests mirror these packages: `PayoutTest`, `ContractTest`, `JsonContractStoreTes
 
 ```java
 public record Contract(String id, Offer offer, Map<Side, Party> parties, State state, long offeredAt, long signedAt,
-        List<Held> held, int progress, Map<UUID, Long> counted, Optional<Side> cancelAskedBy, List<Entry> history) {
+        List<Held> held, int progress, Map<UUID, Long> counted, Set<Side> cancelAgreed, List<Entry> history) {
     enum Side { PAYER, DOER; Side other(); }          // for non-aggression only "one" and "the other"
     enum State { OFFERED, SIGNED, FULFILLED, BROKEN, CANCELLED, EXPIRED }
     enum Part { PAYMENT, DEPOSIT, GOODS }
     enum Ending { FULFILLED, PAYER_BROKE, DOER_BROKE, CANCELLED, EXPIRED, PAYER_GONE, DOER_GONE }
     record Party(String groupId, String name, UUID owner, boolean signed) {}
-    record Wanted(String itemId, int count) {}
-    record Offer(String term, Side offeredBy, Optional<Wanted> payment, Map<Side, Wanted> deposits,
-            Optional<Wanted> goods, String targetGroupId, int goal, int days) {}
+    record Owed(Side side, Part part, String itemId, int count) {}   // one list for payment, deposits and goods
+    record Offer(String term, Side offeredBy, List<Owed> owed, String targetGroupId, int goal, int days) {}
     record Held(long number, Side from, Part part, AccessorySlot.Stored item, int count) {}
     record Entry(long at, String text) {}
     long endsAt();                                    // signedAt + days, 0 while not signed
