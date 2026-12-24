@@ -7,14 +7,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
-import net.ofatech.controlcore.api.PlayerDataApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.power.PowerService;
@@ -35,6 +32,8 @@ import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
+import net.ofatech.helixcore.infrastructure.persistence.PlayerValues;
+import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -44,33 +43,7 @@ class GeneticsServiceTest {
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
 
     private final TestClock clock = new TestClock();
-    private final Map<String, String> data = new HashMap<>();
-    private final PlayerDataApi playerData = new PlayerDataApi() {
-        @Override
-        public Optional<String> get(PlayerId player, String modId, String key) {
-            return Optional.ofNullable(data.get(player + "|" + key));
-        }
-
-        @Override
-        public void put(PlayerId player, String modId, String key, String value) {
-            data.put(player + "|" + key, value);
-        }
-
-        @Override
-        public Set<String> keys(PlayerId player, String modId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void removeAll(PlayerId player) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void remove(PlayerId player, String modId, String key) {
-            data.remove(player + "|" + key);
-        }
-    };
+    private final PlayerValues playerData = new TestSaves().players();
     private AbilityService abilities;
 
     private boolean sunlight;

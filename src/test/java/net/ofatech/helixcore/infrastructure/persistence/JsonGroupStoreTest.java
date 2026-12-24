@@ -30,6 +30,7 @@ class JsonGroupStoreTest {
     @TempDir
     Path folder;
 
+    private final TestSaves saves = new TestSaves();
     private final List<String> problems = new ArrayList<>();
     private Path file;
     private JsonGroupStore store;
@@ -37,7 +38,7 @@ class JsonGroupStoreTest {
     @BeforeEach
     void start() {
         file = folder.resolve("groups.json");
-        store = new JsonGroupStore(file, (message, cause) -> problems.add(message));
+        store = new JsonGroupStore(saves.file(file, SavedJson.FORMAT), file, (message, cause) -> problems.add(message));
     }
 
     private Path beside(String ending) {
@@ -67,17 +68,6 @@ class JsonGroupStoreTest {
     }
 
     @Test
-    void theOldFileIsKeptOnceAsABackup() throws IOException {
-        Files.writeString(file, OLD);
-        store.load();
-        assertThat(beside(".before-main-groups")).hasContent(OLD);
-
-        Files.writeString(file, OLD.replace("Night Pack", "Day Pack"));
-        store.load();
-        assertThat(beside(".before-main-groups")).hasContent(OLD);
-    }
-
-    @Test
     void aSavedMainGroupComesBack() {
         Group group = new Group("g1", "Night Pack", Group.Type.PARTY, ANA, 500)
                 .withMember(BO, "member", 600)
@@ -87,7 +77,6 @@ class JsonGroupStoreTest {
 
         assertThat(store.load()).containsExactly(group);
         assertThat(group.mains()).isEqualTo(Map.of(ANA, 0L, BO, 700L));
-        assertThat(beside(".before-main-groups")).doesNotExist();
     }
 
     @Test
@@ -103,7 +92,7 @@ class JsonGroupStoreTest {
         assertThat(problems).hasSize(2);
         assertThat(problems.get(0)).contains("Two");
         assertThat(problems.get(1)).contains("number 3");
-        assertThat(beside(".broken")).hasContent(saved);
+        assertThat(beside(".v0")).hasContent(saved);
     }
 
     @Test
@@ -111,8 +100,7 @@ class JsonGroupStoreTest {
         Files.writeString(file, "{ broken");
 
         assertThat(store.load()).isEmpty();
-        assertThat(problems).hasSize(1);
-        assertThat(beside(".broken")).hasContent("{ broken");
+        assertThat(saves.damaged()).isEqualTo(1);
     }
 
     @Test

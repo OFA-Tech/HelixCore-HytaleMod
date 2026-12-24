@@ -13,7 +13,7 @@ import java.util.function.ToDoubleBiFunction;
 import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.api.ControlCoreApi;
-import net.ofatech.controlcore.api.PlayerDataApi;
+import net.ofatech.controlcore.api.SavesApi;
 import net.ofatech.controlcore.domain.event.PlayerEnteredWorld;
 import net.ofatech.controlcore.domain.event.PlayerJoined;
 import net.ofatech.controlcore.domain.event.PlayerLeft;
@@ -114,12 +114,15 @@ import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonConstructStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
 import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
 import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
+import net.ofatech.helixcore.infrastructure.persistence.PlayerValues;
+import net.ofatech.helixcore.infrastructure.persistence.SavedJson;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HxCommand;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAccessories;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
@@ -148,7 +151,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWheel;
 /** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
 public final class Main extends JavaPlugin {
 
-    private static final String CONTROLCORE_API = "2.6.0";
+    private static final String CONTROLCORE_API = "2.7.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
 
@@ -190,13 +193,21 @@ public final class Main extends JavaPlugin {
             getLogger()
                     .at(Level.SEVERE)
                     .log("HelixCore is off: it needs ControlCore API " + CONTROLCORE_API
-                            + " (ControlCore 0.22.0 or later), this server has " + controlCore.apiVersion() + ".");
+                            + " (ControlCore 0.23.0 or later), this server has " + controlCore.apiVersion() + ".");
             return;
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
         Clock clock = Clock.systemUTC();
         AtomicReference<Theme> theme = new AtomicReference<>(Theme.GRIMOIRE);
-        PlayerDataApi data = controlCore.playerData();
+        AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
+        SavesApi saves = controlCore.saves();
+        PlayerValues data =
+                new PlayerValues((player, key) -> saves.player(player, "helixcore", key, SavedJson.FORMAT), player -> {
+                    NoticeService shown = noticesLater.get();
+                    if (shown != null) {
+                        shown.post(player, "Not being saved", "Your progress is not being kept. Tell an admin.");
+                    }
+                });
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
 
@@ -334,7 +345,6 @@ public final class Main extends JavaPlugin {
         AtomicReference<DiscoveryService> discoveriesLater = new AtomicReference<>();
         AtomicReference<net.ofatech.helixcore.application.ability.CustomSpellService> spellsLater =
                 new AtomicReference<>();
-        AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
         progress.requirements(player -> new Requirement.Facts() {
             @Override
             public int level() {
@@ -529,7 +539,10 @@ public final class Main extends JavaPlugin {
                         }));
         actions.later((delay, work) -> fast.schedule(
                 guarded("delayed action", work), delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS));
-        FlagService flags = new FlagService(new FileFlagStore(getDataDirectory().resolve("flags.txt"), errors));
+        FlagService flags = new FlagService(new FileFlagStore(
+                saved(saves, "flags.txt", FileFlagStore.FORMAT),
+                getDataDirectory().resolve("flags.txt"),
+                errors));
         facts.flags(flags::has);
         flags.game(HytaleFacts::gameFlag, (name, on) -> HytaleFacts.gameFlag(name, on, errors));
         flagsLater.set(flags);
@@ -598,7 +611,13 @@ public final class Main extends JavaPlugin {
         abilities.beforeUse((player, ability) -> powers.trait(player, HytaleTraitSystems.SILENCED) > 0
                 ? java.util.Optional.of("You are silenced.")
                 : java.util.Optional.empty());
-        constructs = new HytaleConstructs(clock, errors, getDataDirectory().resolve("constructs.tsv"));
+        constructs = new HytaleConstructs(
+                clock,
+                errors,
+                new JsonConstructStore(
+                        saved(saves, "constructs.tsv", JsonConstructStore.FORMAT),
+                        getDataDirectory().resolve("constructs.tsv"),
+                        errors));
         ConstructService designs = new ConstructService(
                 new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
         actions.onConstruct((player, action) -> {
@@ -651,7 +670,13 @@ public final class Main extends JavaPlugin {
                 (id, role) -> creatures.appeared(PlayerId.of(id), role),
                 id -> creatures.left(PlayerId.of(id)));
         GroupService groups = new GroupService(
-                new JsonGroupStore(getDataDirectory().resolve("groups.json"), errors), powers, actors, clock);
+                new JsonGroupStore(
+                        saved(saves, "groups.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("groups.json"),
+                        errors),
+                powers,
+                actors,
+                clock);
         groups.announce(news, errors);
         groups.limits(new GroupSettings(controlCore.settings(), groups::refresh));
         progress.onSignal(groups::onSignal);
@@ -1165,7 +1190,10 @@ public final class Main extends JavaPlugin {
                             return "Opening your accessories";
                         }));
         UniqueService uniques = new UniqueService(
-                new FileUniqueStore(getDataDirectory().resolve("uniques.tsv"), errors),
+                new FileUniqueStore(
+                        saved(saves, "uniques.tsv", FileUniqueStore.FORMAT),
+                        getDataDirectory().resolve("uniques.tsv"),
+                        errors),
                 powers,
                 (player, title, body) -> notices.post(player, title, body));
         uniquesLater.set(uniques);
@@ -1263,7 +1291,10 @@ public final class Main extends JavaPlugin {
         powers.register(new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
         HytaleHomes rooms = new HytaleHomes(errors, (player, line) -> notices.post(player, "Home", line));
         HomeService homes = new HomeService(
-                new JsonHomeStore(getDataDirectory().resolve("homes.json"), errors),
+                new JsonHomeStore(
+                        saved(saves, "homes.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("homes.json"),
+                        errors),
                 places,
                 rooms,
                 powers,
@@ -1426,7 +1457,10 @@ public final class Main extends JavaPlugin {
         java.util.concurrent.atomic.AtomicReference<BondService> bondsLater =
                 new java.util.concurrent.atomic.AtomicReference<>();
         BondService bonds = new BondService(
-                new JsonBondStore(getDataDirectory().resolve("bonds.json"), errors),
+                new JsonBondStore(
+                        saved(saves, "bonds.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("bonds.json"),
+                        errors),
                 powers,
                 // Near: both in the game, in one world, and within the radius the kind of bond asks; asking
                 // about oneself asks only whether one is in the game.
@@ -2289,5 +2323,10 @@ public final class Main extends JavaPlugin {
     private static String slotKeys(ControlCoreApi controlCore, PlayerId player, int slot) {
         KeyBinds keys = controlCore.keymaps().keysFor(SettingId.of("helixcore:slot-" + slot), player);
         return keys.isEmpty() ? "Slot " + slot : keys.toString();
+    }
+
+    private net.ofatech.controlcore.api.Save saved(
+            SavesApi saves, String name, net.ofatech.controlcore.api.SaveFormat format) {
+        return saves.file("helixcore", getDataDirectory().resolve(name), format);
     }
 }

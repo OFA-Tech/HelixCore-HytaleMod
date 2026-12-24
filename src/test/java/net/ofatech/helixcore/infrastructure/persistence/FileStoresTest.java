@@ -25,6 +25,7 @@ class FileStoresTest {
     @TempDir
     Path folder;
 
+    private final TestSaves saves = new TestSaves();
     private final List<String> problems = new ArrayList<>();
     private final BiConsumer<String, Throwable> errors = (message, cause) -> problems.add(message);
 
@@ -36,7 +37,7 @@ class FileStoresTest {
     @Test
     void homesSurviveAFailedSave() throws IOException {
         Path file = folder.resolve("homes.json");
-        JsonHomeStore store = new JsonHomeStore(file, errors);
+        JsonHomeStore store = new JsonHomeStore(saves.file(file, SavedJson.FORMAT), file, errors);
         Home home = new Home(ANA, "world", 1, 2, 3, 4, Set.of(BO), Set.of(5L), 1, 2, Map.of());
         store.save(List.of(home));
         breakTheNextSaveOf(file);
@@ -50,7 +51,7 @@ class FileStoresTest {
     @Test
     void bondsSurviveAFailedSave() throws IOException {
         Path file = folder.resolve("bonds.json");
-        JsonBondStore store = new JsonBondStore(file, errors);
+        JsonBondStore store = new JsonBondStore(saves.file(file, SavedJson.FORMAT), file, errors);
         Bond bond = new Bond("demo:friendship", ANA, BO, 100, -1);
         store.save(List.of(bond));
         breakTheNextSaveOf(file);
@@ -69,13 +70,13 @@ class FileStoresTest {
                  {"owner":"%2$s","world":"four"}]""".formatted(ANA, BO);
         Files.writeString(file, saved);
 
-        assertThat(new JsonHomeStore(file, errors).load())
+        assertThat(new JsonHomeStore(saves.file(file, SavedJson.FORMAT), file, errors).load())
                 .extracting(Home::world)
                 .containsExactly("one", "four");
         assertThat(problems).hasSize(2);
         assertThat(problems.get(0)).contains("number 2");
         assertThat(problems.get(1)).contains("number 3");
-        assertThat(folder.resolve("homes.json.broken")).hasContent(saved);
+        assertThat(folder.resolve("homes.json.v0")).hasContent(saved);
     }
 
     @Test
@@ -86,11 +87,11 @@ class FileStoresTest {
                  {"kind":"c","first":"%1$s"}, {"kind":"d","first":"%2$s","second":"%1$s"}]""".formatted(ANA, BO);
         Files.writeString(file, saved);
 
-        assertThat(new JsonBondStore(file, errors).load())
+        assertThat(new JsonBondStore(saves.file(file, SavedJson.FORMAT), file, errors).load())
                 .extracting(Bond::kind)
                 .containsExactly("a", "d");
         assertThat(problems).hasSize(2);
-        assertThat(folder.resolve("bonds.json.broken")).hasContent(saved);
+        assertThat(folder.resolve("bonds.json.v0")).hasContent(saved);
     }
 
     // The next save would otherwise replace the only copy of what could not be read.
@@ -100,10 +101,9 @@ class FileStoresTest {
         byte[] saved = {'a', '\n', (byte) 0xC3, '\n'};
         Files.write(file, saved);
 
-        new FileFlagStore(file, errors).load();
+        new FileFlagStore(saves.file(file, FileFlagStore.FORMAT), file, errors).load();
 
-        assertThat(problems).hasSize(1);
-        assertThat(folder.resolve("flags.txt.broken")).hasBinaryContent(saved);
+        assertThat(saves.damaged()).isEqualTo(1);
     }
 
     @Test
@@ -112,15 +112,16 @@ class FileStoresTest {
         String saved = "demo:crown\tnobody\ndemo:ring\t" + BO;
         Files.writeString(file, saved);
 
-        assertThat(new FileUniqueStore(file, errors).load()).containsExactly(Map.entry("demo:ring", BO));
+        assertThat(new FileUniqueStore(saves.file(file, FileUniqueStore.FORMAT), file, errors).load())
+                .containsExactly(Map.entry("demo:ring", BO));
         assertThat(problems).hasSize(1);
-        assertThat(folder.resolve("uniques.tsv.broken")).hasContent(saved);
+        assertThat(folder.resolve("uniques.tsv.v0")).hasContent(saved);
     }
 
     @Test
     void flagsSurviveAFailedSave() throws IOException {
         Path file = folder.resolve("flags.txt");
-        FileFlagStore store = new FileFlagStore(file, errors);
+        FileFlagStore store = new FileFlagStore(saves.file(file, FileFlagStore.FORMAT), file, errors);
         store.save(Set.of("dragon-slain"));
         breakTheNextSaveOf(file);
 
@@ -133,7 +134,7 @@ class FileStoresTest {
     @Test
     void holdersSurviveAFailedSave() throws IOException {
         Path file = folder.resolve("uniques.tsv");
-        FileUniqueStore store = new FileUniqueStore(file, errors);
+        FileUniqueStore store = new FileUniqueStore(saves.file(file, FileUniqueStore.FORMAT), file, errors);
         store.save(Map.of("demo:crown", ANA));
         breakTheNextSaveOf(file);
 

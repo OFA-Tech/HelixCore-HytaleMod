@@ -3,12 +3,9 @@ package net.ofatech.helixcore.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import net.ofatech.controlcore.api.PlayerDataApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -18,34 +15,8 @@ class JsonAbilityStoreTest {
 
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
-    private final Map<String, String> values = new HashMap<>();
-    private final PlayerDataApi data = new PlayerDataApi() {
-        @Override
-        public Optional<String> get(PlayerId player, String modId, String key) {
-            return Optional.ofNullable(values.get(player + "|" + modId + "|" + key));
-        }
-
-        @Override
-        public void put(PlayerId player, String modId, String key, String value) {
-            values.put(player + "|" + modId + "|" + key, value);
-        }
-
-        @Override
-        public Set<String> keys(PlayerId player, String modId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void removeAll(PlayerId player) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void remove(PlayerId player, String modId, String key) {
-            values.remove(player + "|" + modId + "|" + key);
-        }
-    };
-    private final JsonAbilityStore store = new JsonAbilityStore(data);
+    private final TestSaves saves = new TestSaves();
+    private final JsonAbilityStore store = new JsonAbilityStore(saves.players());
 
     @Test
     void aPlayerWithoutSavedAbilitiesStartsEmpty() {
@@ -68,12 +39,12 @@ class JsonAbilityStoreTest {
 
     @Test
     void unreadableDataIsKeptAsideNotOverwritten() {
-        data.put(ANA, "helixcore", "abilities", "{not json");
+        saves.put(ANA, "abilities", "{not json");
 
         PlayerAbilities loaded = store.load(ANA);
         store.save(ANA, loaded);
 
         assertThat(loaded).isEqualTo(PlayerAbilities.EMPTY);
-        assertThat(data.get(ANA, "helixcore", "abilities.broken")).contains("{not json");
+        assertThat(saves.all()).contains("{not json");
     }
 }

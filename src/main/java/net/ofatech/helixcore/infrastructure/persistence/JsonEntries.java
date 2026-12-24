@@ -3,13 +3,13 @@ package net.ofatech.helixcore.infrastructure.persistence;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.ofatech.controlcore.api.Save;
 
 /** Reads a saved list one entry at a time, so a damaged one does not take the others with it. */
 final class JsonEntries {
@@ -19,22 +19,25 @@ final class JsonEntries {
     private JsonEntries() {}
 
     /**
-     * @param file the saved list
+     * @param save the saved list
+     * @param file where it is, to keep a copy and to name it in a report
      * @param one what an entry is called in a report, such as {@code group}
      * @param entry reads one entry, or throws when it is damaged
      * @param errors receives each entry that could not be read, or the whole file
      * @return what could be read; when something could not, the file is also kept beside itself
      */
     static <T> List<T> read(
-            Path file, String one, Function<JsonElement, T> entry, BiConsumer<String, Throwable> errors) {
+            Save save, Path file, String one, Function<JsonElement, T> entry, BiConsumer<String, Throwable> errors) {
         List<T> read = new ArrayList<>();
-        if (!Files.exists(file)) {
+        // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
+        Optional<String> json = save.read();
+        if (json.isEmpty()) {
             return read;
         }
         JsonArray saved;
         try {
-            saved = GSON.fromJson(Files.readString(file), JsonArray.class);
-        } catch (IOException | RuntimeException e) {
+            saved = GSON.fromJson(json.get(), JsonArray.class);
+        } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the " + one + "s in " + file + "; starting with none", e);
             return read;

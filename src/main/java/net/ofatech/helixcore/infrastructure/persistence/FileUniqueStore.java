@@ -1,60 +1,77 @@
 package net.ofatech.helixcore.infrastructure.persistence;
 
-import java.io.IOException;
-import java.nio.file.Files;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.api.Save;
+import net.ofatech.controlcore.api.SaveFormat;
+import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.helixcore.domain.ports.UniqueStore;
 
-/** Keeps the holders of one-holder powers in a small text file: a power's id, a tab, its holder. */
+/** Keeps the holders of one-holder powers in one file in the mod's data folder. */
 public final class FileUniqueStore implements UniqueStore {
 
+    private record Held(String name, UUID holder) {}
+
+    /** Version 0 was a text file: a power's id, a tab, its holder. */
+    public static final SaveFormat FORMAT = SaveFormat.version(1).upgrade(0, FileUniqueStore::fromLines);
+
+    private static final Gson GSON = new Gson();
+
+    private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
 
-    public FileUniqueStore(Path file, BiConsumer<String, Throwable> errors) {
+    public FileUniqueStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
+        this.save = save;
         this.file = file;
         this.errors = errors;
     }
 
     @Override
     public Map<String, UUID> load() {
+        SavedJson.dropEmpty(file, errors);
         Map<String, UUID> holders = new HashMap<>();
-        if (!Files.exists(file)) {
-            return holders;
-        }
-        try {
-            for (String line : Files.readAllLines(file)) {
-                String[] part = line.split("\t");
-                if (part.length == 2) {
-                    try {
-                        holders.put(part[0], UUID.fromString(part[1]));
-                    } catch (IllegalArgumentException e) {
-                        SafeFile.keepBroken(file, e);
-                        errors.accept("Skipped a line of " + file + " that names no player: " + line, e);
-                    }
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            SafeFile.keepBroken(file, e);
-            errors.accept("Could not read who holds what in " + file, e);
-        }
+        JsonEntries.read(
+                        save,
+                        file,
+                        "holder",
+                        entry -> {
+                            Held held = GSON.fromJson(entry, Held.class);
+                            Guard.notNull(held.name(), "name");
+                            Guard.notNull(held.holder(), "holder");
+                            return held;
+                        },
+                        errors)
+                .forEach(held -> holders.put(held.name(), held.holder()));
         return holders;
     }
 
     @Override
-    public synchronized void save(Map<String, UUID> holders) {
-        List<String> lines = new ArrayList<>();
-        holders.forEach((unique, holder) -> lines.add(unique + "\t" + holder));
-        try {
-            SafeFile.write(file, String.join("\n", lines));
-        } catch (IOException | RuntimeException e) {
-            errors.accept("Could not write who holds what to " + file, e);
-        }
+    public void save(Map<String, UUID> holders) {
+        List<Held> held = holders.entrySet().stream()
+                .map(entry -> new Held(entry.getKey(), entry.getValue()))
+                .toList();
+        SavedJson.write(save, GSON.toJson(held), "who holds what", file, errors);
+    }
+
+    private static String fromLines(String text) {
+        JsonArray holders = new JsonArray();
+        text.lines()
+                .map(line -> line.split("\t"))
+                .filter(part -> part.length == 2)
+                .forEach(part -> {
+                    JsonObject held = new JsonObject();
+                    held.addProperty("name", part[0]);
+                    held.addProperty("holder", part[1]);
+                    holders.add(held);
+                });
+        return holders.toString();
     }
 }

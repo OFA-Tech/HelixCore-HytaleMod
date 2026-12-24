@@ -23,7 +23,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.ports.ConstructWorld;
-import net.ofatech.helixcore.infrastructure.persistence.SafeFile;
+import net.ofatech.helixcore.infrastructure.persistence.JsonConstructStore;
 import org.joml.Vector3d;
 
 /**
@@ -54,7 +54,7 @@ public final class HytaleConstructs implements ConstructWorld {
     private final Queue<Waiting> waiting = new ConcurrentLinkedQueue<>();
     private static final long GONE_AFTER_MILLIS = 7L * 24 * 60 * 60 * 1000;
     // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
-    private final java.nio.file.Path file;
+    private final JsonConstructStore store;
     private volatile boolean changed;
     private final Clock clock;
     private final BiConsumer<String, Throwable> errors;
@@ -70,34 +70,15 @@ public final class HytaleConstructs implements ConstructWorld {
     /**
      * @param clock tells when a construct's time is up
      * @param errors receives what went wrong
-     * @param file where the blocks still standing are kept between runs; null keeps them in memory only
+     * @param store where the blocks still standing are kept between runs; null keeps them in memory only
      */
-    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors, java.nio.file.Path file) {
+    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors, JsonConstructStore store) {
         this.clock = clock;
         this.errors = errors;
-        this.file = file;
-        if (file != null && java.nio.file.Files.exists(file)) {
-            try {
-                for (String line : java.nio.file.Files.readAllLines(file)) {
-                    String[] part = line.split("\t");
-                    if (part.length == 6) {
-                        try {
-                            waiting.add(new Waiting(
-                                    part[0],
-                                    Integer.parseInt(part[1]),
-                                    Integer.parseInt(part[2]),
-                                    Integer.parseInt(part[3]),
-                                    part[4],
-                                    Long.parseLong(part[5])));
-                        } catch (NumberFormatException e) {
-                            SafeFile.keepBroken(file, e);
-                            errors.accept("Skipped a construct that cannot be read in " + file + ": " + line, e);
-                        }
-                    }
-                }
-            } catch (java.io.IOException | RuntimeException e) {
-                SafeFile.keepBroken(file, e);
-                errors.accept("Could not read the constructs left standing in " + file, e);
+        this.store = store;
+        if (store != null) {
+            for (JsonConstructStore.Block left : store.load()) {
+                waiting.add(new Waiting(left.world(), left.x(), left.y(), left.z(), left.name(), left.until()));
             }
         }
     }
@@ -122,32 +103,16 @@ public final class HytaleConstructs implements ConstructWorld {
 
     private void save() {
         changed = false;
-        List<String> lines = new ArrayList<>();
+        List<JsonConstructStore.Block> left = new ArrayList<>();
         for (Placed block : placed) {
-            lines.add(String.join(
-                    "\t",
-                    block.world().getName(),
-                    String.valueOf(block.x()),
-                    String.valueOf(block.y()),
-                    String.valueOf(block.z()),
-                    block.name(),
-                    String.valueOf(block.until())));
+            left.add(new JsonConstructStore.Block(
+                    block.world().getName(), block.x(), block.y(), block.z(), block.name(), block.until()));
         }
-        for (Waiting left : waiting) {
-            lines.add(String.join(
-                    "\t",
-                    left.world(),
-                    String.valueOf(left.x()),
-                    String.valueOf(left.y()),
-                    String.valueOf(left.z()),
-                    left.name(),
-                    String.valueOf(left.until())));
+        for (Waiting block : waiting) {
+            left.add(new JsonConstructStore.Block(
+                    block.world(), block.x(), block.y(), block.z(), block.name(), block.until()));
         }
-        try {
-            SafeFile.write(file, String.join("\n", lines));
-        } catch (java.io.IOException | RuntimeException e) {
-            errors.accept("Could not write the constructs left standing to " + file, e);
-        }
+        store.save(left);
     }
 
     /** Conjures one of the ready-made shapes where the player stands, facing the way they look. */
@@ -230,7 +195,7 @@ public final class HytaleConstructs implements ConstructWorld {
     public void tick() {
         adopt();
         remove(clock.millis());
-        if (changed && file != null) {
+        if (changed && store != null) {
             save();
         }
     }

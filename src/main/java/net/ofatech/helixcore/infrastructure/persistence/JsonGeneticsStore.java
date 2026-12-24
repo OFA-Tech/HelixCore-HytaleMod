@@ -8,23 +8,21 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import net.ofatech.controlcore.api.PlayerDataApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.ports.GeneticsStore;
 
-/** Keeps each character's genetics as one JSON value in ControlCore's player data. */
+/** Keeps each character's genetics as one JSON value among the player's saved values. */
 public final class JsonGeneticsStore implements GeneticsStore {
 
-    private static final String MOD = "helixcore";
     private static final String KEY = "genetics";
     private static final Gson GSON = new Gson();
 
-    private final PlayerDataApi data;
+    private final PlayerValues data;
 
-    public JsonGeneticsStore(PlayerDataApi data) {
+    public JsonGeneticsStore(PlayerValues data) {
         this.data = data;
     }
 
@@ -38,7 +36,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
 
     @Override
     public GeneticState load(PlayerId player) {
-        Optional<String> json = data.get(player, MOD, KEY);
+        Optional<String> json = data.get(player, KEY);
         if (json.isEmpty()) {
             return GeneticState.EMPTY;
         }
@@ -56,7 +54,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
                     Optional.ofNullable(saved.race()));
         } catch (JsonParseException | NullPointerException | IllegalArgumentException | IndexOutOfBoundsException e) {
             // Keep what could not be read, so the next save does not destroy it.
-            data.put(player, MOD, KEY + ".broken", json.get());
+            data.keepBroken(player, KEY, json.get());
             return GeneticState.EMPTY;
         }
     }
@@ -69,7 +67,6 @@ public final class JsonGeneticsStore implements GeneticsStore {
         state.expression().forEach((gene, value) -> expression.put(gene, value.name()));
         data.put(
                 player,
-                MOD,
                 KEY,
                 GSON.toJson(new Saved(
                         genome,

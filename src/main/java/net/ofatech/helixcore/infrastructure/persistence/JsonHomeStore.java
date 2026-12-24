@@ -1,11 +1,11 @@
 package net.ofatech.helixcore.infrastructure.persistence;
 
 import com.google.gson.Gson;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.HomeStore;
@@ -15,10 +15,12 @@ public final class JsonHomeStore implements HomeStore {
 
     private static final Gson GSON = new Gson();
 
+    private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
 
-    public JsonHomeStore(Path file, BiConsumer<String, Throwable> errors) {
+    public JsonHomeStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
+        this.save = save;
         this.file = file;
         this.errors = errors;
     }
@@ -26,6 +28,7 @@ public final class JsonHomeStore implements HomeStore {
     @Override
     public Collection<Home> load() {
         return JsonEntries.read(
+                save,
                 file,
                 "home",
                 entry -> {
@@ -39,11 +42,7 @@ public final class JsonHomeStore implements HomeStore {
 
     @Override
     public synchronized void save(Collection<Home> homes) {
-        try {
-            SafeFile.write(
-                    file, GSON.toJson(homes.stream().filter(Objects::nonNull).toList()));
-        } catch (IOException | RuntimeException e) {
-            errors.accept("Could not write the homes to " + file, e);
-        }
+        SavedJson.write(
+                save, GSON.toJson(homes.stream().filter(Objects::nonNull).toList()), "the homes", file, errors);
     }
 }

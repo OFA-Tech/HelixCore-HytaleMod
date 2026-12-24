@@ -3,7 +3,7 @@
 ## What you need
 
 - Hytale server **0.8.0 or newer 0.8.x** (built against 0.8.3).
-- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.6.0** (ControlCore 0.22.0). If the
+- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.7.0** (ControlCore 0.23.0). If the
   server's ControlCore is older, HelixCore writes one log line and turns itself off; nothing else breaks.
 - At least one content mod or [data pack](Data-Packs). HelixCore alone adds commands and screens but no powers.
 
@@ -16,7 +16,7 @@ There is no release yet. Build it from the repository:
 ```
 
 The jar is in `build/libs/`. The build expects ControlCore's repository checked out next to HelixCore's, at
-`../ControlCore-HytaleMod` (tag `v0.22.0` or later).
+`../ControlCore-HytaleMod` (0.23.0 or later).
 
 ## Installing it
 
@@ -31,10 +31,17 @@ Everything is under `mods/OFATech_HelixCore/`:
 | Path | Holds |
 |---|---|
 | `packs/` | Your [data packs](Data-Packs), read at start in name order |
-| `groups.json` | Groups, their ranks, join times, main groups, alliances and bans. `groups.json.before-main-groups` is the copy made when a save from before main groups is first read |
+| `groups.json` | Groups, their ranks, join times, main groups, alliances and bans |
+| `homes.json`, `bonds.json` | Homes, and bonds between players |
+| `flags.txt`, `uniques.tsv`, `constructs.tsv` | The server's flags, who holds each one-holder power, and conjured blocks still standing. They hold JSON; the names are from older versions |
 
 What each player has (DNA, slots, skills, quests, level, class, accessories, summons) is saved with ControlCore's
 player data. What NPCs have is never saved.
+
+Every save has a version number. When a new HelixCore reads an older save, it upgrades it and first keeps a copy, for
+example `groups.json.v0`. To go back to the older HelixCore, stop the server and put that copy back under its old name.
+A save made by a newer HelixCore is left untouched and nothing is saved over it. ControlCore's Health page lists such
+saves, damaged ones and the copies.
 
 Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updating.
 

@@ -8,22 +8,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import net.ofatech.controlcore.api.PlayerDataApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 
-/** Keeps each player's abilities as one JSON value in ControlCore's player data. */
+/** Keeps each player's abilities as one JSON value among the player's saved values. */
 public final class JsonAbilityStore implements AbilityStore {
 
-    private static final String MOD = "helixcore";
     private static final String KEY = "abilities";
     private static final Gson GSON = new Gson();
 
-    private final PlayerDataApi data;
+    private final PlayerValues data;
 
-    public JsonAbilityStore(PlayerDataApi data) {
+    public JsonAbilityStore(PlayerValues data) {
         this.data = data;
     }
 
@@ -41,7 +39,7 @@ public final class JsonAbilityStore implements AbilityStore {
 
     @Override
     public PlayerAbilities load(PlayerId player) {
-        Optional<String> json = data.get(player, MOD, KEY);
+        Optional<String> json = data.get(player, KEY);
         if (json.isEmpty()) {
             return PlayerAbilities.EMPTY;
         }
@@ -64,7 +62,7 @@ public final class JsonAbilityStore implements AbilityStore {
                     .recovered();
         } catch (JsonParseException | NullPointerException e) {
             // Keep what could not be read, so the next save does not destroy it.
-            data.put(player, MOD, KEY + ".broken", json.get());
+            data.keepBroken(player, KEY, json.get());
             return PlayerAbilities.EMPTY;
         }
     }
@@ -87,7 +85,6 @@ public final class JsonAbilityStore implements AbilityStore {
                                 instance.uses() == 0 ? null : instance.uses())));
         data.put(
                 player,
-                MOD,
                 KEY,
                 GSON.toJson(new Saved(
                         List.copyOf(abilities.granted()), instances, abilities.slots(), abilities.loadouts())));
