@@ -90,7 +90,9 @@ public final class AbilityService implements AbilitiesApi {
     /** One online player's abilities and recent inputs; every change happens while holding its lock. */
     private static final class Session {
         /** What is saved; its grants are the ones given directly (commands, the API). */
-        PlayerAbilities saved;
+        volatile PlayerAbilities saved;
+        /** What {@link #owned} said after the last change, for those who may not wait for the lock. */
+        volatile Set<String> ownedNow;
         /** Abilities given by a source such as genes or a skill tree; rebuilt by the source, never saved here. */
         final Map<String, Set<String>> sourced = new HashMap<>();
 
@@ -101,6 +103,7 @@ public final class AbilityService implements AbilitiesApi {
 
         Session(PlayerAbilities saved) {
             this.saved = saved;
+            ownedNow = owned();
         }
 
         boolean owns(String abilityId) {
@@ -374,7 +377,32 @@ public final class AbilityService implements AbilitiesApi {
         if (ability == null) {
             return Optional.empty();
         }
-        AbilityInstance instance = of(player).instance(ability.id());
+        return locked(player, ability, of(player).instance(ability.id()));
+    }
+
+    /**
+     * The abilities a player has and could use, now or once a cooldown ends. What they cost in energy is not asked.
+     * Never waits for an ability that is being used, so a world's thread may ask about a player in that world.
+     *
+     * @param wanted which abilities matter; asked first
+     */
+    public List<Ability> usable(PlayerId player, java.util.function.Predicate<Ability> wanted) {
+        Session session = session(player);
+        return session.ownedNow.stream()
+                .map(abilities::get)
+                .filter(java.util.Objects::nonNull)
+                .filter(wanted)
+                .filter(ability -> {
+                    AbilityInstance instance = session.saved.instance(ability.id());
+                    return locked(player, ability, instance).isEmpty()
+                            && (instance.toggled()
+                                    || ability.items().stream()
+                                            .allMatch(item -> inventory.count(player, item.itemId()) >= item.count()));
+                })
+                .toList();
+    }
+
+    private Optional<String> locked(PlayerId player, Ability ability, AbilityInstance instance) {
         if (instance.toggled()) {
             return Optional.empty();
         }
@@ -659,6 +687,7 @@ public final class AbilityService implements AbilitiesApi {
 
     private void change(PlayerId player, Session session, PlayerAbilities next) {
         session.saved = next;
+        session.ownedNow = session.owned();
         store.save(player, next);
         listeners.forEach(listener -> listener.accept(player));
     }

@@ -50,7 +50,13 @@ spotless {
     }
 }
 
+// The few types of other mods our links use, to compile against; never in the jar.
+val stubs: SourceSet by sourceSets.creating
+
 dependencies {
+    compileOnly(stubs.output)
+    testImplementation(stubs.output)
+
     // ControlCore is its own mod on the server, so it is not bundled.
     compileOnly("net.ofatech:controlcore:${prop("controlcore_version")}")
     testImplementation("net.ofatech:controlcore:${prop("controlcore_version")}")

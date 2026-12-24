@@ -13,6 +13,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EnergiesApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -74,6 +75,22 @@ public final class EnergyService implements Energy, EnergiesApi {
             return game.available(player, resourceId);
         }
         return has.apply(player, resourceId) ? resource.amount(state(player), clock.instant()) : 0;
+    }
+
+    /**
+     * @return whether a player can pay a cost now, or will be able to once the energy has come back by itself. The
+     *     game's own energies count only for what is there now: how they come back is up to the game
+     */
+    public boolean canPay(PlayerId player, Cost cost) {
+        if (available(player, cost.resource()) >= cost.amount()) {
+            return true;
+        }
+        Resource resource = resources.get(cost.resource());
+        return resource != null
+                && resource.perSecond() > 0
+                && resource.max() >= cost.amount()
+                && has.apply(player, cost.resource())
+                && !denied.apply(player, cost.resource());
     }
 
     @Override

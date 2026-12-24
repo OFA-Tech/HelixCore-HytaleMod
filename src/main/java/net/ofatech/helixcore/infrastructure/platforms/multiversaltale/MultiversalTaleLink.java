@@ -1,0 +1,31 @@
+package net.ofatech.helixcore.infrastructure.platforms.multiversaltale;
+
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import net.ofatech.controlcore.api.LinkContext;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.multiversaltale.api.CanMove;
+import net.ofatech.multiversaltale.api.GroupSource;
+
+/** What HelixCore tells MultiversalTale. The only class that names its types: touch it only from the link's start. */
+public final class MultiversalTaleLink {
+
+    private MultiversalTaleLink() {}
+
+    /**
+     * @param members the players a player's emergency call goes to
+     * @param canFly whether a player can still move by themselves; asked on their world's thread
+     */
+    public static void start(LinkContext link, Function<PlayerId, Set<UUID>> members, Predicate<PlayerId> canFly) {
+        link.offer(
+                GroupSource.class,
+                0,
+                player -> members.apply(PlayerId.of(player.value())).stream()
+                        .map(net.ofatech.multiversaltale.domain.model.PlayerId::new)
+                        .collect(Collectors.toSet()));
+        link.offer(CanMove.class, 0, player -> canFly.test(PlayerId.of(player.value())));
+    }
+}

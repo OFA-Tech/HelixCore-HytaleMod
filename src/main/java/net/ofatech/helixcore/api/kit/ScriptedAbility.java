@@ -251,6 +251,13 @@ public final class ScriptedAbility extends Ability {
         return spec.maxMastery;
     }
 
+    /**
+     * @return what one use can do: one list of actions, or one for each tier of a charged ability
+     */
+    public List<List<Action>> uses() {
+        return activation() == Activation.CHARGE && !spec.onTiers.isEmpty() ? spec.onTiers : List.of(spec.onUse);
+    }
+
     @Override
     public void onUse(PlayerId player, AbilityUse use) {
         if (use.kind() == AbilityUse.Kind.CHARGING) {

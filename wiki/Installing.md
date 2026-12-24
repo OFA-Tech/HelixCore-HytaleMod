@@ -54,6 +54,15 @@ Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updatin
 | `ofatech.helixcore.construct` | Conjuring temporary blocks with a construct power |
 | `ofatech.helixcore.encounters` | Starting and stopping encounters, by command or in the hub's Encounters tab |
 
+## With MultiversalTale
+
+HelixCore works the same without it. If the server also runs MultiversalTale, a player's emergency call in space goes
+to the online members of all their groups (not to allied groups), and a player who can fly is not treated as stranded.
+
+A player can fly if they are flying, have the trait `helixcore:flight`, or have an ability that gives flight and can be
+used now, after its cooldown, or once its energy has come back. An ability that is refused, used up for the day, or
+missing its items does not count. An admin can switch the link off in the server settings.
+
 ## Trying it without a server of your own
 
 In the repository, `./gradlew runServer` starts a server with ControlCore and HelixCore. Apart from one sample encounter, HelixCore ships no

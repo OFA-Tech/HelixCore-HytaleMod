@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -77,6 +78,32 @@ class EnergyServiceTest {
         energies.register(new Resource("blood", "Blood", 20, 0));
         energies.register(new Resource("rage", "Rage", 100, -5));
         energies.register(new Resource("chi", "Chi", 10, 2));
+    }
+
+    @Test
+    void aCostCanBePaidIfTheEnergyIsThereOrComesBack() {
+        owned.add("chi");
+        energies.spend(ANA, "chi", 10);
+        energies.spend(ANA, "blood", 15);
+
+        assertThat(energies.canPay(ANA, new Cost("blood", 5))).isTrue();
+        assertThat(energies.canPay(ANA, new Cost("blood", 6)))
+                .as("blood never comes back by itself")
+                .isFalse();
+        assertThat(energies.canPay(ANA, new Cost("chi", 8)))
+                .as("empty, but it fills up")
+                .isTrue();
+        assertThat(energies.canPay(ANA, new Cost("chi", 11)))
+                .as("more than a full pool")
+                .isFalse();
+        assertThat(energies.canPay(ANA, new Cost("mana", 50))).isTrue();
+        assertThat(energies.canPay(ANA, new Cost("mana", 51))).isFalse();
+
+        denied.add("chi");
+        assertThat(energies.canPay(ANA, new Cost("chi", 1))).isFalse();
+        denied.clear();
+        owned.remove("chi");
+        assertThat(energies.canPay(ANA, new Cost("chi", 1))).isFalse();
     }
 
     @Test

@@ -13,6 +13,7 @@ import java.util.function.ToDoubleBiFunction;
 import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.api.ControlCoreApi;
+import net.ofatech.controlcore.api.Link;
 import net.ofatech.controlcore.api.SavesApi;
 import net.ofatech.controlcore.domain.event.PlayerEnteredWorld;
 import net.ofatech.controlcore.domain.event.PlayerJoined;
@@ -25,6 +26,7 @@ import net.ofatech.controlcore.domain.model.keys.Key;
 import net.ofatech.controlcore.domain.model.keys.KeyAction;
 import net.ofatech.controlcore.domain.model.keys.KeyBinds;
 import net.ofatech.controlcore.domain.model.settings.SettingId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.AfflictionsApi;
@@ -51,6 +53,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.ability.DiscoveryService;
+import net.ofatech.helixcore.application.ability.FlightPowers;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
@@ -157,6 +160,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTravel;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTree;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWallClimb;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleWheel;
+import net.ofatech.helixcore.infrastructure.platforms.multiversaltale.MultiversalTaleLink;
 
 /** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
 public final class Main extends JavaPlugin {
@@ -165,6 +169,9 @@ public final class Main extends JavaPlugin {
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
     private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
+
+    // Closed when the server stops, so that MultiversalTale asks us nothing more.
+    private net.ofatech.controlcore.domain.event.Subscription multiversalTale;
 
     // Kept so that the constructs still standing can be taken away when the server stops.
     private HytaleConstructs constructs;
@@ -762,6 +769,24 @@ public final class Main extends JavaPlugin {
         groups.wars(new net.ofatech.helixcore.application.group.WarSettings(controlCore.settings()));
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
+        FlightPowers flightPowers = new FlightPowers(
+                player -> movement.isFlying(player.value()),
+                player -> powers.trait(player, HytaleTraitEffects.FLIGHT),
+                abilities,
+                energies::canPay,
+                id -> forms.registered().stream()
+                        .filter(form -> form.id().equals(id))
+                        .findFirst(),
+                HytaleTraitEffects.FLIGHT);
+        multiversalTale = controlCore
+                .links()
+                .register(new Link(
+                        "helixcore:multiversaltale",
+                        Text.of("MultiversalTale"),
+                        Text.of(
+                                "Emergency calls in space reach group members, and players who can fly are not stranded."),
+                        java.util.List.of(new Link.Needs("OFATech:MultiversalTale", "")),
+                        link -> MultiversalTaleLink.start(link, groups::companions, flightPowers::canFly)));
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
         actionWorld.regards((creature, player, change) ->
                 memories.change(PlayerId.of(creature), PlayerId.of(player), change.familiarity(), change.regard()));
@@ -2291,6 +2316,9 @@ public final class Main extends JavaPlugin {
     protected void shutdown() {
         fast.shutdownNow();
         news.shutdownNow();
+        if (multiversalTale != null) {
+            multiversalTale.close();
+        }
         if (constructs != null) {
             constructs.clear();
         }
