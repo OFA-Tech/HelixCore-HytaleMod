@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md`
 
-**Status:** waiting for the lead's approval. Nothing here is coded.
+**Status:** approved by the lead session on 2026-12-24, with yes to all five decisions and two additions, which are worked in below. Tasks 2 to 6 wait for ControlCore 0.23.0.
 
 ## What it waits for
 
@@ -18,7 +18,7 @@
 - **Tasks 2 to 6** need `api.saves()`. It is being built on ControlCore's `feature/0.23.0-saves-and-links`, read on 2026-12-24 while still changing. Read `SavesApi`, `Save` and `SaveFormat` again before Task 2.
 - The build takes ControlCore from `../ControlCore-HytaleMod`, so Task 2 starts when 0.23.0 is in that folder.
 
-## Decisions for the lead
+## Decisions, all approved
 
 1. **Relationships show in today's Group tab, not in the shared hub.** Same choice as stage 1; the tab moves with the rest later. Recommended: yes.
 2. **One declared war at a time per side.** Peace needs both sides, and a war locks every member's main group. Without a limit, one person with a one-member group could declare war on every group of the server and keep all of them locked until an admin steps in. The spec has no limit. Recommended: a setting `helixcore:wars-declared`, default 1, 0 for no limit. Being declared on does not count.
@@ -36,6 +36,7 @@
 - A type can go to war only if it says so. The built-in party cannot. A pack that says nothing cannot.
 - Partner benefits: seeing each other's online members, and shared signals without group experience. Only those both sides ticked count.
 - An admin's `mainByAdmin` works during a war.
+- A command that answers an offer never sends a new one when it is clear which is meant: exactly one open offer of that kind from any of the named player's groups to the selected group is accepted; several are listed and `--group` is asked for. Alliances do this already.
 - "Side" is one method, `side(UUID)`: the main group's id until factions arrive in stage 4. Nothing else may read the main group to decide a relationship.
 - Existing `GroupsApi` calls keep working. Old saves and old packs load.
 - `domain` and `application` code touches no Hytale class.
@@ -141,6 +142,7 @@ Players notice nothing except that alliances keep working.
   - `onlyBenefitsBothTickedCount`: a new partnership shares nothing; `ONLINE` ticked by one side shows nobody, by both shows each other's online members.
   - `aSharedSignalReachesPartnersWithoutExperience`: with `SIGNALS` ticked by both, a nearby partner hears one kill and neither group earns from the copy; `companions(player)`, which powers use, does not include partners.
   - `endingAGroupEndsItsRelationshipsAndOffers`.
+  - `theOnlyPartnerOfferIsAcceptedWhicheverGroupItCameFrom` and `severalPartnerOffersAreListed`, with the choice made in one method for every kind of offer; an alliance offer does not count for a partnership.
 - [ ] **Step 2:** Run them. Expected: FAIL.
 - [ ] **Step 3:** Implement. Offers are not saved, like invitations. Changes go through the existing one-at-a-time executor, after the save. `onSignal` adds partners only to who hears a shared signal.
 - [ ] **Step 4:** Strict build passes. Commit `Add partners, rivals and news about relationships`.
@@ -162,6 +164,7 @@ Players notice nothing except that alliances keep working.
   - `bothTypesMustAllowWar`; a party gives `Group.NoWar`.
   - `declaringOnAnAllyEndsTheAllianceFirst`, and an offer or rivalry between two sides at war gives `Group.AtWar`.
   - `peaceNeedsBothAndLeavesThemNeutral`.
+  - `theOnlyPeaceOfferIsAcceptedWhicheverGroupItCameFrom` and `severalPeaceOffersAreListed`, through the same method as in Task 3.
   - `aSideDeclaresOneWarAtATime`: the second gives `Group.TooManyWars`; being declared on does not count; 0 is no limit.
   - `warEndsWithEitherGroup` and `anAdminEndsAnyWar`.
   - `switchingWarsOffEndsThemAll`: listeners hear `ENDED` for each.
@@ -173,9 +176,9 @@ Players notice nothing except that alliances keep working.
 
 ### Task 5: The main group during a war
 
-**Files:** `GroupService.java`, `GroupsApi.java`; `WarTest`, `GroupMembershipTest`; wiki Groups, For-Players.
+**Files:** `GroupService.java`, `GroupsApi.java`, `HubTabs.java`, `Main.java`; `WarTest`, `GroupMembershipTest`, `HubGroupTabTest`; wiki Groups, For-Players.
 
-**Produces:** error `Group.MainLocked`; `Optional<Waiting> GroupsApi.waiting(PlayerId player)`.
+**Produces:** error `Group.MainLocked`; `Optional<Waiting> GroupsApi.waiting(PlayerId player)`; `Optional<String> GroupService.waitingText(PlayerId player)`, the one text used everywhere: why they have no main group, both sides of every war they wait for, and that group bonuses are paused until those wars end.
 
 - [ ] **Step 1: Failing tests**
   - `theMainGroupIsLockedFromTheDeclarationOn`: while any of their groups is at war `main` gives `Group.MainLocked`; `mainByAdmin` works.
@@ -186,8 +189,10 @@ Players notice nothing except that alliances keep working.
   - `leavingEverythingKeepsTheDailyLimit`: choose a main group, leave all, join two: `main` gives `Group.MainTooSoon` until 24 h after the choice.
   - `waitingSurvivesARestart`, and a waiting entry for a war that no longer exists is settled at load.
   - `whoIsInNoMainGroupStillSharesSignals` with the members of their groups.
+  - `whoLosesTheirMainGroupIsToldWhy`: the text names each war and says bonuses are paused; it is told once when it happens, by leaving and by kick, and is empty for who only waits out the 24 hours.
+  - In `HubGroupTabTest`: `theTabSaysWhyThereIsNoMainGroup`, also for a player who is in no group at all, and the card is gone when the wars end.
 - [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** `left` writes a `Waiting` entry instead of choosing a new main group when any of the player's groups, the one they leave included, is at war. It also writes one with no wars when they are in no group and chose less than 24 hours ago; joining then carries the time over. Entries that no longer matter are dropped in `tick`. Go through every caller of `mainOf`: `give`, `refresh`, `load`, `onSignal`, `settleMain` and `selectedId` take "no main group" to mean "in no group" today. `selectedId` falls back to the group held longest.
+- [ ] **Step 3:** `left` writes a `Waiting` entry instead of choosing a new main group when any of the player's groups, the one they leave included, is at war. It also writes one with no wars when they are in no group and chose less than 24 hours ago; joining then carries the time over. Entries that no longer matter are dropped in `tick`. Go through every caller of `mainOf`: `give`, `refresh`, `load`, `onSignal`, `settleMain` and `selectedId` take "no main group" to mean "in no group" today. `selectedId` falls back to the group held longest. The player gets the text as a toast and in chat when it happens, or on joining the server if they were offline when kicked; the Group tab shows it as the first card for as long as it lasts.
 - [ ] **Step 4:** Strict build passes. Commit `Hold the main group still while a war lasts`.
 
 ### Task 6: Commands, the Group tab and messages
