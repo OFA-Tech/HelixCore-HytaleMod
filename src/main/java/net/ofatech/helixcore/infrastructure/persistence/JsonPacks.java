@@ -5,6 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -126,6 +129,34 @@ public final class JsonPacks implements PacksApi {
      */
     public void scrolls(java.util.function.BiConsumer<String, String> scrolls) {
         this.scrolls = scrolls;
+    }
+
+    /**
+     * Loads every {@code .json} file of a folder, in name order. A file that cannot be read is a problem of that
+     * file only.
+     *
+     * @param folder the folder; made when it is not there
+     * @return the problems of each file, by file name
+     * @throws IOException when the folder itself cannot be made or listed
+     */
+    public Map<String, List<String>> loadFolder(Path folder) throws IOException {
+        Files.createDirectories(folder);
+        List<Path> files;
+        try (var found = Files.list(folder)) {
+            files = found.filter(path -> path.toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+        Map<String, List<String>> problems = new LinkedHashMap<>();
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            try {
+                problems.put(name, load(name, Files.readString(file)));
+            } catch (IOException e) {
+                problems.put(name, List.of(name + ": could not be read (" + e + ")"));
+            }
+        }
+        return problems;
     }
 
     @Override

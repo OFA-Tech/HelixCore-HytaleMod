@@ -2020,30 +2020,13 @@ public final class Main extends JavaPlugin {
     }
 
     // Every .json file in the mod's packs folder, in name order; a wrong entry is logged and the rest still loads.
-    private void loadPacks(PacksApi packs) {
+    private void loadPacks(JsonPacks packs) {
         java.nio.file.Path folder = getDataDirectory().resolve("packs");
         try {
-            java.nio.file.Files.createDirectories(folder);
-            try (var files = java.nio.file.Files.list(folder)) {
-                for (java.nio.file.Path file : files.filter(
-                                path -> path.toString().endsWith(".json"))
-                        .sorted()
-                        .toList()) {
-                    String name = file.getFileName().toString();
-                    String text;
-                    try {
-                        text = java.nio.file.Files.readString(file);
-                    } catch (java.io.IOException e) {
-                        getLogger().at(Level.WARNING).withCause(e).log("Could not read the data pack " + name);
-                        continue;
-                    }
-                    java.util.List<String> problems = packs.load(name, text);
-                    problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
-                    getLogger()
-                            .at(Level.INFO)
-                            .log("Loaded data pack " + name + " with " + problems.size() + " problem(s)");
-                }
-            }
+            packs.loadFolder(folder).forEach((name, problems) -> {
+                problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
+                getLogger().at(Level.INFO).log("Loaded data pack " + name + " with " + problems.size() + " problem(s)");
+            });
         } catch (java.io.IOException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not read the data packs in " + folder);
         }

@@ -3,6 +3,8 @@ package net.ofatech.helixcore.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,6 +73,29 @@ class JsonPacksTest {
 
         assertThat(packs.load("helix-test.json", json)).isEmpty();
         assertThat(calls).as("it registers something of every kind").hasSizeGreaterThan(40);
+    }
+
+    @Test
+    void aFileThatCannotBeReadIsNamedAndThePacksAfterItStillLoad(@org.junit.jupiter.api.io.TempDir Path folder)
+            throws java.io.IOException {
+        Files.writeString(folder.resolve("a.json"), "{\"slots\": [{\"id\": \"ring\", \"name\": \"Ring\"}]}");
+        Files.write(folder.resolve("b.json"), new byte[] {'{', (byte) 0xC3, '}'});
+        Files.createDirectory(folder.resolve("c.json"));
+        Files.writeString(folder.resolve("d.json"), "{ not json");
+        Files.writeString(folder.resolve("e.json"), "{\"slots\": [{\"id\": \"belt\", \"name\": \"Belt\"}]}");
+        Files.writeString(folder.resolve("notes.txt"), "not a pack");
+
+        Map<String, List<String>> problems = packs.loadFolder(folder);
+
+        assertThat(problems).containsOnlyKeys("a.json", "b.json", "c.json", "d.json", "e.json");
+        assertThat(problems.get("a.json")).isEmpty();
+        assertThat(problems.get("b.json")).singleElement().asString().startsWith("b.json: could not be read");
+        assertThat(problems.get("c.json")).singleElement().asString().startsWith("c.json: could not be read");
+        assertThat(problems.get("d.json")).singleElement().asString().startsWith("d.json: not a JSON object");
+        assertThat(problems.get("e.json")).isEmpty();
+        assertThat(calls)
+                .containsExactly(
+                        List.of(new AccessorySlot("ring", "Ring", 1)), List.of(new AccessorySlot("belt", "Belt", 1)));
     }
 
     @Test
