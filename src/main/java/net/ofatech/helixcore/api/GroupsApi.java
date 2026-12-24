@@ -20,8 +20,9 @@ import net.ofatech.helixcore.domain.model.progress.Leveling;
  *         List.of(), List.of(new Scaling("helixcore:strength", 0, 0.05)), 5));   // +5% per beta near the alpha
  * }</pre>
  *
- * A player is in one group at a time. Groups, their ranks, alliances and bans are saved; invitations and
- * requests are not. Every failure comes back with a code starting with {@code Group.}.
+ * A player can be in several groups, as many as the admins and the group's type allow. One of them is their main
+ * group: the first they joined, until they choose another. Groups, their ranks, main groups, alliances and bans are
+ * saved; invitations and requests are not. Every failure comes back with a code starting with {@code Group.}.
  */
 public interface GroupsApi {
 
@@ -78,29 +79,31 @@ public interface GroupsApi {
     /**
      * Founds a party.
      *
-     * @return the group, or {@code Group.AlreadyInOne} or {@code Group.BadName}
+     * @return the group, or {@code Group.AlreadyInOne}, {@code Group.TooMany} or {@code Group.BadName}
      */
     Result<Group> create(PlayerId owner, String name);
 
     /**
      * Founds a group of a type.
      *
-     * @return the group, or {@code Group.UnknownType}, {@code Group.AlreadyInOne} or {@code Group.BadName}
+     * @return the group, or {@code Group.UnknownType}, {@code Group.AlreadyInOne} (they are in as many of this type
+     *     as is allowed), {@code Group.TooMany} (in as many groups as is allowed) or {@code Group.BadName}
      */
     Result<Group> create(PlayerId owner, String typeId, String name);
 
     /**
      * Invites a player into the owner's group for {@link #INVITE_SECONDS}.
      *
-     * @return the group, or {@code Group.NotOwner}, {@code Group.Full}, {@code Group.AlreadyInOne} or
-     *     {@code Group.Refused} (the player is banned; the reason is not told)
+     * @return the group, or {@code Group.NotOwner}, {@code Group.Full}, {@code Group.AlreadyMember},
+     *     {@code Group.AlreadyInOne}, {@code Group.TooMany} or {@code Group.Refused} (the player is banned; the
+     *     reason is not told)
      */
     Result<Group> invite(PlayerId owner, PlayerId invited);
 
     /**
      * Joins the group the player was invited to.
      *
-     * @return the group, or {@code Group.NoInvitation}, {@code Group.Full} or {@code Group.AlreadyInOne}
+     * @return the group, or {@code Group.NoInvitation} or one of the refusals of {@link #invite}
      */
     Result<Group> accept(PlayerId invited);
 
@@ -109,7 +112,7 @@ public interface GroupsApi {
      * {@link #answer}.
      *
      * @return the group, or {@code Group.NotInOne} (that player has no group), {@code Group.Closed},
-     *     {@code Group.Full}, {@code Group.AlreadyInOne} or {@code Group.Refused}
+     *     or one of the refusals of {@link #invite}
      */
     Result<Group> request(PlayerId player, PlayerId member);
 
@@ -118,7 +121,7 @@ public interface GroupsApi {
      *
      * @param approve whether the player joins
      * @return the group, or {@code Group.NotOwner}, {@code Group.NoInvitation} (no such request),
-     *     {@code Group.Full} or {@code Group.AlreadyInOne}
+     *     or one of the refusals of {@link #invite}
      */
     Result<Group> answer(PlayerId owner, PlayerId requester, boolean approve);
 
@@ -189,9 +192,36 @@ public interface GroupsApi {
 
     /**
      * @param player the player
-     * @return the group they are in, if any
+     * @return their main group; empty when they are in none
      */
     Optional<Group> of(PlayerId player);
+
+    /**
+     * @param player the player
+     * @return every group they are in: the main one first, then by how long they have been in them
+     */
+    List<Group> all(PlayerId player);
+
+    /**
+     * @param groupId a group's id
+     * @return the group, if there is one
+     */
+    Optional<Group> find(String groupId);
+
+    /**
+     * Makes one of a player's groups their main one, as if they chose it themselves: once every 24 hours.
+     *
+     * @return the group, or {@code Group.NotMember} or {@code Group.MainTooSoon}
+     */
+    Result<Group> main(PlayerId player, String groupId);
+
+    /**
+     * Makes one of a player's groups their main one at any time, for admins and for mods acting on their own. It
+     * does not count as the player's own choice.
+     *
+     * @return the group, or {@code Group.NotMember}
+     */
+    Result<Group> mainByAdmin(PlayerId player, String groupId);
 
     /**
      * @param group a group

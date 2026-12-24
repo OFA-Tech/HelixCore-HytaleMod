@@ -57,6 +57,8 @@ public record Group(
      * @param alliesProtected whether members of allied groups cannot be hurt
      * @param absentDays after how many days offline the owner loses the lead to the best-ranked member who has
      *     been in the group longest; 0 for never
+     * @param perPlayer how many groups of this type a player can be in unless the server's admins say otherwise; 0
+     *     for no limit
      */
     public record Type(
             String id,
@@ -65,17 +67,30 @@ public record Group(
             List<String> ranks,
             boolean friendlyFire,
             boolean alliesProtected,
-            int absentDays) {
+            int absentDays,
+            int perPlayer) {
 
         /** A plain party: eight members, no hurting each other, three ranks. */
         public static final Type PARTY =
                 new Type("party", "Party", 8, List.of("member", "officer", "leader"), false, true, 0);
 
+        /** A type of which a player can be in one group. */
+        public Type(
+                String id,
+                String name,
+                int maxMembers,
+                List<String> ranks,
+                boolean friendlyFire,
+                boolean alliesProtected,
+                int absentDays) {
+            this(id, name, maxMembers, ranks, friendlyFire, alliesProtected, absentDays, 1);
+        }
+
         public Type {
             Guard.notBlank(id, "id");
             Guard.notBlank(name, "name");
             ranks = List.copyOf(Guard.notNull(ranks, "ranks"));
-            if (ranks.isEmpty() || maxMembers < 0 || absentDays < 0) {
+            if (ranks.isEmpty() || maxMembers < 0 || absentDays < 0 || perPlayer < 0) {
                 throw new DomainException("Group type " + id + " needs at least one rank and no negative numbers");
             }
         }

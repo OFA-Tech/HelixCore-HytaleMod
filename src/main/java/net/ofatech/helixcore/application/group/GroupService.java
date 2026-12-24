@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
@@ -63,6 +64,7 @@ public final class GroupService implements GroupsApi {
     private volatile Leveling leveling = Leveling.DEFAULT;
     private volatile List<Contribution> loners = List.of();
     private volatile Echo echo = (player, signal, amount) -> {};
+    private volatile GroupLimits limits = GroupLimits.DEFAULT;
 
     private record Pending(String groupId, long until) {}
 
@@ -86,6 +88,18 @@ public final class GroupService implements GroupsApi {
         // A group from before groups had an age starts ageing now.
         long loaded = clock.instant().getEpochSecond();
         store.load().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
+        // A save changed by hand, or cut off between two groups, can leave a player with no main group or several.
+        groups.values().stream()
+                .flatMap(group -> group.members().stream())
+                .collect(Collectors.toSet())
+                .forEach(this::settleMain);
+    }
+
+    /**
+     * @param next what the admins allow; until this is called {@link GroupLimits#DEFAULT} applies
+     */
+    public void limits(GroupLimits next) {
+        limits = Guard.notNull(next, "limits");
     }
 
     /**
@@ -144,7 +158,7 @@ public final class GroupService implements GroupsApi {
         Double radius = shared.get(signal);
         List<UUID> others = List.of();
         synchronized (this) {
-            Group group = find(player.value());
+            Group group = mainOf(player.value());
             if (group == null) {
                 return;
             }
@@ -188,17 +202,17 @@ public final class GroupService implements GroupsApi {
         if (type == null) {
             return Result.failure(Error.notFound("Group.UnknownType", "There is no kind of group " + typeId + "."));
         }
-        if (find(owner.value()) != null) {
-            return Result.failure(alreadyInOne());
+        Optional<Error> full = limitReached(typeId, type, owner.value());
+        if (full.isPresent()) {
+            return Result.failure(full.get());
         }
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.length() < 2 || trimmed.length() > 24) {
             return Result.failure(Error.validation("Group.BadName", "A group's name has 2 to 24 characters."));
         }
         Group group = new Group(UUID.randomUUID().toString(), trimmed, type, owner.value(), now());
-        put(group);
-        sync(group);
-        return Result.success(group);
+        entered(group, owner.value());
+        return Result.success(groups.get(group.id()));
     }
 
     @Override
@@ -232,7 +246,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> request(PlayerId player, PlayerId member) {
-        Group group = find(member.value());
+        Group group = mainOf(member.value());
         if (group == null) {
             return Result.failure(Error.notFound("Group.NotInOne", "That player is in no group."));
         }
@@ -273,7 +287,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized void leave(PlayerId player) {
-        Group group = find(player.value());
+        Group group = mainOf(player.value());
         if (group != null) {
             remove(group, player.value());
         }
@@ -328,8 +342,9 @@ public final class GroupService implements GroupsApi {
                     groups.put(other.id(), other.withAlly(group.id(), false));
                 }
             }
+            group.members().forEach(member -> left(group, member));
             save();
-            group.members().forEach(this::alone);
+            group.members().forEach(this::refresh);
             return group;
         });
     }
@@ -355,7 +370,7 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized Result<Group> unally(PlayerId owner, PlayerId otherOwner) {
         Result<Group> mine = owned(owner);
-        Group theirs = find(otherOwner.value());
+        Group theirs = mainOf(otherOwner.value());
         if (!mine.isSuccess() || theirs == null) {
             return Result.failure(notOwner());
         }
@@ -366,8 +381,8 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized boolean protectedFrom(PlayerId attacker, PlayerId target) {
-        Group mine = find(attacker.value());
-        Group theirs = find(target.value());
+        Group mine = mainOf(attacker.value());
+        Group theirs = mainOf(target.value());
         if (mine == null || theirs == null || attacker.equals(target)) {
             return false;
         }
@@ -382,7 +397,53 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Optional<Group> of(PlayerId player) {
-        return Optional.ofNullable(find(player.value()));
+        return Optional.ofNullable(mainOf(player.value()));
+    }
+
+    @Override
+    public synchronized List<Group> all(PlayerId player) {
+        return allOf(player.value());
+    }
+
+    @Override
+    public synchronized Optional<Group> find(String groupId) {
+        return Optional.ofNullable(groups.get(groupId));
+    }
+
+    @Override
+    public synchronized Result<Group> main(PlayerId player, String groupId) {
+        Group main = mainOf(player.value());
+        if (main != null && !main.id().equals(groupId) && now() - main.mains().get(player.value()) < DAY_SECONDS) {
+            return isIn(player, groupId)
+                    ? Result.failure(
+                            Error.conflict("Group.MainTooSoon", "The main group can be changed once every 24 hours."))
+                    : Result.failure(notIn());
+        }
+        return main(player, groupId, now());
+    }
+
+    @Override
+    public synchronized Result<Group> mainByAdmin(PlayerId player, String groupId) {
+        Group main = mainOf(player.value());
+        return main(player, groupId, main == null ? 0 : main.mains().get(player.value()));
+    }
+
+    private Result<Group> main(PlayerId player, String groupId, long chosenAt) {
+        if (!isIn(player, groupId)) {
+            return Result.failure(notIn());
+        }
+        Group before = mainOf(player.value());
+        if (!before.id().equals(groupId)) {
+            groups.put(before.id(), before.withoutMain(player.value()));
+            put(groups.get(groupId).withMain(player.value(), chosenAt));
+            refresh(player.value());
+        }
+        return Result.success(groups.get(groupId));
+    }
+
+    private boolean isIn(PlayerId player, String groupId) {
+        Group group = groups.get(groupId);
+        return group != null && group.ranks().containsKey(player.value());
     }
 
     @Override
@@ -399,7 +460,7 @@ public final class GroupService implements GroupsApi {
      * @return the other members of their group who are online
      */
     public synchronized Set<UUID> companions(PlayerId player) {
-        Group group = find(player.value());
+        Group group = mainOf(player.value());
         Set<UUID> others = new HashSet<>();
         if (group != null) {
             group.members().stream()
@@ -412,15 +473,19 @@ public final class GroupService implements GroupsApi {
     /** A player came online: they get their group's perks, or what loners have. */
     public synchronized void load(PlayerId player) {
         online.add(player.value());
-        Group group = find(player.value());
-        if (group == null) {
-            alone(player.value());
+        if (mainOf(player.value()) == null) {
+            refresh(player.value());
             return;
         }
-        if (group.owner().equals(player.value())) {
-            group = put(group.withOwnerSeen(now()));
+        seen(player.value());
+    }
+
+    // The member came or went: the groups they own were seen to by their owner, and all of theirs change with
+    // how many members are online.
+    private void seen(UUID member) {
+        for (Group group : allOf(member)) {
+            sync(group.owner().equals(member) ? put(group.withOwnerSeen(now())) : group);
         }
-        sync(group);
     }
 
     /** A player went offline: what was pending for them is dropped and their group's perks are worked out again. */
@@ -428,13 +493,7 @@ public final class GroupService implements GroupsApi {
         online.remove(player.value());
         invitations.remove(player.value());
         requests.remove(player.value());
-        Group group = find(player.value());
-        if (group != null) {
-            if (group.owner().equals(player.value())) {
-                group = put(group.withOwnerSeen(now()));
-            }
-            sync(group);
-        }
+        seen(player.value());
     }
 
     /**
@@ -491,13 +550,39 @@ public final class GroupService implements GroupsApi {
         return online.contains(member);
     }
 
-    private Group find(UUID member) {
+    private Group mainOf(UUID member) {
         for (Group group : groups.values()) {
-            if (group.ranks().containsKey(member)) {
+            if (group.mains().containsKey(member)) {
                 return group;
             }
         }
         return null;
+    }
+
+    // The main group first, then the ones held longest; a member from before join times were kept is the oldest.
+    private List<Group> allOf(UUID member) {
+        return groups.values().stream()
+                .filter(group -> group.ranks().containsKey(member))
+                .sorted(Comparator.<Group, Boolean>comparing(
+                                group -> !group.mains().containsKey(member))
+                        .thenComparing(group -> group.joined().getOrDefault(member, 0L)))
+                .toList();
+    }
+
+    // Leaves a player exactly one main group: the first of several, or the one held longest when there is none.
+    private void settleMain(UUID member) {
+        List<Group> all = allOf(member);
+        if (all.isEmpty()) {
+            return;
+        }
+        Group main = mainOf(member);
+        if (main == null) {
+            groups.put(all.get(0).id(), all.get(0).withMain(member, 0));
+            return;
+        }
+        all.stream()
+                .filter(group -> !group.id().equals(main.id()) && group.mains().containsKey(member))
+                .forEach(group -> groups.put(group.id(), group.withoutMain(member)));
     }
 
     private Group.Type type(Group group) {
@@ -509,7 +594,7 @@ public final class GroupService implements GroupsApi {
     }
 
     private Result<Group> owned(PlayerId owner) {
-        Group group = find(owner.value());
+        Group group = mainOf(owner.value());
         return group != null && group.owner().equals(owner.value())
                 ? Result.success(group)
                 : Result.failure(notOwner());
@@ -531,8 +616,12 @@ public final class GroupService implements GroupsApi {
         if (max > 0 && group.members().size() >= max) {
             return Result.failure(Error.conflict("Group.Full", "The group already has " + max + " members."));
         }
-        if (find(player) != null) {
-            return Result.failure(alreadyInOne());
+        if (group.ranks().containsKey(player)) {
+            return Result.failure(Error.conflict("Group.AlreadyMember", "Already a member of " + group.name() + "."));
+        }
+        Optional<Error> full = limitReached(group.type(), type(group), player);
+        if (full.isPresent()) {
+            return Result.failure(full.get());
         }
         // A ban is never explained: the banned must not learn it from a refusal.
         if (group.banned().getOrDefault(player, 0L) > now()) {
@@ -541,29 +630,64 @@ public final class GroupService implements GroupsApi {
         return Result.success(group);
     }
 
+    // The limit that keeps a player from being in one more group of a type, if there is one.
+    private Optional<Error> limitReached(String typeId, Group.Type type, UUID player) {
+        List<Group> all = allOf(player);
+        int perType = limits.perType(type);
+        if (perType > 0
+                && all.stream().filter(group -> group.type().equals(typeId)).count() >= perType) {
+            return Optional.of(Error.conflict(
+                    "Group.AlreadyInOne",
+                    "Already in " + perType + " of the kind " + type.name() + ", the most there can be; one must be"
+                            + " left first."));
+        }
+        int perPlayer = limits.perPlayer();
+        return perPlayer > 0 && all.size() >= perPlayer
+                ? Optional.of(Error.conflict(
+                        "Group.TooMany", "Already in " + all.size() + " groups; one must be left first."))
+                : Optional.empty();
+    }
+
     private Group join(Group group, UUID player) {
         requests.remove(player);
         invitations.remove(player);
-        Group next = put(group.withMember(player, type(group).lowestRank(), now()));
+        entered(group.withMember(player, type(group).lowestRank(), now()), player);
+        return groups.get(group.id());
+    }
+
+    // Keeps a group with someone new in it. It is their main one when they are in no other.
+    private void entered(Group group, UUID player) {
+        Group main = mainOf(player);
+        put(main == null ? group.withMain(player, 0) : group.withoutMain(player));
         powers.set(PlayerId.of(player), LONER, List.of());
-        sync(next);
-        return next;
+        sync(groups.get(group.id()));
     }
 
     private Group remove(Group group, UUID member) {
         Group next = group.withoutMember(member);
         if (next.members().isEmpty()) {
             groups.remove(group.id());
-            save();
         } else {
             if (next.owner().equals(member)) {
                 next = next.withOwner(heir(next).orElseThrow(), type(next), now());
             }
-            put(next);
-            sync(next);
+            groups.put(next.id(), next);
         }
-        alone(member);
+        left(group, member);
+        save();
+        sync(next);
+        refresh(member);
         return next;
+    }
+
+    // A member is out of a group: if it was their main one, the one they are in longest takes its place.
+    private void left(Group group, UUID member) {
+        Long chosenAt = group.mains().get(member);
+        if (chosenAt != null) {
+            allOf(member).stream()
+                    .findFirst()
+                    .ifPresent(next -> groups.put(next.id(), next.withMain(member, chosenAt)));
+        }
     }
 
     // The best-ranked member other than the owner; among equals the one who joined first, where a member from
@@ -578,7 +702,13 @@ public final class GroupService implements GroupsApi {
                         .thenComparing(Comparator.naturalOrder()));
     }
 
-    private void alone(UUID player) {
+    // Gives a player what their main group gives, or what loners have.
+    private void refresh(UUID player) {
+        Group main = mainOf(player);
+        if (main != null) {
+            sync(main);
+            return;
+        }
         PlayerId id = PlayerId.of(player);
         powers.set(id, SOURCE, List.of());
         if (online.contains(player)) {
@@ -610,7 +740,7 @@ public final class GroupService implements GroupsApi {
         Group.Type rules = type(group);
         long here = group.members().stream().filter(online::contains).count();
         for (UUID member : group.members()) {
-            if (!online.contains(member)) {
+            if (!online.contains(member) || !group.mains().containsKey(member)) {
                 continue;
             }
             int near = nearbyCounts.getOrDefault(member, 0);
@@ -638,8 +768,8 @@ public final class GroupService implements GroupsApi {
         }
     }
 
-    private static Error alreadyInOne() {
-        return Error.conflict("Group.AlreadyInOne", "Already in a group; that one must be left first.");
+    private static Error notIn() {
+        return Error.notFound("Group.NotMember", "Not a member of that group.");
     }
 
     private static Error notOwner() {

@@ -99,6 +99,17 @@ class JsonPacksTest {
     }
 
     @Test
+    void aGroupTypeSaysHowManyOfItsGroupsAPlayerCanBeIn() {
+        assertThat(packs.load("types.json", """
+                {"groupTypes": [{"id": "pack", "name": "Pack", "ranks": ["alpha"]},
+                                {"id": "guild", "name": "Guild", "ranks": ["master"], "perPlayer": 3}]}""")).isEmpty();
+
+        assertThat(calls)
+                .extracting(call -> ((net.ofatech.helixcore.domain.model.group.Group.Type) call.get(0)).perPlayer())
+                .containsExactly(1, 3);
+    }
+
+    @Test
     void anIfActionReadsItsConditionAndBothBranches() {
         assertThat(packs.load("if.json", """
                 {"reactions": [{"when": "hit", "do": [

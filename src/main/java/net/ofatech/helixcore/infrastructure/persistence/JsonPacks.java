@@ -253,7 +253,8 @@ public final class JsonPacks implements PacksApi {
                                 texts(o, "ranks"),
                                 flag(o, "friendlyFire"),
                                 !o.has("alliesProtected") || flag(o, "alliesProtected"),
-                                (int) number(o, "absentDays", 0))));
+                                (int) number(o, "absentDays", 0),
+                                (int) number(o, "perPlayer", 1))));
         each(
                 pack,
                 "groupPerks",
