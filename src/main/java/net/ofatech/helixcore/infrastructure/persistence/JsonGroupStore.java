@@ -4,11 +4,14 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.result.Result;
@@ -31,7 +34,9 @@ public final class JsonGroupStore implements GroupStore {
     /** Entries that could not be read. They are written back, so someone can still repair them. */
     private final List<JsonElement> damagedGroups = new ArrayList<>();
 
-    private final List<JsonElement> damagedRelations = new ArrayList<>();
+    /** The same for relationships, with those that name a damaged group: they count again once it is repaired. */
+    private final List<JsonElement> keptRelations = new ArrayList<>();
+
     private boolean failureTold;
     private volatile boolean kept = true;
 
@@ -49,7 +54,7 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public synchronized SavedGroups load() {
         damagedGroups.clear();
-        damagedRelations.clear();
+        keptRelations.clear();
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         kept = switch (save.state()) {
@@ -63,35 +68,57 @@ public final class JsonGroupStore implements GroupStore {
         JsonArray relations;
         try {
             JsonObject saved = GSON.fromJson(json.get(), JsonObject.class);
+            if (!saved.has("groups")) {
+                throw new JsonParseException("It has no list of groups");
+            }
             groups = saved.getAsJsonArray("groups");
-            relations = saved.getAsJsonArray("relations");
+            JsonElement listed = saved.get("relations");
+            relations = listed == null || listed.isJsonNull() ? new JsonArray() : listed.getAsJsonArray();
         } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
             return SavedGroups.EMPTY;
         }
-        return new SavedGroups(
-                JsonEntries.each(
-                        groups,
-                        file,
-                        "group",
-                        entry -> GSON.fromJson(entry, Group.class),
-                        errors,
-                        (entry, cause) -> damagedGroups.add(entry)),
-                JsonEntries.each(
-                        relations,
-                        file,
-                        "relationship",
-                        entry -> GSON.fromJson(entry, Relation.class),
-                        errors,
-                        (entry, cause) -> damagedRelations.add(entry)));
+        List<Group> read = JsonEntries.each(
+                groups,
+                file,
+                "group",
+                entry -> GSON.fromJson(entry, Group.class),
+                errors,
+                (entry, cause) -> damagedGroups.add(entry));
+        List<Relation> between = new ArrayList<>(JsonEntries.each(
+                relations,
+                file,
+                "relationship",
+                entry -> GSON.fromJson(entry, Relation.class),
+                errors,
+                (entry, cause) -> keptRelations.add(entry)));
+        Set<String> damaged = damagedIds();
+        read.forEach(group -> damaged.remove(group.id()));
+        between.removeIf(relation -> {
+            boolean waits = damaged.contains(relation.first()) || damaged.contains(relation.second());
+            if (waits) {
+                keptRelations.add(GSON.toJsonTree(relation));
+            }
+            return waits;
+        });
+        return new SavedGroups(read, between);
+    }
+
+    private Set<String> damagedIds() {
+        return damagedGroups.stream()
+                .filter(JsonElement::isJsonObject)
+                .map(entry -> entry.getAsJsonObject().get("id"))
+                .filter(id -> id != null && id.isJsonPrimitive())
+                .map(JsonElement::getAsString)
+                .collect(Collectors.toSet());
     }
 
     @Override
     public synchronized void save(SavedGroups groups) {
         JsonObject all = new JsonObject();
         all.add("groups", list(groups.groups(), damagedGroups));
-        all.add("relations", list(groups.relations(), damagedRelations));
+        all.add("relations", list(groups.relations(), keptRelations));
         Result<Void> written = save.write(GSON.toJson(all));
         kept = written.isSuccess();
         // Groups are saved at every change, so a save that keeps failing is reported once.

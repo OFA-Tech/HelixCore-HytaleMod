@@ -158,7 +158,7 @@ a lone wolf's penalty.
 ## What is saved
 
 Groups, ranks, join times, main groups, relationships and bans are saved in `groups.json`. Invitations, requests and offers are not. An entry
-that cannot be read is named in the log and stays in the file, so it can be repaired. When the file is protected, for
+that cannot be read is named in the log and stays in the file with its relationships, so it can be repaired. When the file is protected, for
 example because a newer HelixCore made it, the Group tab says that groups are not being saved.
 
 Every failure

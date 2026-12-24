@@ -147,6 +147,60 @@ class JsonGroupStoreTest {
     }
 
     @Test
+    void aMissingListOfRelationshipsIsEmpty() {
+        for (String relations : List.of("", ",\"relations\":null")) {
+            saves.file(file, JsonGroupStore.FORMAT).write("""
+                    {"groups":[{"id":"g1","name":"One","owner":"%1$s","ranks":{"%1$s":"leader"}}]%2$s}""".formatted(ANA, relations));
+
+            SavedGroups loaded = restarted().load();
+
+            assertThat(loaded.groups()).extracting(Group::name).containsExactly("One");
+            assertThat(loaded.relations()).isEmpty();
+        }
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void aMissingListOfGroupsIsDamage() {
+        saves.file(file, JsonGroupStore.FORMAT).write("{\"relations\":[],\"note\":\"by hand\"}");
+
+        assertThat(store.load()).isEqualTo(SavedGroups.EMPTY);
+
+        assertThat(problems).singleElement().asString().contains("starting with none");
+        assertThat(folder.resolve("groups.json.broken")).content().contains("by hand");
+    }
+
+    @Test
+    void aDamagedGroupKeepsItsRelationships() throws IOException {
+        String damaged = old("g2", BO, "\"g1\"").replace("\"owner\":\"" + BO + "\",", "");
+        Files.writeString(file, "[" + old("g1", ANA, "\"g2\"") + "," + damaged + "]");
+
+        SavedGroups loaded = store.load();
+        assertThat(loaded.groups()).extracting(Group::id).containsExactly("g1");
+        assertThat(loaded.relations()).as("nothing to be allied with yet").isEmpty();
+        store.save(loaded);
+        restarted().load();
+        store = restarted();
+        store.save(store.load());
+
+        String repaired = Files.readString(file).replace("\"id\":\"g2\",", "\"id\":\"g2\",\"owner\":\"" + BO + "\",");
+        Files.writeString(file, repaired);
+        assertThat(restarted().load().relations()).containsExactly(new Relation("g1", "g2", Kind.ALLY, 0));
+    }
+
+    @Test
+    void aRelationshipWithAGroupThatIsGoneIsNotKeptByTheStore() {
+        Relation stale = new Relation("g1", "gone", Kind.ALLY, 5);
+        store.save(new SavedGroups(List.of(now("g1", ANA)), List.of(stale)));
+
+        store = restarted();
+        assertThat(store.load().relations()).containsExactly(stale);
+        store.save(new SavedGroups(List.of(now("g1", ANA)), List.of()));
+
+        assertThat(file).content().doesNotContain("gone");
+    }
+
+    @Test
     void whatIsSavedComesBack() {
         Group group = new Group("g1", "Night Pack", Group.Type.PARTY, ANA, 500)
                 .withMember(BO, "member", 600)
