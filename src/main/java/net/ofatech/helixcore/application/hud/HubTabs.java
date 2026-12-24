@@ -1,12 +1,15 @@
 package net.ofatech.helixcore.application.hud;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GeneticsApi;
@@ -31,6 +34,7 @@ import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.progress.Choice;
@@ -352,6 +356,7 @@ public final class HubTabs {
                     Group group = mine.get();
                     int level = groups.level(group);
                     boolean owner = group.owner().equals(player.value());
+                    cards.addAll(relationCards(groups, names, player, group.id()));
                     group.ranks().entrySet().stream()
                             .sorted(Map.Entry.comparingByKey())
                             .forEach(member -> cards.add(Card.show(
@@ -390,8 +395,11 @@ public final class HubTabs {
                             cards);
                 },
                 (player, action) -> {
-                    String[] parts = action.split("\\|", 3);
+                    String[] parts = action.split("\\|");
                     String id = parts[1];
+                    if (parts[0].startsWith("relation-")) {
+                        return relationAct(groups, player, parts);
+                    }
                     return switch (parts[0]) {
                         case "group-select" -> said(groups.select(player, id), group -> group.name() + " is selected.");
                         case "group-main" ->
@@ -412,6 +420,127 @@ public final class HubTabs {
                         default -> said(groups.leave(player, id), group -> "You left " + group.name() + ".");
                     };
                 });
+    }
+
+    // What the group is to others, the offers it has, and what it shares with partners.
+    private static List<Card> relationCards(
+            GroupService groups, Function<UUID, String> names, PlayerId player, String mine) {
+        List<Card> cards = new ArrayList<>();
+        boolean manages = groups.may(player, mine, Group.Permission.RELATIONS);
+        for (Relation relation : groups.relations(mine)) {
+            String other = relation.other(mine);
+            String name = groupName(groups, other);
+            String target = "|" + mine + "|" + other;
+            boolean war = relation.kind() == Relation.Kind.WAR;
+            long hours = groups.hoursUntil(relation.fightsFrom());
+            String state = switch (relation.kind()) {
+                case PARTNER -> "Partner";
+                case ALLY -> "Ally";
+                case RIVAL -> "Rival";
+                case WAR -> hours == 0 ? "At war" : "War in " + hours + " h";
+            };
+            // Only the side that declared a rivalry can end it.
+            boolean presses = manages
+                    && (relation.kind() != Relation.Kind.RIVAL || relation.by().equals(mine));
+            cards.add(new Card(
+                    war ? Suit.RED : Suit.GREEN,
+                    name,
+                    "",
+                    "",
+                    war ? Mark.LIVE : Mark.PLAIN,
+                    state,
+                    !presses ? "" : war ? "Offer peace" : "End",
+                    !presses ? "" : (war ? "relation-peace" : "relation-end") + target,
+                    presses));
+            if (manages && relation.kind() == Relation.Kind.PARTNER) {
+                for (Relation.Benefit benefit : Relation.Benefit.values()) {
+                    boolean ticked =
+                            relation.benefits().getOrDefault(mine, Set.of()).contains(benefit);
+                    cards.add(new Card(
+                            Suit.GREEN,
+                            benefit == Relation.Benefit.ONLINE
+                                    ? "Show " + name + " who is online"
+                                    : "Share signals with " + name,
+                            "",
+                            "Counts once both groups share it.",
+                            ticked ? Mark.DONE : Mark.PLAIN,
+                            ticked ? "Shared" : "",
+                            ticked ? "Stop" : "Share",
+                            "relation-share" + target + "|" + benefit,
+                            false));
+                }
+            }
+        }
+        Set<UUID> online = groups.partnersOnline(player, mine);
+        if (!online.isEmpty()) {
+            cards.add(Card.show(
+                    Suit.GREEN,
+                    "Online at your partners",
+                    String.valueOf(online.size()),
+                    online.stream().map(names).sorted().collect(Collectors.joining(", ")),
+                    Mark.PLAIN,
+                    ""));
+        }
+        for (Relation.Offer offer : groups.offers(player, mine)) {
+            String what = switch (offer.kind()) {
+                case PARTNER -> "Partnership";
+                case ALLY -> "Alliance";
+                case RIVAL, WAR -> "Peace";
+            };
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    what + " offered by " + groupName(groups, offer.from()),
+                    "",
+                    "",
+                    Mark.LIVE,
+                    "Accept",
+                    "relation-accept|" + mine + "|" + offer.from() + "|" + offer.kind()));
+        }
+        return cards;
+    }
+
+    private static String relationAct(GroupService groups, PlayerId player, String[] parts) {
+        String mine = parts[1];
+        String other = parts[2];
+        String name = groupName(groups, other);
+        return switch (parts[0]) {
+            case "relation-end" -> said(groups.end(player, mine, other), ended -> name + " and you are neutral now.");
+            case "relation-share" -> {
+                Relation.Benefit benefit = Relation.Benefit.valueOf(parts[3]);
+                Set<Relation.Benefit> ticked = new HashSet<>();
+                groups.relations(mine).stream()
+                        .filter(relation -> relation.has(other))
+                        .forEach(relation -> ticked.addAll(relation.benefits().getOrDefault(mine, Set.of())));
+                boolean stops = ticked.remove(benefit);
+                if (!stops) {
+                    ticked.add(benefit);
+                }
+                yield said(
+                        groups.benefits(player, mine, other, ticked),
+                        shared -> stops ? "No longer shared with " + name + "." : "Shared with " + name + ".");
+            }
+            default -> {
+                Relation.Kind kind =
+                        parts[0].equals("relation-peace") ? Relation.Kind.WAR : Relation.Kind.valueOf(parts[3]);
+                String what = switch (kind) {
+                    case PARTNER -> "partners";
+                    case ALLY -> "allies";
+                    case RIVAL, WAR -> "at peace";
+                };
+                yield said(
+                        kind == Relation.Kind.WAR
+                                ? groups.peace(player, mine, other)
+                                : groups.offer(player, mine, other, kind),
+                        offer -> offer.accepted()
+                                ? name + " and you are " + what + " now."
+                                : "Offered " + (kind == Relation.Kind.WAR ? "peace" : "to be " + what) + " to " + name
+                                        + ".");
+            }
+        };
+    }
+
+    private static String groupName(GroupService groups, String groupId) {
+        return groups.find(groupId).map(Group::name).orElse("");
     }
 
     // One card per group the player is in, per invitation to them and per answer to who asks to join.

@@ -213,16 +213,16 @@ Players notice nothing except that alliances keep working.
 - Group tab, for the selected group: one card per relationship with its state (`At war`, `War in 5 h`, `Ally`), with a button for ending it or offering peace; one per open offer to accept; for a partner, one card per benefit to tick and one with who is online. Buttons show only for who may manage relationships. Ending asks for a second press.
 - Online members of both sides get a toast when a relationship is made, starts fighting or ends. Whoever joins the server while their side is at war gets one naming the enemy.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `everyAnswerNamesBothGroups`, for each command and each refusal that has two groups.
   - `declaringWarNeedsTheCommandTwice`: another target or 31 seconds later starts over.
   - `theWarTextSaysWhatItCosts`: with an alliance, and with PvP off and on.
   - `whyNamesTheRule`: one text per `HarmRule`, both ways.
   - `anAdminEndsTheWarTheyWereShown`: when the list changed in between, the number still means the war they saw.
   - In `HubGroupTabTest`: `relationshipsShowWithTheirState`, `onlyWhoMayManageThemGetsButtons`, `anOfferIsAcceptedFromTheTab`.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** Implement. `/hx-group-ally` and `/hx-group-unally` move into `DiplomacyCommands` unchanged.
-- [ ] **Step 4:** Strict build and `WikiTest` pass. Commit `Manage relationships and war from commands and the Group tab`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** Implement. `/hx-group-ally` and `/hx-group-unally` move into `DiplomacyCommands` unchanged.
+- [x] **Step 4:** Strict build and `WikiTest` pass. Commit `Manage relationships and war from commands and the Group tab`.
 
 **Stage 2 is done when** all six tasks pass, and a dev server without a player upgrades a copy of a stage 1 `groups.json`, keeps `groups.json.v0`, and leaves both unchanged on a second start. That run needs the lead's go-ahead.
 

@@ -14,6 +14,7 @@ import net.ofatech.helixcore.application.group.MemoryGroupStore;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation.Kind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -145,6 +146,80 @@ class HubGroupTabTest {
 
         groups.endWarByAdmin(groups.wars().getFirst().id());
         assertThat(titles(BO)).doesNotContain(title);
+    }
+
+    /** Ana's and Cy's clans, both selected; Bo is a member of Ana's. */
+    private String[] clans() {
+        groups.register(
+                new Group.Type("clan", "Clan", 0, List.of("member", "chief"), true, true, 0, 1, true, Map.of()));
+        String mine = groups.create(ANA, "clan", "Ana Clan").value().id();
+        groups.invite(ANA, mine, BO);
+        groups.accept(BO);
+        groups.select(ANA, mine);
+        return new String[] {mine, groups.create(CY, "clan", "Cy Clan").value().id()};
+    }
+
+    @Test
+    void relationshipsShowWithTheirState() {
+        String[] ids = clans();
+        groups.rival(CY, ids[1], ids[0]);
+        assertThat(card(ANA, "Cy Clan").note()).isEqualTo("Rival");
+        assertThat(card(ANA, "Cy Clan").button()).as("Cy declared it").isEmpty();
+        assertThat(card(CY, "Ana Clan").button()).isEqualTo("End");
+
+        groups.war(CY, ids[1], ids[0]);
+        assertThat(card(ANA, "Cy Clan").note()).isEqualTo("War in 24 h");
+        assertThat(press(ANA, "Cy Clan")).isEqualTo("Offered peace to Cy Clan.");
+        assertThat(press(CY, "Peace offered by Ana Clan")).isEqualTo("Ana Clan and you are at peace now.");
+        assertThat(titles(ANA)).doesNotContain("Cy Clan");
+    }
+
+    @Test
+    void onlyWhoMayManageThemGetsButtons() {
+        String[] ids = clans();
+        groups.offer(CY, ids[1], ids[0], Kind.PARTNER);
+        assertThat(titles(BO)).doesNotContain("Partnership offered by Cy Clan");
+        groups.offer(ANA, ids[0], ids[1], Kind.PARTNER);
+
+        assertThat(card(BO, "Cy Clan").note()).isEqualTo("Partner");
+        assertThat(card(BO, "Cy Clan").button()).isEmpty();
+        assertThat(titles(BO)).doesNotContain("Show Cy Clan who is online");
+        assertThat(card(ANA, "Cy Clan").button()).isEqualTo("End");
+        assertThat(card(ANA, "Cy Clan").danger()).as("asks for a second press").isTrue();
+        assertThat(press(ANA, "Cy Clan")).isEqualTo("Cy Clan and you are neutral now.");
+    }
+
+    @Test
+    void anOfferIsAcceptedFromTheTab() {
+        String[] ids = clans();
+        groups.offer(CY, ids[1], ids[0], Kind.ALLY);
+
+        assertThat(press(ANA, "Alliance offered by Cy Clan")).isEqualTo("Cy Clan and you are allies now.");
+
+        assertThat(card(ANA, "Cy Clan").note()).isEqualTo("Ally");
+        assertThat(titles(ANA)).doesNotContain("Alliance offered by Cy Clan");
+    }
+
+    @Test
+    void partnersTickWhatTheyShare() {
+        String[] ids = clans();
+        groups.offer(CY, ids[1], ids[0], Kind.PARTNER);
+        groups.offer(ANA, ids[0], ids[1], Kind.PARTNER);
+        groups.load(ANA);
+        assertThat(titles(CY)).doesNotContain("Online at your partners");
+
+        assertThat(card(ANA, "Show Cy Clan who is online").button()).isEqualTo("Share");
+        press(ANA, "Show Cy Clan who is online");
+        assertThat(card(ANA, "Show Cy Clan who is online").button()).isEqualTo("Stop");
+        press(ANA, "Share signals with Cy Clan");
+        assertThat(card(ANA, "Show Cy Clan who is online").button())
+                .as("ticking one keeps the other")
+                .isEqualTo("Stop");
+        press(CY, "Show Ana Clan who is online");
+
+        assertThat(card(CY, "Online at your partners").body()).isEqualTo("Ana");
+        press(ANA, "Show Cy Clan who is online");
+        assertThat(titles(CY)).doesNotContain("Online at your partners");
     }
 
     @Test

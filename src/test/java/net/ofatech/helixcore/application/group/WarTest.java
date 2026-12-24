@@ -200,7 +200,7 @@ class WarTest {
         groups.war(BO, bo, second);
         groups.peace(ANA, second, bo);
 
-        assertThat(new AllianceCommands(groups).peace(BO, ANA, "Ana", ""))
+        assertThat(new DiplomacyCommands(groups, player -> true, java.time.Clock.systemUTC()).peace(BO, ANA, "Ana", ""))
                 .isEqualTo("Bo Clan and Ana Second are at peace now.");
         assertThat(groups.wars()).isEmpty();
     }
@@ -214,7 +214,7 @@ class WarTest {
             groups.peace(ANA, theirs, bo);
         }
 
-        assertThat(new AllianceCommands(groups).peace(BO, ANA, "Ana", ""))
+        assertThat(new DiplomacyCommands(groups, player -> true, java.time.Clock.systemUTC()).peace(BO, ANA, "Ana", ""))
                 .isEqualTo("Ana offers Bo Clan peace from several groups: Ana Clan, Ana Second. Add --group=<name> to"
                         + " choose one.");
         assertThat(groups.wars()).hasSize(2);
@@ -490,7 +490,7 @@ class WarTest {
         deeInAWar();
         groups.leave(DEE);
 
-        assertThat(new AllianceCommands(groups).ally(BO, DEE, "Dee", ""))
+        assertThat(new DiplomacyCommands(groups, player -> true, java.time.Clock.systemUTC()).ally(BO, DEE, "Dee", ""))
                 .isEqualTo("Dee has no main group now. Add --group=<name> to name one of their groups.");
     }
 }

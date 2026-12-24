@@ -57,10 +57,11 @@ import net.ofatech.helixcore.application.action.RiteService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
-import net.ofatech.helixcore.application.group.AllianceCommands;
 import net.ofatech.helixcore.application.group.BondService;
+import net.ofatech.helixcore.application.group.DiplomacyCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.GroupSettings;
+import net.ofatech.helixcore.application.group.RelationNews;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.application.hud.NoticeService;
@@ -704,6 +705,10 @@ public final class Main extends JavaPlugin {
             controlCore.notifications().toast(player, "No main group", why, ToastLevel.WARNING, 10);
             controlCore.notifications().message(player, why);
         });
+        RelationNews relationNews = new RelationNews(
+                groups,
+                (player, title, text) -> controlCore.notifications().toast(player, title, text, ToastLevel.INFO, 10));
+        groups.onRelation(relationNews::changed);
         groups.limits(new GroupSettings(controlCore.settings(), groups::refresh));
         groups.wars(new net.ofatech.helixcore.application.group.WarSettings(controlCore.settings()));
         progress.onSignal(groups::onSignal);
@@ -884,6 +889,7 @@ public final class Main extends JavaPlugin {
             weapons.load(joined.player().id());
             choices.load(joined.player().id());
             groups.load(joined.player().id());
+            relationNews.joined(joined.player().id());
         });
         // The game puts movement settings back when a player enters a world, so traits are applied again.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
@@ -1112,10 +1118,42 @@ public final class Main extends JavaPlugin {
                 "hx-group-approve",
                 "Lets a player who asked join your group",
                 (owner, other) -> groups.answer(owner, groups.selectedId(owner), other, true));
-        AllianceCommands alliances = new AllianceCommands(groups);
-        allianceCommand(
-                "hx-group-ally", "Offers an alliance to a player's main group, or accepts theirs", alliances::ally);
-        allianceCommand("hx-group-unally", "Ends an alliance with a player's main group", alliances::unally);
+        DiplomacyCommands diplomacy = new DiplomacyCommands(groups, HytalePlayers::pvp, clock);
+        diplomacyCommand(
+                "hx-group-ally", "Offers an alliance to a player's main group, or accepts theirs", diplomacy::ally);
+        diplomacyCommand("hx-group-unally", "Ends an alliance with a player's main group", diplomacy::unally);
+        diplomacyCommand(
+                "hx-group-partner",
+                "Offers a partnership to a player's main group, or accepts theirs",
+                diplomacy::partner);
+        diplomacyCommand("hx-group-rival", "Declares a player's main group a rival", diplomacy::rival);
+        diplomacyCommand(
+                "hx-group-neutral",
+                "Ends what your group is to a player's main group, or takes an offer back",
+                diplomacy::neutral);
+        diplomacyCommand("hx-group-war", "Declares war on a player's main group; asks first", diplomacy::war);
+        diplomacyCommand(
+                "hx-group-peace", "Offers peace to a player's main group, or accepts theirs", diplomacy::peace);
+        command(
+                "hx-group-why",
+                "Tells which rule decides whether you and a player can hurt each other",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> diplomacy.why(player, other, args.get(0)))
+                        .orElse("There is no player " + args.get(0) + " online."));
+        command(
+                "hx-wars",
+                "Lists every war between groups",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> diplomacy.wars(admin));
+        command(
+                "hx-war-end",
+                "Ends a war by its number in /hx-wars",
+                HelixCommands.ADMIN,
+                java.util.List.of("number"),
+                (admin, args) -> diplomacy.endWar(admin, args.get(0)));
         command(
                 "hx-group-open",
                 "Lets players ask to join your group: on or off",
@@ -2324,7 +2362,7 @@ public final class Main extends JavaPlugin {
     }
 
     // Names another online player, and can name one of their groups with --group.
-    private void allianceCommand(String name, String description, Alliance action) {
+    private void diplomacyCommand(String name, String description, Diplomacy action) {
         getCommandRegistry()
                 .registerCommand(new HxCommand(
                         name,
@@ -2337,7 +2375,7 @@ public final class Main extends JavaPlugin {
                                 .orElse("There is no player " + args.get(0) + " online.")));
     }
 
-    private interface Alliance {
+    private interface Diplomacy {
         String run(PlayerId player, PlayerId other, String otherName, String named);
     }
 

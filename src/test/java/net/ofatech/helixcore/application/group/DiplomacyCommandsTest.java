@@ -14,14 +14,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** What the alliance commands act on and answer. */
-class AllianceCommandsTest {
+class DiplomacyCommandsTest {
 
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
     private static final PlayerId CY = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
 
     private GroupService groups;
-    private AllianceCommands commands;
+    private DiplomacyCommands commands;
     private String anaParty;
     private String anaPack;
     private String boParty;
@@ -33,7 +33,7 @@ class AllianceCommandsTest {
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         groups = new GroupService(TestTables.fresh(), new MemoryGroupStore(), powers);
         groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 0));
-        commands = new AllianceCommands(groups);
+        commands = new DiplomacyCommands(groups, player -> true, java.time.Clock.systemUTC());
         anaParty = groups.create(ANA, "party", "Ana Party").value().id();
         anaPack = groups.create(ANA, "pack", "Ana Pack").value().id();
         boParty = groups.create(BO, "party", "Bo Party").value().id();

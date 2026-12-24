@@ -238,7 +238,8 @@ class RelationsTest {
         groups.offer(ANA, pack, bo, Kind.PARTNER);
         groups.offer(ANA, ana, bo, Kind.ALLY);
 
-        assertThat(new AllianceCommands(groups).partner(BO, ANA, "Ana", ""))
+        assertThat(new DiplomacyCommands(groups, player -> true, java.time.Clock.systemUTC())
+                        .partner(BO, ANA, "Ana", ""))
                 .isEqualTo("Bo Party and Ana Pack are partners now.");
         assertThat(groups.relations(bo)).extracting(Relation::kind).containsExactly(Kind.PARTNER);
     }
@@ -249,7 +250,8 @@ class RelationsTest {
         groups.offer(ANA, ana, bo, Kind.PARTNER);
         groups.offer(ANA, pack, bo, Kind.PARTNER);
 
-        assertThat(new AllianceCommands(groups).partner(BO, ANA, "Ana", ""))
+        assertThat(new DiplomacyCommands(groups, player -> true, java.time.Clock.systemUTC())
+                        .partner(BO, ANA, "Ana", ""))
                 .isEqualTo("Ana offers Bo Party a partnership from several groups: Ana Party, Ana Pack. Add"
                         + " --group=<name> to choose one.");
         assertThat(groups.relations(bo)).isEmpty();

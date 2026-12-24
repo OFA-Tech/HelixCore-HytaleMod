@@ -1,0 +1,289 @@
+package net.ofatech.helixcore.application.group;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.HarmRule;
+import net.ofatech.helixcore.domain.model.group.Relation;
+
+/**
+ * What the commands about relationships and war do: from the group the player selected to the main group of the other
+ * player, unless another of theirs is named or one of theirs made the offer. The answers name both groups.
+ */
+public final class DiplomacyCommands {
+
+    private static final long CONFIRM_SECONDS = 30;
+
+    /** A war somebody was told about and has not declared yet, and until which second they can. */
+    private record Asked(String mine, String theirs, long until) {}
+
+    private final GroupService groups;
+    private final Predicate<PlayerId> pvp;
+    private final Clock clock;
+    private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
+    /** The wars each admin was last shown, in the order of their numbers. */
+    private final Map<PlayerId, List<Relation>> shown = new ConcurrentHashMap<>();
+
+    /**
+     * @param pvp whether players can hurt each other in the world a player is in
+     */
+    public DiplomacyCommands(GroupService groups, Predicate<PlayerId> pvp, Clock clock) {
+        this.groups = groups;
+        this.pvp = pvp;
+        this.clock = clock;
+    }
+
+    /** Declares a rivalry; the parameters of this and the next two are those of {@link #ally}. */
+    public String rival(PlayerId player, PlayerId other, String otherName, String named) {
+        return withTarget(other, otherName, named, theirs -> {
+            String mine = groups.selectedId(player);
+            Result<Relation> done = groups.rival(player, mine, theirs.id());
+            return done.isSuccess()
+                    ? theirs.name() + " is a rival of " + name(mine) + " now."
+                    : refused(mine, theirs, done.error());
+        });
+    }
+
+    /** Ends a partnership, an alliance or the group's own rivalry, or takes back what it offered. */
+    public String neutral(PlayerId player, PlayerId other, String otherName, String named) {
+        return withTarget(other, otherName, named, theirs -> {
+            String mine = groups.selectedId(player);
+            String both = name(mine) + " and " + theirs.name();
+            if (relation(mine, theirs.id()).isPresent()) {
+                Result<Relation> ended = groups.end(player, mine, theirs.id());
+                return ended.isSuccess() ? both + " are neutral now." : refused(mine, theirs, ended.error());
+            }
+            Result<Boolean> offered = groups.withdraw(player, mine, theirs.id());
+            if (!offered.isSuccess()) {
+                return refused(mine, theirs, offered.error());
+            }
+            return offered.value()
+                    ? "What " + name(mine) + " offered " + theirs.name() + " is taken back."
+                    : both + " are neutral already.";
+        });
+    }
+
+    /** Says what a war would do; asked again for the same groups within 30 seconds, declares it. */
+    public String war(PlayerId player, PlayerId other, String otherName, String named) {
+        return withTarget(other, otherName, named, theirs -> {
+            String mine = groups.selectedId(player);
+            Asked before = asked.remove(player);
+            Result<Group> may = groups.mayDeclare(player, mine, theirs.id());
+            if (!may.isSuccess()) {
+                return refused(mine, theirs, may.error());
+            }
+            if (before != null
+                    && before.mine().equals(mine)
+                    && before.theirs().equals(theirs.id())
+                    && now() <= before.until()) {
+                Result<Relation> war = groups.war(player, mine, theirs.id());
+                return war.isSuccess()
+                        ? name(mine) + " declared war on " + theirs.name() + ". The fighting starts "
+                                + when(war.value().fightsFrom()) + "."
+                        : refused(mine, theirs, war.error());
+            }
+            asked.put(player, new Asked(mine, theirs.id(), now() + CONFIRM_SECONDS));
+            String ends = relation(mine, theirs.id())
+                    .map(Relation::kind)
+                    .map(kind -> switch (kind) {
+                        case ALLY -> " Their alliance ends at once.";
+                        case PARTNER -> " Their partnership ends at once.";
+                        case RIVAL, WAR -> "";
+                    })
+                    .orElse("");
+            long fightsFrom = now() + Duration.ofHours(groups.warningHours()).toSeconds();
+            return "War of " + name(mine) + " against " + theirs.name() + ": the fighting starts " + when(fightsFrom)
+                    + "." + ends + " Until the war ends, nobody in either group can change their main group."
+                    + (pvp.test(player) ? "" : " PvP is off in this world, so nobody can be hurt here even at war.")
+                    + " Use the command again within " + CONFIRM_SECONDS + " seconds to declare it.";
+        });
+    }
+
+    /** Tells which rule decides whether the two players can hurt each other. */
+    public String why(PlayerId player, PlayerId other, String otherName) {
+        return "You against " + otherName + ": " + said(groups.harm(player, other)) + " " + otherName
+                + " against you: " + said(groups.harm(other, player))
+                + (pvp.test(player) ? "" : " PvP is off in this world.");
+    }
+
+    private static String said(HarmRule rule) {
+        return switch (rule) {
+            case WAR -> "your main groups are at war, so no group protects anyone.";
+            case SHARED_GROUP -> "no harm, you share a group.";
+            case ALLIED -> "no harm, your main groups are allied.";
+            case SERVER_RULES -> "groups have no say, the server's rules decide.";
+        };
+    }
+
+    /** Lists every war with a number, for {@link #endWar}. */
+    public String wars(PlayerId admin) {
+        List<Relation> wars = groups.wars();
+        shown.put(admin, wars);
+        StringBuilder list = new StringBuilder();
+        for (Relation war : wars) {
+            list.append(list.isEmpty() ? "" : "\n")
+                    .append(wars.indexOf(war) + 1)
+                    .append(". ")
+                    .append(sides(war))
+                    .append(war.fighting(now()) ? ", fighting" : ", " + when(war.fightsFrom()));
+        }
+        return wars.isEmpty() ? "There are no wars." : list.toString();
+    }
+
+    /**
+     * @param number a war's number in the list this admin was last shown
+     */
+    public String endWar(PlayerId admin, String number) {
+        List<Relation> wars = shown.getOrDefault(admin, List.of());
+        int index;
+        try {
+            index = Integer.parseInt(number) - 1;
+        } catch (NumberFormatException e) {
+            index = -1;
+        }
+        if (index < 0 || index >= wars.size()) {
+            return "There is no war " + number + " in the list you were shown. Use /hx-wars.";
+        }
+        Relation war = wars.get(index);
+        String sides = sides(war);
+        return groups.endWarByAdmin(war.id()).isSuccess()
+                ? "The war of " + sides + " is over."
+                : "That war is over already.";
+    }
+
+    private String sides(Relation war) {
+        return name(war.by()) + " against " + name(war.other(war.by()));
+    }
+
+    private String when(long second) {
+        return starting(groups.hoursUntil(second));
+    }
+
+    static String starting(long hours) {
+        return hours < 1 ? "at once" : hours == 1 ? "in 1 hour" : "in " + hours + " hours";
+    }
+
+    private long now() {
+        return clock.instant().getEpochSecond();
+    }
+
+    private Optional<Relation> relation(String mine, String theirs) {
+        return groups.relations(mine).stream()
+                .filter(relation -> relation.has(theirs))
+                .findFirst();
+    }
+
+    private String withTarget(PlayerId other, String otherName, String named, Function<Group, String> then) {
+        return target(other, named).map(then).orElseGet(() -> noTarget(other, otherName, named));
+    }
+
+    private String refused(String mine, Group theirs, Error error) {
+        return name(mine).isEmpty()
+                ? error.description()
+                : name(mine) + " and " + theirs.name() + ": " + error.description();
+    }
+    /**
+     * Accepts the offer the selected group has from a group of the other player; without one, makes an offer.
+     *
+     * @param otherName the other player's name, for the answer
+     * @param named the name of the other player's group; blank for their main one
+     * @return what to tell the player
+     */
+    public String ally(PlayerId player, PlayerId other, String otherName, String named) {
+        return offer(player, other, otherName, named, Relation.Kind.ALLY, "an alliance", "allies");
+    }
+
+    /** {@link #ally} for a partnership. */
+    public String partner(PlayerId player, PlayerId other, String otherName, String named) {
+        return offer(player, other, otherName, named, Relation.Kind.PARTNER, "a partnership", "partners");
+    }
+
+    /** {@link #ally} for peace. */
+    public String peace(PlayerId player, PlayerId other, String otherName, String named) {
+        return offer(player, other, otherName, named, Relation.Kind.WAR, "peace", "at peace");
+    }
+
+    private String offer(
+            PlayerId player,
+            PlayerId other,
+            String otherName,
+            String named,
+            Relation.Kind kind,
+            String what,
+            String theyAre) {
+        String mine = groups.selectedId(player);
+        List<Group> offered = groups.offers(player, mine).stream()
+                .filter(offer -> offer.kind() == kind)
+                .flatMap(offer -> groups.find(offer.from()).stream())
+                .filter(group -> group.ranks().containsKey(other.value()))
+                .filter(group -> named.isBlank() || group.isCalled(named))
+                .toList();
+        if (offered.size() > 1 && named.isBlank()) {
+            return otherName + " offers " + name(mine) + " " + what + " from several groups: "
+                    + offered.stream().map(Group::name).collect(Collectors.joining(", "))
+                    + ". Add --group=<name> to choose one.";
+        }
+        Optional<Group> theirs = offered.isEmpty() ? target(other, named) : Optional.of(offered.getFirst());
+        if (theirs.isEmpty()) {
+            return noTarget(other, otherName, named);
+        }
+        Result<Relation.Offer> done = kind == Relation.Kind.WAR
+                ? groups.peace(player, mine, theirs.get().id())
+                : groups.offer(player, mine, theirs.get().id(), kind);
+        if (!done.isSuccess()) {
+            return kind == Relation.Kind.ALLY ? done.error().description() : refused(mine, theirs.get(), done.error());
+        }
+        String theirName = theirs.get().name();
+        return done.value().accepted()
+                ? name(mine) + " and " + theirName + " are " + theyAre + " now."
+                : "Offered " + what + " from " + name(mine) + " to " + theirName + ". Its owner has to accept.";
+    }
+
+    /** Ends an alliance or takes an offer back; the parameters are those of {@link #ally}. */
+    public String unally(PlayerId player, PlayerId other, String otherName, String named) {
+        Optional<Group> theirs = target(other, named);
+        if (theirs.isEmpty()) {
+            return noTarget(other, otherName, named);
+        }
+        String mine = groups.selectedId(player);
+        boolean allied = allied(mine, theirs.get().id());
+        Result<Group> done = groups.unally(player, mine, theirs.get().id());
+        if (!done.isSuccess()) {
+            return done.error().description();
+        }
+        String both = name(mine) + " and " + done.value().name();
+        return allied
+                ? both + " are no longer allies."
+                : both + " were not allies. An offer from " + name(mine) + " is taken back.";
+    }
+
+    private boolean allied(String groupId, String other) {
+        return groups.relations(groupId).stream()
+                .anyMatch(relation -> relation.has(other) && relation.kind() == Relation.Kind.ALLY);
+    }
+
+    private Optional<Group> target(PlayerId other, String named) {
+        return named.isBlank() ? groups.of(other) : groups.named(other, named);
+    }
+
+    private String noTarget(PlayerId other, String otherName, String named) {
+        if (named.isBlank() && !groups.all(other).isEmpty()) {
+            return otherName + " has no main group now. Add --group=<name> to name one of their groups.";
+        }
+        return named.isBlank() ? otherName + " is in no group." : otherName + " is in no group called " + named + ".";
+    }
+
+    private String name(String groupId) {
+        return groups.find(groupId).map(Group::name).orElse("");
+    }
+}

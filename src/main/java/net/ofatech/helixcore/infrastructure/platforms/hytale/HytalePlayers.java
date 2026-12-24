@@ -28,6 +28,16 @@ public final class HytalePlayers {
         return playerRef == null ? Optional.empty() : Optional.of(PlayerId.of(playerRef.getUuid()));
     }
 
+    /**
+     * @return whether players can hurt each other in the world the player is in; true when it cannot be told
+     */
+    public static boolean pvp(PlayerId player) {
+        return ask(
+                player,
+                (playerRef, entity, store, world) -> world.getWorldConfig().isPvpEnabled(),
+                true);
+    }
+
     /** Work on a player's entity. */
     @FunctionalInterface
     interface Work<T> {

@@ -86,6 +86,11 @@ You can be in several groups. The first is your main group, and its bonuses are 
 one your main group once a day, but not while one of your groups is at war. If you leave or lose your main group during a
 war, you have none, and no group bonuses, until that war ends; the Group tab says which war you wait for. The hub's Group tab lists your groups, invitations and who asks to join. All group commands are on the [Commands](Commands) page.
 
+Groups can be partners, allies, rivals or at war. Partners choose what they share, such as who is online; allies
+usually cannot hurt each other. `/hx-group-war <player>` first tells you what a war would do, and declares it when you
+use it again within 30 seconds. The fighting starts after a warning, a day unless the server changed it, and ends when
+both sides offer peace. `/hx-group-why <player>` tells you why you can or cannot hurt somebody.
+
 ## Summons
 
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`

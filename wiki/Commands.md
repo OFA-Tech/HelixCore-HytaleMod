@@ -140,6 +140,7 @@ With several groups, these commands act on the group you selected; that is your 
 | `/hx-group-accept` | Joins the group you were last invited to |
 | `/hx-group-request <player>` | Asks to join that player's group, if it is open |
 | `/hx-group-leave` | Leaves the selected group |
+| `/hx-group-why <player>` | Tells which rule decides whether you and that player can hurt each other |
 
 For the group's owner, and for ranks the group's type trusts with it (see [Groups](Groups#what-ranks-may-do)). Handing over and disbanding are always the owner's:
 
@@ -154,6 +155,11 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 | `/hx-group-transfer <player>` | Hands the group to a member |
 | `/hx-group-ally <player>` | Accepts the alliance one of that player's groups offered yours; without an offer, offers one to their main group. Add `--group=<name>` for another of their groups, or to choose between several offers |
 | `/hx-group-unally <player>` | Ends an alliance with that player's main group, or takes your offer back; also takes `--group=<name>` |
+| `/hx-group-partner <player>` | Accepts the partnership one of that player's groups offered yours, or offers one. This and the next four take `--group=<name>` too |
+| `/hx-group-rival <player>` | Declares that player's main group a rival |
+| `/hx-group-neutral <player>` | Ends a partnership, an alliance or your own rivalry with that group, or takes your offer back |
+| `/hx-group-war <player>` | Says what a war would do; the same command again within 30 seconds declares it |
+| `/hx-group-peace <player>` | Offers peace, or accepts theirs |
 | `/hx-group-disband` | Ends the group |
 
 For admins (`ofatech.helixcore.admin`):
@@ -161,6 +167,8 @@ For admins (`ofatech.helixcore.admin`):
 | Command | Does |
 |---|---|
 | `/hx-group-main-for <player> <group>` | Makes one of that player's groups their main one, at any time |
+| `/hx-wars` | Lists every war between groups, each with a number |
+| `/hx-war-end <number>` | Ends the war with that number in the list you were last shown |
 
 ## For admins
 

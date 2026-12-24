@@ -105,7 +105,13 @@ place of the old one. `relations(groupId)` lists them.
 - `end(player, groupId, otherGroupId)` ends a relationship. `unally` ends only an alliance.
 - `onRelation(listener)` tells your mod what was made and what ended, after it is saved.
 
-There are no commands for partners, rivals and war yet; a mod can use these calls.
+Players do all of this with [commands](Commands#groups) or in the hub's Group tab, which has a card for each
+relationship, open offer and thing shared. Buttons show only for who has the `RELATIONS` permission. Members of both
+sides who are online get a toast when a relationship is made or ends and when a war's fighting starts, and whoever
+joins the server during a war of their main group is told who the enemy is.
+
+The commands reach only groups with a member online, because they name a player. Offers, peace included, are lost when
+the server restarts.
 
 ## War
 

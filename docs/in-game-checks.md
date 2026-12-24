@@ -12,6 +12,9 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
 | Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |
 | A message sent the moment a player joins the server reaches them | Be kicked from your main group during a war while offline, then join: a toast and a chat line say why you have no main group | Send it when they enter a world instead; the Group tab shows the same text either way |
+| Relationship and war commands, cards and toasts work for two real players | Follow the list in first-run.md | `DiplomacyCommands`, `HubTabs` and `RelationNews`, which have unit tests, or their wiring in `Main` |
+| The war text and `/hx-group-why` read PvP from the world the player is in | Use both in a world with PvP on and one with it off | `HytalePlayers.pvp`; without an answer it says nothing about PvP |
+| War allows harm inside a shared party, also from arrows, area damage and summoned creatures, and only where PvP is on | Fight during a war while sharing a party | The damage check in `Main` that asks `protectedFrom` |
 | A damaged line in the constructs file is skipped, and the other blocks are still removed | Stop the server while a construct stands, damage one entry, start again | `JsonConstructStore`, which has unit tests, or how `HytaleConstructs` uses it |
 | Files and player values from before save versions load unchanged, with a copy kept | Start with a copy of an old data folder and compare what players have | The upgrade steps in `SavedJson` and the stores |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |

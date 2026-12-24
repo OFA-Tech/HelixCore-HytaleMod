@@ -607,11 +607,13 @@ public final class GroupService implements GroupsApi {
         warRules = Guard.notNull(next, "warRules");
     }
 
-    @Override
-    public synchronized Result<Relation> war(PlayerId player, String groupId, String otherGroupId) {
+    /**
+     * @return the other group, if the player could declare war on it now
+     */
+    synchronized Result<Group> mayDeclare(PlayerId player, String groupId, String otherGroupId) {
         Result<Group> theirs = other(player, groupId, otherGroupId);
         if (!theirs.isSuccess()) {
-            return Result.failure(theirs.error());
+            return theirs;
         }
         if (!warRules.allowed()
                 || !type(groups.get(groupId)).war()
@@ -626,6 +628,36 @@ public final class GroupService implements GroupsApi {
         if (most > 0 && declared >= most) {
             return Result.failure(
                     Error.validation("Group.TooManyWars", "Your group cannot declare another war at the same time."));
+        }
+        return theirs;
+    }
+
+    /**
+     * @param second a second since 1970
+     * @return the hours until then, rounded up; 0 once it has come
+     */
+    public long hoursUntil(long second) {
+        return Math.max(0, Math.ceilDiv(second - now(), 3600L));
+    }
+
+    /** The members of a group who are online. */
+    synchronized Set<UUID> onlineIn(String groupId) {
+        Group group = groups.get(groupId);
+        Set<UUID> members = new HashSet<>(group == null ? Set.of() : group.members());
+        members.retainAll(online);
+        return members;
+    }
+
+    /** How many hours after a declaration the fighting starts. */
+    int warningHours() {
+        return warRules.warningHours();
+    }
+
+    @Override
+    public synchronized Result<Relation> war(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> theirs = mayDeclare(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
         }
         long now = now();
         long fightsFrom = now + Duration.ofHours(warRules.warningHours()).toSeconds();
@@ -648,6 +680,24 @@ public final class GroupService implements GroupsApi {
             unmake(war.get());
         }
         return Result.success(new Relation.Offer(groupId, otherGroupId, Relation.Kind.WAR, agreed));
+    }
+
+    /**
+     * Takes back whatever a group offered another.
+     *
+     * @return whether there was an offer
+     */
+    synchronized Result<Boolean> withdraw(PlayerId player, String groupId, String otherGroupId) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        boolean offered = relations.offersTo(otherGroupId).stream()
+                .anyMatch(offer -> offer.from().equals(groupId));
+        for (Relation.Kind kind : Relation.Kind.values()) {
+            relations.takeBack(groupId, otherGroupId, kind);
+        }
+        return Result.success(offered);
     }
 
     @Override

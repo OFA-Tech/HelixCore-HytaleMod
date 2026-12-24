@@ -29,7 +29,7 @@ a zone drains the game's own breath bar.
 
 ## Groups: a short list for the owner
 
-Needs no data pack. The last three need a second player.
+Needs no data pack. From "The other player founds a group" on, a second player is needed. War needs a group type from a pack or mod that allows it; a party cannot go to war.
 
 | Try | Expect |
 |---|---|
@@ -43,6 +43,13 @@ Needs no data pack. The last three need a second player.
 | The other player founds a group and invites you | An invitation card with "Accept" |
 | `/hx-group-ally <player>`, then the other player does the same | Both answers name both groups, and you cannot hurt each other |
 | `/hx-group-ally <player> --group=<name>` | The offer goes to the group named, not to their main one |
+| `/hx-group-partner <player>`, accepted from the other player's Group tab | Both get a toast; each tab shows a "Partner" card and two cards to share something |
+| Both press "Share" on "Show ... who is online" | "Online at your partners" lists the other player |
+| "End" on the partner's card | It asks for a second press, then the card is gone for both |
+| `/hx-group-war <player>` in a world with PvP off, then again within 30 seconds | The first answer says what it costs and that PvP is off; the second declares it, and both get a toast |
+| Set the warning to 0 hours before declaring, turn PvP on, and share a party | You can hurt each other, also with arrows, area damage and summons; `/hx-group-why <player>` says it is the war |
+| Leave and join the server during the war | A toast names the enemy |
+| As an admin `/hx-wars`, then `/hx-war-end 1` | The war is listed with its number, then over for both |
 
 ## Riskiest, in order
 
