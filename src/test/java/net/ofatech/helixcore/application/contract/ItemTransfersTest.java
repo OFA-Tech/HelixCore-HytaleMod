@@ -401,6 +401,31 @@ class ItemTransfersTest {
     }
 
     @Test
+    void aStackThatIsTooMuchByNowIsNotTaken() {
+        world.afterReading = () -> {
+            world.afterReading = () -> {};
+            world.live = 4;
+            transfers.handIn(BO, DEAL, Side.PAYER, Part.PAYMENT).join();
+            world.live = 30;
+        };
+        assertThat(refused()).isEqualTo("Contract.Changed");
+        assertThat(world.live).isEqualTo(30);
+        assertThat(inContract()).isEqualTo(4);
+    }
+
+    @Test
+    void nothingIsCollectedWhileAHandInIsUnfinished() {
+        waiting(1);
+        uncertain();
+        world.savesFail = false;
+
+        assertThat(transfers.collect(ANA, list()).join()).isZero();
+
+        assertThat(world.moves).isEqualTo(1);
+        assertThat(store.saved.listOf(list())).hasSize(1);
+    }
+
+    @Test
     void twoPressesMoveOneStack() {
         world.held = new CompletableFuture<>();
         var first = pay();
