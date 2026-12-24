@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -58,6 +59,14 @@ class CreatureLevelTest {
 
         assertThat(appear("Boss_Angry", 12)).isEqualTo(600);
         assertThat(appear("Boss_Calm", 600)).isEqualTo(500);
+    }
+
+    @Test
+    void aLevelOfItsOwnMayBeOutsideWhatTheRoleAllows() {
+        creatures.register(new Creature("Wolf", 1, 10, List.of(), List.of(), List.of()));
+        creatures.ownLevels(actor -> actor.equals(WOLF) ? OptionalInt.of(40) : OptionalInt.empty());
+
+        assertThat(appear("Wolf", 7)).isEqualTo(40);
     }
 
     @Test

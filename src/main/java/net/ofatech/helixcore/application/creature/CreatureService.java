@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -35,6 +36,7 @@ public final class CreatureService implements CreaturesApi {
     private final Consumer<PlayerId> gone;
     private final Entries<Creature> creatures;
     private final Map<PlayerId, Actor> actors = new ConcurrentHashMap<>();
+    private volatile Function<PlayerId, OptionalInt> ownLevels = actor -> OptionalInt.empty();
 
     /** One NPC in the world: what it is, its level, and when each of its tactics may be used again. */
     private static final class Actor {
@@ -71,6 +73,13 @@ public final class CreatureService implements CreaturesApi {
         this.random = random;
         this.clock = clock;
         this.gone = gone;
+    }
+
+    /**
+     * @param levels the level of an NPC that has one of its own, whatever its creature allows; empty for all others
+     */
+    public void ownLevels(Function<PlayerId, OptionalInt> levels) {
+        ownLevels = Guard.notNull(levels, "levels");
     }
 
     @Override
@@ -113,9 +122,10 @@ public final class CreatureService implements CreaturesApi {
         if (creature == null) {
             return saved;
         }
-        int level = saved > 0
+        int usual = saved > 0
                 ? Math.clamp(saved, creature.minLevel(), creature.maxLevel())
                 : creature.minLevel() + random.nextInt(creature.maxLevel() - creature.minLevel() + 1);
+        int level = ownLevels.apply(actor).orElse(usual);
         actors.put(actor, new Actor(creature, level));
         powers.set(actor, SOURCE, creature.at(level));
         return level;

@@ -21,17 +21,21 @@ public record Killer(
     private static final String ROLES = "/roles/";
 
     /**
-     * The game marks neither bosses nor tamed animals; only the names of their files tell.
+     * The game marks neither bosses nor tamed animals. What an encounter's file names counts as a boss; for the rest
+     * only the names of their files tell.
      *
      * @param file the role's file, with its folders
+     * @param cast whether the file of an encounter names the role
      */
-    public static Killer of(UUID body, String role, int level, String file, boolean spawnedFor, boolean instance) {
+    public static Killer of(
+            UUID body, String role, int level, String file, boolean cast, boolean spawnedFor, boolean instance) {
         String path = file.replace('\\', '/').toLowerCase(Locale.ROOT);
         String named = path.substring(path.lastIndexOf(ROLES) + 1) + " " + role.toLowerCase(Locale.ROOT);
         if (!path.contains(ROLES)) {
             named = role.toLowerCase(Locale.ROOT);
         }
-        return new Killer(body, role, level, spawnedFor, named.contains("boss"), named.contains("tamed"), instance);
+        return new Killer(
+                body, role, level, spawnedFor, cast || named.contains("boss"), named.contains("tamed"), instance);
     }
 
     /**

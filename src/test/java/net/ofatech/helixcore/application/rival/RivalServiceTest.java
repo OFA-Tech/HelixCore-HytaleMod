@@ -87,6 +87,21 @@ class RivalServiceTest {
                 },
                 new RivalFacts() {
                     @Override
+                    public boolean online(PlayerId player) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean fighting(PlayerId player) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean nearHome(PlayerId player) {
+                        return false;
+                    }
+
+                    @Override
                     public int level(PlayerId player) {
                         return level;
                     }
@@ -96,11 +111,14 @@ class RivalServiceTest {
                         return dueling;
                     }
                 },
+                (player, actions) -> {},
                 () -> on,
                 (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line),
+                (message, cause) -> {},
                 random,
                 Clock.fixed(NOW, ZoneOffset.UTC));
-        rivals.register("mypack", 0, "Example_Role", new RivalKind(0.25, 2, List.of("Grak", "Morn"), Map.of()));
+        rivals.register(
+                "mypack", 0, "Example_Role", new RivalKind(0.25, 2, List.of("Grak", "Morn"), Map.of(), List.of()));
         return rivals;
     }
 
@@ -210,13 +228,17 @@ class RivalServiceTest {
         assertThat(killer("Tamed_Cow", "Server\\NPC\\Roles\\Livestock\\Tamed\\Tamed_Cow.json")
                         .tamed())
                 .isTrue();
+        assertThat(Killer.of(BODY, "Wolf", 7, "Server/NPC/Roles/Wolf.json", true, false, false)
+                        .boss())
+                .as("an encounter's file names it")
+                .isTrue();
         Killer wolf = killer("Wolf", "D:/boss-server/tamed/Server/NPC/Roles/Creature/Wolf.json");
         assertThat(wolf.boss()).as("only the folders of the roles count").isFalse();
         assertThat(wolf.tamed()).isFalse();
     }
 
     private static Killer killer(String role, String file) {
-        return Killer.of(BODY, role, 7, file, false, false);
+        return Killer.of(BODY, role, 7, file, false, false, false);
     }
 
     @Test

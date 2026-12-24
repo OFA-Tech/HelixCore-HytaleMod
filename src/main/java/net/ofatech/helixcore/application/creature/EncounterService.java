@@ -132,12 +132,9 @@ public final class EncounterService implements EncountersApi {
         Set<PlayerId> paid = new HashSet<>();
         for (PlayerId player : run.fighters()) {
             try {
-                if (online.test(player)
-                        && !run.claimed().contains(new Claim(key, player))
-                        && claim(player, key, reward.cooldown())) {
+                if (!run.claimed().contains(new Claim(key, player))
+                        && payOne(player, reward, "encounter:" + reward.id())) {
                     run.claimed().add(new Claim(key, player));
-                    signals.accept(player, "encounter:" + reward.id());
-                    actions.accept(player, reward.actions());
                     paid.add(player);
                 }
             } catch (RuntimeException | LinkageError e) {
@@ -147,6 +144,21 @@ public final class EncounterService implements EncountersApi {
         if (!paid.isEmpty()) {
             tell(listeners, new Paid(runId, run.encounter(), reward.id(), paid));
         }
+    }
+
+    /**
+     * Pays one player, if they are online and the reward's wait since their last time is over.
+     *
+     * @param signal fired for a player who is paid
+     * @return whether they were paid
+     */
+    public boolean payOne(PlayerId player, EncounterReward reward, String signal) {
+        if (!online.test(player) || !claim(player, reward.id().toLowerCase(Locale.ROOT), reward.cooldown())) {
+            return false;
+        }
+        signals.accept(player, signal);
+        actions.accept(player, reward.actions());
+        return true;
     }
 
     // Saved before anything is given, so an error halfway cannot be used to be paid twice.

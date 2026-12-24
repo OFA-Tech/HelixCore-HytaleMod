@@ -1,52 +1,369 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
 import com.hypixel.hytale.builtin.instances.config.InstanceWorldConfig;
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.AddReason;
+import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Component;
+import com.hypixel.hytale.component.ComponentRegistryProxy;
+import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.dependency.Dependency;
+import com.hypixel.hytale.component.dependency.Order;
+import com.hypixel.hytale.component.dependency.SystemDependency;
+import com.hypixel.hytale.component.dependency.SystemGroupDependency;
 import com.hypixel.hytale.component.query.Query;
-import com.hypixel.hytale.component.system.RefChangeSystem;
+import com.hypixel.hytale.component.system.ISystem;
+import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.component.system.StoreSystem;
+import com.hypixel.hytale.math.vector.Rotation3f;
+import com.hypixel.hytale.server.core.asset.type.attitude.Attitude;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageCause;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
+import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
+import com.hypixel.hytale.server.npc.blackboard.Blackboard;
+import com.hypixel.hytale.server.npc.blackboard.view.attitude.AttitudeView;
+import com.hypixel.hytale.server.npc.blackboard.view.attitude.IAttitudeProvider;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
+import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
+import com.hypixel.hytale.server.spawning.ISpawnableWithModel;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
+import com.hypixel.hytale.server.spawning.SpawnTestResult;
+import com.hypixel.hytale.server.spawning.SpawningContext;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.rival.RivalService;
 import net.ofatech.helixcore.domain.model.rival.Killer;
+import net.ofatech.helixcore.domain.model.rival.Rival;
+import net.ofatech.helixcore.domain.ports.RivalWorld;
+import org.joml.Vector3d;
 
 /** Everything HelixCore's rivals touch of Hytale. */
-public final class HytaleRivals {
+public final class HytaleRivals implements RivalWorld {
 
+    private static final double NEAREST = 24;
+    private static final double FARTHEST = 40;
+    private static final int TRIES = 16;
+
+    private final ComponentType<EntityStore, Mark> type;
+    private final Map<UUID, Ref<EntityStore>> bodies = new ConcurrentHashMap<>();
     private final RivalService rivals;
+    private final Predicate<String> cast;
     private final Function<PlayerId, OptionalInt> levels;
     private final BiConsumer<String, Throwable> errors;
 
     /**
      * @param levels the level of a creature; empty for an NPC HelixCore does not follow
+     * @param cast whether an installed encounter names a role
      */
     public HytaleRivals(
-            RivalService rivals, Function<PlayerId, OptionalInt> levels, BiConsumer<String, Throwable> errors) {
+            ComponentRegistryProxy<EntityStore> registry,
+            RivalService rivals,
+            Function<PlayerId, OptionalInt> levels,
+            Predicate<String> cast,
+            BiConsumer<String, Throwable> errors) {
+        type = registry.registerComponent(Mark.class, "HelixCore_Rival", Mark.CODEC);
         this.rivals = rivals;
         this.levels = levels;
+        this.cast = cast;
         this.errors = errors;
     }
 
     /**
-     * @return the system that hears which creature killed a player; register it once
+     * @return the systems that follow rivals and their fights; register each once
      */
-    public RefChangeSystem<EntityStore, DeathComponent> deaths() {
-        return new Deaths();
+    public List<ISystem<EntityStore>> systems() {
+        return List.of(new Deaths(), new Tracker(), new Blows(), new Attitudes());
+    }
+
+    @Override
+    public boolean reachable(PlayerId player) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) ->
+                        store.getComponent(entity, DeathComponent.getComponentType()) == null && !instance(world),
+                false);
+    }
+
+    private static boolean instance(World world) {
+        return InstanceWorldConfig.get(world.getWorldConfig()) != null;
+    }
+
+    @Override
+    public boolean appear(Rival rival, UUID body, String name) {
+        return HytalePlayers.ask(
+                rival.player(),
+                (playerRef, entity, store, world) -> {
+                    int role = NPCPlugin.get().getIndex(rival.role());
+                    var builder = role < 0 ? null : NPCPlugin.get().tryGetCachedValidRole(role);
+                    TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
+                    if (at == null || !(builder instanceof ISpawnableWithModel kind) || !builder.isSpawnable()) {
+                        return false;
+                    }
+                    SpawningContext spot = new SpawningContext();
+                    try {
+                        if (!spot.setSpawnable(kind)) {
+                            return false;
+                        }
+                        Vector3d player = new Vector3d(at.getPosition());
+                        for (int i = 0; i < TRIES; i++) {
+                            ThreadLocalRandom random = ThreadLocalRandom.current();
+                            double angle = random.nextDouble(2 * Math.PI);
+                            double away = random.nextDouble(NEAREST, FARTHEST);
+                            if (spot.set(
+                                            world,
+                                            player.x + Math.cos(angle) * away,
+                                            player.y,
+                                            player.z + Math.sin(angle) * away)
+                                    && spot.canSpawn() == SpawnTestResult.TEST_OK
+                                    && spot.getModel() != null) {
+                                return NPCPlugin.get()
+                                                .spawnEntity(
+                                                        store,
+                                                        role,
+                                                        new Vector3d(spot.xSpawn, spot.ySpawn, spot.zSpawn),
+                                                        new Rotation3f(),
+                                                        spot.getModel(),
+                                                        (npc, holder, into) -> {
+                                                            holder.putComponent(
+                                                                    UUIDComponent.getComponentType(),
+                                                                    new UUIDComponent(body));
+                                                            holder.putComponent(
+                                                                    type,
+                                                                    new Mark(rival.id()
+                                                                            .toString()));
+                                                            DisplayNameSupport.setDisplayName(holder, name);
+                                                        },
+                                                        null)
+                                        != null;
+                            }
+                        }
+                        return false;
+                    } finally {
+                        spot.releaseFull();
+                    }
+                },
+                false);
+    }
+
+    @Override
+    public void remove(UUID body) {
+        Ref<EntityStore> entity = bodies.get(body);
+        if (entity == null || !entity.isValid()) {
+            return;
+        }
+        Store<EntityStore> store = entity.getStore();
+        try {
+            // Later, because a store cannot be changed while its systems run, and a blow is heard in one.
+            store.getExternalData().getWorld().execute(() -> {
+                if (entity.isValid()) {
+                    store.removeEntity(entity, RemoveReason.REMOVE);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Its world is closing; the body is taken out when that world loads again.
+            errors.accept("Could not take a rival out of the world yet", e);
+        }
+    }
+
+    /** Says on a body which rival it is, so one left from an earlier visit is known when it loads. */
+    private static final class Mark implements Component<EntityStore> {
+
+        static final BuilderCodec<Mark> CODEC = BuilderCodec.builder(Mark.class, Mark::new)
+                .append(
+                        new KeyedCodec<>("Rival", Codec.STRING),
+                        (mark, rival) -> mark.rival = rival == null ? "" : rival,
+                        mark -> mark.rival)
+                .add()
+                .build();
+
+        private String rival = "";
+
+        Mark() {}
+
+        Mark(String rival) {
+            this.rival = rival;
+        }
+
+        UUID id() {
+            try {
+                return UUID.fromString(rival);
+            } catch (IllegalArgumentException e) {
+                // Damaged: no rival has this id, so the body is taken out.
+                return new UUID(0, 0);
+            }
+        }
+
+        @Override
+        @SuppressWarnings("MethodDoesntCallSuperMethod")
+        public Component<EntityStore> clone() {
+            return new Mark(rival);
+        }
+    }
+
+    private final class Tracker extends RefSystem<EntityStore> {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return type;
+        }
+
+        @Override
+        public void onEntityAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull AddReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            Mark mark = commands.getComponent(ref, type);
+            UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
+            if (mark != null && id != null && rivals.belongs(mark.id(), id.getUuid())) {
+                bodies.put(id.getUuid(), ref);
+            } else {
+                commands.tryRemoveEntity(ref, RemoveReason.REMOVE);
+            }
+        }
+
+        @Override
+        public void onEntityRemove(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull RemoveReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+            if (id != null && bodies.remove(id.getUuid()) != null && reason == RemoveReason.REMOVE) {
+                rivals.removed(id.getUuid());
+            }
+        }
+    }
+
+    private final class Blows extends DamageEventSystem {
+
+        // Last before the damage is done, so the blow is as strong as it will really be.
+        @Nonnull
+        @Override
+        public Set<Dependency<EntityStore>> getDependencies() {
+            DamageModule damage = DamageModule.get();
+            if (damage == null || damage.getGatherDamageGroup() == null || damage.getFilterDamageGroup() == null) {
+                return Set.of();
+            }
+            return Set.of(
+                    new SystemGroupDependency<>(Order.AFTER, damage.getGatherDamageGroup()),
+                    new SystemGroupDependency<>(Order.AFTER, damage.getFilterDamageGroup()),
+                    new SystemDependency<>(Order.AFTER, HytaleTraitSystems.Taken.class),
+                    new SystemDependency<>(Order.BEFORE, DamageSystems.ApplyDamage.class));
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return Query.and(EntityStatMap.getComponentType());
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (damage.isCancelled() || damage.getAmount() <= 0) {
+                return;
+            }
+            Ref<EntityStore> from = damage.getSource() instanceof Damage.EntitySource source ? source.getRef() : null;
+            boolean known = from != null && from.isValid();
+            UUIDComponent id = chunk.getComponent(index, UUIDComponent.getComponentType());
+            PlayerRef victim = chunk.getComponent(index, PlayerRef.getComponentType());
+            if (victim != null) {
+                UUIDComponent hitter = known && store.getComponent(from, type) != null
+                        ? store.getComponent(from, UUIDComponent.getComponentType())
+                        : null;
+                if (hitter != null) {
+                    rivals.struck(hitter.getUuid(), PlayerId.of(victim.getUuid()));
+                }
+                return;
+            }
+            if (id == null || chunk.getComponent(index, type) == null) {
+                return;
+            }
+            EntityStatValue health =
+                    chunk.getComponent(index, EntityStatMap.getComponentType()).get(DefaultEntityStatTypes.getHealth());
+            DamageCause cause = DamageCause.getAssetMap().getAsset(damage.getDamageCauseIndex());
+            PlayerRef hitter = known ? store.getComponent(from, PlayerRef.getComponentType()) : null;
+            // Hytale rounds the damage just before it does it.
+            boolean deadly = health != null && health.get() - Math.round(damage.getAmount()) <= health.getMin();
+            switch (rivals.hurt(
+                    id.getUuid(),
+                    Optional.ofNullable(hitter).map(player -> PlayerId.of(player.getUuid())),
+                    cause == null || cause.getId() == null ? "" : cause.getId(),
+                    damage.getAmount(),
+                    deadly)) {
+                case LANDS -> {}
+                case TURNED -> damage.setAmount(0);
+                // From here on it is a creature like any other, and dies like one.
+                case LAST -> commands.tryRemoveComponent(chunk.getReferenceTo(index), type);
+            }
+        }
+    }
+
+    private final class Attitudes extends StoreSystem<EntityStore> {
+
+        // Before creature memory (50 after scripted overrides): a rivalry does not fade as a grudge does.
+        private static final int PRIORITY = IAttitudeProvider.OVERRIDE_PRIORITY + 25;
+
+        @Override
+        public void onSystemAddedToStore(@Nonnull Store<EntityStore> store) {
+            store.getResource(Blackboard.getResourceType())
+                    .getView(AttitudeView.class, 0)
+                    .registerProvider(PRIORITY, (creature, role, target, accessor) -> {
+                        PlayerRef player = accessor.getComponent(creature, type) == null
+                                ? null
+                                : accessor.getComponent(target, PlayerRef.getComponentType());
+                        UUIDComponent id = player == null
+                                ? null
+                                : accessor.getComponent(creature, UUIDComponent.getComponentType());
+                        if (id == null) {
+                            return null;
+                        }
+                        return switch (rivals.stance(id.getUuid(), PlayerId.of(player.getUuid()))) {
+                            case HUNTS -> Attitude.HOSTILE;
+                            case IGNORES -> Attitude.IGNORE;
+                            case USUAL -> null;
+                        };
+                    });
+        }
+
+        @Override
+        public void onSystemRemovedFromStore(@Nonnull Store<EntityStore> store) {}
     }
 
     private final class Deaths extends DeathSystems.OnDeathSystem {
@@ -93,19 +410,18 @@ public final class HytaleRivals {
         }
     }
 
-    private static Killer killer(
-            Ref<EntityStore> entity, NPCComponent npc, UUID id, int level, Store<EntityStore> store) {
+    private Killer killer(Ref<EntityStore> entity, NPCComponent npc, UUID id, int level, Store<EntityStore> store) {
         var file = NPCPlugin.get().getRoleBuilderInfo(npc.getRoleIndex());
         // Hytale gives a lineage only to what an encounter spawns; HelixCore gives one to what a player calls.
-        boolean spawnedFor = store.getComponent(entity, SpawnLineage.getComponentType()) != null;
-        boolean instance =
-                InstanceWorldConfig.get(store.getExternalData().getWorld().getWorldConfig()) != null;
+        boolean spawnedFor = store.getComponent(entity, SpawnLineage.getComponentType()) != null
+                || store.getComponent(entity, type) != null;
         return Killer.of(
                 id,
                 npc.getNPCTypeId(),
                 level,
                 file == null || file.getPath() == null ? "" : file.getPath().toString(),
+                cast.test(npc.getNPCTypeId()),
                 spawnedFor,
-                instance);
+                instance(store.getExternalData().getWorld()));
     }
 }

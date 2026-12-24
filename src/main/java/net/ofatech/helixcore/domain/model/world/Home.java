@@ -83,6 +83,17 @@ public record Home(
                         key((int) Math.floor(spot.x()), (int) Math.floor(spot.y()), (int) Math.floor(spot.z())));
     }
 
+    /**
+     * @return whether that spot is in this house or at most so many blocks from the space it reaches
+     */
+    public boolean near(Spot spot, double blocks) {
+        double reach = radius + blocks;
+        return spot.world().equals(world)
+                && Math.abs(spot.x() - x) <= reach
+                && Math.abs(spot.y() - y) <= reach
+                && Math.abs(spot.z() - z) <= reach;
+    }
+
     public boolean overlaps(Home other) {
         return other.world().equals(world) && other.cells().stream().anyMatch(cells::contains);
     }

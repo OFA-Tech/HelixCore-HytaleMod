@@ -38,10 +38,14 @@ import com.hypixel.hytale.server.npc.instructions.Action;
 import com.hypixel.hytale.server.npc.instructions.ExecutionSupport;
 import com.hypixel.hytale.server.npc.sensorinfo.InfoProvider;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -52,6 +56,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.EncounterWorld;
+import net.ofatech.helixcore.infrastructure.persistence.EncounterCast;
 import org.joml.Vector3d;
 
 /** Everything HelixCore touches of Hytale's encounters: which run, who fights in them, and the reward action. */
@@ -59,6 +64,7 @@ public final class HytaleEncounters implements EncounterWorld {
 
     private final EncounterService encounters;
     private final BiConsumer<String, Throwable> errors;
+    private volatile Set<String> cast = Set.of();
 
     public HytaleEncounters(EncounterService encounters, BiConsumer<String, Throwable> errors) {
         this.encounters = encounters;
@@ -91,6 +97,29 @@ public final class HytaleEncounters implements EncounterWorld {
                         && info.getBuilder().isSpawnable())
                 .map(info -> info.getKeyName())
                 .toList();
+    }
+
+    /** Reads which creatures the installed encounters name; call it whenever Hytale has read its NPC files. */
+    public void readCast() {
+        Set<String> names = new HashSet<>();
+        for (var info : NPCPlugin.get().getBuilderManager().getAllBuilders().values()) {
+            if (info.getBuilder().category() != EncounterManager.class || info.getPath() == null) {
+                continue;
+            }
+            try {
+                names.addAll(EncounterCast.named(Files.readString(info.getPath())));
+            } catch (IOException | RuntimeException e) {
+                errors.accept("Could not read which creatures the encounter " + info.getKeyName() + " uses", e);
+            }
+        }
+        cast = Set.copyOf(names);
+    }
+
+    /**
+     * @return whether an installed encounter names this NPC role
+     */
+    public boolean casts(String role) {
+        return cast.contains(role);
     }
 
     // The same parts as Hytale's own command /encounter add.

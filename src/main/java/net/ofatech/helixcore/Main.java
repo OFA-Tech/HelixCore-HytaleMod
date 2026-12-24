@@ -525,11 +525,13 @@ public final class Main extends JavaPlugin {
                         joined -> actions.restore(joined.player().id()));
         actions.present(holder -> npc.test(holder)
                 || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
+        java.util.function.Predicate<PlayerId> isOnline =
+                player -> com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value()) != null;
         EncounterService encounters = new EncounterService(
                 tables,
                 new JsonStateStore<>(
                         data, "encounter-rewards", EncounterReward.State.class, EncounterReward.State.EMPTY),
-                player -> com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value()) != null,
+                isOnline,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, prize) -> actions.run(player, prize),
                 clock,
@@ -540,7 +542,6 @@ public final class Main extends JavaPlugin {
         encounterWorld.registerAction();
         getEntityStoreRegistry().registerSystem(encounterWorld.tracker());
         getEntityStoreRegistry().registerSystem(encounterWorld.fights());
-        actionWorld.healed((healer, healed) -> encounters.healed(PlayerId.of(healer), PlayerId.of(healed)));
         AgingService aging = new AgingService(
                 tables,
                 new JsonStateStore<>(data, "aging", Aging.State.class, Aging.State.EMPTY),
@@ -1450,29 +1451,6 @@ public final class Main extends JavaPlugin {
         taken.blows((victim, attacker, amount, health) ->
                 duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health));
         ticks.put("duels", duels::tick);
-        RivalService rivals = new RivalService(
-                tables,
-                new JsonRivalStore(
-                        saved(saves, "rivals.json", SavedJson.FORMAT),
-                        getDataDirectory().resolve("rivals.json"),
-                        errors),
-                new JsonStateStore<>(data, "rivals", RivalChoice.class, RivalChoice.EMPTY),
-                new RivalFacts() {
-                    @Override
-                    public int level(PlayerId player) {
-                        return levels.of(player).level();
-                    }
-
-                    @Override
-                    public boolean dueling(PlayerId player) {
-                        return duels.opponent(player).isPresent();
-                    }
-                },
-                new RivalSettings(controlCore.settings()),
-                (player, line) -> notices.post(player, "Rival", line),
-                new java.util.Random(),
-                clock);
-        getEntityStoreRegistry().registerSystem(new HytaleRivals(rivals, creatures::level, errors).deaths());
         controlCore
                 .events()
                 .subscribe(PlayerLeft.class, left -> duels.forget(left.player().id()));
@@ -1521,6 +1499,73 @@ public final class Main extends JavaPlugin {
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body),
                 flags::has);
+        RivalService rivals = new RivalService(
+                tables,
+                new JsonRivalStore(
+                        saved(saves, "rivals.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("rivals.json"),
+                        errors),
+                new JsonStateStore<>(data, "rivals", RivalChoice.class, RivalChoice.EMPTY),
+                new RivalFacts() {
+                    @Override
+                    public int level(PlayerId player) {
+                        return levels.of(player).level();
+                    }
+
+                    @Override
+                    public boolean dueling(PlayerId player) {
+                        return duels.opponent(player).isPresent();
+                    }
+
+                    @Override
+                    public boolean online(PlayerId player) {
+                        return isOnline.test(player);
+                    }
+
+                    @Override
+                    public boolean fighting(PlayerId player) {
+                        return controlCore.sessions().inCombat(player);
+                    }
+
+                    @Override
+                    public boolean nearHome(PlayerId player) {
+                        return places.where(player)
+                                .filter(spot -> homes.of(player).stream().anyMatch(home -> home.near(spot, 32)))
+                                .isPresent();
+                    }
+                },
+                // Later, because a blow is heard while the world's systems run.
+                (player, prize) -> onWorld.accept(
+                        player,
+                        () -> encounters.payOne(
+                                player,
+                                new EncounterReward("rival:defeated", prize, EncounterReward.DEFAULT_COOLDOWN),
+                                "rival:defeated")),
+                new RivalSettings(controlCore.settings()),
+                (player, line) -> notices.post(player, "Rival", line),
+                errors,
+                new java.util.Random(),
+                clock);
+        HytaleRivals rivalWorld =
+                new HytaleRivals(getEntityStoreRegistry(), rivals, creatures::level, encounterWorld::casts, errors);
+        rivals.world(rivalWorld);
+        rivalWorld.systems().forEach(getEntityStoreRegistry()::registerSystem);
+        getEventRegistry()
+                .register(com.hypixel.hytale.server.npc.AllNPCsLoadedEvent.class, loaded -> encounterWorld.readCast());
+        creatures.ownLevels(creature -> rivals.level(creature.value()));
+        actionWorld.healed((healer, healed) -> {
+            encounters.healed(PlayerId.of(healer), PlayerId.of(healed));
+            rivals.healed(PlayerId.of(healer), PlayerId.of(healed));
+        });
+        ticks.put("rivals", () -> rivals.tick(onWorld));
+        controlCore
+                .events()
+                .subscribe(PlayerLeft.class, left -> rivals.left(left.player().id()));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerEnteredWorld.class,
+                        entered -> rivals.left(entered.player().id()));
         facts.homes(player -> homes.standing(player).name().toLowerCase(java.util.Locale.ROOT));
         HytaleHomes.Listener homeBlocks = new HytaleHomes.Listener() {
             // What each player was last told about each bed, so that sleeping in it says nothing new.
