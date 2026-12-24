@@ -983,6 +983,11 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
+    public synchronized List<Group> all() {
+        return List.copyOf(groups.values());
+    }
+
+    @Override
     public synchronized List<Group> all(PlayerId player) {
         return allOf(player.value());
     }

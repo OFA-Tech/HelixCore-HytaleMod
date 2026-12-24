@@ -58,6 +58,7 @@ import net.ofatech.helixcore.application.ability.FlightPowers;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
+import net.ofatech.helixcore.application.contract.ContractAdmin;
 import net.ofatech.helixcore.application.contract.ContractCommands;
 import net.ofatech.helixcore.application.contract.ContractNews;
 import net.ofatech.helixcore.application.contract.ContractService;
@@ -1585,6 +1586,37 @@ public final class Main extends JavaPlugin {
                 Thread::startVirtualThread,
                 errors);
         contracts.movesWith(transfers);
+        ContractAdmin contractAdmin = new ContractAdmin(
+                contracts,
+                contractWords,
+                Main::nameOrId,
+                line -> getLogger().at(Level.WARNING).log(line),
+                clock);
+        contractAdmin.logUnfinished();
+        command(
+                "hx-contracts-all",
+                "Lists every open contract between groups with a number",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> contractAdmin.contracts(admin));
+        command(
+                "hx-contract-end",
+                "Cancels a contract by its number in /hx-contracts-all",
+                HelixCommands.ADMIN,
+                java.util.List.of("number"),
+                (admin, args) -> contractAdmin.end(admin, args.get(0)));
+        command(
+                "hx-item-moves",
+                "Lists the item moves of contracts that are not finished",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> contractAdmin.moves(admin));
+        command(
+                "hx-item-settle",
+                "Settles an item move by its number in /hx-item-moves: moved or not-moved",
+                HelixCommands.ADMIN,
+                java.util.List.of("number", "answer"),
+                (admin, args) -> contractAdmin.settle(admin, args.get(0), args.get(1)));
         controlCore.scheduler().every(Duration.ofSeconds(30), guarded("item moves", transfers::tick));
         controlCore
                 .events()
@@ -1703,10 +1735,7 @@ public final class Main extends JavaPlugin {
                 getEntityStoreRegistry(), rivals, creatures::level, actors::ref, encounterWorld::casts, errors);
         rivals.world(rivalWorld);
         rivalsLater.set(rivals);
-        RivalCommands rivalCommands = new RivalCommands(rivals, id -> {
-            var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(id);
-            return online == null ? id.toString() : online.getUsername();
-        });
+        RivalCommands rivalCommands = new RivalCommands(rivals, Main::nameOrId);
         command(
                 "hx-rivals",
                 "Lists every rival with a number",
@@ -2180,6 +2209,12 @@ public final class Main extends JavaPlugin {
                     if (mayEnd.test(player)) {
                         tabs.add(HubTabs.rivalAdmin(rivals, rivalCommands, mayEnd));
                     }
+                    java.util.function.Predicate<PlayerId> isAdmin =
+                            admin -> controlCore.permissions().has(admin, HelixCommands.ADMIN);
+                    if (isAdmin.test(player)) {
+                        tabs.add(HubTabs.groupAdmin(
+                                groups, diplomacy, contracts, contractAdmin, Main::nameOrId, isAdmin));
+                    }
                     return new HubSession(player, tabs);
                 },
                 theme::get,
@@ -2617,6 +2652,12 @@ public final class Main extends JavaPlugin {
     private static String nameOf(UUID player) {
         var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player);
         return online == null ? "Offline member" : online.getUsername();
+    }
+
+    // For admins, who can look an id up.
+    private static String nameOrId(UUID player) {
+        var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player);
+        return online == null ? player.toString() : online.getUsername();
     }
 
     // What a signal is worth telling the player in a notice: a title and a body, or nothing.

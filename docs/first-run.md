@@ -53,6 +53,7 @@ Needs no data pack. From "The other player founds a group" on, a second player i
 | `/hx-contract-peace <player> 1`, then both use `/hx-contracts` and `/hx-contract-sign 1` twice | The other player gets a toast; the first use shows the terms and the two ways around them, the second signs; the tab shows the contract |
 | `/hx-group-war <player>` once, with that contract signed | It names the contract the war would break. Do not repeat it |
 | With contract items on, in a test world: `/hx-contract-delivery <player> <item>:5 <item>:1 1 --deposit=<item>:1`, then hand in, sign and deliver | Each hand-in takes only what is owed; at the end both collect with `/hx-contract-collect` |
+| As an admin: the hub's "All groups" tab, `/hx-contracts-all`, `/hx-contract-end 1` and `/hx-item-moves` | The tab lists groups, wars and open contracts, and is missing for a player without the permission; ending a contract tells both groups; there are no unfinished moves |
 
 ## Riskiest, in order
 

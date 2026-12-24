@@ -196,6 +196,14 @@ it off: whether items survive a server crash has not been tested in game yet.
 Switching items off stops new offers, signatures and hand-ins. Contracts that are already open still end and pay out, and
 everything can be collected. A delivery that reaches its end date while items are off is cancelled, not broken.
 
+### When the server stopped in the middle of an item move
+
+The move stays on record, is named in the server log at the next start and is listed by `/hx-item-moves` and in the hub's
+"All groups" tab, for admins. Nothing repeats it. When the player joins, their file shows whether the items moved, and only
+that answer is accepted. Before that an admin can answer too, but a wrong answer loses or doubles the items, so it is better
+to wait. The answer goes into the server log, and into the contract's history if the items were being handed in. Until then
+that player cannot move other contract items. Mods use `unfinishedMoves` and `settle`.
+
 ### Rules for every contract
 
 Two groups at war cannot agree on non-aggression (`Contract.AtWar`). When the server cannot save, every change is

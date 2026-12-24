@@ -34,6 +34,7 @@ import net.ofatech.helixcore.domain.model.contract.Contract.Part;
 import net.ofatech.helixcore.domain.model.contract.Contract.Party;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
 import net.ofatech.helixcore.domain.model.contract.Contract.State;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -319,6 +320,20 @@ public final class ContractService implements ContractsApi {
         return contract.get().open()
                 ? end(contract.get(), Ending.CANCELLED, "An admin cancelled it")
                 : Result.failure(wrongState());
+    }
+
+    @Override
+    public List<UnfinishedMove> unfinishedMoves() {
+        return transfers.unfinished();
+    }
+
+    @Override
+    public Result<ItemMove> settle(long moveNumber, boolean moved, String by) {
+        return transfers.settle(moveNumber, moved, by);
+    }
+
+    Result<UnfinishedMove> maySettle(long moveNumber, boolean moved) {
+        return transfers.maySettle(moveNumber, moved);
     }
 
     @Override

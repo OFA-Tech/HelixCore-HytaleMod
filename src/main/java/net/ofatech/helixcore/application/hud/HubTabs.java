@@ -12,8 +12,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
 import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.application.action.ConstructService;
+import net.ofatech.helixcore.application.contract.ContractAdmin;
 import net.ofatech.helixcore.application.contract.ContractCommands;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractWords;
@@ -33,6 +35,7 @@ import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
@@ -909,6 +912,99 @@ public final class HubTabs {
                     };
                 });
     }
+
+    /**
+     * Every group, war, open contract and unfinished item move, for admins.
+     *
+     * @param names the name of a player, online or not
+     * @param allowed who may use it; asked again on every click
+     */
+    public static Tab groupAdmin(
+            GroupService groups,
+            net.ofatech.helixcore.application.group.DiplomacyCommands diplomacy,
+            ContractService contracts,
+            net.ofatech.helixcore.application.contract.ContractAdmin admin,
+            Function<UUID, String> names,
+            java.util.function.Predicate<PlayerId> allowed) {
+        return new Simple(
+                "group-admin",
+                "All groups",
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    if (!allowed.test(player)) {
+                        return new Page("All groups", "", "", "", List.of(), cards);
+                    }
+                    // What needs an answer first.
+                    for (UnfinishedMove one : contracts.unfinishedMoves()) {
+                        String items = admin.items(one.move());
+                        long number = one.move().number();
+                        boolean unknown = one.seen() == ItemMove.Seen.UNKNOWN;
+                        String body = admin.what(one) + (unknown ? " " + ContractAdmin.WARNING : "");
+                        if (unknown || one.seen() == ItemMove.Seen.MOVED) {
+                            cards.add(adminCard("It moved: " + items, "", body, "Settle", "moved|" + number));
+                        }
+                        if (unknown || one.seen() == ItemMove.Seen.NOT_MOVED) {
+                            cards.add(
+                                    adminCard("It did not move: " + items, "", body, "Settle", "not-moved|" + number));
+                        }
+                        if (one.seen() == ItemMove.Seen.RUNNING || one.seen() == ItemMove.Seen.UNSAVED) {
+                            cards.add(Card.show(Suit.GOLD, items, "", body, Mark.LIVE, "On its way"));
+                        }
+                    }
+                    for (Relation war : groups.wars()) {
+                        cards.add(adminCard(
+                                diplomacy.sides(war),
+                                "War",
+                                "The war, " + diplomacy.state(war) + ". Ending it makes them neutral.",
+                                "End",
+                                "war|" + war.id()));
+                    }
+                    contracts.all().stream()
+                            .filter(Contract::open)
+                            .forEach(contract -> cards.add(adminCard(
+                                    admin.kind(contract),
+                                    "Contract",
+                                    admin.about(contract),
+                                    "Cancel",
+                                    "contract|" + contract.id())));
+                    for (Group group : groups.all()) {
+                        int size = group.members().size();
+                        cards.add(Card.show(
+                                Suit.GOLD,
+                                group.name(),
+                                "",
+                                "Led by " + names.apply(group.owner()) + ", "
+                                        + (size == 1 ? "1 member." : size + " members."),
+                                Mark.PLAIN,
+                                ""));
+                    }
+                    return new Page(
+                            "All groups", cards.isEmpty() ? "There are no groups." : "", "", "", List.of(), cards);
+                },
+                (player, action) -> {
+                    if (!allowed.test(player)) {
+                        return "You may not do that.";
+                    }
+                    String[] asked = action.split("\\|", 2);
+                    return switch (asked[0]) {
+                        case "moved" -> admin.settle(player, Long.parseLong(asked[1]), true);
+                        case "not-moved" -> admin.settle(player, Long.parseLong(asked[1]), false);
+                        case "war" ->
+                            groups.wars().stream()
+                                    .filter(war -> war.id().equals(asked[1]))
+                                    .findFirst()
+                                    .map(diplomacy::endWar)
+                                    .orElse("That war is over already.");
+                        case "contract" -> admin.end(asked[1]);
+                        default -> "";
+                    };
+                });
+    }
+
+    private static Card adminCard(String title, String corner, String body, String button, String action) {
+        return new Card(Suit.RED, title, corner, body, Mark.PLAIN, "", button, action, true);
+    }
+
     /** The places a player has found, each to travel to, and the ones still to find. */
     public static Tab travel(net.ofatech.helixcore.application.progress.TravelService travel) {
         return new Simple(

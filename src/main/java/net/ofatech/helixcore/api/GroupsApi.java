@@ -339,6 +339,9 @@ public interface GroupsApi {
      */
     List<Group> all(PlayerId player);
 
+    /** Every group there is, the oldest first. */
+    List<Group> all();
+
     /** {@link #invite(PlayerId, PlayerId)} for a group by its id; invitations from several groups can be open. */
     Result<Group> invite(PlayerId owner, String groupId, PlayerId invited);
 

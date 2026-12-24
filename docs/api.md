@@ -207,6 +207,8 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
 - `register` adds a kind of contract of your own. Your mod calls `fulfilled` or `broken` when it is decided. At the end
   date an undecided one is broken by the doer, or cancelled if your mod is gone. `terms()` lists every kind.
 - `onChange` tells of every step on a background thread. The contract's `state()` and `history()` say how it ended.
+- `all`, `cancelByAdmin`, `unfinishedMoves` and `settle` are what admins use; `settle` refuses an answer that goes
+  against the player's file. `api.groups().all()` lists every group.
 - A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
 
 ## NPCs with powers (`api.creatures()`)

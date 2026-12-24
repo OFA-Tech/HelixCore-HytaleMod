@@ -44,7 +44,12 @@ public final class ContractWords {
 
     /** Such as "Delivery with Bo Clan", for the group that reads it. */
     public String title(Contract contract, String groupId) {
-        return term(contract).map(Term::name).orElse(contract.offer().term()) + " with " + other(contract, groupId);
+        return kind(contract) + " with " + other(contract, groupId);
+    }
+
+    /** Such as "Delivery". */
+    public String kind(Contract contract) {
+        return term(contract).map(Term::name).orElse(contract.offer().term());
     }
 
     /** The name of the other side. */

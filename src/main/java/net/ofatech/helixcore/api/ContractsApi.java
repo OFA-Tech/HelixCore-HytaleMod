@@ -10,6 +10,7 @@ import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 
 /**
  * Contracts between two groups that the server judges by itself.
@@ -83,6 +84,19 @@ public interface ContractsApi {
      */
     Result<Contract> cancelByAdmin(String contractId);
 
+    /** Every item move that is not over, the oldest first. Most end by themselves; a crash can leave one behind. */
+    List<UnfinishedMove> unfinishedMoves();
+
+    /**
+     * Settles a move that a crash left behind. It cannot go against what the player's file is known to say.
+     *
+     * @param moved whether the items did move; a wrong answer loses or doubles them
+     * @param by who decides, for the history of the contract
+     * @return the move, or {@code Contract.NoSuchMove}, {@code Contract.StillMoving}, {@code Contract.FileSaysMoved} or
+     *     {@code Contract.FileSaysNotMoved}
+     */
+    Result<ItemMove> settle(long moveNumber, boolean moved, String by);
+
     /**
      * Adds a kind of contract that your mod judges: call {@link #fulfilled} or {@link #broken} when it is decided. One
      * that is still open at its end date is broken by the side that had to do something, or cancelled if no mod
@@ -142,6 +156,9 @@ public interface ContractsApi {
             Guard.notBlank(text, "text");
         }
     }
+
+    /** A move that is not over, and what the player's file is known to say about it. */
+    record UnfinishedMove(ItemMove move, ItemMove.Seen seen) {}
 
     /**
      * @param contract as it is after the change

@@ -145,7 +145,8 @@ public final class DiplomacyCommands {
                     .append(wars.indexOf(war) + 1)
                     .append(". ")
                     .append(sides(war))
-                    .append(war.fighting(now()) ? ", fighting" : ", " + when(war.fightsFrom()));
+                    .append(", ")
+                    .append(state(war));
         }
         return wars.isEmpty() ? "There are no wars." : list.toString();
     }
@@ -164,14 +165,24 @@ public final class DiplomacyCommands {
         if (index < 0 || index >= wars.size()) {
             return "There is no war " + number + " in the list you were shown. Use /hx-wars.";
         }
-        Relation war = wars.get(index);
+        return endWar(wars.get(index));
+    }
+
+    /** Ends that war at once. */
+    public String endWar(Relation war) {
         String sides = sides(war);
         return groups.endWarByAdmin(war.id()).isSuccess()
                 ? "The war of " + sides + " is over."
                 : "That war is over already.";
     }
 
-    private String sides(Relation war) {
+    /** Such as "fighting" or "in 5 hours". */
+    public String state(Relation war) {
+        return war.fighting(now()) ? "fighting" : when(war.fightsFrom());
+    }
+
+    /** Such as "Ana Clan against Bo Clan". */
+    public String sides(Relation war) {
         return name(war.by()) + " against " + name(war.other(war.by()));
     }
 

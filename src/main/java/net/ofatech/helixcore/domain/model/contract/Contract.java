@@ -298,6 +298,13 @@ public record Contract(
                 .noted(now, text);
     }
 
+    /** With an admin's decision about its items in the history, where how it ended stays the last entry. */
+    public Contract settled(long now, String text) {
+        List<Entry> next = new ArrayList<>(history);
+        next.add(open() ? next.size() : next.size() - 1, new Entry(now, text));
+        return copy(parties, state, signedAt, cancelAgreed, next);
+    }
+
     private Contract noted(long now, String text) {
         List<Entry> next = new ArrayList<>(history);
         next.add(new Entry(now, text));

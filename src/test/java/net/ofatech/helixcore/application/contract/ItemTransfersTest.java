@@ -16,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.ContractsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.group.GroupService;
@@ -272,10 +273,10 @@ class ItemTransfersTest {
     }
 
     private void settleAsSeen() {
-        for (ItemTransfers.Unfinished one : transfers.unfinished()) {
+        for (ContractsApi.UnfinishedMove one : transfers.unfinished()) {
             assertThat(one.seen()).isIn(Seen.MOVED, Seen.NOT_MOVED);
             assertThat(transfers
-                            .settle(one.move().number(), one.seen() == Seen.MOVED)
+                            .settle(one.move().number(), one.seen() == Seen.MOVED, "Cy")
                             .isSuccess())
                     .isTrue();
         }
@@ -552,7 +553,7 @@ class ItemTransfersTest {
         restart();
         transfers.joined(ANA);
         assertThat(seen()).isEqualTo(Seen.MOVED);
-        assertThat(transfers.settle(number(), false).error().code()).isEqualTo("Contract.FileSaysMoved");
+        assertThat(transfers.settle(number(), false, "Cy").error().code()).isEqualTo("Contract.FileSaysMoved");
         settleAsSeen();
 
         store.saved = new SavedContracts(List.of(delivery()));
@@ -564,15 +565,15 @@ class ItemTransfersTest {
         restart();
         transfers.joined(ANA);
         assertThat(seen()).isEqualTo(Seen.NOT_MOVED);
-        assertThat(transfers.settle(number(), true).error().code()).isEqualTo("Contract.FileSaysNotMoved");
+        assertThat(transfers.settle(number(), true, "Cy").error().code()).isEqualTo("Contract.FileSaysNotMoved");
     }
 
     @Test
     void aMoveThatIsStillBeingSavedCannotBeSettled() {
         uncertain();
-        assertThat(transfers.settle(number(), true).error().code()).isEqualTo("Contract.StillMoving");
-        assertThat(transfers.settle(number(), false).error().code()).isEqualTo("Contract.StillMoving");
-        assertThat(transfers.settle(1, false).error().code()).isEqualTo("Contract.NoSuchMove");
+        assertThat(transfers.settle(number(), true, "Cy").error().code()).isEqualTo("Contract.StillMoving");
+        assertThat(transfers.settle(number(), false, "Cy").error().code()).isEqualTo("Contract.StillMoving");
+        assertThat(transfers.settle(1, false, "Cy").error().code()).isEqualTo("Contract.NoSuchMove");
     }
 
     @Test
@@ -581,7 +582,7 @@ class ItemTransfersTest {
         pay();
         restart();
         assertThat(seen()).isEqualTo(Seen.UNKNOWN);
-        assertThat(transfers.settle(number(), true).isSuccess()).isTrue();
+        assertThat(transfers.settle(number(), true, "Cy").isSuccess()).isTrue();
         assertThat(inContract()).isEqualTo(10);
     }
 

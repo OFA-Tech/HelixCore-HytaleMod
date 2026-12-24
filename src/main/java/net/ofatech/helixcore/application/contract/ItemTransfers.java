@@ -14,6 +14,7 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Held;
 import net.ofatech.helixcore.domain.model.contract.Contract.Owed;
@@ -32,9 +33,6 @@ import net.ofatech.helixcore.domain.ports.ItemMover.Stack;
  * settled by an admin, who sees what the player's file says.
  */
 public final class ItemTransfers {
-
-    /** A move that is not over, and what the player's file is known to say about it. */
-    public record Unfinished(ItemMove move, Seen seen) {}
 
     private final ContractService contracts;
     private final ItemMover mover;
@@ -184,9 +182,9 @@ public final class ItemTransfers {
     }
 
     /** Every move that is not over, the oldest first. */
-    public List<Unfinished> unfinished() {
+    public List<UnfinishedMove> unfinished() {
         return contracts.saved().moves().stream()
-                .map(move -> new Unfinished(move, seen(move)))
+                .map(move -> new UnfinishedMove(move, seen(move)))
                 .toList();
     }
 
@@ -194,14 +192,41 @@ public final class ItemTransfers {
      * An admin's answer to a move that a crash left behind. It cannot go against what the player's file says.
      *
      * @param moved whether the items did move
+     * @param by who decided it, for the history of the contract
      */
-    public Result<ItemMove> settle(long number, boolean moved) {
+    public Result<ItemMove> settle(long number, boolean moved, String by) {
+        Result<UnfinishedMove> may = maySettle(number, moved);
+        if (!may.isSuccess()) {
+            return Result.failure(may.error());
+        }
+        ItemMove move = may.value().move();
+        String text = by + " decided that " + move.count() + " " + move.item().itemId()
+                + (moved ? " moved" : " did not move");
+        Result<SavedContracts> written = contracts.update(saved -> {
+            if (saved.move(number).isEmpty()) {
+                return Result.failure(noSuchMove());
+            }
+            SavedContracts next = saved.finished(number, moved);
+            return Result.success(next.find(move.contractId())
+                    .map(contract -> next.with(contract.settled(contracts.now(), text)))
+                    .orElse(next));
+        });
+        if (!written.isSuccess()) {
+            return Result.failure(written.error());
+        }
+        forget(number);
+        return Result.success(move);
+    }
+
+    /** What {@link #settle} would refuse, without settling anything. */
+    Result<UnfinishedMove> maySettle(long number, boolean moved) {
         Optional<ItemMove> move = contracts.saved().move(number);
         if (move.isEmpty()) {
-            return Result.failure(Error.notFound("Contract.NoSuchMove", "That move is over already."));
+            return Result.failure(noSuchMove());
         }
         boolean in = move.get().way() == Way.IN;
-        switch (seen(move.get())) {
+        Seen known = seen(move.get());
+        switch (known) {
             case RUNNING, UNSAVED -> {
                 return Result.failure(Error.validation(
                         "Contract.StillMoving", "The server is still saving this move and finishes it by itself."));
@@ -226,12 +251,7 @@ public final class ItemTransfers {
                 // Only the admin can tell.
             }
         }
-        Result<SavedContracts> written = contracts.update(saved -> Result.success(saved.finished(number, moved)));
-        if (!written.isSuccess()) {
-            return Result.failure(written.error());
-        }
-        forget(number);
-        return Result.success(move.get());
+        return Result.success(new UnfinishedMove(move.get(), known));
     }
 
     /** A player is in a world: right after connecting, but also after changing worlds. */
@@ -255,7 +275,7 @@ public final class ItemTransfers {
 
     /** Called every half a minute: tries the saves again that failed. It never moves anything. */
     public void tick() {
-        for (Unfinished one : unfinished()) {
+        for (UnfinishedMove one : unfinished()) {
             ItemMove move = one.move();
             PlayerId player = PlayerId.of(move.player());
             if (unwritten.contains(move.number())) {
@@ -409,6 +429,10 @@ public final class ItemTransfers {
 
     private static CompletableFuture<Result<Held>> refused(String code, String text) {
         return CompletableFuture.completedFuture(Result.failure(Error.validation(code, text)));
+    }
+
+    private static Error noSuchMove() {
+        return Error.notFound("Contract.NoSuchMove", "That move is over already.");
     }
 
     private static Error moving() {

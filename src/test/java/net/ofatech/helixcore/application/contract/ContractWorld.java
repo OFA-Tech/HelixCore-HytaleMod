@@ -69,7 +69,7 @@ public final class ContractWorld {
 
         @Override
         public CompletableFuture<Optional<Long>> lastNumber(PlayerId player) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return CompletableFuture.completedFuture(Optional.of(fileNumber));
         }
     }
 
@@ -97,6 +97,8 @@ public final class ContractWorld {
     /** How many stacks still fit in a bag. */
     public int room = 100;
 
+    private long fileNumber;
+
     public final MemoryContractStore store = new MemoryContractStore();
     /** What players were told later, such as "2: Handed in". */
     public final List<String> said = new ArrayList<>();
@@ -109,6 +111,11 @@ public final class ContractWorld {
     public final ContractCommands commands;
     public final DiplomacyCommands diplomacy;
     public final ContractNews news;
+    public final ItemTransfers transfers;
+    public final ContractAdmin admin;
+    /** What went to the server log. */
+    public final List<String> logged = new ArrayList<>();
+
     public final String ana;
     public final String bo;
     public final String cy;
@@ -143,7 +150,8 @@ public final class ContractWorld {
                 return true;
             }
         });
-        contracts.movesWith(new ItemTransfers(contracts, new Hands(), Runnable::run, (message, cause) -> {}));
+        transfers = new ItemTransfers(contracts, new Hands(), Runnable::run, (message, cause) -> {});
+        contracts.movesWith(transfers);
         words = new ContractWords(contracts, groups);
         diplomacy = new DiplomacyCommands(groups, player -> true, clock);
         diplomacy.warCost(words::brokenByWar);
@@ -158,6 +166,7 @@ public final class ContractWorld {
         news = new ContractNews(
                 contracts, groups, words, (player, title, text) -> toasts.add(number(player) + ": " + text));
         contracts.onChange(news::changed);
+        admin = new ContractAdmin(contracts, words, id -> "player " + id.getLeastSignificantBits(), logged::add, clock);
     }
 
     private static PlayerId player(long number) {
@@ -192,6 +201,27 @@ public final class ContractWorld {
         String id = latest().id();
         contracts.sign(ANA, ana, id);
         return contracts.sign(BO, bo, id).value();
+    }
+
+    /** Ana's group offers a delivery, and she holds the 10 Gold for it; it is number 1 in her list. */
+    public void offerDelivery() {
+        commands.delivery(ANA, BO, "Bo", "Iron:64", "Gold:10", "7", "", "");
+        commands.list(ANA);
+        holds(ANA, "Gold", 10);
+    }
+
+    /** Ana's 10 Gold for a delivery left her bag, the save failed and she left. */
+    public void unknownPayment() {
+        offerDelivery();
+        answer = CompletableFuture.failedFuture(new IllegalStateException("disk full"));
+        commands.handIn(ANA, "1");
+        transfers.left(ANA);
+    }
+
+    /** Ana comes back, with that number of a last move in her file. */
+    public void joinsWithNumber(long number) {
+        fileNumber = number;
+        transfers.joined(ANA);
     }
 
     public int waitingFor(String groupId) {

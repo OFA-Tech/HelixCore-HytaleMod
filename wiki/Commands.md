@@ -183,6 +183,12 @@ For admins (`ofatech.helixcore.admin`):
 | `/hx-group-main-for <player> <group>` | Makes one of that player's groups their main one, at any time |
 | `/hx-wars` | Lists every war between groups, each with a number |
 | `/hx-war-end <number>` | Ends the war with that number in the list you were last shown |
+| `/hx-contracts-all` | Lists every open contract, each with a number |
+| `/hx-contract-end <number>` | Cancels that contract; everything goes back to who handed it in |
+| `/hx-item-moves` | Lists the item moves of contracts that are not finished, and what each player's file says |
+| `/hx-item-settle <number> <moved\|not-moved>` | Says what the answer means; the same command again within 30 seconds settles the move |
+
+The hub tab "All groups" shows the same, with every group.
 
 ## For admins
 

@@ -43,7 +43,12 @@ public final class ContractNews {
                         group -> words.other(contract, group) + " offers: " + words.terms(contract));
             }
             // Handing something in is not in the history.
-            case CHANGED -> both(contract, contract.history().size() == 1 ? words.status(contract) : last);
+            case CHANGED -> {
+                // An ended one only changes when an admin settles an item move; its end was told already.
+                if (contract.open()) {
+                    both(contract, contract.history().size() == 1 ? words.status(contract) : last);
+                }
+            }
             case SIGNED -> both(contract, "Both groups signed it. It counts from now on.");
             case PROGRESS -> {
                 // Too often for a toast; the Group tab shows it.
