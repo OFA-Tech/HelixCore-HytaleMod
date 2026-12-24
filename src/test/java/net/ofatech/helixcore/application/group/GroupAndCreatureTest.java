@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,6 @@ import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
-import net.ofatech.helixcore.domain.ports.GroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
 import org.junit.jupiter.api.Test;
 
@@ -44,8 +42,6 @@ class GroupAndCreatureTest {
     /** What each holder's sources give, by holder then source. */
     private final Map<PlayerId, Map<String, List<Contribution>>> given = new HashMap<>();
 
-    private final List<Group> saved = new ArrayList<>();
-
     private final PowersApi powers = (PowersApi) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
                 if (method.getName().equals("set")) {
@@ -57,18 +53,7 @@ class GroupAndCreatureTest {
                 return null;
             });
 
-    private final GroupStore store = new GroupStore() {
-        @Override
-        public Collection<Group> load() {
-            return List.copyOf(saved);
-        }
-
-        @Override
-        public void save(Collection<Group> groups) {
-            saved.clear();
-            saved.addAll(groups);
-        }
-    };
+    private final MemoryGroupStore store = new MemoryGroupStore();
 
     private List<Contribution> perks(PlayerId player) {
         return given.getOrDefault(player, Map.of()).getOrDefault("group", List.of());
@@ -105,8 +90,8 @@ class GroupAndCreatureTest {
 
         groups.forget(BO);
         assertThat(perks(ANA)).as("one online again").containsExactly(new TraitBonus("demo:strength", 1));
-        assertThat(saved).hasSize(1);
-        assertThat(saved.get(0).xp()).isEqualTo(100);
+        assertThat(store.saved.groups()).hasSize(1);
+        assertThat(store.saved.groups().getFirst().xp()).isEqualTo(100);
     }
 
     @Test
@@ -132,7 +117,7 @@ class GroupAndCreatureTest {
 
         groups.leave(BO);
         groups.leave(CY);
-        assertThat(saved).isEmpty();
+        assertThat(store.saved.groups()).isEmpty();
 
         // Groups come back from what was saved.
         groups.create(ANA, "Night Pack");

@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +31,8 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
+import net.ofatech.helixcore.domain.model.group.SavedGroups;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
@@ -64,8 +65,8 @@ public final class GroupService implements GroupsApi {
     private final Map<UUID, Map<String, Long>> invitations = new HashMap<>();
     /** Who asked to join which groups, and until which second. */
     private final Map<UUID, Map<String, Long>> requests = new HashMap<>();
-    /** Alliances offered and not yet answered. */
-    private final Set<Offer> offers = new LinkedHashSet<>();
+
+    private final Relations relations;
 
     private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
     /** Changes the listeners are not told of yet. */
@@ -85,8 +86,6 @@ public final class GroupService implements GroupsApi {
     private volatile List<Contribution> loners = List.of();
     private volatile Echo echo = (player, signal, amount) -> {};
     private volatile GroupLimits limits = GroupLimits.DEFAULT;
-
-    private record Offer(String from, String to) {}
 
     /** Groups without proximity, for tests and simple setups. */
     public GroupService(Tables tables, GroupStore store, PowersApi powers) {
@@ -109,7 +108,11 @@ public final class GroupService implements GroupsApi {
         types.put("helixcore", Entries.BUILT_IN, Group.Type.PARTY.id(), Group.Type.PARTY);
         // A group from before groups had an age starts ageing now.
         long loaded = clock.instant().getEpochSecond();
-        store.load().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
+        SavedGroups saved = store.load();
+        saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
+        relations = new Relations(saved.relations().stream()
+                .filter(relation -> groups.containsKey(relation.first()) && groups.containsKey(relation.second()))
+                .toList());
         // A save changed by hand, or cut off between two groups, can leave a player with no main group or several.
         groups.values().stream()
                 .flatMap(group -> group.members().stream())
@@ -456,12 +459,7 @@ public final class GroupService implements GroupsApi {
     private void end(Group group) {
         groups.remove(group.id());
         nearbyCounts.remove(group.id());
-        offers.removeIf(offer -> offer.from().equals(group.id()) || offer.to().equals(group.id()));
-        for (Group other : List.copyOf(groups.values())) {
-            if (other.allies().contains(group.id())) {
-                groups.put(other.id(), other.withAlly(group.id(), false));
-            }
-        }
+        relations.drop(group.id());
     }
 
     @Override
@@ -483,13 +481,30 @@ public final class GroupService implements GroupsApi {
         if (theirs == null) {
             return Result.failure(noSuchGroup());
         }
-        if (offers.remove(new Offer(otherGroupId, groupId))) {
-            offers.remove(new Offer(groupId, otherGroupId));
-            put(mine.value().withAlly(otherGroupId, true));
-            return Result.success(put(theirs.withAlly(groupId, true)));
+        if (!allied(groupId, otherGroupId) && relations.offer(groupId, otherGroupId)) {
+            relations.set(new Relation(groupId, otherGroupId, Relation.Kind.ALLY, now()));
+            save();
         }
-        offers.add(new Offer(groupId, otherGroupId));
         return Result.success(theirs);
+    }
+
+    private boolean allied(String groupId, String otherGroupId) {
+        return relations
+                .between(groupId, otherGroupId)
+                .filter(relation -> relation.kind() == Relation.Kind.ALLY)
+                .isPresent();
+    }
+
+    @Override
+    public synchronized List<Relation> relations(String groupId) {
+        return relations.of(groupId);
+    }
+
+    /**
+     * @return whether changes to groups are being saved
+     */
+    public boolean kept() {
+        return store.kept();
     }
 
     /**
@@ -498,10 +513,7 @@ public final class GroupService implements GroupsApi {
      */
     public synchronized List<Group> allianceOffers(PlayerId owner, String groupId) {
         return may(owner, groupId, Group.Permission.RELATIONS)
-                ? offers.stream()
-                        .filter(offer -> offer.to().equals(groupId))
-                        .map(offer -> groups.get(offer.from()))
-                        .toList()
+                ? relations.offersTo(groupId).stream().map(groups::get).toList()
                 : List.of();
     }
 
@@ -521,9 +533,12 @@ public final class GroupService implements GroupsApi {
         if (theirs == null) {
             return Result.failure(noSuchGroup());
         }
-        offers.remove(new Offer(groupId, otherGroupId));
-        put(mine.value().withAlly(otherGroupId, false));
-        return Result.success(put(theirs.withAlly(groupId, false)));
+        relations.takeBack(groupId, otherGroupId);
+        if (allied(groupId, otherGroupId)) {
+            relations.clear(groupId, otherGroupId);
+            save();
+        }
+        return Result.success(theirs);
     }
 
     @Override
@@ -579,8 +594,7 @@ public final class GroupService implements GroupsApi {
                         && !type(group).friendlyFire())) {
             return true;
         }
-        return mine.allies().contains(theirs.id())
-                && theirs.allies().contains(mine.id())
+        return allied(mine.id(), theirs.id())
                 && type(mine).alliesProtected()
                 && type(theirs).alliesProtected();
     }
@@ -1007,7 +1021,7 @@ public final class GroupService implements GroupsApi {
     }
 
     private void save() {
-        store.save(List.copyOf(groups.values()));
+        store.save(new SavedGroups(List.copyOf(groups.values()), relations.all()));
     }
 
     private boolean fits(Group.Perk perk, Group group) {

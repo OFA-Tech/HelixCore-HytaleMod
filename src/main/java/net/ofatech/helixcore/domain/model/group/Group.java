@@ -1,7 +1,6 @@
 package net.ofatech.helixcore.domain.model.group;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +21,6 @@ import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
  * @param owner the member who leads it
  * @param ranks every member with their rank, the owner included
  * @param xp all the experience the group gathered
- * @param allies the ids of the groups it is allied with
  * @param banned players who may not join, with the second (since 1970) their ban ends
  * @param open whether players may ask to join it
  * @param ownerSeen the second (since 1970) the owner was last online, for handing the lead on when they stay away
@@ -38,7 +36,6 @@ public record Group(
         UUID owner,
         Map<UUID, String> ranks,
         long xp,
-        Set<String> allies,
         Map<UUID, Long> banned,
         boolean open,
         long ownerSeen,
@@ -245,7 +242,6 @@ public record Group(
                 owner,
                 Map.of(owner, type.ownerRank()),
                 0,
-                Set.of(),
                 Map.of(),
                 false,
                 now,
@@ -261,7 +257,6 @@ public record Group(
         // Gson leaves missing fields null.
         type = type == null || type.isBlank() ? Type.PARTY.id() : type;
         ranks = ranks == null ? Map.of() : Map.copyOf(ranks);
-        allies = allies == null ? Set.of() : Set.copyOf(allies);
         banned = banned == null ? Map.of() : Map.copyOf(banned);
         joined = joined == null ? Map.of() : Map.copyOf(joined);
         // A save from before main groups: each member had only this one.
@@ -287,7 +282,7 @@ public record Group(
      * @return this group founded then, for one that had no founding day
      */
     public Group foundedAt(long second) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, ownerSeen, second, joined, mains);
+        return new Group(id, name, type, owner, ranks, xp, banned, open, ownerSeen, second, joined, mains);
     }
 
     /** Whether a player who typed this means this group: its name, in any case, or its id. */
@@ -314,14 +309,13 @@ public record Group(
         nextRanks.put(member, rank);
         Map<UUID, Long> nextJoined = new HashMap<>(joined);
         nextJoined.put(member, now);
-        return new Group(
-                id, name, type, owner, nextRanks, xp, allies, banned, open, ownerSeen, founded, nextJoined, mains);
+        return new Group(id, name, type, owner, nextRanks, xp, banned, open, ownerSeen, founded, nextJoined, mains);
     }
 
     public Group withRank(UUID member, String rank) {
         Map<UUID, String> next = new HashMap<>(ranks);
         next.put(member, rank);
-        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen, founded, joined, mains);
+        return new Group(id, name, type, owner, next, xp, banned, open, ownerSeen, founded, joined, mains);
     }
 
     public Group withoutMember(UUID member) {
@@ -329,7 +323,7 @@ public record Group(
         next.remove(member);
         Map<UUID, Long> nextJoined = new HashMap<>(joined);
         nextJoined.remove(member);
-        return new Group(id, name, type, owner, next, xp, allies, banned, open, ownerSeen, founded, nextJoined, mains);
+        return new Group(id, name, type, owner, next, xp, banned, open, ownerSeen, founded, nextJoined, mains);
     }
 
     /** Hands the lead to a member: they get the owner's rank and the old owner the one just below it. */
@@ -339,7 +333,7 @@ public record Group(
             changed.put(owner, rules.ranks().get(Math.max(0, rules.ranks().size() - 2)));
         }
         changed.put(next, rules.ownerRank());
-        return new Group(id, name, type, next, changed, xp, allies, banned, open, now, founded, joined, mains);
+        return new Group(id, name, type, next, changed, xp, banned, open, now, founded, joined, mains);
     }
 
     /**
@@ -360,47 +354,25 @@ public record Group(
     }
 
     private Group withMains(Map<UUID, Long> next) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, ownerSeen, founded, joined, next);
+        return new Group(id, name, type, owner, ranks, xp, banned, open, ownerSeen, founded, joined, next);
     }
 
     public Group withXp(long more) {
         return new Group(
-                id,
-                name,
-                type,
-                owner,
-                ranks,
-                xp + Math.max(0, more),
-                allies,
-                banned,
-                open,
-                ownerSeen,
-                founded,
-                joined,
-                mains);
-    }
-
-    public Group withAlly(String groupId, boolean allied) {
-        Set<String> next = new HashSet<>(allies);
-        if (allied) {
-            next.add(groupId);
-        } else {
-            next.remove(groupId);
-        }
-        return new Group(id, name, type, owner, ranks, xp, next, banned, open, ownerSeen, founded, joined, mains);
+                id, name, type, owner, ranks, xp + Math.max(0, more), banned, open, ownerSeen, founded, joined, mains);
     }
 
     public Group withBan(UUID player, long until) {
         Map<UUID, Long> next = new HashMap<>(banned);
         next.put(player, until);
-        return new Group(id, name, type, owner, ranks, xp, allies, next, open, ownerSeen, founded, joined, mains);
+        return new Group(id, name, type, owner, ranks, xp, next, open, ownerSeen, founded, joined, mains);
     }
 
     public Group withOpen(boolean next) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, next, ownerSeen, founded, joined, mains);
+        return new Group(id, name, type, owner, ranks, xp, banned, next, ownerSeen, founded, joined, mains);
     }
 
     public Group withOwnerSeen(long now) {
-        return new Group(id, name, type, owner, ranks, xp, allies, banned, open, now, founded, joined, mains);
+        return new Group(id, name, type, owner, ranks, xp, banned, open, now, founded, joined, mains);
     }
 }

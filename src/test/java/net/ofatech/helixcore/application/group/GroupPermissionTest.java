@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.time.Duration;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,7 +15,6 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Group.Permission;
-import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -43,18 +41,7 @@ class GroupPermissionTest {
     void start() {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
-        groups = new GroupService(
-                TestTables.fresh(),
-                new GroupStore() {
-                    @Override
-                    public Collection<Group> load() {
-                        return List.of();
-                    }
-
-                    @Override
-                    public void save(Collection<Group> all) {}
-                },
-                powers);
+        groups = new GroupService(TestTables.fresh(), new MemoryGroupStore(), powers);
         groups.register(type(Map.of(
                 Permission.INVITE, "beta",
                 Permission.ANSWER, "beta",

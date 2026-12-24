@@ -3,17 +3,16 @@ package net.ofatech.helixcore.application.hud;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.group.MemoryGroupStore;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
 import net.ofatech.helixcore.domain.model.group.Group;
-import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +22,7 @@ class HubGroupTabTest {
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
 
+    private final MemoryGroupStore store = new MemoryGroupStore();
     private GroupService groups;
     private Tab tab;
     private String party;
@@ -32,18 +32,7 @@ class HubGroupTabTest {
     void start() {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
-        groups = new GroupService(
-                TestTables.fresh(),
-                new GroupStore() {
-                    @Override
-                    public Collection<Group> load() {
-                        return List.of();
-                    }
-
-                    @Override
-                    public void save(Collection<Group> all) {}
-                },
-                powers);
+        groups = new GroupService(TestTables.fresh(), store, powers);
         groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 0));
         tab = HubTabs.group(groups, id -> id.equals(ANA.value()) ? "Ana" : "Bo");
         party = groups.create(ANA, "party", "Day Party").value().id();
@@ -130,5 +119,16 @@ class HubGroupTabTest {
 
         assertThat(tab.page(BO).title()).isEqualTo("No group");
         assertThat(titles(BO)).containsExactly("Invitation to Day Party");
+    }
+
+    @Test
+    void theTabSaysFirstWhenNothingIsBeingSaved() {
+        String warning = "Groups are not being saved";
+        assertThat(titles(ANA)).doesNotContain(warning);
+
+        store.kept = false;
+
+        assertThat(titles(ANA)).startsWith(warning);
+        assertThat(titles(BO)).as("also in no group").containsExactly(warning);
     }
 }

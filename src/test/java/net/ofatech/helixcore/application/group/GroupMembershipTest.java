@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -21,10 +20,11 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
+import net.ofatech.helixcore.domain.model.group.SavedGroups;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
-import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +41,7 @@ class GroupMembershipTest {
             "demo:gills", new Trait("demo:gills", Trait.Stacking.MAX, 0));
 
     private final Map<PlayerId, Map<String, List<Contribution>>> given = new HashMap<>();
-    private final List<Group> saved = new ArrayList<>();
+    private final MemoryGroupStore store = new MemoryGroupStore();
     /** Everyone in it is near everyone else in it. */
     private final Set<UUID> together = new HashSet<>();
 
@@ -70,18 +70,7 @@ class GroupMembershipTest {
                 });
         GroupService service = new GroupService(
                 TestTables.fresh(),
-                new GroupStore() {
-                    @Override
-                    public Collection<Group> load() {
-                        return List.copyOf(saved);
-                    }
-
-                    @Override
-                    public void save(Collection<Group> all) {
-                        saved.clear();
-                        saved.addAll(all);
-                    }
-                },
+                store,
                 powers,
                 (center, others, radius) -> {
                     Set<UUID> near = new HashSet<>();
@@ -245,8 +234,7 @@ class GroupMembershipTest {
     private void loadOldPack(PlayerId owner, PlayerId... betas) {
         Map<UUID, String> ranks = new HashMap<>(Map.of(owner.value(), "alpha"));
         List.of(betas).forEach(beta -> ranks.put(beta.value(), "beta"));
-        saved.clear();
-        saved.add(new Group("old", "Old Pack", "pack", owner.value(), ranks, 0, null, null, false, 0, 0, null, null));
+        store.holds(new Group("old", "Old Pack", "pack", owner.value(), ranks, 0, null, false, 0, 0, null, null));
         groups = service();
         List.of(ANA, BO, CY, DEE).forEach(groups::load);
     }
@@ -304,8 +292,7 @@ class GroupMembershipTest {
         UUID bo = BO.value();
         Group first = new Group("g1", "First", Group.Type.PARTY, ana, 900).withMember(bo, "member", 950);
         Group second = new Group("g2", "Second", Group.Type.PARTY, ana, 100).withMember(bo, "member", 150);
-        saved.clear();
-        saved.addAll(List.of(first, second));
+        store.holds(first, second);
 
         GroupService loaded = service();
 
@@ -569,6 +556,31 @@ class GroupMembershipTest {
         assertThat(all(ANA)).containsExactly("Day Party");
     }
 
+    private List<String> allies(String groupId) {
+        return groups.relations(groupId).stream()
+                .map(relation -> relation.other(groupId))
+                .toList();
+    }
+
+    @Test
+    void anAllianceOutlivesARestartAndIsForgottenWithAGroupThatIsGone() {
+        String pack = found(ANA, "pack", "Night Pack");
+        String other = found(BO, "pack", "Other Pack");
+        groups.ally(ANA, pack, other);
+        groups.ally(BO, other, pack);
+        long made = groups.relations(pack).getFirst().since();
+        after(Duration.ofMinutes(1));
+        groups.ally(BO, other, pack);
+
+        assertThat(service().relations(pack))
+                .as("offering it again changes nothing")
+                .containsExactly(new Relation(pack, other, Relation.Kind.ALLY, made));
+        assertThat(groups.allianceOffers(ANA, pack)).isEmpty();
+
+        store.saved = new SavedGroups(List.of(groups.find(pack).orElseThrow()), groups.relations(pack));
+        assertThat(service().relations(pack)).isEmpty();
+    }
+
     @Test
     void anAllianceNeedsBothOwnersForTheGroupsNamed() {
         String party = found(ANA, "party", "Day Party");
@@ -581,19 +593,17 @@ class GroupMembershipTest {
         groups.ally(ANA, pack, other);
         groups.ally(ANA, pack, third);
         groups.ally(BO, other, party);
-        assertThat(groups.find(pack).orElseThrow().allies()).isEmpty();
+        assertThat(allies(pack)).isEmpty();
 
         groups.ally(BO, other, pack);
         groups.ally(CY, third, pack);
-        assertThat(groups.find(pack).orElseThrow().allies()).containsExactlyInAnyOrder(other, third);
-        assertThat(groups.find(party).orElseThrow().allies()).isEmpty();
+        assertThat(allies(pack)).containsExactlyInAnyOrder(other, third);
+        assertThat(allies(party)).isEmpty();
 
         groups.unally(ANA, pack, other);
-        assertThat(groups.find(other).orElseThrow().allies()).isEmpty();
+        assertThat(allies(other)).isEmpty();
         groups.leave(CY, third);
-        assertThat(groups.find(pack).orElseThrow().allies())
-                .as("a group that ended is nobody's ally")
-                .isEmpty();
+        assertThat(allies(pack)).as("a group that ended is nobody's ally").isEmpty();
     }
 
     @Test

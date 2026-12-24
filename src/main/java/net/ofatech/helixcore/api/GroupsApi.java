@@ -8,6 +8,7 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 
@@ -216,6 +217,12 @@ public interface GroupsApi {
      * @return the other group, or {@code Group.NotOwner}
      */
     Result<Group> unally(PlayerId owner, PlayerId otherOwner);
+
+    /**
+     * @param groupId the id of a group
+     * @return what it is to other groups, one relationship for each; none means neutral
+     */
+    List<Relation> relations(String groupId);
 
     /**
      * @return whether these two may not hurt each other: members of any one group whose type has no friendly fire,

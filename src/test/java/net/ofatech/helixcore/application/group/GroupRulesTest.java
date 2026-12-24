@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,7 +23,6 @@ import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
-import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +34,6 @@ class GroupRulesTest {
     private static final PlayerId DEE = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000004"));
 
     private final Map<PlayerId, Map<String, List<Contribution>>> given = new HashMap<>();
-    private final List<Group> saved = new ArrayList<>();
     /** Who is near whom; everyone in it is near everyone else in it. */
     private final Set<UUID> together = new HashSet<>();
 
@@ -58,18 +55,7 @@ class GroupRulesTest {
                 });
         groups = new GroupService(
                 TestTables.fresh(),
-                new GroupStore() {
-                    @Override
-                    public Collection<Group> load() {
-                        return List.copyOf(saved);
-                    }
-
-                    @Override
-                    public void save(Collection<Group> all) {
-                        saved.clear();
-                        saved.addAll(all);
-                    }
-                },
+                new MemoryGroupStore(),
                 powers,
                 (center, others, radius) -> {
                     Set<UUID> near = new HashSet<>();
@@ -257,7 +243,7 @@ class GroupRulesTest {
         assertThat(groups.disband(BO).error().code()).isEqualTo("Group.NotOwner");
         groups.disband(CY);
         assertThat(groups.of(DEE)).isEmpty();
-        assertThat(groups.of(ANA).orElseThrow().allies()).isEmpty();
+        assertThat(groups.relations(groups.of(ANA).orElseThrow().id())).isEmpty();
     }
 
     @Test

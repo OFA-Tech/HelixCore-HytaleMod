@@ -88,6 +88,8 @@ that offer instead, whichever group it came from; with several offers it lists t
 whether one may not hurt the other; HelixCore takes that damage away itself. Sharing any group without friendly fire
 protects; an alliance counts between main groups only.
 
+`relations(groupId)` lists what a group is to other groups, one `Relation` for each. Today the only kind is an alliance.
+
 ## Perks
 
 A `Group.Perk` gives contributions to members while its conditions hold. It can need:
@@ -115,7 +117,11 @@ a lone wolf's penalty.
 
 ## What is saved
 
-Groups, ranks, join times, main groups, alliances and bans are saved in `groups.json`. Invitations and requests are not. Every failure
+Groups, ranks, join times, main groups, alliances and bans are saved in `groups.json`. Invitations and requests are not. An entry
+that cannot be read is named in the log and stays in the file, so it can be repaired. When the file is protected, for
+example because a newer HelixCore made it, the Group tab says that groups are not being saved.
+
+Every failure
 comes back with a code starting with `Group.`.
 
 ## Left to your mod

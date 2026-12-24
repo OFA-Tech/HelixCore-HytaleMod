@@ -10,7 +10,6 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Group;
-import net.ofatech.helixcore.domain.ports.GroupStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,18 +31,7 @@ class AllianceCommandsTest {
     void start() {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
-        groups = new GroupService(
-                TestTables.fresh(),
-                new GroupStore() {
-                    @Override
-                    public Collection<Group> load() {
-                        return List.of();
-                    }
-
-                    @Override
-                    public void save(Collection<Group> all) {}
-                },
-                powers);
+        groups = new GroupService(TestTables.fresh(), new MemoryGroupStore(), powers);
         groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 0));
         commands = new AllianceCommands(groups);
         anaParty = groups.create(ANA, "party", "Ana Party").value().id();
@@ -53,7 +41,9 @@ class AllianceCommandsTest {
     }
 
     private Collection<String> allies(String group) {
-        return groups.find(group).orElseThrow().allies();
+        return groups.relations(group).stream()
+                .map(relation -> relation.other(group))
+                .toList();
     }
 
     @Test

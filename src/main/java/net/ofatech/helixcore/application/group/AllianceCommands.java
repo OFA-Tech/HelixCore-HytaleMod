@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
 
 /**
  * What {@code /hx-group-ally} and {@code /hx-group-unally} do: from the group the player selected to the main group
@@ -47,7 +48,7 @@ public final class AllianceCommands {
             return done.error().description();
         }
         String name = name(mine);
-        return done.value().allies().contains(mine)
+        return allied(mine, done.value().id())
                 ? name + " and " + done.value().name() + " are allies now."
                 : "Offered an alliance from " + name + " to " + done.value().name() + ". Its owner has to accept.";
     }
@@ -59,7 +60,7 @@ public final class AllianceCommands {
             return noTarget(otherName, named);
         }
         String mine = groups.selectedId(player);
-        boolean allied = theirs.get().allies().contains(mine);
+        boolean allied = allied(mine, theirs.get().id());
         Result<Group> done = groups.unally(player, mine, theirs.get().id());
         if (!done.isSuccess()) {
             return done.error().description();
@@ -68,6 +69,11 @@ public final class AllianceCommands {
         return allied
                 ? both + " are no longer allies."
                 : both + " were not allies. An offer from " + name(mine) + " is taken back.";
+    }
+
+    private boolean allied(String groupId, String other) {
+        return groups.relations(groupId).stream()
+                .anyMatch(relation -> relation.has(other) && relation.kind() == Relation.Kind.ALLY);
     }
 
     private Optional<Group> target(PlayerId other, String named) {

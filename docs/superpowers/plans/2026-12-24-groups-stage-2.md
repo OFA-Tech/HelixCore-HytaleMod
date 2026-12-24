@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md`
 
-**Status:** approved by the lead session on 2026-12-24, with yes to all five decisions and two additions, which are worked in below. Tasks 2 to 6 wait for ControlCore 0.23.0.
+**Status:** approved by the lead session on 2026-12-24, with yes to all five decisions and two additions, which are worked in below. Tasks 2 to 6 are built against `../ControlCore-HytaleMod-api`, the coming 0.23.0.
 
 ## What it waits for
 
@@ -105,12 +105,12 @@ Players notice nothing except that alliances keep working.
 **Produces:**
 - `record Relation(String first, String second, Kind kind, long since, String by, long fightsFrom, Map<String, Set<Benefit>> benefits)` with `Kind { PARTNER, ALLY, RIVAL, WAR }` and `Benefit { ONLINE, SIGNALS }`. The constructor puts the two ids in alphabetical order and refuses equal ones. `by` is the side that declared, blank for an agreement. `fightsFrom` is 0 unless it is a war.
 - `String Relation.id()`: `first|second|since`. `String other(String side)`. `boolean has(String side)`.
-- `record SavedGroups(List<Group> groups, List<Relation> relations, Map<UUID, Waiting> waiting)` and `record Waiting(Set<String> wars, long chosenAt)`, both in `domain/model/group`. `waiting` stays empty until Task 5.
+- `record SavedGroups(List<Group> groups, List<Relation> relations, Map<UUID, Waiting> waiting)` and `record Waiting(Set<String> wars, long chosenAt)`, both in `domain/model/group`. `waiting` is added by Task 5; a save without it reads as empty. `controlcore_version` changes when ControlCore sets 0.23.0.
 - `GroupStore`: `SavedGroups load()`, `void save(SavedGroups)`, `boolean kept()`.
 - `JsonGroupStore(Save save, BiConsumer<String, Throwable> errors)` and `static final SaveFormat FORMAT = SaveFormat.version(1).upgrade(0, GroupUpgrades::relations)`.
 - `List<Relation> GroupsApi.relations(String groupId)`.
 
-- [ ] **Step 1: Failing tests** in `JsonGroupStoreTest`, over an in-memory `Save` that runs the steps of `FORMAT`:
+- [x] **Step 1: Failing tests** in `JsonGroupStoreTest`, over an in-memory `Save` that runs the steps of `FORMAT`:
   - `mutualAlliesBecomeOneRecord`: the hand-written old save from the stage 1 server check gives one `ALLY` record of `g1` and `g2`; ranks, main groups, xp and bans are unchanged; no `allies` is left in the text.
   - `anAllianceOnlyOneSideKnowsIsDropped`, and so is one with a group that no longer exists.
   - `aSaveFromBeforeMainGroupsUpgradesToo`.
@@ -118,9 +118,9 @@ Players notice nothing except that alliances keep working.
   - `whatIsSavedComesBack`: groups and all four kinds.
   - `aProtectedSaveIsReported`: after a refused `write`, `kept()` is false and one error is logged, not one per save.
   - In `GroupRulesTest`, change only how alliances are read: `relations` instead of `allies()`.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** The step works on `JsonArray` and leaves entries it cannot read as they are. The store keeps unreadable entries as `JsonElement` and writes them back. `keepOld` and `keepBroken` go: ControlCore keeps `groups.json.v0` and moves a damaged file aside. `Relations` holds the records and today's ally offers; ending a group removes both in the same save. When `kept()` is false the Group tab starts with a card "Groups are not being saved. Tell an admin."
-- [ ] **Step 4:** Strict build passes. Commit `Save groups with a version and alliances as one record per pair`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** The step works on `JsonArray` and leaves entries it cannot read as they are. The store keeps unreadable entries as `JsonElement` and writes them back. `keepOld` and `keepBroken` go: ControlCore keeps `groups.json.v0` and moves a damaged file aside. `Relations` holds the records and today's ally offers; ending a group removes both in the same save. When `kept()` is false the Group tab starts with a card "Groups are not being saved. Tell an admin."
+- [x] **Step 4:** Strict build passes. Commit `Save groups with a version and alliances as one record per pair`.
 
 ### Task 3: Partners, rivals and news about relationships
 

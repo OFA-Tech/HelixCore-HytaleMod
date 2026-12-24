@@ -417,6 +417,9 @@ public final class HubTabs {
     // One card per group the player is in, per invitation to them and per answer to who asks to join.
     private static List<Card> membershipCards(GroupService groups, Function<UUID, String> names, PlayerId player) {
         List<Card> cards = new ArrayList<>();
+        if (!groups.kept()) {
+            cards.add(Card.show(Suit.RED, "Groups are not being saved", "", "Tell an admin.", Mark.LOCKED, ""));
+        }
         String selected = groups.selectedId(player);
         for (Group group : groups.all(player)) {
             boolean main = group.mains().containsKey(player.value());

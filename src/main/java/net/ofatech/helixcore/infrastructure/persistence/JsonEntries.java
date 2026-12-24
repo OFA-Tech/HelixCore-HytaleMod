@@ -28,11 +28,10 @@ final class JsonEntries {
      */
     static <T> List<T> read(
             Save save, Path file, String one, Function<JsonElement, T> entry, BiConsumer<String, Throwable> errors) {
-        List<T> read = new ArrayList<>();
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         if (json.isEmpty()) {
-            return read;
+            return List.of();
         }
         JsonArray saved;
         try {
@@ -40,9 +39,31 @@ final class JsonEntries {
         } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the " + one + "s in " + file + "; starting with none", e);
-            return read;
+            return List.of();
         }
-        for (int index = 0; saved != null && index < saved.size(); index++) {
+        return each(
+                saved == null ? new JsonArray() : saved,
+                file,
+                one,
+                entry,
+                errors,
+                (element, cause) -> SafeFile.keepBroken(file, cause));
+    }
+
+    /**
+     * Reads the entries of a list; the parameters are those of {@link #read}.
+     *
+     * @param damaged receives each entry that could not be read, and why
+     */
+    static <T> List<T> each(
+            JsonArray saved,
+            Path file,
+            String one,
+            Function<JsonElement, T> entry,
+            BiConsumer<String, Throwable> errors,
+            BiConsumer<JsonElement, RuntimeException> damaged) {
+        List<T> read = new ArrayList<>();
+        for (int index = 0; index < saved.size(); index++) {
             JsonElement element = saved.get(index);
             if (element.isJsonNull()) {
                 continue;
@@ -50,7 +71,7 @@ final class JsonEntries {
             try {
                 read.add(entry.apply(element));
             } catch (RuntimeException e) {
-                SafeFile.keepBroken(file, e);
+                damaged.accept(element, e);
                 errors.accept("Could not read the " + one + " " + nameOf(element, index) + " in " + file, e);
             }
         }

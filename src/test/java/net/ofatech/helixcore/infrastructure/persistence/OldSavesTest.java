@@ -40,7 +40,7 @@ class OldSavesTest {
     }
 
     private JsonGroupStore groups(Path file) {
-        return new JsonGroupStore(saves.file(file, SavedJson.FORMAT), file, errors);
+        return new JsonGroupStore(saves.file(file, JsonGroupStore.FORMAT), file, errors);
     }
 
     private FileFlagStore flags(Path file) {
@@ -63,7 +63,7 @@ class OldSavesTest {
                   "mains":{"%1$s":600}}]""".formatted(ANA);
         Path file = old("groups.json", text);
 
-        List<Group> loaded = List.copyOf(groups(file).load());
+        List<Group> loaded = groups(file).load().groups();
 
         assertThat(loaded)
                 .containsExactly(new Group(
@@ -73,7 +73,6 @@ class OldSavesTest {
                         ANA,
                         Map.of(ANA, "leader"),
                         150,
-                        Set.of(),
                         Map.of(),
                         true,
                         700,
@@ -82,7 +81,7 @@ class OldSavesTest {
                         Map.of(ANA, 600L)));
         assertThat(folder.resolve("groups.json.v0")).hasContent(text);
         saves.restart();
-        assertThat(groups(file).load()).containsExactlyElementsOf(loaded);
+        assertThat(groups(file).load().groups()).containsExactlyElementsOf(loaded);
         assertThat(problems).isEmpty();
     }
 

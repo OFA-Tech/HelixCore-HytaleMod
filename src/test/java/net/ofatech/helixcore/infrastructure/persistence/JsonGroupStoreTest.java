@@ -10,7 +10,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
+import net.ofatech.helixcore.domain.model.group.Relation.Benefit;
+import net.ofatech.helixcore.domain.model.group.Relation.Kind;
+import net.ofatech.helixcore.domain.model.group.SavedGroups;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,12 +25,6 @@ class JsonGroupStoreTest {
     private static final UUID ANA = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID BO = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID CY = UUID.fromString("00000000-0000-0000-0000-000000000003");
-
-    /** As written before members had a main group. */
-    private static final String OLD = """
-            [{"id":"g1","name":"Night Pack","type":"pack","owner":"%1$s","ranks":{"%1$s":"alpha","%2$s":"beta"},
-              "xp":150,"allies":["g2"],"banned":{"%3$s":900},"open":true,"ownerSeen":700,"founded":500,
-              "joined":{"%1$s":500,"%2$s":600}}]""".formatted(ANA, BO, CY);
 
     @TempDir
     Path folder;
@@ -38,68 +37,159 @@ class JsonGroupStoreTest {
     @BeforeEach
     void start() {
         file = folder.resolve("groups.json");
-        store = new JsonGroupStore(saves.file(file, SavedJson.FORMAT), file, (message, cause) -> problems.add(message));
+        store = open();
     }
 
-    private Path beside(String ending) {
-        return folder.resolve("groups.json" + ending);
+    private JsonGroupStore open() {
+        return new JsonGroupStore(
+                saves.file(file, JsonGroupStore.FORMAT), file, (message, cause) -> problems.add(message));
+    }
+
+    private JsonGroupStore restarted() {
+        saves.restart();
+        return open();
+    }
+
+    /** A group as saved before saves had a version, allied with the ones named. */
+    private static String old(String id, UUID owner, String allies) {
+        return """
+                {"id":"%1$s","name":"Pack %1$s","type":"pack","owner":"%2$s","ranks":{"%2$s":"alpha"},"xp":150,
+                 "allies":[%3$s],"banned":{"%4$s":900},"open":true,"ownerSeen":700,"founded":500,
+                 "joined":{"%2$s":500},"mains":{"%2$s":600}}""".formatted(id, owner, allies, CY);
+    }
+
+    private static Group now(String id, UUID owner) {
+        return new Group(
+                id,
+                "Pack " + id,
+                "pack",
+                owner,
+                Map.of(owner, "alpha"),
+                150,
+                Map.of(CY, 900L),
+                true,
+                700,
+                500,
+                Map.of(owner, 500L),
+                Map.of(owner, 600L));
     }
 
     @Test
-    void anOldSaveLoadsAndEveryMemberKeepsTheirGroupAsMain() throws IOException {
-        Files.writeString(file, OLD);
+    void mutualAlliesBecomeOneRecord() throws IOException {
+        String text = "[" + old("g2", ANA, "\"g1\"") + "," + old("g1", BO, "\"g2\"") + "]";
+        Files.writeString(file, text);
 
-        assertThat(store.load())
-                .containsExactly(new Group(
-                        "g1",
-                        "Night Pack",
-                        "pack",
-                        ANA,
-                        Map.of(ANA, "alpha", BO, "beta"),
-                        150,
-                        Set.of("g2"),
-                        Map.of(CY, 900L),
-                        true,
-                        700,
-                        500,
-                        Map.of(ANA, 500L, BO, 600L),
-                        Map.of(ANA, 0L, BO, 0L)));
+        SavedGroups loaded = store.load();
+
+        assertThat(loaded.groups()).containsExactly(now("g2", ANA), now("g1", BO));
+        assertThat(loaded.relations()).containsExactly(new Relation("g1", "g2", Kind.ALLY, 0));
+        assertThat(problems).isEmpty();
+        assertThat(Files.readString(file)).doesNotContain("allies");
+        assertThat(folder.resolve("groups.json.v0")).hasContent(text);
+        assertThat(restarted().load()).isEqualTo(loaded);
+    }
+
+    @Test
+    void anAllianceOnlyOneSideKnowsIsDropped() throws IOException {
+        Files.writeString(file, "[" + old("g1", ANA, "\"g2\",\"gone\",\"g1\"") + "," + old("g2", BO, "") + "]");
+
+        SavedGroups loaded = store.load();
+
+        assertThat(loaded.groups()).hasSize(2);
+        assertThat(loaded.relations()).isEmpty();
+    }
+
+    @Test
+    void aSaveFromBeforeMainGroupsUpgradesToo() throws IOException {
+        Files.writeString(file, """
+                [{"id":"g1","name":"Night Pack","type":"pack","owner":"%1$s","ranks":{"%1$s":"alpha","%2$s":"beta"},
+                  "xp":150,"open":true,"ownerSeen":700,"founded":500}]""".formatted(ANA, BO));
+
+        assertThat(store.load().groups())
+                .singleElement()
+                .satisfies(group -> assertThat(group.mains()).isEqualTo(Map.of(ANA, 0L, BO, 0L)));
         assertThat(problems).isEmpty();
     }
 
     @Test
-    void aSavedMainGroupComesBack() {
+    void aDamagedEntryStaysInTheFile() throws IOException {
+        Files.writeString(file, """
+                [{"id":"g1","name":"One","owner":"%1$s","ranks":{"%1$s":"leader"},"mains":{}},
+                 {"id":"g2","name":"Two","ranks":{}},
+                 7,
+                 {"id":"g3","name":"Three","owner":"%2$s","ranks":{"%2$s":"leader"},"mains":{}}]""".formatted(ANA, BO));
+
+        SavedGroups loaded = store.load();
+        assertThat(loaded.groups()).extracting(Group::name).containsExactly("One", "Three");
+        assertThat(problems).hasSize(2);
+        assertThat(problems.get(0)).contains("Two");
+        assertThat(problems.get(1)).contains("number 3");
+
+        store.save(loaded);
+        problems.clear();
+
+        assertThat(restarted().load()).isEqualTo(loaded);
+        assertThat(problems).as("both are still there to be repaired").hasSize(2);
+        assertThat(Files.readString(file)).contains("Two");
+    }
+
+    @Test
+    void aDamagedRelationshipStaysInTheFileToo() {
+        saves.file(file, JsonGroupStore.FORMAT).write("""
+                {"groups":[],"relations":[{"first":"g1","second":"g2","kind":"FEUD","since":5}]}""");
+
+        SavedGroups loaded = store.load();
+        store.save(loaded);
+
+        assertThat(loaded.relations()).isEmpty();
+        assertThat(problems).singleElement().asString().contains("relationship number 1");
+        assertThat(file).content().contains("FEUD");
+    }
+
+    @Test
+    void whatIsSavedComesBack() {
         Group group = new Group("g1", "Night Pack", Group.Type.PARTY, ANA, 500)
                 .withMember(BO, "member", 600)
                 .withMember(CY, "member", 600)
                 .withMain(BO, 700);
-        store.save(List.of(group));
+        SavedGroups all = new SavedGroups(
+                List.of(group),
+                List.of(
+                        new Relation("g2", "g1", Kind.PARTNER, 5, "", 0, Map.of("g1", Set.of(Benefit.ONLINE))),
+                        new Relation("g1", "g3", Kind.ALLY, 6),
+                        new Relation("g1", "g4", Kind.RIVAL, 7, "g4", 0, Map.of()),
+                        new Relation("g1", "g5", Kind.WAR, 8, "g1", 90, Map.of())));
 
-        assertThat(store.load()).containsExactly(group);
-        assertThat(group.mains()).isEqualTo(Map.of(ANA, 0L, BO, 700L));
+        store.save(all);
+
+        assertThat(restarted().load()).isEqualTo(all);
+        assertThat(problems).isEmpty();
     }
 
     @Test
-    void oneDamagedGroupIsNamedAndTheOthersLoad() throws IOException {
-        String saved = """
-                [{"id":"g1","name":"One","owner":"%1$s","ranks":{"%1$s":"leader"},"mains":{}},
-                 {"id":"g2","name":"Two","ranks":{}},
-                 7,
-                 {"id":"g3","name":"Three","owner":"%2$s","ranks":{"%2$s":"leader"},"mains":{}}]""".formatted(ANA, BO);
-        Files.writeString(file, saved);
+    void aProtectedSaveIsReportedOnce() throws IOException {
+        saves.restart();
+        saves.file(file, SaveFormat.version(2).upgrade(0, old -> old).upgrade(1, old -> old))
+                .write("{\"later\":true}");
+        String newer = Files.readString(file);
+        JsonGroupStore older = restarted();
 
-        assertThat(store.load()).extracting(Group::name).containsExactly("One", "Three");
-        assertThat(problems).hasSize(2);
-        assertThat(problems.get(0)).contains("Two");
-        assertThat(problems.get(1)).contains("number 3");
-        assertThat(beside(".v0")).hasContent(saved);
+        assertThat(older.load()).isEqualTo(SavedGroups.EMPTY);
+        assertThat(older.kept()).isFalse();
+        older.save(SavedGroups.EMPTY);
+        older.save(SavedGroups.EMPTY);
+
+        assertThat(older.kept()).isFalse();
+        assertThat(problems).singleElement().asString().contains("Could not save the groups");
+        assertThat(file).hasContent(newer);
     }
 
     @Test
     void aFileThatIsNoListIsKeptAndStartsWithNoGroups() throws IOException {
         Files.writeString(file, "{ broken");
 
-        assertThat(store.load()).isEmpty();
+        assertThat(store.load()).isEqualTo(SavedGroups.EMPTY);
+        assertThat(store.kept()).isTrue();
         assertThat(saves.damaged()).isEqualTo(1);
     }
 

@@ -693,7 +693,7 @@ public final class Main extends JavaPlugin {
         GroupService groups = new GroupService(
                 tables,
                 new JsonGroupStore(
-                        saved(saves, "groups.json", SavedJson.FORMAT),
+                        saved(saves, "groups.json", JsonGroupStore.FORMAT),
                         getDataDirectory().resolve("groups.json"),
                         errors),
                 powers,
