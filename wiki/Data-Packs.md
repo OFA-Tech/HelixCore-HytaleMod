@@ -136,6 +136,25 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 | `summon` / `dismiss` | `summon` | calls one of the player's summons, or sends them all away |
 | `enterInstance` / `leaveInstance` | `instance` | sends the player into a new copy of one of the game's instance worlds, or back |
 
+## Kinds from other mods
+
+A mod can add actions, needs, gives and conditions of its own. Their names always have the mod in front:
+
+```json
+{"do": "mymod:shockwave", "radius": 6}
+{"kind": "mymod:bloodline-age", "min": 100, "label": "an elder"}
+{"kind": "mymod:aura", "color": "red"}
+{"when": "is:mymod:full-moon"}
+{"when": ["night", {"is": "mymod:full-moon", "days": 2}]}
+```
+
+The second goes in a list of `needs`, where players read "Requires an elder"; the third in a list of `gives`. The
+other fields are the mod's own: see its page.
+
+If the mod is not on the server, the entry stays and does nothing, and the log says so once when the server starts:
+the action is skipped, the need is not met, what is given gives nothing, and the whole `when` is false, also behind a
+`not:`. The same happens while the mod's code fails.
+
 ## Other fields
 
 - `leveling.xp` maps a signal to the experience one of it is worth. `growth` multiplies the experience needed
@@ -152,8 +171,8 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 - A creature's abilities should be scripted ones: an NPC uses them by itself while it fights and pays no energy.
 
 - `activation`: `press` (default) or `toggle`. `stacking`: `add`, `multiply` or `max`.
-- `when` of a trigger: `night`, `day`, `sunlight`, `health-below:0.3` or `zone:7,19`. `state`: `active`,
-  `dormant` or `suppressed`.
+- `when` of a trigger: `night`, `day`, `sunlight`, `health-below:0.3` or `zone:7,19`; [all of them](Needs#weaknesses).
+  A list holds while every one in it does: `["moon:2", "night"]`. `state`: `active`, `dormant` or `suppressed`.
 - An item's `where`: `held`, `worn`, `accessory` or `any`. With a `slot` it defaults to `accessory`, and the item
   then fits that kind of slot.
 - Effect, projectile, particle, sound, model and item ids are the game's own. One that does not exist is logged

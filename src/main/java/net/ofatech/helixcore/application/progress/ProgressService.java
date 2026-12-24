@@ -21,6 +21,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.progress.AskedFacts;
 import net.ofatech.helixcore.domain.model.progress.Quest;
 import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
@@ -224,7 +225,7 @@ public final class ProgressService implements ProgressApi {
                 }
             }
         }
-        Result<SkillTree.State> bought = buying(player, treeId, nodeId);
+        Result<SkillTree.State> bought = buying(player, treeId, nodeId, asked(player));
         if (bought.isSuccess() && bag != null) {
             items.forEach(item -> bag.take(player, item.itemId(), item.count()));
         }
@@ -249,22 +250,30 @@ public final class ProgressService implements ProgressApi {
         }
     }
 
-    private synchronized Result<SkillTree.State> buying(PlayerId player, String treeId, String nodeId) {
+    // The player as nodes ask about them, with the needs of addons already asked: call it without the lock.
+    private Requirement.Facts asked(PlayerId player) {
+        return AskedFacts.of(
+                facts(player),
+                trees().stream().flatMap(tree -> tree.nodes().stream()).flatMap(node -> node.needs().stream()));
+    }
+
+    private synchronized Result<SkillTree.State> buying(
+            PlayerId player, String treeId, String nodeId, Requirement.Facts who) {
         SkillTree tree = treeId == null ? null : trees.get(treeId);
         if (tree == null) {
             return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
         }
-        Result<SkillTree.State> bought = take(player, tree, nodeId);
+        Result<SkillTree.State> bought = take(player, tree, nodeId, who);
         if (bought.isSuccess()) {
-            settle(player);
+            settle(player, who);
             syncSkills(player);
         }
         return bought.isSuccess() ? Result.success(skills(player)) : bought;
     }
 
     // Buys one node and pays its energy price; the caller settles the gates and gives what was bought.
-    private Result<SkillTree.State> take(PlayerId player, SkillTree tree, String nodeId) {
-        return tree.buy(nodeId, skills(player), facts(player)).onSuccess(next -> {
+    private Result<SkillTree.State> take(PlayerId player, SkillTree tree, String nodeId, Requirement.Facts who) {
+        return tree.buy(nodeId, skills(player), who).onSuccess(next -> {
             tree.node(nodeId)
                     .flatMap(SkillTree.Node::price)
                     .ifPresent(price -> wallet.spend(player, price.resource(), price.amount()));
@@ -276,7 +285,11 @@ public final class ProgressService implements ProgressApi {
      * Buys every gate that can be bought now, and the gates those open. Gates are nodes that buy themselves, so
      * this runs after a purchase, when a player comes back, and when a tree is looked at.
      */
-    public synchronized void settle(PlayerId player) {
+    public void settle(PlayerId player) {
+        settle(player, asked(player));
+    }
+
+    private synchronized void settle(PlayerId player, Requirement.Facts who) {
         boolean bought = false;
         // A gate can open another; the number of nodes bounds the rounds.
         for (int round = 0; round < 64; round++) {
@@ -285,7 +298,7 @@ public final class ProgressService implements ProgressApi {
                 for (SkillTree.Node node : tree.nodes()) {
                     if (node.auto()
                             && tree.rank(skills(player), node.id()) == 0
-                            && take(player, tree, node.id()).isSuccess()) {
+                            && take(player, tree, node.id(), who).isSuccess()) {
                         again = true;
                     }
                 }
@@ -301,7 +314,11 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public synchronized int respec(PlayerId player, String treeId) {
+    public int respec(PlayerId player, String treeId) {
+        return respec(player, treeId, asked(player));
+    }
+
+    private synchronized int respec(PlayerId player, String treeId, Requirement.Facts who) {
         SkillTree tree = treeId == null ? null : trees.get(treeId);
         if (tree == null) {
             return 0;
@@ -310,7 +327,7 @@ public final class ProgressService implements ProgressApi {
         saveSkills(player, tree.reset(before));
         int back = skills(player).points() - before.points();
         syncSkills(player);
-        settle(player);
+        settle(player, who);
         return back;
     }
 
@@ -382,8 +399,12 @@ public final class ProgressService implements ProgressApi {
     }
 
     /** Gives a player who joined what their bought nodes and claimed quests give. */
-    public synchronized void load(PlayerId player) {
-        settle(player);
+    public void load(PlayerId player) {
+        load(player, asked(player));
+    }
+
+    private synchronized void load(PlayerId player, Requirement.Facts who) {
+        settle(player, who);
         syncSkills(player);
         syncQuests(player);
         routineStates.computeIfAbsent(player, routineStore::load);

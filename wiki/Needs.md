@@ -117,6 +117,7 @@ The conditions are the ones gene triggers use, and in Java any of them combined 
 | `moonPhase(4)` | `moon:4` | the game's moon is in one of those phases |
 | `cycle.during("Full")` | `phase:mypack:moon,Full` | a calendar of yours is in that phase |
 | `nearBlock(id, radius)` | `near-block:Ore_Kryptonite,5` | a block of that kind is within that many blocks, 8 at most |
+| `is(id, values)` | `is:mymod:full-moon` | a condition of [another mod](Data-Packs#kinds-from-other-mods) says so |
 | `nearItem(id, radius)` | `near-item:Kryptonite_Shard,6` | the player, or another player that near, carries the item in their hotbar or bag |
 
 Two classic ones:
@@ -138,8 +139,8 @@ new Weakness("mymod:kryptonite", "Kryptonite",
 
 A weakness can also take powers away while it lasts, as the second does: a negative bonus on the trait a power
 needs. For one that should grow worse the longer it lasts, have it give an [affliction](#afflictions) with the
-`afflict` action. A pack takes one condition per weakness, so the kryptonite above is two entries there. In a
-pack:
+`afflict` action. A pack can ask for several conditions at once with a list, but not for one or the other, so the
+kryptonite above is two entries there. In a pack:
 
 ```json
 "weaknesses": [{"id": "mypack:sunburn", "name": "Sunlight", "when": "sunlight", "warning": "The sun burns you.",
@@ -181,12 +182,10 @@ genetics.register(new GeneTrigger("mymod:lycanthropy", Expression.ACTIVE,
         moon.during("Full").and(GeneTrigger.Condition.atNight())));
 ```
 
-In a pack a trigger takes one condition, so a shape for the night of a full moon is two triggers on the same gene.
-When both hold, the one written last decides:
+In a pack, a list of conditions holds while all of them do:
 
 ```json
-"triggers": [{"gene": "mypack:lycanthropy", "state": "active", "when": "moon:2"},
-             {"gene": "mypack:lycanthropy", "state": "dormant", "when": "day"}]
+"triggers": [{"gene": "mypack:lycanthropy", "state": "active", "when": ["moon:2", "night"]}]
 ```
 
 A cycle counts the days of the world the player is in, so everybody in a world shares its phase. Conditions work

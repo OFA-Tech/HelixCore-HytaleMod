@@ -39,6 +39,7 @@ import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.ItemsApi;
+import net.ofatech.helixcore.api.KindsApi;
 import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.MetersApi;
 import net.ofatech.helixcore.api.MovementApi;
@@ -84,6 +85,7 @@ import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.application.hud.WheelSession;
 import net.ofatech.helixcore.application.item.EquipmentService;
 import net.ofatech.helixcore.application.item.WeaponService;
+import net.ofatech.helixcore.application.kind.KindsService;
 import net.ofatech.helixcore.application.need.AfflictionService;
 import net.ofatech.helixcore.application.need.AgingService;
 import net.ofatech.helixcore.application.need.NeedService;
@@ -321,6 +323,8 @@ public final class Main extends JavaPlugin {
                         (creature, player) -> memories.view(PlayerId.of(creature), PlayerId.of(player))));
         powersLater.set(powers);
         powers.lasting(actors::inWorld, news, errors);
+        KindsService kinds = new KindsService(tables, actors::inWorld, errors);
+        powers.kinds(kinds);
         HytaleAppearance appearance = new HytaleAppearance(errors);
         powers.onChange(player -> appearance.apply(player, powers.looks(player)));
         powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitEffects.MAX_HEALTH, Trait.Stacking.ADD, 0));
@@ -374,6 +378,7 @@ public final class Main extends JavaPlugin {
                         uuid -> movement.isFlying(uuid)
                                 || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
         HytaleFacts facts = new HytaleFacts();
+        facts.kinds(kinds);
         GeneticsService genetics =
                 new GeneticsService(tables, new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
         // Subscribed before anything gives a player back what they had, so that none of it counts as a change of
@@ -449,6 +454,11 @@ public final class Main extends JavaPlugin {
             @Override
             public boolean flag(String name) {
                 return flagsLater.get() != null && flagsLater.get().has(name);
+            }
+
+            @Override
+            public java.util.Optional<String> unmet(Requirement.Custom need) {
+                return kinds.unmet(player, need);
             }
 
             @Override
@@ -1407,6 +1417,7 @@ public final class Main extends JavaPlugin {
                 powers,
                 (player, title, body) -> notices.post(player, title, body));
         uniquesLater.set(uniques);
+        actions.onCustom(kinds::run);
         actions.onUnique((player, action) -> {
             if (action instanceof Action.Claim claim) {
                 var claimed = uniques.claim(player, claim.uniqueId());
@@ -2562,6 +2573,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public KindsApi kinds() {
+                return kinds;
+            }
+
+            @Override
             public PowersApi powers() {
                 return powers;
             }
@@ -2621,7 +2637,16 @@ public final class Main extends JavaPlugin {
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);
+        checkPacks = () -> packs.started(kinds::problem);
     }
+
+    /** Called once every mod has been set up, so the kinds of addons are known. */
+    @Override
+    protected void start() {
+        checkPacks.get().forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
+    }
+
+    private java.util.function.Supplier<java.util.List<String>> checkPacks = java.util.List::of;
 
     @Override
     protected void shutdown() {

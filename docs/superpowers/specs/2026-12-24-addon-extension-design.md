@@ -59,26 +59,26 @@ New `KindsApi`, `api.kinds()`:
 | Register | The addon writes |
 |---|---|
 | `action(modId, priority, id, kind)` | `run(player, values)` |
-| `requirement(...)` | `met(player, values)`: yes or no. The text players see is the pack's `label` |
+| `requirement(...)` | `met(player, values)`: yes or no. Players read "Requires " and the pack's `label`, as with the other needs |
 | `condition(...)` | `holds(player, values)`, asked up to once a second, so it must be quick |
 | `contribution(...)` | `apply(player, values)` and `undo(player, values)`, called as in part 4 |
 
 A kind may also have `check(values)`, which returns what is wrong with a pack entry.
 
-Action and contribution kinds run on the holder's world thread, queued. A holder can be a creature. Requirement and condition kinds must answer at once, so they run on the asking thread, and must not wait or call HelixCore back. `Requirement.Facts` gets a default method `player()` so that a requirement kind knows whom to judge. Some callers ask while holding a HelixCore lock; the code step moves the question for `Custom` kinds in front of the lock.
+Action and contribution kinds run on the holder's world thread, queued. A holder can be a creature. Requirement and condition kinds must answer at once, so they run on the asking thread, and must not wait or call HelixCore back. `Requirement.Facts` gets a default method `unmet(Custom)`, which already knows the player, so that a requirement kind knows whom to judge. Some callers ask while holding a HelixCore lock; the code step moves the question for `Custom` kinds in front of the lock.
 
 ### In a pack
 
 ```json
 {"do": "mymod:shockwave", "radius": 6}
-{"kind": "mymod:bloodline-age", "min": 100, "label": "Requires an elder"}
+{"kind": "mymod:bloodline-age", "min": 100, "label": "an elder"}
 {"kind": "mymod:aura", "color": "red"}
 {"when": "is:mymod:full-moon"}
 ```
 
 - An addon's id always has a colon. HelixCore's own names never will, so the two cannot clash. An unknown name without a colon is refused, as today.
 - `kind` is read first in `needs` and `gives`, so an addon may use a field called `level` or `trait`.
-- `when` may also be a list, and then all must hold: `"when": ["moon:2", "night"]`. This closes the gap found with the werewolf pack. "If" needs nothing else.
+- `when` may also be a list, and then all must hold: `"when": ["moon:2", "night"]`. This closes the gap found with the werewolf pack. A condition of an addon that needs fields is written as an object: `{"is": "mymod:full-moon", "days": 2}`. "If" needs nothing else.
 
 ### When the mod is missing, or its kind throws
 

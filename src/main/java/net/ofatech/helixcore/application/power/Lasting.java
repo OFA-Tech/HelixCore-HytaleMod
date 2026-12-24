@@ -7,9 +7,9 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.Addon;
 
 /**
  * Keeps what addons do to holders in step with what the holders have. What a holder should have is asked again when
@@ -27,32 +27,12 @@ public final class Lasting {
         boolean run(PlayerId holder, Runnable work);
     }
 
-    /** One registration of an addon. What goes wrong in it is logged once. */
-    static final class Owner {
-
-        private final String name;
-        private boolean failed;
-
-        /**
-         * @param name what it is and whose, for the log
-         */
-        Owner(String name) {
-            this.name = name;
-        }
-
-        private synchronized boolean firstFailure() {
-            boolean first = !failed;
-            failed = true;
-            return first;
-        }
-    }
-
     /**
      * One thing a holder should have.
      *
      * @param value applied again when it changes
      */
-    record Wanted(Owner owner, Object value, Runnable apply, Runnable undo) {}
+    record Wanted(Addon owner, Object value, Runnable apply, Runnable undo) {}
 
     // Guarded by this Lasting, except applied, which only the one run that set running touches.
     private static final class State {
@@ -66,23 +46,16 @@ public final class Lasting {
     private final Function<PlayerId, Map<String, Wanted>> wanted;
     private final Worlds worlds;
     private final Executor away;
-    private final BiConsumer<String, Throwable> errors;
     private final Map<PlayerId, State> states = new HashMap<>();
 
     /**
      * @param wanted what a holder should have now, each under a key of its own
      * @param away runs what is left to do for a holder who is in no world
-     * @param errors receives what an addon threw
      */
-    Lasting(
-            Function<PlayerId, Map<String, Wanted>> wanted,
-            Worlds worlds,
-            Executor away,
-            BiConsumer<String, Throwable> errors) {
+    Lasting(Function<PlayerId, Map<String, Wanted>> wanted, Worlds worlds, Executor away) {
         this.wanted = wanted;
         this.worlds = worlds;
         this.away = away;
-        this.errors = errors;
     }
 
     /** What the holder should have may have changed. */
@@ -156,13 +129,13 @@ public final class Lasting {
             Wanted next = now.get(had.getKey());
             if (next == null || next.owner() != had.getValue().owner()) {
                 applied.remove(had.getKey());
-                call(had.getValue().owner(), had.getValue().undo());
+                had.getValue().owner().run(had.getValue().undo());
             }
         }
         now.forEach((key, next) -> {
             Wanted had = applied.put(key, next);
             if (again || had == null || !had.value().equals(next.value())) {
-                call(next.owner(), next.apply());
+                next.owner().run(next.apply());
             }
         });
     }
@@ -203,16 +176,6 @@ public final class Lasting {
         } else if (more) {
             // Through the world again: the holder may be in another one by now.
             changed(holder);
-        }
-    }
-
-    private void call(Owner owner, Runnable work) {
-        try {
-            work.run();
-        } catch (RuntimeException | LinkageError e) {
-            if (owner.firstFailure()) {
-                errors.accept("Something is wrong in " + owner.name + "; this is logged once", e);
-            }
         }
     }
 }

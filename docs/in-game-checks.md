@@ -55,6 +55,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | A scar shows as another entry of one of the model's random attachment sets | Give a kind a scar with a `slot` and `attachment` its model has, let the rival escape from that damage and return | `HytaleRivals.scarred`: leave the look alone, the title still tells |
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | A body left from an earlier visit is taken out when it loads | Stop the server while a rival is out, start it again and go back there | `HytaleRivals.Tracker` |
+| Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
 ## Designed, not built yet
 

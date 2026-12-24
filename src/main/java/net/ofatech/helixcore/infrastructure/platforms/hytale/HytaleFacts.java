@@ -50,6 +50,21 @@ public final class HytaleFacts implements PlayerFacts {
                 false);
     }
 
+    private volatile net.ofatech.helixcore.application.kind.KindsService kinds;
+
+    /**
+     * @param kinds answers the conditions of addons
+     */
+    public void kinds(net.ofatech.helixcore.application.kind.KindsService kinds) {
+        this.kinds = kinds;
+    }
+
+    @Override
+    public java.util.Optional<Boolean> is(
+            PlayerId player, String kind, net.ofatech.helixcore.domain.model.kind.Values values) {
+        return kinds == null ? java.util.Optional.empty() : kinds.holds(player, kind, values);
+    }
+
     private volatile java.util.function.Predicate<String> flags = name -> false;
 
     private volatile java.util.function.Function<java.util.UUID, String> seasons = world -> "";

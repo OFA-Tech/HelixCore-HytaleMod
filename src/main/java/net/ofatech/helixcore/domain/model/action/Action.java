@@ -484,4 +484,17 @@ public sealed interface Action {
 
     /** Fires a signal for quests. */
     record Signal(String name, int amount) implements Action {}
+
+    /**
+     * An action of an addon, registered with {@code api.kinds()}.
+     *
+     * @param kind its id, such as {@code mymod:shockwave}
+     * @param values what the pack or the code wrote for it
+     */
+    record Custom(String kind, net.ofatech.helixcore.domain.model.kind.Values values) implements Action {
+
+        public Custom {
+            net.ofatech.helixcore.domain.model.kind.Values.kindId(kind);
+        }
+    }
 }

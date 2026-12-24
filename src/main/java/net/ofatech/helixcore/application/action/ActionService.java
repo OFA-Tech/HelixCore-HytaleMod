@@ -75,6 +75,7 @@ public final class ActionService implements ActionsApi {
     private volatile BiConsumer<java.time.Duration, Runnable> later = (delay, work) -> {};
     private volatile BiConsumer<PlayerId, Action.Flag> flags = (player, flag) -> {};
     private volatile BiConsumer<PlayerId, Action> uniques = (player, action) -> {};
+    private volatile BiConsumer<PlayerId, Action.Custom> customs = (player, action) -> {};
     private volatile net.ofatech.helixcore.domain.ports.PlayerFacts facts;
 
     private final Map<String, List<List<Action>>> reactions = new java.util.concurrent.ConcurrentHashMap<>();
@@ -151,6 +152,13 @@ public final class ActionService implements ActionsApi {
      */
     public void later(BiConsumer<java.time.Duration, Runnable> scheduler) {
         later = scheduler;
+    }
+
+    /**
+     * @param handler receives the player and an action of an addon
+     */
+    public void onCustom(BiConsumer<PlayerId, Action.Custom> handler) {
+        customs = handler;
     }
 
     /**
@@ -249,6 +257,7 @@ public final class ActionService implements ActionsApi {
                                 facts != null && branch.when().holds(player, facts)
                                         ? branch.then()
                                         : branch.otherwise());
+                    case Action.Custom custom -> customs.accept(player, custom);
                     case Action.Respec respec -> progress.respec(player, respec.treeId());
                     case Action.Reveal reveal -> progress.reveal(player, reveal.treeId(), reveal.nodeId());
                     default -> world.run(player, action);

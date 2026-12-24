@@ -25,6 +25,7 @@ import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.PacksApi;
 import net.ofatech.helixcore.api.kit.ScriptedAbility;
+import net.ofatech.helixcore.application.kind.KindsService;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.Charge;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -47,6 +48,7 @@ import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
 import net.ofatech.helixcore.domain.model.item.Weapon;
+import net.ofatech.helixcore.domain.model.kind.Values;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.model.need.Air;
@@ -111,6 +113,49 @@ public final class JsonPacks implements PacksApi {
      */
     public void spellParts(java.util.function.Consumer<Object> spellParts) {
         this.spellParts = spellParts;
+    }
+
+    // Both guarded by this. The uses by pack and place, until started(...) says every mod is there.
+    private final Map<String, List<PackKinds.Use>> unchecked = new LinkedHashMap<>();
+    private KindCheck kindCheck;
+
+    /** Says what is wrong with an entry that uses a kind of an addon. */
+    @FunctionalInterface
+    public interface KindCheck {
+
+        Optional<String> problem(KindsService.Type type, String kind, Values values);
+    }
+
+    /**
+     * Every mod is there now: looks at the kinds that the packs loaded so far use, and from here on at those of each
+     * pack as it is loaded. At load time an unknown kind says nothing, since its mod registers it later.
+     *
+     * @return one line per entry whose kind is missing or finds something wrong
+     */
+    public synchronized List<String> started(KindCheck check) {
+        kindCheck = check;
+        List<String> problems = new ArrayList<>();
+        unchecked.forEach((place, uses) -> check(place, uses, problems));
+        unchecked.clear();
+        return problems;
+    }
+
+    private void check(String place, List<PackKinds.Use> uses, List<String> problems) {
+        for (PackKinds.Use use : uses) {
+            kindCheck
+                    .problem(use.type(), use.kind(), use.values())
+                    .ifPresent(problem -> problems.add(place + ": " + problem));
+        }
+    }
+
+    // Looks at the kinds of an entry that was read, or keeps them until every mod is there.
+    private synchronized void uses(String place, JsonObject entry, List<String> problems) {
+        List<PackKinds.Use> uses = PackKinds.in(entry);
+        if (kindCheck != null) {
+            check(place, uses, problems);
+        } else if (!uses.isEmpty()) {
+            unchecked.put(place, uses);
+        }
     }
 
     private static Map<String, Double> scales(JsonObject o) {
@@ -464,7 +509,7 @@ public final class JsonPacks implements PacksApi {
                                 new Weakness(
                                         text(o, "id"),
                                         text(o, "name"),
-                                        condition(text(o, "when")),
+                                        when(o, this::condition),
                                         text(o, "warning", ""),
                                         actions(o, "whileExposed"),
                                         gives(o))));
@@ -502,7 +547,7 @@ public final class JsonPacks implements PacksApi {
                                 text(o, "gene"),
                                 Gene.Expression.valueOf(
                                         text(o, "state", "active").toUpperCase(Locale.ROOT)),
-                                condition(text(o, "when")))));
+                                when(o, this::condition))));
         each(
                 pack,
                 "species",
@@ -711,7 +756,7 @@ public final class JsonPacks implements PacksApi {
                                     rings,
                                     points,
                                     itemCosts(o),
-                                    o.has("when") ? Optional.of(condition(text(o, "when"))) : Optional.empty(),
+                                    o.has("when") ? Optional.of(when(o, this::condition)) : Optional.empty(),
                                     o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
                                     actions(o, "do")));
         });
@@ -1054,7 +1099,10 @@ public final class JsonPacks implements PacksApi {
         List<Requirement> needs = new ArrayList<>();
         for (JsonElement element : array(node, "needs")) {
             JsonObject n = element.getAsJsonObject();
-            if (n.has("level")) {
+            if (n.has("kind")) {
+                needs.add(new Requirement.Custom(
+                        text(n, "kind"), PackKinds.values(n, "kind", "label"), text(n, "label")));
+            } else if (n.has("level")) {
                 needs.add(new Requirement.Level((int) number(n, "level")));
             } else if (n.has("standing")) {
                 needs.add(new Requirement.InStanding(
@@ -1118,7 +1166,7 @@ public final class JsonPacks implements PacksApi {
                         text(o, "energy"),
                         number(o, "drain", 0),
                         number(o, "refill", 0),
-                        condition(text(o, "when")),
+                        when(o, this::condition),
                         "",
                         List.of(),
                         List.of())
@@ -1126,6 +1174,26 @@ public final class JsonPacks implements PacksApi {
         return need.withWarning(text(o, "warning", ""))
                 .withWhileEmpty(actions(o, "whileEmpty"))
                 .withPenalties(gives(o));
+    }
+
+    // One condition or a list of which all must hold; each is a text, or an object for one of an addon with fields.
+    private static GeneTrigger.Condition when(
+            JsonObject o, java.util.function.Function<String, GeneTrigger.Condition> read) {
+        if (!(o.get("when") instanceof JsonArray list)) {
+            return one(o.get("when"), o, read);
+        }
+        return list.asList().stream()
+                .map(element -> one(element, o, read))
+                .reduce(GeneTrigger.Condition::and)
+                .orElseThrow(() -> new DomainException("when is an empty list"));
+    }
+
+    private static GeneTrigger.Condition one(
+            JsonElement when, JsonObject o, java.util.function.Function<String, GeneTrigger.Condition> read) {
+        if (when instanceof JsonObject fields) {
+            return GeneTrigger.Condition.is(text(fields, "is"), PackKinds.values(fields, "is"));
+        }
+        return read.apply(when == null ? text(o, "when") : when.getAsString());
     }
 
     private GeneTrigger.Condition condition(String when) {
@@ -1148,6 +1216,7 @@ public final class JsonPacks implements PacksApi {
         String[] parts = when.split(":", 2);
         return switch (parts[0]) {
             case "not" -> plain(parts[1]).not();
+            case "is" -> GeneTrigger.Condition.is(parts[1].trim(), Values.NONE);
             case "flag" -> GeneTrigger.Condition.flag(parts[1].trim());
             case "aged" -> {
                 String[] of = parts[1].split(",", 2);
@@ -1195,7 +1264,7 @@ public final class JsonPacks implements PacksApi {
                         .toArray());
             default ->
                 throw new DomainException(
-                        "when must be not:<when>, aged:<id>,<days>, flag:<name>, has-item:<id>,<count>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
+                        "when must be not:<when>, is:<mod>:<condition>, aged:<id>,<days>, flag:<name>, has-item:<id>,<count>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
                                 + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
@@ -1206,7 +1275,9 @@ public final class JsonPacks implements PacksApi {
         List<Contribution> gives = new ArrayList<>();
         for (JsonElement element : array(o, "gives")) {
             JsonObject g = element.getAsJsonObject();
-            if (g.has("ability")) {
+            if (g.has("kind")) {
+                gives.add(new Contribution.Custom(text(g, "kind"), PackKinds.values(g, "kind")));
+            } else if (g.has("ability")) {
                 gives.add(new Contribution.AbilityGrant(text(g, "ability")));
             } else if (g.has("trait")) {
                 gives.add(new Contribution.TraitBonus(text(g, "trait"), number(g, "value")));
@@ -1251,6 +1322,10 @@ public final class JsonPacks implements PacksApi {
         List<Action> actions = new ArrayList<>();
         for (JsonElement element : array(o, key)) {
             JsonObject a = element.getAsJsonObject();
+            if (PackKinds.addon(text(a, "do"))) {
+                actions.add(new Action.Custom(text(a, "do"), PackKinds.values(a, "do")));
+                continue;
+            }
             Action.Target target = Action.Target.valueOf(
                     text(a, "target", "self").replace('-', '_').toUpperCase(Locale.ROOT));
             double range = number(a, "range", 0);
@@ -1332,7 +1407,7 @@ public final class JsonPacks implements PacksApi {
                                     Summon.Order.valueOf(text(a, "order").toUpperCase(Locale.ROOT)));
                         case "claim" -> new Action.Claim(text(a, "unique"));
                         case "renounce" -> new Action.Renounce(text(a, "unique"));
-                        case "if" -> new Action.If(plain(text(a, "when")), actions(a, "then"), actions(a, "else"));
+                        case "if" -> new Action.If(when(a, JsonPacks::plain), actions(a, "then"), actions(a, "else"));
                         case "respec" -> new Action.Respec(text(a, "tree"));
                         case "afflict" -> new Action.Afflict(text(a, "id"));
                         case "cure" -> new Action.Cure(text(a, "id"));
@@ -1345,8 +1420,7 @@ public final class JsonPacks implements PacksApi {
     }
 
     // One wrong entry is reported with where it is and does not stop the rest.
-    private static void each(
-            JsonObject pack, String key, String name, List<String> problems, Consumer<JsonObject> register) {
+    private void each(JsonObject pack, String key, String name, List<String> problems, Consumer<JsonObject> register) {
         JsonArray entries;
         try {
             entries = array(pack, key);
@@ -1356,7 +1430,9 @@ public final class JsonPacks implements PacksApi {
         }
         for (int index = 0; index < entries.size(); index++) {
             try {
-                register.accept(entries.get(index).getAsJsonObject());
+                JsonObject entry = entries.get(index).getAsJsonObject();
+                register.accept(entry);
+                uses(name + ": " + key + "[" + index + "]", entry, problems);
             } catch (RuntimeException e) {
                 problems.add(name + ": " + key + "[" + index + "]: " + e.getMessage());
             }

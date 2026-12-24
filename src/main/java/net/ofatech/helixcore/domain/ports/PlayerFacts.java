@@ -63,6 +63,16 @@ public interface PlayerFacts {
         return false;
     }
 
+    /**
+     * @param kind the id of a condition of an addon
+     * @param values what the pack wrote for it
+     * @return whether it holds for the player; empty if nobody can say, because its mod is missing or failed
+     */
+    default java.util.Optional<Boolean> is(
+            PlayerId player, String kind, net.ofatech.helixcore.domain.model.kind.Values values) {
+        return java.util.Optional.empty();
+    }
+
     /** The farthest {@link #blockNear} looks, in blocks; a larger radius is cut to this. */
     int FARTHEST_BLOCK = 8;
 

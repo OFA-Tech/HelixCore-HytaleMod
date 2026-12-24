@@ -21,6 +21,38 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
 
         boolean holds(PlayerId player, PlayerFacts facts);
 
+        /**
+         * @param kind the id of a condition of an addon, registered with {@code api.kinds()}
+         * @param values what it is asked with
+         */
+        static Condition is(String kind, net.ofatech.helixcore.domain.model.kind.Values values) {
+            return asking((player, facts) -> facts.is(player, kind, values));
+        }
+
+        /** A condition that may have no answer. */
+        private static Condition asking(
+                java.util.function.BiFunction<PlayerId, PlayerFacts, java.util.Optional<Boolean>> question) {
+            return new Condition() {
+                @Override
+                public boolean holds(PlayerId player, PlayerFacts facts) {
+                    return ask(player, facts).orElse(false);
+                }
+
+                @Override
+                public java.util.Optional<Boolean> ask(PlayerId player, PlayerFacts facts) {
+                    return question.apply(player, facts);
+                }
+            };
+        }
+
+        /**
+         * @return whether it holds; empty if that depends on an addon that is missing or failed, and then it does
+         *     not hold, and neither does its {@link #not()}
+         */
+        default java.util.Optional<Boolean> ask(PlayerId player, PlayerFacts facts) {
+            return java.util.Optional.of(holds(player, facts));
+        }
+
         static Condition inSunlight() {
             return (player, facts) -> facts.inSunlight(player);
         }
@@ -141,15 +173,29 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
         }
 
         default Condition and(Condition other) {
-            return (player, facts) -> holds(player, facts) && other.holds(player, facts);
+            return asking((player, facts) -> {
+                java.util.Optional<Boolean> first = ask(player, facts);
+                if (first.isPresent() && !first.get()) {
+                    return first;
+                }
+                java.util.Optional<Boolean> second = other.ask(player, facts);
+                return first.isPresent() || second.isPresent() && !second.get() ? second : first;
+            });
         }
 
         default Condition or(Condition other) {
-            return (player, facts) -> holds(player, facts) || other.holds(player, facts);
+            return asking((player, facts) -> {
+                java.util.Optional<Boolean> first = ask(player, facts);
+                if (first.isPresent() && first.get()) {
+                    return first;
+                }
+                java.util.Optional<Boolean> second = other.ask(player, facts);
+                return first.isPresent() || second.isPresent() && second.get() ? second : first;
+            });
         }
 
         default Condition not() {
-            return (player, facts) -> !holds(player, facts);
+            return asking((player, facts) -> ask(player, facts).map(held -> !held));
         }
     }
 

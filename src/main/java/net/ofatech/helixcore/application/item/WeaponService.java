@@ -19,6 +19,7 @@ import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.item.Weapon;
+import net.ofatech.helixcore.domain.model.progress.AskedFacts;
 import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -116,7 +117,12 @@ public final class WeaponService implements WeaponsApi {
     @Override
     public Result<Weapon.Stage> evolve(PlayerId player, String weaponId) {
         // Asked before the lock, as in onSignal.
-        Requirement.Facts who = facts.apply(player);
+        Weapon asked = weapons.get(weaponId);
+        Requirement.Facts who = AskedFacts.of(
+                facts.apply(player),
+                asked == null
+                        ? java.util.stream.Stream.empty()
+                        : asked.stages().stream().flatMap(stage -> stage.needs().stream()));
         synchronized (this) {
             return evolve(player, weaponId, who);
         }

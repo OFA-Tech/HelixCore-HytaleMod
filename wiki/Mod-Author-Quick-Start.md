@@ -79,7 +79,7 @@ HelixCoreApi.find().ifPresent(api -> {
 | `creatures()`, `summons()` | [NPCs and summons](Creatures-And-Summons) |
 | `memory()` | [Creatures that remember](Creatures-And-Summons#creatures-that-remember) |
 | `encounters()` | [Encounter rewards](Creatures-And-Summons#encounter-rewards) |
-| `packs()` | [Data packs](Data-Packs) |
+| `packs()`, `kinds()` | [Data packs](Data-Packs) and [kinds of your own](Data-Packs#kinds-from-other-mods) |
 
 Every public type has Javadoc.
 

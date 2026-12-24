@@ -280,6 +280,25 @@ abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("
 
 `api.actions().run(player, actions)` runs them from your own ability's code.
 
+## Your own kinds (`api.kinds()`)
+
+Packs can use actions, needs, conditions and gives that your mod invents. Register them in `setup()`, with your mod in
+front of the id:
+
+```java
+KindsApi kinds = api.kinds();
+kinds.action("mymod", 0, "mymod:shockwave", (player, values) -> shake(player, values.number("radius", 5)));
+kinds.requirement("mymod", 0, "mymod:bloodline-age", (player, values) -> age(player) >= values.number("min"));
+kinds.condition("mymod", 0, "mymod:full-moon", (player, values) -> moon.full());
+```
+
+`contribution(...)` takes an `apply` and an `undo`. Actions and contributions run on the thread of the holder's world;
+requirements and conditions must answer at once and must not call HelixCore. Override `check(values)` to tell the admin
+what is wrong with a pack when the server starts. In code, use the `Custom` record of `Action`, `Requirement` and
+`Contribution`, and `GeneTrigger.Condition.is(id, values)`.
+
+`Action`, `Requirement` and `Contribution` can get new cases: give a `switch` over them a `default`.
+
 ## Data packs (`api.packs()`)
 
 The same content as JSON instead of Java: see [Data packs](../wiki/Data-Packs.md).

@@ -10,14 +10,17 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Addon;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.kind.KindsService;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
 import net.ofatech.helixcore.domain.model.power.Contribution.EnergyAccess;
@@ -42,10 +45,11 @@ public final class PowerService implements PowersApi {
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
     private final Entries<Registered> traitEffects;
     // Until lasting(...) says where the worlds are, nobody is in one.
-    private volatile Lasting lasting =
-            new Lasting(this::wanted, (holder, work) -> false, Runnable::run, (message, error) -> {});
+    private volatile Lasting lasting = new Lasting(this::wanted, (holder, work) -> false, Runnable::run);
+    private volatile BiConsumer<String, Throwable> errors = (message, error) -> {};
+    private volatile KindsService kinds;
 
-    private record Registered(Lasting.Owner owner, TraitEffect effect) {}
+    private record Registered(Addon owner, TraitEffect effect) {}
 
     public PowerService(Tables tables, AbilityService abilities, TraitEffects effects) {
         traits = new Entries<>(tables, "traits", "Traits");
@@ -64,6 +68,12 @@ public final class PowerService implements PowersApi {
         return Optional.ofNullable(traits.get(traitId));
     }
 
+    /** @param kinds the kinds of contributions addons registered */
+    public void kinds(KindsService kinds) {
+        this.kinds = kinds;
+        kinds.onContributions(this::settleAll);
+    }
+
     @Override
     public Subscription effect(String modId, int priority, String traitId, TraitEffect effect) {
         Guard.notNull(effect, "effect");
@@ -71,7 +81,11 @@ public final class PowerService implements PowersApi {
                 modId,
                 priority,
                 traitId,
-                new Registered(new Lasting.Owner("the effect of " + modId + " on the trait " + traitId), effect));
+                new Registered(
+                        new Addon(
+                                "the effect of " + modId + " on the trait " + traitId,
+                                (message, error) -> errors.accept(message, error)),
+                        effect));
         settleAll();
         return () -> {
             entry.close();
@@ -89,6 +103,21 @@ public final class PowerService implements PowersApi {
     // What addons should be doing to a holder now.
     private Map<String, Lasting.Wanted> wanted(PlayerId holder) {
         Map<String, Lasting.Wanted> wanted = new TreeMap<>();
+        if (kinds != null) {
+            for (Contribution contribution : of(holder)) {
+                if (contribution instanceof Contribution.Custom custom) {
+                    // The fields are part of the key: equal ones count once, others are a thing of their own.
+                    kinds.contribution(custom.kind())
+                            .ifPresent(found -> wanted.put(
+                                    "kind " + custom,
+                                    new Lasting.Wanted(
+                                            found.addon(),
+                                            custom,
+                                            () -> found.kind().apply(holder, custom.values()),
+                                            () -> found.kind().undo(holder, custom.values()))));
+                }
+            }
+        }
         if (traitEffects.isEmpty()) {
             return wanted;
         }
@@ -116,10 +145,9 @@ public final class PowerService implements PowersApi {
      * @param errors receives what an addon threw
      */
     public void lasting(
-            Lasting.Worlds worlds,
-            java.util.concurrent.Executor away,
-            java.util.function.BiConsumer<String, Throwable> errors) {
-        lasting = new Lasting(this::wanted, worlds, away, errors);
+            Lasting.Worlds worlds, java.util.concurrent.Executor away, BiConsumer<String, Throwable> errors) {
+        lasting = new Lasting(this::wanted, worlds, away);
+        this.errors = errors;
     }
 
     @Override
@@ -199,6 +227,7 @@ public final class PowerService implements PowersApi {
             case Contribution.EnergyDenied denied -> denied.resource();
             case Contribution.Look look -> look.feature();
             case Contribution.Trail trail -> trail.effectId();
+            case Contribution.Custom custom -> custom.kind();
         };
     }
 

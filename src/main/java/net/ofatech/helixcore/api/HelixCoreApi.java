@@ -196,6 +196,11 @@ public interface HelixCoreApi {
     NeedsApi needs();
 
     /**
+     * @return kinds of actions, requirements, conditions and contributions your mod invents, for packs and code
+     */
+    KindsApi kinds();
+
+    /**
      * @return loading content written as JSON
      */
     PacksApi packs();

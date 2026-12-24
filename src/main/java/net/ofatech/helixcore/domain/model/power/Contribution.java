@@ -1,5 +1,7 @@
 package net.ofatech.helixcore.domain.model.power;
 
+import net.ofatech.helixcore.domain.model.kind.Values;
+
 /**
  * One thing a source gives a player while it applies. Expressed genes, bought skill nodes and other sources all
  * speak in contributions, so what a player has is always the sum of their sources and never a stored copy.
@@ -32,4 +34,17 @@ public sealed interface Contribution {
      * lasts: the streak behind a speedster, the glow of a suit, the aura of a form.
      */
     record Trail(String effectId) implements Contribution {}
+
+    /**
+     * Something an addon invented, registered with {@code api.kinds()}.
+     *
+     * @param kind its id, such as {@code mymod:aura}
+     * @param values what the pack or the code wrote for it
+     */
+    record Custom(String kind, Values values) implements Contribution {
+
+        public Custom {
+            Values.kindId(kind);
+        }
+    }
 }

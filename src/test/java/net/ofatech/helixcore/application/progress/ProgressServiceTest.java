@@ -16,6 +16,7 @@ import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -96,6 +97,38 @@ class ProgressServiceTest {
                 .isEqualTo(new SkillTree.State(0, Set.of("demo:hunter/tough", "demo:hunter/pounce")));
         assertThat(powers.trait(ANA, "demo:health")).isEqualTo(10);
         assertThat(abilities.of(ANA).granted()).containsExactly("demo:pounce");
+    }
+
+    @Test
+    void anAddonIsAskedAboutItsNeedsWithoutTheLock() {
+        List<Boolean> locked = new java.util.ArrayList<>();
+        progress.requirements(player -> facts(need -> {
+            locked.add(Thread.holdsLock(progress));
+            return java.util.Optional.empty();
+        }));
+        Requirement elder =
+                new Requirement.Custom("mymod:elder", net.ofatech.helixcore.domain.model.kind.Values.NONE, "an elder");
+        SkillTree.Node asks = new SkillTree.Node("asks", "Asks", 0, Set.of(), List.of()).withNeeds(List.of(elder));
+        progress.register(new SkillTree("demo:elders", "Elders", List.of(asks)));
+
+        assertThat(progress.buy(ANA, "demo:elders", "asks").isSuccess()).isTrue();
+        progress.load(ANA);
+        progress.respec(ANA, "demo:elders");
+        assertThat(locked).hasSize(3).containsOnly(false);
+    }
+
+    private static Requirement.Facts facts(
+            java.util.function.Function<Requirement.Custom, java.util.Optional<String>> unmet) {
+        return (Requirement.Facts) java.lang.reflect.Proxy.newProxyInstance(
+                ProgressServiceTest.class.getClassLoader(),
+                new Class<?>[] {Requirement.Facts.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "unmet" -> unmet.apply((Requirement.Custom) args[0]);
+                    case "level" -> 0;
+                    case "age" -> 0L;
+                    case "chosen", "owns", "flag" -> false;
+                    default -> 0.0;
+                });
     }
 
     @Test

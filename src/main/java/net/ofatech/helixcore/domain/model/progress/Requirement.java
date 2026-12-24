@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.model.progress;
 
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.kind.Values;
 
 /**
  * Something a player must be, beyond owning other nodes, before a node of a skill tree can be bought: a level, a
@@ -79,6 +80,13 @@ public sealed interface Requirement {
         default boolean flag(String name) {
             return false;
         }
+
+        /**
+         * @return what the player is told about a requirement of an addon; empty if it is met
+         */
+        default Optional<String> unmet(Custom need) {
+            return Optional.of(need.text());
+        }
     }
 
     /**
@@ -91,6 +99,31 @@ public sealed interface Requirement {
      * @return the requirement in words, shown whether or not it holds
      */
     String text();
+
+    /**
+     * A requirement of an addon, registered with {@code api.kinds()}.
+     *
+     * @param kind its id, such as {@code mymod:bloodline-age}
+     * @param values what the pack or the code wrote for it
+     * @param label what players read, such as {@code an elder}
+     */
+    record Custom(String kind, Values values, String label) implements Requirement {
+
+        public Custom {
+            Values.kindId(kind);
+            Guard.notBlank(label, "label");
+        }
+
+        @Override
+        public Optional<String> unmet(Facts facts) {
+            return facts.unmet(this);
+        }
+
+        @Override
+        public String text() {
+            return "Requires " + label;
+        }
+    }
 
     /** At least a level. */
     record Level(int min) implements Requirement {
