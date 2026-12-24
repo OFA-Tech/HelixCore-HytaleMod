@@ -13,6 +13,9 @@ systems, so anything that fires a signal works with all of them.
 | `kill:player` | it was a player | 1 |
 | `kill-level` | it was a [creature](Creatures-And-Summons) with a level | that level |
 | `death` | the player died | 1 |
+| `hit` | the player hit something | 1 |
+| `hurt` | somebody hurt the player | 1 |
+| `harmed` | something else did, such as a fall or fire | 1 |
 | `ability:<id>` | an ability was used | 1 |
 | `combo:<id>` | a combo was completed | 1 |
 | `form:<id>` | a form was entered | 1 |
@@ -39,5 +42,6 @@ them `yourmod:what`.
 | pay group experience | `groups.reward(signal, xp)` |
 | count for group members nearby too | `groups.share(signal, radius)` |
 | run actions | `api.actions().on(signal, actions)` |
+| run your own code | `api.signals().listen(modId, signal, listener)`: it hears who, how much and why, but cannot change it |
 
-All of these can be written in a [data pack](Data-Packs): `quests`, `leveling.xp`, `groups` and `reactions`.
+All of these but the last can be written in a [data pack](Data-Packs): `quests`, `leveling.xp`, `groups` and `reactions`.

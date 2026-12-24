@@ -180,6 +180,26 @@ class ProgressServiceTest {
         assertThat(progress.skills(ANA).bought()).contains("demo:gates/gate");
     }
 
+    @Test
+    void theCodeOfOtherModsIsToldAfterEverythingHasCountedAndNotOfWhatIsOnlyCounted() {
+        List<String> order = new java.util.ArrayList<>();
+        progress.start(ANA, "demo:first-hunt");
+        progress.onSignal((player, signal, amount) -> order.add("counted " + signal));
+        progress.teller((player, signal, amount, details) -> order.add("told " + signal + " " + details.what() + " "
+                + progress.quests(ANA).progress().get("demo:first-hunt").get("demo:fed")));
+
+        progress.signal(ANA, "demo:fed", 1);
+        progress.signal(ANA, "demo:fed", 1, new SignalService.Details(null, "Wolf", null, null, null));
+        progress.count(ANA, "demo:fed", 1);
+        assertThat(order)
+                .containsExactly(
+                        "counted demo:fed",
+                        "told demo:fed null 1",
+                        "counted demo:fed",
+                        "told demo:fed Wolf 2",
+                        "counted demo:fed");
+    }
+
     // The checks of the gates of this test, by kind.
     private final Map<String, java.util.function.BooleanSupplier> met = new java.util.HashMap<>();
 

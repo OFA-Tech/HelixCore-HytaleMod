@@ -280,6 +280,25 @@ abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("
 
 `api.actions().run(player, actions)` runs them from your own ability's code.
 
+## Hearing what happens (`api.signals()`)
+
+`listen(modId, signal, listener)` calls your code for every signal of exactly that name; the names are in
+[Signals](../wiki/Signals.md).
+
+```java
+Subscription kills = api.signals().listen("mymod", "kill", event ->
+        event.what().ifPresent(role -> remember(event.player(), role, event.damage().orElse(0))));
+```
+
+- `hit`, `hurt`, `harmed`, `kill` and `death` also know the damage done and its cause. All but `harmed`, and a `death`
+  that nobody caused, know the other side too.
+- A listener hears what already happened and cannot change or cancel it. It runs on a thread of its own, so go to the
+  world's thread before you touch the game, and do not wait: a slow listener delays those of every mod.
+- At most 1024 events wait. When that is full, listeners miss the new ones, and the log names the slowest mod once.
+  Quests, experience and everything HelixCore saves never miss any, so count with a quest or a flag.
+- `hit` and `hurt` reach quests before resistances, and listeners after them. A hit that is resisted completely counts
+  for a quest, but no listener hears it.
+
 ## Your own kinds (`api.kinds()`)
 
 Packs can use actions, needs, conditions and gives that your mod invents. Register them in `setup()`, with your mod in
@@ -293,10 +312,10 @@ kinds.condition("mymod", 0, "mymod:full-moon", (player, values) -> moon.full());
 ```
 
 `contribution(...)` takes an `apply` and an `undo`. Actions and contributions run on the thread of the holder's world;
-requirements and conditions must answer at once and must not call HelixCore. The needs of
-nodes that buy themselves are asked again after every purchase and reset, so a node whose need the purchase meets
-opens with it. Override `check(values)` to tell the admin what is wrong with a pack when the server starts. In code, use the `Custom` record of `Action`, `Requirement` and
-`Contribution`, and `GeneTrigger.Condition.is(id, values)`.
+requirements and conditions must answer at once and must not call HelixCore. The needs of nodes that buy themselves are
+asked again after every purchase and reset, so a node whose need the purchase meets opens with it. Override
+`check(values)` to tell the admin what is wrong with a pack when the server starts. In code, use the `Custom` record of
+`Action`, `Requirement` and `Contribution`, and `GeneTrigger.Condition.is(id, values)`.
 
 `Action`, `Requirement` and `Contribution` can get new cases: give a `switch` over them a `default`.
 

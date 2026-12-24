@@ -2,27 +2,37 @@ package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EcsEvent;
 import com.hypixel.hytale.component.system.EntityEventSystem;
 import com.hypixel.hytale.component.system.ICancellableEcsEvent;
 import com.hypixel.hytale.protocol.InteractionType;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.event.events.ecs.CraftRecipeEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.DiscoverZoneEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.DropItemEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.InteractivelyPickupItemEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.InventoryChangeEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.RespawnEvent;
+import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageCause;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.interaction.event.InteractionChainStartEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.progress.SignalService;
 
 /**
  * Turns what the game announces about a player into signals, so quests, journeys and standings can count them:
@@ -91,6 +101,85 @@ public final class HytaleSignals {
                 }) {},
                 new Heard<InventoryChangeEvent>(
                         InventoryChangeEvent.class, errors, (player, event) -> inventory.accept(player)) {});
+    }
+
+    /**
+     * What is known about damage.
+     *
+     * @param other who is on the other side, if anybody
+     */
+    static SignalService.Details details(
+            @Nullable Damage damage, @Nullable Ref<EntityStore> other, Store<EntityStore> store) {
+        boolean there = other != null && other.isValid();
+        UUIDComponent id = there ? store.getComponent(other, UUIDComponent.getComponentType()) : null;
+        NPCComponent npc = there ? store.getComponent(other, NPCComponent.getComponentType()) : null;
+        boolean player = there && store.getComponent(other, PlayerRef.getComponentType()) != null;
+        DamageCause cause = damage == null ? null : DamageCause.getAssetMap().getAsset(damage.getDamageCauseIndex());
+        return new SignalService.Details(
+                id == null ? null : PlayerId.of(id.getUuid()),
+                player ? "player" : npc == null ? null : npc.getNPCTypeId(),
+                damage == null ? null : (double) damage.getAmount(),
+                cause == null ? null : cause.getId(),
+                null);
+    }
+
+    /**
+     * Hears the damage that was really done: {@code hit} for the player who did it, {@code hurt} for the player it was
+     * done to, or {@code harmed} if nobody did it, such as a fall.
+     */
+    public static final class Blows extends DamageEventSystem {
+
+        /** Hears one side of it. */
+        @FunctionalInterface
+        public interface Listener {
+            void heard(PlayerId player, String signal, SignalService.Details details);
+        }
+
+        private final Listener listener;
+
+        public Blows(Listener listener) {
+            this.listener = listener;
+        }
+
+        @Nullable
+        @Override
+        public SystemGroup<EntityStore> getGroup() {
+            DamageModule damage = DamageModule.get();
+            return damage == null ? null : damage.getInspectDamageGroup();
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return Query.and(EntityStatMap.getComponentType());
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (damage.isCancelled() || damage.getAmount() <= 0) {
+                return;
+            }
+            boolean done = damage.getSource() instanceof Damage.EntitySource;
+            Ref<EntityStore> attacker =
+                    damage.getSource() instanceof Damage.EntitySource source ? source.getRef() : null;
+            PlayerRef hitter = attacker == null || !attacker.isValid()
+                    ? null
+                    : store.getComponent(attacker, PlayerRef.getComponentType());
+            if (hitter != null) {
+                listener.heard(
+                        PlayerId.of(hitter.getUuid()), "hit", details(damage, chunk.getReferenceTo(index), store));
+            }
+            PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
+            if (hurt != null) {
+                // An attacker who is gone by now, as behind an old arrow, still did it.
+                listener.heard(PlayerId.of(hurt.getUuid()), done ? "hurt" : "harmed", details(damage, attacker, store));
+            }
+        }
     }
 
     /**

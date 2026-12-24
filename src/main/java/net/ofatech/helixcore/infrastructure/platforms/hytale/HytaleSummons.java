@@ -34,6 +34,7 @@ import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.progress.SignalService;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.joml.Vector3d;
 
@@ -218,18 +219,18 @@ public final class HytaleSummons implements Summoner {
         /** Hears a kill: who killed, the entity id of what died if it has one, and its NPC role or {@code player}. */
         @FunctionalInterface
         public interface Listener {
-            void killed(UUID killer, @Nullable UUID victim, String what);
+            void killed(UUID killer, @Nullable UUID victim, String what, SignalService.Details details);
         }
 
         private final Listener listener;
 
-        private final java.util.function.Consumer<UUID> deaths;
+        private final BiConsumer<UUID, SignalService.Details> deaths;
 
         /**
          * @param listener hears kills made by players
          * @param deaths hears every player who died, whatever killed them
          */
-        public Kills(Listener listener, java.util.function.Consumer<UUID> deaths) {
+        public Kills(Listener listener, BiConsumer<UUID, SignalService.Details> deaths) {
             this.listener = listener;
             this.deaths = deaths;
         }
@@ -247,10 +248,17 @@ public final class HytaleSummons implements Summoner {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
             PlayerRef dead = store.getComponent(ref, PlayerRef.getComponentType());
-            if (dead != null) {
-                deaths.accept(dead.getUuid());
-            }
             Damage death = component.getDeathInfo();
+            if (dead != null) {
+                deaths.accept(
+                        dead.getUuid(),
+                        HytaleSignals.details(
+                                death,
+                                death != null && death.getSource() instanceof Damage.EntitySource by
+                                        ? by.getRef()
+                                        : null,
+                                store));
+            }
             if (death == null || !(death.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }
@@ -267,7 +275,8 @@ public final class HytaleSummons implements Summoner {
             String what = npc != null && npc.getNPCTypeId() != null
                     ? npc.getNPCTypeId()
                     : store.getComponent(ref, PlayerRef.getComponentType()) != null ? "player" : "";
-            listener.killed(player.getUuid(), id == null ? null : id.getUuid(), what);
+            listener.killed(
+                    player.getUuid(), id == null ? null : id.getUuid(), what, HytaleSignals.details(death, ref, store));
         }
     }
 

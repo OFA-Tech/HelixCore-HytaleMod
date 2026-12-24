@@ -56,6 +56,9 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | A body left from an earlier visit is taken out when it loads | Stop the server while a rival is out, start it again and go back there | `HytaleRivals.Tracker` |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
+| In Hytale's "inspect" stage the damage is final, and a hit on somebody already dead is cancelled | Listen to `hit`, hit an armoured creature and compare the damage with the health it lost | `HytaleSignals.Blows` |
+| Falling, burning and drowning have no attacker, so they are `harmed` and not `hurt` | Listen to both, fall from a height and stand in fire | `HytaleSignals.Blows`: tell them apart by the cause |
+| A death still knows its damage and who did it when our death system hears it | Listen to `death` and `kill`, die to a creature and kill one | `HytaleSummons.Kills`: leave the details empty |
 
 ## Designed, not built yet
 

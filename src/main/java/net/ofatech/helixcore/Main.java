@@ -48,6 +48,7 @@ import net.ofatech.helixcore.api.PacksApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.ShopApi;
+import net.ofatech.helixcore.api.SignalsApi;
 import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.api.WeaponsApi;
@@ -100,6 +101,7 @@ import net.ofatech.helixcore.application.progress.HomeService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
+import net.ofatech.helixcore.application.progress.SignalService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.progress.TrainingService;
 import net.ofatech.helixcore.application.progress.TravelService;
@@ -199,6 +201,11 @@ public final class Main extends JavaPlugin {
     // Tells other mods of group changes. Its own thread, so a slow listener holds nothing else up.
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
+
+    // Tells the listeners of other mods of signals. Apart from the news, which our own work also runs on.
+    private final java.util.concurrent.ExecutorService listeners =
+            java.util.concurrent.Executors.newSingleThreadExecutor(
+                    Thread.ofPlatform().daemon().name("helixcore-signals").factory());
 
     // ControlCore's scheduler runs nothing faster than once a second; trails and drills need more often than that.
     private final java.util.concurrent.ScheduledExecutorService fast =
@@ -399,6 +406,19 @@ public final class Main extends JavaPlugin {
                 powers,
                 clock);
         progress.inventory(new HytaleItems(errors));
+        SignalService signals = new SignalService(listeners, System::nanoTime, errors);
+        progress.teller(signals::tell);
+        // What a hit did is known only at the end. Quests heard of it before resistances, except for harm that
+        // nobody did, which only this knows.
+        getEntityStoreRegistry()
+                .registerSystem(new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSignals.Blows(
+                        (player, signal, details) -> {
+                            if (signal.equals("harmed")) {
+                                progress.signal(player, signal, 1, details);
+                            } else {
+                                signals.tell(player, signal, 1, details);
+                            }
+                        }));
         LevelService levels = new LevelService(
                 tables,
                 new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY),
@@ -519,7 +539,7 @@ public final class Main extends JavaPlugin {
         AtomicReference<ContractService> contractsLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
-                        (killer, victim, what) -> {
+                        (killer, victim, what, details) -> {
                             PlayerId player = PlayerId.of(killer);
                             if (victim != null && uniquesLater.get() != null) {
                                 uniquesLater.get().onKill(player, PlayerId.of(victim));
@@ -527,9 +547,9 @@ public final class Main extends JavaPlugin {
                             if (victim != null && what.equals("player") && contractsLater.get() != null) {
                                 contractsLater.get().killed(player, PlayerId.of(victim));
                             }
-                            progress.signal(player, "kill", 1);
+                            progress.signal(player, "kill", 1, details);
                             if (!what.isEmpty()) {
-                                progress.signal(player, "kill:" + what, 1);
+                                progress.signal(player, "kill:" + what, 1, details);
                             }
                             // Worth experience by the level of what died, for creatures that have one.
                             if (victim != null) {
@@ -537,10 +557,10 @@ public final class Main extends JavaPlugin {
                                 creaturesLater
                                         .get()
                                         .level(PlayerId.of(victim))
-                                        .ifPresent(level -> progress.signal(player, "kill-level", level));
+                                        .ifPresent(level -> progress.signal(player, "kill-level", level, details));
                             }
                         },
-                        dead -> progress.signal(PlayerId.of(dead), "death", 1)));
+                        (dead, details) -> progress.signal(PlayerId.of(dead), "death", 1, details)));
         getEntityStoreRegistry().registerSystem(summonWorld.assist());
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
@@ -932,14 +952,14 @@ public final class Main extends JavaPlugin {
             }
         });
         // Every hit between holders is a signal, for meters such as rage: "hit" for the one who lands it and
-        // "hurt" for a player who takes it.
+        // "hurt" for a player who takes it. Other mods hear of it from HytaleSignals.Blows, with the damage done.
         dealt.onHit((attacker, hurt) -> {
             if (com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(attacker) != null) {
-                progress.signal(PlayerId.of(attacker), "hit", 1);
+                progress.count(PlayerId.of(attacker), "hit", 1);
             }
             if (hurt != null
                     && com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(hurt) != null) {
-                progress.signal(PlayerId.of(hurt), "hurt", 1);
+                progress.count(PlayerId.of(hurt), "hurt", 1);
             }
         });
         AfflictionService afflictions = new AfflictionService(
@@ -2578,6 +2598,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public SignalsApi signals() {
+                return signals;
+            }
+
+            @Override
             public PowersApi powers() {
                 return powers;
             }
@@ -2652,6 +2677,7 @@ public final class Main extends JavaPlugin {
     protected void shutdown() {
         fast.shutdownNow();
         news.shutdownNow();
+        listeners.shutdownNow();
         if (multiversalTale != null) {
             multiversalTale.close();
         }

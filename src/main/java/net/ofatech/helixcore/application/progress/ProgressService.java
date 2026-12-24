@@ -49,6 +49,7 @@ public final class ProgressService implements ProgressApi {
     private final Entries<Routine> routines;
     private final Map<PlayerId, Routine.State> routineStates = new ConcurrentHashMap<>();
     private final List<SignalListener> listeners = new CopyOnWriteArrayList<>();
+    private volatile Teller teller = (player, signal, amount, details) -> {};
     private volatile BiConsumer<PlayerId, List<Action>> penalties = (player, actions) -> {};
     private volatile Function<PlayerId, Requirement.Facts> requirements = player -> Requirement.Facts.NONE;
     private volatile Energy wallet = new Energy() {
@@ -65,6 +66,12 @@ public final class ProgressService implements ProgressApi {
     @FunctionalInterface
     public interface SignalListener {
         void heard(PlayerId player, String signal, int amount);
+    }
+
+    /** Passes a signal on, once everything here has counted it. */
+    @FunctionalInterface
+    public interface Teller {
+        void tell(PlayerId player, String signal, int amount, SignalService.Details details);
     }
 
     /** Progress without repeating quests kept between sessions; for tests and simple setups. */
@@ -117,6 +124,11 @@ public final class ProgressService implements ProgressApi {
      */
     public void onSignal(SignalListener listener) {
         listeners.add(listener);
+    }
+
+    /** @param teller tells the code of other mods */
+    public void teller(Teller teller) {
+        this.teller = teller;
     }
 
     /**
@@ -367,6 +379,17 @@ public final class ProgressService implements ProgressApi {
 
     @Override
     public void signal(PlayerId player, String signal, int amount) {
+        signal(player, signal, amount, SignalService.Details.NONE);
+    }
+
+    /** Counts a signal, and then tells the code of other mods, with what more is known about it. */
+    public void signal(PlayerId player, String signal, int amount, SignalService.Details details) {
+        count(player, signal, amount);
+        teller.tell(player, signal, amount, details);
+    }
+
+    /** Counts a signal without telling the code of other mods. */
+    public void count(PlayerId player, String signal, int amount) {
         synchronized (this) {
             Quest.State before = quests(player);
             Quest.State next = before;

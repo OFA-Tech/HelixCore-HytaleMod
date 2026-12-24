@@ -201,6 +201,11 @@ public interface HelixCoreApi {
     KindsApi kinds();
 
     /**
+     * @return telling your code what happens to players
+     */
+    SignalsApi signals();
+
+    /**
      * @return loading content written as JSON
      */
     PacksApi packs();
