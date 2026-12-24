@@ -10,9 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md`
 
-**Status:** waits for approval. No code of this plan is written.
+**Status:** stage 1 approved on 2026-12-24 by the lead session, which the owner asked to decide. Stages 2 to 4 are not started.
 
-## Decisions to approve
+## Decisions, all approved
 
 1. **Stage 1 starts before the shared save versions and the shared hub.** The spec makes it wait for both. Checked against the code: stage 1 only needs one extra field, which Gson leaves empty for an old file. No version number is needed until stage 2 adds new kinds of records. The Group tab is improved where it is and moves with the rest of the hub later. The third condition, the save fixes, is merged (PR #1).
 2. **A "selected group" for commands.** Today's commands act on "your group". With several groups, `/hx-group-select <group>` picks which one the commands and the Group tab act on. It starts as the main group and is not saved. Without it, managing a second group would mean changing the main one, which is allowed once a day.
