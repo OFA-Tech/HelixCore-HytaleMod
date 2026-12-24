@@ -112,9 +112,91 @@ class ProgressServiceTest {
         progress.register(new SkillTree("demo:elders", "Elders", List.of(asks)));
 
         assertThat(progress.buy(ANA, "demo:elders", "asks").isSuccess()).isTrue();
+        assertThat(locked).isNotEmpty().containsOnly(false);
+        locked.clear();
         progress.load(ANA);
+        assertThat(locked).isNotEmpty().containsOnly(false);
+        locked.clear();
         progress.respec(ANA, "demo:elders");
-        assertThat(locked).hasSize(3).containsOnly(false);
+        assertThat(locked).isNotEmpty().containsOnly(false);
+    }
+
+    @Test
+    void aRespecDoesNotOpenAGateForWhatItJustTookBack() {
+        boolean[] grown = {false};
+        progress.register(new SkillTree(
+                "demo:one",
+                "One",
+                List.of(
+                        new SkillTree.Node("root", "Root", 0, Set.of(), List.of()),
+                        gate(() -> grown[0] && progress.skills(ANA).bought().contains("demo:one/root")))));
+        progress.buy(ANA, "demo:one", "root");
+        // Met from here on, but nothing has asked since.
+        grown[0] = true;
+
+        progress.respec(ANA, "demo:one");
+        assertThat(progress.skills(ANA).bought()).isEmpty();
+    }
+
+    @Test
+    void aGateThatIsOpenStaysOpenAfterARespec() {
+        progress.register(new SkillTree(
+                "demo:one",
+                "One",
+                List.of(
+                        new SkillTree.Node("root", "Root", 0, Set.of(), List.of()),
+                        gate(() -> progress.skills(ANA).bought().contains("demo:one/root")))));
+        progress.buy(ANA, "demo:one", "root");
+
+        progress.respec(ANA, "demo:one");
+        assertThat(progress.skills(ANA).bought()).containsExactly("demo:one/gate");
+    }
+
+    @Test
+    void aGateWhoseAddonNeedIsMetByThePurchaseOpensWithIt() {
+        gateWhile(() -> powers.trait(ANA, "demo:health") == 10);
+        progress.register(new SkillTree(
+                "demo:after",
+                "After",
+                List.of(gate(() -> progress.skills(ANA).bought().contains("demo:gates/gate")))));
+        progress.addSkillPoints(ANA, 2);
+
+        SkillTree.State bought = progress.buy(ANA, "demo:hunter", "tough").value();
+
+        assertThat(bought.bought()).contains("demo:gates/gate", "demo:after/gate");
+        assertThat(progress.skills(ANA)).isEqualTo(bought);
+    }
+
+    @Test
+    void whoJoinsIsAskedAboutWithWhatTheirNodesGive() {
+        progress.addSkillPoints(ANA, 2);
+        progress.buy(ANA, "demo:hunter", "tough");
+        progress.forget(ANA);
+        powers.forget(ANA);
+        assertThat(powers.trait(ANA, "demo:health")).isZero();
+        gateWhile(() -> powers.trait(ANA, "demo:health") == 10);
+
+        progress.load(ANA);
+        assertThat(progress.skills(ANA).bought()).contains("demo:gates/gate");
+    }
+
+    // The checks of the gates of this test, by kind.
+    private final Map<String, java.util.function.BooleanSupplier> met = new java.util.HashMap<>();
+
+    private void gateWhile(java.util.function.BooleanSupplier holds) {
+        progress.register(new SkillTree("demo:gates", "Gates", List.of(gate(holds))));
+    }
+
+    private SkillTree.Node gate(java.util.function.BooleanSupplier holds) {
+        String kind = "mymod:need-" + met.size();
+        met.put(kind, holds);
+        progress.requirements(player -> facts(need -> met.get(need.kind()).getAsBoolean()
+                ? java.util.Optional.empty()
+                : java.util.Optional.of("Requires it")));
+        return new SkillTree.Node("gate", "Gate", 0, Set.of(), List.of())
+                .asGate()
+                .withNeeds(List.of(
+                        new Requirement.Custom(kind, net.ofatech.helixcore.domain.model.kind.Values.NONE, "it")));
     }
 
     private static Requirement.Facts facts(

@@ -293,8 +293,9 @@ kinds.condition("mymod", 0, "mymod:full-moon", (player, values) -> moon.full());
 ```
 
 `contribution(...)` takes an `apply` and an `undo`. Actions and contributions run on the thread of the holder's world;
-requirements and conditions must answer at once and must not call HelixCore. Override `check(values)` to tell the admin
-what is wrong with a pack when the server starts. In code, use the `Custom` record of `Action`, `Requirement` and
+requirements and conditions must answer at once and must not call HelixCore. The needs of
+nodes that buy themselves are asked again after every purchase and reset, so a node whose need the purchase meets
+opens with it. Override `check(values)` to tell the admin what is wrong with a pack when the server starts. In code, use the `Custom` record of `Action`, `Requirement` and
 `Contribution`, and `GeneTrigger.Condition.is(id, values)`.
 
 `Action`, `Requirement` and `Contribution` can get new cases: give a `switch` over them a `default`.
