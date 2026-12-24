@@ -16,7 +16,7 @@ import net.ofatech.helixcore.domain.model.world.Home;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** A save that fails part of the way must leave the last good file as it was. */
+/** A save that fails part of the way leaves the last good file as it was, and what cannot be read is not lost. */
 class FileStoresTest {
 
     private static final UUID ANA = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -59,6 +59,62 @@ class FileStoresTest {
 
         assertThat(store.load()).containsExactly(bond);
         assertThat(problems).hasSize(1);
+    }
+
+    @Test
+    void oneDamagedHomeIsReportedAndTheOthersLoad() throws IOException {
+        Path file = folder.resolve("homes.json");
+        String saved = """
+                [{"owner":"%1$s","world":"one"}, {"owner":"nobody","world":"two"}, {"world":"three"},
+                 {"owner":"%2$s","world":"four"}]""".formatted(ANA, BO);
+        Files.writeString(file, saved);
+
+        assertThat(new JsonHomeStore(file, errors).load())
+                .extracting(Home::world)
+                .containsExactly("one", "four");
+        assertThat(problems).hasSize(2);
+        assertThat(problems.get(0)).contains("number 2");
+        assertThat(problems.get(1)).contains("number 3");
+        assertThat(folder.resolve("homes.json.broken")).hasContent(saved);
+    }
+
+    @Test
+    void oneDamagedBondIsReportedAndTheOthersLoad() throws IOException {
+        Path file = folder.resolve("bonds.json");
+        String saved = """
+                [{"kind":"a","first":"%1$s","second":"%2$s"}, {"kind":"b","first":7,"second":"%2$s"},
+                 {"kind":"c","first":"%1$s"}, {"kind":"d","first":"%2$s","second":"%1$s"}]""".formatted(ANA, BO);
+        Files.writeString(file, saved);
+
+        assertThat(new JsonBondStore(file, errors).load())
+                .extracting(Bond::kind)
+                .containsExactly("a", "d");
+        assertThat(problems).hasSize(2);
+        assertThat(folder.resolve("bonds.json.broken")).hasContent(saved);
+    }
+
+    // The next save would otherwise replace the only copy of what could not be read.
+    @Test
+    void flagsThatCannotBeReadAreKeptBeside() throws IOException {
+        Path file = folder.resolve("flags.txt");
+        byte[] saved = {'a', '\n', (byte) 0xC3, '\n'};
+        Files.write(file, saved);
+
+        new FileFlagStore(file, errors).load();
+
+        assertThat(problems).hasSize(1);
+        assertThat(folder.resolve("flags.txt.broken")).hasBinaryContent(saved);
+    }
+
+    @Test
+    void aHolderThatCannotBeReadIsKeptBesideAndTheOthersLoad() throws IOException {
+        Path file = folder.resolve("uniques.tsv");
+        String saved = "demo:crown\tnobody\ndemo:ring\t" + BO;
+        Files.writeString(file, saved);
+
+        assertThat(new FileUniqueStore(file, errors).load()).containsExactly(Map.entry("demo:ring", BO));
+        assertThat(problems).hasSize(1);
+        assertThat(folder.resolve("uniques.tsv.broken")).hasContent(saved);
     }
 
     @Test

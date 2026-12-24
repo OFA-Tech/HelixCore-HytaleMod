@@ -21,4 +21,18 @@ public final class SafeFile {
         Files.writeString(next, text);
         Files.move(next, file, StandardCopyOption.REPLACE_EXISTING);
     }
+
+    /**
+     * Copies a file that could not be read in full to {@code .broken} beside it, so the next save does not destroy it.
+     *
+     * @param file the file
+     * @param problem what was wrong with it; told if the copy fails too
+     */
+    public static void keepBroken(Path file, Exception problem) {
+        try {
+            Files.copy(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException copyFailed) {
+            problem.addSuppressed(copyFailed);
+        }
+    }
 }

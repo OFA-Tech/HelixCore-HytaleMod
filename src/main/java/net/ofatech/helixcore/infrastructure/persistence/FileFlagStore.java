@@ -30,6 +30,7 @@ public final class FileFlagStore implements FlagStore {
                     }
                 }
             } catch (IOException | RuntimeException e) {
+                SafeFile.keepBroken(file, e);
                 errors.accept("Could not read the server's flags in " + file, e);
             }
         }

@@ -91,6 +91,7 @@ public final class HytaleConstructs implements ConstructWorld {
                     }
                 }
             } catch (java.io.IOException | RuntimeException e) {
+                SafeFile.keepBroken(file, e);
                 errors.accept("Could not read the constructs left standing in " + file, e);
             }
         }

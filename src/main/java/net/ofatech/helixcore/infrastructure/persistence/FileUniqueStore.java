@@ -35,11 +35,13 @@ public final class FileUniqueStore implements UniqueStore {
                     try {
                         holders.put(part[0], UUID.fromString(part[1]));
                     } catch (IllegalArgumentException e) {
+                        SafeFile.keepBroken(file, e);
                         errors.accept("Skipped a line of " + file + " that names no player: " + line, e);
                     }
                 }
             }
         } catch (IOException | RuntimeException e) {
+            SafeFile.keepBroken(file, e);
             errors.accept("Could not read who holds what in " + file, e);
         }
         return holders;
