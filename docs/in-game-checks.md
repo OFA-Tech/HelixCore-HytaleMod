@@ -59,6 +59,11 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | In Hytale's "inspect" stage the damage is final, and a hit on somebody already dead is cancelled | Listen to `hit`, hit an armoured creature and compare the damage with the health it lost | `HytaleSignals.Blows` |
 | Falling, burning and drowning have no attacker, so they are `harmed` and not `hurt` | Listen to both, fall from a height and stand in fire | `HytaleSignals.Blows`: tell them apart by the cause |
 | A death still knows its damage and who did it when our death system hears it | Listen to `death` and `kill`, die to a creature and kill one | `HytaleSummons.Kills`: leave the details empty |
+| The use key shows a prompt on an NPC whose role has no interaction of its own, and sends the use | Load a pack with an `npcs` entry for such a role and look at one; also read the hint shown | `HytaleNpcs.prompt`: the addon ships a role file with an `InteractionInstruction` |
+| With an item in hand the key still uses the NPC, and the held item is the one in the event | Give a listed item with the key, and try an item that has a use of its own | `HytaleNpcs.Held`: give through a page with an empty hand |
+| Taking the item inside the use event leaves no ghost item and no error | Give one of a stack and the last one, then check the bag and the log | `HytaleNpcs.Held.take`: take on the next tick, and count the gift only then |
+| Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
+| The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again | `HytaleNpcs.prompt` |
 
 ## Designed, not built yet
 

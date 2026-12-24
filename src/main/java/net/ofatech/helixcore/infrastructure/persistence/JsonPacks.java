@@ -378,6 +378,24 @@ public final class JsonPacks implements PacksApi {
         } catch (RuntimeException e) {
             problems.add(name + ": neverRivals: " + e.getMessage());
         }
+        each(pack, "npcs", name, problems, o -> {
+            List<String> takes = texts(o, "takes");
+            if (takes.isEmpty()) {
+                throw new DomainException("\"takes\" names no item");
+            }
+            // Only a plain item: the player pressed a key, which is not saying they give away a named one.
+            api.npcs()
+                    .usable(
+                            PACKS,
+                            0,
+                            text(o, "role"),
+                            text(o, "hint"),
+                            use -> use.item()
+                                            .filter(held -> takes.stream().anyMatch(held::equalsIgnoreCase))
+                                            .isPresent()
+                                    && use.plain()
+                                    && use.take(1));
+        });
         each(pack, "creatures", name, problems, o -> {
             // Read first, so that a mistake in it leaves out the whole entry like any other mistake.
             Optional<RivalKind> rival =

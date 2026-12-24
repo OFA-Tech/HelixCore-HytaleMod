@@ -19,6 +19,9 @@ systems, so anything that fires a signal works with all of them.
 | `ability:<id>` | an ability was used | 1 |
 | `combo:<id>` | a combo was completed | 1 |
 | `form:<id>` | a form was entered | 1 |
+| `use`, `use:<NPC role>` | the player used an NPC and nothing stopped it, or a mod dealt with it | 1 |
+| `give`, `give:<item>` | an NPC took items from the player | how many |
+| `talk`, `talk:<NPC role>` | a dialogue with an NPC said so | 1 |
 | `level-up` | a level was gained | 1 |
 | `level:<n>` | level n was reached | 1 |
 | `quest:<id>` | a quest was claimed | 1 |

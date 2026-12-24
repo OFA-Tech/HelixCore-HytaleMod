@@ -201,6 +201,11 @@ public interface HelixCoreApi {
     KindsApi kinds();
 
     /**
+     * @return using, giving to and talking to NPCs
+     */
+    NpcsApi npcs();
+
+    /**
      * @return telling your code what happens to players
      */
     SignalsApi signals();

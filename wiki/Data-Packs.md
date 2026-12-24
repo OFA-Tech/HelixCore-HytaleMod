@@ -136,6 +136,17 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 | `summon` / `dismiss` | `summon` | calls one of the player's summons, or sends them all away |
 | `enterInstance` / `leaveInstance` | `instance` | sends the player into a new copy of one of the game's instance worlds, or back |
 
+## NPCs that take gifts
+
+```json
+{"npcs": [{"role": "Kweebec_Merchant", "hint": "Give bread", "takes": ["Food_Bread"]}]}
+```
+
+A player who uses such an NPC with a listed item in hand gives one of it, and `give:Food_Bread` fires; what follows
+is an ordinary reaction or quest. Only a plain item is taken, never one that is named, empowered or worn down. With
+anything else in hand the NPC answers as it always does. An NPC with this prompt is never removed by the game's timed
+despawning, so do not use it on common wild animals. `role`, `hint` and `takes` are all needed.
+
 ## Kinds from other mods
 
 A mod can add actions, needs, gives and conditions of its own. Their names always have the mod in front:

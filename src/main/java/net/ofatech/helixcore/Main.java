@@ -1032,6 +1032,10 @@ public final class Main extends JavaPlugin {
         ticks.put("equipment", equipment::tick);
         // The game says when an inventory changes, so a ring put on works at once; the tick above stays until
         // that has been seen in a running game.
+        var npcWorld = new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNpcs(actors, errors);
+        var npcs = new net.ofatech.helixcore.application.creature.NpcService(npcWorld, progress::signal, errors);
+        npcWorld.bind(npcs);
+        npcWorld.systems().forEach(getEntityStoreRegistry()::registerSystem);
         for (var heard : new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSignals(
                         (player, name, amount) -> progress.signal(player, name, amount), errors)
                 .systems(player -> fast.execute(guarded("equipment", () -> equipment.refresh(player))))) {
@@ -2595,6 +2599,11 @@ public final class Main extends JavaPlugin {
             @Override
             public KindsApi kinds() {
                 return kinds;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.NpcsApi npcs() {
+                return npcs;
             }
 
             @Override

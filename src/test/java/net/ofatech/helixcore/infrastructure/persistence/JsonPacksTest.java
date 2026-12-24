@@ -106,6 +106,69 @@ class JsonPacksTest {
     }
 
     @Test
+    void anNpcOfAPackTakesOnlyAPlainItemItNames() {
+        assertThat(packs.load("gifts.json", """
+                {"npcs": [{"role": "Baker", "hint": "Give bread", "takes": ["Food_Bread"]}]}""")).isEmpty();
+        net.ofatech.helixcore.api.NpcsApi.Handler handler = only(net.ofatech.helixcore.api.NpcsApi.Handler.class);
+
+        assertThat(handler.used(holding("food_bread", true))).isTrue();
+        assertThat(taken).isEqualTo(1);
+        assertThat(handler.used(holding("Food_Bread", false)))
+                .as("named or empowered")
+                .isFalse();
+        assertThat(handler.used(holding("Weapon_Sword", true))).isFalse();
+        assertThat(handler.used(holding(null, false))).isFalse();
+        assertThat(taken).isEqualTo(1);
+
+        assertThat(packs.load("nothing.json", "{\"npcs\": [{\"role\": \"Baker\", \"hint\": \"Hi\"}]}"))
+                .singleElement()
+                .asString()
+                .contains("takes");
+    }
+
+    private int taken;
+
+    private net.ofatech.helixcore.api.NpcsApi.Use holding(String item, boolean plain) {
+        return new net.ofatech.helixcore.api.NpcsApi.Use() {
+            @Override
+            public PlayerId player() {
+                return ANA;
+            }
+
+            @Override
+            public PlayerId npc() {
+                return ANA;
+            }
+
+            @Override
+            public String role() {
+                return "Baker";
+            }
+
+            @Override
+            public Optional<String> item() {
+                return Optional.ofNullable(item);
+            }
+
+            @Override
+            public int count() {
+                return item == null ? 0 : 2;
+            }
+
+            @Override
+            public boolean plain() {
+                return plain;
+            }
+
+            @Override
+            public boolean take(int count) {
+                taken += count;
+                return true;
+            }
+        };
+    }
+
+    @Test
     void aPackNamesRivalsAndExcludesRoles() {
         assertThat(packs.load("rivals.json", """
                 {"neverRivals": ["My_Dragon", "My_Horse"],

@@ -299,6 +299,15 @@ Subscription kills = api.signals().listen("mymod", "kill", event ->
 - `hit` and `hurt` reach quests before resistances, and listeners after them. A hit that is resisted completely counts
   for a quest, but no listener hears it.
 
+## NPCs (`api.npcs()`)
+
+- `usable(modId, priority, role, hint, handler)` puts the use prompt on NPCs of a role and asks the handler when a
+  player uses one. It runs at once on the world's thread. Answering `true` stops the game's own answer and the lower
+  priorities. `use.take(count)` takes from the hand, all or nothing; ask `use.plain()` first unless named and
+  empowered items may go too.
+- `talked(player, npc)`: call it from your dialogue, for the `talk` signals.
+- Signals: `use`, `give`, `talk`, each also with `:<role>` (`give:<item>`).
+
 ## Your own kinds (`api.kinds()`)
 
 Packs can use actions, needs, conditions and gives that your mod invents. Register them in `setup()`, with your mod in
