@@ -51,7 +51,8 @@ The first group a player joins is their main one. `main(player, groupId)` change
 ## Alliances
 
 Two owners who both call `ally` for each other ally their groups. `protectedFrom(attacker, target)` answers
-whether one may not hurt the other; HelixCore takes that damage away itself.
+whether one may not hurt the other; HelixCore takes that damage away itself. Sharing any group without friendly fire
+protects; an alliance counts between main groups only.
 
 ## Perks
 
@@ -71,10 +72,11 @@ a lone wolf's penalty.
 
 ## Shared progress
 
-- `reward(signal, xp)` makes a member's signal worth group experience. `configure(leveling)` sets the curve;
+- `reward(signal, xp)` makes a member's signal worth experience for their main group. `configure(leveling)` sets the curve;
   `level(group)` reads the level.
-- `share(signal, radius)` also fires the signal for the members near them: a kill that counts for the whole party.
-- The action target `GROUP` reaches the other members in range: a roar that strengthens the pack. See
+- `share(signal, radius)` also fires the signal for the members near them, over all their groups: a kill that counts
+  for the whole party. Each hears it once. Their copy earns group experience only if they have the same main group.
+- The action target `GROUP` reaches the other members of all the holder's groups in range: a roar that strengthens the pack. See
   [Actions and kits](Actions-And-Kits).
 
 ## What is saved

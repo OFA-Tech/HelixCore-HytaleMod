@@ -387,6 +387,86 @@ class GroupMembershipTest {
         assertThat(bonuses(BO)).as("who was near is not kept for one who left").isEmpty();
     }
 
+    /** Shares kills, worth 5 experience each, and keeps who heard a copy; a copy comes back in as a signal. */
+    private List<PlayerId> shareKills() {
+        List<PlayerId> heard = new ArrayList<>();
+        groups.reward("kill", 5);
+        groups.share("kill", 32);
+        groups.echo((player, signal, amount) -> {
+            heard.add(player);
+            groups.onSignal(player, signal, amount);
+        });
+        return heard;
+    }
+
+    private long xp(String id) {
+        return groups.find(id).orElseThrow().xp();
+    }
+
+    @Test
+    void experienceGoesToTheMainGroupOnly() {
+        groups.reward("kill", 5);
+        String party = found(ANA, "party", "Day Party");
+        String pack = found(ANA, "pack", "Night Pack");
+
+        groups.onSignal(ANA, "kill", 2);
+
+        assertThat(xp(party)).isEqualTo(10);
+        assertThat(xp(pack)).isZero();
+    }
+
+    @Test
+    void aSharedSignalReachesEachCompanionOnceOverAllGroups() {
+        List<PlayerId> heard = shareKills();
+        found(ANA, "party", "Day Party", BO);
+        found(ANA, "pack", "Night Pack", BO, CY);
+        together.addAll(Set.of(ANA.value(), BO.value(), CY.value(), DEE.value()));
+
+        groups.onSignal(ANA, "kill", 1);
+
+        assertThat(heard).containsExactlyInAnyOrder(BO, CY);
+        assertThat(groups.companions(ANA)).containsExactlyInAnyOrder(BO.value(), CY.value());
+    }
+
+    @Test
+    void aRepeatedSignalEarnsExperienceOnlyWithTheSameMainGroup() {
+        shareKills();
+        String party = found(ANA, "party", "Day Party", BO);
+        String pack = found(ANA, "pack", "Night Pack", CY);
+        together.addAll(Set.of(ANA.value(), BO.value(), CY.value()));
+
+        groups.onSignal(ANA, "kill", 1);
+
+        assertThat(xp(party)).as("Ana's own and Bo's copy").isEqualTo(10);
+        assertThat(xp(pack)).as("Cy's copy, whose main group is another").isZero();
+    }
+
+    @Test
+    void sharingAnyGroupWithoutFriendlyFireProtects() {
+        String pack = found(ANA, "pack", "Night Pack", BO);
+        assertThat(groups.protectedFrom(ANA, BO)).isFalse();
+
+        found(ANA, "party", "Day Party", BO);
+
+        assertThat(groups.of(ANA).orElseThrow().id()).isEqualTo(pack);
+        assertThat(groups.protectedFrom(ANA, BO)).isTrue();
+    }
+
+    @Test
+    void anAllianceCountsBetweenMainGroups() {
+        found(ANA, "pack", "Night Pack");
+        found(BO, "pack", "Day Pack");
+        groups.ally(ANA, BO);
+        groups.ally(BO, ANA);
+        assertThat(groups.protectedFrom(ANA, BO)).isTrue();
+
+        String guild = found(ANA, "guild", "Smiths");
+        groups.mainByAdmin(ANA, guild);
+
+        assertThat(groups.protectedFrom(ANA, BO)).isFalse();
+        assertThat(groups.protectedFrom(BO, ANA)).isFalse();
+    }
+
     @Test
     void onlyWhoIsInNoGroupAtAllIsALoner() {
         List<Contribution> penalty = List.of(new Contribution.TraitBonus("demo:strength", -0.1));

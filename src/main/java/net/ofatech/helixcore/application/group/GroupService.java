@@ -62,8 +62,8 @@ public final class GroupService implements GroupsApi {
     private final Set<UUID> online = new HashSet<>();
     /** By group id: how many other members were near each member when last looked at. */
     private final Map<String, Map<UUID, Integer>> nearbyCounts = new HashMap<>();
-    // Set while a shared signal is being passed on, so the copies are not shared again.
-    private final ThreadLocal<Boolean> echoing = ThreadLocal.withInitial(() -> false);
+    // While a shared signal is being passed on, the main group of whoever caused it; the copies are not shared again.
+    private final ThreadLocal<String> echoing = new ThreadLocal<>();
     private volatile Leveling leveling = Leveling.DEFAULT;
     private volatile List<Contribution> loners = List.of();
     private volatile Echo echo = (player, signal, amount) -> {};
@@ -151,22 +151,26 @@ public final class GroupService implements GroupsApi {
     }
 
     /**
-     * Called for every signal fired: gives the member's group the experience it is worth and passes a shared
-     * signal on to the members near them.
+     * Called for every signal fired: gives the member's main group the experience it is worth and passes a
+     * shared signal on to the members of all their groups near them. A copy passed on earns experience only when it
+     * reaches someone with the same main group.
      */
     public void onSignal(PlayerId player, String signal, int amount) {
         if (amount < 1) {
             return;
         }
         Double radius = shared.get(signal);
-        List<UUID> others = List.of();
+        String cause = echoing.get();
+        Set<UUID> others = Set.of();
+        String mainId;
         synchronized (this) {
             Group group = mainOf(player.value());
             if (group == null) {
                 return;
             }
+            mainId = group.id();
             Long xp = rewards.get(signal);
-            if (xp != null) {
+            if (xp != null && (cause == null || cause.equals(mainId))) {
                 int before = level(group);
                 Group next = group.withXp(xp * amount);
                 put(next);
@@ -175,10 +179,8 @@ public final class GroupService implements GroupsApi {
                     sync(next);
                 }
             }
-            if (radius != null && !echoing.get()) {
-                others = group.members().stream()
-                        .filter(member -> !member.equals(player.value()) && online.contains(member))
-                        .toList();
+            if (radius != null && cause == null) {
+                others = companions(player);
             }
         }
         if (others.isEmpty()) {
@@ -186,11 +188,11 @@ public final class GroupService implements GroupsApi {
         }
         // Outside the lock: asking who is near waits for the world, and each copy comes back in here.
         Set<UUID> near = nearby.near(player.value(), others, radius);
-        echoing.set(true);
+        echoing.set(mainId);
         try {
             near.forEach(member -> echo.fire(PlayerId.of(member), signal, amount));
         } finally {
-            echoing.set(false);
+            echoing.remove();
         }
     }
 
@@ -390,8 +392,10 @@ public final class GroupService implements GroupsApi {
         if (mine == null || theirs == null || attacker.equals(target)) {
             return false;
         }
-        if (mine.id().equals(theirs.id())) {
-            return !type(mine).friendlyFire();
+        if (allOf(attacker.value()).stream()
+                .anyMatch(group -> group.ranks().containsKey(target.value())
+                        && !type(group).friendlyFire())) {
+            return true;
         }
         return mine.allies().contains(theirs.id())
                 && theirs.allies().contains(mine.id())
@@ -461,16 +465,13 @@ public final class GroupService implements GroupsApi {
 
     /**
      * @param player a player
-     * @return the other members of their group who are online
+     * @return the other members of all their groups who are online
      */
     public synchronized Set<UUID> companions(PlayerId player) {
-        Group group = mainOf(player.value());
         Set<UUID> others = new HashSet<>();
-        if (group != null) {
-            group.members().stream()
-                    .filter(member -> !member.equals(player.value()) && online.contains(member))
-                    .forEach(others::add);
-        }
+        allOf(player.value()).forEach(group -> others.addAll(group.members()));
+        others.remove(player.value());
+        others.retainAll(online);
         return others;
     }
 

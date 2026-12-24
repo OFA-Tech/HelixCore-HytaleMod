@@ -60,7 +60,7 @@ public interface GroupsApi {
     void configure(Leveling leveling);
 
     /**
-     * Makes a signal fired for a member worth group experience, times its amount.
+     * Makes a signal fired for a member worth experience for their main group, times its amount.
      *
      * @param signal the signal's name
      * @param xp the experience for one; zero or less stops rewarding it
@@ -68,7 +68,7 @@ public interface GroupsApi {
     void reward(String signal, long xp);
 
     /**
-     * Makes a signal fired for a member also fire for the members near them: a kill that counts for the party, a
+     * Makes a signal fired for a member also fire once for each member near them, over all their groups: a kill that counts for the party, a
      * quest step shared in a dungeon.
      *
      * @param signal the signal's name
@@ -185,8 +185,8 @@ public interface GroupsApi {
     Result<Group> unally(PlayerId owner, PlayerId otherOwner);
 
     /**
-     * @return whether these two may not hurt each other: members of one group whose type has no friendly fire,
-     *     or of allied groups whose types protect allies
+     * @return whether these two may not hurt each other: members of any one group whose type has no friendly fire,
+     *     or their main groups are allied and both types protect allies
      */
     boolean protectedFrom(PlayerId attacker, PlayerId target);
 
