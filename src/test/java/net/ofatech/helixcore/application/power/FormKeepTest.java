@@ -1,0 +1,269 @@
+package net.ofatech.helixcore.application.power;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger.Condition;
+import net.ofatech.helixcore.domain.model.kind.Values;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Form;
+import net.ofatech.helixcore.domain.model.power.FormSave;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
+import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
+import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Forms that are still there when a player is back. */
+class FormKeepTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    private final TestSaves saves = new TestSaves();
+    private final Map<String, List<Contribution>> sources = new HashMap<>();
+    private final List<String> signals = new ArrayList<>();
+    private final List<String> switches = new ArrayList<>();
+    private final List<String> errors = new ArrayList<>();
+    private Instant now = Instant.parse("2026-11-29T12:00:00Z");
+    private boolean night = true;
+    private FormService forms;
+
+    private final PlayerFacts facts = new PlayerFacts() {
+        @Override
+        public boolean inSunlight(PlayerId player) {
+            return !night;
+        }
+
+        @Override
+        public double healthFraction(PlayerId player) {
+            return 1;
+        }
+
+        @Override
+        public boolean night(PlayerId player) {
+            return night;
+        }
+    };
+
+    private final Form wolf = Form.of("demo:wolf", "Wolf", List.of(new TraitBonus("demo:speed", 1.5)))
+            .lasting(Duration.ofSeconds(300))
+            .withCooldown(Duration.ofSeconds(60));
+    private final Form bat = Form.of("demo:bat", "Bat", List.of(new TraitBonus("demo:flight", 1)));
+
+    @BeforeEach
+    void start() {
+        forms = server();
+    }
+
+    // A new server over the same saves, with no form registered.
+    private FormService server() {
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("set")) {
+                        @SuppressWarnings("unchecked")
+                        List<Contribution> gives = (List<Contribution>) args[2];
+                        sources.put((String) args[1], gives);
+                    }
+                    return null;
+                });
+        FormService service =
+                new FormService(TestTables.fresh(), powers, (player, signal) -> signals.add(signal), new Clock() {
+                    @Override
+                    public Instant instant() {
+                        return now;
+                    }
+
+                    @Override
+                    public ZoneId getZone() {
+                        return ZoneOffset.UTC;
+                    }
+
+                    @Override
+                    public Clock withZone(ZoneId zone) {
+                        return this;
+                    }
+                });
+        service.keeping(store(), facts, (message, error) -> errors.add(message));
+        service.onSwitch((player, from, to) -> switches.add(from + ">" + to));
+        return service;
+    }
+
+    private JsonStateStore<FormSave> store() {
+        return new JsonStateStore<>(saves.players(), "form", FormSave.class, FormSave.NONE);
+    }
+
+    private void logOut() {
+        forms.suspend(ANA);
+        forms.forget(ANA);
+        signals.clear();
+        switches.clear();
+    }
+
+    private void restart(Form... registered) {
+        forms = server();
+        for (Form form : registered) {
+            forms.register(form);
+        }
+    }
+
+    @Test
+    void aKeptFormIsGivenAgainOnceWithTheTimeThatWasLeftAndNoSignal() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        now = now.plusSeconds(100);
+        logOut();
+        assertThat(sources.get("form")).isEmpty();
+
+        now = now.plusSeconds(10_000);
+        forms.entered(ANA);
+        forms.entered(ANA);
+
+        assertThat(forms.current(ANA)).isPresent();
+        assertThat(forms.remaining(ANA)).contains(Duration.ofSeconds(200));
+        assertThat(sources.get("form")).containsExactly(new TraitBonus("demo:speed", 1.5));
+        assertThat(switches).containsExactly(">demo:wolf");
+        assertThat(signals).isEmpty();
+    }
+
+    @Test
+    void aFormThatIsNotKeptEndsAtLogout() {
+        forms.register(wolf);
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isEmpty();
+    }
+
+    @Test
+    void aWerewolfWhoLeavesAtNightAndJoinsByDayIsHimselfAndHisCooldownCountsFromWhenHeLeft() {
+        Form werewolf = wolf.keptOnLogout((player, asked) -> asked.night(player));
+        forms.register(werewolf);
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+
+        night = false;
+        now = now.plusSeconds(20);
+        forms.entered(ANA);
+
+        assertThat(forms.current(ANA)).isEmpty();
+        assertThat(switches).isEmpty();
+        assertThat(forms.enter(ANA, "demo:wolf").error().toString()).contains("40 s");
+        night = true;
+        logOut();
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("the save was dropped").isEmpty();
+        now = now.plusSeconds(40);
+        assertThat(forms.enter(ANA, "demo:wolf").isSuccess()).isTrue();
+    }
+
+    @Test
+    void loggingOutAndInDoesNotSkipTheCooldownOfAKeptForm() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        forms.leave(ANA);
+        logOut();
+        restart(wolf.keptOnLogout());
+
+        now = now.plusSeconds(10);
+        assertThat(forms.enter(ANA, "demo:wolf").error().toString()).contains("50 s");
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isEmpty();
+    }
+
+    @Test
+    void aConditionNobodyCanAnswerLeavesTheSaveUntouched() {
+        forms.register(wolf.keptOnLogout(Condition.is("gone:moon", Values.NONE)));
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        FormSave saved = store().load(ANA);
+
+        now = now.plusSeconds(10);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isEmpty();
+        now = now.plusSeconds(120);
+        forms.tick();
+        logOut();
+
+        assertThat(store().load(ANA)).isEqualTo(saved);
+        restart(wolf.keptOnLogout());
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isPresent();
+    }
+
+    @Test
+    void theSaveOfAFormThatIsNotRegisteredWaitsForItsMod() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        FormSave saved = store().load(ANA);
+
+        restart();
+        forms.entered(ANA);
+        logOut();
+        forms.entered(ANA);
+        assertThat(store().load(ANA)).isEqualTo(saved);
+        assertThat(errors).singleElement().asString().contains("demo:wolf");
+
+        restart(wolf.keptOnLogout());
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isPresent();
+    }
+
+    @Test
+    void theSaveOfAFormThatIsNoLongerKeptIsDropped() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        restart(wolf);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).isEmpty();
+        assertThat(store().load(ANA).form()).isNull();
+    }
+
+    @Test
+    void enteringAnotherFormReplacesTheSavedOne() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        restart(bat);
+        forms.enter(ANA, "demo:bat");
+        assertThat(store().load(ANA).form()).isNull();
+    }
+
+    @Test
+    void afterACrashTheFormIsThereWithTheTimeOfTheLastMinute() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        for (int second = 0; second < 90; second++) {
+            now = now.plusSeconds(1);
+            forms.tick();
+        }
+        restart(wolf.keptOnLogout());
+        forms.entered(ANA);
+
+        assertThat(forms.remaining(ANA).orElseThrow()).isBetween(Duration.ofSeconds(210), Duration.ofSeconds(270));
+    }
+
+    @Test
+    void aKeptFormThatRunsOutIsNotGivenAgain() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        now = now.plusSeconds(300);
+        forms.tick();
+        assertThat(store().load(ANA).form()).isNull();
+    }
+}

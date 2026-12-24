@@ -69,7 +69,7 @@ final class PackKinds {
         }
         o.entrySet().forEach(field -> {
             switch (field.getKey()) {
-                case "when" -> conditions(field.getValue(), uses);
+                case "when", "keepOnLogout" -> conditions(field.getValue(), uses);
                 case "needs" -> kinds(field.getValue(), Type.REQUIREMENT, uses, "kind", "label");
                 case "gives" -> kinds(field.getValue(), Type.CONTRIBUTION, uses, "kind");
                 default -> inside(field.getValue(), uses);

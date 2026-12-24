@@ -9,7 +9,11 @@ import net.ofatech.helixcore.domain.model.power.Form;
 
 /**
  * Forms: shapes a player takes for a while, such as a wolf, an alien or a powered-up suit. Get it with
- * {@link HelixCoreApi#forms()}. Forms are not saved: a player who leaves the server comes back as themselves.
+ * {@link HelixCoreApi#forms()}.
+ *
+ * <p>A form ends when its player leaves the server, unless it is made with {@link Form#keptOnLogout()}: then the
+ * player is in it again on joining, with the time that was left, and its cooldown is not skipped by leaving. The
+ * signal {@code form:<id>} is not fired again.
  */
 public interface FormsApi {
 

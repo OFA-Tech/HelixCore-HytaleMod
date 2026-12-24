@@ -122,6 +122,7 @@ import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.need.Aging;
+import net.ofatech.helixcore.domain.model.power.FormSave;
 import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.model.progress.Choice;
@@ -501,6 +502,10 @@ public final class Main extends JavaPlugin {
         FormService forms =
                 new FormService(tables, powers, (player, signal) -> progress.signal(player, signal, 1), clock);
         forms.onSwitch(abilities::loadout);
+        forms.keeping(
+                new NpcMemory<>(new JsonStateStore<>(data, "form", FormSave.class, FormSave.NONE), npc, FormSave.NONE),
+                facts,
+                errors);
         EquipmentService equipment = new EquipmentService(
                 tables,
                 new HytaleItems(errors),
@@ -1075,12 +1080,16 @@ public final class Main extends JavaPlugin {
             powers.reapply(entered.player().id());
             appearance.apply(
                     entered.player().id(), powers.looks(entered.player().id()));
+            // Asked in the world: a kept form may only hold there, as at night.
+            facts.onWorld(
+                    entered.player().id(), () -> forms.entered(entered.player().id()));
         });
         controlCore.events().subscribe(PlayerLeft.class, left -> {
             PlayerId player = left.player().id();
             hud.hide(player);
-            // Before anything is forgotten: leaving the form puts the player's own slots back and saves them.
-            forms.leave(player);
+            // Before anything is forgotten: ending the form puts the player's own slots back and saves them, and a
+            // kept form is saved first.
+            forms.suspend(player);
             abilities.forget(player);
             powers.forget(player);
             movement.forget(player);

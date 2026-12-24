@@ -935,26 +935,7 @@ public final class JsonPacks implements PacksApi {
             }
         });
         each(pack, "quests", name, problems, o -> api.progress().register(PACKS, 0, quest(o)));
-        each(
-                pack,
-                "forms",
-                name,
-                problems,
-                o -> api.forms()
-                        .register(
-                                PACKS,
-                                0,
-                                new Form(
-                                        text(o, "id"),
-                                        text(o, "name"),
-                                        gives(o),
-                                        o.has("lasts") ? Optional.of(seconds(o, "lasts")) : Optional.empty(),
-                                        o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
-                                        o.has("upkeep")
-                                                ? Optional.of(new Cost(
-                                                        text(o.getAsJsonObject("upkeep"), "energy"),
-                                                        number(o.getAsJsonObject("upkeep"), "amount")))
-                                                : Optional.empty())));
+        each(pack, "forms", name, problems, o -> api.forms().register(PACKS, 0, form(o)));
         each(
                 pack,
                 "slots",
@@ -1194,24 +1175,51 @@ public final class JsonPacks implements PacksApi {
                 .withPenalties(gives(o));
     }
 
+    private Form form(JsonObject o) {
+        Form form = new Form(
+                text(o, "id"),
+                text(o, "name"),
+                gives(o),
+                o.has("lasts") ? Optional.of(seconds(o, "lasts")) : Optional.empty(),
+                o.has("cooldown") ? seconds(o, "cooldown") : Duration.ZERO,
+                o.has("upkeep")
+                        ? Optional.of(new Cost(
+                                text(o.getAsJsonObject("upkeep"), "energy"),
+                                number(o.getAsJsonObject("upkeep"), "amount")))
+                        : Optional.empty());
+        // true, false, or a condition as in "when".
+        if (!(o.get("keepOnLogout") instanceof com.google.gson.JsonPrimitive said && said.isBoolean())) {
+            return o.has("keepOnLogout") ? form.keptOnLogout(when(o, "keepOnLogout", this::condition)) : form;
+        }
+        return said.getAsBoolean() ? form.keptOnLogout() : form;
+    }
+
     // One condition or a list of which all must hold; each is a text, or an object for one of an addon with fields.
     private static GeneTrigger.Condition when(
             JsonObject o, java.util.function.Function<String, GeneTrigger.Condition> read) {
-        if (!(o.get("when") instanceof JsonArray list)) {
-            return one(o.get("when"), o, read);
+        return when(o, "when", read);
+    }
+
+    private static GeneTrigger.Condition when(
+            JsonObject o, String key, java.util.function.Function<String, GeneTrigger.Condition> read) {
+        if (!(o.get(key) instanceof JsonArray list)) {
+            return one(o.get(key), o, key, read);
         }
         return list.asList().stream()
-                .map(element -> one(element, o, read))
+                .map(element -> one(element, o, key, read))
                 .reduce(GeneTrigger.Condition::and)
-                .orElseThrow(() -> new DomainException("when is an empty list"));
+                .orElseThrow(() -> new DomainException(key + " is an empty list"));
     }
 
     private static GeneTrigger.Condition one(
-            JsonElement when, JsonObject o, java.util.function.Function<String, GeneTrigger.Condition> read) {
+            JsonElement when,
+            JsonObject o,
+            String key,
+            java.util.function.Function<String, GeneTrigger.Condition> read) {
         if (when instanceof JsonObject fields) {
             return GeneTrigger.Condition.is(text(fields, "is"), PackKinds.values(fields, "is"));
         }
-        return read.apply(when == null ? text(o, "when") : when.getAsString());
+        return read.apply(when == null ? text(o, key) : when.getAsString());
     }
 
     private GeneTrigger.Condition condition(String when) {

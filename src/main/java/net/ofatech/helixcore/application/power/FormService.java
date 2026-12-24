@@ -4,9 +4,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -20,7 +22,10 @@ import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.power.Form;
+import net.ofatech.helixcore.domain.model.power.FormSave;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
+import net.ofatech.helixcore.domain.ports.StateStore;
 
 public final class FormService implements FormsApi {
 
@@ -34,7 +39,21 @@ public final class FormService implements FormsApi {
     private volatile NeedService.Warnings notices = (player, title, body) -> {};
     private final Map<PlayerId, Held> held = new HashMap<>();
     private final Map<PlayerId, Map<String, Instant>> ready = new HashMap<>();
+    // Who has been in a world since they joined, and was given their kept form if there was one.
+    private final Set<PlayerId> arrived = new HashSet<>();
+    private final Set<String> missing = new HashSet<>();
+    private Instant write = Instant.MIN;
+    private volatile PlayerFacts facts;
+    private volatile BiConsumer<String, Throwable> errors = (message, error) -> {};
+    private volatile StateStore<FormSave> store = new StateStore<>() {
+        @Override
+        public FormSave load(PlayerId player) {
+            return FormSave.NONE;
+        }
 
+        @Override
+        public void save(PlayerId player, FormSave state) {}
+    };
     /** The form a player is in and when it ends by itself, if it does. */
     private record Held(Form form, Optional<Instant> until) {}
 
@@ -78,12 +97,24 @@ public final class FormService implements FormsApi {
         }
         Instant now = clock.instant();
         Instant readyAt = ready.getOrDefault(player, Map.of()).get(form.id());
+        // The cooldown of a kept form is also saved, so leaving the server does not skip it.
+        Long savedAt = store.load(player).ready().get(form.id());
+        if (savedAt != null && (readyAt == null || readyAt.toEpochMilli() < savedAt)) {
+            readyAt = Instant.ofEpochMilli(savedAt);
+        }
         if (readyAt != null && now.isBefore(readyAt)) {
             long seconds = Math.max(1, Duration.between(now, readyAt).toSeconds());
             return Result.failure(Error.conflict("Form.OnCooldown", form.name() + " is ready in " + seconds + " s."));
         }
         leave(player);
-        held.put(player, new Held(form, form.lasts().map(now::plus)));
+        Held next = new Held(form, form.lasts().map(now::plus));
+        held.put(player, next);
+        // Another form replaces a saved one, even one that waits for its mod.
+        if (form.kept().isPresent()) {
+            keep(player, next);
+        } else if (store.load(player).form() != null) {
+            unkeep(player, null, null);
+        }
         switched.change(player, "", form.id());
         powers.set(player, SOURCE, form.gives());
         return Result.success(form);
@@ -99,8 +130,131 @@ public final class FormService implements FormsApi {
             ready.computeIfAbsent(player, id -> new HashMap<>())
                     .put(was.form().id(), clock.instant().plus(was.form().cooldown()));
         }
+        if (was.form().kept().isPresent()) {
+            unkeep(player, was.form(), clock.instant());
+        }
+        takeAway(player, was);
+    }
+
+    private void takeAway(PlayerId player, Held was) {
         switched.change(player, was.form().id(), "");
         powers.set(player, SOURCE, List.of());
+    }
+
+    // Saves the form a player is in, with the time it still holds.
+    private void keep(PlayerId player, Held form) {
+        Instant now = clock.instant();
+        Long left = form.until()
+                .map(until -> Duration.between(now, until).toMillis())
+                .orElse(null);
+        store.save(player, new FormSave(form.form().id(), left, now.toEpochMilli(), cooling(store.load(player), now)));
+    }
+
+    /**
+     * Saves that no form is kept.
+     *
+     * @param left a kept form that ended, whose cooldown is saved too; or {@code null}
+     * @param when when it ended
+     */
+    private void unkeep(PlayerId player, Form left, Instant when) {
+        Map<String, Long> cooling = cooling(store.load(player), clock.instant());
+        if (left != null && !left.cooldown().isZero()) {
+            cooling.put(left.id(), when.plus(left.cooldown()).toEpochMilli());
+        }
+        store.save(player, new FormSave(null, null, 0, cooling));
+    }
+
+    private static Map<String, Long> cooling(FormSave saved, Instant now) {
+        Map<String, Long> still = new HashMap<>(saved.ready());
+        still.values().removeIf(end -> end <= now.toEpochMilli());
+        return still;
+    }
+
+    /**
+     * Saves the kept forms of players and gives them back.
+     *
+     * @param store what is saved of each player
+     * @param facts what the condition of a kept form asks
+     * @param errors receives what went wrong while giving a form back
+     */
+    public void keeping(StateStore<FormSave> store, PlayerFacts facts, BiConsumer<String, Throwable> errors) {
+        this.store = store;
+        this.facts = facts;
+        this.errors = errors;
+    }
+
+    /** A player is leaving the server: a kept form is saved as it is, and any other one ends. */
+    public synchronized void suspend(PlayerId player) {
+        Held was = held.get(player);
+        if (was == null) {
+            return;
+        }
+        if (was.form().kept().isEmpty()) {
+            leave(player);
+            return;
+        }
+        keep(player, was);
+        held.remove(player);
+        takeAway(player, was);
+    }
+
+    /**
+     * A player is in a world. The first time after they joined, their kept form is given again if its condition
+     * holds; called on that world's thread.
+     */
+    public void entered(PlayerId player) {
+        FormSave saved;
+        Form form;
+        synchronized (this) {
+            if (!arrived.add(player)) {
+                return;
+            }
+            saved = store.load(player);
+            if (saved.form() == null || held.containsKey(player)) {
+                return;
+            }
+            form = forms.get(saved.form());
+            if (form == null) {
+                if (missing.add(saved.form())) {
+                    errors.accept(
+                            "The form " + saved.form() + " is saved for a player but no mod has it now; it is kept",
+                            null);
+                }
+                return;
+            }
+            if (form.kept().isEmpty()) {
+                unkeep(player, null, null);
+                return;
+            }
+        }
+        // Outside the lock: the condition may ask the world.
+        Optional<Boolean> holds;
+        try {
+            holds = form.kept().get().ask(player, facts);
+        } catch (RuntimeException | LinkageError e) {
+            errors.accept("Could not ask whether " + form.id() + " still holds", e);
+            return;
+        }
+        if (holds.isEmpty()) {
+            return;
+        }
+        synchronized (this) {
+            if (!arrived.contains(player)
+                    || held.containsKey(player)
+                    || !store.load(player).equals(saved)) {
+                return;
+            }
+            if (!holds.get()) {
+                unkeep(player, form, Instant.ofEpochMilli(saved.at()));
+                return;
+            }
+            Instant now = clock.instant();
+            Optional<Instant> until =
+                    form.lasts().map(full -> now.plus(saved.left() == null ? full : Duration.ofMillis(saved.left())));
+            held.put(player, new Held(form, until));
+            switched.change(player, "", form.id());
+            powers.set(player, SOURCE, form.gives());
+        }
     }
 
     /** Hears a player going from one form to another; the empty id is no form. */
@@ -138,6 +292,15 @@ public final class FormService implements FormsApi {
                 .map(Map.Entry::getKey)
                 .toList();
         over.forEach(this::leave);
+        // So a crash gives at most a minute too much.
+        if (!now.isBefore(write)) {
+            write = now.plus(Duration.ofMinutes(1));
+            held.forEach((player, form) -> {
+                if (form.form().kept().isPresent()) {
+                    keep(player, form);
+                }
+            });
+        }
     }
 
     /**
@@ -186,5 +349,6 @@ public final class FormService implements FormsApi {
     public synchronized void forget(PlayerId player) {
         held.remove(player);
         ready.remove(player);
+        arrived.remove(player);
     }
 }

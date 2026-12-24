@@ -106,6 +106,31 @@ class WerewolfPackTest {
         assertThat(genetics.of(ANA).expression()).as("nothing is saved").isEmpty();
     }
 
+    @Test
+    void aPackSaysWhichFormsAreStillThereOnJoining() {
+        var forms = new net.ofatech.helixcore.application.power.FormService(
+                TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
+        var withForms = (HelixCoreApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {HelixCoreApi.class}, (proxy, method, args) -> forms);
+
+        assertThat(new JsonPacks(withForms).load("forms.json", """
+                {"forms": [{"id": "my:wolf", "name": "Wolf", "gives": [], "keepOnLogout": ["moon:2", "night"]},
+                           {"id": "my:bat", "name": "Bat", "gives": [], "keepOnLogout": true},
+                           {"id": "my:rat", "name": "Rat", "gives": [], "keepOnLogout": false},
+                           {"id": "my:cat", "name": "Cat", "gives": []}]}""")).isEmpty();
+
+        var kept = forms.registered().stream()
+                .collect(java.util.stream.Collectors.toMap(form -> form.id(), form -> form.kept()));
+        assertThat(kept.get("my:rat")).isEmpty();
+        assertThat(kept.get("my:cat")).isEmpty();
+        assertThat(kept.get("my:bat").orElseThrow().holds(ANA, facts)).isTrue();
+        moon = 2;
+        night = true;
+        assertThat(kept.get("my:wolf").orElseThrow().holds(ANA, facts)).isTrue();
+        night = false;
+        assertThat(kept.get("my:wolf").orElseThrow().holds(ANA, facts)).isFalse();
+    }
+
     private Map<String, String> shape(int phase, boolean atNight) {
         moon = phase;
         night = atNight;

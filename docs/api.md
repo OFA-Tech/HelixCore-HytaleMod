@@ -232,7 +232,16 @@ with a choice only while that class or title is chosen: a class's skills unlocki
 ## Forms (`api.forms()`)
 
 A form is another shape a player takes for a while: a wolf, an alien, a suit powering up. While in it they have
-what it gives; a player is in one form at a time, and forms are not saved.
+what it gives; a player is in one form at a time. A form ends when its player leaves the server, unless it says
+otherwise:
+
+```java
+forms.register(werewolf.keptOnLogout((player, facts) -> facts.night(player)));
+```
+
+On joining, the player is in it again with the time that was left and no second `form:<id>` signal, if the condition
+holds then (`keptOnLogout()` always holds). If it does not, the cooldown counts from when they left. If nobody can
+say, because the mod that answers or the form's own mod is missing, the save waits.
 
 ```java
 forms.register(Form.of("mymod:wolf", "Wolf", List.of(
