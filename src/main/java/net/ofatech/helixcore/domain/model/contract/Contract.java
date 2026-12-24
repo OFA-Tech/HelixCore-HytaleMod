@@ -258,8 +258,27 @@ public record Contract(
                 .noted(now, parties.get(side).name() + " wants to cancel it");
     }
 
-    public Contract ended(State ending, long now, String text) {
-        return copy(parties, ending, signedAt, cancelAgreed, history).noted(now, text);
+    /** Over and holding nothing any more: {@link SavedContracts#ended} pays out what it held. */
+    Contract ended(Ending ending, long now, String text) {
+        State over = switch (ending) {
+            case FULFILLED -> State.FULFILLED;
+            case PAYER_BROKE, DOER_BROKE, PAYER_GONE, DOER_GONE -> State.BROKEN;
+            case CANCELLED -> State.CANCELLED;
+            case EXPIRED -> State.EXPIRED;
+        };
+        return new Contract(
+                        id,
+                        offer,
+                        parties,
+                        over,
+                        offeredAt,
+                        signedAt,
+                        List.of(),
+                        progress,
+                        counted,
+                        cancelAgreed,
+                        history)
+                .noted(now, text);
     }
 
     private Contract noted(long now, String text) {

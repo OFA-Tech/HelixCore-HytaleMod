@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -16,6 +17,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
@@ -23,6 +25,9 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.Contract.Ending;
+import net.ofatech.helixcore.domain.model.contract.Contract.Owed;
+import net.ofatech.helixcore.domain.model.contract.Contract.Part;
 import net.ofatech.helixcore.domain.model.contract.Contract.Party;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
 import net.ofatech.helixcore.domain.model.contract.Contract.State;
@@ -56,6 +61,7 @@ public final class ContractService implements ContractsApi {
     private volatile ContractRules rules = ContractRules.DEFAULT;
     private volatile Executor announcer = Runnable::run;
     private volatile BiConsumer<String, Throwable> errors = (message, cause) -> {};
+    private volatile ItemTransfers transfers;
     private volatile SavedContracts saved;
 
     /**
@@ -72,6 +78,10 @@ public final class ContractService implements ContractsApi {
                     .findFirst();
         }
     }
+
+    /** How a contract is over, and the line about it in its history. */
+    private record End(Ending ending, String text) {}
+
     /**
      * @param duelling whether two players are in a duel with each other
      */
@@ -86,6 +96,11 @@ public final class ContractService implements ContractsApi {
 
     public void rules(ContractRules next) {
         rules = next;
+    }
+
+    /** The part that moves items; it needs this service first. */
+    public void movesWith(ItemTransfers next) {
+        transfers = next;
     }
 
     /**
@@ -117,9 +132,8 @@ public final class ContractService implements ContractsApi {
         if (!TERMS.contains(offer.term())) {
             return Result.failure(Error.notFound("Contract.UnknownTerm", "There is no such kind of contract."));
         }
-        if (!offer.owed().isEmpty()) {
-            return Result.failure(
-                    Error.validation("Contract.ItemsOff", "Contracts with items are switched off on this server."));
+        if (!offer.owed().isEmpty() && !rules.items()) {
+            return Result.failure(itemsOff());
         }
         if (offer.term().equals(Contract.NON_AGGRESSION)
                 && known().war(groupId, otherGroupId).isPresent()) {
@@ -165,6 +179,9 @@ public final class ContractService implements ContractsApi {
         if (contract.parties().get(side).signed()) {
             return found;
         }
+        if (!contract.offer().owed().isEmpty() && !rules.items()) {
+            return Result.failure(itemsOff());
+        }
         if (!contract.paidUp(side) || !contract.paidUp(side.other())) {
             return Result.failure(
                     Error.validation("Contract.NotPaidUp", "Both groups must hand in what they owe first."));
@@ -195,7 +212,7 @@ public final class ContractService implements ContractsApi {
         Contract contract = found.value();
         Side side = contract.sideOf(groupId).orElseThrow();
         String did = side == contract.offer().offeredBy() ? " took it back" : " turned it down";
-        return change(Step.ENDED, contract.ended(State.CANCELLED, now(), name(contract, side) + did));
+        return end(contract, Ending.CANCELLED, name(contract, side) + did);
     }
 
     @Override
@@ -215,8 +232,59 @@ public final class ContractService implements ContractsApi {
         }
         Contract next = contract.cancelWantedBy(side, now());
         return next.cancelAgreed().contains(side.other())
-                ? change(Step.ENDED, next.ended(State.CANCELLED, now(), "Both groups cancelled it"))
+                ? end(next, Ending.CANCELLED, "Both groups cancelled it")
                 : change(Step.CHANGED, next);
+    }
+
+    @Override
+    public CompletableFuture<Result<Contract>> handIn(PlayerId player, String groupId, String contractId) {
+        if (!rules.items()) {
+            return CompletableFuture.completedFuture(Result.failure(itemsOff()));
+        }
+        Result<Contract> found =
+                asMember(player, groupId, known -> own(known, groupId, contractId, State.OFFERED, State.SIGNED));
+        if (!found.isSuccess()) {
+            return CompletableFuture.completedFuture(found);
+        }
+        Contract contract = found.value();
+        Side side = contract.sideOf(groupId).orElseThrow();
+        // Before the signing a side owes a payment or a deposit, never both; goods come after it.
+        Optional<Owed> owed = contract.offer().owed().stream()
+                .filter(one -> one.side() == side && (one.part() == Part.GOODS) == (contract.state() == State.SIGNED))
+                .findFirst();
+        if (owed.isEmpty()) {
+            return CompletableFuture.completedFuture(Result.failure(
+                    Error.validation("Contract.NothingOwed", "Your group has nothing to hand in there right now.")));
+        }
+        return transfers.handIn(player, contractId, side, owed.get().part()).thenApply(moved -> {
+            if (!moved.isSuccess()) {
+                return Result.failure(moved.error());
+            }
+            // These may have been the last goods.
+            judge(known());
+            return find(contractId).map(Result::success).orElseGet(() -> Result.failure(notFound()));
+        });
+    }
+
+    @Override
+    public CompletableFuture<Result<Integer>> collect(PlayerId player, String groupId) {
+        if (groupId.isBlank()) {
+            return transfers
+                    .collect(player, SavedContracts.ofPlayer(player.value()))
+                    .thenApply(Result::success);
+        }
+        Result<Group> group = groups.allowed(player, groupId, Group.Permission.CONTRACTS);
+        return group.isSuccess()
+                ? transfers.collect(player, SavedContracts.ofGroup(groupId)).thenApply(Result::success)
+                : CompletableFuture.completedFuture(Result.failure(group.error()));
+    }
+
+    @Override
+    public Map<String, List<Contract.Held>> collections() {
+        return saved.lists().stream()
+                .collect(Collectors.groupingBy(
+                        SavedContracts.Listed::owner,
+                        Collectors.mapping(SavedContracts.Listed::stack, Collectors.toList())));
     }
 
     @Override
@@ -226,7 +294,7 @@ public final class ContractService implements ContractsApi {
             return Result.failure(notFound());
         }
         return contract.get().open()
-                ? change(Step.ENDED, contract.get().ended(State.CANCELLED, now(), "An admin cancelled it"))
+                ? end(contract.get(), Ending.CANCELLED, "An admin cancelled it")
                 : Result.failure(wrongState());
     }
 
@@ -283,7 +351,8 @@ public final class ContractService implements ContractsApi {
                     && now < contract.endsAt()
                     && side.isPresent()
                     && contract.sideOf(theirs.id()).equals(side.map(Side::other))) {
-                change(Step.ENDED, broken(contract, side.get(), now, "killing a member of " + theirs.name()));
+                End end = broken(contract, side.get(), "killing a member of " + theirs.name());
+                end(contract, end.ending(), end.text());
             }
         }
     }
@@ -304,12 +373,12 @@ public final class ContractService implements ContractsApi {
                 continue;
             }
             Contract current = refreshed(known, contract);
-            Contract judged = contract.open() ? judged(known, current, now) : current;
-            if (judged != current) {
-                news.add(new Change(Step.ENDED, judged));
-            }
-            if (!judged.equals(contract)) {
-                next = next.with(judged);
+            Optional<End> end = contract.open() ? judged(known, current, now) : Optional.empty();
+            if (end.isPresent()) {
+                next = next.ended(current, end.get().ending(), now, end.get().text());
+                news.add(new Change(Step.ENDED, next.find(contract.id()).orElseThrow()));
+            } else if (!current.equals(contract)) {
+                next = next.with(current);
             }
         }
         for (Contract contract : next.contracts().reversed()) {
@@ -329,28 +398,31 @@ public final class ContractService implements ContractsApi {
         }
     }
 
-    // The contract as it stands at that second: ended if something ended it, or the same object.
-    private Contract judged(Known known, Contract contract, long now) {
+    // How the contract is over at that second; empty while it is not.
+    private Optional<End> judged(Known known, Contract contract, long now) {
         boolean signed = contract.state() == State.SIGNED;
         for (Side side : Side.values()) {
             if (known.gone().contains(contract.parties().get(side).groupId())) {
-                return signed
-                        ? broken(contract, side, now, "disbanding")
-                        : contract.ended(State.CANCELLED, now, name(contract, side) + " disbanded");
+                return Optional.of(
+                        signed
+                                ? new End(
+                                        side == Side.PAYER ? Ending.PAYER_GONE : Ending.DOER_GONE,
+                                        name(contract, side) + " broke it by disbanding")
+                                : new End(Ending.CANCELLED, name(contract, side) + " disbanded"));
             }
         }
         if (contract.parties().values().stream()
                 .anyMatch(party -> !known.loaded().containsKey(party.groupId()))) {
             // Damaged in the save: it cannot act, so nothing is judged until someone repairs it.
-            return contract;
+            return Optional.empty();
         }
         if (!signed) {
             return now >= contract.offeredAt() + rules.offerDays() * DAY
-                    ? contract.ended(State.EXPIRED, now, "Not both groups signed it in time")
-                    : contract;
+                    ? Optional.of(new End(Ending.EXPIRED, "Not both groups signed it in time"))
+                    : Optional.empty();
         }
         if (!contract.offer().term().equals(Contract.NON_AGGRESSION)) {
-            return contract;
+            return worked(contract, now);
         }
         Optional<Relation> war = known.war(
                         contract.parties().get(Side.PAYER).groupId(),
@@ -358,11 +430,28 @@ public final class ContractService implements ContractsApi {
                 .filter(one -> one.since() < contract.endsAt());
         if (war.isPresent()) {
             Side by = contract.sideOf(war.get().by()).orElseThrow();
-            return broken(contract, by, now, "declaring war on " + name(contract, by.other()));
+            return Optional.of(broken(contract, by, "declaring war on " + name(contract, by.other())));
         }
         return now >= contract.endsAt()
-                ? contract.ended(State.FULFILLED, now, "Both groups kept the peace to the end")
-                : contract;
+                ? Optional.of(new End(Ending.FULFILLED, "Both groups kept the peace to the end"))
+                : Optional.empty();
+    }
+
+    // A signed contract in which one side has something to do before the end date.
+    private Optional<End> worked(Contract contract, long now) {
+        boolean goodsMissing = contract.missing(Side.DOER, Part.GOODS) > 0;
+        if (contract.offer().term().equals(Contract.DELIVERY) && !goodsMissing) {
+            return Optional.of(new End(Ending.FULFILLED, name(contract, Side.DOER) + " delivered everything"));
+        }
+        // What was on its way before the end date still counts.
+        if (now < contract.endsAt()
+                || saved.moves().stream().anyMatch(move -> move.contractId().equals(contract.id()))) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                goodsMissing && !rules.items()
+                        ? new End(Ending.CANCELLED, "It ended while contracts with items were switched off")
+                        : broken(contract, Side.DOER, "not finishing in time"));
     }
 
     // Keeps each group's latest name and owner, for when it is gone.
@@ -420,8 +509,8 @@ public final class ContractService implements ContractsApi {
         return new Known(loaded, gone, groups.wars());
     }
 
-    // The group's contract, if it is in that state.
-    private Result<Contract> own(Known known, String groupId, String contractId, State state) {
+    // The group's contract, if it is in one of those states.
+    private Result<Contract> own(Known known, String groupId, String contractId, State... states) {
         Optional<Contract> contract = saved.find(contractId);
         if (contract.isEmpty()) {
             return Result.failure(notFound());
@@ -431,7 +520,8 @@ public final class ContractService implements ContractsApi {
         }
         // It may be over since the last look, so an offer cannot be signed in between.
         Contract current = contract.get();
-        return current.state() == state && judged(known, current, now()) == current
+        return List.of(states).contains(current.state())
+                        && judged(known, current, now()).isEmpty()
                 ? Result.success(current)
                 : Result.failure(wrongState());
     }
@@ -463,7 +553,7 @@ public final class ContractService implements ContractsApi {
         }
         List<Change> news = next.value().contracts().stream()
                 .filter(contract -> !saved.contracts().contains(contract))
-                .map(contract -> new Change(Step.CHANGED, contract))
+                .map(contract -> new Change(contract.state() == State.SIGNED ? Step.PROGRESS : Step.CHANGED, contract))
                 .toList();
         return commit(next.value(), news) ? next : Result.failure(notSaved());
     }
@@ -471,6 +561,15 @@ public final class ContractService implements ContractsApi {
     private Result<Contract> change(Step step, Contract contract) {
         return commit(saved.with(contract), List.of(new Change(step, contract)))
                 ? Result.success(contract)
+                : Result.failure(notSaved());
+    }
+
+    // Ends it and puts what it held in the right lists, in one write.
+    private Result<Contract> end(Contract contract, Ending ending, String text) {
+        SavedContracts next = saved.ended(contract, ending, now(), text);
+        Contract ended = next.find(contract.id()).orElseThrow();
+        return commit(next, List.of(new Change(Step.ENDED, ended)))
+                ? Result.success(ended)
                 : Result.failure(notSaved());
     }
 
@@ -501,8 +600,9 @@ public final class ContractService implements ContractsApi {
         }
     }
 
-    private static Contract broken(Contract contract, Side by, long now, String how) {
-        return contract.ended(State.BROKEN, now, name(contract, by) + " broke it by " + how);
+    private static End broken(Contract contract, Side by, String how) {
+        return new End(
+                by == Side.PAYER ? Ending.PAYER_BROKE : Ending.DOER_BROKE, name(contract, by) + " broke it by " + how);
     }
 
     private static Party party(Group group, boolean signed) {
@@ -527,6 +627,10 @@ public final class ContractService implements ContractsApi {
 
     private static Error notSaved() {
         return Error.failure("Contract.NotSaved", "The server cannot save contracts right now, so nothing changed.");
+    }
+
+    private static Error itemsOff() {
+        return Error.validation("Contract.ItemsOff", "Contracts with items are switched off on this server.");
     }
 
     private static Error atWar() {

@@ -180,7 +180,8 @@ A group has a type (its rules), a rank per member, experience from what members 
 
 ## Contracts (`api.contracts()`)
 
-Agreements between two groups that the server judges by itself. For now that is non-aggression without items.
+Agreements between two groups that the server judges by itself: non-aggression, with or without deposits, and
+deliveries. Anything with items needs the server setting `helixcore:contract-items`, which is off by default.
 
 ```java
 var peace = new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, List.of(), "", 0, 7);
@@ -189,6 +190,11 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
 
 - Both groups `sign`, the offering one too, and it counts from then on. The player needs the group's `CONTRACTS`
   permission.
+- `handIn` takes the stack the player holds: the payment or deposit before the signing, the goods after it. Both groups
+  must have handed in what they owe before either can sign, and every hand-in clears the signatures.
+- `collect` gives a player what waits for their group after a contract ended; a blank group is their own list.
+  `collections()` shows what waits for whom. `handIn` and `collect` answer later, so never wait for them on a world's
+  thread.
 - `withdraw` before both signed, `cancel` afterwards; a cancellation needs both groups.
 - `onChange` tells of every step on a background thread. The contract's `state()` and `history()` say how it ended.
 - A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.

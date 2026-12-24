@@ -8,6 +8,7 @@ final class MemoryContractStore implements ContractStore {
 
     SavedContracts saved = SavedContracts.EMPTY;
     boolean refuses;
+    int saves;
 
     @Override
     public SavedContracts load() {
@@ -17,6 +18,7 @@ final class MemoryContractStore implements ContractStore {
     @Override
     public boolean save(SavedContracts contracts) {
         if (!refuses) {
+            saves++;
             saved = contracts;
         }
         return !refuses;

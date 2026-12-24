@@ -1,7 +1,9 @@
 package net.ofatech.helixcore.api;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
@@ -30,7 +32,8 @@ public interface ContractsApi {
      * Signs an offer. It starts to count once both have signed.
      *
      * @return the contract, or {@code Contract.NotFound}, {@code Contract.NotYours}, {@code Contract.WrongState}, {@code
-     *     Contract.NotPaidUp} while either side still owes items, {@code Contract.AtWar} or {@code Contract.TooMany}
+     *     Contract.NotPaidUp} while either side still owes items, {@code Contract.ItemsOff}, {@code Contract.AtWar} or
+     *     {@code Contract.TooMany}
      */
     Result<Contract> sign(PlayerId player, String groupId, String contractId);
 
@@ -47,6 +50,29 @@ public interface ContractsApi {
      * @return the contract, or {@code Contract.NotFound}, {@code Contract.NotYours} or {@code Contract.WrongState}
      */
     Result<Contract> cancel(PlayerId player, String groupId, String contractId);
+
+    /**
+     * Hands in the stack the player holds, at most what their group still owes: the payment or deposit before the
+     * signing, the goods after it. On an offer it clears both signatures. The last goods fulfil a delivery.
+     *
+     * @return the contract once the items are safe. Otherwise {@code Contract.ItemsOff}, {@code Contract.NotFound},
+     *     {@code Contract.NotYours}, {@code Contract.WrongState}, {@code Contract.NothingOwed}, {@code
+     *     Contract.WrongItem}, {@code Contract.Worn}, {@code Contract.Moving} or another reason nothing was taken.
+     *     {@code Contract.NotSavedYet} is the one case where the items did leave the bag; the contract gets them later
+     */
+    CompletableFuture<Result<Contract>> handIn(PlayerId player, String groupId, String contractId);
+
+    /**
+     * Gives the player what waits for their group, one stack after another until the bag is full. This works while
+     * contracts with items are switched off too.
+     *
+     * @param groupId blank for the player's own list, which holds what was left for a group of theirs that is gone
+     * @return how many stacks they got
+     */
+    CompletableFuture<Result<Integer>> collect(PlayerId player, String groupId);
+
+    /** What waits to be collected, by {@code group:} and the group's id, or {@code player:} and the player's id. */
+    Map<String, List<Contract.Held>> collections();
 
     /**
      * Cancels an offer or a signed contract without asking the groups.

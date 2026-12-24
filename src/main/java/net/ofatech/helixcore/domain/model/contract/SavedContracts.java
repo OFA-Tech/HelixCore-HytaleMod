@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.model.contract;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -79,6 +80,17 @@ public record SavedContracts(List<Contract> contracts, List<Listed> lists, List<
             next.add(contract);
         }
         return withContracts(next);
+    }
+
+    /** The same with a contract over and every stack it held in the list of the group that gets it. */
+    public SavedContracts ended(Contract contract, Contract.Ending ending, long now, String text) {
+        Map<Long, Contract.Side> receivers = Payout.of(contract, ending);
+        List<Listed> listed = new ArrayList<>(lists);
+        for (Held stack : contract.held()) {
+            Contract.Party receiver = contract.parties().get(receivers.get(stack.number()));
+            listed.add(new Listed(ofGroup(receiver.groupId()), stack));
+        }
+        return new SavedContracts(contracts, listed, moves, lastMove).with(contract.ended(ending, now, text));
     }
 
     public SavedContracts withContracts(List<Contract> next) {

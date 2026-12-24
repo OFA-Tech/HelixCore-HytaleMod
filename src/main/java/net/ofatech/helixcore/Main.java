@@ -1476,6 +1476,7 @@ public final class Main extends JavaPlugin {
                 // Each write of the contracts waits for the disk, which no world may do.
                 Thread::startVirtualThread,
                 errors);
+        contracts.movesWith(transfers);
         controlCore.scheduler().every(Duration.ofSeconds(30), guarded("item moves", transfers::tick));
         controlCore
                 .events()

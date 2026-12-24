@@ -149,18 +149,46 @@ becomes the main one. `waiting(player)` gives the wars they wait for.
 
 ## Contracts
 
-`api.contracts()` holds agreements between two groups that the server judges by itself. For now there is one kind,
-non-aggression (`Contract.NON_AGGRESSION`), without items, and only other mods can offer it; commands and a page come
-later.
+`api.contracts()` holds agreements between two groups that the server judges by itself. For now only other mods can
+offer them; commands and a page come later. There are two kinds:
+
+- **Non-aggression** (`Contract.NON_AGGRESSION`): the groups do not fight. Either can leave a deposit.
+- **Delivery** (`Contract.DELIVERY`): one group pays, the other brings goods, in as many visits as it needs. The
+  supplier can leave a deposit too.
 
 - **Offer**: `offer(player, groupId, otherGroupId, offer)`. It counts once both groups `sign`, the offering one too. An
   offer not signed by both in time expires.
 - **Before that** either group can `withdraw`. **After it** a contract is cancelled only when both ask to `cancel`, or
   by an admin with `cancelByAdmin`.
-- **It ends well** on its end date, 1 to 90 days after both signed.
-- **It is broken** when a member kills a member of the other group, when a group declares war on the other, or when a
+- **It ends well** on its end date, 1 to 90 days after both signed, or for a delivery when the last goods come in.
+- **A delivery is broken** when goods are still missing on the end date.
+- **Non-aggression is broken** when a member kills a member of the other group, when a group declares war on the other, or when a
   group disbands. Only a player's main group counts. Killing someone who struck first breaks nothing, and neither does
   a duel. A fight is over after 30 seconds without a hit.
+
+### Items in contracts
+
+Payments, deposits and goods are off until an admin switches on `helixcore:contract-items` (Contracts with items). Leave
+it off: whether items survive a server crash has not been tested in game yet.
+
+- `handIn` takes the stack in the player's hand, at most what is still owed. Worn items are refused.
+- Payment and deposits come first, then both groups sign. Every hand-in clears the signatures, so nobody signs for
+  something they have not seen.
+- When the contract ends, everything it held waits for the group that gets it until a member who may sign contracts
+  uses `collect`. If that group is gone, its last owner collects it.
+
+| How it ends | Payment | Goods | Deposit |
+|---|---|---|---|
+| Fulfilled | to the supplier | to the payer | back to who left it |
+| The supplier breaks it or disbands | back to the payer | back to the supplier | to the payer |
+| The payer disbands | to the supplier | back to the supplier | back to the supplier |
+| Non-aggression is broken | | | to the group that kept it |
+| Cancelled, or not signed in time | back to the payer | back to the supplier | back to who left it |
+
+Switching items off stops new offers, signatures and hand-ins. Contracts that are already open still end and pay out, and
+everything can be collected. A delivery that reaches its end date while items are off is cancelled, not broken.
+
+### Rules for every contract
 
 Two groups at war cannot agree on non-aggression (`Contract.AtWar`). When the server cannot save, every change is
 refused with `Contract.NotSaved`. `onChange` tells of every step. Ended contracts stay listed for 90 days.

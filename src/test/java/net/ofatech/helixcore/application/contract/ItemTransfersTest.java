@@ -438,6 +438,19 @@ class ItemTransfersTest {
     }
 
     @Test
+    void collectingNeverWritesOnTheThreadThatAsks() {
+        waiting(1);
+        List<Runnable> later = new ArrayList<>();
+        transfers = new ItemTransfers(contracts, world, later::add, (message, cause) -> {});
+        int before = store.saves;
+
+        transfers.collect(ANA, list());
+
+        assertThat(store.saves).isEqualTo(before);
+        assertThat(later).hasSize(1);
+    }
+
+    @Test
     void aFullBagLeavesTheRestInTheList() {
         waiting(3);
         world.room = 50;

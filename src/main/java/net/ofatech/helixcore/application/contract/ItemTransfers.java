@@ -145,7 +145,11 @@ public final class ItemTransfers {
      * @return how many stacks they got
      */
     public CompletableFuture<Integer> collect(PlayerId player, String owner) {
-        return alone(player, 0, () -> collect(player, owner, 0));
+        return alone(
+                player,
+                0,
+                () -> CompletableFuture.completedFuture(0)
+                        .thenComposeAsync(none -> collect(player, owner, none), executor));
     }
 
     private CompletableFuture<Integer> collect(PlayerId player, String owner, int given) {
@@ -377,8 +381,11 @@ public final class ItemTransfers {
     }
 
     // What a side still has to hand in, without what is on its way.
-    private static Result<Owed> owed(SavedContracts saved, String contractId, Contract.Side side, Contract.Part part) {
-        Optional<Contract> found = saved.find(contractId).filter(Contract::open);
+    private Result<Owed> owed(SavedContracts saved, String contractId, Contract.Side side, Contract.Part part) {
+        // One past its end date is open only until what was on its way before has arrived.
+        Optional<Contract> found = saved.find(contractId)
+                .filter(Contract::open)
+                .filter(contract -> contract.endsAt() == 0 || contracts.now() < contract.endsAt());
         if (found.isEmpty()) {
             return Result.failure(ContractService.wrongState());
         }
