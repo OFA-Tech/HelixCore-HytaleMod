@@ -26,7 +26,7 @@ Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
   "reactions": [{"when": "quest:mypack:daily", "do": [{"do": "energy", "energy": "gold", "amount": 100}]},
                 {"when": "death", "do": [{"do": "energy", "energy": "gold", "amount": -50}]}],
   "groupTypes": [{"id": "pack", "name": "Pack", "maxMembers": 0, "ranks": ["beta", "alpha"],
-                  "friendlyFire": true, "alliesProtected": true, "absentDays": 7}],
+                  "friendlyFire": true, "alliesProtected": true, "absentDays": 7, "perPlayer": 1}],
   "groupPerks": [{"id": "mypack:pack-bonus", "name": "Pack Bonus", "type": "pack", "minLevel": 1, "minOnline": 0,
                   "minNearby": 3, "radius": 64, "minRank": "alpha", "gives": [],
                   "perNearby": [{"trait": "helixcore:strength", "perPoint": 0.05}], "nearbyCap": 5}],

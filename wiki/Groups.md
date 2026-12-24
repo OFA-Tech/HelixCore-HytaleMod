@@ -2,7 +2,7 @@
 
 `api.groups()`
 
-Parties, packs, clans, covens. A player is in one group at a time. A group has a type (its rules), a rank per
+Parties, packs, clans, covens. A player can be in several groups, one of them their main group. A group has a type (its rules), a rank per
 member, experience from what its members do, and perks its members share.
 
 ```java
@@ -25,6 +25,7 @@ A `Group.Type` sets, in order:
 | friendly fire | whether members can hurt each other |
 | allies protected | whether members of allied groups are spared too |
 | absent days | after how many days offline an owner loses the lead; zero for never |
+| per player | how many groups of this type one player can be in; zero for no limit. Left out, it is one |
 
 `Group.Type.PARTY` is always there, and is what `create(owner, name)` founds.
 
@@ -37,6 +38,15 @@ A `Group.Type` sets, in order:
   `Group.Refused` and are not told why.
 - `promote` moves a member one rank up or down. The owner's rank is only given by `transfer`.
 - `disband` ends the group and its alliances.
+
+## Several groups and the main one
+
+A player can be in one group of each type, unless the type says otherwise, and in five groups in all. Joining past
+those limits is refused with `Group.AlreadyInOne` (the type's limit) or `Group.TooMany` (the limit in all).
+
+The first group a player joins is their main one. `main(player, groupId)` changes it, once every 24 hours;
+`mainByAdmin` changes it at any time. Losing the main group makes the one they have been in longest the main one.
+`of(player)` gives the main group, `all(player)` every group with the main one first, and `find(groupId)` any group.
 
 ## Alliances
 
@@ -66,7 +76,7 @@ a lone wolf's penalty.
 
 ## What is saved
 
-Groups, ranks, join times, alliances and bans are saved in `groups.json`. Invitations and requests are not. Every failure
+Groups, ranks, join times, main groups, alliances and bans are saved in `groups.json`. Invitations and requests are not. Every failure
 comes back with a code starting with `Group.`.
 
 ## Left to your mod
