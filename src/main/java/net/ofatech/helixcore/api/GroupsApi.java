@@ -3,6 +3,7 @@ package net.ofatech.helixcore.api;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -22,7 +23,10 @@ import net.ofatech.helixcore.domain.model.progress.Leveling;
  *
  * A player can be in several groups, as many as the admins and the group's type allow. One of them is their main
  * group: the first they joined, until they choose another. Groups, their ranks, main groups, alliances and bans are
- * saved; invitations and requests are not. Every failure comes back with a code starting with {@code Group.}.
+ * saved; invitations and requests are not.
+ *
+ * <p>Calls that take a group's id act on that group; the same calls without one act on the main group of the player
+ * who acts. An owner's call for a group they do not own fails with {@code Group.NotOwner}. Every failure comes back with a code starting with {@code Group.}.
  */
 public interface GroupsApi {
 
@@ -101,7 +105,7 @@ public interface GroupsApi {
     Result<Group> invite(PlayerId owner, PlayerId invited);
 
     /**
-     * Joins the group the player was invited to.
+     * Joins the group the player was last invited to.
      *
      * @return the group, or {@code Group.NoInvitation} or one of the refusals of {@link #invite}
      */
@@ -201,6 +205,77 @@ public interface GroupsApi {
      * @return every group they are in: the main one first, then by how long they have been in them
      */
     List<Group> all(PlayerId player);
+
+    /** {@link #invite(PlayerId, PlayerId)} for a group by its id; invitations from several groups can be open. */
+    Result<Group> invite(PlayerId owner, String groupId, PlayerId invited);
+
+    /** {@link #accept(PlayerId)} for the invitation of one group. */
+    Result<Group> accept(PlayerId invited, String groupId);
+
+    /**
+     * @param player the player
+     * @return the groups with an open invitation for them, the newest last
+     */
+    List<Group> invitations(PlayerId player);
+
+    /**
+     * {@link #request(PlayerId, PlayerId)} for a group by its id.
+     *
+     * @return as there, with {@code Group.NotFound} when there is no such group
+     */
+    Result<Group> request(PlayerId player, String groupId);
+
+    /**
+     * @return who asked to join the owner's group and has no answer yet; empty when they do not own it
+     */
+    List<PlayerId> requests(PlayerId owner, String groupId);
+
+    /** {@link #answer(PlayerId, PlayerId, boolean)} for a group by its id. */
+    Result<Group> answer(PlayerId owner, String groupId, PlayerId requester, boolean approve);
+
+    /** {@link #open(PlayerId, boolean)} for a group by its id. */
+    Result<Group> open(PlayerId owner, String groupId, boolean open);
+
+    /**
+     * {@link #leave(PlayerId)} for a group by its id.
+     *
+     * @return the group without them, or {@code Group.NotMember}
+     */
+    Result<Group> leave(PlayerId player, String groupId);
+
+    /** {@link #kick(PlayerId, PlayerId, Duration)} for a group by its id. */
+    Result<Group> kick(PlayerId owner, String groupId, PlayerId member, Duration ban);
+
+    /** {@link #transfer(PlayerId, PlayerId)} for a group by its id. */
+    Result<Group> transfer(PlayerId owner, String groupId, PlayerId member);
+
+    /** {@link #promote(PlayerId, PlayerId, boolean)} for a group by its id. */
+    Result<Group> promote(PlayerId owner, String groupId, PlayerId member, boolean up);
+
+    /** {@link #disband(PlayerId)} for a group by its id. */
+    Result<Group> disband(PlayerId owner, String groupId);
+
+    /**
+     * Offers an alliance from one group to another, or accepts the one the other offered.
+     *
+     * @return the other group, or {@code Group.NotOwner} or {@code Group.NotFound}
+     */
+    Result<Group> ally(PlayerId owner, String groupId, String otherGroupId);
+
+    /**
+     * Ends the alliance of two groups, or takes back an offer.
+     *
+     * @return the other group, or {@code Group.NotOwner} or {@code Group.NotFound}
+     */
+    Result<Group> unally(PlayerId owner, String groupId, String otherGroupId);
+
+    /**
+     * Tells a listener whenever a player joins or leaves a group or their main group changes. It runs after the
+     * change, in order, off the game's threads; it may call this API, and what it throws is logged.
+     *
+     * @param listener receives each change
+     */
+    void onChange(Consumer<Group.Change> listener);
 
     /**
      * @param groupId a group's id

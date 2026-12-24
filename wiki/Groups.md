@@ -48,9 +48,17 @@ The first group a player joins is their main one. `main(player, groupId)` change
 `mainByAdmin` changes it at any time. Losing the main group makes the one they have been in longest the main one.
 `of(player)` gives the main group, `all(player)` every group with the main one first, and `find(groupId)` any group.
 
+Every call that acts for a player also exists with a group's id after the player: `invite(owner, groupId, invited)`,
+`leave(player, groupId)` and so on. Without the id it acts on their main group. A player can have invitations from
+several groups open at once: `invitations(player)` lists them, and `accept(player)` takes the newest.
+`requests(owner, groupId)` lists who asked to join.
+
+`onChange(listener)` tells your mod when a player joins or leaves a group and when their main group changes. The
+listener runs after the change, on a thread of its own.
+
 ## Alliances
 
-Two owners who both call `ally` for each other ally their groups. `protectedFrom(attacker, target)` answers
+Two owners who both call `ally` for each other ally their main groups; with group ids, the groups named. `protectedFrom(attacker, target)` answers
 whether one may not hurt the other; HelixCore takes that damage away itself. Sharing any group without friendly fire
 protects; an alliance counts between main groups only.
 

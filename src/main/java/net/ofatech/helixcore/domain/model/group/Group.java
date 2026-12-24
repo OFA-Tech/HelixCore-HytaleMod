@@ -179,6 +179,23 @@ public record Group(
         }
     }
 
+    /**
+     * Something that changed about a player and a group.
+     *
+     * @param kind what changed
+     * @param player whose membership it is
+     * @param groupId the group joined or left, or the one that is their main group now
+     */
+    public record Change(Kind kind, UUID player, String groupId) {
+
+        /** Founding a group is joining it; its end is leaving it, for every member. */
+        public enum Kind {
+            JOINED,
+            LEFT,
+            MAIN
+        }
+    }
+
     /** A new group with only its owner. */
     public Group(String id, String name, Type type, UUID owner, long now) {
         this(

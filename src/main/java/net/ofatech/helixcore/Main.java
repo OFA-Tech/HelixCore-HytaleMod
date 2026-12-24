@@ -153,6 +153,10 @@ public final class Main extends JavaPlugin {
     // Kept so that the constructs still standing can be taken away when the server stops.
     private HytaleConstructs constructs;
 
+    // Tells other mods of group changes. Its own thread, so a slow listener holds nothing else up.
+    private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("helixcore-news").factory());
+
     // ControlCore's scheduler runs nothing faster than once a second; trails and drills need more often than that.
     private final java.util.concurrent.ScheduledExecutorService fast =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor(work -> {
@@ -646,6 +650,7 @@ public final class Main extends JavaPlugin {
                 id -> creatures.left(PlayerId.of(id)));
         GroupService groups = new GroupService(
                 new JsonGroupStore(getDataDirectory().resolve("groups.json"), errors), powers, actors, clock);
+        groups.announce(news, errors);
         progress.onSignal(groups::onSignal);
         groups.echo(progress::signal);
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
@@ -2016,6 +2021,7 @@ public final class Main extends JavaPlugin {
     @Override
     protected void shutdown() {
         fast.shutdownNow();
+        news.shutdownNow();
         if (constructs != null) {
             constructs.clear();
         }

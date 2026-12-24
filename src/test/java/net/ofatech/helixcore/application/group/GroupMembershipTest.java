@@ -468,6 +468,149 @@ class GroupMembershipTest {
     }
 
     @Test
+    void invitationsFromTwoGroupsStayOpenTogether() {
+        String party = found(ANA, "party", "Day Party");
+        String pack = found(BO, "pack", "Night Pack");
+        groups.invite(ANA, party, CY);
+        after(Duration.ofSeconds(40));
+        groups.invite(BO, pack, CY);
+        assertThat(groups.invitations(CY)).extracting(Group::id).containsExactly(party, pack);
+
+        after(Duration.ofSeconds(30));
+        assertThat(groups.invitations(CY)).extracting(Group::id).containsExactly(pack);
+        assertThat(groups.accept(CY, party).error().code()).isEqualTo("Group.NoInvitation");
+        assertThat(groups.accept(CY, pack).isSuccess()).isTrue();
+        assertThat(groups.invitations(CY)).isEmpty();
+    }
+
+    @Test
+    void acceptingWithoutAGroupTakesTheNewestInvitation() {
+        String party = found(ANA, "party", "Day Party");
+        String pack = found(BO, "pack", "Night Pack");
+        groups.invite(ANA, party, CY);
+        groups.invite(BO, pack, CY);
+        groups.invite(ANA, party, CY);
+
+        assertThat(groups.accept(CY).value().id()).isEqualTo(party);
+        assertThat(groups.accept(CY).value().id()).isEqualTo(pack);
+        assertThat(groups.accept(CY).error().code()).isEqualTo("Group.NoInvitation");
+    }
+
+    @Test
+    void aRequestToOneGroupIsNotAnsweredByAnother() {
+        String party = found(ANA, "party", "Day Party");
+        String pack = found(ANA, "pack", "Night Pack");
+        assertThat(groups.request(BO, pack).error().code()).isEqualTo("Group.Closed");
+        assertThat(groups.request(BO, "nowhere").error().code()).isEqualTo("Group.NotFound");
+        groups.open(ANA, pack, true);
+        assertThat(groups.request(BO, pack).isSuccess()).isTrue();
+
+        assertThat(groups.requests(ANA, pack)).containsExactly(BO);
+        assertThat(groups.requests(ANA, party)).isEmpty();
+        assertThat(groups.requests(CY, pack)).as("only its owner sees them").isEmpty();
+        assertThat(groups.answer(ANA, party, BO, true).error().code()).isEqualTo("Group.NoInvitation");
+        assertThat(groups.answer(ANA, pack, BO, true).isSuccess()).isTrue();
+        assertThat(all(BO)).containsExactly("Night Pack");
+        assertThat(groups.requests(ANA, pack)).isEmpty();
+    }
+
+    @Test
+    void theOwnerOfTwoGroupsActsOnTheOneNamed() {
+        String party = found(ANA, "party", "Day Party", BO);
+        String pack = found(ANA, "pack", "Night Pack", BO, CY);
+
+        assertThat(groups.kick(BO, pack, CY, Duration.ZERO).error().code()).isEqualTo("Group.NotOwner");
+        assertThat(groups.kick(ANA, pack, CY, Duration.ZERO).isSuccess()).isTrue();
+        assertThat(groups.transfer(ANA, pack, BO).isSuccess()).isTrue();
+        assertThat(groups.find(party).orElseThrow().owner()).isEqualTo(ANA.value());
+        assertThat(groups.find(pack).orElseThrow().owner()).isEqualTo(BO.value());
+
+        assertThat(groups.promote(ANA, party, BO, true).isSuccess()).isTrue();
+        assertThat(groups.leave(ANA, pack).isSuccess()).isTrue();
+        assertThat(groups.leave(ANA, pack).error().code()).isEqualTo("Group.NotMember");
+        assertThat(groups.disband(BO, pack).isSuccess()).isTrue();
+        assertThat(groups.disband(BO, party).error().code()).isEqualTo("Group.NotOwner");
+        assertThat(all(ANA)).containsExactly("Day Party");
+    }
+
+    @Test
+    void anAllianceNeedsBothOwnersForTheGroupsNamed() {
+        String party = found(ANA, "party", "Day Party");
+        String pack = found(ANA, "pack", "Night Pack");
+        String other = found(BO, "pack", "Other Pack");
+        String third = found(CY, "pack", "Third Pack");
+
+        assertThat(groups.ally(BO, pack, other).error().code()).isEqualTo("Group.NotOwner");
+        assertThat(groups.ally(ANA, pack, "nowhere").error().code()).isEqualTo("Group.NotFound");
+        groups.ally(ANA, pack, other);
+        groups.ally(ANA, pack, third);
+        groups.ally(BO, other, party);
+        assertThat(groups.find(pack).orElseThrow().allies()).isEmpty();
+
+        groups.ally(BO, other, pack);
+        groups.ally(CY, third, pack);
+        assertThat(groups.find(pack).orElseThrow().allies()).containsExactlyInAnyOrder(other, third);
+        assertThat(groups.find(party).orElseThrow().allies()).isEmpty();
+
+        groups.unally(ANA, pack, other);
+        assertThat(groups.find(other).orElseThrow().allies()).isEmpty();
+        groups.leave(CY, third);
+        assertThat(groups.find(pack).orElseThrow().allies())
+                .as("a group that ended is nobody's ally")
+                .isEmpty();
+    }
+
+    @Test
+    void otherModsHearOfJoiningLeavingAndMainChanges() {
+        List<Group.Change> heard = new ArrayList<>();
+        groups.onChange(heard::add);
+
+        String party = found(ANA, "party", "Day Party");
+        assertThat(heard)
+                .containsExactly(
+                        change(Group.Change.Kind.JOINED, ANA, party), change(Group.Change.Kind.MAIN, ANA, party));
+
+        String pack = found(ANA, "pack", "Night Pack");
+        heard.clear();
+        groups.main(ANA, pack);
+        assertThat(heard).containsExactly(change(Group.Change.Kind.MAIN, ANA, pack));
+
+        groups.invite(ANA, pack, BO);
+        groups.accept(BO);
+        heard.clear();
+        groups.disband(ANA, pack);
+        assertThat(heard)
+                .containsExactlyInAnyOrder(
+                        change(Group.Change.Kind.LEFT, ANA, pack),
+                        change(Group.Change.Kind.MAIN, ANA, party),
+                        change(Group.Change.Kind.LEFT, BO, pack));
+    }
+
+    private static Group.Change change(Group.Change.Kind kind, PlayerId player, String groupId) {
+        return new Group.Change(kind, player.value(), groupId);
+    }
+
+    @Test
+    void aFailingListenerStopsNothing() {
+        List<String> problems = new ArrayList<>();
+        List<Group.Change> heard = new ArrayList<>();
+        groups.announce(Runnable::run, (message, cause) -> problems.add(message));
+        groups.onChange(change -> {
+            throw new IllegalStateException("broken mod");
+        });
+        // A listener that calls back in sees the change already made.
+        groups.onChange(change -> {
+            assertThat(groups.all(ANA)).hasSize(1);
+            heard.add(change);
+        });
+
+        assertThat(groups.create(ANA, "Day Party").isSuccess()).isTrue();
+
+        assertThat(heard).hasSize(2);
+        assertThat(problems).hasSize(2);
+    }
+
+    @Test
     void onlyWhoIsInNoGroupAtAllIsALoner() {
         List<Contribution> penalty = List.of(new Contribution.TraitBonus("demo:strength", -0.1));
         groups.loners(penalty);

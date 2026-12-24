@@ -16,6 +16,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -52,12 +57,19 @@ public final class GroupService implements GroupsApi {
     private final Map<String, Double> shared = new ConcurrentHashMap<>();
     // Insertion order is join order for members added while the server runs.
     private final Map<String, Group> groups = new LinkedHashMap<>();
-    /** Who was invited where, and until which second. */
-    private final Map<UUID, Pending> invitations = new HashMap<>();
-    /** Who asked to join which group, and until which second. */
-    private final Map<UUID, Pending> requests = new HashMap<>();
-    /** Alliances offered and not yet answered: the offering group's id to the other's. */
-    private final Map<String, String> offers = new HashMap<>();
+    /** Who was invited to which groups, and until which second. */
+    private final Map<UUID, Map<String, Long>> invitations = new HashMap<>();
+    /** Who asked to join which groups, and until which second. */
+    private final Map<UUID, Map<String, Long>> requests = new HashMap<>();
+    /** Alliances offered and not yet answered. */
+    private final Set<Offer> offers = new HashSet<>();
+
+    private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
+    /** Changes the listeners are not told of yet. */
+    private final List<Group.Change> news = new ArrayList<>();
+
+    private volatile Executor announcer = Runnable::run;
+    private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
 
     private final Set<UUID> online = new HashSet<>();
     /** By group id: how many other members were near each member when last looked at. */
@@ -69,7 +81,7 @@ public final class GroupService implements GroupsApi {
     private volatile Echo echo = (player, signal, amount) -> {};
     private volatile GroupLimits limits = GroupLimits.DEFAULT;
 
-    private record Pending(String groupId, long until) {}
+    private record Offer(String from, String to) {}
 
     /** Groups without proximity, for tests and simple setups. */
     public GroupService(GroupStore store, PowersApi powers) {
@@ -222,62 +234,93 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> invite(PlayerId owner, PlayerId invited) {
-        Result<Group> owned = owned(owner);
+        return invite(owner, mainId(owner), invited);
+    }
+
+    @Override
+    public synchronized Result<Group> invite(PlayerId owner, String groupId, PlayerId invited) {
+        Result<Group> owned = owned(owner, groupId);
         if (!owned.isSuccess()) {
             return owned;
         }
         Result<Group> room = room(owned.value(), invited.value());
         if (room.isSuccess()) {
-            invitations.put(invited.value(), new Pending(owned.value().id(), now() + INVITE_SECONDS));
+            ask(invitations, invited, groupId);
         }
         return room;
     }
 
     @Override
     public synchronized Result<Group> accept(PlayerId invited) {
-        Pending invitation = invitations.get(invited.value());
-        Group group = invitation == null || invitation.until() < now() ? null : groups.get(invitation.groupId());
-        if (group == null) {
-            invitations.remove(invited.value());
+        List<String> open = open(invitations, invited);
+        return accept(invited, open.isEmpty() ? "" : open.getLast());
+    }
+
+    @Override
+    public synchronized Result<Group> accept(PlayerId invited, String groupId) {
+        if (!open(invitations, invited).contains(groupId)) {
             return Result.failure(Error.notFound("Group.NoInvitation", "You have no invitation to a group."));
         }
+        Group group = groups.get(groupId);
         Result<Group> room = room(group, invited.value());
-        if (!room.isSuccess()) {
-            return room;
-        }
-        invitations.remove(invited.value());
-        return Result.success(join(group, invited.value()));
+        return room.isSuccess() ? Result.success(join(group, invited.value())) : room;
+    }
+
+    @Override
+    public synchronized List<Group> invitations(PlayerId player) {
+        return open(invitations, player).stream().map(groups::get).toList();
     }
 
     @Override
     public synchronized Result<Group> request(PlayerId player, PlayerId member) {
         Group group = mainOf(member.value());
+        return group == null
+                ? Result.failure(Error.notFound("Group.NotInOne", "That player is in no group."))
+                : request(player, group.id());
+    }
+
+    @Override
+    public synchronized Result<Group> request(PlayerId player, String groupId) {
+        Group group = groups.get(groupId);
         if (group == null) {
-            return Result.failure(Error.notFound("Group.NotInOne", "That player is in no group."));
+            return Result.failure(noSuchGroup());
         }
         if (!group.open()) {
             return Result.failure(Error.forbidden("Group.Closed", group.name() + " takes no requests to join."));
         }
         Result<Group> room = room(group, player.value());
         if (room.isSuccess()) {
-            requests.put(player.value(), new Pending(group.id(), now() + INVITE_SECONDS));
+            ask(requests, player, groupId);
         }
         return room;
     }
 
     @Override
+    public synchronized List<PlayerId> requests(PlayerId owner, String groupId) {
+        if (!owned(owner, groupId).isSuccess()) {
+            return List.of();
+        }
+        return List.copyOf(requests.keySet()).stream()
+                .map(PlayerId::of)
+                .filter(player -> open(requests, player).contains(groupId))
+                .toList();
+    }
+
+    @Override
     public synchronized Result<Group> answer(PlayerId owner, PlayerId requester, boolean approve) {
-        Result<Group> owned = owned(owner);
+        return answer(owner, mainId(owner), requester, approve);
+    }
+
+    @Override
+    public synchronized Result<Group> answer(PlayerId owner, String groupId, PlayerId requester, boolean approve) {
+        Result<Group> owned = owned(owner, groupId);
         if (!owned.isSuccess()) {
             return owned;
         }
-        Pending request = requests.get(requester.value());
-        if (request == null
-                || request.until() < now()
-                || !request.groupId().equals(owned.value().id())) {
+        if (!open(requests, requester).contains(groupId)) {
             return Result.failure(Error.notFound("Group.NoInvitation", "That player has not asked to join."));
         }
-        requests.remove(requester.value());
+        requests.get(requester.value()).remove(groupId);
         if (!approve) {
             return owned;
         }
@@ -285,22 +328,53 @@ public final class GroupService implements GroupsApi {
         return room.isSuccess() ? Result.success(join(owned.value(), requester.value())) : room;
     }
 
+    // Opens an invitation or a request; one made again counts as the newest.
+    private void ask(Map<UUID, Map<String, Long>> pending, PlayerId player, String groupId) {
+        Map<String, Long> open = pending.computeIfAbsent(player.value(), id -> new LinkedHashMap<>());
+        open.remove(groupId);
+        open.put(groupId, now() + INVITE_SECONDS);
+    }
+
+    // The groups a player's invitations or requests are still open for, the oldest first.
+    private List<String> open(Map<UUID, Map<String, Long>> pending, PlayerId player) {
+        Map<String, Long> open = pending.get(player.value());
+        if (open == null) {
+            return List.of();
+        }
+        open.entrySet().removeIf(entry -> entry.getValue() < now() || !groups.containsKey(entry.getKey()));
+        return List.copyOf(open.keySet());
+    }
+
     @Override
     public synchronized Result<Group> open(PlayerId owner, boolean open) {
-        return owned(owner).map(group -> put(group.withOpen(open)));
+        return open(owner, mainId(owner), open);
+    }
+
+    @Override
+    public synchronized Result<Group> open(PlayerId owner, String groupId, boolean open) {
+        return owned(owner, groupId).map(group -> put(group.withOpen(open)));
     }
 
     @Override
     public synchronized void leave(PlayerId player) {
-        Group group = mainOf(player.value());
-        if (group != null) {
-            remove(group, player.value());
-        }
+        leave(player, mainId(player));
+    }
+
+    @Override
+    public synchronized Result<Group> leave(PlayerId player, String groupId) {
+        return isIn(player, groupId)
+                ? Result.success(remove(groups.get(groupId), player.value()))
+                : Result.failure(notIn());
     }
 
     @Override
     public synchronized Result<Group> kick(PlayerId owner, PlayerId member, Duration ban) {
-        Result<Group> owned = member(owner, member);
+        return kick(owner, mainId(owner), member, ban);
+    }
+
+    @Override
+    public synchronized Result<Group> kick(PlayerId owner, String groupId, PlayerId member, Duration ban) {
+        Result<Group> owned = member(owner, groupId, member);
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -313,7 +387,12 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> transfer(PlayerId owner, PlayerId member) {
-        return member(owner, member).map(group -> {
+        return transfer(owner, mainId(owner), member);
+    }
+
+    @Override
+    public synchronized Result<Group> transfer(PlayerId owner, String groupId, PlayerId member) {
+        return member(owner, groupId, member).map(group -> {
             Group next = put(group.withOwner(member.value(), type(group), now()));
             sync(next);
             return next;
@@ -322,7 +401,12 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> promote(PlayerId owner, PlayerId member, boolean up) {
-        Result<Group> owned = member(owner, member);
+        return promote(owner, mainId(owner), member, up);
+    }
+
+    @Override
+    public synchronized Result<Group> promote(PlayerId owner, String groupId, PlayerId member, boolean up) {
+        Result<Group> owned = member(owner, groupId, member);
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -339,50 +423,118 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> disband(PlayerId owner) {
-        return owned(owner).map(group -> {
-            groups.remove(group.id());
-            nearbyCounts.remove(group.id());
-            offers.remove(group.id());
-            for (Group other : List.copyOf(groups.values())) {
-                if (other.allies().contains(group.id())) {
-                    groups.put(other.id(), other.withAlly(group.id(), false));
-                }
-            }
+        return disband(owner, mainId(owner));
+    }
+
+    @Override
+    public synchronized Result<Group> disband(PlayerId owner, String groupId) {
+        return owned(owner, groupId).map(group -> {
+            end(group);
             group.members().forEach(member -> left(group, member));
             save();
             group.members().forEach(this::refresh);
+            tell();
             return group;
         });
     }
 
+    // A group is no more: nothing points to it afterwards.
+    private void end(Group group) {
+        groups.remove(group.id());
+        nearbyCounts.remove(group.id());
+        offers.removeIf(offer -> offer.from().equals(group.id()) || offer.to().equals(group.id()));
+        for (Group other : List.copyOf(groups.values())) {
+            if (other.allies().contains(group.id())) {
+                groups.put(other.id(), other.withAlly(group.id(), false));
+            }
+        }
+    }
+
     @Override
     public synchronized Result<Group> ally(PlayerId owner, PlayerId otherOwner) {
-        Result<Group> mine = owned(owner);
-        Result<Group> theirs = owned(otherOwner);
-        if (!mine.isSuccess()
-                || !theirs.isSuccess()
-                || mine.value().id().equals(theirs.value().id())) {
+        Result<Group> theirs = owned(otherOwner, mainId(otherOwner));
+        return theirs.isSuccess() ? ally(owner, mainId(owner), theirs.value().id()) : theirs;
+    }
+
+    @Override
+    public synchronized Result<Group> ally(PlayerId owner, String groupId, String otherGroupId) {
+        Result<Group> mine = owned(owner, groupId);
+        if (!mine.isSuccess() || groupId.equals(otherGroupId)) {
             return Result.failure(notOwner());
         }
-        if (mine.value().id().equals(offers.get(theirs.value().id()))) {
-            offers.remove(theirs.value().id());
-            put(mine.value().withAlly(theirs.value().id(), true));
-            return Result.success(put(theirs.value().withAlly(mine.value().id(), true)));
+        Group theirs = groups.get(otherGroupId);
+        if (theirs == null) {
+            return Result.failure(noSuchGroup());
         }
-        offers.put(mine.value().id(), theirs.value().id());
-        return theirs;
+        if (offers.remove(new Offer(otherGroupId, groupId))) {
+            offers.remove(new Offer(groupId, otherGroupId));
+            put(mine.value().withAlly(otherGroupId, true));
+            return Result.success(put(theirs.withAlly(groupId, true)));
+        }
+        offers.add(new Offer(groupId, otherGroupId));
+        return Result.success(theirs);
     }
 
     @Override
     public synchronized Result<Group> unally(PlayerId owner, PlayerId otherOwner) {
-        Result<Group> mine = owned(owner);
         Group theirs = mainOf(otherOwner.value());
-        if (!mine.isSuccess() || theirs == null) {
-            return Result.failure(notOwner());
+        return theirs == null ? Result.failure(notOwner()) : unally(owner, mainId(owner), theirs.id());
+    }
+
+    @Override
+    public synchronized Result<Group> unally(PlayerId owner, String groupId, String otherGroupId) {
+        Result<Group> mine = owned(owner, groupId);
+        if (!mine.isSuccess()) {
+            return mine;
         }
-        offers.remove(mine.value().id());
-        put(mine.value().withAlly(theirs.id(), false));
-        return Result.success(put(theirs.withAlly(mine.value().id(), false)));
+        Group theirs = groups.get(otherGroupId);
+        if (theirs == null) {
+            return Result.failure(noSuchGroup());
+        }
+        offers.remove(new Offer(groupId, otherGroupId));
+        put(mine.value().withAlly(otherGroupId, false));
+        return Result.success(put(theirs.withAlly(groupId, false)));
+    }
+
+    @Override
+    public void onChange(Consumer<Group.Change> listener) {
+        listeners.add(Guard.notNull(listener, "listener"));
+    }
+
+    /**
+     * Sets how other mods are told of changes; until this is called they are told on the thread that made the
+     * change.
+     *
+     * @param executor runs one task at a time, in order
+     * @param errors receives what a listener threw
+     */
+    public void announce(Executor executor, BiConsumer<String, Throwable> errors) {
+        announcer = Guard.notNull(executor, "executor");
+        listenerErrors = Guard.notNull(errors, "errors");
+    }
+
+    // Tells the listeners what changed since the last time; called once everything is in place and saved.
+    private void tell() {
+        List<Group.Change> changes = List.copyOf(news);
+        news.clear();
+        for (Group.Change change : changes) {
+            try {
+                announcer.execute(() -> listeners.forEach(listener -> {
+                    try {
+                        listener.accept(change);
+                    } catch (RuntimeException | LinkageError e) {
+                        listenerErrors.accept("A mod failed on a group change", e);
+                    }
+                }));
+            } catch (RejectedExecutionException e) {
+                // The server is stopping: nobody is left to tell.
+                return;
+            }
+        }
+    }
+
+    private void changed(Group.Change.Kind kind, UUID player, String groupId) {
+        news.add(new Group.Change(kind, player, groupId));
     }
 
     @Override
@@ -445,6 +597,8 @@ public final class GroupService implements GroupsApi {
             groups.put(before.id(), before.withoutMain(player.value()));
             put(groups.get(groupId).withMain(player.value(), chosenAt));
             refresh(player.value());
+            changed(Group.Change.Kind.MAIN, player.value(), groupId);
+            tell();
         }
         return Result.success(groups.get(groupId));
     }
@@ -600,15 +754,21 @@ public final class GroupService implements GroupsApi {
         return clock.instant().getEpochSecond();
     }
 
-    private Result<Group> owned(PlayerId owner) {
-        Group group = mainOf(owner.value());
+    // The id of a player's main group; blank, which is no group's id, when they are in none.
+    private String mainId(PlayerId player) {
+        Group main = mainOf(player.value());
+        return main == null ? "" : main.id();
+    }
+
+    private Result<Group> owned(PlayerId owner, String groupId) {
+        Group group = groups.get(groupId);
         return group != null && group.owner().equals(owner.value())
                 ? Result.success(group)
                 : Result.failure(notOwner());
     }
 
-    private Result<Group> member(PlayerId owner, PlayerId member) {
-        Result<Group> owned = owned(owner);
+    private Result<Group> member(PlayerId owner, String groupId, PlayerId member) {
+        Result<Group> owned = owned(owner, groupId);
         if (!owned.isSuccess()) {
             return owned;
         }
@@ -656,8 +816,9 @@ public final class GroupService implements GroupsApi {
     }
 
     private Group join(Group group, UUID player) {
-        requests.remove(player);
-        invitations.remove(player);
+        List.of(invitations, requests)
+                .forEach(
+                        pending -> pending.getOrDefault(player, new HashMap<>()).remove(group.id()));
         entered(group.withMember(player, type(group).lowestRank(), now()), player);
         return groups.get(group.id());
     }
@@ -668,13 +829,17 @@ public final class GroupService implements GroupsApi {
         put(main == null ? group.withMain(player, 0) : group.withoutMain(player));
         powers.set(PlayerId.of(player), LONER, List.of());
         sync(groups.get(group.id()));
+        changed(Group.Change.Kind.JOINED, player, group.id());
+        if (main == null) {
+            changed(Group.Change.Kind.MAIN, player, group.id());
+        }
+        tell();
     }
 
     private Group remove(Group group, UUID member) {
         Group next = group.withoutMember(member);
         if (next.members().isEmpty()) {
-            groups.remove(group.id());
-            nearbyCounts.remove(group.id());
+            end(group);
         } else {
             if (next.owner().equals(member)) {
                 next = next.withOwner(heir(next).orElseThrow(), type(next), now());
@@ -685,16 +850,19 @@ public final class GroupService implements GroupsApi {
         save();
         sync(next);
         refresh(member);
+        tell();
         return next;
     }
 
     // A member is out of a group: if it was their main one, the one they are in longest takes its place.
     private void left(Group group, UUID member) {
+        changed(Group.Change.Kind.LEFT, member, group.id());
         Long chosenAt = group.mains().get(member);
         if (chosenAt != null) {
-            allOf(member).stream()
-                    .findFirst()
-                    .ifPresent(next -> groups.put(next.id(), next.withMain(member, chosenAt)));
+            allOf(member).stream().findFirst().ifPresent(next -> {
+                groups.put(next.id(), next.withMain(member, chosenAt));
+                changed(Group.Change.Kind.MAIN, member, next.id());
+            });
         }
     }
 
@@ -802,6 +970,10 @@ public final class GroupService implements GroupsApi {
 
     private static Error notIn() {
         return Error.notFound("Group.NotMember", "Not a member of that group.");
+    }
+
+    private static Error noSuchGroup() {
+        return Error.notFound("Group.NotFound", "There is no such group.");
     }
 
     private static Error notOwner() {
