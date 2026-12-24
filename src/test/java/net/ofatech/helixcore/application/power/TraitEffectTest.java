@@ -84,7 +84,7 @@ class TraitEffectTest {
 
     @Test
     void anUndoThatTakesLongIsLoggedOnceWhileItStillRuns() throws Exception {
-        var release = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch>();
         powers.slowUndo(java.time.Duration.ofMillis(20));
         powers.effect("mymod", 0, "mymod:gills", new TraitEffect() {
             @Override
@@ -93,13 +93,14 @@ class TraitEffectTest {
             @Override
             public void undo(PlayerId holder) {
                 try {
-                    release.await();
+                    release.get().await();
                 } catch (InterruptedException e) {
                     throw new IllegalStateException(e);
                 }
             }
         });
         for (int visit = 0; visit < 2; visit++) {
+            release.set(new java.util.concurrent.CountDownLatch(1));
             give("genes", "mymod:gills", 2);
             powers.forget(ANA);
             Thread leaving = new Thread(away.remove());
@@ -107,8 +108,10 @@ class TraitEffectTest {
             for (int i = 0; i < 200 && errors.isEmpty(); i++) {
                 Thread.sleep(10);
             }
+            // Longer than the limit again, so a second warning would have come.
+            Thread.sleep(100);
             assertThat(errors).singleElement().asString().contains("mymod").contains("mymod:gills");
-            release.countDown();
+            release.get().countDown();
             leaving.join();
         }
     }

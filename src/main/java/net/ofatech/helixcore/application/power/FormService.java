@@ -211,7 +211,7 @@ public final class FormService implements FormsApi {
         FormSave saved;
         Form form;
         synchronized (this) {
-            if (leaving.contains(player) || !arrived.add(player)) {
+            if (!arrived.add(player)) {
                 return;
             }
             saved = store.load(player);
