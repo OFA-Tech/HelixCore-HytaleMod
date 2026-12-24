@@ -2,6 +2,8 @@ package net.ofatech.helixcore.application.contract;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +15,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
@@ -31,7 +34,8 @@ import net.ofatech.helixcore.domain.ports.ContractStore;
 /**
  * Offers, signs and judges the contracts between groups.
  *
- * <p>It asks the groups while it holds its own lock, so the groups must never call it while they hold theirs.
+ * <p>It reads what it needs from the groups before it takes its own lock, so the two can never wait for each other.
+ * What changes in between is seen at the next tick.
  */
 public final class ContractService implements ContractsApi {
 
@@ -52,8 +56,22 @@ public final class ContractService implements ContractsApi {
     private volatile ContractRules rules = ContractRules.DEFAULT;
     private volatile Executor announcer = Runnable::run;
     private volatile BiConsumer<String, Throwable> errors = (message, cause) -> {};
-    private SavedContracts saved;
+    private volatile SavedContracts saved;
 
+    /**
+     * The groups as they were a moment ago.
+     *
+     * @param loaded the sides of the contracts there are, by id
+     * @param gone those that are certainly over; one in neither is damaged in the save
+     */
+    private record Known(Map<String, Group> loaded, Set<String> gone, List<Relation> wars) {
+
+        Optional<Relation> war(String groupId, String otherGroupId) {
+            return wars.stream()
+                    .filter(war -> Set.of(war.first(), war.second()).equals(Set.of(groupId, otherGroupId)))
+                    .findFirst();
+        }
+    }
     /**
      * @param duelling whether two players are in a duel with each other
      */
@@ -87,8 +105,7 @@ public final class ContractService implements ContractsApi {
     }
 
     @Override
-    public synchronized Result<Contract> offer(
-            PlayerId player, String groupId, String otherGroupId, Contract.Offer offer) {
+    public Result<Contract> offer(PlayerId player, String groupId, String otherGroupId, Contract.Offer offer) {
         Result<Group> ours = groups.allowed(player, groupId, Group.Permission.CONTRACTS);
         if (!ours.isSuccess()) {
             return Result.failure(ours.error());
@@ -105,11 +122,8 @@ public final class ContractService implements ContractsApi {
                     Error.validation("Contract.ItemsOff", "Contracts with items are switched off on this server."));
         }
         if (offer.term().equals(Contract.NON_AGGRESSION)
-                && war(groupId, otherGroupId).isPresent()) {
+                && known().war(groupId, otherGroupId).isPresent()) {
             return Result.failure(atWar());
-        }
-        if (full(groupId)) {
-            return Result.failure(tooMany());
         }
         long now = now();
         Contract contract;
@@ -131,12 +145,18 @@ public final class ContractService implements ContractsApi {
         } catch (DomainException e) {
             return Result.failure(Error.validation("Contract.BadOffer", e.getMessage()));
         }
-        return change(Step.OFFERED, contract);
+        synchronized (this) {
+            return full(groupId) ? Result.failure(tooMany()) : change(Step.OFFERED, contract);
+        }
     }
 
     @Override
-    public synchronized Result<Contract> sign(PlayerId player, String groupId, String contractId) {
-        Result<Contract> found = own(player, groupId, contractId, State.OFFERED);
+    public Result<Contract> sign(PlayerId player, String groupId, String contractId) {
+        return asMember(player, groupId, known -> sign(known, groupId, contractId));
+    }
+
+    private Result<Contract> sign(Known known, String groupId, String contractId) {
+        Result<Contract> found = own(known, groupId, contractId, State.OFFERED);
         if (!found.isSuccess()) {
             return found;
         }
@@ -150,7 +170,8 @@ public final class ContractService implements ContractsApi {
                     Error.validation("Contract.NotPaidUp", "Both groups must hand in what they owe first."));
         }
         if (contract.offer().term().equals(Contract.NON_AGGRESSION)
-                && war(groupId, contract.parties().get(side.other()).groupId()).isPresent()) {
+                && known.war(groupId, contract.parties().get(side.other()).groupId())
+                        .isPresent()) {
             return Result.failure(atWar());
         }
         // The offering group's own offer counts already.
@@ -162,8 +183,12 @@ public final class ContractService implements ContractsApi {
     }
 
     @Override
-    public synchronized Result<Contract> withdraw(PlayerId player, String groupId, String contractId) {
-        Result<Contract> found = own(player, groupId, contractId, State.OFFERED);
+    public Result<Contract> withdraw(PlayerId player, String groupId, String contractId) {
+        return asMember(player, groupId, known -> withdraw(known, groupId, contractId));
+    }
+
+    private Result<Contract> withdraw(Known known, String groupId, String contractId) {
+        Result<Contract> found = own(known, groupId, contractId, State.OFFERED);
         if (!found.isSuccess()) {
             return found;
         }
@@ -174,8 +199,12 @@ public final class ContractService implements ContractsApi {
     }
 
     @Override
-    public synchronized Result<Contract> cancel(PlayerId player, String groupId, String contractId) {
-        Result<Contract> found = own(player, groupId, contractId, State.SIGNED);
+    public Result<Contract> cancel(PlayerId player, String groupId, String contractId) {
+        return asMember(player, groupId, known -> cancel(known, groupId, contractId));
+    }
+
+    private Result<Contract> cancel(Known known, String groupId, String contractId) {
+        Result<Contract> found = own(known, groupId, contractId, State.SIGNED);
         if (!found.isSuccess()) {
             return found;
         }
@@ -231,7 +260,7 @@ public final class ContractService implements ContractsApi {
     }
 
     /** Hears of a player killing another: that breaks non-aggression, unless the victim started the fight. */
-    public synchronized void killed(PlayerId killer, PlayerId victim) {
+    public void killed(PlayerId killer, PlayerId victim) {
         long now = now();
         if (duelling.test(killer, victim)
                 || fights.startedBy(killer.value(), victim.value(), now)
@@ -241,39 +270,40 @@ public final class ContractService implements ContractsApi {
         }
         Optional<Group> theirs = groups.of(victim);
         Optional<Group> ours = groups.of(killer);
-        if (ours.isEmpty() || theirs.isEmpty()) {
-            return;
+        if (ours.isPresent() && theirs.isPresent()) {
+            killed(ours.get(), theirs.get(), now);
         }
+    }
+
+    private synchronized void killed(Group ours, Group theirs, long now) {
         for (Contract contract : saved.contracts()) {
-            Optional<Side> side = contract.sideOf(ours.get().id());
+            Optional<Side> side = contract.sideOf(ours.id());
             if (contract.state() == State.SIGNED
                     && contract.offer().term().equals(Contract.NON_AGGRESSION)
                     && now < contract.endsAt()
                     && side.isPresent()
-                    && contract.sideOf(theirs.get().id()).equals(side.map(Side::other))) {
-                change(
-                        Step.ENDED,
-                        broken(
-                                contract,
-                                side.get(),
-                                now,
-                                "killing a member of " + theirs.get().name()));
+                    && contract.sideOf(theirs.id()).equals(side.map(Side::other))) {
+                change(Step.ENDED, broken(contract, side.get(), now, "killing a member of " + theirs.name()));
             }
         }
     }
 
     /** Called every few seconds: ends what is over. What cannot be saved is tried again the next time. */
-    public synchronized void tick() {
+    public void tick() {
+        fights.tidy(now());
+        judge(known());
+    }
+
+    private synchronized void judge(Known known) {
         long now = now();
-        fights.tidy(now);
         SavedContracts next = saved;
         List<Change> news = new ArrayList<>();
         for (Contract contract : saved.contracts()) {
             if (!contract.open()) {
                 continue;
             }
-            Contract current = refreshed(contract);
-            Contract judged = judged(current, now);
+            Contract current = refreshed(known, contract);
+            Contract judged = judged(known, current, now);
             if (judged != current) {
                 news.add(new Change(Step.ENDED, judged));
             }
@@ -290,17 +320,17 @@ public final class ContractService implements ContractsApi {
     }
 
     // The contract as it stands at that second: ended if something ended it, or the same object.
-    private Contract judged(Contract contract, long now) {
+    private Contract judged(Known known, Contract contract, long now) {
         boolean signed = contract.state() == State.SIGNED;
         for (Side side : Side.values()) {
-            if (groups.gone(contract.parties().get(side).groupId())) {
+            if (known.gone().contains(contract.parties().get(side).groupId())) {
                 return signed
                         ? broken(contract, side, now, "disbanding")
                         : contract.ended(State.CANCELLED, now, name(contract, side) + " disbanded");
             }
         }
         if (contract.parties().values().stream()
-                .anyMatch(party -> groups.find(party.groupId()).isEmpty())) {
+                .anyMatch(party -> !known.loaded().containsKey(party.groupId()))) {
             // Damaged in the save: it cannot act, so nothing is judged until someone repairs it.
             return contract;
         }
@@ -312,7 +342,7 @@ public final class ContractService implements ContractsApi {
         if (!contract.offer().term().equals(Contract.NON_AGGRESSION)) {
             return contract;
         }
-        Optional<Relation> war = war(
+        Optional<Relation> war = known.war(
                         contract.parties().get(Side.PAYER).groupId(),
                         contract.parties().get(Side.DOER).groupId())
                 .filter(one -> one.since() < contract.endsAt());
@@ -326,13 +356,13 @@ public final class ContractService implements ContractsApi {
     }
 
     // Keeps each group's latest name and owner, for when it is gone.
-    private Contract refreshed(Contract contract) {
+    private static Contract refreshed(Known known, Contract contract) {
         Contract next = contract;
         for (Side side : Side.values()) {
             Party party = contract.parties().get(side);
-            Optional<Group> group = groups.find(party.groupId());
-            if (group.isPresent()) {
-                next = next.with(side, party(group.get(), party.signed()));
+            Group group = known.loaded().get(party.groupId());
+            if (group != null) {
+                next = next.with(side, party(group, party.signed()));
             }
         }
         return next;
@@ -345,12 +375,34 @@ public final class ContractService implements ContractsApi {
                 && now - contract.history().getLast().at() > KEPT_FOR;
     }
 
-    // The contract, if the player may act for the group and it is in that state.
-    private Result<Contract> own(PlayerId player, String groupId, String contractId, State state) {
+    // Does it for a group the player may act for, and otherwise says why not.
+    private Result<Contract> asMember(PlayerId player, String groupId, Function<Known, Result<Contract>> does) {
         Result<Group> group = groups.allowed(player, groupId, Group.Permission.CONTRACTS);
         if (!group.isSuccess()) {
             return Result.failure(group.error());
         }
+        Known known = known();
+        synchronized (this) {
+            return does.apply(known);
+        }
+    }
+
+    private Known known() {
+        Map<String, Group> loaded = new HashMap<>();
+        Set<String> gone = new HashSet<>();
+        for (Contract contract : saved.contracts()) {
+            for (Party party : contract.parties().values()) {
+                groups.find(party.groupId()).ifPresent(group -> loaded.put(group.id(), group));
+                if (groups.gone(party.groupId())) {
+                    gone.add(party.groupId());
+                }
+            }
+        }
+        return new Known(loaded, gone, groups.wars());
+    }
+
+    // The group's contract, if it is in that state.
+    private Result<Contract> own(Known known, String groupId, String contractId, State state) {
         Optional<Contract> contract = saved.find(contractId);
         if (contract.isEmpty()) {
             return Result.failure(notFound());
@@ -360,7 +412,7 @@ public final class ContractService implements ContractsApi {
         }
         // It may be over since the last look, so an offer cannot be signed in between.
         Contract current = contract.get();
-        return current.state() == state && judged(current, now()) == current
+        return current.state() == state && judged(known, current, now()) == current
                 ? Result.success(current)
                 : Result.failure(wrongState());
     }
@@ -378,12 +430,6 @@ public final class ContractService implements ContractsApi {
                                         .isPresent())
                                 .count()
                         >= most;
-    }
-
-    private Optional<Relation> war(String groupId, String otherGroupId) {
-        return groups.wars().stream()
-                .filter(war -> Set.of(war.first(), war.second()).equals(Set.of(groupId, otherGroupId)))
-                .findFirst();
     }
 
     private Result<Contract> change(Step step, Contract contract) {
