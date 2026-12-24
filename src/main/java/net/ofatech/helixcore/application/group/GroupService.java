@@ -73,6 +73,7 @@ public final class GroupService implements GroupsApi {
     private final Factions factions = new Factions(this);
 
     private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
+    private final List<Consumer<Group>> leadListeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<Relation.Change>> relationListeners = new CopyOnWriteArrayList<>();
     /** Changes the listeners are not told of yet. */
     private final List<Runnable> news = new ArrayList<>();
@@ -446,6 +447,8 @@ public final class GroupService implements GroupsApi {
         return member(owned(owner, groupId), owner, member).map(group -> {
             Group next = put(group.withOwner(member.value(), type(group), now()));
             sync(next);
+            news.add(() -> hear(leadListeners, next));
+            tell();
             return next;
         });
     }
@@ -1009,6 +1012,11 @@ public final class GroupService implements GroupsApi {
     public void announce(Executor executor, BiConsumer<String, Throwable> errors) {
         announcer = Guard.notNull(executor, "executor");
         listenerErrors = Guard.notNull(errors, "errors");
+    }
+
+    /** Runs after a group gets a new lead, off the game's threads; contracts keep who to give its items to. */
+    public void onHandOver(Runnable listener) {
+        leadListeners.add(ignored -> listener.run());
     }
 
     // Tells the listeners what changed since the last time; called once everything is in place and saved.

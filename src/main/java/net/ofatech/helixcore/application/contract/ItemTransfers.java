@@ -34,6 +34,9 @@ import net.ofatech.helixcore.domain.ports.ItemMover.Stack;
  */
 public final class ItemTransfers {
 
+    /** Seconds without an answer after which a move counts as stuck. */
+    static final long STUCK_AFTER = 60;
+
     private final ContractService contracts;
     private final ItemMover mover;
     private final Executor executor;
@@ -43,6 +46,8 @@ public final class ItemTransfers {
     private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
     /** By move number; one that is in here for nobody busy is unknown. */
     private final Map<Long, Seen> seen = new ConcurrentHashMap<>();
+    /** Stuck moves the log has named. */
+    private final Set<Long> toldStuck = ConcurrentHashMap.newKeySet();
     /** Moves that are over but for our own write. */
     private final Set<Long> unwritten = ConcurrentHashMap.newKeySet();
     /** Players whose bag came from their file since they last left. Guarded by this. */
@@ -292,6 +297,14 @@ public final class ItemTransfers {
                                 executor);
             } else if (one.seen() == Seen.UNKNOWN) {
                 askTheFile(player);
+            } else if (one.seen() == Seen.RUNNING
+                    && contracts.now() - move.at() >= STUCK_AFTER
+                    && toldStuck.add(move.number())) {
+                // Never timed out: it may still move, and deciding it here could double the items.
+                errors.accept(
+                        "Item move " + move.number() + " of player " + move.player()
+                                + " is stuck. See /hx-item-moves; after a restart the player's file answers it.",
+                        new IllegalStateException("No answer"));
             }
         }
     }

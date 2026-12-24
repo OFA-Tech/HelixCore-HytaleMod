@@ -64,6 +64,9 @@ public final class ContractService implements ContractsApi {
 
     private static final long DAY = 86_400;
 
+    /** How many offers one group may have open to the same other group, so nobody is buried in them. */
+    private static final int OFFERS_TO_ONE = 3;
+
     /** How long an ended contract stays in the history. */
     private static final long KEPT_FOR = 90 * DAY;
 
@@ -203,7 +206,22 @@ public final class ContractService implements ContractsApi {
             return Result.failure(Error.validation("Contract.BadOffer", e.getMessage()));
         }
         synchronized (this) {
-            return full(groupId) ? Result.failure(tooMany()) : change(Step.OFFERED, contract);
+            if (full(groupId)) {
+                return Result.failure(tooMany());
+            }
+            long toThem = saved.contracts().stream()
+                    .filter(one -> one.state() == State.OFFERED
+                            && one.sideOf(groupId)
+                                    .filter(one.offer().offeredBy()::equals)
+                                    .isPresent()
+                            && one.sideOf(otherGroupId).isPresent())
+                    .count();
+            return toThem >= OFFERS_TO_ONE
+                    ? Result.failure(Error.validation(
+                            "Contract.TooManyToThem",
+                            "Your group has " + OFFERS_TO_ONE
+                                    + " open offers to that group already. Take one back first."))
+                    : change(Step.OFFERED, contract);
         }
     }
 
@@ -734,6 +752,10 @@ public final class ContractService implements ContractsApi {
                                         .isPresent())
                                 .count()
                         >= most;
+    }
+
+    int damaged() {
+        return store.damaged();
     }
 
     SavedContracts saved() {

@@ -159,7 +159,7 @@ the hub's Group tab, mods use `api.contracts()`. There are three kinds, and mods
   group. That group is not told.
 
 - **Offer**: `offer(player, groupId, otherGroupId, offer)`. It counts once both groups `sign`, the offering one too. An
-  offer not signed by both in time expires.
+  offer not signed by both in time expires. A group can have three offers open to the same other group.
 - **Before that** either group can `withdraw`. **After it** a contract is cancelled only when both ask to `cancel`, or
   by an admin with `cancelByAdmin`.
 - **It ends well** on its end date, 1 to 90 days after both signed, or for a delivery when the last goods come in.

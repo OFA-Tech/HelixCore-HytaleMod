@@ -137,6 +137,7 @@ class JsonContractStoreTest {
         assertThat(loaded.moves()).isEmpty();
         assertThat(loaded.lists()).hasSize(1);
         assertThat(problems).hasSize(1);
+        assertThat(store.damaged()).isEqualTo(1);
 
         store.save(loaded);
         assertThat(Files.readString(file)).contains("SIDEWAYS");

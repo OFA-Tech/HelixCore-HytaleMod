@@ -931,6 +931,9 @@ public final class HubTabs {
                     if (!allowed.test(player)) {
                         return new Page("All groups", "", "", "", List.of(), cards);
                     }
+                    if (!admin.damaged().isEmpty()) {
+                        cards.add(Card.show(Suit.GOLD, "Damaged entries", "", admin.damaged(), Mark.PLAIN, ""));
+                    }
                     // What needs an answer first.
                     for (UnfinishedMove one : contracts.unfinishedMoves()) {
                         String items = admin.items(one.move());
@@ -945,7 +948,8 @@ public final class HubTabs {
                                     adminCard("It did not move: " + items, "", body, "Settle", "not-moved|" + number));
                         }
                         if (one.seen() == ItemMove.Seen.RUNNING || one.seen() == ItemMove.Seen.UNSAVED) {
-                            cards.add(Card.show(Suit.GOLD, items, "", body, Mark.LIVE, "On its way"));
+                            cards.add(Card.show(
+                                    Suit.GOLD, items, "", body, Mark.LIVE, admin.stuck(one) ? "Stuck" : "On its way"));
                         }
                     }
                     for (Relation war : groups.wars()) {

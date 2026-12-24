@@ -156,7 +156,11 @@ public final class ContractAdmin {
         return (in ? "Handed in for " : "Collected from the list of ") + owner(move) + " " + ago(now() - move.at())
                 + ": "
                 + switch (one.seen()) {
-                    case RUNNING -> "still going on, it ends by itself.";
+                    case RUNNING ->
+                        stuck(one)
+                                ? "stuck: the server has not answered. Nothing decides it by itself; after a restart "
+                                        + "the player's file answers it."
+                                : "still going on, it ends by itself.";
                     case UNSAVED -> "the player is still being saved, it ends by itself.";
                     case MOVED ->
                         "the player's file shows that the items " + (in ? "left the bag." : "arrived in the bag.");
@@ -165,6 +169,20 @@ public final class ContractAdmin {
                                 + (in ? "are still in the bag." : "never reached the bag.");
                     case UNKNOWN -> "it is not known whether the items moved.";
                 };
+    }
+
+    /** A line about saved entries that could not be read; empty when there are none. */
+    public String damaged() {
+        int count = contracts.damaged();
+        return count == 0
+                ? ""
+                : "Entries in contracts.json that could not be read: " + count
+                        + ". They stay in the file and nothing uses them until someone repairs them.";
+    }
+
+    /** Whether the server has given no answer for a move for too long. */
+    public boolean stuck(UnfinishedMove one) {
+        return one.seen() == ItemMove.Seen.RUNNING && now() - one.move().at() >= ItemTransfers.STUCK_AFTER;
     }
 
     /** Names every move the last run of the server left behind in the log. */

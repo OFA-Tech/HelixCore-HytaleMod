@@ -20,4 +20,9 @@ public interface ContractStore {
      * @return whether changes are being kept; false when the save is protected or the last write failed
      */
     boolean kept();
+
+    /**
+     * @return how many saved entries could not be read; they stay in the file and nothing uses them
+     */
+    int damaged();
 }

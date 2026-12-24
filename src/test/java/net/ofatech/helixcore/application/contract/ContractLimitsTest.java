@@ -1,0 +1,93 @@
+package net.ofatech.helixcore.application.contract;
+
+import static net.ofatech.helixcore.application.contract.ContractWorld.ANA;
+import static net.ofatech.helixcore.application.contract.ContractWorld.BO;
+import static net.ofatech.helixcore.application.contract.ContractWorld.DEE;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.Contract.Side;
+import net.ofatech.helixcore.domain.model.contract.SavedContracts;
+import org.junit.jupiter.api.Test;
+
+class ContractLimitsTest {
+
+    private static final Contract.Offer PEACE =
+            new Contract.Offer(Contract.NON_AGGRESSION, Side.PAYER, List.of(), "", 0, 7);
+
+    private final ContractWorld world = new ContractWorld();
+
+    private Result<Contract> anaOffersBo() {
+        return world.contracts.offer(ANA, world.ana, world.bo, PEACE);
+    }
+
+    @Test
+    void oneGroupHasAtMostThreeOpenOffersToAnother() {
+        String first = anaOffersBo().value().id();
+        anaOffersBo();
+        assertThat(anaOffersBo().isSuccess()).isTrue();
+
+        assertThat(anaOffersBo().error().code()).isEqualTo("Contract.TooManyToThem");
+        assertThat(world.contracts.offer(ANA, world.ana, world.cy, PEACE).isSuccess())
+                .as("another group")
+                .isTrue();
+        assertThat(world.contracts.offer(BO, world.bo, world.ana, PEACE).isSuccess())
+                .as("their own offers")
+                .isTrue();
+
+        world.contracts.withdraw(ANA, world.ana, first);
+        assertThat(anaOffersBo().isSuccess()).isTrue();
+    }
+
+    @Test
+    void aMoveWithNoAnswerIsLoggedOnceAndShownAsStuck() {
+        world.offerDelivery();
+        world.answer = new CompletableFuture<>();
+        world.commands.handIn(ANA, "1");
+
+        world.after(Duration.ofSeconds(59));
+        world.transfers.tick();
+        assertThat(world.problems).isEmpty();
+        assertThat(world.admin.moves(BO)).contains("still going on");
+
+        world.after(Duration.ofSeconds(1));
+        world.transfers.tick();
+        world.transfers.tick();
+
+        long number = world.contracts.unfinishedMoves().getFirst().move().number();
+        assertThat(world.problems)
+                .singleElement()
+                .asString()
+                .contains("move " + number, ANA.value().toString());
+        assertThat(world.admin.moves(BO)).contains("stuck");
+        assertThat(world.contracts.unfinishedMoves()).hasSize(1);
+    }
+
+    @Test
+    void adminsAreToldOfDamagedEntries() {
+        assertThat(world.admin.damaged()).isEmpty();
+
+        world.store.damaged = 2;
+
+        assertThat(world.admin.damaged()).contains("2", "contracts.json");
+    }
+
+    @Test
+    void theItemsOfAGroupThatEndsRightAfterAHandoverGoToItsNewLead() {
+        world.offerDelivery();
+        world.commands.handIn(ANA, "1");
+        world.commands.withdraw(ANA, "1");
+        assertThat(world.waitingFor(world.ana)).isEqualTo(1);
+
+        assertThat(world.groups.transfer(ANA, world.ana, DEE).isSuccess()).isTrue();
+        assertThat(world.groups.disband(DEE, world.ana).isSuccess()).isTrue();
+        world.contracts.tick();
+
+        assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(DEE.value())))
+                .hasSize(1);
+    }
+}

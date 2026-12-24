@@ -223,7 +223,10 @@ class ContractServiceTest {
 
     @Test
     void theEleventhOpenContractIsRefusedButOffersReceivedDoNotCount() {
-        for (int count = 0; count < 10; count++) {
+        for (int count = 0; count < 7; count++) {
+            signed();
+        }
+        for (int count = 0; count < 3; count++) {
             assertThat(contracts.offer(ANA, ana, bo, peace(7)).isSuccess()).isTrue();
         }
 

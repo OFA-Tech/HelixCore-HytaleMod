@@ -122,6 +122,11 @@ public final class JsonContractStore implements ContractStore {
     }
 
     @Override
+    public synchronized int damaged() {
+        return damaged.values().stream().mapToInt(List::size).sum();
+    }
+
+    @Override
     public boolean kept() {
         return kept;
     }

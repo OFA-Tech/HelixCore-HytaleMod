@@ -112,6 +112,7 @@ public final class ContractWorld {
     public final DiplomacyCommands diplomacy;
     public final ContractNews news;
     public final ItemTransfers transfers;
+    public final List<String> problems = new java.util.ArrayList<>();
     public final ContractAdmin admin;
     /** What went to the server log. */
     public final List<String> logged = new ArrayList<>();
@@ -150,7 +151,8 @@ public final class ContractWorld {
                 return true;
             }
         });
-        transfers = new ItemTransfers(contracts, new Hands(), Runnable::run, (message, cause) -> {});
+        transfers = new ItemTransfers(contracts, new Hands(), Runnable::run, (message, cause) -> problems.add(message));
+        groups.onHandOver(contracts::tick);
         contracts.movesWith(transfers);
         words = new ContractWords(contracts, groups);
         diplomacy = new DiplomacyCommands(groups, player -> true, clock);

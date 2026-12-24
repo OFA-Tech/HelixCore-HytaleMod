@@ -1635,6 +1635,8 @@ public final class Main extends JavaPlugin {
                 (player, args) -> contractCommands.collect(player));
         // A war can break a contract, so do not wait for the next tick.
         groups.onRelation(change -> contracts.tick());
+        // So a group that ends right after a handover gives its items to the new lead.
+        groups.onHandOver(contracts::tick);
         controlCore.scheduler().every(Duration.ofSeconds(5), contracts::tick);
         ItemTransfers transfers = new ItemTransfers(
                 contracts,

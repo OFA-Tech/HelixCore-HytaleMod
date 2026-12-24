@@ -220,6 +220,10 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
 - `onChange` tells of every step on a background thread. The contract's `state()` and `history()` say how it ended.
 - `all`, `cancelByAdmin`, `unfinishedMoves` and `settle` are what admins use; `settle` refuses an answer that goes
   against the player's file. `api.groups().all()` lists every group.
+- A group can have three offers open to the same other group (`Contract.TooManyToThem`). What a group receives in
+  total is not limited.
+- `fulfilled`, `broken` and `settle` do not know which mod calls them: the API can do what the screens can, and mods
+  are trusted code. Call `fulfilled` and `broken` only for contracts of kinds your own mod registered.
 - A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
 
 ## NPCs with powers (`api.creatures()`)
