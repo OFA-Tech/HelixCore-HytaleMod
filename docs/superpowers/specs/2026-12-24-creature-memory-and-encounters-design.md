@@ -1,6 +1,6 @@
 # Creature memory and encounters
 
-Date: 2026-12-24. Status: **waiting for the lead's approval.** Nothing here is built.
+Date: 2026-12-24. Status: **approved by the lead on 2026-12-24**, all six decisions as recommended. Rivals and tribe ranks are not part of the approval.
 
 Marks: **[call]** is my proposal and can be changed. **[guess]** was read in Hytale's 0.8.3 source or assets and never run; each one is in `docs/in-game-checks.md` with its fallback. Everything else describes the code as it is.
 
@@ -195,7 +195,7 @@ HelixCore's manifest has to name the Hytale plugins it now uses, so they load fi
 
 ## Save versions
 
-ControlCore's `saves()` is described as covering files, and this data is inside the world. New fields are optional, so older rows still load. **For the lead:** should ControlCore's save versions also cover saved components?
+ControlCore's `saves()` is described as covering files, and this data is inside the world. New fields are optional, so older rows still load. **Decided by the lead:** `saves()` stays for files. The saved component carries its own version number and follows the same rules: no version means 0, and data from a newer version or that cannot be read is kept untouched, does nothing and is logged.
 
 ## Where rivals and tribes would connect
 
