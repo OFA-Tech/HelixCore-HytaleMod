@@ -27,6 +27,7 @@ import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.contract.MoveSteps;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.ItemMover;
 
@@ -140,21 +141,28 @@ public final class HytaleItemMoves implements ItemMover {
                             if (change == null) {
                                 return nothing;
                             }
-                            // First, because it may throw: a number without its move is harmless, the next is higher.
-                            store.putComponent(entity, type, new LastMove(number));
-                            int before = count(change);
-                            try {
-                                change.work().run();
-                            } catch (RuntimeException e) {
-                                // Whoever listens to the bag may throw after it changed, so only the count can tell.
-                                errors.accept("Something failed while moving items of " + playerRef.getUsername(), e);
-                            }
-                            return count(change) == before
-                                    ? nothing
-                                    : write(entity, store, world).thenApply(written -> true);
+                            return MoveSteps.run(
+                                    () -> count(change),
+                                    () -> mark(store, entity, number),
+                                    change.work(),
+                                    () -> write(entity, store, world),
+                                    e -> errors.accept(
+                                            "Something failed while moving items of " + playerRef.getUsername(), e));
                         },
                         nothing)
                 .thenCompose(Function.identity());
+    }
+
+    private Runnable mark(Store<EntityStore> store, Ref<EntityStore> entity, long number) {
+        LastMove old = store.getComponent(entity, type);
+        store.putComponent(entity, type, new LastMove(number));
+        return () -> {
+            if (old == null) {
+                store.removeComponent(entity, type);
+            } else {
+                store.putComponent(entity, type, old);
+            }
+        };
     }
 
     private static int count(Change change) {
