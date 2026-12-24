@@ -299,11 +299,12 @@ public final class ContractService implements ContractsApi {
         SavedContracts next = saved;
         List<Change> news = new ArrayList<>();
         for (Contract contract : saved.contracts()) {
-            if (!contract.open()) {
+            // One that is over stays up to date while a side has items waiting, for the owner they may go to.
+            if (!contract.open() && !waiting(saved, contract)) {
                 continue;
             }
             Contract current = refreshed(known, contract);
-            Contract judged = judged(known, current, now);
+            Contract judged = contract.open() ? judged(known, current, now) : current;
             if (judged != current) {
                 news.add(new Change(Step.ENDED, judged));
             }
@@ -311,11 +312,20 @@ public final class ContractService implements ContractsApi {
                 next = next.with(judged);
             }
         }
-        List<Contract> kept = next.contracts().stream()
-                .filter(contract -> !old(contract, now))
-                .toList();
-        if (!kept.equals(saved.contracts())) {
-            commit(new SavedContracts(kept), news);
+        for (Contract contract : next.contracts().reversed()) {
+            for (Party party : contract.parties().values()) {
+                if (known.gone().contains(party.groupId())) {
+                    next = next.handedOver(
+                            SavedContracts.ofGroup(party.groupId()), SavedContracts.ofPlayer(party.owner()));
+                }
+            }
+        }
+        SavedContracts all = next;
+        next = next.withContracts(next.contracts().stream()
+                .filter(contract -> !old(all, contract, now))
+                .toList());
+        if (!next.equals(saved)) {
+            commit(next, news);
         }
     }
 
@@ -368,10 +378,19 @@ public final class ContractService implements ContractsApi {
         return next;
     }
 
-    private static boolean old(Contract contract, long now) {
+    // Whether items of one of its sides wait to be collected or are on their way.
+    private static boolean waiting(SavedContracts all, Contract contract) {
+        return contract.parties().values().stream()
+                .map(party -> SavedContracts.ofGroup(party.groupId()))
+                .anyMatch(list -> !all.listOf(list).isEmpty()
+                        || all.moves().stream().anyMatch(move -> move.owner().equals(list)));
+    }
+
+    private static boolean old(SavedContracts all, Contract contract, long now) {
         // One that still holds items is never forgotten.
         return !contract.open()
                 && contract.held().isEmpty()
+                && !waiting(all, contract)
                 && now - contract.history().getLast().at() > KEPT_FOR;
     }
 
@@ -432,11 +451,27 @@ public final class ContractService implements ContractsApi {
                         >= most;
     }
 
+    SavedContracts saved() {
+        return saved;
+    }
+
+    /** Changes several things in one write. Contracts that come out different are news. */
+    synchronized Result<SavedContracts> update(Function<SavedContracts, Result<SavedContracts>> change) {
+        Result<SavedContracts> next = change.apply(saved);
+        if (!next.isSuccess() || next.value().equals(saved)) {
+            return next;
+        }
+        List<Change> news = next.value().contracts().stream()
+                .filter(contract -> !saved.contracts().contains(contract))
+                .map(contract -> new Change(Step.CHANGED, contract))
+                .toList();
+        return commit(next.value(), news) ? next : Result.failure(notSaved());
+    }
+
     private Result<Contract> change(Step step, Contract contract) {
         return commit(saved.with(contract), List.of(new Change(step, contract)))
                 ? Result.success(contract)
-                : Result.failure(Error.failure(
-                        "Contract.NotSaved", "The server cannot save contracts right now, so nothing changed."));
+                : Result.failure(notSaved());
     }
 
     // Nothing counts before it is on disk.
@@ -478,7 +513,7 @@ public final class ContractService implements ContractsApi {
         return contract.parties().get(side).name();
     }
 
-    private long now() {
+    long now() {
         return clock.instant().getEpochSecond();
     }
 
@@ -486,8 +521,12 @@ public final class ContractService implements ContractsApi {
         return Error.notFound("Contract.NotFound", "There is no such contract.");
     }
 
-    private static Error wrongState() {
+    static Error wrongState() {
         return Error.validation("Contract.WrongState", "That is not possible with this contract any more.");
+    }
+
+    private static Error notSaved() {
+        return Error.failure("Contract.NotSaved", "The server cannot save contracts right now, so nothing changed.");
     }
 
     private static Error atWar() {

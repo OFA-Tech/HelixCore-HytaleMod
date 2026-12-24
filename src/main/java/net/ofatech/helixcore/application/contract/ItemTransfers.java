@@ -1,0 +1,410 @@
+package net.ofatech.helixcore.application.contract;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.Contract.Held;
+import net.ofatech.helixcore.domain.model.contract.Contract.Owed;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
+import net.ofatech.helixcore.domain.model.contract.ItemMove.Seen;
+import net.ofatech.helixcore.domain.model.contract.ItemMove.Way;
+import net.ofatech.helixcore.domain.model.contract.SavedContracts;
+import net.ofatech.helixcore.domain.ports.ItemMover;
+import net.ofatech.helixcore.domain.ports.ItemMover.Stack;
+
+/**
+ * Moves the items of contracts between bags and the contracts' save, one stack at a time.
+ *
+ * <p>The two are different files, so a crash can fall between them. Each move is therefore recorded first, then done
+ * once, and its record goes only when both files have it. A move is never repeated: what a crash leaves behind is
+ * settled by an admin, who sees what the player's file says.
+ */
+public final class ItemTransfers {
+
+    /** A move that is not over, and what the player's file is known to say about it. */
+    public record Unfinished(ItemMove move, Seen seen) {}
+
+    private final ContractService contracts;
+    private final ItemMover mover;
+    private final Executor executor;
+    private final BiConsumer<String, Throwable> errors;
+
+    /** Players something is being moved for right now. */
+    private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
+    /** By move number; one that is in here for nobody busy is unknown. */
+    private final Map<Long, Seen> seen = new ConcurrentHashMap<>();
+    /** Moves that are over but for our own write. */
+    private final Set<Long> unwritten = ConcurrentHashMap.newKeySet();
+    /** Players whose bag came from their file since they last left. Guarded by this. */
+    private final Set<UUID> fromFile = new HashSet<>();
+    /** Players who left while something was being moved for them. Guarded by this. */
+    private final Set<UUID> leftMeanwhile = new HashSet<>();
+
+    /**
+     * @param executor where the contracts are saved, so that no world waits for the disk
+     */
+    public ItemTransfers(
+            ContractService contracts, ItemMover mover, Executor executor, BiConsumer<String, Throwable> errors) {
+        this.contracts = contracts;
+        this.mover = mover;
+        this.executor = executor;
+        this.errors = errors;
+    }
+
+    /**
+     * Hands in the stack a player holds, at most what is still missing.
+     *
+     * @return what was handed in, or why nothing was
+     */
+    public CompletableFuture<Result<Held>> handIn(
+            PlayerId player, String contractId, Contract.Side side, Contract.Part part) {
+        return alone(player, Result.failure(moving()), () -> {
+            SavedContracts now = contracts.saved();
+            if (now.moveOf(player.value()).isPresent()) {
+                return CompletableFuture.completedFuture(Result.failure(moving()));
+            }
+            Result<Owed> owed = owed(now, contractId, side, part);
+            if (!owed.isSuccess()) {
+                return CompletableFuture.completedFuture(Result.failure(owed.error()));
+            }
+            return mover.inHand(player, owed.value().count())
+                    .thenComposeAsync(hand -> handIn(player, contractId, owed.value(), hand), executor);
+        });
+    }
+
+    private CompletableFuture<Result<Held>> handIn(PlayerId player, String contractId, Owed owed, Result<Stack> hand) {
+        if (!hand.isSuccess()) {
+            return CompletableFuture.completedFuture(Result.failure(hand.error()));
+        }
+        Stack stack = hand.value();
+        if (!stack.item().itemId().equalsIgnoreCase(owed.itemId())) {
+            return refused("Contract.WrongItem", "The contract asks for " + owed.itemId() + ".");
+        }
+        if (stack.worn()) {
+            return refused("Contract.Worn", "Worn items are not accepted.");
+        }
+        Result<ItemMove> begun = begin(player, saved -> {
+            // Somebody else may have handed in the same thing since.
+            Result<Owed> still = owed(saved, contractId, owed.side(), owed.part());
+            if (!still.isSuccess()) {
+                return Result.failure(still.error());
+            }
+            if (stack.count() > still.value().count()) {
+                return Result.failure(Error.validation(
+                        "Contract.Changed", "Somebody else just handed something in. Look again before you do."));
+            }
+            String list = SavedContracts.ofGroup(saved.find(contractId)
+                    .orElseThrow()
+                    .parties()
+                    .get(owed.side())
+                    .groupId());
+            return Result.success(new ItemMove(
+                    nextNumber(saved),
+                    Way.IN,
+                    player.value(),
+                    contractId,
+                    owed.side(),
+                    owed.part(),
+                    list,
+                    stack.item(),
+                    stack.count(),
+                    contracts.now()));
+        });
+        if (!begun.isSuccess()) {
+            return CompletableFuture.completedFuture(Result.failure(begun.error()));
+        }
+        ItemMove move = begun.value();
+        return end(move, mover.take(player, stack, move.number())).thenApply(end -> switch (end) {
+            case MOVED -> Result.success(new Held(move.number(), move.side(), move.part(), move.item(), move.count()));
+            case NOT_MOVED ->
+                Result.failure(Error.validation(
+                        "Contract.NothingMoved", "That stack is not in your hand any more, so nothing was moved."));
+            case UNFINISHED ->
+                Result.failure(Error.failure(
+                        "Contract.NotSavedYet",
+                        "The items left your bag, but could not be saved yet. The contract gets them once they are."));
+        });
+    }
+
+    /**
+     * Gives a player the stacks of a list, one after the other, until the bag is full.
+     *
+     * @param owner whose list, from {@link SavedContracts#ofGroup} or {@link SavedContracts#ofPlayer}
+     * @return how many stacks they got
+     */
+    public CompletableFuture<Integer> collect(PlayerId player, String owner) {
+        return alone(player, 0, () -> collect(player, owner, 0));
+    }
+
+    private CompletableFuture<Integer> collect(PlayerId player, String owner, int given) {
+        Result<ItemMove> begun = begin(player, saved -> {
+            List<Held> list = saved.listOf(owner);
+            if (list.isEmpty()) {
+                return Result.failure(Error.notFound("Contract.NothingToCollect", "There is nothing to collect."));
+            }
+            Held first = list.getFirst();
+            return Result.success(new ItemMove(
+                    nextNumber(saved),
+                    Way.OUT,
+                    player.value(),
+                    "",
+                    first.from(),
+                    first.part(),
+                    owner,
+                    first.item(),
+                    first.count(),
+                    contracts.now()));
+        });
+        if (!begun.isSuccess()) {
+            return CompletableFuture.completedFuture(given);
+        }
+        ItemMove move = begun.value();
+        return end(move, mover.give(player, move.item(), move.number()))
+                .thenComposeAsync(
+                        end -> end == End.MOVED
+                                ? collect(player, owner, given + 1)
+                                : CompletableFuture.completedFuture(given),
+                        executor);
+    }
+
+    /** Every move that is not over, the oldest first. */
+    public List<Unfinished> unfinished() {
+        return contracts.saved().moves().stream()
+                .map(move -> new Unfinished(move, seen(move)))
+                .toList();
+    }
+
+    /**
+     * An admin's answer to a move that a crash left behind. It cannot go against what the player's file says.
+     *
+     * @param moved whether the items did move
+     */
+    public Result<ItemMove> settle(long number, boolean moved) {
+        Optional<ItemMove> move = contracts.saved().move(number);
+        if (move.isEmpty()) {
+            return Result.failure(Error.notFound("Contract.NoSuchMove", "That move is over already."));
+        }
+        boolean in = move.get().way() == Way.IN;
+        switch (seen(move.get())) {
+            case RUNNING, UNSAVED -> {
+                return Result.failure(Error.validation(
+                        "Contract.StillMoving", "The server is still saving this move and finishes it by itself."));
+            }
+            case MOVED -> {
+                if (!moved) {
+                    return Result.failure(Error.validation(
+                            "Contract.FileSaysMoved",
+                            "The player's file shows that the items "
+                                    + (in ? "left the bag." : "arrived in the bag.")));
+                }
+            }
+            case NOT_MOVED -> {
+                if (moved) {
+                    return Result.failure(Error.validation(
+                            "Contract.FileSaysNotMoved",
+                            "The player's file shows that the items "
+                                    + (in ? "are still in the bag." : "never reached the bag.")));
+                }
+            }
+            case UNKNOWN -> {
+                // Only the admin can tell.
+            }
+        }
+        Result<SavedContracts> written = contracts.update(saved -> Result.success(saved.finished(number, moved)));
+        if (!written.isSuccess()) {
+            return Result.failure(written.error());
+        }
+        forget(number);
+        return Result.success(move.get());
+    }
+
+    /** A player is in a world: right after connecting, but also after changing worlds. */
+    public void joined(PlayerId player) {
+        if (contracts.saved().moveOf(player.value()).isPresent()) {
+            synchronized (this) {
+                fromFile.add(player.value());
+            }
+            askTheFile(player);
+        }
+    }
+
+    public synchronized void left(PlayerId player) {
+        fromFile.remove(player.value());
+        if (busy.contains(player.value())) {
+            leftMeanwhile.add(player.value());
+        }
+        // Whatever the last save of the player held, only their file can tell now.
+        contracts.saved().moveOf(player.value()).ifPresent(move -> seen.remove(move.number(), Seen.UNSAVED));
+    }
+
+    /** Called every half a minute: tries the saves again that failed. It never moves anything. */
+    public void tick() {
+        for (Unfinished one : unfinished()) {
+            ItemMove move = one.move();
+            PlayerId player = PlayerId.of(move.player());
+            if (unwritten.contains(move.number())) {
+                finish(move, one.seen() == Seen.MOVED);
+            } else if (one.seen() == Seen.UNSAVED) {
+                mover.save(player)
+                        .thenAcceptAsync(
+                                saved -> {
+                                    // They may have left meanwhile; then the next join answers it.
+                                    if (saved && seen(move) == Seen.UNSAVED) {
+                                        finish(move, true);
+                                    }
+                                },
+                                executor);
+            } else if (one.seen() == Seen.UNKNOWN) {
+                askTheFile(player);
+            }
+        }
+    }
+
+    // While a move is unfinished no other begins, so the number that came with the bag answers for exactly that move.
+    private void askTheFile(PlayerId player) {
+        Optional<ItemMove> move = contracts.saved().moveOf(player.value()).filter(one -> seen(one) == Seen.UNKNOWN);
+        if (move.isEmpty()) {
+            return;
+        }
+        long number = move.get().number();
+        mover.lastNumber(player).thenAccept(last -> {
+            synchronized (this) {
+                if (last.isPresent()
+                        && fromFile.contains(player.value())
+                        && contracts.saved().move(number).isPresent()) {
+                    seen.putIfAbsent(number, last.get() >= number ? Seen.MOVED : Seen.NOT_MOVED);
+                }
+            }
+        });
+    }
+
+    private Seen seen(ItemMove move) {
+        Seen known = seen.get(move.number());
+        if (known != null) {
+            return known;
+        }
+        return busy.contains(move.player()) ? Seen.RUNNING : Seen.UNKNOWN;
+    }
+
+    // One thing at a time for each player, from the first look to the last write.
+    private <T> CompletableFuture<T> alone(
+            PlayerId player, T otherwise, java.util.function.Supplier<CompletableFuture<T>> work) {
+        if (!busy.add(player.value())) {
+            return CompletableFuture.completedFuture(otherwise);
+        }
+        CompletableFuture<T> done;
+        try {
+            done = work.get();
+        } catch (RuntimeException e) {
+            done = CompletableFuture.failedFuture(e);
+        }
+        return done.whenComplete((result, failure) -> {
+            synchronized (this) {
+                busy.remove(player.value());
+                leftMeanwhile.remove(player.value());
+            }
+        });
+    }
+
+    private Result<ItemMove> begin(PlayerId player, Function<SavedContracts, Result<ItemMove>> next) {
+        return contracts
+                .update(saved -> saved.moveOf(player.value()).isPresent()
+                        ? Result.failure(moving())
+                        : next.apply(saved).map(saved::begun))
+                .map(saved -> saved.moveOf(player.value()).orElseThrow());
+    }
+
+    private enum End {
+        MOVED,
+        NOT_MOVED,
+        UNFINISHED
+    }
+
+    private CompletableFuture<End> end(ItemMove move, CompletableFuture<Boolean> doing) {
+        return doing.handleAsync(
+                (moved, failure) -> {
+                    if (failure != null) {
+                        uncertain(move, failure);
+                        return End.UNFINISHED;
+                    }
+                    if (!finish(move, moved)) {
+                        return End.UNFINISHED;
+                    }
+                    return moved ? End.MOVED : End.NOT_MOVED;
+                },
+                executor);
+    }
+
+    private void uncertain(ItemMove move, Throwable failure) {
+        synchronized (this) {
+            if (leftMeanwhile.contains(move.player())) {
+                // If they are back already, their number may be from this very move: wait for the next join.
+                fromFile.remove(move.player());
+            } else {
+                seen.put(move.number(), Seen.UNSAVED);
+            }
+        }
+        errors.accept("Could not save a player after moving items for a contract, move " + move.number(), failure);
+    }
+
+    private boolean finish(ItemMove move, boolean moved) {
+        if (contracts
+                .update(saved -> Result.success(saved.finished(move.number(), moved)))
+                .isSuccess()) {
+            forget(move.number());
+            return true;
+        }
+        seen.put(move.number(), moved ? Seen.MOVED : Seen.NOT_MOVED);
+        unwritten.add(move.number());
+        return false;
+    }
+
+    private void forget(long number) {
+        unwritten.remove(number);
+        seen.remove(number);
+    }
+
+    // What a side still has to hand in, without what is on its way.
+    private static Result<Owed> owed(SavedContracts saved, String contractId, Contract.Side side, Contract.Part part) {
+        Optional<Contract> found = saved.find(contractId).filter(Contract::open);
+        if (found.isEmpty()) {
+            return Result.failure(ContractService.wrongState());
+        }
+        int onTheWay = saved.moves().stream()
+                .filter(move -> move.contractId().equals(contractId) && move.side() == side && move.part() == part)
+                .mapToInt(ItemMove::count)
+                .sum();
+        int missing = found.get().missing(side, part) - onTheWay;
+        return found.get().offer().owed().stream()
+                .filter(one -> missing > 0 && one.side() == side && one.part() == part)
+                .findFirst()
+                .map(one -> Result.success(new Owed(side, part, one.itemId(), missing)))
+                .orElseGet(() -> Result.failure(
+                        Error.validation("Contract.NothingOwed", "Your group has nothing left to hand in there.")));
+    }
+
+    // From the clock, so that numbers still rise if the contracts' file is ever lost: bags remember the old ones.
+    private long nextNumber(SavedContracts saved) {
+        return Math.max(saved.lastMove() + 1, contracts.now() * 1000);
+    }
+
+    private static CompletableFuture<Result<Held>> refused(String code, String text) {
+        return CompletableFuture.completedFuture(Result.failure(Error.validation(code, text)));
+    }
+
+    private static Error moving() {
+        return Error.validation("Contract.Moving", "Your last items are still on their way.");
+    }
+}

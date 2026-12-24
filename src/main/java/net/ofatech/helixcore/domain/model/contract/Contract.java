@@ -225,6 +225,21 @@ public record Contract(
         return copy(next, state, signedAt, cancelAgreed, history);
     }
 
+    /** Holding one more stack. Nobody has seen the contract like that, so an offer has to be signed again. */
+    Contract handedIn(Held stack) {
+        List<Held> next = new ArrayList<>(held);
+        next.add(stack);
+        Contract with = new Contract(
+                id, offer, parties, state, offeredAt, signedAt, next, progress, counted, cancelAgreed, history);
+        if (state == State.OFFERED) {
+            for (Side side : Side.values()) {
+                Party party = parties.get(side);
+                with = with.with(side, new Party(party.groupId(), party.name(), party.owner(), false));
+            }
+        }
+        return with;
+    }
+
     /** Signed by a side too. It counts from that second on when the other had signed already. */
     public Contract signedBy(Side side, long now) {
         Party party = parties.get(side);
