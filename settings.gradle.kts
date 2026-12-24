@@ -16,7 +16,8 @@ plugins {
 rootProject.name = providers.gradleProperty("mod_name").get()
 
 // Builds ControlCore from the sibling checkout: GitHub Packages asks for a login even to read a public package.
-val controlCore = file("../ControlCore-HytaleMod")
+// The -api copy has the coming ControlCore version; GitHub's build has only the normal checkout.
+val controlCore = file("../ControlCore-HytaleMod-api").takeIf { it.isDirectory } ?: file("../ControlCore-HytaleMod")
 if (controlCore.isDirectory) {
     includeBuild(controlCore) {
         dependencySubstitution {
