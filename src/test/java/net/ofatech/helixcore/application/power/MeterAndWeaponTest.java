@@ -143,6 +143,41 @@ class MeterAndWeaponTest {
     };
 
     @Test
+    void anAddonIsAskedWhatAStageNeedsWithoutTheLock() {
+        List<Boolean> locked = new ArrayList<>();
+        WeaponService[] weapons = new WeaponService[1];
+        Requirement.Facts asking = (Requirement.Facts) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {Requirement.Facts.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("unmet")) {
+                        locked.add(Thread.holdsLock(weapons[0]));
+                        return Optional.empty();
+                    }
+                    return method.invoke(who, args);
+                });
+        weapons[0] = new WeaponService(
+                TestTables.fresh(),
+                memory(Weapon.State.EMPTY),
+                powers,
+                player -> inHand,
+                energies,
+                player -> asking,
+                (player, title, text) -> warned.add(text));
+        Requirement elder =
+                new Requirement.Custom("mymod:elder", net.ofatech.helixcore.domain.model.kind.Values.NONE, "an elder");
+        weapons[0].register(new Weapon(
+                "demo:blade",
+                "Blade",
+                "Demo_Blade",
+                Map.of(),
+                List.of(
+                        new Weapon.Stage("Sealed", 0, List.of(), List.of(), Optional.empty(), ""),
+                        new Weapon.Stage("Awake", 0, List.of(elder), List.of(), Optional.empty(), ""))));
+
+        assertThat(weapons[0].evolve(ANA, "demo:blade").isSuccess()).isTrue();
+        assertThat(locked).containsExactly(false);
+    }
+
+    @Test
     void rageFillsFromHitsDrainsWhenIdleAndItsThresholdsComeAndGo() {
         energies.register(new Resource("rage", "Rage", 100, 0).startingEmpty());
         Action transform = new Action.EnterForm("hulk");
