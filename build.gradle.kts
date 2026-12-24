@@ -1,3 +1,4 @@
+import java.time.Duration
 plugins {
     java
     `maven-publish`
@@ -88,6 +89,8 @@ tasks.withType<Javadoc>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // A test that loops for ever ignores interrupts, so only ending the whole run stops it. A run takes seconds.
+    timeout.set(Duration.ofMinutes(2))
     // WikiTest reads the wiki pages, so a wiki edit must run the tests again.
     inputs.dir("wiki").withPropertyName("wiki").withPathSensitivity(PathSensitivity.RELATIVE)
 }
