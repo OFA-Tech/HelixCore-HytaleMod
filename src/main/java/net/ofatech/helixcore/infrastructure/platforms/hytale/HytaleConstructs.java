@@ -81,13 +81,18 @@ public final class HytaleConstructs implements ConstructWorld {
                 for (String line : java.nio.file.Files.readAllLines(file)) {
                     String[] part = line.split("\t");
                     if (part.length == 6) {
-                        waiting.add(new Waiting(
-                                part[0],
-                                Integer.parseInt(part[1]),
-                                Integer.parseInt(part[2]),
-                                Integer.parseInt(part[3]),
-                                part[4],
-                                Long.parseLong(part[5])));
+                        try {
+                            waiting.add(new Waiting(
+                                    part[0],
+                                    Integer.parseInt(part[1]),
+                                    Integer.parseInt(part[2]),
+                                    Integer.parseInt(part[3]),
+                                    part[4],
+                                    Long.parseLong(part[5])));
+                        } catch (NumberFormatException e) {
+                            SafeFile.keepBroken(file, e);
+                            errors.accept("Skipped a construct that cannot be read in " + file + ": " + line, e);
+                        }
                     }
                 }
             } catch (java.io.IOException | RuntimeException e) {
