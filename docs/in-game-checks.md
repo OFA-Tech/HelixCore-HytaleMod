@@ -33,6 +33,11 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | An arrow or a spell names the player who shot it as its source | Fight an encounter only from afar and see that you are paid | `HytaleEncounters.Fights`: read the shooter from the projectile |
 | Healing a fighter with a HelixCore ability gets the healer paid | Heal someone who fought, without hitting anything | The heal action in `HytaleActions` |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
+| A creature's killing blow on a player names the creature as its source, also with an arrow or a spell | Once packs can name rivals: switch rivals on, use a kind with chance 1, and die to it at level 5 or higher, once in melee and once from afar | `HytaleRivals.Deaths`: read the shooter from the projectile |
+| A creature that became a rival can be taken out of the world while its player's death is handled | The same check: the creature is gone, drops nothing, and the log has no error | `HytaleRivals.Deaths`: remove it one tick later |
+| Everything an encounter spawns, and every summon, has a spawn lineage, so it never becomes a rival | Die to an encounter's creature and to another player's summon, with chance 1 | `HytaleRivals.killer`: ask `HytaleEncounters` and `HytaleSummons` instead |
+| Bosses and tamed animals have "boss" or "tamed" in their role's name or folder; Hytale has no mark for either | Compare the list of roles with the bosses and tamed animals in the game | `Killer.of`: add the missing names, or let a pack mark a role |
+| A dungeon world has an instance configuration, so no rival is made there | Die in a dungeon to a kind with chance 1 | `HytaleRivals.killer`: go by the world's name |
 
 ## Designed, not built yet
 

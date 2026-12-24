@@ -93,6 +93,8 @@ import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.progress.TrainingService;
 import net.ofatech.helixcore.application.progress.TravelService;
+import net.ofatech.helixcore.application.rival.RivalService;
+import net.ofatech.helixcore.application.rival.RivalSettings;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.SummonService;
@@ -116,10 +118,12 @@ import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.Routine;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
+import net.ofatech.helixcore.domain.model.rival.RivalChoice;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.RivalFacts;
 import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileForgottenStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
@@ -130,6 +134,7 @@ import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
+import net.ofatech.helixcore.infrastructure.persistence.JsonRivalStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
 import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
 import net.ofatech.helixcore.infrastructure.persistence.PlayerValues;
@@ -152,6 +157,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNotice;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePlayers;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleRacePicker;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleRivals;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSlotHud;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSummons;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleTraitEffects;
@@ -1444,6 +1450,29 @@ public final class Main extends JavaPlugin {
         taken.blows((victim, attacker, amount, health) ->
                 duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health));
         ticks.put("duels", duels::tick);
+        RivalService rivals = new RivalService(
+                tables,
+                new JsonRivalStore(
+                        saved(saves, "rivals.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("rivals.json"),
+                        errors),
+                new JsonStateStore<>(data, "rivals", RivalChoice.class, RivalChoice.EMPTY),
+                new RivalFacts() {
+                    @Override
+                    public int level(PlayerId player) {
+                        return levels.of(player).level();
+                    }
+
+                    @Override
+                    public boolean dueling(PlayerId player) {
+                        return duels.opponent(player).isPresent();
+                    }
+                },
+                new RivalSettings(controlCore.settings()),
+                (player, line) -> notices.post(player, "Rival", line),
+                new java.util.Random(),
+                clock);
+        getEntityStoreRegistry().registerSystem(new HytaleRivals(rivals, creatures::level, errors).deaths());
         controlCore
                 .events()
                 .subscribe(PlayerLeft.class, left -> duels.forget(left.player().id()));

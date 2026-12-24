@@ -7,12 +7,21 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.rival.Killer;
 import net.ofatech.helixcore.domain.model.rival.Rival;
 import net.ofatech.helixcore.domain.model.rival.Rival.State;
+import net.ofatech.helixcore.domain.model.rival.RivalChoice;
+import net.ofatech.helixcore.domain.model.rival.RivalKind;
+import net.ofatech.helixcore.domain.ports.RivalFacts;
 import net.ofatech.helixcore.domain.ports.RivalStore;
+import net.ofatech.helixcore.domain.ports.StateStore;
 import org.junit.jupiter.api.Test;
 
 class RivalServiceTest {
@@ -24,6 +33,23 @@ class RivalServiceTest {
     private static final UUID BODY = new UUID(0, 3);
 
     private final Kept kept = new Kept();
+    private final Map<PlayerId, RivalChoice> choices = new HashMap<>();
+    private final List<String> told = new ArrayList<>();
+    private int level = 5;
+    private boolean dueling;
+    private boolean on = true;
+    private double roll = 0.2;
+    private final RandomGenerator random = new RandomGenerator() {
+        @Override
+        public long nextLong() {
+            return 0;
+        }
+
+        @Override
+        public double nextDouble() {
+            return roll;
+        }
+    };
 
     private static final class Kept implements RivalStore {
         List<Rival> saved = new ArrayList<>();
@@ -43,9 +69,39 @@ class RivalServiceTest {
         }
     }
 
-    private RivalService started(Rival... rivals) {
-        kept.saved = List.of(rivals);
-        return new RivalService(kept, Clock.fixed(NOW, ZoneOffset.UTC));
+    private RivalService started(Rival... saved) {
+        kept.saved = List.of(saved);
+        RivalService rivals = new RivalService(
+                TestTables.fresh(),
+                kept,
+                new StateStore<>() {
+                    @Override
+                    public RivalChoice load(PlayerId player) {
+                        return choices.getOrDefault(player, RivalChoice.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, RivalChoice choice) {
+                        choices.put(player, choice);
+                    }
+                },
+                new RivalFacts() {
+                    @Override
+                    public int level(PlayerId player) {
+                        return level;
+                    }
+
+                    @Override
+                    public boolean dueling(PlayerId player) {
+                        return dueling;
+                    }
+                },
+                () -> on,
+                (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line),
+                random,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        rivals.register("mypack", 0, "Example_Role", new RivalKind(0.25, 2, List.of("Grak", "Morn"), Map.of()));
+        return rivals;
     }
 
     private static Rival away(long id, PlayerId player) {
@@ -93,5 +149,109 @@ class RivalServiceTest {
         assertThat(rivals.belongs(new UUID(1, 99), BODY))
                 .as("a rival nobody knows")
                 .isFalse();
+    }
+
+    private static final Killer WOLF = new Killer(BODY, "Example_Role", 7, false, false, false, false);
+
+    @Test
+    void whatKilledAPlayerCanBecomeTheirRival() {
+        RivalService rivals = started();
+
+        Rival made = rivals.killed(ANA, WOLF).orElseThrow();
+
+        assertThat(made.player()).isEqualTo(ANA);
+        assertThat(made.role()).isEqualTo("Example_Role");
+        assertThat(made.name()).isEqualTo("Grak");
+        assertThat(made.level()).isEqualTo(7);
+        assertThat(made.state()).isEqualTo(new State.Away());
+        assertThat(made.lastSeen()).isEqualTo(NOW);
+        assertThat(rivals.of(ANA)).containsExactly(made);
+        assertThat(kept.saved).containsExactly(made);
+        assertThat(told).containsExactly("1 Grak killed you and will remember it.");
+    }
+
+    @Test
+    void withoutASaveThereIsNoRival() {
+        RivalService rivals = started();
+        kept.works = false;
+
+        assertThat(rivals.killed(ANA, WOLF))
+                .as("so the creature stays in the world")
+                .isEmpty();
+        assertThat(rivals.all()).isEmpty();
+        assertThat(told).isEmpty();
+    }
+
+    @Test
+    void nothingThatBelongsToAFightOrToSomeoneBecomesARival() {
+        RivalService rivals = started();
+
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, true, false, false, false)))
+                .as("of an encounter, or called by a player")
+                .isEmpty();
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, true, false, false)))
+                .as("a boss")
+                .isEmpty();
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, false, true, false)))
+                .as("tamed")
+                .isEmpty();
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, false, false, true)))
+                .as("in a dungeon")
+                .isEmpty();
+    }
+
+    @Test
+    void bossesAndTamedAnimalsAreKnownByTheirFiles() {
+        assertThat(killer("Dragon_Fire", "packs/Server/NPC/Roles/Boss/Dragon_Fire.json")
+                        .boss())
+                .isTrue();
+        assertThat(killer("My_Boss", "packs/Server/NPC/Roles/My_Boss.json").boss())
+                .isTrue();
+        assertThat(killer("Tamed_Cow", "Server\\NPC\\Roles\\Livestock\\Tamed\\Tamed_Cow.json")
+                        .tamed())
+                .isTrue();
+        Killer wolf = killer("Wolf", "D:/boss-server/tamed/Server/NPC/Roles/Creature/Wolf.json");
+        assertThat(wolf.boss()).as("only the folders of the roles count").isFalse();
+        assertThat(wolf.tamed()).isFalse();
+    }
+
+    private static Killer killer(String role, String file) {
+        return Killer.of(BODY, role, 7, file, false, false);
+    }
+
+    @Test
+    void onlyAPlayerWhoMayHaveOneGetsARival() {
+        RivalService rivals = started();
+
+        on = false;
+        assertThat(rivals.killed(ANA, WOLF)).as("switched off").isEmpty();
+        on = true;
+        level = 4;
+        assertThat(rivals.killed(ANA, WOLF)).as("too new").isEmpty();
+        level = 5;
+        dueling = true;
+        assertThat(rivals.killed(ANA, WOLF)).as("in a duel").isEmpty();
+        dueling = false;
+        choices.put(ANA, new RivalChoice(true));
+        assertThat(rivals.killed(ANA, WOLF)).as("wants none").isEmpty();
+        choices.clear();
+        roll = 0.25;
+        assertThat(rivals.killed(ANA, WOLF)).as("no luck").isEmpty();
+        roll = 0.24;
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Other_Role", 7, false, false, false, false)))
+                .as("a kind that never does")
+                .isEmpty();
+        assertThat(rivals.killed(ANA, WOLF)).isPresent();
+    }
+
+    @Test
+    void aPlayerHasAtMostThreeWithDifferentNamesWhileThereAreSome() {
+        RivalService rivals = started();
+
+        assertThat(rivals.killed(ANA, WOLF).orElseThrow().name()).isEqualTo("Grak");
+        assertThat(rivals.killed(ANA, WOLF).orElseThrow().name()).isEqualTo("Morn");
+        assertThat(rivals.killed(ANA, WOLF).orElseThrow().name()).isEqualTo("Grak");
+        assertThat(rivals.killed(ANA, WOLF)).isEmpty();
+        assertThat(rivals.killed(BO, WOLF)).as("someone else still may").isPresent();
     }
 }

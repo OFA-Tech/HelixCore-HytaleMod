@@ -12,6 +12,7 @@ import net.ofatech.controlcore.api.Setting;
 import net.ofatech.controlcore.api.SettingsApi;
 import net.ofatech.controlcore.domain.model.settings.SettingDefinition;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.rival.RivalSettings;
 import net.ofatech.helixcore.domain.model.group.Group;
 import org.junit.jupiter.api.Test;
 
@@ -70,6 +71,15 @@ class GroupSettingsTest {
         assertThat(listeners).containsOnlyKeys("helixcore:other-group-bonus");
         listeners.get("helixcore:other-group-bonus").accept(null);
         assertThat(changes).containsExactly("bonus");
+    }
+
+    @Test
+    void rivalsAreOffUntilAnAdminSwitchesThemOn() {
+        RivalSettings rivals = new RivalSettings(settings());
+
+        assertThat(rivals.getAsBoolean()).isFalse();
+        values.put("helixcore:rivals", true);
+        assertThat(rivals.getAsBoolean()).isTrue();
     }
 
     @Test
