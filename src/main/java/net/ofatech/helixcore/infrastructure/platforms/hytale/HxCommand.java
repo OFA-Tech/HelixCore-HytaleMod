@@ -17,7 +17,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 public final class HxCommand extends AbstractCommand {
 
     private final List<RequiredArg<String>> arguments = new ArrayList<>();
-    private final OptionalArg<String> option;
+    private final List<OptionalArg<String>> options = new ArrayList<>();
     private final BiFunction<PlayerId, List<String>, String> handler;
 
     /**
@@ -33,12 +33,12 @@ public final class HxCommand extends AbstractCommand {
             String permission,
             List<String> argumentNames,
             BiFunction<PlayerId, List<String>, String> handler) {
-        this(name, description, permission, argumentNames, null, handler);
+        this(name, description, permission, argumentNames, List.of(), handler);
     }
 
     /**
-     * @param optionName a text option written {@code --name=value}, or {@code null} for none. Its value comes after
-     *     the arguments, empty when it was left out
+     * @param optionNames text options written {@code --name=value}. Their values come after the arguments, in order,
+     *     empty when they were left out
      */
     @SuppressWarnings("this-escape")
     public HxCommand(
@@ -46,14 +46,16 @@ public final class HxCommand extends AbstractCommand {
             String description,
             String permission,
             List<String> argumentNames,
-            String optionName,
+            List<String> optionNames,
             BiFunction<PlayerId, List<String>, String> handler) {
         super(name, description);
         this.handler = handler;
         for (String argument : argumentNames) {
             arguments.add(withRequiredArg(argument, argument, ArgTypes.STRING));
         }
-        option = optionName == null ? null : withOptionalArg(optionName, optionName, ArgTypes.STRING);
+        for (String option : optionNames) {
+            options.add(withOptionalArg(option, option, ArgTypes.STRING));
+        }
         if (permission == null) {
             requireNoPermission();
         } else {
@@ -68,9 +70,7 @@ public final class HxCommand extends AbstractCommand {
         } else {
             List<String> values = new ArrayList<>();
             arguments.forEach(argument -> values.add(context.get(argument)));
-            if (option != null) {
-                values.add(context.provided(option) ? context.get(option) : "");
-            }
+            options.forEach(option -> values.add(context.provided(option) ? context.get(option) : ""));
             context.sendMessage(
                     Message.raw(handler.apply(PlayerId.of(context.sender().getUuid()), values)));
         }

@@ -10,6 +10,7 @@ import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.server.core.asset.type.item.config.Item;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.inventory.InventoryComponent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
@@ -38,6 +39,11 @@ public final class HytaleItemMoves implements ItemMover {
     public HytaleItemMoves(ComponentRegistryProxy<EntityStore> registry, BiConsumer<String, Throwable> errors) {
         type = registry.registerComponent(LastMove.class, "HelixCore_ItemMoves", LastMove.CODEC);
         this.errors = errors;
+    }
+
+    /** Whether the game has an item of that id. */
+    public static boolean exists(String itemId) {
+        return Item.getAssetMap().getAsset(itemId) != null;
     }
 
     @Override

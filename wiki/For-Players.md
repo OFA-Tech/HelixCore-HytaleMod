@@ -91,6 +91,9 @@ usually cannot hurt each other. `/hx-group-war <player>` first tells you what a 
 use it again within 30 seconds. The fighting starts after a warning, a day unless the server changed it, and ends when
 both sides offer peace. `/hx-group-why <player>` tells you why you can or cannot hurt somebody.
 
+Groups can also sign contracts, such as a promise not to fight for a week: `/hx-contract-peace <player> 7` offers one.
+`/hx-contracts` and the Group tab list them. Both groups have to sign, and you see all the terms before you do.
+
 ## Summons
 
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`

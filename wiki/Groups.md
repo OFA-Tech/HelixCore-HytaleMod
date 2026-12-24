@@ -149,12 +149,14 @@ becomes the main one. `waiting(player)` gives the wars they wait for.
 
 ## Contracts
 
-`api.contracts()` holds agreements between two groups that the server judges by itself. For now only other mods can
-offer them; commands and a page come later. There are two kinds:
+Agreements between two groups that the server judges by itself. Players use the `/hx-contract` [commands](Commands) and
+the hub's Group tab, mods use `api.contracts()`. There are three kinds, and mods can add more:
 
 - **Non-aggression** (`Contract.NON_AGGRESSION`): the groups do not fight. Either can leave a deposit.
 - **Delivery** (`Contract.DELIVERY`): one group pays, the other brings goods, in as many visits as it needs. The
   supplier can leave a deposit too.
+- **Hired fighters** (`Contract.HIRED_FIGHTERS`): one group pays the other to defeat a number of members of a third
+  group. That group is not told.
 
 - **Offer**: `offer(player, groupId, otherGroupId, offer)`. It counts once both groups `sign`, the offering one too. An
   offer not signed by both in time expires.
@@ -165,6 +167,12 @@ offer them; commands and a page come later. There are two kinds:
 - **Non-aggression is broken** when a member kills a member of the other group, when a group declares war on the other, or when a
   group disbands. Only a player's main group counts. Killing someone who struck first breaks nothing, and neither does
   a duel. A fight is over after 30 seconds without a hit.
+
+Two ways around non-aggression exist, and the game says so before you sign: a player can join a group, make it their
+main one and kill to break the contract on purpose, and a member who leaves their group before killing breaks nothing.
+
+Members who may sign contracts get a toast for each offer, signature and ending, and when they join while items wait.
+Every member can read the contracts. `/hx-group-war` says which contract a war would break and which deposit is lost.
 
 ### Items in contracts
 

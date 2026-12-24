@@ -37,7 +37,18 @@ class HubGroupTabTest {
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         groups = new GroupService(TestTables.fresh(), store, powers);
         groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 0));
-        tab = HubTabs.group(groups, id -> id.equals(ANA.value()) ? "Ana" : "Bo");
+        var contracts = new net.ofatech.helixcore.application.contract.ContractService(
+                TestTables.fresh(),
+                new net.ofatech.helixcore.application.contract.MemoryContractStore(),
+                groups,
+                java.time.Clock.systemUTC(),
+                (one, other) -> false);
+        tab = HubTabs.group(
+                groups,
+                contracts,
+                new net.ofatech.helixcore.application.contract.ContractWords(contracts, groups),
+                null,
+                id -> id.equals(ANA.value()) ? "Ana" : "Bo");
         party = groups.create(ANA, "party", "Day Party").value().id();
         pack = groups.create(ANA, "pack", "Night Pack").value().id();
     }

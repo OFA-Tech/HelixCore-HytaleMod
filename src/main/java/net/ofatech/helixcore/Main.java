@@ -58,8 +58,11 @@ import net.ofatech.helixcore.application.ability.FlightPowers;
 import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.action.RiteService;
+import net.ofatech.helixcore.application.contract.ContractCommands;
+import net.ofatech.helixcore.application.contract.ContractNews;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractSettings;
+import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.contract.ItemTransfers;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
@@ -1468,6 +1471,110 @@ public final class Main extends JavaPlugin {
         contracts.announce(news, errors);
         contracts.rules(new ContractSettings(controlCore.settings()));
         contractsLater.set(contracts);
+        ContractWords contractWords = new ContractWords(contracts, groups);
+        diplomacy.warCost(contractWords::brokenByWar);
+        ContractCommands contractCommands = new ContractCommands(
+                contracts,
+                groups,
+                diplomacy,
+                contractWords,
+                HytaleItemMoves::exists,
+                (player, text) -> controlCore.notifications().message(player, text),
+                clock);
+        ContractNews contractNews = new ContractNews(contracts, groups, contractWords, (player, title, text) -> {
+            if (com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value()) != null) {
+                controlCore.notifications().toast(player, title, text, ToastLevel.INFO, 10);
+            }
+        });
+        contracts.onChange(contractNews::changed);
+        // After the groups heard of it, so they know the player.
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> contractNews.joined(joined.player().id()));
+        contractCommand(
+                "hx-contract-peace",
+                "Offers a player's main group a contract not to fight each other",
+                java.util.List.of("player", "days"),
+                java.util.List.of("deposit", "theirs", "group"),
+                (player, args) -> withPlayer(
+                        args.get(0),
+                        other -> contractCommands.peace(
+                                player, other, args.get(0), args.get(1), args.get(2), args.get(3), args.get(4))));
+        contractCommand(
+                "hx-contract-delivery",
+                "Asks a player's main group to bring items for a payment, each written ITEM:COUNT",
+                java.util.List.of("player", "goods", "payment", "days"),
+                java.util.List.of("deposit", "group"),
+                (player, args) -> withPlayer(
+                        args.get(0),
+                        other -> contractCommands.delivery(
+                                player,
+                                other,
+                                args.get(0),
+                                args.get(1),
+                                args.get(2),
+                                args.get(3),
+                                args.get(4),
+                                args.get(5))));
+        contractCommand(
+                "hx-contract-fighters",
+                "Hires a player's main group to defeat members of another player's main group",
+                java.util.List.of("player", "target", "count", "payment", "days"),
+                java.util.List.of("deposit", "group"),
+                (player, args) -> withPlayer(
+                        args.get(0),
+                        other -> withPlayer(
+                                args.get(1),
+                                target -> contractCommands.fighters(
+                                        player,
+                                        other,
+                                        args.get(0),
+                                        target,
+                                        args.get(1),
+                                        args.get(2),
+                                        args.get(3),
+                                        args.get(4),
+                                        args.get(5),
+                                        args.get(6)))));
+        java.util.List<String> number = java.util.List.of("number");
+        command(
+                "hx-contracts",
+                "Lists the contracts of your group, each with a number",
+                null,
+                java.util.List.of(),
+                (player, args) -> contractCommands.list(player));
+        command(
+                "hx-contract-sign",
+                "Shows a contract by its number in /hx-contracts; again within 30 seconds signs it",
+                null,
+                number,
+                (player, args) -> contractCommands.sign(player, args.get(0)));
+        command(
+                "hx-contract-withdraw",
+                "Takes back or turns down an offered contract by its number",
+                null,
+                number,
+                (player, args) -> contractCommands.withdraw(player, args.get(0)));
+        command(
+                "hx-contract-cancel",
+                "Asks to cancel a signed contract by its number, or agrees to it",
+                null,
+                number,
+                (player, args) -> contractCommands.cancel(player, args.get(0)));
+        command(
+                "hx-contract-handin",
+                "Hands in the stack in your hand for a contract, by its number",
+                null,
+                number,
+                (player, args) -> contractCommands.handIn(player, args.get(0)));
+        command(
+                "hx-contract-collect",
+                "Gives you the items that wait for your group and for you",
+                null,
+                java.util.List.of(),
+                (player, args) -> contractCommands.collect(player));
         // A war can break a contract, so do not wait for the next tick.
         groups.onRelation(change -> contracts.tick());
         controlCore.scheduler().every(Duration.ofSeconds(5), contracts::tick);
@@ -2055,7 +2162,7 @@ public final class Main extends JavaPlugin {
                                             .orElse(id)),
                             HubTabs.quests(progress),
                             HubTabs.shop(shop, energies),
-                            HubTabs.group(groups, Main::nameOf),
+                            HubTabs.group(groups, contracts, contractWords, contractCommands, Main::nameOf),
                             HubTabs.summons(summons),
                             HubTabs.constructs(designs),
                             HubTabs.weapons(weapons, progress),
@@ -2690,10 +2797,24 @@ public final class Main extends JavaPlugin {
                         description,
                         null,
                         java.util.List.of("player"),
-                        "group",
+                        java.util.List.of("group"),
                         (player, args) -> HytalePlayers.byName(args.get(0))
                                 .map(other -> action.run(player, other, args.get(0), args.get(1)))
                                 .orElse("There is no player " + args.get(0) + " online.")));
+    }
+
+    // A contract command: --group names one of the other player's groups.
+    private void contractCommand(
+            String name,
+            String description,
+            java.util.List<String> arguments,
+            java.util.List<String> options,
+            java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
+        getCommandRegistry().registerCommand(new HxCommand(name, description, null, arguments, options, handler));
+    }
+
+    private static String withPlayer(String name, java.util.function.Function<PlayerId, String> then) {
+        return HytalePlayers.byName(name).map(then).orElse("There is no player " + name + " online.");
     }
 
     private interface Diplomacy {

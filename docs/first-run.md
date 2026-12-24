@@ -50,6 +50,9 @@ Needs no data pack. From "The other player founds a group" on, a second player i
 | Set the warning to 0 hours before declaring, turn PvP on, and share a party | You can hurt each other, also with arrows, area damage and summons; `/hx-group-why <player>` says it is the war |
 | Leave and join the server during the war | A toast names the enemy |
 | As an admin `/hx-wars`, then `/hx-war-end 1` | The war is listed with its number, then over for both |
+| `/hx-contract-peace <player> 1`, then both use `/hx-contracts` and `/hx-contract-sign 1` twice | The other player gets a toast; the first use shows the terms and the two ways around them, the second signs; the tab shows the contract |
+| `/hx-group-war <player>` once, with that contract signed | It names the contract the war would break. Do not repeat it |
+| With contract items on, in a test world: `/hx-contract-delivery <player> <item>:5 <item>:1 1 --deposit=<item>:1`, then hand in, sign and deliver | Each hand-in takes only what is owed; at the end both collect with `/hx-contract-collect` |
 
 ## Riskiest, in order
 

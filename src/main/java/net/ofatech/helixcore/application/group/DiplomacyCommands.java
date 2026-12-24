@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -30,6 +31,7 @@ public final class DiplomacyCommands {
     private final GroupService groups;
     private final Predicate<PlayerId> pvp;
     private final Clock clock;
+    private volatile BinaryOperator<String> warCost = (mine, theirs) -> "";
     private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
     /** The wars each admin was last shown, in the order of their numbers. */
     private final Map<PlayerId, List<Relation>> shown = new ConcurrentHashMap<>();
@@ -41,6 +43,13 @@ public final class DiplomacyCommands {
         this.groups = groups;
         this.pvp = pvp;
         this.clock = clock;
+    }
+
+    /**
+     * @param cost tells what else a war of the first group against the second would break, by their ids
+     */
+    public void warCost(BinaryOperator<String> cost) {
+        warCost = cost;
     }
 
     /** Declares a rivalry; the parameters of this and the next two are those of {@link #ally}. */
@@ -103,7 +112,8 @@ public final class DiplomacyCommands {
                     .orElse("");
             long fightsFrom = now() + Duration.ofHours(groups.warningHours()).toSeconds();
             return "War of " + name(mine) + " against " + theirs.name() + ": the fighting starts " + when(fightsFrom)
-                    + "." + ends + " Until the war ends, nobody in either group can change their main group."
+                    + "." + ends + warCost.apply(mine, theirs.id())
+                    + " Until the war ends, nobody in either group can change their main group."
                     + (pvp.test(player) ? "" : " PvP is off in this world, so nobody can be hurt here even at war.")
                     + " Use the command again within " + CONFIRM_SECONDS + " seconds to declare it.";
         });
@@ -183,7 +193,12 @@ public final class DiplomacyCommands {
                 .findFirst();
     }
 
-    private String withTarget(PlayerId other, String otherName, String named, Function<Group, String> then) {
+    /**
+     * Does something with a group of another player, or says that there is none.
+     *
+     * @param named the name of the group; blank for the player's main one
+     */
+    public String withTarget(PlayerId other, String otherName, String named, Function<Group, String> then) {
         return target(other, named).map(then).orElseGet(() -> noTarget(other, otherName, named));
     }
 

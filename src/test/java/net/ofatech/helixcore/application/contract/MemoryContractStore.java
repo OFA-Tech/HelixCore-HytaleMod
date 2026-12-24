@@ -4,10 +4,10 @@ import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 import net.ofatech.helixcore.domain.ports.ContractStore;
 
 /** Keeps the contracts in memory, so a second service made with it is a server restart. */
-final class MemoryContractStore implements ContractStore {
+public final class MemoryContractStore implements ContractStore {
 
     SavedContracts saved = SavedContracts.EMPTY;
-    boolean refuses;
+    public boolean refuses;
     int saves;
 
     @Override

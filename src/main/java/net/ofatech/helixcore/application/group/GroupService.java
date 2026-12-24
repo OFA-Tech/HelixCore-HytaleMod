@@ -641,7 +641,7 @@ public final class GroupService implements GroupsApi {
     }
 
     /** The members of a group who are online. */
-    synchronized Set<UUID> onlineIn(String groupId) {
+    public synchronized Set<UUID> onlineIn(String groupId) {
         Group group = groups.get(groupId);
         Set<UUID> members = new HashSet<>(group == null ? Set.of() : group.members());
         members.retainAll(online);

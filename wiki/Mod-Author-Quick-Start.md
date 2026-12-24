@@ -75,6 +75,7 @@ HelixCoreApi.find().ifPresent(api -> {
 | `actions()`, `movement()` | [Actions and kits](Actions-And-Kits) |
 | `levels()`, `choices()`, `progress()`, `shop()` | [Levels, classes, quests and shop](Progression) |
 | `groups()` | [Groups](Groups) |
+| `contracts()` | [Contracts](Groups#contracts) |
 | `creatures()`, `summons()` | [NPCs and summons](Creatures-And-Summons) |
 | `memory()` | [Creatures that remember](Creatures-And-Summons#creatures-that-remember) |
 | `encounters()` | [Encounter rewards](Creatures-And-Summons#encounter-rewards) |

@@ -1,0 +1,86 @@
+package net.ofatech.helixcore.application.contract;
+
+import java.util.function.Function;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.ContractsApi;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.group.RelationNews;
+import net.ofatech.helixcore.domain.model.contract.Contract;
+import net.ofatech.helixcore.domain.model.contract.Contract.Party;
+import net.ofatech.helixcore.domain.model.contract.Contract.Side;
+import net.ofatech.helixcore.domain.model.group.Group;
+
+/** Tells the members who may sign contracts, and are online, what happens to those of their group. */
+public final class ContractNews {
+
+    private static final String COLLECT = "Items are waiting: use /hx-contract-collect.";
+
+    private final ContractService contracts;
+    private final GroupService groups;
+    private final ContractWords words;
+    private final RelationNews.Teller teller;
+
+    /**
+     * @param teller shows a player a short message, and does nothing for one who is not online
+     */
+    public ContractNews(
+            ContractService contracts, GroupService groups, ContractWords words, RelationNews.Teller teller) {
+        this.contracts = contracts;
+        this.groups = groups;
+        this.words = words;
+        this.teller = teller;
+    }
+
+    /** Tells both sides; a group that hired fighters are sent against is not told. */
+    public void changed(ContractsApi.Change change) {
+        Contract contract = change.contract();
+        String last = contract.history().getLast().text() + ".";
+        switch (change.step()) {
+            case OFFERED -> {
+                Side by = contract.offer().offeredBy();
+                tell(
+                        contract.parties().get(by.other()),
+                        group -> words.other(contract, group) + " offers: " + words.terms(contract));
+            }
+            // Handing something in is not in the history.
+            case CHANGED -> both(contract, contract.history().size() == 1 ? words.status(contract) : last);
+            case SIGNED -> both(contract, "Both groups signed it. It counts from now on.");
+            case PROGRESS -> {
+                // Too often for a toast; the Group tab shows it.
+            }
+            case ENDED -> {
+                for (Party party : contract.parties().values()) {
+                    boolean waits = words.waitingFor(party.groupId()) > 0;
+                    tell(party, group -> words.title(contract, group) + ": " + last + (waits ? " " + COLLECT : ""));
+                    PlayerId owner = PlayerId.of(party.owner());
+                    if (groups.gone(party.groupId()) && words.waiting(owner, "") > 0) {
+                        teller.tell(owner, "Contract", COLLECT);
+                    }
+                }
+            }
+        }
+    }
+
+    private void both(Contract contract, String text) {
+        contract.parties().values().forEach(party -> tell(party, group -> words.title(contract, group) + ": " + text));
+    }
+
+    private void tell(Party party, Function<String, String> text) {
+        groups.onlineIn(party.groupId()).stream()
+                .map(PlayerId::of)
+                .filter(member -> groups.may(member, party.groupId(), Group.Permission.CONTRACTS))
+                .forEach(member -> teller.tell(member, "Contract", text.apply(party.groupId())));
+    }
+
+    /** Tells a player who joined the server where items wait for them. */
+    public void joined(PlayerId player) {
+        for (Group group : groups.all(player)) {
+            if (groups.may(player, group.id(), Group.Permission.CONTRACTS) && words.waitingFor(group.id()) > 0) {
+                teller.tell(player, "Contract", "For " + group.name() + ": " + COLLECT);
+            }
+        }
+        if (words.waiting(player, "") > 0) {
+            teller.tell(player, "Contract", COLLECT);
+        }
+    }
+}

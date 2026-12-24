@@ -14,6 +14,9 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.application.action.ConstructService;
+import net.ofatech.helixcore.application.contract.ContractCommands;
+import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Mark;
@@ -29,6 +32,7 @@ import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
+import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
@@ -338,13 +342,34 @@ public final class HubTabs {
      *
      * @param names the name of a player, online or not
      */
-    public static Tab group(GroupService groups, Function<UUID, String> names) {
+    public static Tab group(
+            GroupService groups,
+            ContractService contracts,
+            ContractWords words,
+            ContractCommands deals,
+            Function<UUID, String> names) {
         return new Simple(
                 "group",
                 "Group",
                 player -> {
                     Optional<Group> mine = groups.selected(player);
-                    List<Card> cards = membershipCards(groups, names, player);
+                    List<Card> cards = new ArrayList<>();
+                    if (!contracts.kept()) {
+                        cards.add(Card.show(
+                                Suit.RED, "Contracts are not being saved", "", "Tell an admin.", Mark.LOCKED, ""));
+                    }
+                    cards.addAll(membershipCards(groups, names, player));
+                    int waiting = words.waiting(player, groups.selectedId(player));
+                    if (waiting > 0) {
+                        cards.add(Card.press(
+                                Suit.GOLD,
+                                "Items to collect",
+                                String.valueOf(waiting),
+                                "Stacks from contracts that are over.",
+                                Mark.LIVE,
+                                "Collect",
+                                "contract-collect|own"));
+                    }
                     if (mine.isEmpty()) {
                         return new Page(
                                 "No group",
@@ -358,6 +383,8 @@ public final class HubTabs {
                     int level = groups.level(group);
                     boolean owner = group.owner().equals(player.value());
                     cards.addAll(relationCards(groups, names, player, group.id()));
+                    cards.addAll(contractCards(
+                            words, group.id(), groups.may(player, group.id(), Group.Permission.CONTRACTS)));
                     group.ranks().entrySet().stream()
                             .sorted(Map.Entry.comparingByKey())
                             .forEach(member -> cards.add(Card.show(
@@ -401,6 +428,20 @@ public final class HubTabs {
                     if (parts[0].startsWith("relation-")) {
                         return relationAct(groups, player, parts);
                     }
+                    switch (parts[0]) {
+                        case "contract-collect":
+                            return deals.collect(player);
+                        case "contract-handin":
+                            return deals.handIn(player, id, parts[2]);
+                        case "contract-sign":
+                            return deals.sign(player, id, parts[2]);
+                        case "contract-withdraw":
+                            return deals.withdraw(player, id, parts[2]);
+                        case "contract-cancel":
+                            return deals.cancel(player, id, parts[2]);
+                        default:
+                            break;
+                    }
                     return switch (parts[0]) {
                         case "group-select" -> said(groups.select(player, id), group -> group.name() + " is selected.");
                         case "group-main" ->
@@ -421,6 +462,48 @@ public final class HubTabs {
                         default -> said(groups.leave(player, id), group -> "You left " + group.name() + ".");
                     };
                 });
+    }
+
+    // One card per contract, and one to get out of it.
+    private static List<Card> contractCards(ContractWords words, String mine, boolean signs) {
+        List<Card> cards = new ArrayList<>();
+        for (Contract contract : words.shown(mine)) {
+            Contract.Side side = contract.sideOf(mine).orElseThrow();
+            boolean offered = contract.state() == Contract.State.OFFERED;
+            boolean owes = signs
+                    && contract.open()
+                    && ContractWords.owed(contract, side).isPresent();
+            boolean signable = signs && ContractWords.signable(contract, side);
+            String target = "|" + mine + "|" + contract.id();
+            cards.add(new Card(
+                    Suit.VIOLET,
+                    words.title(contract, mine),
+                    "",
+                    words.terms(contract) + (signable ? ContractWords.risks(contract) : ""),
+                    contract.open() ? offered ? Mark.PLAIN : Mark.LIVE : Mark.LOCKED,
+                    words.status(contract),
+                    owes ? "Hand in" : signable ? "Sign" : "",
+                    owes ? "contract-handin" + target : signable ? "contract-sign" + target : "",
+                    signable));
+            if (!signs || !contract.open() || contract.cancelAgreed().contains(side)) {
+                continue;
+            }
+            String other = words.other(contract, mine);
+            boolean ours = side == contract.offer().offeredBy();
+            cards.add(new Card(
+                    Suit.RED,
+                    !offered
+                            ? "Cancel the contract with " + other
+                            : ours ? "Take back the offer to " + other : "Turn down the offer of " + other,
+                    "",
+                    offered ? "What was handed in goes back." : "It ends once both groups want that.",
+                    Mark.PLAIN,
+                    "",
+                    !offered ? "Cancel" : ours ? "Take back" : "Turn down",
+                    (offered ? "contract-withdraw" : "contract-cancel") + target,
+                    true));
+        }
+        return cards;
     }
 
     // What the group is to others, the offers it has, and what it shares with partners.

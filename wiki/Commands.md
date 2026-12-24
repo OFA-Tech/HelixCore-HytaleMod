@@ -162,6 +162,20 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 | `/hx-group-peace <player>` | Offers peace, or accepts theirs |
 | `/hx-group-disband` | Ends the group |
 
+[Contracts](Groups#contracts) with another group. Everyone in the group can list them; the rest is for the owner and ranks trusted with contracts. Items are written `ITEM:COUNT`, such as `Gold:10`, and need the server setting for contracts with items, which is off by default. Offers go to that player's main group; add `--group=<name>` for another of theirs:
+
+| Command | Does |
+|---|---|
+| `/hx-contract-peace <player> <days>` | Offers a contract not to fight each other. `--deposit=ITEM:COUNT` is what your group leaves, `--theirs=ITEM:COUNT` what theirs does |
+| `/hx-contract-delivery <player> <goods> <payment> <days>` | Asks that group to bring the goods for the payment. `--deposit=ITEM:COUNT` is what they leave |
+| `/hx-contract-fighters <player> <target> <count> <payment> <days>` | Hires that group to defeat so many members of the target player's main group. `--deposit=ITEM:COUNT` is what they leave |
+| `/hx-contracts` | Lists your group's contracts, each with a number, and what each still needs |
+| `/hx-contract-sign <number>` | Shows the whole contract; the same command again within 30 seconds signs it |
+| `/hx-contract-withdraw <number>` | Takes back or turns down a contract that not both groups signed |
+| `/hx-contract-cancel <number>` | Asks to cancel a signed contract, or agrees to it |
+| `/hx-contract-handin <number>` | Hands in the stack in your hand |
+| `/hx-contract-collect` | Gives you what waits for your group, then what waits for you |
+
 For admins (`ofatech.helixcore.admin`):
 
 | Command | Does |
