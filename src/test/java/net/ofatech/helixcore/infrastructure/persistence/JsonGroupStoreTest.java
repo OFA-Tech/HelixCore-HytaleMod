@@ -16,6 +16,7 @@ import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.Relation.Benefit;
 import net.ofatech.helixcore.domain.model.group.Relation.Kind;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
+import net.ofatech.helixcore.domain.model.group.Waiting;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -212,12 +213,22 @@ class JsonGroupStoreTest {
                         new Relation("g2", "g1", Kind.PARTNER, 5, "", 0, Map.of("g1", Set.of(Benefit.ONLINE))),
                         new Relation("g1", "g3", Kind.ALLY, 6),
                         new Relation("g1", "g4", Kind.RIVAL, 7, "g4", 0, Map.of()),
-                        new Relation("g1", "g5", Kind.WAR, 8, "g1", 90, Map.of())));
+                        new Relation("g1", "g5", Kind.WAR, 8, "g1", 90, Map.of())),
+                Map.of(BO, new Waiting(Set.of("g1|g5|8"), 700)));
 
         store.save(all);
 
         assertThat(restarted().load()).isEqualTo(all);
         assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void aDamagedWaitingEntryIsLeftOut() {
+        saves.file(file, JsonGroupStore.FORMAT).write("""
+                {"groups":[],"waiting":{"nobody":{"wars":[]},"%1$s":7,"%2$s":{"wars":["g1|g2|5"],"chosenAt":9}}}""".formatted(ANA, BO));
+
+        assertThat(store.load().waiting()).isEqualTo(Map.of(BO, new Waiting(Set.of("g1|g2|5"), 9)));
+        assertThat(problems).hasSize(2);
     }
 
     @Test

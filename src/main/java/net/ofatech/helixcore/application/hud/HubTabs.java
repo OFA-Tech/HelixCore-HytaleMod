@@ -420,6 +420,9 @@ public final class HubTabs {
         if (!groups.kept()) {
             cards.add(Card.show(Suit.RED, "Groups are not being saved", "", "Tell an admin.", Mark.LOCKED, ""));
         }
+        groups.waitingText(player)
+                .ifPresent(why ->
+                        cards.add(Card.show(Suit.RED, "You have no main group", "", why, Mark.LOCKED, "Paused")));
         String selected = groups.selectedId(player);
         for (Group group : groups.all(player)) {
             boolean main = group.mains().containsKey(player.value());

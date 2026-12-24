@@ -20,6 +20,7 @@ import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.Relation.Kind;
+import net.ofatech.helixcore.domain.model.group.SavedGroups;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -29,9 +30,11 @@ class WarTest {
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
     private static final PlayerId CY = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
+    private static final PlayerId DEE = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000004"));
 
     private final MemoryGroupStore store = new MemoryGroupStore();
     private final List<String> heard = new ArrayList<>();
+    private final List<String> told = new ArrayList<>();
     private Instant now = Instant.parse("2026-12-24T12:00:00Z");
     private boolean allowed = true;
     private int warningHours = 24;
@@ -89,7 +92,8 @@ class WarTest {
         });
         service.onRelation(
                 change -> heard.add(change.step() + " " + change.relation().kind()));
-        List.of(ANA, BO, CY).forEach(service::load);
+        service.tellWaiting((player, text) -> told.add(text));
+        List.of(ANA, BO, CY, DEE).forEach(service::load);
         return service;
     }
 
@@ -298,5 +302,195 @@ class WarTest {
 
         assertThat(groups.harm(ANA, BO)).isEqualTo(HarmRule.WAR);
         assertThat(heard).as("it started while the server was off").isEmpty();
+    }
+
+    private void join(PlayerId owner, String groupId, PlayerId player) {
+        groups.invite(owner, groupId, player);
+        assertThat(groups.accept(player, groupId).isSuccess()).isTrue();
+        after(Duration.ofMinutes(1));
+    }
+
+    /** Dee's main group is Ana's clan, and Cy's clan the other; Bo's is at war with Ana's. */
+    private Relation deeInAWar() {
+        join(ANA, ana, DEE);
+        join(CY, cy, DEE);
+        return groups.war(BO, bo, ana).value();
+    }
+
+    private String mainOf(PlayerId player) {
+        return groups.of(player).map(Group::name).orElse("none");
+    }
+
+    @Test
+    void theMainGroupIsLockedFromTheDeclarationOn() {
+        String second = groups.create(ANA, "clan", "Ana Second").value().id();
+        groups.war(CY, cy, second);
+
+        assertThat(groups.main(ANA, second).error().code()).isEqualTo("Group.MainLocked");
+        assertThat(groups.main(ANA, bo).error().code()).isEqualTo("Group.NotMember");
+        assertThat(groups.main(ANA, ana).isSuccess()).as("it is already").isTrue();
+        assertThat(groups.mainByAdmin(ANA, second).isSuccess()).isTrue();
+        assertThat(mainOf(ANA)).isEqualTo("Ana Second");
+    }
+
+    @Test
+    void whoLeavesDuringAWarHasNoMainGroupUntilItEnds() {
+        warningHours = 0;
+        Relation war = deeInAWar();
+        assertThat(groups.harm(BO, DEE)).isEqualTo(HarmRule.WAR);
+
+        groups.leave(DEE);
+
+        assertThat(mainOf(DEE)).isEqualTo("none");
+        assertThat(groups.waiting(DEE).orElseThrow().wars()).containsExactly(war.id());
+        assertThat(groups.harm(BO, DEE)).as("no side").isEqualTo(HarmRule.SERVER_RULES);
+        assertThat(groups.selected(DEE).orElseThrow().id()).isEqualTo(cy);
+        groups.create(DEE, "party", "Dee Party");
+        join(ANA, ana, DEE);
+        assertThat(mainOf(DEE)).as("a group founded or joined meanwhile").isEqualTo("none");
+        assertThat(groups.main(DEE, cy).error().code()).isEqualTo("Group.MainLocked");
+        assertThat(groups.mainByAdmin(DEE, cy).isSuccess()).isTrue();
+        assertThat(mainOf(DEE)).isEqualTo("Cy Clan");
+        assertThat(groups.waiting(DEE)).isEmpty();
+    }
+
+    @Test
+    void losingAPeacefulMainGroupWaitsForTheWarOfAnother() {
+        join(CY, cy, DEE);
+        join(ANA, ana, DEE);
+        Relation war = groups.war(BO, bo, ana).value();
+
+        groups.kick(CY, cy, DEE, Duration.ZERO);
+
+        assertThat(mainOf(DEE)).isEqualTo("none");
+        assertThat(groups.waiting(DEE).orElseThrow().wars()).containsExactly(war.id());
+    }
+
+    @Test
+    void theLongestHeldGroupBecomesMainWhenTheWarsEnd() {
+        List<Group.Change> changes = new ArrayList<>();
+        Relation first = deeInAWar();
+        groups.war(CY, cy, ana);
+        groups.leave(DEE);
+        groups.create(DEE, "party", "Dee Party");
+        groups.onChange(changes::add);
+
+        groups.endWarByAdmin(first.id());
+        assertThat(mainOf(DEE)).as("one war is left").isEqualTo("none");
+        groups.peace(CY, cy, ana);
+        groups.peace(ANA, ana, cy);
+
+        assertThat(mainOf(DEE)).isEqualTo("Cy Clan");
+        assertThat(groups.waiting(DEE)).isEmpty();
+        assertThat(changes).containsExactly(new Group.Change(Group.Change.Kind.MAIN, DEE.value(), cy));
+    }
+
+    @Test
+    void disbandingEndsTheWarAndTheWait() {
+        deeInAWar();
+        groups.leave(DEE);
+
+        groups.disband(BO);
+        assertThat(mainOf(DEE)).isEqualTo("Cy Clan");
+
+        groups.war(CY, cy, ana);
+        groups.disband(CY);
+        assertThat(groups.waiting(DEE)).as("the war ended with their group").isEmpty();
+    }
+
+    @Test
+    void theLastMemberLeavingEndsTheWaitToo() {
+        deeInAWar();
+        groups.leave(DEE);
+
+        groups.leave(BO);
+
+        assertThat(mainOf(DEE)).isEqualTo("Cy Clan");
+    }
+
+    @Test
+    void leavingEverythingKeepsTheDailyLimit() {
+        join(ANA, ana, DEE);
+        join(CY, cy, DEE);
+        groups.main(DEE, cy);
+        groups.leave(DEE, ana);
+        groups.leave(DEE, cy);
+        assertThat(groups.waiting(DEE)).isEmpty();
+        assertThat(told).isEmpty();
+        groups = service();
+        groups.tick();
+
+        join(ANA, ana, DEE);
+        join(CY, cy, DEE);
+
+        assertThat(mainOf(DEE)).isEqualTo("Ana Clan");
+        assertThat(groups.main(DEE, cy).error().code()).isEqualTo("Group.MainTooSoon");
+        after(Duration.ofHours(24));
+        assertThat(groups.main(DEE, cy).isSuccess()).isTrue();
+    }
+
+    @Test
+    void waitingSurvivesARestart() {
+        deeInAWar();
+        groups.leave(DEE);
+        var waiting = groups.waiting(DEE);
+
+        groups = service();
+        assertThat(waiting).isPresent();
+        assertThat(groups.waiting(DEE)).isEqualTo(waiting);
+        assertThat(mainOf(DEE)).isEqualTo("none");
+
+        store.saved = new SavedGroups(store.saved.groups(), List.of(), store.saved.waiting());
+        groups = service();
+        assertThat(groups.waiting(DEE)).as("the war is gone").isEmpty();
+        assertThat(mainOf(DEE)).isEqualTo("Cy Clan");
+    }
+
+    @Test
+    void whoLosesTheirMainGroupIsToldWhy() {
+        deeInAWar();
+        String why = "You lost your main group during a war. You get a new one when this war ends: Bo Clan against"
+                + " Ana Clan. Until then your group bonuses are paused.";
+
+        groups.leave(DEE);
+        groups.tick();
+        assertThat(told).containsExactly(why);
+        assertThat(groups.waitingText(DEE)).contains(why);
+        assertThat(groups.waitingText(ANA)).isEmpty();
+
+        groups.forget(DEE);
+        groups.load(DEE);
+        assertThat(told).as("again when they join").containsExactly(why, why);
+
+        join(CY, cy, BO);
+        groups.mainByAdmin(BO, cy);
+        groups.forget(BO);
+        told.clear();
+        groups.kick(CY, cy, BO, Duration.ZERO);
+        assertThat(told).as("offline").isEmpty();
+        groups.load(BO);
+        assertThat(told).containsExactly(why);
+    }
+
+    @Test
+    void everyWarTheyWaitForIsNamed() {
+        deeInAWar();
+        groups.war(CY, cy, ana);
+
+        groups.leave(DEE);
+
+        assertThat(groups.waitingText(DEE).orElseThrow())
+                .contains("when these wars end: ")
+                .contains("Bo Clan against Ana Clan")
+                .contains("Cy Clan against Ana Clan");
+    }
+
+    @Test
+    void anOfferToSomeoneWithoutAMainGroupSaysSo() {
+        deeInAWar();
+        groups.leave(DEE);
+
+        assertThat(new AllianceCommands(groups).ally(BO, DEE, "Dee", ""))
+                .isEqualTo("Dee has no main group now. Add --group=<name> to name one of their groups.");
     }
 }

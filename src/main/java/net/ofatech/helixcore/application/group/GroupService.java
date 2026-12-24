@@ -34,6 +34,7 @@ import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
+import net.ofatech.helixcore.domain.model.group.Waiting;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
@@ -89,8 +90,11 @@ public final class GroupService implements GroupsApi {
     private volatile Echo echo = (player, signal, amount) -> {};
     private volatile GroupLimits limits = GroupLimits.DEFAULT;
     private volatile WarRules warRules = WarRules.DEFAULT;
+    private volatile BiConsumer<PlayerId, String> waitingTeller = (player, text) -> {};
     /** The wars whose fighting was told of, by id. */
     private Set<String> fighting;
+    /** Players with no main group for now, and those in no group whose daily limit still runs. */
+    private final Map<UUID, Waiting> waiting = new HashMap<>();
 
     /** Groups without proximity, for tests and simple setups. */
     public GroupService(Tables tables, GroupStore store, PowersApi powers) {
@@ -123,9 +127,14 @@ public final class GroupService implements GroupsApi {
                 .filter(war -> war.fighting(loaded))
                 .map(Relation::id)
                 .collect(Collectors.toSet());
+        waiting.putAll(saved.waiting());
+        settleWaiting();
+        // Nobody is listening yet.
+        news.clear();
         // A save changed by hand, or cut off between two groups, can leave a player with no main group or several.
         groups.values().stream()
                 .flatMap(group -> group.members().stream())
+                .filter(member -> !waiting.containsKey(member))
                 .collect(Collectors.toSet())
                 .forEach(this::settleMain);
     }
@@ -204,12 +213,10 @@ public final class GroupService implements GroupsApi {
         String mainId;
         synchronized (this) {
             Group group = mainOf(player.value());
-            if (group == null) {
-                return;
-            }
-            mainId = group.id();
+            // Who waits out a war has no main group, but still shares with the members of their groups.
+            mainId = mainId(player);
             Long xp = rewards.get(signal);
-            if (xp != null && (cause == null || cause.equals(mainId))) {
+            if (group != null && xp != null && (cause == null || cause.equals(mainId))) {
                 int before = level(group);
                 Group next = group.withXp(xp * amount);
                 put(next);
@@ -307,7 +314,7 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Group> request(PlayerId player, PlayerId member) {
         Group group = mainOf(member.value());
         return group == null
-                ? Result.failure(Error.notFound("Group.NotInOne", "That player is in no group."))
+                ? Result.failure(Error.notFound("Group.NotInOne", "That player has no main group."))
                 : request(player, group.id());
     }
 
@@ -463,6 +470,7 @@ public final class GroupService implements GroupsApi {
         return owned(owner, groupId).map(group -> {
             end(group);
             group.members().forEach(member -> left(group, member));
+            settleWaiting();
             save();
             group.members().forEach(this::refresh);
             tell();
@@ -672,7 +680,91 @@ public final class GroupService implements GroupsApi {
             }
         }
         fighting = now;
+        if (settleWaiting()) {
+            save();
+        }
         tell();
+    }
+
+    @Override
+    public synchronized Optional<Waiting> waiting(PlayerId player) {
+        return Optional.ofNullable(waiting.get(player.value()))
+                .filter(entry -> !entry.wars().isEmpty());
+    }
+
+    // Gives a main group to everyone whose wars have all ended, and forgets what no longer matters.
+    private boolean settleWaiting() {
+        Set<String> running = wars().stream().map(Relation::id).collect(Collectors.toSet());
+        boolean changed = false;
+        for (Map.Entry<UUID, Waiting> entry : Map.copyOf(waiting).entrySet()) {
+            UUID player = entry.getKey();
+            Waiting before = entry.getValue();
+            Set<String> wars = new HashSet<>(before.wars());
+            wars.retainAll(running);
+            List<Group> all = allOf(player);
+            if (mainOf(player) != null) {
+                // Only a save changed by hand has both.
+                waiting.remove(player);
+            } else if (!wars.isEmpty() || (all.isEmpty() && now() - before.chosenAt() < DAY_SECONDS)) {
+                waiting.put(player, new Waiting(wars, before.chosenAt()));
+            } else {
+                waiting.remove(player);
+                all.stream().findFirst().ifPresent(next -> {
+                    groups.put(next.id(), next.withMain(player, before.chosenAt()));
+                    changed(Group.Change.Kind.MAIN, player, next.id());
+                    refresh(player);
+                });
+            }
+            changed |= !before.equals(waiting.get(player));
+        }
+        return changed;
+    }
+
+    // The wars that keep a player's main group as it is, by id.
+    private Set<String> locks(UUID player) {
+        Waiting waits = waiting.get(player);
+        Set<String> wars = waits == null ? new HashSet<>() : new HashSet<>(waits.wars());
+        allOf(player).forEach(group -> wars.addAll(warsOf(group.id())));
+        return wars;
+    }
+
+    private Set<String> warsOf(String groupId) {
+        return relations.of(groupId).stream()
+                .filter(relation -> relation.kind() == Relation.Kind.WAR)
+                .map(Relation::id)
+                .collect(Collectors.toSet());
+    }
+
+    private void tellWhyWaiting(UUID player) {
+        PlayerId id = PlayerId.of(player);
+        waitingText(id)
+                .filter(text -> online.contains(player))
+                .ifPresent(text -> news.add(() -> hear(List.of(told -> waitingTeller.accept(id, told)), text)));
+    }
+
+    /**
+     * @return why a player has no main group, which wars they wait for and what that costs them; empty for who does
+     *     not wait for a war
+     */
+    public synchronized Optional<String> waitingText(PlayerId player) {
+        return waiting(player).map(waits -> {
+            List<String> wars = wars().stream()
+                    .filter(war -> waits.wars().contains(war.id()))
+                    .map(war -> groups.get(war.by()).name() + " against "
+                            + groups.get(war.other(war.by())).name())
+                    .toList();
+            return "You lost your main group during a war. You get a new one when "
+                    + (wars.size() == 1 ? "this war ends: " : "these wars end: ") + String.join(", ", wars)
+                    + ". Until then your group bonuses are paused.";
+        });
+    }
+
+    /**
+     * @param teller is given a player who is online and their {@link #waitingText}, when they lose their main group
+     *     to a war and each time they join while they wait
+     */
+    public void tellWaiting(BiConsumer<PlayerId, String> teller) {
+        waitingTeller = Guard.notNull(teller, "teller");
     }
 
     @Override
@@ -749,8 +841,9 @@ public final class GroupService implements GroupsApi {
     private void unmake(Relation old) {
         relations.clear(old.first(), old.second());
         relations.settleOffers(old);
-        save();
         changed(Relation.Step.ENDED, old);
+        settleWaiting();
+        save();
         tell();
     }
 
@@ -844,11 +937,15 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized Result<Group> main(PlayerId player, String groupId) {
         Group main = mainOf(player.value());
-        if (main != null && !main.id().equals(groupId) && now() - main.mains().get(player.value()) < DAY_SECONDS) {
-            return isIn(player, groupId)
-                    ? Result.failure(
-                            Error.conflict("Group.MainTooSoon", "The main group can be changed once every 24 hours."))
-                    : Result.failure(notIn());
+        if (isIn(player, groupId) && !groupId.equals(mainId(player))) {
+            if (!locks(player.value()).isEmpty()) {
+                return Result.failure(Error.conflict(
+                        "Group.MainLocked", "The main group cannot be changed while one of your groups is at war."));
+            }
+            if (main != null && now() - main.mains().get(player.value()) < DAY_SECONDS) {
+                return Result.failure(
+                        Error.conflict("Group.MainTooSoon", "The main group can be changed once every 24 hours."));
+            }
         }
         return main(player, groupId, now());
     }
@@ -856,7 +953,9 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized Result<Group> mainByAdmin(PlayerId player, String groupId) {
         Group main = mainOf(player.value());
-        return main(player, groupId, main == null ? 0 : main.mains().get(player.value()));
+        Waiting waits = waiting.get(player.value());
+        long chosenAt = main != null ? main.mains().get(player.value()) : waits != null ? waits.chosenAt() : 0;
+        return main(player, groupId, chosenAt);
     }
 
     private Result<Group> main(PlayerId player, String groupId, long chosenAt) {
@@ -864,8 +963,11 @@ public final class GroupService implements GroupsApi {
             return Result.failure(notIn());
         }
         Group before = mainOf(player.value());
-        if (!before.id().equals(groupId)) {
-            groups.put(before.id(), before.withoutMain(player.value()));
+        if (before == null || !before.id().equals(groupId)) {
+            if (before != null) {
+                groups.put(before.id(), before.withoutMain(player.value()));
+            }
+            waiting.remove(player.value());
             put(groups.get(groupId).withMain(player.value(), chosenAt));
             refresh(player.value());
             changed(Group.Change.Kind.MAIN, player.value(), groupId);
@@ -893,7 +995,8 @@ public final class GroupService implements GroupsApi {
     }
 
     /**
-     * @return the group a player selected, or their main one; empty when they are in none
+     * @return the group a player selected, or their main one, or while they have none the one they are in longest;
+     *     empty when they are in no group
      */
     public synchronized Optional<Group> selected(PlayerId player) {
         return find(selectedId(player));
@@ -904,7 +1007,9 @@ public final class GroupService implements GroupsApi {
      */
     public synchronized String selectedId(PlayerId player) {
         String chosen = selections.get(player.value());
-        return isIn(player, chosen) ? chosen : mainId(player);
+        return isIn(player, chosen)
+                ? chosen
+                : allOf(player.value()).stream().findFirst().map(Group::id).orElse("");
     }
 
     /**
@@ -951,11 +1056,13 @@ public final class GroupService implements GroupsApi {
     /** A player came online: they get their group's perks, or what loners have. */
     public synchronized void load(PlayerId player) {
         online.add(player.value());
-        if (mainOf(player.value()) == null) {
+        if (allOf(player.value()).isEmpty()) {
             refresh(player.value());
-            return;
+        } else {
+            seen(player.value());
         }
-        seen(player.value());
+        tellWhyWaiting(player.value());
+        tell();
     }
 
     // The member came or went: the groups they own were seen to by their owner, and all of theirs change with
@@ -1174,14 +1281,19 @@ public final class GroupService implements GroupsApi {
         return groups.get(group.id());
     }
 
-    // Keeps a group with someone new in it. It is their main one when they are in no other.
+    // Keeps a group with someone new in it. It is their main one when they have none and wait for no war.
     private void entered(Group group, UUID player) {
-        Group main = mainOf(player);
-        put(main == null ? group.withMain(player, 0) : group.withoutMain(player));
+        boolean main = mainOf(player) == null && waiting(PlayerId.of(player)).isEmpty();
+        if (main) {
+            Waiting left = waiting.remove(player);
+            put(group.withMain(player, left == null ? 0 : left.chosenAt()));
+        } else {
+            put(group.withoutMain(player));
+        }
         powers.set(PlayerId.of(player), LONER, List.of());
         sync(groups.get(group.id()));
         changed(Group.Change.Kind.JOINED, player, group.id());
-        if (main == null) {
+        if (main) {
             changed(Group.Change.Kind.MAIN, player, group.id());
         }
         tell();
@@ -1198,6 +1310,7 @@ public final class GroupService implements GroupsApi {
             groups.put(next.id(), next);
         }
         left(group, member);
+        settleWaiting();
         save();
         sync(next);
         refresh(member);
@@ -1205,15 +1318,25 @@ public final class GroupService implements GroupsApi {
         return next;
     }
 
-    // A member is out of a group: if it was their main one, the one they are in longest takes its place.
+    // A member is out of a group: if it was their main one, the one they are in longest takes its place, but only
+    // once no group of theirs, this one included, is at war.
     private void left(Group group, UUID member) {
         changed(Group.Change.Kind.LEFT, member, group.id());
         Long chosenAt = group.mains().get(member);
-        if (chosenAt != null) {
-            allOf(member).stream().findFirst().ifPresent(next -> {
-                groups.put(next.id(), next.withMain(member, chosenAt));
-                changed(Group.Change.Kind.MAIN, member, next.id());
-            });
+        if (chosenAt == null) {
+            return;
+        }
+        Set<String> wars = locks(member);
+        wars.addAll(warsOf(group.id()));
+        Optional<Group> next = allOf(member).stream().findFirst();
+        if (!wars.isEmpty()) {
+            waiting.put(member, new Waiting(wars, chosenAt));
+            tellWhyWaiting(member);
+        } else if (next.isPresent()) {
+            groups.put(next.get().id(), next.get().withMain(member, chosenAt));
+            changed(Group.Change.Kind.MAIN, member, next.get().id());
+        } else if (now() - chosenAt < DAY_SECONDS) {
+            waiting.put(member, new Waiting(Set.of(), chosenAt));
         }
     }
 
@@ -1231,7 +1354,7 @@ public final class GroupService implements GroupsApi {
 
     // Gives a player what their groups give, or what loners have.
     private void refresh(UUID player) {
-        if (mainOf(player) != null) {
+        if (!allOf(player).isEmpty()) {
             give(player);
             return;
         }
@@ -1249,7 +1372,7 @@ public final class GroupService implements GroupsApi {
     }
 
     private void save() {
-        store.save(new SavedGroups(List.copyOf(groups.values()), relations.all()));
+        store.save(new SavedGroups(List.copyOf(groups.values()), relations.all(), waiting));
     }
 
     private boolean fits(Group.Perk perk, Group group) {
@@ -1261,14 +1384,15 @@ public final class GroupService implements GroupsApi {
         group.members().forEach(this::give);
     }
 
-    // Gives a player what their groups give now: all of the main one, and a share of the others' numbers.
+    // Gives a player what their groups give now: all of the main one, and a share of the others' numbers. Without a
+    // main group that is nothing.
     private void give(UUID member) {
         if (!online.contains(member)) {
             return;
         }
         double share = limits.otherBonusPercent() / 100.0;
         List<Contribution> gives = new ArrayList<>();
-        for (Group group : allOf(member)) {
+        for (Group group : mainOf(member) == null ? List.<Group>of() : allOf(member)) {
             if (group.mains().containsKey(member)) {
                 gives.addAll(gives(group, member));
             } else if (share > 0) {

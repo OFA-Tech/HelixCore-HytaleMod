@@ -12,6 +12,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
+import net.ofatech.helixcore.domain.model.group.Waiting;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 
@@ -307,6 +308,14 @@ public interface GroupsApi {
      * @return the war as it was, or {@code Group.NoRelation}
      */
     Result<Relation> endWarByAdmin(String relationId);
+
+    /**
+     * A player who loses their main group while any of their groups is at war has none until those wars end. They
+     * take no side and get no group bonuses meanwhile.
+     *
+     * @return the wars they wait for; empty for everyone else
+     */
+    Optional<Waiting> waiting(PlayerId player);
 
     /**
      * @return what decides whether one player can hurt another

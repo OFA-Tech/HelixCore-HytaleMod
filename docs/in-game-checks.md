@@ -11,6 +11,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
 | Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |
+| A message sent the moment a player joins the server reaches them | Be kicked from your main group during a war while offline, then join: a toast and a chat line say why you have no main group | Send it when they enter a world instead; the Group tab shows the same text either way |
 | A damaged line in the constructs file is skipped, and the other blocks are still removed | Stop the server while a construct stands, damage one entry, start again | `JsonConstructStore`, which has unit tests, or how `HytaleConstructs` uses it |
 | Files and player values from before save versions load unchanged, with a copy kept | Start with a copy of an old data folder and compare what players have | The upgrade steps in `SavedJson` and the stores |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |

@@ -464,6 +464,53 @@ class GroupMembershipTest {
         assertThat(xp(pack)).as("Cy's copy, whose main group is another").isZero();
     }
 
+    /** Bo's main group is Ana's clan, which Cy's clan declares war on; Bo is in Ana's party too, and leaves the clan. */
+    private String boWaitsForAWar() {
+        groups.register(
+                new Group.Type("clan", "Clan", 0, List.of("member", "chief"), true, true, 0, 1, true, Map.of()));
+        String clan = found(ANA, "clan", "Ana Clan", BO);
+        String party = found(ANA, "party", "Day Party", BO);
+        String other = found(CY, "clan", "Cy Clan");
+        assertThat(groups.war(CY, other, clan).isSuccess()).isTrue();
+        groups.leave(BO, clan);
+        return party;
+    }
+
+    @Test
+    void whoHasNoMainGroupGetsNoBonuses() {
+        limits(1, 5, 100);
+        perk("party", health(4));
+        groups.loners(List.of(health(-1)));
+        String party = boWaitsForAWar();
+
+        assertThat(bonuses(BO)).isEmpty();
+        assertThat(given.get(BO).get("loner")).as("they are in a group").isEmpty();
+
+        groups.leave(BO, party);
+        assertThat(given.get(BO).get("loner")).as("in no group at all").containsExactly(health(-1));
+        assertThat(groups.waiting(BO)).isPresent();
+
+        join(party, BO);
+        assertThat(given.get(BO).get("loner")).isEmpty();
+        assertThat(bonuses(BO)).isEmpty();
+
+        groups.endWarByAdmin(groups.wars().getFirst().id());
+        assertThat(bonuses(BO)).containsExactly(health(4));
+    }
+
+    @Test
+    void whoIsInNoMainGroupStillSharesSignals() {
+        List<PlayerId> heard = shareKills();
+        String party = boWaitsForAWar();
+        together.addAll(Set.of(ANA.value(), BO.value()));
+
+        groups.onSignal(BO, "kill", 1);
+
+        assertThat(heard).containsExactly(ANA);
+        assertThat(xp(party)).as("it earns no group experience").isZero();
+        assertThat(xp(groups.of(ANA).orElseThrow().id())).isZero();
+    }
+
     @Test
     void sharingAnyGroupWithoutFriendlyFireProtects() {
         String pack = found(ANA, "pack", "Night Pack", BO);

@@ -64,7 +64,7 @@ public final class AllianceCommands {
         }
         Optional<Group> theirs = offered.isEmpty() ? target(other, named) : Optional.of(offered.getFirst());
         if (theirs.isEmpty()) {
-            return noTarget(otherName, named);
+            return noTarget(other, otherName, named);
         }
         Result<Relation.Offer> done = kind == Relation.Kind.WAR
                 ? groups.peace(player, mine, theirs.get().id())
@@ -82,7 +82,7 @@ public final class AllianceCommands {
     public String unally(PlayerId player, PlayerId other, String otherName, String named) {
         Optional<Group> theirs = target(other, named);
         if (theirs.isEmpty()) {
-            return noTarget(otherName, named);
+            return noTarget(other, otherName, named);
         }
         String mine = groups.selectedId(player);
         boolean allied = allied(mine, theirs.get().id());
@@ -105,7 +105,10 @@ public final class AllianceCommands {
         return named.isBlank() ? groups.of(other) : groups.named(other, named);
     }
 
-    private static String noTarget(String otherName, String named) {
+    private String noTarget(PlayerId other, String otherName, String named) {
+        if (named.isBlank() && !groups.all(other).isEmpty()) {
+            return otherName + " has no main group now. Add --group=<name> to name one of their groups.";
+        }
         return named.isBlank() ? otherName + " is in no group." : otherName + " is in no group called " + named + ".";
     }
 

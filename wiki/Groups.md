@@ -65,7 +65,8 @@ A player can be in one group of each type, unless the type says otherwise, and i
 those limits is refused with `Group.AlreadyInOne` (the type's limit) or `Group.TooMany` (the limit in all).
 
 The first group a player joins is their main one. `main(player, groupId)` changes it, once every 24 hours;
-`mainByAdmin` changes it at any time. Losing the main group makes the one they have been in longest the main one.
+`mainByAdmin` changes it at any time. Losing the main group makes the one they have been in longest the main one, except [during a war](#the-main-group-during-a-war).
+Leaving every group and joining again does not get around the 24 hours.
 `of(player)` gives the main group, `all(player)` every group with the main one first, and `find(groupId)` any group.
 
 Every call that acts for a player also exists with a group's id after the player: `invite(owner, groupId, invited)`,
@@ -130,6 +131,16 @@ Admins set the rules in ControlCore's settings, under HelixCore, Groups: `helixc
 war), `helixcore:war-warning-hours` (0 to 168) and `helixcore:wars-declared`, how many wars a group can have declared
 at a time (one unless changed, zero for no limit).
 
+### The main group during a war
+
+From the declaration on, members of either group cannot change their main group (`Group.MainLocked`); only
+`mainByAdmin` can. This holds while any of their groups is at war.
+
+Whoever leaves or loses their main group in that time has none until every war their groups were in has ended. They
+take no side, get no group bonuses, and a group they join meanwhile does not become their main one. They are told why
+in chat and in the Group tab, and again each time they join the server. Then the group they have been in longest
+becomes the main one. `waiting(player)` gives the wars they wait for.
+
 ## Perks
 
 A `Group.Perk` gives contributions to members while its conditions hold. It can need:
@@ -157,7 +168,7 @@ a lone wolf's penalty.
 
 ## What is saved
 
-Groups, ranks, join times, main groups, relationships and bans are saved in `groups.json`. Invitations, requests and offers are not. An entry
+Groups, ranks, join times, main groups, relationships, bans and who waits out a war are saved in `groups.json`. Invitations, requests and offers are not. An entry
 that cannot be read is named in the log and stays in the file with its relationships, so it can be repaired. When the file is protected, for
 example because a newer HelixCore made it, the Group tab says that groups are not being saved.
 

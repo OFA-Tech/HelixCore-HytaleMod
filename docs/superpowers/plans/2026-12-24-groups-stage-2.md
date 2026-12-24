@@ -180,7 +180,7 @@ Players notice nothing except that alliances keep working.
 
 **Produces:** error `Group.MainLocked`; `Optional<Waiting> GroupsApi.waiting(PlayerId player)`; `Optional<String> GroupService.waitingText(PlayerId player)`, the one text used everywhere: why they have no main group, both sides of every war they wait for, and that group bonuses are paused until those wars end.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
   - `theMainGroupIsLockedFromTheDeclarationOn`: while any of their groups is at war `main` gives `Group.MainLocked`; `mainByAdmin` works.
   - `whoLeavesDuringAWarHasNoMainGroupUntilItEnds`: by leaving and by kick, for a war of the main group and of another of their groups; they have no side, `of` is empty, and a group founded or joined meanwhile does not become the main one.
   - `whoHasNoMainGroupGetsNoBonuses`: nothing from any group, and not the loner effects either, unless they are in no group at all.
@@ -191,9 +191,9 @@ Players notice nothing except that alliances keep working.
   - `whoIsInNoMainGroupStillSharesSignals` with the members of their groups.
   - `whoLosesTheirMainGroupIsToldWhy`: the text names each war and says bonuses are paused; it is told once when it happens, by leaving and by kick, and is empty for who only waits out the 24 hours.
   - In `HubGroupTabTest`: `theTabSaysWhyThereIsNoMainGroup`, also for a player who is in no group at all, and the card is gone when the wars end.
-- [ ] **Step 2:** Run them. Expected: FAIL.
-- [ ] **Step 3:** `left` writes a `Waiting` entry instead of choosing a new main group when any of the player's groups, the one they leave included, is at war. It also writes one with no wars when they are in no group and chose less than 24 hours ago; joining then carries the time over. Entries that no longer matter are dropped in `tick`. Go through every caller of `mainOf`: `give`, `refresh`, `load`, `onSignal`, `settleMain` and `selectedId` take "no main group" to mean "in no group" today. `selectedId` falls back to the group held longest. The player gets the text as a toast and in chat when it happens, or on joining the server if they were offline when kicked; the Group tab shows it as the first card for as long as it lasts.
-- [ ] **Step 4:** Strict build passes. Commit `Hold the main group still while a war lasts`.
+- [x] **Step 2:** Run them. Expected: FAIL.
+- [x] **Step 3:** `left` writes a `Waiting` entry instead of choosing a new main group when any of the player's groups, the one they leave included, is at war. It also writes one with no wars when they are in no group and chose less than 24 hours ago; joining then carries the time over. Entries that no longer matter are dropped in `tick`. Go through every caller of `mainOf`: `give`, `refresh`, `load`, `onSignal`, `settleMain` and `selectedId` take "no main group" to mean "in no group" today. `selectedId` falls back to the group held longest. The player gets the text as a toast and in chat when it happens, or on joining the server if they were offline when kicked; the Group tab shows it as the first card for as long as it lasts.
+- [x] **Step 4:** Strict build passes. Commit `Hold the main group still while a war lasts`.
 
 ### Task 6: Commands, the Group tab and messages
 

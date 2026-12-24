@@ -700,6 +700,10 @@ public final class Main extends JavaPlugin {
                 actors,
                 clock);
         groups.announce(news, errors);
+        groups.tellWaiting((player, why) -> {
+            controlCore.notifications().toast(player, "No main group", why, ToastLevel.WARNING, 10);
+            controlCore.notifications().message(player, why);
+        });
         groups.limits(new GroupSettings(controlCore.settings(), groups::refresh));
         groups.wars(new net.ofatech.helixcore.application.group.WarSettings(controlCore.settings()));
         progress.onSignal(groups::onSignal);

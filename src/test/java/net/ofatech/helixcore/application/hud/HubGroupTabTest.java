@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
@@ -21,6 +22,7 @@ class HubGroupTabTest {
 
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+    private static final PlayerId CY = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
 
     private final MemoryGroupStore store = new MemoryGroupStore();
     private GroupService groups;
@@ -119,6 +121,30 @@ class HubGroupTabTest {
 
         assertThat(tab.page(BO).title()).isEqualTo("No group");
         assertThat(titles(BO)).containsExactly("Invitation to Day Party");
+    }
+
+    @Test
+    void theTabSaysWhyThereIsNoMainGroup() {
+        groups.register(
+                new Group.Type("clan", "Clan", 0, List.of("member", "chief"), true, true, 0, 1, true, Map.of()));
+        String clan = groups.create(ANA, "clan", "Ana Clan").value().id();
+        groups.invite(ANA, clan, BO);
+        groups.accept(BO);
+        String enemy = groups.create(CY, "clan", "Cy Clan").value().id();
+        groups.war(CY, enemy, clan);
+        String title = "You have no main group";
+        assertThat(titles(BO)).doesNotContain(title);
+
+        groups.leave(BO);
+        assertThat(titles(BO)).as("in no group at all").containsExactly(title);
+        assertThat(card(BO, title).body()).contains("Cy Clan against Ana Clan");
+
+        groups.invite(ANA, party, BO);
+        groups.accept(BO);
+        assertThat(titles(BO)).startsWith(title, "Day Party");
+
+        groups.endWarByAdmin(groups.wars().getFirst().id());
+        assertThat(titles(BO)).doesNotContain(title);
     }
 
     @Test

@@ -7,9 +7,12 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.api.Save;
@@ -18,6 +21,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
+import net.ofatech.helixcore.domain.model.group.Waiting;
 import net.ofatech.helixcore.domain.ports.GroupStore;
 
 /** Keeps the groups and their relationships in one JSON file in the mod's data folder. */
@@ -66,6 +70,7 @@ public final class JsonGroupStore implements GroupStore {
         }
         JsonArray groups;
         JsonArray relations;
+        JsonObject waiting;
         try {
             JsonObject saved = GSON.fromJson(json.get(), JsonObject.class);
             if (!saved.has("groups")) {
@@ -74,6 +79,8 @@ public final class JsonGroupStore implements GroupStore {
             groups = saved.getAsJsonArray("groups");
             JsonElement listed = saved.get("relations");
             relations = listed == null || listed.isJsonNull() ? new JsonArray() : listed.getAsJsonArray();
+            JsonElement waits = saved.get("waiting");
+            waiting = waits == null || waits.isJsonNull() ? new JsonObject() : waits.getAsJsonObject();
         } catch (RuntimeException e) {
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
@@ -102,7 +109,20 @@ public final class JsonGroupStore implements GroupStore {
             }
             return waits;
         });
-        return new SavedGroups(read, between);
+        return new SavedGroups(read, between, waiting(waiting));
+    }
+
+    // One that cannot be read is left out: that player gets a main group at once.
+    private Map<UUID, Waiting> waiting(JsonObject entries) {
+        Map<UUID, Waiting> waiting = new HashMap<>();
+        for (Map.Entry<String, JsonElement> entry : entries.entrySet()) {
+            try {
+                waiting.put(UUID.fromString(entry.getKey()), GSON.fromJson(entry.getValue(), Waiting.class));
+            } catch (RuntimeException e) {
+                errors.accept("Could not read who waits for a main group in " + file + ": " + entry.getKey(), e);
+            }
+        }
+        return waiting;
     }
 
     private Set<String> damagedIds() {
@@ -119,6 +139,7 @@ public final class JsonGroupStore implements GroupStore {
         JsonObject all = new JsonObject();
         all.add("groups", list(groups.groups(), damagedGroups));
         all.add("relations", list(groups.relations(), keptRelations));
+        all.add("waiting", GSON.toJsonTree(groups.waiting()));
         Result<Void> written = save.write(GSON.toJson(all));
         kept = written.isSuccess();
         // Groups are saved at every change, so a save that keeps failing is reported once.
