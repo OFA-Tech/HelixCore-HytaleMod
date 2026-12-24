@@ -142,6 +142,9 @@ public interface HelixCoreApi {
      */
     FlagsApi flags();
 
+    /** The server's years and seasons, if a pack gives it a calendar. */
+    CalendarApi calendar();
+
     /**
      * @return duels: fights two players agree to, which nobody dies of
      */

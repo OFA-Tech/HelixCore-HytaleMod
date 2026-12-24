@@ -178,6 +178,12 @@ A group has a type (its rules), a rank per member, experience from what members 
 - `reward` makes a member's signal worth group experience; `share` also fires it for the members near them.
 - The action target `GROUP` reaches the other members in range: a roar that strengthens the pack.
 
+## Calendar (`api.calendar()`)
+
+`kept()` says whether a pack gave the server a calendar, `seasons()` lists its seasons with their days, and
+`date(worldId)` gives the year, the day of the year and the season there. Every world follows the main world's day.
+The date is empty with no calendar, and for a moment after a start. It never waits and can be asked from any thread.
+
 ## Contracts (`api.contracts()`)
 
 Agreements between two groups that the server judges by itself: non-aggression, with or without deposits, and

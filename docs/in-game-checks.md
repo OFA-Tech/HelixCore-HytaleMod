@@ -10,6 +10,8 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 |---|---|---|
 | Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
+| The main world can be asked for its day every second, also while nobody is in it, and the calendar follows it | With a calendar in a pack, use `/hx-date` in the main world and in another world: the same date. Change the time in the other world: the date stays | `HytaleFacts.mainDay` |
+| A gene's `model` look changes a player's body on the night of a full moon and gives it back at sunrise | Load a pack with the two triggers shown in the wiki page Needs, under Cycles, and set the night and the moon | `HytaleAppearance`; use a form instead |
 | Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |
 | A message sent the moment a player joins the server reaches them | Be kicked from your main group during a war while offline, then join: a toast and a chat line say why you have no main group | Send it when they enter a world instead; the Group tab shows the same text either way |
 | Relationship and war commands, cards and toasts work for two real players | Follow the list in first-run.md | `DiplomacyCommands`, `HubTabs` and `RelationNews`, which have unit tests, or their wiring in `Main` |

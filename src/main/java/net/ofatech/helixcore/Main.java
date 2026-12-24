@@ -2260,7 +2260,13 @@ public final class Main extends JavaPlugin {
                         .registerCommand(new HxCommand(name, description, permission, arguments, handler)));
 
         AtomicReference<PacksApi> packsLater = new AtomicReference<>();
+        var calendar = new net.ofatech.helixcore.application.world.CalendarService();
         HelixCoreApi api = new HelixCoreApi() {
+            @Override
+            public net.ofatech.helixcore.api.CalendarApi calendar() {
+                return calendar;
+            }
+
             @Override
             public FormsApi forms() {
                 return forms;
@@ -2439,38 +2445,27 @@ public final class Main extends JavaPlugin {
         JsonPacks packs = new JsonPacks(api);
         packs.scrolls(abilities::scroll);
         packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
-        AtomicReference<net.ofatech.helixcore.domain.model.world.Calendar> calendar =
-                new AtomicReference<>(net.ofatech.helixcore.domain.model.world.Calendar.NONE);
-        packs.calendars(next -> {
-            calendar.set(next);
-            facts.calendar(next);
-        });
-        // A date of the calendar holds its flag while it lasts. The day is the one of the world the first player
-        // online is in: shortcut, one calendar for the server; upgrade if worlds are to keep their own dates.
-        java.util.concurrent.atomic.AtomicLong calendarDay = new java.util.concurrent.atomic.AtomicLong();
+        packs.calendars(calendar::use);
+        facts.seasons(world -> calendar.date(world)
+                .map(net.ofatech.helixcore.api.CalendarApi.Date::season)
+                .orElse(""));
+        // A date of the calendar holds its flag while it lasts.
         ticks.put("calendar", () -> {
-            var online = com.hypixel.hytale.server.core.universe.Universe.get().getPlayers();
-            if (calendar.get().events().isEmpty() || online.isEmpty() || flagsLater.get() == null) {
+            if (!calendar.kept()) {
                 return;
             }
-            long day = facts.day(PlayerId.of(online.iterator().next().getUuid()));
-            // Day 0 is also what "could not ask" looks like: once a later day was seen, it is not believed.
-            if (day == 0 && calendarDay.get() > 1) {
-                return;
+            HytaleFacts.mainDay(calendar::today);
+            if (flagsLater.get() != null) {
+                calendar.flags().forEach((flag, on) -> flagsLater.get().set(flag, on));
             }
-            calendarDay.set(day);
-            int today = calendar.get().dayOfYear(day);
-            // One answer for each flag: two dates may share one, and it is set while either is on.
-            java.util.Map<String, Boolean> on = new java.util.TreeMap<>();
-            calendar.get().events().forEach(event -> on.merge(event.flag(), event.on(today), Boolean::logicalOr));
-            on.forEach((flag, set) -> flagsLater.get().set(flag, set));
         });
         command("hx-date", "Tells the date by the server's calendar", null, java.util.List.of(), (player, args) -> {
-            var dates = calendar.get();
-            long day = facts.day(player);
-            return dates.yearDays() == 0
-                    ? "Day " + day + ". This server keeps no calendar."
-                    : "Year " + dates.year(day) + ", day " + dates.dayOfYear(day) + ", " + dates.season(day) + ".";
+            if (!calendar.kept()) {
+                return "Day " + facts.day(player) + ". This server keeps no calendar.";
+            }
+            return calendar.date(player.value())
+                    .map(date -> "Year " + date.year() + ", day " + date.dayOfYear() + ", " + date.season() + ".")
+                    .orElse("The date is not known yet. Try again in a moment.");
         });
         packs.spellParts(part -> {
             if (part instanceof net.ofatech.helixcore.domain.model.ability.CustomSpell.Element element) {

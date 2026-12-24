@@ -181,6 +181,14 @@ genetics.register(new GeneTrigger("mymod:lycanthropy", Expression.ACTIVE,
         moon.during("Full").and(GeneTrigger.Condition.atNight())));
 ```
 
+In a pack a trigger takes one condition, so a shape for the night of a full moon is two triggers on the same gene.
+When both hold, the one written last decides:
+
+```json
+"triggers": [{"gene": "mypack:lycanthropy", "state": "active", "when": "moon:2"},
+             {"gene": "mypack:lycanthropy", "state": "dormant", "when": "day"}]
+```
+
 A cycle counts the days of the world the player is in, so everybody in a world shares its phase. Conditions work
 wherever a condition is taken: gene triggers and needs.
 
@@ -339,5 +347,8 @@ A pack can give the server a calendar on top of the game's days:
   last day is before its first runs over the new year.
 - `/hx-date` tells a player the year, the day and the season.
 
-The dates follow the world the first player online is in. A character's age in years is its age in days
+Every world has the date of the main world, however long its own days are. Other mods read it with
+`HelixCoreApi.get().calendar()`: whether there is a calendar, its seasons with their days, and the date in a world.
+
+A character's age in years is its age in days
 divided by the days of a year.

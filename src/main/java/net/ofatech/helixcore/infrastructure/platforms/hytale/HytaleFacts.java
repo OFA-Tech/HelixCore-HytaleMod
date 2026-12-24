@@ -52,19 +52,39 @@ public final class HytaleFacts implements PlayerFacts {
 
     private volatile java.util.function.Predicate<String> flags = name -> false;
 
-    private volatile net.ofatech.helixcore.domain.model.world.Calendar calendar =
-            net.ofatech.helixcore.domain.model.world.Calendar.NONE;
+    private volatile java.util.function.Function<java.util.UUID, String> seasons = world -> "";
 
     /**
-     * @param calendar the server's years and seasons
+     * @param seasons tells the season of a world; empty where there is none
      */
-    public void calendar(net.ofatech.helixcore.domain.model.world.Calendar calendar) {
-        this.calendar = calendar;
+    public void seasons(java.util.function.Function<java.util.UUID, String> seasons) {
+        this.seasons = seasons;
+    }
+
+    /** Tells the day of the main world, on that world's thread; nothing happens while it is not running. */
+    public static void mainDay(java.util.function.LongConsumer day) {
+        var main = com.hypixel.hytale.server.core.universe.Universe.get().getDefaultWorld();
+        if (main == null || !main.isAlive()) {
+            return;
+        }
+        main.execute(() -> {
+            WorldTimeResource time = main.getEntityStore().getStore().getResource(WorldTimeResource.getResourceType());
+            if (time != null) {
+                day.accept(day(time));
+            }
+        });
+    }
+
+    private static long day(WorldTimeResource time) {
+        return Math.floorDiv(time.getGameTime().getEpochSecond() - WorldTimeResource.ZERO_YEAR.getEpochSecond(), (long)
+                WorldTimeResource.SECONDS_PER_DAY);
     }
 
     @Override
     public String season(PlayerId player) {
-        return calendar.season(day(player)).toLowerCase(java.util.Locale.ROOT);
+        PlayerRef playerRef =
+                com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value());
+        return playerRef == null ? "" : seasons.apply(playerRef.getWorldUuid()).toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
@@ -289,11 +309,7 @@ public final class HytaleFacts implements PlayerFacts {
                 player,
                 (playerRef, entity, store, world) -> {
                     WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
-                    return time == null
-                            ? 0L
-                            : Math.floorDiv(
-                                    time.getGameTime().getEpochSecond() - WorldTimeResource.ZERO_YEAR.getEpochSecond(),
-                                    (long) WorldTimeResource.SECONDS_PER_DAY);
+                    return time == null ? 0L : day(time);
                 },
                 0L);
     }
