@@ -79,6 +79,50 @@ class AllianceCommandsTest {
     }
 
     @Test
+    void theOnlyOfferIsAcceptedWhicheverGroupItCameFrom() {
+        groups.ally(ANA, anaPack, boParty);
+
+        assertThat(commands.ally(BO, ANA, "Ana", "")).isEqualTo("Bo Party and Ana Pack are allies now.");
+        assertThat(allies(boParty)).containsExactly(anaPack);
+        assertThat(allies(anaParty)).isEmpty();
+    }
+
+    @Test
+    void severalOffersAreListedAndNothingIsSent() {
+        groups.ally(ANA, anaParty, boParty);
+        groups.ally(ANA, anaPack, boParty);
+
+        assertThat(commands.ally(BO, ANA, "Ana", ""))
+                .isEqualTo("Ana offers Bo Party an alliance from several groups: Ana Party, Ana Pack. Add"
+                        + " --group=<name> to choose one.");
+        assertThat(allies(boParty)).isEmpty();
+
+        assertThat(commands.ally(BO, ANA, "Ana", "ana pack")).isEqualTo("Bo Party and Ana Pack are allies now.");
+        assertThat(allies(boParty)).containsExactly(anaPack);
+    }
+
+    @Test
+    void offersToAnotherGroupOrFromAnotherPlayerDoNotCount() {
+        String cyParty = groups.create(CY, "party", "Cy Party").value().id();
+        groups.ally(ANA, anaPack, boPack);
+        groups.ally(CY, cyParty, boParty);
+
+        assertThat(commands.ally(BO, ANA, "Ana", ""))
+                .isEqualTo("Offered an alliance from Bo Party to Ana Party. Its owner has to accept.");
+        assertThat(allies(boParty)).isEmpty();
+    }
+
+    @Test
+    void whoDoesNotOwnTheGroupLearnsOfNoOffers() {
+        groups.invite(BO, boParty, CY);
+        groups.accept(CY, boParty);
+        groups.ally(ANA, anaParty, boParty);
+        groups.ally(ANA, anaPack, boParty);
+
+        assertThat(commands.ally(CY, ANA, "Ana", "")).isEqualTo("Only a group's owner can do that.");
+    }
+
+    @Test
     void endingAnAllianceFollowsTheSameRule() {
         groups.ally(ANA, anaParty, boParty);
         groups.ally(BO, boParty, anaParty);

@@ -1,13 +1,16 @@
 package net.ofatech.helixcore.application.group;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
 
 /**
  * What {@code /hx-group-ally} and {@code /hx-group-unally} do: from the group the player selected to the main group
- * of the other player, unless another of theirs is named. The answers name both groups.
+ * of the other player, unless another of theirs is named or one of theirs offered an alliance. The answers name both
+ * groups.
  */
 public final class AllianceCommands {
 
@@ -18,16 +21,27 @@ public final class AllianceCommands {
     }
 
     /**
+     * Accepts the offer the selected group has from a group of the other player; without one, makes an offer.
+     *
      * @param otherName the other player's name, for the answer
      * @param named the name of the other player's group; blank for their main one
      * @return what to tell the player
      */
     public String ally(PlayerId player, PlayerId other, String otherName, String named) {
-        Optional<Group> theirs = target(other, named);
+        String mine = groups.selectedId(player);
+        List<Group> offered = groups.allianceOffers(player, mine).stream()
+                .filter(group -> group.ranks().containsKey(other.value()))
+                .filter(group -> named.isBlank() || group.isCalled(named))
+                .toList();
+        if (offered.size() > 1 && named.isBlank()) {
+            return otherName + " offers " + name(mine) + " an alliance from several groups: "
+                    + offered.stream().map(Group::name).collect(Collectors.joining(", "))
+                    + ". Add --group=<name> to choose one.";
+        }
+        Optional<Group> theirs = offered.isEmpty() ? target(other, named) : Optional.of(offered.getFirst());
         if (theirs.isEmpty()) {
             return noTarget(otherName, named);
         }
-        String mine = groups.selectedId(player);
         Result<Group> done = groups.ally(player, mine, theirs.get().id());
         if (!done.isSuccess()) {
             return done.error().description();

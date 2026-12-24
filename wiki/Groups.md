@@ -63,7 +63,8 @@ Admins set the limits and the share in ControlCore's settings, under HelixCore, 
 
 Two owners who both call `ally` for each other ally their main groups; with group ids, the groups named. The chat
 commands go from the group you selected to the other player's main group, or to the one named with `--group=<name>`,
-and their answer names both. `protectedFrom(attacker, target)` answers
+and their answer names both. When one of the other player's groups has offered yours an alliance, the command accepts
+that offer instead, whichever group it came from; with several offers it lists them. `protectedFrom(attacker, target)` answers
 whether one may not hurt the other; HelixCore takes that damage away itself. Sharing any group without friendly fire
 protects; an alliance counts between main groups only.
 

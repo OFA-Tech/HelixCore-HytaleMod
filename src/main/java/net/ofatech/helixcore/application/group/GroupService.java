@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,7 +63,7 @@ public final class GroupService implements GroupsApi {
     /** Who asked to join which groups, and until which second. */
     private final Map<UUID, Map<String, Long>> requests = new HashMap<>();
     /** Alliances offered and not yet answered. */
-    private final Set<Offer> offers = new HashSet<>();
+    private final Set<Offer> offers = new LinkedHashSet<>();
 
     private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
     /** Changes the listeners are not told of yet. */
@@ -479,6 +480,19 @@ public final class GroupService implements GroupsApi {
         return Result.success(theirs);
     }
 
+    /**
+     * @return the groups whose offer of an alliance to this one is open, the oldest offer first; none for who does not
+     *     own it
+     */
+    public synchronized List<Group> allianceOffers(PlayerId owner, String groupId) {
+        return owned(owner, groupId).isSuccess()
+                ? offers.stream()
+                        .filter(offer -> offer.to().equals(groupId))
+                        .map(offer -> groups.get(offer.from()))
+                        .toList()
+                : List.of();
+    }
+
     @Override
     public synchronized Result<Group> unally(PlayerId owner, PlayerId otherOwner) {
         Group theirs = mainOf(otherOwner.value());
@@ -646,7 +660,7 @@ public final class GroupService implements GroupsApi {
      */
     public synchronized Optional<Group> named(PlayerId player, String text) {
         return allOf(player.value()).stream()
-                .filter(group -> group.id().equals(text) || group.name().equalsIgnoreCase(text))
+                .filter(group -> group.isCalled(text))
                 .findFirst();
     }
 

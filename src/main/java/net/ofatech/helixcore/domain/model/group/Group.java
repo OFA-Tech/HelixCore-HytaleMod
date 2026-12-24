@@ -250,6 +250,11 @@ public record Group(
         return new Group(id, name, type, owner, ranks, xp, allies, banned, open, ownerSeen, second, joined, mains);
     }
 
+    /** Whether a player who typed this means this group: its name, in any case, or its id. */
+    public boolean isCalled(String text) {
+        return id.equals(text) || name.equalsIgnoreCase(text);
+    }
+
     public Set<UUID> members() {
         return ranks.keySet();
     }
