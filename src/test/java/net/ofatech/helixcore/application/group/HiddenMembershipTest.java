@@ -564,6 +564,7 @@ class HiddenMembershipTest {
         assertThat(groups.requests(ANA, lodge)).as("kept, to be approved later").containsExactly(CY);
         assertThat(groups.invite(ANA, lodge, CY).error().code()).isEqualTo("Group.Full");
         assertThat(groups.request(BO, lodge).error().code()).isEqualTo("Group.Full");
+        assertThat(group(lodge).members()).as("no way in goes over the maximum").hasSize(2);
     }
 
     @Test
