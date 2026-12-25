@@ -1083,3 +1083,6 @@ screen.optional = Opcional
 screen.set = Definir
 screen.pick = Pegar
 screen.missing = Preencha {name} primeiro.
+
+hub.tab_info = Ficha
+hub.look = Ver

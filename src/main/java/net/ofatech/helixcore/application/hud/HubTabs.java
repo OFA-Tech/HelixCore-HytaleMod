@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -2596,6 +2597,42 @@ public final class HubTabs {
                     return bonds.end(player, PlayerId.of(UUID.fromString(parts[1])), parts[2])
                             ? say(player, Text.key("helixcore.hub.bond_ended", "The bond is ended."))
                             : say(player, Text.key("helixcore.hub.no_bond", "There is no such bond."));
+                });
+    }
+
+    /** A player's card: the one looked at when the page opens, or one picked from those online. */
+    public static Tab info(
+            Supplier<List<String>> online,
+            Function<PlayerId, Optional<String>> lookedAt,
+            BiFunction<PlayerId, String, String> card) {
+        AtomicReference<String> picked = new AtomicReference<>();
+        return new Simple(
+                "info",
+                Text.key("helixcore.hub.tab_info", "Info card"),
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    Optional.ofNullable(picked.get())
+                            .or(() -> lookedAt.apply(player))
+                            .ifPresent(name -> cards.add(
+                                    Card.show(Suit.GOLD, name, "", card.apply(player, name), Mark.PLAIN, "")));
+                    for (String name : online.get()) {
+                        cards.add(Card.press(
+                                Suit.BLUE,
+                                name,
+                                "",
+                                "",
+                                Mark.PLAIN,
+                                say(player, Text.key("helixcore.hub.look", "Look")),
+                                "look|" + name));
+                    }
+                    return new Page(
+                            say(player, Text.key("helixcore.hub.tab_info", "Info card")), "", "", "", List.of(), cards);
+                },
+                (player, action) -> {
+                    if (action.startsWith("look|")) {
+                        picked.set(action.substring(5));
+                    }
+                    return "";
                 });
     }
 

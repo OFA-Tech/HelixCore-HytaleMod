@@ -1042,47 +1042,45 @@ public final class Main extends JavaPlugin {
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
         actionWorld.regards((creature, player, change) ->
                 memories.change(PlayerId.of(creature), PlayerId.of(player), change.familiarity(), change.regard()));
+        java.util.function.BiFunction<PlayerId, String, String> infoCard = (player, name) -> HytalePlayers.byName(name)
+                .map(other -> {
+                    StringBuilder card = new StringBuilder(name);
+                    card.append(": ")
+                            .append(genetics.species(other)
+                                    .map(net.ofatech.helixcore.domain.model.genetics.Species::name)
+                                    .orElseGet(() -> Refusals.said(
+                                            player, Text.key("helixcore.command.of_no_species", "of no species"))));
+                    card.append(", ")
+                            .append(Refusals.said(
+                                    player,
+                                    Text.key("helixcore.command.card_level", "level {level}")
+                                            .with("level", levels.of(other).level())));
+                    groups.of(other)
+                            .ifPresent(group -> card.append(", ")
+                                    .append(Refusals.said(
+                                            player,
+                                            Text.key("helixcore.command.card_group", "of {group}")
+                                                    .with("group", group.name()))));
+                    for (var standing : standings.registered()) {
+                        standings
+                                .rank(other, standing.id())
+                                .ifPresent(rank -> card.append(", ")
+                                        .append(standing.name())
+                                        .append(": ")
+                                        .append(rank.name()));
+                    }
+                    return card.append(".").toString();
+                })
+                .orElseGet(() -> Refusals.said(
+                        player,
+                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                .with("name", name)));
         command(
                 "hx-info",
                 "Tells what a player online is: race, level, group and standings",
                 null,
                 java.util.List.of("player"),
-                (player, args) -> HytalePlayers.byName(args.get(0))
-                        .map(other -> {
-                            StringBuilder card = new StringBuilder(args.get(0));
-                            card.append(": ")
-                                    .append(genetics.species(other)
-                                            .map(net.ofatech.helixcore.domain.model.genetics.Species::name)
-                                            .orElseGet(() -> Refusals.said(
-                                                    player,
-                                                    Text.key("helixcore.command.of_no_species", "of no species"))));
-                            card.append(", ")
-                                    .append(Refusals.said(
-                                            player,
-                                            Text.key("helixcore.command.card_level", "level {level}")
-                                                    .with(
-                                                            "level",
-                                                            levels.of(other).level())));
-                            groups.of(other)
-                                    .ifPresent(group -> card.append(", ")
-                                            .append(Refusals.said(
-                                                    player,
-                                                    Text.key("helixcore.command.card_group", "of {group}")
-                                                            .with("group", group.name()))));
-                            for (var standing : standings.registered()) {
-                                standings
-                                        .rank(other, standing.id())
-                                        .ifPresent(rank -> card.append(", ")
-                                                .append(standing.name())
-                                                .append(": ")
-                                                .append(rank.name()));
-                            }
-                            return card.append(".").toString();
-                        })
-                        .orElseGet(() -> Refusals.said(
-                                player,
-                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
-                                        .with("name", args.get(0)))));
+                (player, args) -> infoCard.apply(player, args.get(0)));
         getEntityStoreRegistry()
                 .registerSystem(actors.protection(
                         (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));
@@ -2867,6 +2865,10 @@ public final class Main extends JavaPlugin {
                             HubTabs.training(training),
                             HubTabs.travel(travel),
                             HubTabs.bonds(bonds, Main::nameOf),
+                            HubTabs.info(
+                                    HytalePlayers::online,
+                                    who -> movement.lookedAt(who, 16).map(other -> nameOf(other.value())),
+                                    infoCard),
                             net.ofatech.helixcore.application.hud.CommandScreen.tab(
                                     () -> screened,
                                     (who, right) -> controlCore.permissions().has(who, right),

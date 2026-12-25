@@ -4,6 +4,7 @@
 
 ### Added
 
+- An Info card tab in the hub shows the player you were looking at, or any player online you pick.
 - An Actions tab in the hub runs every command without typing it: pick the command, pick or type its values
   and press Run. Admin commands show only to those who hold their right.
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,

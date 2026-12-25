@@ -1083,3 +1083,6 @@ screen.optional = Optional
 screen.set = Set
 screen.pick = Pick
 screen.missing = Fill in {name} first.
+
+hub.tab_info = Info card
+hub.look = Look

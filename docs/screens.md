@@ -102,7 +102,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-home-invite <player>` | Actions > Home | Choose "Home invite", fill in, Run |  | built |
 | `/hx-home-uninvite <player>` | Actions > Home | Choose "Home uninvite", fill in, Run |  | built |
 | `/hx-hub` | Game | Alt + Ability 4 (Alt+H) opens the hub |  | had |
-| `/hx-info <player>` | Actions > Info | Choose "Info", fill in, Run |  | built |
+| `/hx-info <player>` | Info card | Look (or look at the player before opening) |  | had |
 | `/hx-item-moves` | All groups | Stuck move cards | admin right | had |
 | `/hx-item-settle <number> <answer>` | All groups | Settle | admin right | had |
 | `/hx-level` | Character | the tab itself |  | had |
