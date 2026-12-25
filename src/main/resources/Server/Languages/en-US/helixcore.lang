@@ -95,3 +95,6 @@ creature.button_search = Search
 creature.more = {count} more are not shown. Search by player or name.
 refusal.not_allowed = You may not do that.
 refusal.press_failed = That failed. Part of it may have happened, so check before you try again.
+refusal.creature_already_one = That one already has a record.
+refusal.creature_dead = It died, so it cannot be called. Nothing is lost: its record is kept.
+refusal.creature_taken = That one cannot be adopted.

@@ -105,6 +105,15 @@ public record Individual(
         return new Individual(id, owner, summonId, name, body, next, role, world, diedAt);
     }
 
+    public boolean isAdopted() {
+        return role != null;
+    }
+
+    /** The same record with its body here; both null when it has none. */
+    public Individual at(UUID nextBody, String nextWorld) {
+        return new Individual(id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt);
+    }
+
     public Individual died(Instant at) {
         return new Individual(id, owner, summonId, name, body, lived, role, world, at);
     }

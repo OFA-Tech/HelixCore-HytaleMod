@@ -6,11 +6,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -25,6 +27,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
+import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -45,6 +48,7 @@ import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
+import net.ofatech.helixcore.domain.ports.WildCreatures;
 
 public final class SummonService implements SummonsApi, IndividualsApi {
 
@@ -314,7 +318,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         synchronized (this) {
             int owned = known(turn, player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
             List<Individual> named = of(player).stream()
-                    .filter(individual -> individual.summonId().equals(summon.id()))
+                    .filter(individual -> summon.id().equals(individual.summonId()))
                     .toList();
             List<Summoner.Out> out = summoner.out(player, summon.id());
             List<Summoner.Out> unnamed =
@@ -509,7 +513,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             Individual whole;
             synchronized (this) {
                 Individual known = records.get(next.id());
-                whole = known == null ? next : next.living(known.lived());
+                whole = known == null ? next : since(known, next);
             }
             if (!individuals.save(whole)) {
                 return false;
@@ -526,12 +530,18 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         Individual old = records.get(next.id());
         if (old != null) {
             bodyRecords.remove(old.body());
-            next = next.living(old.lived());
+            next = since(old, next);
         }
         records.put(next.id(), next);
         if (next.body() != null) {
             bodyRecords.put(next.body(), next.id());
         }
+    }
+
+    // A change made from an older copy keeps what the body taught and that it died.
+    private static Individual since(Individual known, Individual next) {
+        Individual whole = next.living(known.lived());
+        return known.diedAt() == null || whole.diedAt() != null ? whole : whole.died(known.diedAt());
     }
 
     // Records that cannot be read but say they are this player's; with a summon, only those of that kind.
@@ -551,7 +561,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         return owner == null
                 ? List.of()
                 : records.values().stream()
-                        .filter(individual -> individual.owner().equals(owner.value()))
+                        .filter(individual -> owner.value().equals(individual.owner()))
                         .toList();
     }
 
@@ -583,6 +593,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** Whether this record has a body in the world now. */
     public boolean isOut(Individual individual) {
+        if (individual.isAdopted()) {
+            return wild.loaded(individual.body());
+        }
         return summoner.out(PlayerId.of(individual.owner()), individual.summonId()).stream()
                 .anyMatch(body -> individual.id().equals(body.record()) && body.present());
     }
@@ -607,7 +620,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             synchronized (this) {
                 free = known(turn, owner).owned().getOrDefault(summon.id(), 0)
                         - (int) of(owner).stream()
-                                .filter(individual -> individual.summonId().equals(summon.id()))
+                                .filter(individual -> summon.id().equals(individual.summonId()))
                                 .count()
                         - lost(owner, summon.id());
                 if (free <= 0) {
@@ -622,18 +635,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                             "Individual.Full",
                             Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
                 }
-                int most = perServer.getAsInt();
-                if (records.size() + damaged().records() + naming >= most) {
-                    full[0] = saidFull ? 0 : most;
-                    saidFull = true;
-                    return Result.failure(Error.conflict(
-                            "Individual.Full",
-                            Text.key(
-                                            "helixcore.refusal.creature_server_full",
-                                            "This server has reached its limit of {limit} named creatures, so no more can be given a name.")
-                                    .with("limit", most)));
+                Result<Individual> refused = serverFull(full);
+                if (refused != null) {
+                    return refused;
                 }
-                saidFull = false;
                 made = new Individual(UUID.randomUUID(), owner.value(), summon.id(), clean.get(), null);
                 naming++;
             }
@@ -662,10 +667,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made);
             return Result.success(made);
         });
-        if (full[0] > 0) {
-            log.accept("The server has reached its limit of " + full[0]
-                    + " named creatures: nobody can name another until one is released or the setting is raised");
-        }
+        sayFull(full[0]);
         return answer;
     }
 
@@ -703,6 +705,257 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private volatile java.util.function.Consumer<String> log = line -> {};
     private boolean saidFull;
 
+    private volatile WildCreatures wild;
+    private volatile Predicate<UUID> taken = body -> false;
+    // Bodies being adopted right now, so that two calls do not make two records of one.
+    private final Set<UUID> adopting = new HashSet<>();
+
+    /**
+     * @param wild the game's side of adopted creatures
+     * @param taken bodies that are something else already, such as a townsperson or a rival
+     */
+    public void wild(WildCreatures wild, Predicate<UUID> taken) {
+        this.wild = wild;
+        this.taken = taken;
+    }
+
+    /** What to do with a body of an adopted creature that loads. */
+    public enum Fate {
+        /** It is the record's body: mark it if it is not marked. */
+        KEEP,
+        REMOVE,
+        /** Its record is gone: it stays, without our mark. */
+        FREE,
+        NONE
+    }
+
+    /**
+     * @param record what the body's mark says; null when it has no mark
+     */
+    public synchronized Fate adoptedArrived(UUID body, UUID record, String world) {
+        if (individuals == null || record != null && individuals.broken().containsKey(record)) {
+            return Fate.NONE;
+        }
+        Individual found = records.get(record != null ? record : bodyRecords.get(body));
+        if (found == null || !found.isAdopted()) {
+            return record == null ? Fate.NONE : Fate.FREE;
+        }
+        if (!body.equals(found.body()) || found.diedAt() != null) {
+            return Fate.REMOVE;
+        }
+        if (found.world() != null && !found.world().equals(world)) {
+            // The same id in another world is a copy; an unmarked one is not ours to remove.
+            return record == null ? Fate.NONE : Fate.REMOVE;
+        }
+        return Fate.KEEP;
+    }
+
+    /** The live body went to another world. */
+    public synchronized void adoptedMoved(UUID body, String world) {
+        Individual found = records.get(bodyRecords.get(body));
+        if (found != null && found.isAdopted() && !world.equals(found.world())) {
+            records.put(found.id(), found.at(body, world));
+            unwritten.add(found.id());
+            written.remove(found.id());
+        }
+    }
+
+    /** A body died. Only an adopted creature remembers it: what that means for it is not decided here. */
+    public void died(UUID body) {
+        Individual dead;
+        Executor on;
+        synchronized (this) {
+            Individual found = records.get(bodyRecords.get(body));
+            if (found == null || !found.isAdopted() || found.diedAt() != null) {
+                return;
+            }
+            dead = found.died(clock.instant());
+            records.put(dead.id(), dead);
+            unwritten.add(dead.id());
+            written.remove(dead.id());
+            on = writer;
+        }
+        try {
+            // Before the next round: the chunk may be saved without the body at any moment.
+            on.execute(() -> write(dead.id()));
+        } catch (RejectedExecutionException e) {
+            // The server is stopping, and flush writes it.
+        }
+        tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.DIED, dead));
+    }
+
+    @Override
+    public Result<Individual> adopt(UUID body, PlayerId owner) {
+        Result<WildCreatures.Wild> seen = wild.look(Guard.notNull(body, "body"));
+        if (!seen.isSuccess()) {
+            return Result.failure(seen.error());
+        }
+        if (taken.test(body)) {
+            return Result.failure(Error.conflict(
+                    "Individual.Taken", Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
+        }
+        int[] full = {0};
+        Result<Individual> answer = owner == null
+                ? adopt(seen.value(), null, full)
+                : alone(owner, turn -> adopt(seen.value(), owner, full));
+        sayFull(full[0]);
+        if (answer.isSuccess()) {
+            wild.claim(body, answer.value().id());
+            tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, answer.value()));
+        }
+        return answer;
+    }
+
+    private Result<Individual> adopt(WildCreatures.Wild seen, PlayerId owner, int[] full) {
+        Individual made;
+        synchronized (this) {
+            if (bodyRecords.containsKey(seen.body()) || adopting.contains(seen.body())) {
+                return Result.failure(Error.conflict(
+                        "Individual.AlreadyOne",
+                        Text.key("helixcore.refusal.creature_already_one", "That one already has a record.")));
+            }
+            if (owner != null && of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()) {
+                return Result.failure(Error.conflict(
+                        "Individual.Full",
+                        Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
+            }
+            Result<Individual> refused = serverFull(full);
+            if (refused != null) {
+                return refused;
+            }
+            made = Individual.adopted(
+                    UUID.randomUUID(),
+                    owner == null ? null : owner.value(),
+                    seen.role(),
+                    seen.lived(),
+                    seen.body(),
+                    seen.world());
+            adopting.add(seen.body());
+            naming++;
+        }
+        try {
+            return save(made) ? Result.success(made) : notSaved();
+        } finally {
+            synchronized (this) {
+                adopting.remove(seen.body());
+                naming--;
+            }
+        }
+    }
+
+    // With the monitor held: the refusal when the server holds all it may, else null.
+    private <T> Result<T> serverFull(int[] say) {
+        int most = perServer.getAsInt();
+        if (records.size() + damaged().records() + naming < most) {
+            saidFull = false;
+            return null;
+        }
+        say[0] = saidFull ? 0 : most;
+        saidFull = true;
+        return Result.failure(Error.conflict(
+                "Individual.Full",
+                Text.key(
+                                "helixcore.refusal.creature_server_full",
+                                "This server has reached its limit of {limit} named creatures, so no more can be given a name.")
+                        .with("limit", most)));
+    }
+
+    private void sayFull(int most) {
+        if (most > 0) {
+            log.accept("The server has reached its limit of " + most
+                    + " named creatures: nobody can name another until one is released or the setting is raised");
+        }
+    }
+
+    @Override
+    public Result<Individual> releaseUnowned(UUID id) {
+        Individual found;
+        synchronized (files) {
+            synchronized (this) {
+                found = records.get(id);
+            }
+            if (found == null || found.owner() != null) {
+                return noRecord();
+            }
+            if (!individuals.delete(id)) {
+                return notSaved();
+            }
+            found = drop(id);
+        }
+        letGo(found);
+        tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, found));
+        return Result.success(found);
+    }
+
+    // With the files lock held, after the file is gone.
+    private synchronized Individual drop(UUID id) {
+        Individual gone = records.remove(id);
+        if (gone != null) {
+            bodyRecords.remove(gone.body());
+        }
+        unwritten.remove(id);
+        written.remove(id);
+        return gone;
+    }
+
+    // An adopted creature's body stays in the world and takes back what its record held.
+    private void letGo(Individual gone) {
+        if (gone.body() != null && gone.diedAt() == null) {
+            wild.release(gone.body(), gone.lived());
+        }
+    }
+
+    private Result<Individual> callAdopted(Turn turn, PlayerId owner, Individual found) {
+        if (found.diedAt() != null) {
+            return Result.failure(Error.conflict(
+                    "Individual.Dead",
+                    Text.key(
+                            "helixcore.refusal.creature_dead",
+                            "It died, so it cannot be called. Nothing is lost: its record is kept.")));
+        }
+        if (wild.loaded(found.body())) {
+            return Result.failure(Error.conflict(
+                    "Individual.AlreadyOut", Text.key("helixcore.refusal.creature_out", "It is already out.")));
+        }
+        // A body left unloaded somewhere removes itself when it loads, as it is no longer the record's.
+        Individual next = found.at(UUID.randomUUID(), null);
+        if (!save(next)) {
+            return notSaved();
+        }
+        Optional<String> world =
+                wild.spawn(owner, next.body(), next.id(), next.role(), next.name(), () -> !cancelled(turn));
+        if (world.isEmpty()) {
+            if (!save(next.at(null, null))) {
+                log.accept("Could not record that creature " + next.id() + " is away after it failed to appear");
+            }
+            return Result.failure(
+                    cannotSpawn(next.name() == null ? next.role() : next.name()).error());
+        }
+        Individual out;
+        synchronized (this) {
+            adoptedMoved(next.body(), world.get());
+            out = records.get(next.id());
+        }
+        turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, out);
+        return Result.success(out);
+    }
+
+    private synchronized boolean cancelled(Turn turn) {
+        return turn.cancelled;
+    }
+
+    private Result<Individual> sendAdoptedAway(Individual found) {
+        if (found.body() == null || found.diedAt() != null) {
+            return Result.success(found);
+        }
+        Individual away = found.at(null, null);
+        if (!save(away)) {
+            return notSaved();
+        }
+        wild.remove(found.body());
+        return Result.success(away);
+    }
+
     /** Records what was changed through the API. */
     public void log(java.util.function.Consumer<String> log) {
         this.log = log;
@@ -719,6 +972,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (known == null) {
             return noRecord();
         }
+        if (known.owner() == null) {
+            // Only the owner names one, so it has no name to take.
+            return Result.success(known);
+        }
         return alone(PlayerId.of(known.owner()), turn -> {
             Individual found = find(id).orElse(null);
             if (found == null) {
@@ -730,7 +987,14 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public Result<Individual> call(PlayerId owner, UUID id) {
-        return owner == null ? noRecord() : alone(owner, turn -> callRecord(turn, owner, id));
+        return owner == null
+                ? noRecord()
+                : alone(owner, turn -> {
+                    Individual found = owned(owner, id);
+                    return found != null && found.isAdopted()
+                            ? callAdopted(turn, owner, found)
+                            : callRecord(turn, owner, id);
+                });
     }
 
     private Result<Individual> callRecord(Turn turn, PlayerId owner, UUID id) {
@@ -743,7 +1007,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (found == null) {
                 return noRecord();
             }
-            summon = summons.get(found.summonId());
+            summon = found.isAdopted() ? null : summons.get(found.summonId());
             if (summon == null) {
                 return Result.failure(unknown(found.summonId()).error());
             }
@@ -793,6 +1057,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (found == null) {
                 return noRecord();
             }
+            if (found.isAdopted()) {
+                return sendAdoptedAway(found);
+            }
             dismissBodies(found);
             return Result.success(found);
         });
@@ -822,16 +1089,13 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 if (!individuals.delete(id)) {
                     return notSaved();
                 }
-                synchronized (this) {
-                    Individual gone = records.remove(id);
-                    if (gone != null) {
-                        bodyRecords.remove(gone.body());
-                    }
-                    unwritten.remove(id);
-                    written.remove(id);
-                }
+                drop(id);
             }
-            dismissBodies(found);
+            if (found.isAdopted()) {
+                letGo(found);
+            } else {
+                dismissBodies(found);
+            }
             turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, found);
             return Result.success(found);
         });
@@ -887,7 +1151,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             return false;
         }
         long named = of(owner).stream()
-                .filter(individual -> individual.summonId().equals(summon.id()))
+                .filter(individual -> summon.id().equals(individual.summonId()))
                 .count();
         return record != null
                 || others.stream().filter(out -> out.record() == null).count() < owned - named;
@@ -915,14 +1179,18 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (!save(next)) {
             return notSaved();
         }
-        summoner.rename(PlayerId.of(next.owner()), next.id(), name);
+        if (next.isAdopted()) {
+            wild.rename(next.body(), name);
+        } else {
+            summoner.rename(PlayerId.of(next.owner()), next.id(), name);
+        }
         turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
         return Result.success(next);
     }
 
     private synchronized Individual owned(PlayerId owner, UUID id) {
         Individual found = records.get(id);
-        return owner != null && found != null && found.owner().equals(owner.value()) ? found : null;
+        return owner != null && found != null && owner.value().equals(found.owner()) ? found : null;
     }
 
     private void tell(IndividualsApi.Change change) {

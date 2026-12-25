@@ -16,6 +16,7 @@ public interface IndividualsApi {
         public enum Kind {
             MADE,
             CHANGED,
+            DIED,
             ENDED
         }
     }
@@ -36,7 +37,17 @@ public interface IndividualsApi {
 
     Result<Individual> sendAway(PlayerId owner, UUID id);
 
-    /** Deletes the record. The summon stays owned, without a name. */
+    /**
+     * Makes a record of the loaded creature with this entity id. Waits for its world.
+     *
+     * @param owner who it belongs to; null for nobody
+     */
+    Result<Individual> adopt(UUID body, PlayerId owner);
+
+    /** For admins: releases an adopted creature that belongs to nobody. */
+    Result<Individual> releaseUnowned(UUID id);
+
+    /** Deletes the record. A summon stays owned, without a name; an adopted creature stays as a wild one. */
     Result<Individual> release(PlayerId owner, UUID id);
 
     /** For admins: takes a name away. */

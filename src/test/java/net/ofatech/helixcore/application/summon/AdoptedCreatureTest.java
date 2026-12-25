@@ -1,0 +1,393 @@
+package net.ofatech.helixcore.application.summon;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.IndividualsApi;
+import net.ofatech.helixcore.application.Locks;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.ports.IndividualStore;
+import net.ofatech.helixcore.domain.ports.StateStore;
+import net.ofatech.helixcore.domain.ports.Summoner;
+import net.ofatech.helixcore.domain.ports.WildCreatures;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class AdoptedCreatureTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.randomUUID());
+    private static final PlayerId BO = PlayerId.of(UUID.randomUUID());
+
+    private final Map<UUID, Individual> files = new LinkedHashMap<>();
+    private final Map<PlayerId, Summon.State> states = new HashMap<>();
+    private final Map<UUID, WildCreatures.Wild> standing = new HashMap<>();
+    private final Set<UUID> loaded = new HashSet<>();
+    private final Map<UUID, UUID> marks = new HashMap<>();
+    private final Map<UUID, Individual.Lived> givenBack = new HashMap<>();
+    private final List<UUID> removed = new ArrayList<>();
+    private final List<IndividualsApi.Change> changes = new ArrayList<>();
+    private final List<String> calledUnderLock = new ArrayList<>();
+    private final Set<UUID> taken = new HashSet<>();
+    private boolean disk = true;
+    private boolean claims = true;
+    private boolean room = true;
+    private int perPlayer = 30;
+    private int server = 5000;
+    private SummonService summons;
+
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-25T00:00:00Z"), ZoneOffset.UTC);
+
+    private final WildCreatures world = new WildCreatures() {
+        @Override
+        public Result<Wild> look(UUID body) {
+            asked("look");
+            Wild found = standing.get(body);
+            return found == null || !loaded.contains(body)
+                    ? Result.failure(net.ofatech.controlcore.domain.result.Error.notFound(
+                            "Individual.NotThere",
+                            net.ofatech.controlcore.domain.model.text.Text.key(
+                                    "helixcore.refusal.creature_not_there", "")))
+                    : Result.success(found);
+        }
+
+        @Override
+        public void claim(UUID body, UUID record) {
+            asked("claim");
+            if (claims) {
+                marks.put(body, record);
+            }
+        }
+
+        @Override
+        public boolean loaded(UUID body) {
+            asked("loaded");
+            return body != null && loaded.contains(body);
+        }
+
+        @Override
+        public Optional<String> spawn(
+                PlayerId owner, UUID body, UUID record, String role, String name, BooleanSupplier wanted) {
+            asked("spawn");
+            if (!room || !wanted.getAsBoolean()) {
+                return Optional.empty();
+            }
+            loaded.add(body);
+            marks.put(body, record);
+            return Optional.of("orbis");
+        }
+
+        @Override
+        public void rename(UUID body, String name) {
+            asked("rename");
+        }
+
+        @Override
+        public void remove(UUID body) {
+            asked("remove");
+            loaded.remove(body);
+            removed.add(body);
+        }
+
+        @Override
+        public void release(UUID body, Individual.Lived lived) {
+            asked("release");
+            marks.remove(body);
+            givenBack.put(body, lived);
+        }
+    };
+
+    private void asked(String what) {
+        if (!Locks.held().isEmpty()) {
+            calledUnderLock.add(what);
+        }
+    }
+
+    private final IndividualStore store = new IndividualStore() {
+        @Override
+        public List<Individual> load() {
+            return List.copyOf(files.values());
+        }
+
+        @Override
+        public Map<UUID, IndividualStore.Owner> broken() {
+            return Map.of();
+        }
+
+        @Override
+        public boolean save(Individual individual) {
+            if (disk) {
+                files.put(individual.id(), individual);
+            }
+            return disk;
+        }
+
+        @Override
+        public boolean delete(UUID id) {
+            if (disk) {
+                files.remove(id);
+            }
+            return disk;
+        }
+    };
+
+    @BeforeEach
+    void start() {
+        summons = new SummonService(
+                TestTables.fresh(),
+                new Summoner() {
+                    @Override
+                    public boolean spawn(PlayerId owner, Call call, BooleanSupplier wanted) {
+                        return true;
+                    }
+
+                    @Override
+                    public int active(PlayerId owner, String summonId) {
+                        return 0;
+                    }
+
+                    @Override
+                    public List<Out> out(PlayerId owner, String summonId) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void bind(String summonId, double leash, double sharedDamage) {}
+
+                    @Override
+                    public void passive(PlayerId owner, boolean quiet) {}
+
+                    @Override
+                    public void recall(PlayerId owner) {}
+
+                    @Override
+                    public void dismiss(PlayerId owner, UUID body) {}
+
+                    @Override
+                    public void dismiss(PlayerId owner) {}
+                },
+                new StateStore<Summon.State>() {
+                    @Override
+                    public Summon.State load(PlayerId player) {
+                        return states.getOrDefault(player, Summon.State.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, Summon.State state) {
+                        states.put(player, state);
+                    }
+
+                    @Override
+                    public boolean trySave(PlayerId player, Summon.State state) {
+                        states.put(player, state);
+                        return true;
+                    }
+                },
+                (player, signal) -> {},
+                clock);
+        summons.records(store, () -> perPlayer, () -> server, Runnable::run, (message, error) -> {});
+        summons.wild(world, taken::contains);
+        summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", Optional.empty(), 3));
+        summons.listen(changes::add);
+    }
+
+    private final UUID friend = UUID.randomUUID();
+
+    private UUID boar() {
+        UUID body = UUID.randomUUID();
+        var memory = new CreatureMemory(Map.of(friend, new CreatureMemory.Row(0.5, 0.2, clock.instant())));
+        standing.put(body, new WildCreatures.Wild(body, "Boar", "orbis", new Individual.Lived(3, memory)));
+        loaded.add(body);
+        return body;
+    }
+
+    private static String code(Result<?> result) {
+        return result.error().code();
+    }
+
+    private Individual adopted(PlayerId owner) {
+        return summons.adopt(boar(), owner).value();
+    }
+
+    @Test
+    void adoptingKeepsWhatTheCreatureWasAndThenMarksIt() {
+        UUID body = boar();
+
+        Individual one = summons.adopt(body, ANA).value();
+
+        assertThat(one.role()).isEqualTo("Boar");
+        assertThat(one.owner()).isEqualTo(ANA.value());
+        assertThat(one.world()).isEqualTo("orbis");
+        assertThat(one.lived()).isEqualTo(standing.get(body).lived());
+        assertThat(files.get(one.id())).isEqualTo(one);
+        assertThat(marks.get(body)).isEqualTo(one.id());
+        assertThat(changes).extracting(IndividualsApi.Change::kind).containsExactly(IndividualsApi.Change.Kind.MADE);
+        assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void adoptingIsRefusedForOneNotThereOneTakenOneWithARecordAtTheLimitsAndWithoutTheDisk() {
+        assertThat(code(summons.adopt(UUID.randomUUID(), ANA))).isEqualTo("Individual.NotThere");
+        UUID body = boar();
+        taken.add(body);
+        assertThat(code(summons.adopt(body, ANA))).isEqualTo("Individual.Taken");
+        taken.clear();
+        disk = false;
+        assertThat(code(summons.adopt(body, ANA))).isEqualTo("Individual.NotSaved");
+        assertThat(marks).isEmpty();
+        disk = true;
+        summons.adopt(body, ANA);
+        assertThat(code(summons.adopt(body, BO))).isEqualTo("Individual.AlreadyOne");
+        perPlayer = 1;
+        assertThat(code(summons.adopt(boar(), ANA))).isEqualTo("Individual.Full");
+        server = 1;
+        assertThat(code(summons.adopt(boar(), null))).isEqualTo("Individual.Full");
+        assertThat(files).hasSize(1);
+    }
+
+    @Test
+    void aRestartKeepsAnAdoptedCreatureLoadedOrNot() {
+        Individual loadedOne = adopted(ANA);
+        Individual awayOne = adopted(ANA);
+        loaded.clear();
+        start();
+
+        for (Individual one : List.of(loadedOne, awayOne)) {
+            assertThat(summons.adoptedArrived(one.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        }
+        assertThat(summons.of(ANA)).hasSize(2);
+    }
+
+    @Test
+    void aCrashBeforeTheBodyWasMarkedMarksItWhenItLoads() {
+        claims = false;
+        Individual one = adopted(ANA);
+        start();
+
+        assertThat(summons.adoptedArrived(one.body(), null, "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(summons.adoptedArrived(one.body(), null, "another")).isEqualTo(SummonService.Fate.NONE);
+        assertThat(summons.adoptedArrived(UUID.randomUUID(), null, "orbis")).isEqualTo(SummonService.Fate.NONE);
+    }
+
+    @Test
+    void aDeathIsWrittenBeforeTheChunkAndTheOldBodyGoes() {
+        Individual one = adopted(ANA);
+
+        summons.died(one.body());
+        start();
+
+        assertThat(files.get(one.id()).diedAt()).isEqualTo(clock.instant());
+        assertThat(files.get(one.id()).lived()).isEqualTo(one.lived());
+        assertThat(summons.adoptedArrived(one.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+    }
+
+    @Test
+    void aDeadOneIsNotCalledAndNothingOfItIsDeleted() {
+        Individual one = adopted(ANA);
+        loaded.clear();
+        summons.died(one.body());
+
+        Result<Individual> refused = summons.call(ANA, one.id());
+
+        assertThat(code(refused)).isEqualTo("Individual.Dead");
+        assertThat(refused.error().toString()).contains("its record is kept");
+        assertThat(summons.sendAway(ANA, one.id()).isSuccess()).isTrue();
+        assertThat(files).containsKey(one.id());
+        assertThat(summons.rename(ANA, one.id(), "Tusk").value().diedAt()).isNotNull();
+    }
+
+    @Test
+    void sendingItAwayAndCallingItMakesANewBodyAndOldOnesGoWhenTheyLoad() {
+        Individual one = adopted(ANA);
+        UUID first = one.body();
+        assertThat(code(summons.call(ANA, one.id()))).isEqualTo("Individual.AlreadyOut");
+
+        summons.sendAway(ANA, one.id());
+        assertThat(removed).containsExactly(first);
+        assertThat(files.get(one.id()).body()).isNull();
+        Individual back = summons.call(ANA, one.id()).value();
+
+        assertThat(back.body()).isNotNull().isNotEqualTo(first);
+        assertThat(back.world()).isEqualTo("orbis");
+        assertThat(summons.lived(back.body())).isEqualTo(one.lived());
+        assertThat(summons.adoptedArrived(first, one.id(), "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+        loaded.remove(back.body());
+        Individual again = summons.call(ANA, one.id()).value();
+        assertThat(summons.adoptedArrived(back.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+        assertThat(summons.adoptedArrived(again.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void aCallThatCannotAppearLeavesItAway() {
+        Individual one = adopted(ANA);
+        summons.sendAway(ANA, one.id());
+        room = false;
+
+        assertThat(code(summons.call(ANA, one.id()))).isEqualTo("Summon.CannotSpawn");
+        assertThat(files.get(one.id()).body()).isNull();
+    }
+
+    @Test
+    void releasingGivesTheBodyBackAndAStrayOneIsFreedWhenItLoads() {
+        Individual one = adopted(ANA);
+
+        assertThat(summons.release(ANA, one.id()).isSuccess()).isTrue();
+
+        assertThat(givenBack.get(one.body())).isEqualTo(one.lived());
+        assertThat(removed).isEmpty();
+        assertThat(files).isEmpty();
+        assertThat(summons.adoptedArrived(one.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.FREE);
+    }
+
+    @Test
+    void oneWithoutAnOwnerIsOnlyListedAndReleased() {
+        Individual wild = adopted(null);
+        Individual owned = adopted(ANA);
+
+        assertThat(summons.all()).contains(wild);
+        assertThat(summons.of(ANA)).containsExactly(owned);
+        assertThat(summons.resetName(wild.id()).isSuccess()).isTrue();
+        assertThat(code(summons.releaseUnowned(owned.id()))).isEqualTo("Individual.Unknown");
+        assertThat(summons.releaseUnowned(wild.id()).isSuccess()).isTrue();
+        assertThat(files).containsOnlyKeys(owned.id());
+        assertThat(givenBack).containsKey(wild.body());
+        assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void anAdoptedCreatureTakesNoneOfTheOwnedSummonsAndIsSaidToBeOutWhenItsBodyIsLoaded() {
+        summons.give(ANA, "wolf");
+        Individual one = adopted(ANA);
+
+        assertThat(summons.isOut(one)).isTrue();
+        assertThat(summons.name(ANA, "wolf", "Rex").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aBodyThatMovesToAnotherWorldIsStillItAfterARestart() {
+        Individual one = adopted(ANA);
+
+        summons.adoptedMoved(one.body(), "caves");
+        summons.flush(java.time.Duration.ofSeconds(5));
+        start();
+
+        assertThat(summons.adoptedArrived(one.body(), one.id(), "caves")).isEqualTo(SummonService.Fate.KEEP);
+    }
+}

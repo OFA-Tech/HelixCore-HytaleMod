@@ -95,3 +95,6 @@ creature.button_search = Buscar
 creature.more = Hay {count} más sin mostrar. Busca por jugador o nombre.
 refusal.not_allowed = No puedes hacer eso.
 refusal.press_failed = Eso ha fallado. Puede que se haya hecho una parte, así que compruébalo antes de reintentar.
+refusal.creature_already_one = Ese ya tiene un registro.
+refusal.creature_dead = Murió, así que no se le puede llamar. No se pierde nada: su registro se conserva.
+refusal.creature_taken = Ese no se puede adoptar.
