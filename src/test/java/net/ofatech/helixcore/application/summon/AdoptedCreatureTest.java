@@ -48,6 +48,7 @@ class AdoptedCreatureTest {
     private final Set<UUID> taken = new HashSet<>();
     private final Map<UUID, IndividualStore.Owner> damaged = new HashMap<>();
     private boolean disk = true;
+    private final Set<UUID> unsavable = new HashSet<>();
     private Runnable duringSave = () -> {};
     private boolean claims = true;
     private boolean room = true;
@@ -174,6 +175,9 @@ class AdoptedCreatureTest {
             Runnable meanwhile = duringSave;
             duringSave = () -> {};
             meanwhile.run();
+            if (unsavable.contains(individual.id())) {
+                BROKEN_RECORD.run();
+            }
             if (disk) {
                 files.put(individual.id(), individual);
             }
@@ -253,7 +257,7 @@ class AdoptedCreatureTest {
                 },
                 () -> server,
                 Runnable::run,
-                (message, error) -> {});
+                (message, error) -> logged.add(message));
         summons.wild(world, taken::contains);
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", Optional.empty(), 3));
         summons.listen(changes::add);
@@ -706,7 +710,8 @@ class AdoptedCreatureTest {
                 getClass().getClassLoader(),
                 new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
                 (proxy, method, args) -> null);
-        groups = new net.ofatech.helixcore.application.group.GroupService(TestTables.fresh(), groupStore, powers);
+        groups = new net.ofatech.helixcore.application.group.GroupService(
+                TestTables.fresh(), failingFor("lost"), powers);
         groups.register(new Group.Type(
                 "clan",
                 "Clan",
@@ -817,6 +822,18 @@ class AdoptedCreatureTest {
             new net.ofatech.helixcore.application.group.MemoryGroupStore();
 
     private Runnable duringLimit = () -> {};
+
+    // The group store, which cannot answer about one group.
+    private net.ofatech.helixcore.domain.ports.GroupStore failingFor(String id) {
+        Class<?> type = net.ofatech.helixcore.domain.ports.GroupStore.class;
+        return (net.ofatech.helixcore.domain.ports.GroupStore) java.lang.reflect.Proxy.newProxyInstance(
+                type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+                    if (method.getName().equals("unread") && id.equals(args[0])) {
+                        BROKEN_RECORD.run();
+                    }
+                    return method.invoke(groupStore, args);
+                });
+    }
 
     private void offers() {
         summons.offers((player, giver) -> ignoring.contains(player), (to, giver, creature) -> offered.add(to));
@@ -1254,6 +1271,43 @@ class AdoptedCreatureTest {
         summons.died(three.body());
         now = now.plusSeconds(31);
         assertThat(summons.flush(java.time.Duration.ofSeconds(5))).isFalse();
+    }
+
+    @Test
+    void aRecordThatAlwaysFailsHoldsUpNoOtherAndIsLoggedOnce() {
+        Individual held = held();
+        Individual lost = summons.adopt(boar(), null).value().heldBy("lost", ANA.value());
+        Individual stuck = summons.adopt(boar(), null).value().heldBy(clan, ANA.value());
+        List<Individual> good = new ArrayList<>(List.of(held));
+        for (int i = 0; i < 3; i++) {
+            good.add(summons.adopt(boar(), null).value().heldBy(clan, ANA.value()));
+        }
+        Individual unwritten = adopted(ANA);
+        Individual unwritable = adopted(ANA);
+        files.put(lost.id(), lost);
+        files.put(stuck.id(), stuck);
+        good.forEach(one -> files.put(one.id(), one));
+        start();
+        summons.groups(groups, () -> perGroup, (leader, by, creature) -> {});
+        unsavable.addAll(List.of(stuck.id(), unwritable.id()));
+        groups.disband(ANA, clan);
+        logged.clear();
+        summons.died(unwritten.body());
+        summons.died(unwritable.body());
+
+        for (int i = 0; i < 4; i++) {
+            summons.keep();
+            now = now.plusSeconds(31);
+        }
+
+        assertThat(good)
+                .allSatisfy(one -> assertThat(files.get(one.id()).owner()).isEqualTo(ANA.value()));
+        assertThat(files.get(unwritten.id()).diedAt()).isNotNull();
+        for (Individual broken : List.of(lost, stuck, unwritable)) {
+            assertThat(logged)
+                    .filteredOn(line -> line.contains(broken.id().toString()))
+                    .hasSize(1);
+        }
     }
 
     private List<String> buttons(net.ofatech.helixcore.application.hud.HubSession.Tab tab, PlayerId player) {

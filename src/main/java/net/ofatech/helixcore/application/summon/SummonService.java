@@ -460,10 +460,13 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             on.execute(() -> {
                 try {
                     settle();
-                    due.forEach(this::writeGuarded);
                 } finally {
-                    synchronized (this) {
-                        writing = false;
+                    try {
+                        due.forEach(this::writeGuarded);
+                    } finally {
+                        synchronized (this) {
+                            writing = false;
+                        }
                     }
                 }
             });
@@ -493,41 +496,41 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                             || !unsettled.contains(one.id()))
                     .toList();
         }
-        for (Individual one : held) {
-            UUID leader = asked.find(one.group()).map(Group::owner).orElse(null);
-            if (leader != null ? leader.equals(one.heir()) : !asked.gone(one.group())) {
-                continue;
-            }
-            apart(
-                    one.id(),
-                    () -> unturned(turn -> claimed(one.id(), () -> {
-                        Individual now;
-                        synchronized (this) {
-                            now = records.get(one.id());
-                        }
-                        if (now == null || !one.group().equals(now.group())) {
-                            return noRecord();
-                        }
-                        Individual next = leader != null
-                                ? now.heldBy(now.group(), leader)
-                                : now.ownedBy(asked.lastOwner(now.group()).orElse(now.heir()));
-                        // Marked first, so that a save that throws waits too and is not tried every second.
-                        synchronized (this) {
-                            unsettled.add(one.id());
-                            written.put(one.id(), clock.instant());
-                        }
-                        boolean saved = save(next);
-                        if (saved) {
-                            synchronized (this) {
-                                unsettled.remove(one.id());
-                            }
-                        }
-                        if (saved && leader == null) {
-                            turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
-                        }
-                        return saved ? Result.success(next) : notSaved();
-                    })));
+        held.forEach(one -> apart(unsettling, one.id(), () -> settle(asked, one)));
+    }
+
+    private void settle(GroupService asked, Individual one) {
+        UUID leader = asked.find(one.group()).map(Group::owner).orElse(null);
+        if (leader != null ? leader.equals(one.heir()) : !asked.gone(one.group())) {
+            return;
         }
+        unturned(turn -> claimed(one.id(), () -> {
+            Individual now;
+            synchronized (this) {
+                now = records.get(one.id());
+            }
+            if (now == null || !one.group().equals(now.group())) {
+                return noRecord();
+            }
+            Individual next = leader != null
+                    ? now.heldBy(now.group(), leader)
+                    : now.ownedBy(asked.lastOwner(now.group()).orElse(now.heir()));
+            // Marked first, so that a save that throws waits too and is not tried every second.
+            synchronized (this) {
+                unsettled.add(one.id());
+                written.put(one.id(), clock.instant());
+            }
+            boolean saved = save(next);
+            if (saved) {
+                synchronized (this) {
+                    unsettled.remove(one.id());
+                }
+            }
+            if (saved && leader == null) {
+                turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
+            }
+            return saved ? Result.success(next) : notSaved();
+        }));
     }
 
     /**
@@ -556,16 +559,22 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
     }
 
-    // One record that cannot be written does not stop the others.
+    private final Set<UUID> unsettling = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<UUID> unwritable = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     private void writeGuarded(UUID id) {
-        apart(id, () -> write(id));
+        apart(unwritable, id, () -> write(id));
     }
 
-    private void apart(UUID id, Runnable work) {
+    // One record that fails does not stop the others, and is logged once until it works again.
+    private void apart(Set<UUID> failing, UUID id, Runnable work) {
         try {
             work.run();
+            failing.remove(id);
         } catch (RuntimeException | java.lang.Error e) {
-            errors.accept("Could not save the creature " + id, e);
+            if (failing.add(id)) {
+                errors.accept("Could not save the creature " + id, e);
+            }
         }
     }
 
@@ -1073,7 +1082,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
         try {
             // Before the next round: the chunk may be saved without the body at any moment.
-            on.execute(() -> write(dead.id()));
+            on.execute(() -> writeGuarded(dead.id()));
         } catch (RejectedExecutionException e) {
             // The server is stopping, and flush writes it.
         }
