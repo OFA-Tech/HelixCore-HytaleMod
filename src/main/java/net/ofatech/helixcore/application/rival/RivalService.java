@@ -746,7 +746,11 @@ public final class RivalService implements RivalsApi {
                 return;
             }
         }
-        notices.accept(debt.player(), tooSoon(debt));
+        notices.accept(debt.player(), alreadyOwed(debt));
+    }
+
+    private static String alreadyOwed(Owed debt) {
+        return "You are already owed a reward for this kind of rival, so you get none for " + debt.name() + ".";
     }
 
     private static String tooSoon(Owed debt) {
@@ -966,7 +970,7 @@ public final class RivalService implements RivalsApi {
         }
         Change ended = new Change(rival.end(), What.ENDED);
         onceSaved(() -> announce(ended));
-        dropped.forEach(debt -> onceSaved(() -> notices.accept(debt.player(), tooSoon(debt))));
+        dropped.forEach(debt -> onceSaved(() -> notices.accept(debt.player(), alreadyOwed(debt))));
         return true;
     }
 
