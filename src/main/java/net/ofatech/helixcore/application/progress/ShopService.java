@@ -54,15 +54,12 @@ public final class ShopService implements ShopApi {
             return Result.failure(Error.notFound("Shop.Unknown", "The shop does not sell " + offerId + "."));
         }
         // One buyer at a time, so two fast clicks cannot both pass the check with the same money.
-        synchronized (this) {
+        // The charge decides: it checks and takes in one step.
+        if (!energy.spend(player, offer.price().resource(), offer.price().amount())) {
             double has = energy.available(player, offer.price().resource());
-            if (has < offer.price().amount()
-                    || !energy.spend(
-                            player, offer.price().resource(), offer.price().amount())) {
-                return Result.failure(Error.conflict(
-                        "Shop.CannotAfford",
-                        offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
-            }
+            return Result.failure(Error.conflict(
+                    "Shop.CannotAfford",
+                    offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
         }
         actions.accept(player, offer.gives());
         signal.accept(player, "buy:" + offer.id());

@@ -75,7 +75,8 @@ public interface ItemsApi {
      * @param slotId the kind of slot
      * @param index which slot of that kind, from 0
      * @return the id of the item now in the slot, or {@code Accessory.NoSuchSlot}, {@code Accessory.EmptyHand},
-     *     {@code Accessory.DoesNotFit} or {@code Accessory.SlotTaken}
+     *     {@code Accessory.DoesNotFit}, {@code Accessory.SlotTaken} or
+     *     {@code Accessory.Busy} while an earlier move of theirs is not done
      */
     Result<String> equip(PlayerId player, String slotId, int index);
 
@@ -84,7 +85,7 @@ public interface ItemsApi {
      *
      * @param player the player
      * @param slotKey the slot's key, such as {@code ring#0}
-     * @return the id of the item given back, or {@code Accessory.EmptySlot}
+     * @return the id of the item given back, or {@code Accessory.EmptySlot}, {@code Accessory.CannotGive} or {@code Accessory.Busy}
      */
     Result<String> unequip(PlayerId player, String slotKey);
 

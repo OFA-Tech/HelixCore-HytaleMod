@@ -37,7 +37,7 @@ public final class ConstructService {
      * @return the blueprint, or {@code Constructs.BadName}, {@code Constructs.BadSize}, {@code Constructs.Empty},
      *     {@code Constructs.TooLarge} or {@code Constructs.Full}
      */
-    public synchronized Result<Blueprint> save(PlayerId player, String name, int size) {
+    public Result<Blueprint> save(PlayerId player, String name, int size) {
         if (name == null || !NAME.matcher(name).matches()) {
             return Result.failure(Error.validation(
                     "Constructs.BadName", "A construct's name is 1 to 32 letters, digits, spaces, - or _."));
@@ -56,6 +56,10 @@ public final class ConstructService {
                     "Constructs.TooLarge",
                     "That is " + cells.size() + " blocks; a construct has " + Blueprint.MOST_CELLS + " at most."));
         }
+        return keep(player, name, cells);
+    }
+
+    private synchronized Result<Blueprint> keep(PlayerId player, String name, List<Blueprint.Cell> cells) {
         Blueprint.State state = of(player);
         if (state.find(name).isEmpty() && state.saved().size() >= Blueprint.MOST_SAVED) {
             return Result.failure(Error.conflict(

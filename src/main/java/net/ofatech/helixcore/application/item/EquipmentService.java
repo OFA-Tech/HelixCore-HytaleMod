@@ -38,6 +38,7 @@ public final class EquipmentService implements ItemsApi {
     private final List<ItemPower> itemPowers = new CopyOnWriteArrayList<>();
     private final Entries<AccessorySlot> slots;
     private final Map<String, Set<String>> fits = new ConcurrentHashMap<>();
+    private final Set<PlayerId> moving = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<PlayerId, AccessorySlot.State> states = new ConcurrentHashMap<>();
     /** What each online player carried at the last look, so powers are only set again when it changes. */
     private final Map<PlayerId, Carried> seen = new HashMap<>();
@@ -219,7 +220,7 @@ public final class EquipmentService implements ItemsApi {
      * @param bagSlot the inventory slot, counted over the hotbar and then the storage
      * @return as {@link #equip}; {@code Accessory.DoesNotFit} when no free slot takes it
      */
-    public synchronized Result<String> equipFromBag(PlayerId player, int bagSlot) {
+    public Result<String> equipFromBag(PlayerId player, int bagSlot) {
         Optional<String> item = items.bag(player, bagSlot);
         if (item.isEmpty()) {
             return Result.failure(Error.validation("Accessory.EmptyHand", "There is no item there."));
@@ -236,7 +237,29 @@ public final class EquipmentService implements ItemsApi {
         return Result.failure(Error.validation("Accessory.DoesNotFit", "That item goes in no free accessory slot."));
     }
 
-    private synchronized Result<String> move(
+    // One move of a player at a time, by a mark and not a lock: the game is asked on the way, which waits for
+    // the player's world thread.
+    private Result<String> alone(PlayerId player, Supplier<Result<String>> move) {
+        if (!moving.add(player)) {
+            return Result.failure(Error.conflict("Accessory.Busy", "Your last accessory is still on its way."));
+        }
+        try {
+            return move.get();
+        } finally {
+            moving.remove(player);
+        }
+    }
+
+    private Result<String> move(
+            PlayerId player,
+            String slotId,
+            int index,
+            Supplier<Optional<String>> look,
+            Supplier<Optional<Stored>> take) {
+        return alone(player, () -> moveAlone(player, slotId, index, look, take));
+    }
+
+    private Result<String> moveAlone(
             PlayerId player,
             String slotId,
             int index,
@@ -272,7 +295,11 @@ public final class EquipmentService implements ItemsApi {
     }
 
     @Override
-    public synchronized Result<String> unequip(PlayerId player, String slotKey) {
+    public Result<String> unequip(PlayerId player, String slotKey) {
+        return alone(player, () -> unequipAlone(player, slotKey));
+    }
+
+    private Result<String> unequipAlone(PlayerId player, String slotKey) {
         AccessorySlot.State state = state(player);
         Stored item = slotKey == null ? null : state.items().get(slotKey);
         if (item == null) {

@@ -20,6 +20,7 @@ import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.ability.DiscoveryService;
 import net.ofatech.helixcore.application.action.ActionService;
+import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
@@ -32,9 +33,13 @@ import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.UniqueService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.LevelService;
+import net.ofatech.helixcore.application.progress.ShopService;
+import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.progress.TravelService;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Race;
@@ -48,9 +53,12 @@ import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute;
+import net.ofatech.helixcore.domain.model.progress.Offer;
+import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
 import net.ofatech.helixcore.domain.ports.BondStore;
+import net.ofatech.helixcore.domain.ports.ConstructWorld;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.GeneticsStore;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
@@ -81,6 +89,9 @@ class ServiceCallsTest {
                 return 1.0;
             }
             Locks.note(broken, method.getName());
+            if (gives == List.class) {
+                return List.of();
+            }
             return gives == double.class
                     ? (Object) 1.0
                     : gives == long.class ? (Object) 0L : gives == boolean.class ? (Object) false : null;
@@ -402,6 +413,25 @@ class ServiceCallsTest {
                 notices);
         travel.register(new Waypoint("town", "Town", "", 0, 0, 0, Optional.empty(), false));
         travel.discover(ANA, "town");
+
+        Locks.assertNone(broken);
+    }
+
+    @Test
+    void standingsTheShopAndConstructs() {
+        StandingService standings = new StandingService(TestTables.fresh(), memory(Standing.State.EMPTY));
+        standings.register("demo", 0, new Standing("fame", "Fame", 0, 10, List.of()));
+        standings.onChange((player, standing, by) -> Locks.note(broken, "changed"));
+        standings.add(ANA, "fame", 1);
+
+        ShopService shop =
+                new ShopService(TestTables.fresh(), watched(Energy.class), (player, done) -> {}, this::signal);
+        shop.register("demo", 0, new Offer("sword", "Sword", new Cost("mana", 1), List.of()));
+        shop.buy(ANA, "sword");
+
+        ConstructService constructs =
+                new ConstructService(memory(Blueprint.State.EMPTY), watched(ConstructWorld.class));
+        constructs.save(ANA, "hut", 2);
 
         Locks.assertNone(broken);
     }

@@ -11,7 +11,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
@@ -36,11 +38,13 @@ class EquipmentServiceTest {
     private final Map<Integer, Stored> bag = new HashMap<>();
     private Stored hand;
     private boolean canGive = true;
+    private final List<String> locked = new ArrayList<>();
+    private Runnable meanwhile = () -> {};
     private EquipmentService equipment;
 
     @BeforeEach
     void start() {
-        PlayerItems items = new PlayerItems() {
+        PlayerItems real = new PlayerItems() {
             @Override
             public Set<String> worn(PlayerId player) {
                 return worn;
@@ -76,9 +80,16 @@ class EquipmentServiceTest {
                 return canGive;
             }
         };
+        PlayerItems items = (PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PlayerItems.class}, (proxy, method, args) -> {
+                    locked.addAll(Locks.held());
+                    meanwhile.run();
+                    return method.invoke(real, args);
+                });
         PowersApi powers = (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
                     if (method.getName().equals("set")) {
+                        locked.addAll(Locks.held());
                         @SuppressWarnings("unchecked")
                         List<Contribution> gives = (List<Contribution>) args[2];
                         set.add(gives);
@@ -324,5 +335,24 @@ class EquipmentServiceTest {
         levels.clear();
         equipment.upgrade(ANA);
         assertThat(log).singleElement().asString().contains(ANA.value().toString(), "5.0", "coin", "Sword");
+    }
+
+    @Test
+    void theGameIsAskedWithNoLockHeldAndASecondMoveWaitsItsTurn() {
+        hand = new Stored("demo:power_ring", "{}");
+        List<Result<String>> second = new ArrayList<>();
+        meanwhile = () -> {
+            meanwhile = () -> {};
+            second.add(equipment.unequip(ANA, "ring#0"));
+        };
+
+        equipment.equip(ANA, "ring", 0);
+        equipment.refresh(ANA);
+        bag.put(3, new Stored("demo:power_ring", "{}"));
+        equipment.equipFromBag(ANA, 3);
+        equipment.unequip(ANA, "ring#0");
+
+        assertThat(second).extracting(result -> result.error().code()).containsExactly("Accessory.Busy");
+        assertThat(locked).isEmpty();
     }
 }

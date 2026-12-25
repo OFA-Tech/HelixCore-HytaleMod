@@ -9,6 +9,7 @@ import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -71,7 +72,15 @@ public final class StandingService implements StandingsApi {
     }
 
     @Override
-    public synchronized double add(PlayerId player, String standingId, double amount) {
+    public double add(PlayerId player, String standingId, double amount) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return changed(player, standingId, amount);
+            }
+        }
+    }
+
+    private double changed(PlayerId player, String standingId, double amount) {
         Standing standing = standings.get(standingId);
         if (standing == null) {
             return 0;
@@ -82,7 +91,7 @@ public final class StandingService implements StandingsApi {
         states.put(player, state);
         store.save(player, state);
         if (next != before) {
-            changed.change(player, standingId, next - before);
+            Later.run(() -> changed.change(player, standingId, next - before));
         }
         return next;
     }

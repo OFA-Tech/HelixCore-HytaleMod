@@ -396,7 +396,7 @@ class SystemServicesTest {
 
                     @Override
                     public boolean spend(PlayerId player, String resource, double amount) {
-                        if (purse.containsKey("refuses")) {
+                        if (purse.containsKey("refuses") || purse.getOrDefault(resource, 0.0) < amount) {
                             return false;
                         }
                         purse.merge(resource, -amount, Double::sum);
