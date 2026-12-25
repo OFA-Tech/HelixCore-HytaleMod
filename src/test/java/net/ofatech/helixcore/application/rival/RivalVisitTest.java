@@ -705,6 +705,18 @@ class RivalVisitTest {
     }
 
     @Test
+    void theRewardWaitsUntilTheRivalsEndIsOnDisk() {
+        UUID body = lastVisit();
+        queuedWriter();
+
+        assertThat(hit(body, ANA, true)).isEqualTo(Blow.LAST);
+        assertThat(paid).as("not on disk yet").isEmpty();
+        written();
+
+        assertThat(paid).containsExactly(ANA);
+    }
+
+    @Test
     void otherModsHearWhatHappens() {
         rivals.killed(BO, killer(new UUID(7, 7))).join();
         offline.add(BO);
