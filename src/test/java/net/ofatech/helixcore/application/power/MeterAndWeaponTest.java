@@ -451,7 +451,13 @@ class MeterAndWeaponTest {
         weapons.register(new Weapon("demo:sword", "Sword", "Weapon_Sword", Map.of(), one));
         weapons.register(new Weapon("demo:fist", "Fist", "", Map.of(), one));
 
-        var cards = net.ofatech.helixcore.application.hud.HubTabs.weapons(weapons, null)
+        var cards = net.ofatech.helixcore.application.hud.HubTabs.weapons(
+                        weapons,
+                        new net.ofatech.helixcore.application.progress.ProgressService(
+                                TestTables.fresh(),
+                                memory(net.ofatech.helixcore.domain.model.progress.SkillTree.State.EMPTY),
+                                memory(net.ofatech.helixcore.domain.model.progress.Quest.State.EMPTY),
+                                powers))
                 .page(ANA)
                 .cards();
 

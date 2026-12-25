@@ -161,10 +161,14 @@ class ConstructsTest {
         after.tick();
         assertThat(blocks).containsEntry(1, "Ice");
         assertThat(file).hasSize(1);
+        // Something else built meanwhile writes the file again, with the block still waiting.
+        after.place("w", cells(5), "Ice", MINUTE);
+        after.tick();
+        assertThat(file).extracting(ConstructBlock::x).containsExactlyInAnyOrder(1, 5);
 
         worldThere = true;
         after.tick();
         assertThat(blocks).containsEntry(1, null);
-        assertThat(file).isEmpty();
+        assertThat(file).extracting(ConstructBlock::x).containsExactly(5);
     }
 }
