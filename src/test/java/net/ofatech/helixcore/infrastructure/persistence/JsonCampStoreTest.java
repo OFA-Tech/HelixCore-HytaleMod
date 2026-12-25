@@ -1,0 +1,95 @@
+package net.ofatech.helixcore.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.ofatech.controlcore.api.SaveFormat;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Member;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class JsonCampStoreTest {
+
+    @TempDir
+    Path folder;
+
+    private final TestSaves saves = new TestSaves();
+
+    private JsonCampStore store() {
+        return new JsonCampStore(file -> saves.file(file, JsonCampStore.FORMAT), folder, (message, error) -> {});
+    }
+
+    private static Camp camp() {
+        BlockSpot spot = new BlockSpot("default", 1, 64, 2);
+        var member = new Member(UUID.randomUUID(), "chief", Duration.ofHours(1), Duration.ofHours(2), 1.5);
+        var cell = new Felling.Cell(spot, "Wood_Oak_Trunk", Map.of("wood", 1), true);
+        var debt = new Felling(spot, "Plant_Sapling_Oak", List.of(cell), Duration.ofSeconds(3), true);
+        var planted = new Felling(spot, null, List.of(cell), Duration.ZERO, false);
+        Camp founded = Camp.founded(UUID.randomUUID(), "trork", "trork", spot);
+        return new Camp(
+                founded.id(),
+                "trork",
+                "trork",
+                spot,
+                Camp.State.STOPPED,
+                List.of(member),
+                Map.of("wood", 7),
+                List.of(debt),
+                List.of(planted));
+    }
+
+    @Test
+    void aCampComesBackWhole() {
+        Camp camp = camp();
+        JsonCampStore store = store();
+        store.load();
+        assertThat(store.save(camp)).isTrue();
+        saves.restart();
+
+        assertThat(store().load()).containsExactly(camp);
+    }
+
+    @Test
+    void aDamagedOrNewerFileIsLeftAloneAndTheOthersLoad() throws IOException {
+        Camp good = camp();
+        UUID damaged = UUID.randomUUID();
+        UUID newer = UUID.randomUUID();
+        JsonCampStore store = store();
+        store.load();
+        store.save(good);
+        Files.writeString(folder.resolve(damaged + ".json"), "{\"id\":");
+        saves.file(folder.resolve(newer + ".json"), SaveFormat.version(2).upgrade(1, old -> old))
+                .write("{\"id\":\"" + newer + "\"}");
+        saves.restart();
+
+        JsonCampStore again = store();
+        assertThat(again.load()).containsExactly(good);
+        for (UUID id : List.of(damaged, newer)) {
+            Camp other = Camp.founded(id, "trork", "trork", good.centre());
+            assertThat(again.save(other)).as("save over " + id).isFalse();
+            assertThat(again.delete(id)).as("delete " + id).isFalse();
+        }
+        assertThat(Files.readString(folder.resolve(newer + ".json"))).doesNotContain("trork");
+    }
+
+    @Test
+    void aRemovedCampsFileGoes() {
+        Camp camp = camp();
+        JsonCampStore store = store();
+        store.load();
+        store.save(camp);
+
+        assertThat(store.delete(camp.id())).isTrue();
+        saves.restart();
+        assertThat(store().load()).isEmpty();
+    }
+}

@@ -1,0 +1,132 @@
+package net.ofatech.helixcore.infrastructure.persistence;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.TypeAdapter;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import net.ofatech.controlcore.api.Save;
+import net.ofatech.controlcore.api.SaveFormat;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.ports.CampStore;
+
+/** One file per camp, {@code tribes/<id>.json}. A file that cannot be read, or is newer, is never written or deleted. */
+public final class JsonCampStore implements CampStore {
+
+    public static final SaveFormat FORMAT = SaveFormat.version(1);
+
+    private static final Gson GSON = new GsonBuilder()
+            .registerTypeAdapter(
+                    Duration.class,
+                    new TypeAdapter<Duration>() {
+                        @Override
+                        public void write(JsonWriter out, Duration value) throws IOException {
+                            out.value(value.toMillis());
+                        }
+
+                        @Override
+                        public Duration read(JsonReader in) throws IOException {
+                            return Duration.ofMillis(in.nextLong());
+                        }
+                    }.nullSafe())
+            .create();
+    private static final String JSON = ".json";
+
+    private final Function<Path, Save> files;
+    private final Path folder;
+    private final BiConsumer<String, Throwable> errors;
+    private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
+    private final Set<UUID> broken = new HashSet<>();
+
+    public JsonCampStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
+        this.files = files;
+        this.folder = folder;
+        this.errors = errors;
+    }
+
+    @Override
+    public synchronized List<Camp> load() {
+        broken.clear();
+        List<Camp> read = new ArrayList<>();
+        if (!Files.isDirectory(folder)) {
+            return read;
+        }
+        try (Stream<Path> found = Files.list(folder)) {
+            found.forEach(file -> {
+                String name = file.getFileName().toString();
+                if (name.length() != 36 + JSON.length() || !name.endsWith(JSON)) {
+                    return;
+                }
+                UUID id;
+                try {
+                    id = UUID.fromString(name.substring(0, 36));
+                } catch (IllegalArgumentException e) {
+                    return;
+                }
+                Camp camp = read(id);
+                if (camp == null) {
+                    broken.add(id);
+                } else {
+                    read.add(camp);
+                }
+            });
+        } catch (IOException e) {
+            errors.accept("Could not list the camps in " + folder, e);
+        }
+        return read;
+    }
+
+    private Camp read(UUID id) {
+        try {
+            Camp camp =
+                    save(id).read().map(json -> GSON.fromJson(json, Camp.class)).orElse(null);
+            return camp != null && camp.id().equals(id) ? camp : null;
+        } catch (RuntimeException e) {
+            errors.accept("Could not read " + file(id) + "; it is left as it is", e);
+            return null;
+        }
+    }
+
+    @Override
+    public synchronized boolean save(Camp camp) {
+        return !broken.contains(camp.id())
+                && SavedJson.write(save(camp.id()), GSON.toJson(camp), "a camp", file(camp.id()), errors);
+    }
+
+    @Override
+    public synchronized boolean delete(UUID id) {
+        if (broken.contains(id)) {
+            return false;
+        }
+        try {
+            Files.deleteIfExists(file(id));
+            saves.remove(id);
+            return true;
+        } catch (IOException e) {
+            errors.accept("Could not delete " + file(id), e);
+            return false;
+        }
+    }
+
+    private Path file(UUID id) {
+        return folder.resolve(id + JSON);
+    }
+
+    private Save save(UUID id) {
+        return saves.computeIfAbsent(id, key -> files.apply(file(key)));
+    }
+}
