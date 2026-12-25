@@ -2,7 +2,7 @@
 
 > **Hold: do not publish.** This design builds on creature memory, which waits for the patent lawyer together with rivals. Do not push or merge a branch that has this file in its history until that review is done.
 
-Date: 2026-12-24. Status: **draft, waiting for the lead**. No code yet.
+Date: 2026-12-24. Status: **approved by the lead with changes; step 1 being built**.
 
 Marks: **[call]** is my proposal and can be changed. **[source]** was read in Hytale's 0.8.3 source and never run. **[game]** can only be proven in a running game. Everything else describes the code as it is.
 
@@ -46,7 +46,7 @@ Only **individuals**: named, tamed, owned on purpose, in a tribe or in a family.
 | Group owner disbands | Goes to the group's last leader, as its contracts do |
 | The mod that added its kind is gone | Kept and dormant; the owner or an admin can release it |
 
-**Limits [call]:** 30 per player, 200 per group, 5000 on the server, each a setting. At a limit, making one more is refused with the reason. Nothing is ever deleted to make room. Dead entries count only against the server limit; the oldest one with no living relative is dropped first.
+**Limits [call]:** 30 per player, 200 per group, 5000 on the server, each a setting. At a limit, making one more is refused with the reason. Nothing is ever deleted to make room. Dead entries count only against the server limit; only when room is needed, the oldest one with no living relative is dropped.
 
 ## Finding the body again
 
@@ -66,27 +66,33 @@ Only **individuals**: named, tamed, owned on purpose, in a tribe or in a family.
 
 ## Never two bodies
 
+Every new body gets a random id, its **generation**. A counter would repeat after an older data folder is restored or a world is copied. The body carries that id, its record's id if it has one, and whether it is a summon or an adopted creature. HelixCore keeps in memory which body is live for each, and in which world.
+
 When a body with our component loads:
 
-| Its generation against the record | Action |
+| Case | Action |
 |---|---|
-| Equal, record says out | It is the one |
-| Lower, or the record says away or dead | Remove it |
-| Higher (the data folder was restored from an older backup) | Leave it, log it |
-| No record, or the record is damaged | Leave it, do nothing, log it. Never remove on doubt |
+| It is the live one passing through: a teleport to another world or a role change hands over the very same component | Keep it, note its new world |
+| It was unloaded and loads again in the world it left | Keep it |
+| Any other body of the same record, or a second copy with the same id, in either order of loading | Remove it |
+| Not out any more (sent away, released, replaced, owner gone, server restarted) | A summon is removed; an adopted creature stays and loses our component |
+| The record file is there but unreadable, or from a newer version | Leave it, log it |
 
-Making a body: raise the generation and give the body an id **[call, as rivals do]**, **save the record, then spawn**. Saving runs off the world thread, and nothing waits for it.
+A record with no file is the fourth row: released. Removing an extra body is not a death: no drops, no kill credit, no experience, no signal to addons.
 
-A crash, case by case:
+Between leaving one world and arriving in another, a body still counts as out.
 
-| The crash leaves | Result |
-|---|---|
-| Record saved, new body not yet in a saved chunk | The record says out and nothing is there; the next call makes a new one |
-| Old chunk with the body from before a call | Lower generation, removed |
-| Old chunk with a creature that has since died | Record says dead, removed |
-| Death not yet saved | It is alive again. Acceptable: nothing is copied, because drops never come from the record |
+**Unnamed summons** follow the same table: a body stays only if its owner is online, still has that very body out, and has called no replacement. Removing one never lowers the number of summons owned. A summon that leaves with its owner does not stay out over a restart.
 
-A death whose save fails waits and is tried again, as contract kills do.
+**Making a body:** save the record with the new id, then spawn. If the save fails, nothing is spawned and the player is told why. If the spawn fails, the record goes back to away. Two quick calls make one body.
+
+**Calling while one is unloaded:** if every owned one is out and one of them is unloaded, the call replaces it.
+
+## Names
+
+One line, at most 32 characters: letters, digits, spaces, apostrophe, hyphen and full stop, so no markup. One check serves screen, command and API. An admin can reset a name to none.
+
+## Gear
 
 ## Gear
 
@@ -139,12 +145,20 @@ Admins see and change all. A creature of a group that hides its members never te
 
 ## Order of work
 
-1. **Named summons.** A player names a summon; it keeps name and level across calls, unloads and restarts, and never has two bodies. Records, generations, screen, command, API. No gear, no relationships, no groups. This also fixes the summon fault above for named ones; I would fix it for unnamed ones in the same step, by putting the same component with "no record" on them and removing any that loads without an owner who has it out.
+1. **Named summons, and the fix for unnamed ones.** A player names a summon; the name stays across calls, unloads and restarts, and it never has two bodies. A summon has no level of its own yet. Screen, command and API, in en-US, pt-BR and es-ES. Nothing from creature memory or rivals except the shared spawn helper, and rivals behave exactly as before. No gear, relationships or groups.
 2. Memory and level move into the record; adopting a world creature.
 3. Group and tribe owners, relationships, addon fields.
 4. Gear, after the contract item crash test.
 
+The cost of 5000 record files at start and in memory is measured by a test; if it is slow, records are read only when needed.
+
+## Open questions for the owner, for the pets design
+
+- Is a dead pet gone for good? Players feel this rule. Step 1 has only summons, which return.
+
 ## Decisions for the lead
+
+All eight approved as recommended, 2026-12-24.
 
 1. The record is the truth and the body is disposable. Recommended: yes.
 2. One file per record. ControlCore keeps one entry per opened file, so thousands of records mean thousands of entries; the other way is one file per owner, where giving one away writes two. Recommended: one per record.
