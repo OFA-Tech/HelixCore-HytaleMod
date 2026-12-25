@@ -812,8 +812,12 @@ public final class HubTabs {
                             ? say(player, Text.key("helixcore.hub.hand_in", "Hand in"))
                             : signable ? say(player, Text.key("helixcore.hub.sign", "Sign")) : "",
                     owes ? "contract-handin" + target : signable ? "contract-sign" + target : "",
-                    signable,
-                    ContractWords.stakes(contract)));
+                    owes || signable,
+                    owes
+                            ? say(
+                                    player,
+                                    Text.key("helixcore.hub.hand_in_stakes", "What you hold is handed in for good."))
+                            : ContractWords.stakes(contract)));
             if (!signs || !contract.open() || contract.cancelAgreed().contains(side)) {
                 continue;
             }

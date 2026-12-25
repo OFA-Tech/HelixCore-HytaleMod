@@ -2981,6 +2981,9 @@ public final class Main extends JavaPlugin {
                                 + " /hx-hub does the same.")
                         .defaultKeys(Key.ALT, GameAction.ABILITY_4)
                         .onPress(hub::open));
+        irreversible.onlyWhen(
+                "hx-construct-save",
+                (player, args) -> designs.of(player).find(args.get(0)).isPresent());
         command(
                 "hx-construct-save",
                 "Saves the shape of what is built in front of you as a construct",

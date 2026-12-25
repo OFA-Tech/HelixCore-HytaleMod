@@ -15,7 +15,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-abilities` | Lists the abilities, yours and your slots |
 | `/hx-slot <slot> <ability>` | Puts one of your abilities in a slot (1 to 6) |
 | `/hx-mode <ability>` | Switches one of your abilities to its next mode |
-| `/hx-construct-save <name> <size>` | Saves the shape of what is built in front of you as a construct (size 1 to 9) |
+| `/hx-construct-save <name> <size>` | Saves the shape of what is built in front of you as a construct (size 1 to 9). Asks again only when it would replace a saved one |
 | `/hx-construct-choose <name>` | Chooses the construct your construct power builds |
 | `/hx-construct-delete <name>` | Deletes one of your saved constructs. Use it twice within 30 seconds |
 | `/hx-wheel` | Opens the wheel of all your powers |
@@ -169,7 +169,7 @@ With several groups, these commands act on the group you selected; that is your 
 | `/hx-group-accept` | Joins the group you were last invited to |
 | `/hx-group-request <player>` | Asks to join that player's group, if it is open |
 | `/hx-group-hide <group>` | Hides that you are in a secret group |
-| `/hx-group-show <group>` | Shows that you are in it again |
+| `/hx-group-show <group>` | Shows that you are in it again. Use it twice within 30 seconds |
 | `/hx-faction` | Shows your selected group's faction and the offers to it |
 | `/hx-faction-invite <player> <name> [--group=<name>]` | Asks that player's main group to join your faction, or to found one with that name |
 | `/hx-faction-accept <player> [--group=<name>]` | Accepts their offer; says what ends and asks again |
@@ -211,7 +211,7 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 | `/hx-contract-sign <number>` | Shows the whole contract; the same command again within 30 seconds signs it |
 | `/hx-contract-withdraw <number>` | Takes back or turns down a contract that not both groups signed. Use it twice within 30 seconds |
 | `/hx-contract-cancel <number>` | Asks to cancel a signed contract, or agrees to it. Use it twice within 30 seconds |
-| `/hx-contract-handin <number>` | Hands in the stack in your hand |
+| `/hx-contract-handin <number>` | Hands in the stack in your hand. Use it twice within 30 seconds |
 | `/hx-contract-collect` | Gives you what waits for your group, then what waits for you |
 
 For admins (`ofatech.helixcore.admin`):
@@ -239,12 +239,12 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-use <ability>` | Uses one of your abilities without a key |
 | `/hx-trait <trait> <value>` | Gives you a trait bonus until you leave; 0 takes it away |
 | `/hx-form <form>` | Puts you in a form; `none` ends it |
-| `/hx-race <race>` | Starts your character over as a race |
+| `/hx-race <race>` | Starts your character over as a race. Use it twice within 30 seconds |
 | `/hx-gene-express <gene> <active\|dormant\|suppressed>` | Switches one of your genes |
 | `/hx-gene-reveal <gene>` | Reveals a dormant gene you carry |
 | `/hx-gene-mutate <gene> <first> <second>` | Rewrites the two alleles of one of your genes |
-| `/hx-transmit <player> <gene>` | Passes one of your genes to another player, as a bite does |
-| `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players |
+| `/hx-transmit <player> <gene>` | Passes one of your genes to another player, as a bite does. Use it twice within 30 seconds |
+| `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players. Use it twice within 30 seconds |
 | `/hx-xp <amount>` | Gives you experience |
 | `/hx-points <points>` | Gives you skill points |
 | `/hx-standing <standing> <amount>` | Moves one of your standings, such as karma |
@@ -265,7 +265,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now, and ends that player's rivals. Takes an online player's name, or a player id for someone offline. Use it twice within 30 seconds |
 | `/hx-encounters` | Lists the encounters you can start and, with numbers, the ones that run. This and the next two need `ofatech.helixcore.encounters` instead |
 | `/hx-encounter-start <encounter>` | Starts an encounter where you stand |
-| `/hx-encounter-stop <number>` | Stops the encounter with that number in the list you were last shown, and removes the creatures it spawned |
+| `/hx-encounter-stop <number>` | Stops the encounter with that number in the list you were last shown, and removes the creatures it spawned. Use it twice within 30 seconds |
 | `/hx-rivals` | Lists every rival with a number. This and the next three need `ofatech.helixcore.rivals` instead |
 | `/hx-rival-send <number>` | Sends the rival with that number to its player now |
 | `/hx-rival-end <number>` | Ends the rival with that number for good. Use it twice within 30 seconds |

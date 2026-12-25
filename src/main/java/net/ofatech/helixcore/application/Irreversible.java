@@ -1,9 +1,11 @@
 package net.ofatech.helixcore.application;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -122,6 +124,51 @@ public final class Irreversible {
                                     "{name} loses the choice made in {group}, with what it gives."),
                             List.of("name", "group"))),
             Map.entry(
+                    "hx-race",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.race",
+                                    "You start over as {name}: the genes you have now are gone."),
+                            List.of("name"))),
+            Map.entry(
+                    "hx-heir",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.heir",
+                                    "Your genes are replaced by those of a child of {mother} and {father}."),
+                            List.of("mother", "father"))),
+            Map.entry(
+                    "hx-transmit",
+                    new Stakes(
+                            Text.key("helixcore.sure.transmit", "{name} gets your gene {gene}, over what they carry."),
+                            List.of("name", "gene"))),
+            Map.entry(
+                    "hx-encounter-stop",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.encounter_stop",
+                                    "Encounter {name} stops and its creatures are removed."),
+                            List.of("name"))),
+            Map.entry(
+                    "hx-group-show",
+                    new Stakes(
+                            Text.key("helixcore.sure.group_show", "Everybody will see that you are in {name}."),
+                            List.of("name"))),
+            Map.entry(
+                    "hx-contract-handin",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.contract_handin",
+                                    "The stack in your hand is handed in to contract {name}."),
+                            List.of("name"))),
+            Map.entry(
+                    "hx-construct-save",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.construct_overwrite",
+                                    "The saved construct {name} is replaced by what is in front of you."),
+                            List.of("name"))),
+            Map.entry(
                     "hx-revoke",
                     new Stakes(
                             Text.key(
@@ -143,6 +190,13 @@ public final class Irreversible {
         this.selected = selected;
     }
 
+    private final Map<String, BiPredicate<PlayerId, List<String>>> onlyWhen = new HashMap<>();
+
+    /** For a command that loses something only sometimes: it asks only when {@code loses} says so. */
+    public void onlyWhen(String command, BiPredicate<PlayerId, List<String>> loses) {
+        onlyWhen.put(command, loses);
+    }
+
     public static Set<String> commands() {
         return STAKES.keySet();
     }
@@ -155,7 +209,9 @@ public final class Irreversible {
             return handler;
         }
         return (player, args) -> {
-            if (confirmations.confirmed(player, command + args + selected.apply(player))) {
+            var loses = onlyWhen.get(command);
+            if (loses != null && !loses.test(player, args)
+                    || confirmations.confirmed(player, command + args + selected.apply(player))) {
                 return handler.apply(player, args);
             }
             Text says = stakes.says();

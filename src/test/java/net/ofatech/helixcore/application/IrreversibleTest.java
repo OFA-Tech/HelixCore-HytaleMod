@@ -75,6 +75,15 @@ class IrreversibleTest {
     }
 
     @Test
+    void aCommandThatLosesSomethingOnlySometimesAsksOnlyThen() {
+        irreversible.onlyWhen("hx-construct-save", (player, args) -> args.get(0).equals("kept"));
+        var save = guarded("hx-construct-save");
+
+        assertThat(save.apply(ANA, List.of("new", "3"))).isEqualTo("done");
+        assertThat(save.apply(ANA, List.of("kept", "3"))).contains("kept", "replaced");
+    }
+
+    @Test
     void otherCommandsActAtOnce() {
         assertThat(guarded("hx-group-open").apply(ANA, List.of())).isEqualTo("done");
     }
@@ -87,7 +96,9 @@ class IrreversibleTest {
 
         assertThat(Irreversible.commands())
                 .isNotEmpty()
-                .allSatisfy(name -> assertThat(registered).contains("\"" + name + "\""));
+                .allSatisfy(name -> assertThat(registered)
+                        // Only these ways of registering put the guard on; slowCommand and register do not.
+                        .containsPattern("(\\b(command|groupCommand)|commands\\.add)\\(\\s*\"" + name + "\","));
         assertThat(registered).contains("irreversible.guard(name, handler)");
     }
 }
