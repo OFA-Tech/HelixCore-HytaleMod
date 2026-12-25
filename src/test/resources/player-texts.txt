@@ -51,7 +51,7 @@ application/progress/TrainingService.java 3
 application/progress/TravelService.java 4
 application/rival/RivalService.java 2
 application/rival/RivalSettings.java 4
-application/runtime/HelixCommands.java 61
+application/runtime/HelixCommands.java 22
 application/summon/NameCommands.java 16
 application/summon/SummonService.java 20
 application/summon/SummonSettings.java 6
