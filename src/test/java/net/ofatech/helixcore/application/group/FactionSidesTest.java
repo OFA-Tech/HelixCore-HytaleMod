@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -32,7 +33,7 @@ class FactionSidesTest {
     private static final PlayerId DEE = player(4);
 
     private final MemoryGroupStore store = new MemoryGroupStore();
-    private final Instant now = Instant.parse("2026-12-24T12:00:00Z");
+    private Instant now = Instant.parse("2026-12-24T12:00:00Z");
     private GroupService groups;
     private FactionsApi factions;
     private String ana;
@@ -153,6 +154,54 @@ class FactionSidesTest {
         assertThat(groups.between(bo, cy)).isEmpty();
         assertThat(groups.offers(ANA, ana)).isEmpty();
         assertThat(store.saved.relations()).isEmpty();
+    }
+
+    @Test
+    void theFoundersOwnRelationsEndToo() {
+        groups.offer(ANA, ana, cy, Relation.Kind.ALLY).value();
+        groups.offer(CY, cy, ana, Relation.Kind.ALLY).value();
+
+        pact();
+
+        assertThat(store.saved.relations()).isEmpty();
+    }
+
+    @Test
+    void whatTheFactionSharedIsSharedByTheLastGroup() {
+        pact();
+        groups.offer(ANA, ana, cy, Relation.Kind.PARTNER).value();
+        groups.offer(CY, cy, ana, Relation.Kind.PARTNER).value();
+        groups.benefits(ANA, ana, cy, Set.of(Relation.Benefit.ONLINE)).value();
+        groups.benefits(CY, cy, ana, Set.of(Relation.Benefit.ONLINE)).value();
+
+        factions.leave(BO, bo).value();
+
+        assertThat(groups.partnersOnline(CY, cy)).containsExactly(ANA.value());
+    }
+
+    @Test
+    void aWarThatIsBeingFoughtIsNotAnnouncedAgain() {
+        pact();
+        groups.war(ANA, ana, cy).value();
+        List<Relation.Step> heard = new ArrayList<>();
+        now = now.plus(Duration.ofDays(3));
+        groups.tick();
+        groups.onRelation(change -> heard.add(change.step()));
+
+        groups.disband(BO, bo).value();
+        groups.tick();
+
+        assertThat(heard).isEmpty();
+    }
+
+    @Test
+    void theLastInviteeGoneLeavesTheWarToWhoRemains() {
+        pact();
+        groups.war(CY, cy, ana).value();
+
+        groups.leave(BO, bo).value();
+
+        assertThat(groups.waiting(BO)).isPresent();
     }
 
     @Test
