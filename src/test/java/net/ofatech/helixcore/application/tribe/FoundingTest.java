@@ -139,6 +139,11 @@ class FoundingTest {
         founding.generated(WORLD, SEED, column(cellX)[0], column(cellX)[1]);
     }
 
+    private static void generateIn(Founding founding, String world) {
+        int[] spot = Founding.spot(SEED, world, 0, 0, 200);
+        founding.generated(world, SEED, Math.floorDiv(spot[0], 32), Math.floorDiv(spot[1], 32));
+    }
+
     private Founding generated() {
         Founding founding = founding();
         generate(founding, 0);
@@ -280,9 +285,9 @@ class FoundingTest {
     @Test
     void otherWorldsInstancesAndNewCampsOffNoteNothing() {
         Founding founding = founding();
-        founding.generated("nether", SEED, column(0)[0], column(0)[1]);
+        generateIn(founding, "nether");
         rules = rules.withWorlds(Set.of(WORLD, "instance-dungeon"));
-        founding.generated("instance-dungeon", SEED, column(0)[0], column(0)[1]);
+        generateIn(founding, "instance-dungeon");
         rules = rules.withNewCamps(false);
         generate(founding, 0);
 
