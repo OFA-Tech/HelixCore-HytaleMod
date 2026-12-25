@@ -381,6 +381,10 @@ public final class AbilityService implements AbilitiesApi {
         List<Runnable> after = new ArrayList<>();
         try {
             synchronized (session) {
+                // Left while the checks ran: what this session holds is old and must not be saved.
+                if (sessions.get(player) != session) {
+                    return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
+                }
                 if (!session.owns(ability.id())) {
                     return Result.failure(notOwned(ability));
                 }

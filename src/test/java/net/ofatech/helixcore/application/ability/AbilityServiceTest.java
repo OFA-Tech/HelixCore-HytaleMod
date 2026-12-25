@@ -345,6 +345,19 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aPlayerWhoLeftWhileTheChecksRanDoesNotUseTheAbilityFromTheOldSession() {
+        abilities.grant(ANA, "demo:jab");
+        abilities.beforeUse((player, ability) -> {
+            abilities.forget(ANA);
+            return Optional.empty();
+        });
+
+        assertThat(abilities.use(ANA, "demo:jab").error().code()).isEqualTo("Ability.Interrupted");
+
+        assertThat(store.load(ANA).instance("demo:jab").mastery()).isZero();
+    }
+
+    @Test
     void aPressWhileAChargeWaitsIsNeitherChargedNorUsed() {
         kickGranted();
         abilities.grant(ANA, "demo:jab");
