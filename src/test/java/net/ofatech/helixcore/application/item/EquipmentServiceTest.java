@@ -459,10 +459,11 @@ class EquipmentServiceTest {
 
             @Override
             public boolean trySave(PlayerId player, AccessorySlot.State state) {
-                if (saving[0]) {
+                boolean works = saving[0] && !player.equals(cannotSave);
+                if (works) {
                     saved.put(player, state);
                 }
-                return saving[0];
+                return works;
             }
         };
         PlayerItems items = (PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
@@ -613,6 +614,34 @@ class EquipmentServiceTest {
         service.tick();
 
         assertThat(saved.get(ANA).waiting()).extracting(Stored::itemId).containsExactly("demo:other");
+    }
+
+    // The one player whose saves keep failing while the others work.
+    private PlayerId cannotSave;
+
+    @Test
+    void whoeverWasSavedMeanwhileTakesNoPlaceAmongThoseStillWaiting() {
+        boolean[] saving = {false};
+        EquipmentService service = again(saving);
+        PlayerId unlucky = PlayerId.of(new UUID(2, 0));
+        cannotSave = unlucky;
+        changesInTheHandWithAFullBag(service, unlucky);
+        service.forget(unlucky);
+        for (int number = 1; number <= 99; number++) {
+            PlayerId player = PlayerId.of(new UUID(1, number));
+            changesInTheHandWithAFullBag(service, player);
+            service.forget(player);
+        }
+        saving[0] = true;
+        service.tick();
+        saving[0] = false;
+
+        PlayerId next = PlayerId.of(new UUID(3, 0));
+        changesInTheHandWithAFullBag(service, next);
+        service.forget(next);
+
+        assertThat(log).noneMatch(line -> line.contains("is lost"));
+        assertThat(service.waiting(unlucky)).isNotEmpty();
     }
 
     @Test

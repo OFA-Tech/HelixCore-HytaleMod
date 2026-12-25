@@ -348,7 +348,7 @@ public final class EquipmentService implements ItemsApi {
             return Result.failure(Error.conflict("Accessory.CannotGive", "Make room in your inventory first."));
         }
         states.put(player, next);
-        unsaved.remove(player);
+        savedNow(player);
         refresh(player);
         return Result.success(item.itemId());
     }
@@ -434,7 +434,7 @@ public final class EquipmentService implements ItemsApi {
                 .forEach(player -> alone(player, () -> {
                     AccessorySlot.State left = unsaved.get(player);
                     if (left != null && store.trySave(player, left)) {
-                        unsaved.remove(player);
+                        savedNow(player);
                     }
                     return Result.success("");
                 }));
@@ -462,7 +462,7 @@ public final class EquipmentService implements ItemsApi {
                 return Result.success("");
             }
             states.replace(player, next);
-            unsaved.remove(player);
+            savedNow(player);
             return Result.success(back.itemId());
         });
     }
@@ -498,11 +498,17 @@ public final class EquipmentService implements ItemsApi {
     private void keep(PlayerId player, AccessorySlot.State next) {
         states.put(player, next);
         if (store.trySave(player, next)) {
-            unsaved.remove(player);
+            savedNow(player);
         } else if (unsaved.put(player, next) == null) {
             log.accept("The accessories of " + player.value() + " are in memory only until they can be saved: worn "
                     + next.items() + ", waiting " + next.waiting());
         }
+    }
+
+    // On disk now, so no longer one of the few kept in memory. "away" is only touched under the monitor.
+    private synchronized void savedNow(PlayerId player) {
+        unsaved.remove(player);
+        away.remove(player);
     }
 
     private AccessorySlot.State state(PlayerId player) {
