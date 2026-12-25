@@ -178,7 +178,7 @@ class RivalServiceTest {
     void whatKilledAPlayerCanBecomeTheirRival() {
         RivalService rivals = started();
 
-        Rival made = rivals.killed(ANA, WOLF).orElseThrow();
+        Rival made = rivals.killed(ANA, WOLF).join().orElseThrow();
 
         assertThat(made.player()).isEqualTo(ANA);
         assertThat(made.role()).isEqualTo("Example_Role");
@@ -196,27 +196,31 @@ class RivalServiceTest {
         RivalService rivals = started();
         kept.works = false;
 
-        assertThat(rivals.killed(ANA, WOLF))
+        assertThat(rivals.killed(ANA, WOLF).join())
                 .as("so the creature stays in the world")
                 .isEmpty();
         assertThat(rivals.all()).isEmpty();
-        assertThat(told).isEmpty();
+        assertThat(told).containsExactly("1 A rival could not be saved, so none was made.");
     }
 
     @Test
     void nothingThatBelongsToAFightOrToSomeoneBecomesARival() {
         RivalService rivals = started();
 
-        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, true, false, false, false)))
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, true, false, false, false))
+                        .join())
                 .as("of an encounter, or called by a player")
                 .isEmpty();
-        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, true, false, false)))
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, true, false, false))
+                        .join())
                 .as("a boss")
                 .isEmpty();
-        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, false, true, false)))
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, false, true, false))
+                        .join())
                 .as("tamed")
                 .isEmpty();
-        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, false, false, true)))
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Example_Role", 7, false, false, false, true))
+                        .join())
                 .as("in a dungeon")
                 .isEmpty();
     }
@@ -249,34 +253,35 @@ class RivalServiceTest {
         RivalService rivals = started();
 
         on = false;
-        assertThat(rivals.killed(ANA, WOLF)).as("switched off").isEmpty();
+        assertThat(rivals.killed(ANA, WOLF).join()).as("switched off").isEmpty();
         on = true;
         level = 4;
-        assertThat(rivals.killed(ANA, WOLF)).as("too new").isEmpty();
+        assertThat(rivals.killed(ANA, WOLF).join()).as("too new").isEmpty();
         level = 5;
         dueling = true;
-        assertThat(rivals.killed(ANA, WOLF)).as("in a duel").isEmpty();
+        assertThat(rivals.killed(ANA, WOLF).join()).as("in a duel").isEmpty();
         dueling = false;
         choices.put(ANA, new RivalChoice(true));
-        assertThat(rivals.killed(ANA, WOLF)).as("wants none").isEmpty();
+        assertThat(rivals.killed(ANA, WOLF).join()).as("wants none").isEmpty();
         choices.clear();
         roll = 0.25;
-        assertThat(rivals.killed(ANA, WOLF)).as("no luck").isEmpty();
+        assertThat(rivals.killed(ANA, WOLF).join()).as("no luck").isEmpty();
         roll = 0.24;
-        assertThat(rivals.killed(ANA, new Killer(BODY, "Other_Role", 7, false, false, false, false)))
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Other_Role", 7, false, false, false, false))
+                        .join())
                 .as("a kind that never does")
                 .isEmpty();
-        assertThat(rivals.killed(ANA, WOLF)).isPresent();
+        assertThat(rivals.killed(ANA, WOLF).join()).isPresent();
     }
 
     @Test
     void aPlayerHasAtMostThreeWithDifferentNamesWhileThereAreSome() {
         RivalService rivals = started();
 
-        assertThat(rivals.killed(ANA, WOLF).orElseThrow().name()).isEqualTo("Grak");
-        assertThat(rivals.killed(ANA, WOLF).orElseThrow().name()).isEqualTo("Morn");
-        assertThat(rivals.killed(ANA, WOLF).orElseThrow().name()).isEqualTo("Grak");
-        assertThat(rivals.killed(ANA, WOLF)).isEmpty();
-        assertThat(rivals.killed(BO, WOLF)).as("someone else still may").isPresent();
+        assertThat(rivals.killed(ANA, WOLF).join().orElseThrow().name()).isEqualTo("Grak");
+        assertThat(rivals.killed(ANA, WOLF).join().orElseThrow().name()).isEqualTo("Morn");
+        assertThat(rivals.killed(ANA, WOLF).join().orElseThrow().name()).isEqualTo("Grak");
+        assertThat(rivals.killed(ANA, WOLF).join()).isEmpty();
+        assertThat(rivals.killed(BO, WOLF).join()).as("someone else still may").isPresent();
     }
 }

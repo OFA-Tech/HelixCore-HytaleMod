@@ -58,6 +58,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
@@ -205,14 +206,14 @@ public final class HytaleRivals implements RivalWorld {
     }
 
     @Override
-    public CompletableFuture<Boolean> take(UUID creature, Predicate<Killer> becomes) {
+    public CompletableFuture<Boolean> take(UUID creature, Function<Killer, CompletionStage<Boolean>> becomes) {
         Ref<EntityStore> entity = creatures.apply(creature);
         if (entity == null || !entity.isValid()) {
             return CompletableFuture.completedFuture(false);
         }
         Store<EntityStore> store = entity.getStore();
         try {
-            return CompletableFuture.supplyAsync(
+            CompletableFuture<CompletionStage<Boolean>> asked = CompletableFuture.supplyAsync(
                     () -> {
                         NPCComponent npc =
                                 entity.isValid() ? store.getComponent(entity, NPCComponent.getComponentType()) : null;
@@ -220,17 +221,34 @@ public final class HytaleRivals implements RivalWorld {
                         if (npc == null
                                 || npc.getNPCTypeId() == null
                                 || level.isEmpty()
-                                || store.getComponent(entity, DeathComponent.getComponentType()) != null
-                                || !becomes.test(killer(entity, npc, creature, level.getAsInt(), store))) {
-                            return false;
+                                || store.getComponent(entity, DeathComponent.getComponentType()) != null) {
+                            return CompletableFuture.completedFuture(false);
                         }
-                        store.removeEntity(entity, RemoveReason.REMOVE);
-                        return true;
+                        return becomes.apply(killer(entity, npc, creature, level.getAsInt(), store));
                     },
                     store.getExternalData().getWorld());
+            return asked.thenCompose(became -> became).thenApply(became -> {
+                if (became) {
+                    takeOut(entity, store);
+                }
+                return became;
+            });
         } catch (RuntimeException e) {
             // Its world is closing.
             return CompletableFuture.completedFuture(false);
+        }
+    }
+
+    // Its rival is on disk by now; one that died meanwhile is left to its death.
+    private void takeOut(Ref<EntityStore> entity, Store<EntityStore> store) {
+        try {
+            store.getExternalData().getWorld().execute(() -> {
+                if (entity.isValid() && store.getComponent(entity, DeathComponent.getComponentType()) == null) {
+                    store.removeEntity(entity, RemoveReason.REMOVE);
+                }
+            });
+        } catch (RuntimeException e) {
+            errors.accept("Could not take what became a rival out of the world", e);
         }
     }
 
@@ -472,11 +490,8 @@ public final class HytaleRivals implements RivalWorld {
                 return;
             }
             try {
-                if (rivals.killed(
-                                PlayerId.of(dead.getUuid()), killer(killer, npc, id.getUuid(), level.getAsInt(), store))
-                        .isPresent()) {
-                    commands.tryRemoveEntity(killer, RemoveReason.REMOVE);
-                }
+                rivals.killed(PlayerId.of(dead.getUuid()), killer(killer, npc, id.getUuid(), level.getAsInt(), store))
+                        .thenAccept(made -> made.ifPresent(rival -> takeOut(killer, store)));
             } catch (RuntimeException e) {
                 errors.accept("Could not make a rival of what killed " + dead.getUsername(), e);
             }

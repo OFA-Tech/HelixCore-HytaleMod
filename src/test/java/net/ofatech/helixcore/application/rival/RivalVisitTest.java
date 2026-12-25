@@ -17,7 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Predicate;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -208,9 +209,13 @@ class RivalVisitTest {
             }
 
             @Override
-            public CompletableFuture<Boolean> take(UUID creature, Predicate<Killer> becomes) {
-                return CompletableFuture.completedFuture(
-                        loaded.contains(creature) && becomes.test(killer(creature)) && loaded.remove(creature));
+            public CompletableFuture<Boolean> take(UUID creature, Function<Killer, CompletionStage<Boolean>> becomes) {
+                if (!loaded.contains(creature)) {
+                    return CompletableFuture.completedFuture(false);
+                }
+                return becomes.apply(killer(creature))
+                        .thenApply(became -> became && loaded.remove(creature))
+                        .toCompletableFuture();
             }
 
             @Override
@@ -259,6 +264,106 @@ class RivalVisitTest {
 
     private Blow hit(UUID body, PlayerId by, boolean deadly) {
         return rivals.hurt(body, Optional.of(by), "Fire", 5, deadly);
+    }
+
+    private final List<Runnable> disk = new ArrayList<>();
+    private final List<Runnable> news = new ArrayList<>();
+
+    private void queuedWriter() {
+        rivals.writeOn(disk::add, Duration.ofHours(1), news::add);
+    }
+
+    private static void drain(List<Runnable> queue) {
+        while (!queue.isEmpty()) {
+            queue.remove(0).run();
+        }
+    }
+
+    private void written() {
+        drain(disk);
+        drain(news);
+    }
+
+    @Test
+    void theBodyAppearsOnlyOnceItsRecordIsOnDisk() {
+        tick();
+        queuedWriter();
+        pass(Duration.ofSeconds(60));
+
+        assertThat(bodies).as("not on disk yet").isEmpty();
+        written();
+        assertThat(bodies).hasSize(1);
+        assertThat(savedOnArrival).containsExactly(grak().state());
+    }
+
+    @Test
+    void aWriteThatFailsBringsNoBodyAndSaysSoOnce() {
+        tick();
+        queuedWriter();
+        told.clear();
+        saving = false;
+        pass(Duration.ofSeconds(60));
+        written();
+
+        assertThat(bodies).isEmpty();
+        assertThat(grak().state()).isEqualTo(new State.Away());
+        assertThat(told).containsExactly("Grak lost your trail.");
+    }
+
+    @Test
+    void whatChangedWhileTheRecordWasWrittenKeepsTheBodyAway() {
+        tick();
+        queuedWriter();
+        pass(Duration.ofSeconds(60));
+        fighting.add(ANA);
+        written();
+
+        assertThat(bodies).isEmpty();
+        assertThat(grak().state()).isEqualTo(new State.Away());
+    }
+
+    @Test
+    void theKillerIsTakenOutOnlyOnceItsRivalIsOnDisk() {
+        queuedWriter();
+        UUID wolf = new UUID(5, 5);
+        loaded.add(wolf);
+        CompletableFuture<Boolean> became = rivals.make(PlayerId.of(wolf), BO);
+
+        assertThat(loaded).as("not on disk yet").containsExactly(wolf);
+        assertThat(rivals.make(PlayerId.of(wolf), BO)).as("not a second one").isCompletedWithValue(false);
+        written();
+        assertThat(became).isCompletedWithValue(true);
+        assertThat(loaded).isEmpty();
+        assertThat(told).containsExactly("Grak is after you now.");
+    }
+
+    @Test
+    void aKillerStaysWhenItsRivalCannotBeWritten() {
+        queuedWriter();
+        saving = false;
+        UUID wolf = new UUID(5, 5);
+        loaded.add(wolf);
+        CompletableFuture<Boolean> became = rivals.make(PlayerId.of(wolf), BO);
+        written();
+
+        assertThat(became).isCompletedWithValue(false);
+        assertThat(loaded).containsExactly(wolf);
+        assertThat(rivals.of(BO)).isEmpty();
+        assertThat(told).containsExactly("A rival could not be saved, so none was made.");
+    }
+
+    @Test
+    void optingOutWhileARivalIsWrittenLeavesTheKillerAlone() {
+        queuedWriter();
+        UUID wolf = new UUID(5, 5);
+        loaded.add(wolf);
+        CompletableFuture<Boolean> became = rivals.make(PlayerId.of(wolf), BO);
+        rivals.refuse(BO, true);
+        written();
+
+        assertThat(became).isCompletedWithValue(false);
+        assertThat(loaded).containsExactly(wolf);
+        assertThat(rivals.of(BO)).isEmpty();
     }
 
     @Test
@@ -416,7 +521,9 @@ class RivalVisitTest {
     void itsPlayerDyingToItIsAWin() {
         UUID body = arrived();
 
-        assertThat(rivals.killed(ANA, killer(body))).as("not a second rival").isEmpty();
+        assertThat(rivals.killed(ANA, killer(body)).join())
+                .as("not a second rival")
+                .isEmpty();
         assertThat(rivals.all()).hasSize(1);
         assertThat(grak().wins()).isEqualTo(1);
         assertThat(grak().level()).isEqualTo(10);
@@ -428,7 +535,7 @@ class RivalVisitTest {
     void killingSomeoneElseIsNoWinAndMakesNoSecondRival() {
         UUID body = arrived();
 
-        assertThat(rivals.killed(BO, killer(body))).isEmpty();
+        assertThat(rivals.killed(BO, killer(body)).join()).isEmpty();
         assertThat(rivals.all()).hasSize(1);
         assertThat(rivals.of(BO)).isEmpty();
         assertThat(grak().wins()).isZero();
@@ -586,13 +693,13 @@ class RivalVisitTest {
 
     @Test
     void otherModsHearWhatHappens() {
-        rivals.killed(BO, killer(new UUID(7, 7)));
+        rivals.killed(BO, killer(new UUID(7, 7))).join();
         offline.add(BO);
         UUID body = arrived();
         hit(body, ANA, true);
         now = now.plus(Duration.ofHours(20));
         body = arrived();
-        rivals.killed(ANA, killer(body));
+        rivals.killed(ANA, killer(body)).join();
         rivals.end(GRAK);
 
         assertThat(changes)
@@ -651,7 +758,7 @@ class RivalVisitTest {
         rivals.refuse(BO, true);
         assertThat(rivals.make(PlayerId.of(wolf), BO)).as("they want none").isCompletedWithValue(false);
         rivals.refuse(BO, false);
-        assertThat(rivals.killed(BO, killer(wolf)))
+        assertThat(rivals.killed(BO, killer(wolf)).join())
                 .as("the roll never succeeds")
                 .isEmpty();
 
@@ -667,7 +774,7 @@ class RivalVisitTest {
     void anExcludedRoleMakesAndSendsNoRivals() {
         Subscription excluded = rivals.exclude("example_role");
 
-        assertThat(rivals.killed(BO, killer(new UUID(7, 7)))).isEmpty();
+        assertThat(rivals.killed(BO, killer(new UUID(7, 7))).join()).isEmpty();
         assertThat(rivals.send(GRAK)).isFalse();
         tick();
         assertThat(grak().state()).isEqualTo(new State.Away());
@@ -733,7 +840,7 @@ class RivalVisitTest {
         UUID body = arrived();
         hit(body, ANA, false);
         hit(body, ANA, true);
-        rivals.killed(BO, killer(new UUID(5, 5)));
+        rivals.killed(BO, killer(new UUID(5, 5))).join();
         rivals.all().forEach(rival -> rivals.end(rival.id()));
 
         assertThat(changes).isNotEmpty();
@@ -759,7 +866,8 @@ class RivalVisitTest {
             return false;
         });
         rivals.register("demo", 0, "Other_Role", new RivalKind(1, 1, List.of("Morg"), Map.of(), Map.of(), PRIZE));
-        rivals.killed(BO, new Killer(UUID.randomUUID(), "Other_Role", 5, false, false, false, false));
+        rivals.killed(BO, new Killer(UUID.randomUUID(), "Other_Role", 5, false, false, false, false))
+                .join();
         rivals.tick((player, work) -> work.run());
 
         Locks.assertNone(locked);

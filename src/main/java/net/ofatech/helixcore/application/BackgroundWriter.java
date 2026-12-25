@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -10,6 +11,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -25,7 +27,8 @@ public final class BackgroundWriter<T> {
 
     private static final Duration AT_STOP = Duration.ofSeconds(2);
 
-    private record Held(long after, Runnable event) {}
+    // refused: what happens instead when the write fails; null for what simply waits for the next try.
+    private record Held(long after, Runnable event, Runnable refused) {}
 
     private final String what;
     private final Predicate<T> write;
@@ -127,13 +130,36 @@ public final class BackgroundWriter<T> {
             announce(event);
             return;
         }
-        held.add(new Held(asked, event));
+        hold(new Held(asked, event, null));
+    }
+
+    /**
+     * For what may only happen with the state on disk. Answers once, on the announcer's thread: true when everything
+     * asked for so far is written, false as soon as the disk refuses.
+     */
+    public void whenWritten(Consumer<Boolean> then) {
+        boolean now;
+        synchronized (this) {
+            now = written >= asked;
+            if (!now && writable.getAsBoolean() && !(broken && (waiting || !busy))) {
+                hold(new Held(asked, () -> then.accept(true), () -> then.accept(false)));
+                return;
+            }
+        }
+        // Not under the monitor: an announcer that runs at once would run the caller's work inside it.
+        announce(() -> then.accept(now));
+    }
+
+    // With the monitor held.
+    private void hold(Held next) {
+        held.add(next);
         if (held.size() > HELD_EVENTS) {
             if (!overflowed) {
                 overflowed = true;
                 log("The " + what + " are not being saved; what follows a change now goes out unsaved", null);
             }
-            announce(held.remove().event());
+            Held oldest = held.remove();
+            announce(oldest.refused() == null ? oldest.event() : oldest.refused());
         }
     }
 
@@ -266,6 +292,7 @@ public final class BackgroundWriter<T> {
                     release(upTo);
                     continue;
                 }
+                refuse();
                 if (!writable.getAsBoolean()) {
                     release(asked);
                     busy = false;
@@ -297,6 +324,13 @@ public final class BackgroundWriter<T> {
             overflowed = false;
         }
         notifyAll();
+    }
+
+    // With the monitor held. Taken out first: what is told may hand in more.
+    private void refuse() {
+        List<Held> refused = held.stream().filter(one -> one.refused() != null).toList();
+        held.removeAll(refused);
+        refused.forEach(one -> announce(one.refused()));
     }
 
     // Only queues it on the announcer's thread, so the order stays that of the changes.

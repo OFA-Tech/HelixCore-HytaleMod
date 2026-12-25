@@ -3,7 +3,8 @@ package net.ofatech.helixcore.domain.ports;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Predicate;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.rival.Killer;
 import net.ofatech.helixcore.domain.model.rival.Rival;
@@ -33,7 +34,7 @@ public interface RivalWorld {
      * @param becomes asked on the thread of the creature's world
      * @return whether it was taken out; false for one that is not loaded
      */
-    CompletableFuture<Boolean> take(UUID creature, Predicate<Killer> becomes);
+    CompletableFuture<Boolean> take(UUID creature, Function<Killer, CompletionStage<Boolean>> becomes);
 
     /** Takes a body out of the world, with no drops; nothing if it is not loaded. Never waits. */
     void remove(UUID body);

@@ -95,6 +95,9 @@ public final class RivalService implements RivalsApi {
     /** By the entity id of the body. */
     private final Map<UUID, Visit> visits = new ConcurrentHashMap<>();
 
+    /** Bodies of killers whose rival is being written. */
+    private final Set<UUID> becoming = new HashSet<>();
+
     /** Lower case roles that never become rivals, by who excluded them. */
     private final Map<Object, String> excluded = new ConcurrentHashMap<>();
 
@@ -173,6 +176,11 @@ public final class RivalService implements RivalsApi {
         return writer.healthy();
     }
 
+    // Asked for after this thread's locks are released, as its answer may be given at once.
+    private void whenWritten(Consumer<Boolean> then) {
+        Later.run(() -> writer.whenWritten(then));
+    }
+
     private void onceSaved(Runnable then) {
         Later.run(() -> {
             if (writer.written()) {
@@ -196,9 +204,9 @@ public final class RivalService implements RivalsApi {
     /**
      * A creature killed a player. A rival that did is never made a second one, and wins only against its own player.
      *
-     * @return the rival it became, already saved; only then may the creature be taken out of the world
+     * @return the rival it became, answered once that is on disk; only then may the creature be taken out of the world
      */
-    public Optional<Rival> killed(PlayerId player, Killer killer) {
+    public CompletableFuture<Optional<Rival>> killed(PlayerId player, Killer killer) {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 Visit visit = visits.get(killer.body());
@@ -210,47 +218,75 @@ public final class RivalService implements RivalsApi {
                         tellPlayer(player, title(won) + " beat you again and grows stronger.");
                         tell(won, What.WON);
                     }
-                    return Optional.empty();
+                    return nothing();
                 }
             }
             return become(player, killer, true);
         }
     }
 
-    private Optional<Rival> become(PlayerId player, Killer killer, boolean roll) {
+    private static CompletableFuture<Optional<Rival>> nothing() {
+        return CompletableFuture.completedFuture(Optional.empty());
+    }
+
+    private CompletableFuture<Optional<Rival>> become(PlayerId player, Killer killer, boolean roll) {
         // Asked before the lock: these take other services' locks.
         if (!facts.online(player) || facts.level(player) < LEAST_LEVEL || facts.dueling(player)) {
-            return Optional.empty();
+            return nothing();
         }
         synchronized (this) {
             return made(player, killer, roll);
         }
     }
 
-    private Optional<Rival> made(PlayerId player, Killer killer, boolean roll) {
+    private CompletableFuture<Optional<Rival>> made(PlayerId player, Killer killer, boolean roll) {
         RivalKind kind = kind(killer.role());
         List<Rival> theirs = of(player);
         if (kind == null
                 || !on.getAsBoolean()
                 || !killer.free()
                 || visits.containsKey(killer.body())
+                || becoming.contains(killer.body())
                 || choices.load(player).refused()
                 || theirs.size() >= MOST_PER_PLAYER
                 || (roll && random.nextDouble() >= kind.chance())) {
-            return Optional.empty();
+            return nothing();
         }
         Rival made = Rival.made(
                 UUID.randomUUID(), player, killer.role(), name(kind, theirs), killer.level(), clock.instant());
         rivals.put(made.id(), made);
-        if (!save()) {
-            rivals.remove(made.id());
-            // The newest state asked for must not hold it.
-            save();
-            return Optional.empty();
+        becoming.add(killer.body());
+        save();
+        CompletableFuture<Optional<Rival>> answer = new CompletableFuture<>();
+        String line = made.name() + (roll ? " killed you and will remember it." : " is after you now.");
+        whenWritten(written -> answer.complete(kept(made.id(), player, killer.body(), line, written)));
+        return answer;
+    }
+
+    // What may have changed while it was written is asked again.
+    private Optional<Rival> kept(UUID id, PlayerId player, UUID body, String line, boolean written) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                becoming.remove(body);
+                Rival rival = rivals.get(id);
+                if (rival == null) {
+                    return Optional.empty();
+                }
+                boolean wanted = on.getAsBoolean() && !choices.load(player).refused();
+                if (!written || !wanted) {
+                    rivals.remove(id);
+                    // The newest state asked for must not hold it.
+                    save();
+                    if (!written) {
+                        tellPlayer(player, "A rival could not be saved, so none was made.");
+                    }
+                    return Optional.empty();
+                }
+                tellPlayer(player, line);
+                tell(rival, What.MADE);
+                return Optional.of(rival);
+            }
         }
-        tellPlayer(player, made.name() + (roll ? " killed you and will remember it." : " is after you now."));
-        tell(made, What.MADE);
-        return Optional.of(made);
     }
 
     /** A name none of the player's other rivals has, while there is one. */
@@ -337,7 +373,7 @@ public final class RivalService implements RivalsApi {
                 }
             }
         }
-        arriving.forEach(rival -> onWorld.accept(rival.player(), () -> arrive(rival.id())));
+        arriving.forEach(rival -> onWorld.accept(rival.player(), () -> arrive(rival.id(), onWorld)));
         hunted.forEach(player -> onWorld.accept(player, () -> look(player)));
     }
 
@@ -398,16 +434,12 @@ public final class RivalService implements RivalsApi {
         return rival.state() instanceof State.Coming || rival.state() instanceof State.Out;
     }
 
-    // The body appears with no lock held: that waits for the player's world, whose thread takes this lock.
-    private void arrive(UUID id) {
+    // Saved before the body exists, so a restart can never leave a body nobody knows.
+    private void arrive(UUID id, BiConsumer<PlayerId, Runnable> onWorld) {
         Rival warned = rivals.get(id);
         boolean good = warned != null && goodMoment(warned.player());
         int level = warned == null ? 0 : facts.level(warned.player());
         UUID body = UUID.randomUUID();
-        Rival out;
-        RivalKind kind;
-        Visit visit;
-        Rival before;
         try (var _ = Later.hold()) {
             synchronized (this) {
                 Rival rival = rivals.get(id);
@@ -417,34 +449,65 @@ public final class RivalService implements RivalsApi {
                         || now.isBefore(coming.arrives())) {
                     return;
                 }
-                kind = kind(rival.role());
-                before = rival;
-                out = rival.out(body, level, now);
-                rivals.put(id, out);
-                // Saved before the body exists, so a restart can never leave a body nobody knows.
-                if (!good || kind == null || !save()) {
+                RivalKind kind = kind(rival.role());
+                if (!good || kind == null) {
                     lost(rival, now);
                     save();
                     return;
                 }
-                visit = new Visit(id, rival.player(), kind, now);
+                rivals.put(id, rival.out(body, level, now));
+                Visit visit = new Visit(id, rival.player(), kind, now);
                 visits.put(body, visit);
+                save();
+                whenWritten(written -> {
+                    if (written) {
+                        onWorld.accept(rival.player(), () -> appear(body, visit, rival));
+                    } else {
+                        stayedAway(body, visit, rival);
+                    }
+                });
             }
         }
-        boolean appeared = appears(out, kind, body);
+    }
+
+    // The body appears with no lock held: that waits for the player's world, whose thread takes this lock.
+    private void appear(UUID body, Visit visit, Rival before) {
+        if (!goodMoment(before.player())) {
+            stayedAway(body, visit, before);
+            return;
+        }
+        Rival out;
+        synchronized (this) {
+            if (visits.get(body) != visit) {
+                return;
+            }
+            out = rivals.get(visit.rival);
+        }
+        boolean appeared = appears(out, visit.kind, body);
         try (var _ = Later.hold()) {
             synchronized (this) {
                 if (visits.get(body) != visit) {
                     // Sent away or ended meanwhile, maybe before there was a body to take out.
                     world.remove(body);
                 } else if (appeared) {
-                    tell(rivals.get(id), What.ARRIVED);
+                    tell(rivals.get(visit.rival), What.ARRIVED);
                 } else {
-                    visits.remove(body);
                     world.remove(body);
-                    lost(before, clock.instant());
-                    save();
+                    stayedAway(body, visit, before);
                 }
+            }
+        }
+    }
+
+    private void stayedAway(UUID body, Visit visit, Rival before) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (visits.get(body) != visit) {
+                    return;
+                }
+                visits.remove(body);
+                lost(before, clock.instant());
+                save();
             }
         }
     }
@@ -605,7 +668,7 @@ public final class RivalService implements RivalsApi {
         Guard.notNull(player, "player");
         return world.take(creature.value(), killer -> {
             try (var _ = Later.hold()) {
-                return become(player, killer, false).isPresent();
+                return become(player, killer, false).thenApply(Optional::isPresent);
             }
         });
     }
