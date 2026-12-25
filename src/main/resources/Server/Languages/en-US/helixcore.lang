@@ -1125,3 +1125,4 @@ sure.group_show = Everybody will see that you are in {name}.
 sure.contract_handin = The stack in your hand is handed in to contract {name}.
 sure.construct_overwrite = The saved construct {name} is replaced by what is in front of you.
 hub.hand_in_stakes = What you hold is handed in for good.
+goal.ready = Ready to claim

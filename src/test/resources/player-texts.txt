@@ -49,6 +49,7 @@ application/runtime/HelixCommands.java 22
 application/summon/NameCommands.java 25
 application/summon/SummonService.java 19
 application/summon/SummonSettings.java 9
+application/tracking/Goals.java 2
 domain/model/ability/Ability.java 1
 domain/model/ability/Charge.java 2
 domain/model/ability/Cost.java 1

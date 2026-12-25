@@ -1125,3 +1125,4 @@ sure.group_show = Todos verán que estás en {name}.
 sure.contract_handin = La pila en tu mano se entrega al contrato {name}.
 sure.construct_overwrite = La construcción guardada {name} se cambia por lo que tienes delante.
 hub.hand_in_stakes = Lo que sostienes se entrega para siempre.
+goal.ready = Lista para reclamar

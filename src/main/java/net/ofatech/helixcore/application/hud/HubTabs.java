@@ -2964,7 +2964,7 @@ public final class HubTabs {
     }
 
     // "demo:lycanthropy" and "night-vision" read better as "Lycanthropy" and "Night vision".
-    static String label(String id) {
+    public static String label(String id) {
         String plain = id.substring(id.lastIndexOf(':') + 1).replace('-', ' ').replace('_', ' ');
         return plain.isEmpty() ? id : Character.toUpperCase(plain.charAt(0)) + plain.substring(1);
     }

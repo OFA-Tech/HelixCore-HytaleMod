@@ -1125,3 +1125,4 @@ sure.group_show = Todos vão ver que você está em {name}.
 sure.contract_handin = A pilha na sua mão é entregue ao contrato {name}.
 sure.construct_overwrite = A construção salva {name} é trocada pelo que está à sua frente.
 hub.hand_in_stakes = O que você segura é entregue de vez.
+goal.ready = Pronta para receber
