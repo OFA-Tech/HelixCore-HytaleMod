@@ -275,7 +275,7 @@ public final class Main extends JavaPlugin {
                 Resource.State.EMPTY);
         EnergyService energies = new EnergyService(
                 tables,
-                new HytaleEnergy(),
+                new HytaleEnergy(line -> getLogger().at(Level.WARNING).log(line)),
                 energyStore,
                 (player, resource) -> powersLater.get().energies(player).contains(resource),
                 (player, resource) -> powersLater.get().deniedEnergies(player).contains(resource),

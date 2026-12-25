@@ -19,6 +19,13 @@ import net.ofatech.helixcore.domain.ports.Energy;
 /** The game's own Mana stat. Other energies are not known yet, so players have none of them. */
 public final class HytaleEnergy implements Energy {
 
+    private final Charge charge;
+
+    /** @param log told once when an energy cannot be taken because a world does not answer */
+    public HytaleEnergy(java.util.function.Consumer<String> log) {
+        charge = new Charge(log);
+    }
+
     public static final String MANA = "mana";
 
     /** The game's own stats an ability can cost: {@code mana}, {@code stamina} and {@code health}. */
@@ -50,18 +57,18 @@ public final class HytaleEnergy implements Energy {
             return false;
         }
         // A world that does not get to it in time never does, so a no stays a no.
-        return HytalePlayers.ask(
+        return charge.take(() -> HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
                     EntityStatMap stats = store.getComponent(entity, EntityStatMap.getComponentType());
                     EntityStatValue value = stats == null ? null : stats.get(stat);
-                    if (value == null || value.get() < (float) amount) {
+                    if (value == null || !Charge.covers(value.get(), (float) amount)) {
                         return false;
                     }
                     stats.subtractStatValue(stat, (float) amount);
                     return true;
                 },
-                false);
+                (Boolean) null));
     }
 
     private static Ref<EntityStore> ref(PlayerId player) {
