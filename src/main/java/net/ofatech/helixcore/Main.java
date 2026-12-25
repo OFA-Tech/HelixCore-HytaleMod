@@ -1923,9 +1923,17 @@ public final class Main extends JavaPlugin {
                 },
                 // Later, because a blow is heard while the world's systems run.
                 // Asked on the player's world thread.
-                RivalService.paidBy(encounters, (player, line) -> notices.post(player, "Rival", line)),
+                RivalService.paidBy(
+                        encounters,
+                        (player, line) -> notices.post(
+                                player,
+                                HytalePlayers.words(player, Text.key("helixcore.rival.title", "Rival")),
+                                HytalePlayers.words(player, line))),
                 rivalsOn,
-                (player, line) -> notices.post(player, "Rival", line),
+                (player, line) -> notices.post(
+                        player,
+                        HytalePlayers.words(player, Text.key("helixcore.rival.title", "Rival")),
+                        HytalePlayers.words(player, line)),
                 errors,
                 new java.util.Random(),
                 clock);
@@ -1940,6 +1948,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(adopted.bodies());
         getEntityStoreRegistry().registerSystem(adopted.deaths());
         RivalCommands rivalCommands = new RivalCommands(rivals, Main::nameOrId);
+        rivalCommands.words(HytalePlayers::words);
         command(
                 "hx-rivals",
                 "Lists every rival with a number",
@@ -1965,7 +1974,7 @@ public final class Main extends JavaPlugin {
                 java.util.List.of("player"),
                 (admin, args) -> {
                     PlayerId forgotten = byNameOrId(args.get(0));
-                    return forgotten == null ? nobody(args.get(0)) : rivalCommands.forget(forgotten);
+                    return forgotten == null ? nobody(args.get(0)) : rivalCommands.forget(admin, forgotten);
                 });
         rivals.announce(news);
         rivalWorld.systems().forEach(getEntityStoreRegistry()::registerSystem);

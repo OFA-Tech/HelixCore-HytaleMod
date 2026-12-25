@@ -169,7 +169,7 @@ class RivalVisitTest {
                     }
                     Locks.note(locked, "reward");
                     assertThat(prize.actions()).isEqualTo(PRIZE);
-                    tooSoon.add(prize.tooSoon());
+                    tooSoon.add(prize.tooSoon().fallbackText());
                     paid.add(player);
                     if (throwing) {
                         throw new IllegalStateException("broken");
@@ -179,7 +179,7 @@ class RivalVisitTest {
                 () -> on,
                 (player, line) -> {
                     Locks.note(locked, "notice");
-                    told.add(line);
+                    told.add(line.fallbackText());
                 },
                 (message, cause) -> errors.add(message),
                 new RandomGenerator() {
@@ -319,7 +319,7 @@ class RivalVisitTest {
                         (player, actions) -> ran.add("actions"),
                         Clock.fixed(START.plusSeconds(3600), ZoneOffset.UTC),
                         (message, cause) -> errors.add(message)),
-                (player, line) -> notices.add(line));
+                (player, line) -> notices.add(line.fallbackText()));
         beaten();
 
         tick();

@@ -113,7 +113,7 @@ class RivalServiceTest {
                 },
                 (player, prize) -> true,
                 () -> on,
-                (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line),
+                (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line.fallbackText()),
                 (message, cause) -> {},
                 random,
                 Clock.fixed(NOW, ZoneOffset.UTC));

@@ -145,12 +145,12 @@ class RivalCommandsTest {
         commands.list(ANA);
 
         assertThat(commands.end(ANA, "1")).startsWith("Could not end Grak the Tested.");
-        assertThat(commands.forget(ANA)).startsWith("Could not end every rival of Ana.");
+        assertThat(commands.forget(ANA, ANA)).startsWith("Could not end every rival of Ana.");
     }
 
     @Test
     void forgettingEndsAllRivalsOfAPlayer() {
-        assertThat(commands.forget(ANA)).isEqualTo("Ana has no rivals any more.");
+        assertThat(commands.forget(ANA, ANA)).isEqualTo("Ana has no rivals any more.");
         assertThat(rivals.known).extracting(Rival::player).containsExactly(BO);
     }
 

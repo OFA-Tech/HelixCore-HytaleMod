@@ -31,6 +31,7 @@ import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.RivalsApi;
 import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
@@ -93,7 +94,7 @@ public final class RivalService implements RivalsApi {
     private final RivalFacts facts;
     private final BiPredicate<PlayerId, Prize> reward;
     private final BooleanSupplier on;
-    private final BiConsumer<PlayerId, String> notices;
+    private final BiConsumer<PlayerId, Text> notices;
     private final BiConsumer<String, Throwable> errors;
     private final RandomGenerator random;
     private final Clock clock;
@@ -135,7 +136,7 @@ public final class RivalService implements RivalsApi {
     private Instant nextLook = Instant.MIN;
 
     /** What a player is paid for a rival beaten for good, and what to tell them if they cannot be. */
-    public record Prize(List<Action> actions, String tooSoon) {}
+    public record Prize(List<Action> actions, Text tooSoon) {}
 
     /**
      * No visit outlives the server: a rival that was coming or out is away again.
@@ -154,7 +155,7 @@ public final class RivalService implements RivalsApi {
             RivalFacts facts,
             BiPredicate<PlayerId, Prize> reward,
             BooleanSupplier on,
-            BiConsumer<PlayerId, String> notices,
+            BiConsumer<PlayerId, Text> notices,
             BiConsumer<String, Throwable> errors,
             RandomGenerator random,
             Clock clock) {
@@ -201,8 +202,7 @@ public final class RivalService implements RivalsApi {
     /**
      * Pays through the encounter rewards. A refusal for the 20-hour wait is told, so it counts as done.
      */
-    public static BiPredicate<PlayerId, Prize> paidBy(
-            EncounterService encounters, BiConsumer<PlayerId, String> notices) {
+    public static BiPredicate<PlayerId, Prize> paidBy(EncounterService encounters, BiConsumer<PlayerId, Text> notices) {
         return (player, prize) -> {
             boolean[] tooSoon = {false};
             return encounters.payOne(
@@ -276,7 +276,10 @@ public final class RivalService implements RivalsApi {
                         Rival before = rivals.get(visit.rival);
                         Rival won = before.won(clock.instant());
                         settle(won, before);
-                        tellPlayer(player, title(won) + " beat you again and grows stronger.");
+                        tellPlayer(
+                                player,
+                                Text.key("helixcore.rival.beat_again", "{name} beat you again and grows stronger.")
+                                        .with("name", title(won)));
                         tell(won, What.WON);
                     }
                     return nothing();
@@ -319,13 +322,16 @@ public final class RivalService implements RivalsApi {
         becoming.add(killer.body());
         save();
         CompletableFuture<Optional<Rival>> answer = new CompletableFuture<>();
-        String line = made.name() + (roll ? " killed you and will remember it." : " is after you now.");
+        Text line = (roll
+                        ? Text.key("helixcore.rival.killed_you", "{name} killed you and will remember it.")
+                        : Text.key("helixcore.rival.after_you", "{name} is after you now."))
+                .with("name", made.name());
         whenWritten(written -> answer.complete(kept(made.id(), player, killer.body(), line, written)));
         return answer;
     }
 
     // What may have changed while it was written is asked again.
-    private Optional<Rival> kept(UUID id, PlayerId player, UUID body, String line, boolean written) {
+    private Optional<Rival> kept(UUID id, PlayerId player, UUID body, Text line, boolean written) {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 // A body that did become a rival stays listed: it is in the world until its removal runs there.
@@ -341,7 +347,9 @@ public final class RivalService implements RivalsApi {
                     // The newest state asked for must not hold it.
                     save();
                     if (!written) {
-                        tellPlayer(player, "A rival could not be saved, so none was made.");
+                        tellPlayer(
+                                player,
+                                Text.key("helixcore.rival.not_saved", "A rival could not be saved, so none was made."));
                     }
                     return Optional.empty();
                 }
@@ -504,7 +512,10 @@ public final class RivalService implements RivalsApi {
                     if (rival.state() instanceof State.Away
                             && !now.isBefore(rival.lastSeen().plus(FORGETS_AFTER))
                             && end(rival.id())) {
-                        tellPlayer(player, title(rival) + " gave up hunting you.");
+                        tellPlayer(
+                                player,
+                                Text.key("helixcore.rival.gave_up", "{name} gave up hunting you.")
+                                        .with("name", title(rival)));
                     }
                 }
                 if (!good || !room(player)) {
@@ -530,7 +541,10 @@ public final class RivalService implements RivalsApi {
     private void warn(Rival rival) {
         Rival coming = rival.coming(clock.instant().plus(WARNING));
         rivals.put(rival.id(), coming);
-        tellPlayer(rival.player(), title(rival) + " has found your trail.");
+        tellPlayer(
+                rival.player(),
+                Text.key("helixcore.rival.found_trail", "{name} has found your trail.")
+                        .with("name", title(rival)));
         tell(coming, What.COMING);
     }
 
@@ -618,7 +632,10 @@ public final class RivalService implements RivalsApi {
 
     private void lost(Rival rival, Instant now) {
         rivals.put(rival.id(), rival.left(now));
-        tellPlayer(rival.player(), title(rival) + " lost your trail.");
+        tellPlayer(
+                rival.player(),
+                Text.key("helixcore.rival.lost_trail", "{name} lost your trail.")
+                        .with("name", title(rival)));
     }
 
     private boolean appears(Rival rival, RivalKind kind, UUID body) {
@@ -689,7 +706,10 @@ public final class RivalService implements RivalsApi {
                 }
                 settle(next, rival);
                 boolean escaped = next.escapes() > rival.escapes();
-                tellPlayer(visit.player, title(next) + (escaped ? " got away and will remember this." : " went away."));
+                Text gone = escaped
+                        ? Text.key("helixcore.rival.got_away", "{name} got away and will remember this.")
+                        : Text.key("helixcore.rival.went_away", "{name} went away.");
+                tellPlayer(visit.player, gone.with("name", title(next)));
                 if (escaped) {
                     tell(next, What.ESCAPED);
                 }
@@ -712,11 +732,15 @@ public final class RivalService implements RivalsApi {
             Later.run(() -> errors.accept(
                     "The rival " + rival.name() + " goes away instead of ending, and nobody is paid",
                     new IllegalStateException("Its end could not be saved")));
-            tellPlayer(visit.player, name + " went away.");
+            tellPlayer(
+                    visit.player,
+                    Text.key("helixcore.rival.went_away", "{name} went away.").with("name", name));
             return Blow.TURNED;
         }
         visits.remove(body);
-        tellPlayer(visit.player, name + " is dead for good.");
+        tellPlayer(
+                visit.player,
+                Text.key("helixcore.rival.dead", "{name} is dead for good.").with("name", name));
         return Blow.LAST;
     }
 
@@ -754,13 +778,18 @@ public final class RivalService implements RivalsApi {
         notices.accept(debt.player(), alreadyOwed(debt));
     }
 
-    private static String alreadyOwed(Owed debt) {
-        return "You are already owed a reward for this kind of rival, so you get none for " + debt.name() + ".";
+    private static Text alreadyOwed(Owed debt) {
+        return Text.key(
+                        "helixcore.rival.already_owed",
+                        "You are already owed a reward for this kind of rival, so you get none for {name}.")
+                .with("name", debt.name());
     }
 
-    private static String tooSoon(Owed debt) {
-        return debt.name() + " is dead for good. You had a rival reward less than 20 hours ago, so you get none for"
-                + " this one.";
+    private static Text tooSoon(Owed debt) {
+        return Text.key(
+                        "helixcore.rival.too_soon",
+                        "{name} is dead for good. You had a rival reward less than 20 hours ago, so you get none for this one.")
+                .with("name", debt.name());
     }
 
     // One reward for each player and kind is enough, as the wait between rewards allows no second one.
@@ -877,7 +906,7 @@ public final class RivalService implements RivalsApi {
         announcer = Guard.notNull(executor, "executor");
     }
 
-    private void tellPlayer(PlayerId player, String line) {
+    private void tellPlayer(PlayerId player, Text line) {
         Later.run(() -> notices.accept(player, line));
     }
 

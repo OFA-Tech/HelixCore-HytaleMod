@@ -1455,9 +1455,9 @@ public final class HubTabs {
                     String[] asked = action.split("\\|", 2);
                     java.util.UUID id = java.util.UUID.fromString(asked[1]);
                     return switch (asked[0]) {
-                        case "send" -> commands.send(id);
-                        case "end" -> commands.end(id);
-                        default -> commands.forget(PlayerId.of(id));
+                        case "send" -> commands.send(player, id);
+                        case "end" -> commands.end(player, id);
+                        default -> commands.forget(player, PlayerId.of(id));
                     };
                 });
     }
