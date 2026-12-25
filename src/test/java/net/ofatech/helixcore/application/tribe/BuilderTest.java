@@ -320,6 +320,10 @@ class BuilderTest {
         Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
 
         assertThat(builder.work(camp, HUT, Set.of(base), 16)).isEqualTo(camp);
+        camp = new Lumber(store, ground)
+                .fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
+                .orElseThrow();
+        assertThat(builder.work(camp, HUT, Set.of(), 16)).as("an open felling").isEqualTo(camp);
         assertThat(blocks).containsOnlyKeys(base);
     }
 
