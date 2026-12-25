@@ -65,6 +65,7 @@ class RivalVisitTest {
     private final List<String> told = new ArrayList<>();
     private final List<String> errors = new ArrayList<>();
     private final List<PlayerId> paid = new ArrayList<>();
+    private final List<String> tooSoon = new ArrayList<>();
     private final Map<UUID, String> bodies = new HashMap<>();
     private final List<State> savedOnArrival = new ArrayList<>();
     private final List<What> changes = new ArrayList<>();
@@ -150,9 +151,10 @@ class RivalVisitTest {
                         return home.contains(player);
                     }
                 },
-                (player, actions) -> {
+                (player, prize) -> {
                     Locks.note(locked, "reward");
-                    assertThat(actions).isEqualTo(PRIZE);
+                    assertThat(prize.actions()).isEqualTo(PRIZE);
+                    tooSoon.add(prize.tooSoon());
                     paid.add(player);
                 },
                 () -> on,
@@ -623,6 +625,17 @@ class RivalVisitTest {
         hit(body, ANA, true);
         pass(Duration.ofDays(2));
         assertThat(paid).containsExactly(ANA);
+    }
+
+    @Test
+    void whoeverCannotBePaidYetIsToldThatItIsDeadAndWhy() {
+        UUID body = lastVisit();
+
+        hit(body, ANA, true);
+
+        assertThat(tooSoon)
+                .containsExactly("Grak is dead for good. You had a rival reward less than 20 hours ago, so you get"
+                        + " none for this one.");
     }
 
     @Test

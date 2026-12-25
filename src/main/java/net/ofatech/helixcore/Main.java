@@ -1863,8 +1863,10 @@ public final class Main extends JavaPlugin {
                         player,
                         () -> encounters.payOne(
                                 player,
-                                new EncounterReward("rival:defeated", prize, EncounterReward.DEFAULT_COOLDOWN),
-                                "rival:defeated")),
+                                new EncounterReward(
+                                        "rival:defeated", prize.actions(), EncounterReward.DEFAULT_COOLDOWN),
+                                "rival:defeated",
+                                () -> notices.post(player, "Rival", prize.tooSoon()))),
                 rivalsOn,
                 (player, line) -> notices.post(player, "Rival", line),
                 errors,

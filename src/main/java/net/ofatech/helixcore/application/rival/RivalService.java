@@ -84,7 +84,7 @@ public final class RivalService implements RivalsApi {
     private final BackgroundWriter<List<Rival>> writer;
     private final StateStore<RivalChoice> choices;
     private final RivalFacts facts;
-    private final BiConsumer<PlayerId, List<Action>> reward;
+    private final BiConsumer<PlayerId, Prize> reward;
     private final BooleanSupplier on;
     private final BiConsumer<PlayerId, String> notices;
     private final BiConsumer<String, Throwable> errors;
@@ -111,6 +111,9 @@ public final class RivalService implements RivalsApi {
     private volatile RivalWorld world;
     private Instant nextLook = Instant.MIN;
 
+    /** What a player is paid for a rival beaten for good, and what to tell them if they cannot be. */
+    public record Prize(List<Action> actions, String tooSoon) {}
+
     /**
      * No visit outlives the server: a rival that was coming or out is away again.
      *
@@ -125,7 +128,7 @@ public final class RivalService implements RivalsApi {
             RivalStore store,
             StateStore<RivalChoice> choices,
             RivalFacts facts,
-            BiConsumer<PlayerId, List<Action>> reward,
+            BiConsumer<PlayerId, Prize> reward,
             BooleanSupplier on,
             BiConsumer<PlayerId, String> notices,
             BiConsumer<String, Throwable> errors,
@@ -613,7 +616,12 @@ public final class RivalService implements RivalsApi {
 
     private void pay(PlayerId player, RivalKind kind, Rival rival) {
         try {
-            reward.accept(player, kind.actions());
+            reward.accept(
+                    player,
+                    new Prize(
+                            kind.actions(),
+                            title(rival) + " is dead for good. You had a rival reward less than 20 hours ago, so you"
+                                    + " get none for this one."));
         } catch (RuntimeException | LinkageError e) {
             errors.accept("Could not pay " + player + " for the rival " + rival.name(), e);
         }

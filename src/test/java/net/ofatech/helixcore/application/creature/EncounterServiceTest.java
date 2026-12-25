@@ -136,6 +136,25 @@ class EncounterServiceTest {
     }
 
     @Test
+    void onlyWhoeverIsStillThereAndWasPaidTooRecentlyIsToldSo() {
+        EncounterReward reward = new EncounterReward("rival:defeated", PRIZE, EncounterReward.DEFAULT_COOLDOWN);
+        List<PlayerId> told = new ArrayList<>();
+        offline.add(BO);
+
+        assertThat(encounters.payOne(ANA, reward, "rival:defeated", () -> told.add(ANA)))
+                .isTrue();
+        assertThat(encounters.payOne(BO, reward, "rival:defeated", () -> told.add(BO)))
+                .as("a helper who left before the end is not paid")
+                .isFalse();
+        assertThat(told).isEmpty();
+        assertThat(encounters.payOne(ANA, reward, "rival:defeated", () -> told.add(ANA)))
+                .isFalse();
+
+        assertThat(prizes).containsExactly(ANA);
+        assertThat(told).containsExactly(ANA);
+    }
+
+    @Test
     void aRunPaysAPlayerOnceForANameEvenWithoutAWait() {
         den(Duration.ZERO);
         fight(RUN, ANA);

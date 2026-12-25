@@ -99,6 +99,13 @@ both sides offer peace. `/hx-group-why <player>` tells you why you can or cannot
 Groups can also sign contracts, such as a promise not to fight for a week: `/hx-contract-peace <player> 7` offers one.
 `/hx-contracts` and the Group tab list them. Both groups have to sign, and you see all the terms before you do.
 
+## Rivals
+
+If the server has them: a creature that kills you may become your rival, grow, and come back for you. Beating it for good
+pays you and everyone who fought it or healed a fighter and is still on the server. You can get a rival reward once in 20
+hours; if another of your rivals dies sooner, you are told and get nothing for it. The **Rivals** tab of the hub lists
+yours and has the switch **Rivals may hunt me**.
+
 ## Summons
 
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`

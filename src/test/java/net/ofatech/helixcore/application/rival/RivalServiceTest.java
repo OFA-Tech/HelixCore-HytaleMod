@@ -111,7 +111,7 @@ class RivalServiceTest {
                         return dueling;
                     }
                 },
-                (player, actions) -> {},
+                (player, prize) -> {},
                 () -> on,
                 (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line),
                 (message, cause) -> {},

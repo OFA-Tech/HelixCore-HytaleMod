@@ -176,7 +176,16 @@ public final class EncounterService implements EncountersApi {
      * @return whether they were paid
      */
     public boolean payOne(PlayerId player, EncounterReward reward, String signal) {
-        if (!online.test(player) || !claim(player, reward.id().toLowerCase(Locale.ROOT), reward.cooldown())) {
+        return payOne(player, reward, signal, () -> {});
+    }
+
+    /** @param tooSoon run instead of paying when their wait is not over yet */
+    public boolean payOne(PlayerId player, EncounterReward reward, String signal, Runnable tooSoon) {
+        if (!online.test(player)) {
+            return false;
+        }
+        if (!claim(player, reward.id().toLowerCase(Locale.ROOT), reward.cooldown())) {
+            tooSoon.run();
             return false;
         }
         signals.accept(player, signal);
