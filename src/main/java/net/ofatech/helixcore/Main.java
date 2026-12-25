@@ -639,7 +639,13 @@ public final class Main extends JavaPlugin {
                                         .ifPresent(level -> progress.signal(player, "kill-level", level, details));
                             }
                         },
-                        (dead, details) -> progress.signal(PlayerId.of(dead), "death", 1, details),
+                        (dead, details) -> {
+                            NeedService needs = needsLater.get();
+                            if (needs != null) {
+                                needs.endExposure(PlayerId.of(dead));
+                            }
+                            progress.signal(PlayerId.of(dead), "death", 1, details);
+                        },
                         errors));
         getEntityStoreRegistry().registerSystem(summonWorld.assist());
         ActionService actions = new ActionService(
@@ -948,15 +954,6 @@ public final class Main extends JavaPlugin {
                         .filter(form -> form.id().equals(id))
                         .findFirst(),
                 HytaleTraitEffects.FLIGHT);
-        multiversalTale = controlCore
-                .links()
-                .register(new Link(
-                        "helixcore:multiversaltale",
-                        Text.of("MultiversalTale"),
-                        Text.of(
-                                "Emergency calls in space reach group members, and players who can fly are not stranded."),
-                        java.util.List.of(new Link.Needs("OFATech:MultiversalTale", "")),
-                        link -> MultiversalTaleLink.start(link, groups::companions, flightPowers::canFly)));
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
         actionWorld.regards((creature, player, change) ->
                 memories.change(PlayerId.of(creature), PlayerId.of(player), change.familiarity(), change.regard()));
@@ -1042,6 +1039,26 @@ public final class Main extends JavaPlugin {
 
         NeedService needs = new NeedService(tables, energies, powers, facts, actions::run, notices::post);
         needsLater.set(needs);
+        multiversalTale = controlCore
+                .links()
+                .register(new Link(
+                        "helixcore:multiversaltale",
+                        Text.of("MultiversalTale"),
+                        Text.of(
+                                "Emergency calls in space reach group members, players who can fly are not stranded, and"
+                                        + " races and powers count against its dangers."),
+                        java.util.List.of(new Link.Needs("OFATech:MultiversalTale", "")),
+                        link -> {
+                            MultiversalTaleLink.start(link, groups::companions, flightPowers::canFly);
+                            MultiversalTaleLink.dangers(
+                                    link,
+                                    needs,
+                                    () -> getLogger()
+                                            .at(Level.WARNING)
+                                            .log(
+                                                    "This MultiversalTale has no danger ratings, so races and powers do not count"
+                                                            + " against its dangers. Update MultiversalTale."));
+                        }));
         MeterService meters = new MeterService(tables, energies, powers, actions::run, notices::post, clock);
         progress.onSignal(meters::onSignal);
         WeaponService weapons = new WeaponService(
@@ -1190,6 +1207,7 @@ public final class Main extends JavaPlugin {
         });
         // The game puts movement settings back when a player enters a world, so traits are applied again.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
+            needs.endExposure(entered.player().id());
             powers.reapply(entered.player().id());
             appearance.apply(
                     entered.player().id(), powers.looks(entered.player().id()));
@@ -2838,7 +2856,20 @@ public final class Main extends JavaPlugin {
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);
-        checkPacks = () -> packs.started(kinds::problem);
+        checkPacks = () -> {
+            java.util.List<String> problems = new java.util.ArrayList<>(packs.started(kinds::problem));
+            // MultiversalTale's table of dangers; empty without it, and then nothing can be said about an id.
+            java.util.Set<String> dangers =
+                    new java.util.HashSet<>(tables.table("multiversaltale:dangers", Text.of("Dangers"))
+                            .all()
+                            .keySet());
+            if (!dangers.isEmpty()) {
+                java.util.List.of("pressure", "air", "cold", "heat", "radiation")
+                        .forEach(ours -> dangers.add("multiversaltale:" + ours));
+                problems.addAll(packs.unknownDangers(dangers));
+            }
+            return problems;
+        };
     }
 
     /** Called once every mod has been set up, so the kinds of addons are known. */

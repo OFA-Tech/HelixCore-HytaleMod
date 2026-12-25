@@ -1,9 +1,13 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Optional;
 import net.ofatech.controlcore.domain.event.Subscription;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Rating;
+import net.ofatech.helixcore.domain.model.need.Stronger;
 import net.ofatech.helixcore.domain.model.need.Weakness;
 
 /**
@@ -74,6 +78,45 @@ public interface NeedsApi {
      * @return close it to take it out again
      */
     Subscription register(String modId, int priority, Weakness weakness);
+
+    /**
+     * Registers what a danger of a place gives the players with a trait. A second entry for the same trait and danger
+     * replaces the first.
+     *
+     * @param stronger who, in which danger, and what
+     */
+    default void register(Stronger stronger) {
+        register(HelixCoreApi.UNNAMED_MOD, 0, stronger);
+    }
+
+    /**
+     * The same, saying which mod registers it.
+     *
+     * @param modId your mod's id
+     * @param priority the higher one is used; 0 unless it is meant to replace another mod's
+     * @param stronger what to register
+     * @return close it to take it out again
+     */
+    Subscription register(String modId, int priority, Stronger stronger);
+
+    /**
+     * How a player stands up to a danger now, from their traits. Answered from memory, on any thread.
+     *
+     * @param player the player
+     * @param danger the danger's id
+     * @return empty if nothing about the player says anything about this danger
+     */
+    Optional<Rating> rating(PlayerId player, String danger);
+
+    /**
+     * Says that a danger reaches a player now. A mod with dangers calls it each second; the bonuses of
+     * {@link Stronger} end about two seconds after the last call.
+     *
+     * @param player the player
+     * @param danger the danger's id
+     * @param strength from 0 to 1
+     */
+    void exposed(PlayerId player, String danger, double strength);
 
     /**
      * Says what there is to breathe in a zone of the world. Everywhere else the air is {@link Air#EARTH}. Under

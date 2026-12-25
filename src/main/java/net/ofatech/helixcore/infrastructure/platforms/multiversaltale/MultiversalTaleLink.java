@@ -7,6 +7,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.api.LinkContext;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.multiversaltale.api.CanMove;
 import net.ofatech.multiversaltale.api.GroupSource;
 
@@ -27,5 +28,18 @@ public final class MultiversalTaleLink {
                         .map(net.ofatech.multiversaltale.domain.model.PlayerId::new)
                         .collect(Collectors.toSet()));
         link.offer(CanMove.class, 0, player -> canFly.test(PlayerId.of(player.value())));
+    }
+
+    /**
+     * Offers the danger ratings, where this MultiversalTale knows them.
+     *
+     * @param older told once when it does not
+     */
+    public static void dangers(LinkContext link, NeedsApi needs, Runnable older) {
+        try {
+            MultiversalTaleDangerLink.start(link, needs);
+        } catch (LinkageError e) {
+            older.run();
+        }
     }
 }

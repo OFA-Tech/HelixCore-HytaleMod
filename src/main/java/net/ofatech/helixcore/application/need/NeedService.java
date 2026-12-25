@@ -2,9 +2,12 @@ package net.ofatech.helixcore.application.need;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.NeedsApi;
@@ -16,7 +19,12 @@ import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Rating;
+import net.ofatech.helixcore.domain.model.need.Stronger;
 import net.ofatech.helixcore.domain.model.need.Weakness;
+import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
+import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 
 /**
@@ -49,6 +57,18 @@ public final class NeedService implements NeedsApi {
     // "player|weakness" of everyone exposed now, so the warning and what is carried are given once.
     private final Set<String> exposed = ConcurrentHashMap.newKeySet();
     private final PlayerFacts facts;
+    // Ticks an exposure outlasts its last call: about two seconds, and one late call does not end it.
+    private static final int LASTS = 3;
+    // Strength is rounded up to this many steps, so powers are only set again when the step changes.
+    private static final int STEPS = 4;
+    private static final String DANGER = "helixcore:danger-";
+
+    private record Exposure(int step, int ticks) {}
+
+    private final Entries<Stronger> stronger;
+    private final Map<PlayerId, Map<String, Exposure>> exposures = new ConcurrentHashMap<>();
+    // What each player carries from dangers now.
+    private final Map<PlayerId, List<Contribution>> thriving = new ConcurrentHashMap<>();
 
     /**
      * @param energies the meters
@@ -67,6 +87,7 @@ public final class NeedService implements NeedsApi {
         needs = new Entries<>(tables, "needs", "Needs");
         breaths = new Entries<>(tables, "breaths", "Breathing");
         weaknesses = new Entries<>(tables, "weaknesses", "Weaknesses");
+        stronger = new Entries<>(tables, "stronger", "Stronger in dangers");
         this.energies = energies;
         this.powers = powers;
         this.actions = actions;
@@ -87,6 +108,82 @@ public final class NeedService implements NeedsApi {
     @Override
     public Subscription register(String modId, int priority, Breath breath) {
         return breaths.put(modId, priority, breath.id(), breath);
+    }
+
+    @Override
+    public Subscription register(String modId, int priority, Stronger entry) {
+        return stronger.put(modId, priority, entry.trait() + " " + entry.danger(), entry);
+    }
+
+    @Override
+    public Optional<Rating> rating(PlayerId player, String danger) {
+        Map<String, Double> traits = powers.traits(player);
+        if (stronger.values().stream()
+                .anyMatch(entry -> entry.danger().equals(danger) && traits.getOrDefault(entry.trait(), 0.0) > 0)) {
+            return Optional.of(Rating.STRONGER);
+        }
+        if (traits.getOrDefault(DANGER + "immune-" + danger, 0.0) > 0) {
+            return Optional.of(Rating.IMMUNE);
+        }
+        boolean resists = traits.getOrDefault(DANGER + "resistant-" + danger, 0.0) > 0;
+        boolean weak = traits.getOrDefault(DANGER + "weak-" + danger, 0.0) > 0;
+        if (resists && weak) {
+            return Optional.of(Rating.NORMAL);
+        }
+        return resists ? Optional.of(Rating.RESISTANT) : weak ? Optional.of(Rating.WEAK) : Optional.empty();
+    }
+
+    @Override
+    public void exposed(PlayerId player, String danger, double strength) {
+        if (online.contains(player)) {
+            int step = (int) Math.ceil(Math.max(0, Math.min(1, strength)) * STEPS);
+            exposures.computeIfAbsent(player, id -> new ConcurrentHashMap<>()).put(danger, new Exposure(step, LASTS));
+        }
+    }
+
+    /** Ends what dangers give, as on death or a change of world; the next tick takes the bonuses away. */
+    public void endExposure(PlayerId player) {
+        exposures.remove(player);
+    }
+
+    // Sets what the dangers that reach a player give them: each trait once, by its largest bonus.
+    private void thrive(PlayerId player) {
+        Map<String, Exposure> here = exposures.computeIfAbsent(player, id -> new ConcurrentHashMap<>());
+        here.replaceAll((danger, exposure) -> new Exposure(exposure.step(), exposure.ticks() - 1));
+        if (!here.isEmpty()) {
+            here.values().removeIf(exposure -> exposure.ticks() <= 0);
+        }
+        Map<String, TraitBonus> best = new TreeMap<>();
+        if (!here.isEmpty()) {
+            // A bonus that makes someone stronger or rates a danger is left out: it would keep itself alive.
+            Set<String> feeding =
+                    stronger.values().stream().map(Stronger::trait).collect(Collectors.toSet());
+            for (Stronger entry : stronger.values()) {
+                Exposure exposure = here.get(entry.danger());
+                if (exposure == null || exposure.step() == 0 || powers.trait(player, entry.trait()) <= 0) {
+                    continue;
+                }
+                for (TraitBonus bonus : entry.gives()) {
+                    if (feeding.contains(bonus.traitId()) || bonus.traitId().startsWith(DANGER)) {
+                        continue;
+                    }
+                    Trait trait = powers.find(bonus.traitId())
+                            .orElseGet(() -> new Trait(bonus.traitId(), Trait.Stacking.ADD, 0));
+                    double value = trait.share(bonus.value(), (double) exposure.step() / STEPS)
+                            .orElse(bonus.value());
+                    double neutral = trait.stacking() == Trait.Stacking.MULTIPLY ? 1 : 0;
+                    TraitBonus other = best.get(bonus.traitId());
+                    if (other == null || Math.abs(value - neutral) > Math.abs(other.value() - neutral)) {
+                        best.put(bonus.traitId(), new TraitBonus(bonus.traitId(), value));
+                    }
+                }
+            }
+        }
+        List<Contribution> gives = List.copyOf(best.values());
+        if (!gives.equals(thriving.getOrDefault(player, List.of()))) {
+            thriving.put(player, gives);
+            powers.set(player, "stronger", gives);
+        }
     }
 
     /**
@@ -110,6 +207,8 @@ public final class NeedService implements NeedsApi {
     public void forget(PlayerId player) {
         online.remove(player);
         choking.remove(player);
+        exposures.remove(player);
+        thriving.remove(player);
         empty.removeIf(key -> key.startsWith(player.value() + "|"));
         exposed.removeIf(key -> key.startsWith(player.value() + "|"));
     }
@@ -153,6 +252,7 @@ public final class NeedService implements NeedsApi {
                 for (Weakness weakness : weaknesses.values()) {
                     expose(player, weakness);
                 }
+                thrive(player);
             });
         }
     }

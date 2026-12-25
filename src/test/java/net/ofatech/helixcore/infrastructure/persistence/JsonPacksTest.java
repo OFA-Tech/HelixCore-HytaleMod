@@ -469,6 +469,26 @@ class JsonPacksTest {
     }
 
     @Test
+    void aPackSaysWhatADangerGivesAndAnUnknownDangerIsOnlyWarnedAbout() {
+        assertThat(packs.load("sun.json", """
+                {"stronger": [
+                  {"trait": "sun:born", "danger": "multiversaltale:radiation",
+                   "gives": [{"trait": "helixcore:strength", "value": 0.5}]},
+                  {"trait": "sun:born", "danger": "later:acid", "gives": [{"ability": "sun:fly"}]}],
+                 "genes": [{"id": "sun:blood", "alleles": [{"id": "a", "gives":
+                   [{"trait": "helixcore:danger-weak-later:fog", "value": 1}]}]}]}"""))
+                .containsExactly("sun.json: stronger[1]: stronger gives only trait bonuses");
+        assertThat(only(net.ofatech.helixcore.domain.model.need.Stronger.class))
+                .isEqualTo(new net.ofatech.helixcore.domain.model.need.Stronger(
+                        "sun:born", "multiversaltale:radiation", List.of(new TraitBonus("helixcore:strength", 0.5))));
+
+        assertThat(packs.unknownDangers(Set.of("multiversaltale:radiation")))
+                .containsExactly("sun.json: genes[0]: unknown danger later:fog");
+        assertThat(packs.unknownDangers(Set.of("multiversaltale:radiation", "later:fog")))
+                .isEmpty();
+    }
+
+    @Test
     void aWrongEntryIsReportedWithWhereItIsAndTheRestStillLoads() {
         List<String> problems = packs.load("bad.json", """
                 {

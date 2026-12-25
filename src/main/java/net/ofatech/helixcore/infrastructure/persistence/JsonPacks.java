@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.PacksApi;
@@ -56,6 +58,7 @@ import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Breath;
 import net.ofatech.helixcore.domain.model.need.Cycle;
 import net.ofatech.helixcore.domain.model.need.Need;
+import net.ofatech.helixcore.domain.model.need.Stronger;
 import net.ofatech.helixcore.domain.model.need.Weakness;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Form;
@@ -119,6 +122,8 @@ public final class JsonPacks implements PacksApi {
     // Both guarded by this. The uses by pack and place, until started(...) says every mod is there.
     private final Map<String, List<PackKinds.Use>> unchecked = new LinkedHashMap<>();
     private KindCheck kindCheck;
+    private static final Pattern RATED = Pattern.compile("helixcore:danger-(?:immune|resistant|weak)-(.+)");
+    private final Map<String, List<String>> dangers = new LinkedHashMap<>();
 
     /** Says what is wrong with an entry that uses a kind of an addon. */
     @FunctionalInterface
@@ -151,6 +156,10 @@ public final class JsonPacks implements PacksApi {
 
     // Looks at the kinds of an entry that was read, or keeps them until every mod is there.
     private synchronized void uses(String place, JsonObject entry, List<String> problems) {
+        List<String> named = dangersIn(entry);
+        if (!named.isEmpty()) {
+            dangers.put(place, named);
+        }
         List<PackKinds.Use> uses = PackKinds.in(entry);
         if (kindCheck != null) {
             check(place, uses, problems);
@@ -533,6 +542,7 @@ public final class JsonPacks implements PacksApi {
                                         text(o, "warning", ""),
                                         actions(o, "whileExposed"),
                                         gives(o))));
+        each(pack, "stronger", name, problems, o -> api.needs().register(PACKS, 0, stronger(o)));
         each(
                 pack,
                 "breathing",
@@ -1334,6 +1344,50 @@ public final class JsonPacks implements PacksApi {
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
         };
+    }
+
+    private static Stronger stronger(JsonObject o) {
+        List<Contribution.TraitBonus> gives = new ArrayList<>();
+        for (Contribution given : gives(o)) {
+            if (!(given instanceof Contribution.TraitBonus bonus)) {
+                throw new DomainException("stronger gives only trait bonuses");
+            }
+            gives.add(bonus);
+        }
+        return new Stronger(text(o, "trait"), text(o, "danger"), gives);
+    }
+
+    /**
+     * @param known the ids of the dangers there are
+     * @return one warning per entry of the loaded packs that names another; a mod may still add it later
+     */
+    public synchronized List<String> unknownDangers(Set<String> known) {
+        return dangers.entrySet().stream()
+                .flatMap(entry -> entry.getValue().stream()
+                        .filter(danger -> !known.contains(danger))
+                        .map(danger -> entry.getKey() + ": unknown danger " + danger))
+                .toList();
+    }
+
+    // The dangers an entry names: those it makes someone stronger in, and those its trait bonuses rate.
+    private static List<String> dangersIn(JsonElement element) {
+        List<String> found = new ArrayList<>();
+        if (element.isJsonArray()) {
+            element.getAsJsonArray().forEach(one -> found.addAll(dangersIn(one)));
+        } else if (element.isJsonObject()) {
+            element.getAsJsonObject().asMap().forEach((key, value) -> {
+                if (key.equals("danger") && value.isJsonPrimitive()) {
+                    found.add(value.getAsString());
+                }
+                found.addAll(dangersIn(value));
+            });
+        } else if (element.isJsonPrimitive()) {
+            Matcher rated = RATED.matcher(element.getAsString());
+            if (rated.matches()) {
+                found.add(rated.group(1));
+            }
+        }
+        return found;
     }
 
     private static List<Contribution> gives(JsonObject o) {

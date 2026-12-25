@@ -10,8 +10,11 @@ import java.util.function.Consumer;
 import net.ofatech.controlcore.api.LinkContext;
 import net.ofatech.controlcore.domain.event.DomainEvent;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.multiversaltale.api.CanMove;
+import net.ofatech.multiversaltale.api.DangerRating;
 import net.ofatech.multiversaltale.api.GroupSource;
+import net.ofatech.multiversaltale.domain.model.danger.Rating;
 import org.junit.jupiter.api.Test;
 
 class MultiversalTaleLinkTest {
@@ -37,6 +40,83 @@ class MultiversalTaleLinkTest {
         @Override
         public void onStop(Runnable cleanup) {}
     };
+
+    private final NeedsApi needs = (NeedsApi) java.lang.reflect.Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {NeedsApi.class}, (proxy, method, args) -> {
+                if (method.getName().equals("rating")) {
+                    return args[0].equals(PlayerId.of(ANA))
+                            ? java.util.Optional.of(net.ofatech.helixcore.domain.model.need.Rating.STRONGER)
+                            : java.util.Optional.empty();
+                }
+                return null;
+            });
+
+    @Test
+    void theDangerRatingsAnswerInMultiversalTalesOwnTypes() {
+        int[] older = {0};
+
+        MultiversalTaleLink.dangers(context, needs, () -> older[0]++);
+
+        DangerRating ratings = (DangerRating) offered.get(DangerRating.class);
+        var ana = new net.ofatech.multiversaltale.domain.model.PlayerId(ANA);
+        assertThat(ratings.rating(ana, "multiversaltale:cold")).contains(Rating.STRONGER);
+        assertThat(ratings.rating(new net.ofatech.multiversaltale.domain.model.PlayerId(BO), "multiversaltale:cold"))
+                .isEmpty();
+        assertThat(older[0]).isZero();
+    }
+
+    @Test
+    void anOlderMultiversalTaleWithoutDangerRatingsIsToldOnceAndKeepsTheRest() throws Exception {
+        // Our classes loaded again, where MultiversalTale's DangerRating is not to be found.
+        ClassLoader older = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals("net.ofatech.multiversaltale.api.DangerRating")) {
+                    throw new ClassNotFoundException(name);
+                }
+                if (!name.startsWith("net.ofatech.helixcore.infrastructure.platforms.multiversaltale.")) {
+                    return super.loadClass(name, resolve);
+                }
+                Class<?> found = findLoadedClass(name);
+                if (found != null) {
+                    return found;
+                }
+                try (var bytes = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+                    byte[] read = bytes.readAllBytes();
+                    return defineClass(name, read, 0, read.length);
+                } catch (java.io.IOException e) {
+                    throw new ClassNotFoundException(name, e);
+                }
+            }
+        };
+        Class<?> loaded = older.loadClass(MultiversalTaleLink.class.getName());
+        int[] told = {0};
+        Runnable tell = () -> told[0]++;
+
+        loaded.getMethod("dangers", LinkContext.class, NeedsApi.class, Runnable.class)
+                .invoke(null, context, needs, tell);
+
+        assertThat(told[0]).isEqualTo(1);
+        assertThat(offered).isEmpty();
+    }
+
+    @Test
+    void onlyTheLinkClassesNameMultiversalTaleSoHelixCoreRunsWithoutIt() throws Exception {
+        try (var files = java.nio.file.Files.walk(java.nio.file.Path.of("src/main/java"))) {
+            assertThat(files.filter(file -> file.toString().endsWith(".java"))
+                            .filter(file -> !file.getParent().endsWith("multiversaltale"))
+                            .filter(file -> read(file).contains("net.ofatech.multiversaltale.")))
+                    .isEmpty();
+        }
+    }
+
+    private static String read(java.nio.file.Path file) {
+        try {
+            return java.nio.file.Files.readString(file);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
 
     @Test
     void bothServicesAnswerInMultiversalTalesOwnTypes() {
