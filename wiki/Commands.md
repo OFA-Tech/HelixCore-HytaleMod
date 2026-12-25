@@ -144,7 +144,7 @@ An adopted creature can change owner; a named summon cannot.
 | Command | What it does |
 |---|---|
 | `/hx-named-give <name> <player>` | Offers it to a player. The first use asks; use it again within 30 seconds to make the offer |
-| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. **It cannot be taken back** |
+| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. **It cannot be taken back**. When two of yours share the name, use the id |
 | `/hx-named-accept <player>` | Accepts what that player offers you, or your group |
 
 An offer waits 60 seconds, and you have one open at a time. A group's creature is accepted by its leader or a rank
@@ -273,7 +273,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-adopt <owner>` | Adopts the creature you look at for a player, or `nobody`. The first use shows its kind, level and how many players it remembers; use it again within 30 seconds to adopt that one |
 | `/hx-adopted` | Lists the adopted creatures that nobody owns |
 | `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
-| `/hx-adopted-give <name> <to>` | Gives a creature no player owns (nobody's or a group's) to a player, a group or `nobody`, without an accept. Use it twice within 30 seconds |
+| `/hx-adopted-give <name> <to>` | Gives a creature no player owns (nobody's or a group's) to a player, a group or `nobody`, without an accept. Use it twice within 30 seconds. A name that means more than one is refused and listed with ids; `<to>` takes an id |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
 
 ## Keys
