@@ -3,6 +3,9 @@
 Every command starts with `/hx-`. Words after a command are required. Ids are written `mod:name`, for example
 `mymod:fireball`. A test in the repository fails if a command is missing from this page.
 
+You do not have to type any of them: the hub's **Actions** tab (open the hub with Alt+H) runs every command from
+lists and text fields. Commands stay for the console.
+
 ## For everyone
 
 ### Abilities

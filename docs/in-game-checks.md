@@ -19,7 +19,7 @@ All of this is built and none of it has been seen in a game.
 | A creature keeps its level after unloading, a restart and a role change | Note the `kill-level` or the health of a creature with a wide level range, leave until it unloads, restart, come back | `HytaleCreatureMemory`: keep it in a file by creature id. The text itself has unit tests |
 | A component HelixCore registers is saved with the creature | Hit a creature, leave until it unloads, restart, come back | Keep memory in a file by creature id, inside `HytaleCreatureMemory` |
 | Marking a creature as changed is enough for Hytale to write its memory to disk | The same check as the first of these rows, but restart without walking away | `markDirty` in `HytaleCreatureMemory` |
-| `/hx-creatures-forget` also reaches a creature that was not loaded | Anger a creature, leave until it unloads, on the hub's Actions tab open Creature, choose "Creatures forget", pick the player and Run; come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
+| Forgetting a player's creature memories also reaches a creature that was not loaded | Anger a creature, leave until it unloads, on the hub's Actions tab open Creature, choose "Creatures forget", pick the player and Run; come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
 | A creature that became a rival is taken out of the world a moment after its player's death, once the rival is saved | The same check: the creature is gone, drops nothing, and the log has no error | `HytaleRivals.takeOut` |
 | A rival's body can be given its entity id before it is spawned | Let a rival arrive; it stays, and does not vanish at once | `HytaleRivals.appear`: spawn it, save its id, and remove it if the save fails |
 | A killing blow can be turned away just before the damage is done, and is worked out as Hytale rounds it | Beat a rival with escapes left: it vanishes, drops nothing and gives no kill reward | `HytaleRivals.Blows`: let it die without drops and count the death as the escape |
@@ -33,7 +33,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (40)
+## One person, in one go (39)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -61,7 +61,7 @@ All of this is built and none of it has been seen in a game.
 | The Summons tab's text field sends what was typed with the button beside it | Name and rename a summon from the hub, in all three looks | `HytaleHub.draw` and `HubCard.ui`: the `@Text` binding |
 | The answer to a slow press lands on the page, or in chat once the page is closed or replaced, without a client error | Call a named summon and close the hub at once; do it again and open the wheel at once | `HytaleHub.Page.later` |
 | A command answered from another thread reaches the player | Run each command of Actions > Named | `HxCommand.on` |
-| A command takes a name with spaces when it is quoted | `/hx-summon-name wolf "Old Rex"`, then `/hx-named-call "Old Rex"` | Say in the wiki to use the id, or take the rest of the line as the name |
+| A name with spaces typed on a screen is kept whole | Name a summon "Old Rex" in the Summons tab's field, then press Call | `HubTabs.summons` and the text binding |
 | An owner who changes worlds with a summon out keeps one body at most | Call one, teleport to another world, call it again, go back | `Bodies` |
 | A boss keeps its health when its role changes | Watch the boss bar at a phase change | Copy the health part across in `HytaleEncounters` |
 | The boss bar shows and goes away | Fight, leave the area, come back, win | Hytale's own part; correct the sample file |
@@ -70,9 +70,8 @@ All of this is built and none of it has been seen in a game.
 | Stopping removes the encounter and what it spawned | Stop the sample in each phase and see the skeleton go | `HytaleEncounters.stop` and `removeSpawned` |
 | The sample's file loads, changes phase at 20% health and pays once at the end | Look for errors about it in the log at start, then fight it to the end | `HelixCore_Sample_Skeleton.json`: compare it with Hytale's `Encounter_Skeleton_Elite` |
 | The accessories page says how many items wait, and the line fits | Move an item out with a full inventory so that it is kept, then open the page | Shorten the line, or give it its own label |
-| A name in quotes is read without them | `/hx-summon-name <summon> "Old Rex"`, then `/hx-named-call "Old Rex"` | Make the name the command's greedy last argument |
 | A late answer arrives once | Press Call in the hub, then close it, open accessories, or change world at once | Look at what `onDismiss` saw |
-| `/hx-adopt` finds the creature you look at, and the tab lists the ones around you | On the All groups tab press Look around next to one boar, then with several near, and press Adopt twice | `HytaleAdopted.lookedAt` and `near` |
+| Adopt finds the creature you look at, and the tab lists the ones around you | On the All groups tab press Look around next to one boar, then with several near, and press Adopt twice | `HytaleAdopted.lookedAt` and `near` |
 | The role's translated name is shown | Adopt one with the game in Portuguese | Compare the key `server.npcRoles.<role>.name` with the game's files |
 | An adopted creature's death is recorded | Kill one, then look at the creature cards on the All groups tab | the death system in `HytaleAdopted` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |

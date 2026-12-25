@@ -4,6 +4,8 @@
 
 ### Added
 
+- An Actions tab in the hub runs every command without typing it: pick the command, pick or type its values
+  and press Run. Admin commands show only to those who hold their right.
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,
   resistant, weak or stronger against a danger of a place, and `stronger` gives passive bonuses while exposed.
 - A server with no calendar of its own takes MultiversalTale's season of each world for `season:`.

@@ -8,23 +8,23 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 
 | Command | Screen | Control | Right | |
 | --- | --- | --- | --- | --- |
-| `/hx-abilities` | Actions > Abilitie | Choose "Abilities", fill in, Run |  | built |
+| `/hx-abilities` | Actions > Ability | Choose "Abilities", Run |  | built |
 | `/hx-accessories` | Any tab | Accessories button |  | had |
 | `/hx-adopt <owner>` | All groups | Look around, then Adopt (twice) | admin right | had |
 | `/hx-adopted` | All groups | creature name cards | admin right | had |
 | `/hx-adopted-give <name> <to>` | Actions > Adopted | Choose "Adopted give", fill in, Run | admin right | built |
 | `/hx-adopted-release <name>` | All groups | Release (ownerless creature) | admin right | had |
 | `/hx-afflict <affliction>` | Actions > Afflict | Choose "Afflict", fill in, Run | admin right | built |
-| `/hx-age` | Actions > Age | Choose "Age", fill in, Run |  | built |
+| `/hx-age` | Actions > Age | Choose "Age", Run |  | built |
 | `/hx-age-add <age> <days>` | Actions > Age | Choose "Age add", fill in, Run | admin right | built |
 | `/hx-attr <attribute> <points>` | Character | attribute card button |  | had |
 | `/hx-bond <player> <kind>` | Actions > Bond | Choose "Bond", fill in, Run |  | built |
-| `/hx-bond-accept` | Actions > Bond | Choose "Bond accept", fill in, Run |  | built |
+| `/hx-bond-accept` | Actions > Bond | Choose "Bond accept", Run |  | built |
 | `/hx-bond-age <player> <kind> <days>` | Actions > Bond | Choose "Bond age", fill in, Run | admin right | built |
 | `/hx-bond-break <player> <kind>` | Bonds | End (twice) |  | had |
 | `/hx-bonds` | Bonds | the tab itself |  | had |
 | `/hx-buy <tree> <node>` | Skills | Open, then the node in the tree page |  | had |
-| `/hx-capture` | Actions > Capture | Choose "Capture", fill in, Run |  | built |
+| `/hx-capture` | Actions > Capture | Choose "Capture", Run |  | built |
 | `/hx-choices` | Character | the tab itself |  | had |
 | `/hx-choose <option>` | Character | Choose |  | had |
 | `/hx-construct-choose <name>` | Constructs | Choose |  | had |
@@ -39,21 +39,21 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-contract-peace <player> <days> [--deposit] [--theirs] [--group]` | Actions > Contract | Choose "Contract peace", fill in, Run |  | built |
 | `/hx-contract-sign` | Group | Sign |  | had |
 | `/hx-contract-withdraw` | Group | Take back / Turn down |  | had |
-| `/hx-contracts` | Actions > Contract | Choose "Contracts", fill in, Run |  | built |
+| `/hx-contracts` | Actions > Contract | Choose "Contracts", Run |  | built |
 | `/hx-contracts-all` | All groups | contract cards | admin right | had |
 | `/hx-creatures-forget <player>` | Actions > Creature | Choose "Creatures forget", fill in, Run | admin right | built |
 | `/hx-cure <affliction>` | Actions > Cure | Choose "Cure", fill in, Run | admin right | built |
-| `/hx-date` | Actions > Date | Choose "Date", fill in, Run |  | built |
+| `/hx-date` | Actions > Date | Choose "Date", Run |  | built |
 | `/hx-discover <place>` | Actions > Discover | Choose "Discover", fill in, Run | admin right | built |
 | `/hx-duel <player>` | Actions > Duel | Choose "Duel", fill in, Run |  | built |
-| `/hx-duel-accept` | Actions > Duel | Choose "Duel accept", fill in, Run |  | built |
-| `/hx-duel-yield` | Actions > Duel | Choose "Duel yield", fill in, Run |  | built |
+| `/hx-duel-accept` | Actions > Duel | Choose "Duel accept", Run |  | built |
+| `/hx-duel-yield` | Actions > Duel | Choose "Duel yield", Run |  | built |
 | `/hx-encounter-start <encounter>` | Encounters | Start here | admin right | had |
 | `/hx-encounter-stop <number>` | Encounters | Stop | admin right | had |
 | `/hx-encounters` | Encounters | the tab itself | admin right | had |
 | `/hx-energy <energy> <amount>` | Actions > Energy | Choose "Energy", fill in, Run | admin right | built |
 | `/hx-equip <slot> <number>` | Actions > Equip | Choose "Equip", fill in, Run |  | built |
-| `/hx-faction` | Actions > Faction | Choose "Faction", fill in, Run |  | built |
+| `/hx-faction` | Actions > Faction | Choose "Faction", Run |  | built |
 | `/hx-faction-accept <player> [--group]` | Group | Join (faction offer) |  | had |
 | `/hx-faction-end <faction>` | All groups | End (faction) | admin right | had |
 | `/hx-faction-invite <player> <name> [--group]` | Actions > Faction | Choose "Faction invite", fill in, Run |  | built |
@@ -62,14 +62,14 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-faction-remove <group>` | Actions > Faction | Choose "Faction remove", fill in, Run |  | built |
 | `/hx-fit <slot>` | Actions > Fit | Choose "Fit", fill in, Run | admin right | built |
 | `/hx-flag <name> <state>` | Actions > Flag | Choose "Flag", fill in, Run | admin right | built |
-| `/hx-flags` | Actions > Flag | Choose "Flags", fill in, Run |  | built |
+| `/hx-flags` | Actions > Flag | Choose "Flags", Run |  | built |
 | `/hx-form <form>` | Actions > Form | Choose "Form", fill in, Run | admin right | built |
 | `/hx-gene-express <gene> <state>` | Actions > Gene | Choose "Gene express", fill in, Run | admin right | built |
 | `/hx-gene-mutate <gene> <first> <second>` | Actions > Gene | Choose "Gene mutate", fill in, Run | admin right | built |
 | `/hx-gene-reveal <gene>` | Actions > Gene | Choose "Gene reveal", fill in, Run | admin right | built |
 | `/hx-genome` | Character | the tab itself |  | had |
 | `/hx-grant <ability>` | Actions > Grant | Choose "Grant", fill in, Run | admin right | built |
-| `/hx-group` | Actions > Group | Choose "Group", fill in, Run |  | built |
+| `/hx-group` | Actions > Group | Choose "Group", Run |  | built |
 | `/hx-group-accept` | Group | Accept (invitation) |  | had |
 | `/hx-group-ally <player> [--group]` | Actions > Group | Choose "Group ally", fill in, Run |  | built |
 | `/hx-group-approve <player>` | Group | Approve |  | had |
@@ -97,7 +97,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-group-war <player> [--group]` | Actions > Group | Choose "Group war", fill in, Run |  | built |
 | `/hx-group-why <player>` | Actions > Group | Choose "Group why", fill in, Run |  | built |
 | `/hx-heir <mother> <father>` | Actions > Heir | Choose "Heir", fill in, Run | admin right | built |
-| `/hx-home` | Actions > Home | Choose "Home", fill in, Run |  | built |
+| `/hx-home` | Actions > Home | Choose "Home", Run |  | built |
 | `/hx-home-beds <word>` | Actions > Home | Choose "Home beds", fill in, Run | admin right | built |
 | `/hx-home-invite <player>` | Actions > Home | Choose "Home invite", fill in, Run |  | built |
 | `/hx-home-uninvite <player>` | Actions > Home | Choose "Home uninvite", fill in, Run |  | built |
@@ -122,10 +122,10 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-quest-start <quest>` | Quests | Start |  | had |
 | `/hx-quests` | Quests | the tab itself |  | had |
 | `/hx-race <race>` | Actions > Race | Choose "Race", fill in, Run | admin right | built |
-| `/hx-race-pick` | Actions > Race | Choose "Race pick", fill in, Run |  | built |
-| `/hx-races` | Actions > Race | Choose "Races", fill in, Run |  | built |
-| `/hx-read` | Actions > Read | Choose "Read", fill in, Run |  | built |
-| `/hx-refresh` | Actions > Refresh | Choose "Refresh", fill in, Run | admin right | built |
+| `/hx-race-pick` | Actions > Race | Choose "Race pick", Run |  | built |
+| `/hx-races` | Actions > Race | Choose "Races", Run |  | built |
+| `/hx-read` | Actions > Read | Choose "Read", Run |  | built |
+| `/hx-refresh` | Actions > Refresh | Choose "Refresh", Run | admin right | built |
 | `/hx-respec <tree>` | Actions > Respec | Choose "Respec", fill in, Run | admin right | built |
 | `/hx-reveal <tree> <node>` | Actions > Reveal | Choose "Reveal", fill in, Run | admin right | built |
 | `/hx-revoke <ability>` | Actions > Revoke | Choose "Revoke", fill in, Run | admin right | built |
@@ -138,7 +138,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-skills` | Skills | the tab itself |  | had |
 | `/hx-slot <slot> <ability>` | Actions > Slot | Choose "Slot", fill in, Run |  | built |
 | `/hx-spell <element> <shape> <strength>` | Actions > Spell | Choose "Spell", fill in, Run |  | built |
-| `/hx-spell-parts` | Actions > Spell | Choose "Spell parts", fill in, Run |  | built |
+| `/hx-spell-parts` | Actions > Spell | Choose "Spell parts", Run |  | built |
 | `/hx-standing <standing> <amount>` | Actions > Standing | Choose "Standing", fill in, Run | admin right | built |
 | `/hx-status` | Character | the tab itself |  | had |
 | `/hx-summon <summon>` | Summons | Call (summon) |  | had |
@@ -154,7 +154,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-unequip <slot> <number>` | Actions > Unequip | Choose "Unequip", fill in, Run |  | built |
 | `/hx-unique-claim <power>` | Actions > Unique | Choose "Unique claim", fill in, Run | admin right | built |
 | `/hx-unique-release <power>` | Actions > Unique | Choose "Unique release", fill in, Run | admin right | built |
-| `/hx-uniques` | Actions > Unique | Choose "Uniques", fill in, Run |  | built |
+| `/hx-uniques` | Actions > Unique | Choose "Uniques", Run |  | built |
 | `/hx-unlock <option>` | Actions > Unlock | Choose "Unlock", fill in, Run | admin right | built |
 | `/hx-use <ability>` | Actions > Use | Choose "Use", fill in, Run | admin right | built |
 | `/hx-war-end <number>` | All groups | End (war) | admin right | had |

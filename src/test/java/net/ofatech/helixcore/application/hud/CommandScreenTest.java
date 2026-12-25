@@ -64,6 +64,18 @@ class CommandScreenTest {
     }
 
     @Test
+    void aPluralTopicIsNamedInTheSingular() {
+        HubSession session = new HubSession(
+                player,
+                List.of(CommandScreen.tab(
+                        () -> List.of(command("hx-abilities", null, List.of(), List.of())),
+                        (who, right) -> true,
+                        (who, command, argument) -> List.of())));
+
+        assertThat(actions(session.view())).containsExactly("cmd-topic|ability");
+    }
+
+    @Test
     void pickedAndTypedValuesReachTheHandlerInOrderThroughItsGate() {
         HubSession session = session();
         session.act("cmd-topic|group");
