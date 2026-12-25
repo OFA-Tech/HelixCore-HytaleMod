@@ -83,6 +83,34 @@ class GroupSettingsTest {
     }
 
     @Test
+    void howManyCreaturesAreKeptAreSettings() {
+        var creatures = new net.ofatech.helixcore.application.summon.SummonSettings(settings());
+
+        assertThat(values)
+                .containsEntry("helixcore:creatures_per_player", 30)
+                .containsEntry("helixcore:creatures_per_group", 200)
+                .containsEntry("helixcore:creatures_per_server", 5000);
+        values.put("helixcore:creatures_per_player", 1);
+        values.put("helixcore:creatures_per_group", 2);
+        values.put("helixcore:creatures_per_server", 3);
+        assertThat(List.of(creatures.perPlayer(), creatures.perGroup(), creatures.perServer()))
+                .containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void theControlCoreAskedForIsTheOneBuiltAgainst() throws java.io.IOException {
+        var built = new java.util.Properties();
+        try (var in = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("gradle.properties"))) {
+            built.load(in);
+        }
+        String version = built.getProperty("controlcore_version");
+
+        assertThat(java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/manifest.json")))
+                .contains("\"OFATech:ControlCore\": \">=" + version + "\"");
+        assertThat(built.getProperty("manifest_dependencies")).contains("OFATech:ControlCore=>=" + version);
+    }
+
+    @Test
     void theRulesOfWarAreSettings() {
         WarSettings wars = new WarSettings(settings());
 
