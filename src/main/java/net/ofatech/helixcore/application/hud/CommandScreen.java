@@ -96,6 +96,9 @@ public final class CommandScreen {
 
         private static String topicOf(String name) {
             String word = name.split("-")[1];
+            if (word.endsWith("ies")) {
+                return word.substring(0, word.length() - 3) + "y";
+            }
             return word.endsWith("s") && !word.equals("status") ? word.substring(0, word.length() - 1) : word;
         }
 
