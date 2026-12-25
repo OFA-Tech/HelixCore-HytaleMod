@@ -446,6 +446,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         List<UUID> due;
         synchronized (this) {
             Instant now = clock.instant();
+            // A released record can never work again, and must not keep an outage open.
+            unsettling.retainAll(records.keySet());
+            unwritable.retainAll(records.keySet());
             due = unwritten.stream()
                     .filter(id -> !written.containsKey(id)
                             || !now.isBefore(written.get(id).plus(KEPT_EVERY)))
@@ -566,13 +569,15 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         apart(unwritable, id, () -> write(id));
     }
 
-    // One record that fails does not stop the others, and is logged once until it works again.
+    // One record that fails does not stop the others. An outage is logged once, until no record is failing.
     private void apart(Set<UUID> failing, UUID id, Runnable work) {
         try {
             work.run();
             failing.remove(id);
         } catch (RuntimeException | java.lang.Error e) {
-            if (failing.add(id)) {
+            boolean first = unsettling.isEmpty() && unwritable.isEmpty();
+            failing.add(id);
+            if (first) {
                 errors.accept("Could not save the creature " + id, e);
             }
         }

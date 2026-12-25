@@ -1303,11 +1303,30 @@ class AdoptedCreatureTest {
         assertThat(good)
                 .allSatisfy(one -> assertThat(files.get(one.id()).owner()).isEqualTo(ANA.value()));
         assertThat(files.get(unwritten.id()).diedAt()).isNotNull();
-        for (Individual broken : List.of(lost, stuck, unwritable)) {
-            assertThat(logged)
-                    .filteredOn(line -> line.contains(broken.id().toString()))
-                    .hasSize(1);
-        }
+        assertThat(logged)
+                .filteredOn(line -> line.startsWith("Could not save the creature"))
+                .hasSize(1);
+    }
+
+    @Test
+    void aNewOutageIsLoggedAgain() {
+        Individual one = adopted(ANA);
+        Individual two = adopted(ANA);
+        logged.clear();
+        unsavable.addAll(List.of(one.id(), two.id()));
+        summons.died(one.body());
+        summons.died(two.body());
+        assertThat(logged).hasSize(1);
+
+        unsavable.clear();
+        now = now.plusSeconds(31);
+        summons.keep();
+        Individual three = adopted(ANA);
+        logged.clear();
+        unsavable.add(three.id());
+        summons.died(three.body());
+
+        assertThat(logged).hasSize(1);
     }
 
     private List<String> buttons(net.ofatech.helixcore.application.hud.HubSession.Tab tab, PlayerId player) {
