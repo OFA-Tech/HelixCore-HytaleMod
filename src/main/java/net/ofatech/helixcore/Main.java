@@ -1112,11 +1112,12 @@ public final class Main extends JavaPlugin {
                     if (forgotten == null) {
                         return nobody(player, args.get(0));
                     }
-                    memories.forget(forgotten);
-                    return Refusals.said(
-                            player,
-                            Text.key("helixcore.command.creatures_forget", "Every creature forgets {name}.")
-                                    .with("name", args.get(0)));
+                    Text said = memories.forget(forgotten)
+                            ? Text.key("helixcore.command.creatures_forget", "Every creature forgets {name}.")
+                            : Text.key(
+                                    "helixcore.command.creatures_forget_partly",
+                                    "Not everything about {name} could be forgotten. The server log may say why.");
+                    return Refusals.said(player, said.with("name", args.get(0)));
                 });
         EncounterCommands encounterCommands =
                 new EncounterCommands(encounters, new HytaleTravel(errors), HytalePlayers::say);

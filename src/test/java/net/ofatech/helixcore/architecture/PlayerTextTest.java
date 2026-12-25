@@ -30,7 +30,7 @@ class PlayerTextTest {
     private static final Pattern KEYED =
             Pattern.compile("Text\\.key\\(\\s*\"[^\"]*\",\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"\\s*\\+?\\s*)+");
     private static final Pattern FOR_THE_LOG = Pattern.compile(
-            "errors\\.accept|LOGGER|getLogger\\(\\)|\\.log\\(|warnings?\\.add|problems\\.add|requireNonNull"
+            "[Ee]rrors\\.accept|LOGGER|getLogger\\(\\)|\\.log\\(|warnings?\\.add|problems\\.add|requireNonNull"
                     + "|(?<!Domain)Exception\\(");
     private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\\\n]|\\\\.)*)\"");
     // Words, a capitalised label, or a piece of a sentence that is put together: not an id, a path or a mark.

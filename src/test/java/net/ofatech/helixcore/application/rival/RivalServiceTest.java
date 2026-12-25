@@ -146,11 +146,14 @@ class RivalServiceTest {
         memories.onForget((player, at) -> others.add(player));
         rivals.follow(memories);
 
-        memories.forget(ANA);
+        kept.works = false;
+        assertThat(memories.forget(ANA)).isFalse();
+        kept.works = true;
+        assertThat(memories.forget(ANA)).isTrue();
 
         assertThat(rivals.of(ANA)).isEmpty();
         assertThat(rivals.of(BO)).hasSize(1);
-        assertThat(others).containsExactly(ANA.value());
+        assertThat(others).containsExactly(ANA.value(), ANA.value());
     }
 
     private static Rival away(long id, PlayerId player) {

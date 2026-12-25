@@ -224,6 +224,25 @@ class CreatureMemoryServiceTest {
     }
 
     @Test
+    void aPartThatCannotForgetStopsNoOtherAndIsSaid() {
+        appear(WOLF, "Wolf");
+        memories.change(WOLF, ANA, 0.4, -0.6);
+        List<String> logged = new ArrayList<>();
+        memories.announce(Runnable::run, (message, cause) -> logged.add(message));
+        List<UUID> told = new ArrayList<>();
+        memories.onForget((player, at) -> {
+            throw new IllegalStateException("broken");
+        });
+        memories.onForget((player, at) -> told.add(player));
+
+        assertThat(memories.forget(ANA)).isFalse();
+
+        assertThat(told).containsExactly(ANA.value());
+        assertThat(saved.get(WOLF).rows()).isEmpty();
+        assertThat(logged).hasSize(1);
+    }
+
+    @Test
     void aPlayerIsToldOfAGrudgeOnceAnHour() {
         appear(WOLF, "Wolf_Alpha");
         appear(BEAR, "Bear");

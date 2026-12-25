@@ -818,12 +818,12 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         return known.diedAt() == null || whole.diedAt() != null ? whole : whole.died(known.diedAt());
     }
 
-    // Records that cannot be read but say they are this player's; with a summon, only those of that kind.
     // A dead creature's record counts against the server limit only.
     private static int alive(List<Individual> owned) {
         return (int) owned.stream().filter(one -> one.diedAt() == null).count();
     }
 
+    // Records that cannot be read but say they are this player's; with a summon, only those of that kind.
     private int lost(PlayerId owner, String summonId) {
         return individuals == null
                 ? 0

@@ -36,8 +36,12 @@ public interface MemoryApi {
      */
     Map<PlayerId, CreatureMemory.Row> remembered(PlayerId creature);
 
-    /** Makes every creature forget a player, also those that are not loaded now. */
-    void forget(PlayerId player);
+    /**
+     * Makes every creature forget a player, also those that are not loaded now.
+     *
+     * @return false when a part of it failed; the rest is done and the server log says what failed
+     */
+    boolean forget(PlayerId player);
 
     /**
      * @param listener told of each change after it happened, in order, on a thread that is not a world's

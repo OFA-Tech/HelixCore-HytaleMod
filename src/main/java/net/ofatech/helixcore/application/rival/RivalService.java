@@ -889,7 +889,12 @@ public final class RivalService implements RivalsApi {
 
     /** A player that creatures are told to forget loses their rivals too, whoever asked. */
     public void follow(net.ofatech.helixcore.application.creature.CreatureMemoryService memories) {
-        memories.onForget((player, at) -> forget(PlayerId.of(player)));
+        memories.onForget((player, at) -> {
+            forget(PlayerId.of(player));
+            if (!of(PlayerId.of(player)).isEmpty()) {
+                throw new IllegalStateException("Not every rival of " + player + " could be ended");
+            }
+        });
     }
 
     @Override

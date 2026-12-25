@@ -201,21 +201,35 @@ public final class CreatureMemoryService implements MemoryApi {
     }
 
     @Override
-    public void forget(PlayerId player) {
+    public boolean forget(PlayerId player) {
         Instant now = clock.instant();
         synchronized (forgotten) {
             forgotten.put(player.value(), now);
             store.save(Map.copyOf(forgotten));
         }
-        forgetting.forEach(also -> also.accept(player.value(), now));
+        boolean all = true;
+        for (BiConsumer<UUID, Instant> also : forgetting) {
+            all &= apart(() -> also.accept(player.value(), now));
+        }
         for (PlayerId creature : known.keySet()) {
-            alter(
+            all &= apart(() -> alter(
                     creature,
                     player,
                     now,
                     before -> before.memory().rows().containsKey(player.value())
                             ? before.memory().forgetting(Map.of(player.value(), now))
-                            : before.memory());
+                            : before.memory()));
+        }
+        return all;
+    }
+
+    private boolean apart(Runnable part) {
+        try {
+            part.run();
+            return true;
+        } catch (RuntimeException | Error e) {
+            listenerErrors.accept("Part of what is kept about a player could not be forgotten", e);
+            return false;
         }
     }
 

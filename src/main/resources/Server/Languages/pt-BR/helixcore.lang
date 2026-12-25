@@ -1073,3 +1073,4 @@ creature.tie_parent = Pai ou mãe
 creature.tie_child = Cria
 creature.tie_partner = Par
 creature.tie_unknown = desconhecido
+command.creatures_forget_partly = Nem tudo sobre {name} pôde ser esquecido. O log do servidor pode dizer por quê.
