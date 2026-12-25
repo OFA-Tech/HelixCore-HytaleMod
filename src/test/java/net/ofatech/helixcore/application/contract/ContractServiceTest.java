@@ -17,6 +17,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.MemoryGroupStore;
 import net.ofatech.helixcore.domain.model.contract.Contract;
@@ -308,6 +309,49 @@ class ContractServiceTest {
         contracts.killed(BO, ANA);
 
         brokenBy(contract, "Bo Clan");
+    }
+
+    // Ana and Bo stand for the owners of the creatures that struck: the game passes whoever answers.
+    @Test
+    void aCreaturesHitAndKillReachTheDuelAndTheContractAsItsOwners() {
+        DuelService duels = new DuelService((player, signal) -> {}, (player, body) -> {}, clock);
+        CreatureDeeds deeds = new CreatureDeeds(contracts, duels);
+        duels.challenge(ANA, BO);
+        duels.accept(BO);
+
+        assertThat(deeds.struck(BO.value(), ANA.value(), 50, 15)).isEqualTo(14);
+        // That blow is no excuse later.
+        after(Duration.ofMinutes(5));
+
+        Contract contract = signed();
+        deeds.struck(ANA.value(), BO.value(), 5, 20);
+        deeds.killed(BO.value(), ANA.value());
+
+        brokenBy(contract, "Bo Clan");
+    }
+
+    @Test
+    void aCreatureOfNobodyAndAnOwnersOwnAreNoDeed() {
+        CreatureDeeds deeds = new CreatureDeeds(contracts, new DuelService((p, s) -> {}, (p, b) -> {}, clock));
+        Contract contract = signed();
+
+        assertThat(deeds.struck(ANA.value(), null, 5, 20)).isEqualTo(5);
+        assertThat(deeds.struck(ANA.value(), ANA.value(), 5, 20)).isEqualTo(5);
+        deeds.killed(null, ANA.value());
+        deeds.killed(ANA.value(), ANA.value());
+
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+    }
+
+    @Test
+    void aCreaturesFirstHitMakesItsOwnerTheOneWhoStarted() {
+        CreatureDeeds deeds = new CreatureDeeds(contracts, new DuelService((p, s) -> {}, (p, b) -> {}, clock));
+        Contract contract = signed();
+
+        deeds.struck(BO.value(), ANA.value(), 5, 20);
+        deeds.killed(BO.value(), ANA.value());
+
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
     }
 
     @Test

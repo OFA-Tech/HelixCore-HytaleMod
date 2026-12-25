@@ -69,6 +69,7 @@ import net.ofatech.helixcore.application.contract.ContractNews;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractSettings;
 import net.ofatech.helixcore.application.contract.ContractWords;
+import net.ofatech.helixcore.application.contract.CreatureDeeds;
 import net.ofatech.helixcore.application.contract.ItemTransfers;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
@@ -1141,12 +1142,6 @@ public final class Main extends JavaPlugin {
                             .orElse(null);
                 };
         owners.set(striker);
-        kills.byCreature((body, victim) -> {
-            UUID owner = striker.apply(body, body.getStore());
-            if (owner != null && !owner.equals(victim) && contractsLater.get() != null) {
-                contractsLater.get().killed(PlayerId.of(owner), PlayerId.of(victim));
-            }
-        });
         controlCore.scheduler().every(Duration.ofSeconds(5), groups::tick);
         // Telekinesis does not lift those a hit would not hurt: members of the holder's own group and its allies.
         movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
@@ -2218,15 +2213,9 @@ public final class Main extends JavaPlugin {
                 .events()
                 .subscribe(
                         PlayerLeft.class, left -> transfers.left(left.player().id()));
-        taken.blows(
-                (victim, attacker, amount, health) -> {
-                    // Before the duel hears of it: the blow that ends a duel is still part of it.
-                    if (amount > 0) {
-                        contracts.struck(PlayerId.of(attacker), PlayerId.of(victim));
-                    }
-                    return duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health);
-                },
-                striker);
+        CreatureDeeds deeds = new CreatureDeeds(contracts, duels);
+        taken.blows(deeds::struck, striker);
+        kills.byCreature((body, victim) -> deeds.killed(striker.apply(body, body.getStore()), victim));
         ticks.put("duels", duels::tick);
         controlCore
                 .events()

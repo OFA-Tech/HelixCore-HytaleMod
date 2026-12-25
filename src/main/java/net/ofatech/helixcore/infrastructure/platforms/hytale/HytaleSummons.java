@@ -46,6 +46,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.progress.SignalService;
+import net.ofatech.helixcore.application.summon.Assisting;
 import net.ofatech.helixcore.application.summon.Bodies;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.joml.Vector3d;
@@ -503,10 +504,10 @@ public final class HytaleSummons implements Summoner {
 
     private final class Assist extends DamageEventSystem {
 
-        private final java.util.function.BiPredicate<UUID, UUID> spared;
+        private final Assisting assists;
 
         Assist(java.util.function.BiPredicate<UUID, UUID> spared) {
-            this.spared = spared;
+            this.assists = new Assisting(passive::contains, spared);
         }
 
         @Nullable
@@ -556,21 +557,19 @@ public final class HytaleSummons implements Summoner {
             PlayerRef player = store.getComponent(attacker, PlayerRef.getComponentType());
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
             try {
+                UUID by = player == null ? null : player.getUuid();
+                UUID on = hurt == null ? null : hurt.getUuid();
                 // What the owner hits, their summons hit.
-                if (player != null
-                        && !passive.contains(player.getUuid())
-                        && (hurt == null || !spared.test(player.getUuid(), hurt.getUuid()))) {
-                    for (var summon : bodies.loaded(PlayerId.of(player.getUuid()))) {
+                if (assists.follows(by, on)) {
+                    for (var summon : bodies.loaded(PlayerId.of(by))) {
                         aim(summon.ref(), target, store);
                     }
                 }
-                // Whoever hits the owner, their summons hit; never each other, and never their owner's own.
+                // Whoever hits the owner, their summons hit.
                 var ofAttacker = bodies.of(attacker).orElse(null);
-                if (hurt != null
-                        && !passive.contains(hurt.getUuid())
-                        && (ofAttacker == null || !ofAttacker.owner().value().equals(hurt.getUuid()))
-                        && (player == null || !spared.test(hurt.getUuid(), player.getUuid()))) {
-                    for (var summon : bodies.loaded(PlayerId.of(hurt.getUuid()))) {
+                if (assists.defends(
+                        on, by, ofAttacker == null ? null : ofAttacker.owner().value())) {
+                    for (var summon : bodies.loaded(PlayerId.of(on))) {
                         aim(summon.ref(), attacker, store);
                     }
                 }
