@@ -83,6 +83,11 @@ public final class AbilityService implements AbilitiesApi {
         public boolean give(PlayerId player, Stored item) {
             return false;
         }
+
+        @Override
+        public boolean takeAll(PlayerId player, List<ItemCost> items) {
+            return false;
+        }
     };
     private final Entries<Combo> combos;
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
@@ -282,6 +287,7 @@ public final class AbilityService implements AbilitiesApi {
         // The inventory is asked outside the session lock: asking waits for the player's world, and that world
         // may be waiting for this session.
         Ability priced = abilityId == null ? null : abilities.get(abilityId);
+        // Only to say early what is missing; whether this press pays is decided under the session's lock.
         boolean pays = priced != null
                 && !priced.items().isEmpty()
                 && !of(player).instance(priced.id()).toggled();
@@ -300,10 +306,10 @@ public final class AbilityService implements AbilitiesApi {
                 }
             }
         }
-        return spend(player, abilityId, pays ? priced.items() : List.of());
+        return spend(player, abilityId);
     }
 
-    private Result<AbilityUse> spend(PlayerId player, String abilityId, List<ItemCost> items) {
+    private Result<AbilityUse> spend(PlayerId player, String abilityId) {
         Result<Ability> known = known(abilityId);
         if (!known.isSuccess()) {
             return Result.failure(known.error());
@@ -313,6 +319,7 @@ public final class AbilityService implements AbilitiesApi {
         Instant now;
         Function<AbilityInstance, Result<AbilityUse>> attempt;
         Cost due;
+        List<ItemCost> items;
         List<Runnable> after = new ArrayList<>();
         try {
             synchronized (session) {
@@ -380,6 +387,7 @@ public final class AbilityService implements AbilitiesApi {
                     }
                     return result;
                 }
+                items = session.saved.instance(ability.id()).toggled() ? List.of() : ability.items();
                 if (result.value().spent().isEmpty() && items.isEmpty()) {
                     return used(player, session, ability, result.value(), now, after);
                 }

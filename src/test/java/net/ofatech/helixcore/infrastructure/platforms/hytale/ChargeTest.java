@@ -56,4 +56,13 @@ class ChargeTest {
         assertThat(Charge.covers(4.5, 5)).isFalse();
         assertThat(Charge.covers(0, -3)).as("giving back").isTrue();
     }
+
+    @Test
+    void aPlayerWhoLeftIsForgotten() {
+        attempts(null, null);
+        charge.forget(ANA);
+        attempts(null, null);
+
+        assertThat(logged).hasSize(2);
+    }
 }

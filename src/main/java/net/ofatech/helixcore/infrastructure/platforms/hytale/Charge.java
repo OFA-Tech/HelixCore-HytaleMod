@@ -17,6 +17,10 @@ final class Charge {
         this.log = log;
     }
 
+    void forget(PlayerId player) {
+        told.remove(player);
+    }
+
     static boolean covers(double has, double amount) {
         return has >= amount;
     }

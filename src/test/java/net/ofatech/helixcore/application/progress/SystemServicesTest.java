@@ -420,6 +420,32 @@ class SystemServicesTest {
         assertThat(shop.buy(ANA, "demo:potion").error().code()).isEqualTo("Shop.CannotAfford");
         assertThat(ran).as("nothing without the charge").containsExactly(potion);
         assertThat(signals).containsExactly("buy:demo:potion");
+
+        List<String> log = new ArrayList<>();
+        ShopService broken = new ShopService(
+                TestTables.fresh(),
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        purse.merge("paid", amount, Double::sum);
+                        return true;
+                    }
+                },
+                (player, actions) -> {
+                    throw new IllegalStateException("the bag broke");
+                },
+                (player, signal) -> signals.add(signal));
+        broken.log(log::add);
+        broken.register(new Offer("demo:potion", "Potion", new Cost("gold", 50), potion));
+
+        assertThat(broken.buy(ANA, "demo:potion").error().code()).isEqualTo("Shop.Failed");
+        assertThat(purse).as("part may have been given, so nothing goes back").containsEntry("paid", 50.0);
+        assertThat(log).singleElement().asString().contains(ANA.value().toString(), "demo:potion", "50.0", "gold");
     }
 
     @Test

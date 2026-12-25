@@ -114,6 +114,12 @@ class RiteServiceTest {
         }
 
         @Override
+        public boolean takeAll(PlayerId player, List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
+            return items.stream().allMatch(item -> count(player, item.itemId()) >= item.count())
+                    && items.stream().allMatch(item -> take(player, item.itemId(), item.count()));
+        }
+
+        @Override
         public int count(PlayerId player, String itemId) {
             return bag.getOrDefault(itemId, 0);
         }

@@ -71,6 +71,13 @@ class AgingServiceTest {
 
     private final PlayerItems items = new PlayerItems() {
         @Override
+        public boolean takeAll(
+                PlayerId player, java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
+            return items.stream().allMatch(item -> count(player, item.itemId()) >= item.count())
+                    && items.stream().allMatch(item -> take(player, item.itemId(), item.count()));
+        }
+
+        @Override
         public java.util.Set<String> worn(PlayerId player) {
             return java.util.Set.of();
         }

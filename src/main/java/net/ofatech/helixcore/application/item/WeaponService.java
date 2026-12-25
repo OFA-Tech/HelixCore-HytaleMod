@@ -128,7 +128,7 @@ public final class WeaponService implements WeaponsApi {
         synchronized (this) {
             result = evolve(player, weaponId, who, after);
         }
-        after.forEach(Runnable::run);
+        after.forEach(this::guarded);
         return result;
     }
 
@@ -164,7 +164,7 @@ public final class WeaponService implements WeaponsApi {
         synchronized (this) {
             result = release(player, weaponId, inHand, after);
         }
-        after.forEach(Runnable::run);
+        after.forEach(this::guarded);
         return result;
     }
 
@@ -202,7 +202,7 @@ public final class WeaponService implements WeaponsApi {
                 apply(player, weapon, 0, after);
             }
         }
-        after.forEach(Runnable::run);
+        after.forEach(this::guarded);
     }
 
     @Override
@@ -248,6 +248,22 @@ public final class WeaponService implements WeaponsApi {
         }
     }
 
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** @param log where a failed step of a weapon is written */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
+    }
+
+    // One failing step must not keep the other weapons from paying their upkeep.
+    private void guarded(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException | LinkageError e) {
+            log.accept("A weapon step failed: " + e);
+        }
+    }
+
     private void settle(PlayerId player) {
         if (!online.contains(player)) {
             // Queued before they left: running it now would bring back what forget() dropped.
@@ -270,17 +286,17 @@ public final class WeaponService implements WeaponsApi {
             synchronized (this) {
                 settle(player, inHand, has, spent, after);
             }
-            after.forEach(Runnable::run);
-            spent.forEach((weapon, cost) -> {
+            after.forEach(this::guarded);
+            spent.forEach((weapon, cost) -> guarded(() -> {
                 if (!energies.spend(player, cost.resource(), cost.amount())) {
                     List<Runnable> sealed = new java.util.ArrayList<>();
                     synchronized (this) {
                         seal(player, weapon, sealed);
                         apply(player, weapon, 0, sealed);
                     }
-                    sealed.forEach(Runnable::run);
+                    sealed.forEach(this::guarded);
                 }
-            });
+            }));
         }
     }
 

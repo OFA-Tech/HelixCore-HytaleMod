@@ -482,7 +482,10 @@ class AbilityServiceTest {
                 new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "takeAll" -> take.getAsBoolean();
-                    case "giveAll" -> given.add(args[1].toString());
+                    case "giveAll" -> {
+                        given.add(args[1].toString());
+                        yield List.of();
+                    }
                     case "count" -> 99;
                     default -> method.getReturnType() == boolean.class ? false : Optional.empty();
                 });
@@ -625,6 +628,13 @@ class AbilityServiceTest {
         String[] held = {""};
         abilities.inventory(new net.ofatech.helixcore.domain.ports.PlayerItems() {
             @Override
+            public boolean takeAll(
+                    PlayerId player, java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
+                return items.stream().allMatch(item -> count(player, item.itemId()) >= item.count())
+                        && items.stream().allMatch(item -> take(player, item.itemId(), item.count()));
+            }
+
+            @Override
             public java.util.Set<String> worn(PlayerId player) {
                 return java.util.Set.of();
             }
@@ -696,5 +706,36 @@ class AbilityServiceTest {
         assertThat(log).containsExactly("demo:jab PRESSED");
         assertThat(bag.get("scroll_of_jab")).as("used up").isZero();
         assertThat(abilities.read(BO).error().code()).as("no second reading").isEqualTo("Scrolls.None");
+    }
+
+    @Test
+    void turningAToggleOffTakesNoItemsAlsoWhenItCameOnMeanwhile() {
+        List<String> taken = new ArrayList<>();
+        Runnable[] meanwhile = {() -> {}};
+        abilities.inventory((net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                AbilityServiceTest.class.getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "takeAll" -> taken.add(args[1].toString());
+                    case "count" -> {
+                        Runnable now = meanwhile[0];
+                        meanwhile[0] = () -> {};
+                        now.run();
+                        yield 99;
+                    }
+                    default -> method.getReturnType() == boolean.class ? false : Optional.empty();
+                }));
+        abilities.register(new Ability("demo:cloak", Activation.TOGGLE) {
+            @Override
+            public List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+                return List.of(new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 1));
+            }
+        });
+        abilities.grant(ANA, "demo:cloak");
+        meanwhile[0] = () -> abilities.use(ANA, "demo:cloak");
+
+        assertThat(abilities.use(ANA, "demo:cloak").value().kind())
+                .isEqualTo(net.ofatech.helixcore.domain.model.ability.AbilityUse.Kind.TOGGLED_OFF);
+        assertThat(taken).as("only for switching it on").hasSize(1);
     }
 }

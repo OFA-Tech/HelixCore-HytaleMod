@@ -43,7 +43,25 @@ public final class Later implements AutoCloseable {
         if (outermost) {
             List<Runnable> held = HELD.get();
             HELD.remove();
-            held.forEach(Runnable::run);
+            Throwable first = null;
+            for (Runnable work : held) {
+                try {
+                    work.run();
+                } catch (RuntimeException | Error e) {
+                    // The rest still runs: one listener must not keep powers or another notice from going out.
+                    if (first == null) {
+                        first = e;
+                    } else {
+                        first.addSuppressed(e);
+                    }
+                }
+            }
+            if (first instanceof RuntimeException e) {
+                throw e;
+            }
+            if (first instanceof Error e) {
+                throw e;
+            }
         }
     }
 }

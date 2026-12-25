@@ -6,6 +6,7 @@ import com.hypixel.hytale.server.core.inventory.InventoryComponent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -186,19 +187,38 @@ public final class HytaleItems implements PlayerItems {
                                         .anyMatch(item -> found.getOrDefault(item.getKey(), 0) < item.getValue())) {
                             return false;
                         }
-                        for (short slot = 0; slot < all.getCapacity(); slot++) {
-                            ItemStack stack = all.getItemStack(slot);
-                            if (ItemStack.isEmpty(stack)) {
-                                continue;
+                        List<ItemStack> removed = new ArrayList<>();
+                        boolean done = false;
+                        try {
+                            for (short slot = 0; slot < all.getCapacity(); slot++) {
+                                ItemStack stack = all.getItemStack(slot);
+                                if (ItemStack.isEmpty(stack)) {
+                                    continue;
+                                }
+                                String id = stack.getItemId().toLowerCase(Locale.ROOT);
+                                int here = Math.min(wanted.getOrDefault(id, 0), stack.getQuantity());
+                                if (here > 0
+                                        && all.removeItemStackFromSlot(slot, here)
+                                                .succeeded()) {
+                                    removed.add(stack.withQuantity(here));
+                                    wanted.merge(id, -here, Integer::sum);
+                                }
                             }
-                            String id = stack.getItemId().toLowerCase(Locale.ROOT);
-                            int here = Math.min(wanted.getOrDefault(id, 0), stack.getQuantity());
-                            if (here > 0) {
-                                all.removeItemStackFromSlot(slot, here);
-                                wanted.merge(id, -here, Integer::sum);
+                            done = wanted.values().stream().allMatch(left -> left == 0);
+                        } finally {
+                            // All or nothing: what came out of a take that stopped half way goes back.
+                            if (!done) {
+                                for (ItemStack stack : removed) {
+                                    if (!all.addItemStack(stack).succeeded()) {
+                                        errors.accept(
+                                                playerRef.getUsername() + " lost " + stack.getQuantity() + " "
+                                                        + stack.getItemId() + " in a take that did not finish",
+                                                null);
+                                    }
+                                }
                             }
                         }
-                        return wanted.values().stream().allMatch(left -> left == 0);
+                        return done;
                     } catch (RuntimeException e) {
                         errors.accept("Could not take " + items + " from " + playerRef.getUsername(), e);
                         return false;
@@ -208,27 +228,29 @@ public final class HytaleItems implements PlayerItems {
     }
 
     @Override
-    public boolean giveAll(PlayerId player, List<ItemCost> items) {
+    public List<ItemCost> giveAll(PlayerId player, List<ItemCost> items) {
         return HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
-                    try {
-                        ItemContainer inventory =
-                                InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                        boolean all = inventory != null;
-                        for (ItemCost item : items) {
+                    List<ItemCost> lost = new ArrayList<>();
+                    for (ItemCost item : items) {
+                        try {
+                            ItemContainer inventory =
+                                    InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
                             ItemStack stack = new ItemStack(item.itemId(), item.count());
-                            all = all
-                                    && inventory.canAddItemStack(stack)
-                                    && inventory.addItemStack(stack).succeeded();
+                            if (inventory == null
+                                    || !inventory.canAddItemStack(stack)
+                                    || !inventory.addItemStack(stack).succeeded()) {
+                                lost.add(item);
+                            }
+                        } catch (RuntimeException e) {
+                            errors.accept("Could not give " + item + " to " + playerRef.getUsername(), e);
+                            lost.add(item);
                         }
-                        return all;
-                    } catch (RuntimeException e) {
-                        errors.accept("Could not give " + items + " to " + playerRef.getUsername(), e);
-                        return false;
                     }
+                    return lost;
                 },
-                false);
+                items);
     }
 
     @Override

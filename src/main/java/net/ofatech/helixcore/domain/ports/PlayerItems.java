@@ -91,17 +91,14 @@ public interface PlayerItems {
      *
      * @return whether they were taken
      */
-    default boolean takeAll(PlayerId player, List<ItemCost> items) {
-        return items.stream().allMatch(item -> count(player, item.itemId()) >= item.count())
-                && items.stream().allMatch(item -> take(player, item.itemId(), item.count()));
-    }
+    boolean takeAll(PlayerId player, List<ItemCost> items);
 
     /**
      * Gives items by their id, such as those taken for something that did not happen after all.
      *
-     * @return whether all were given
+     * @return what could not be given; empty if all was
      */
-    default boolean giveAll(PlayerId player, List<ItemCost> items) {
-        return false;
+    default List<ItemCost> giveAll(PlayerId player, List<ItemCost> items) {
+        return items;
     }
 }

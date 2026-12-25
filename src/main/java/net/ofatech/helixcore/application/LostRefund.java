@@ -40,7 +40,8 @@ public final class LostRefund {
         }
         String why = "";
         try {
-            if (inventory.giveAll(player, items)) {
+            items = inventory.giveAll(player, items);
+            if (items.isEmpty()) {
                 return;
             }
         } catch (RuntimeException | LinkageError e) {

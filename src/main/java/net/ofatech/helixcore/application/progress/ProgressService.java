@@ -256,7 +256,7 @@ public final class ProgressService implements ProgressApi {
             return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
         }
         Result<SkillTree.State> bought = pay(player, tree, nodeId, asked(player), bag == null ? List.of() : items);
-        if (!bought.isSuccess()) {
+        if (!bought.isSuccess() || !skills.containsKey(player)) {
             return bought;
         }
         settle(player);
@@ -331,18 +331,20 @@ public final class ProgressService implements ProgressApi {
             }
             Result<SkillTree.State> bought;
             synchronized (this) {
-                bought = tree.bought(nodeId, skills(player), who);
+                SkillTree.State known = skills.get(player);
+                bought = tree.bought(nodeId, known != null ? known : skillStore.load(player), who);
                 if (bought.isSuccess()) {
                     kept = skillStore.trySave(player, bought.value());
                     if (kept) {
-                        skills.put(player, bought.value());
+                        // Someone who left meanwhile is not brought back into memory.
+                        skills.replace(player, bought.value());
                     } else {
                         bought = Result.failure(
                                 Error.failure("Skills.NotSaved", "That could not be saved, so nothing was done."));
                     }
                 }
             }
-            if (kept) {
+            if (kept && skills.containsKey(player)) {
                 syncSkills(player);
             }
             return bought;

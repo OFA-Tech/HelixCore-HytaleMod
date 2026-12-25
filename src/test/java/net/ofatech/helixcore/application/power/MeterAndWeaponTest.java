@@ -345,4 +345,52 @@ class MeterAndWeaponTest {
         weapons.tick();
         assertThat(carried.get("weapon:blade")).as("put away, it gives nothing").isEmpty();
     }
+
+    @Test
+    void anUpkeepThatFailsDoesNotSkipTheOthers() {
+        List<String> charged = new ArrayList<>();
+        WeaponService weapons = new WeaponService(
+                TestTables.fresh(),
+                memory(Weapon.State.EMPTY.withUnlocked("demo:first", 1).withUnlocked("demo:second", 1)),
+                powers,
+                player -> inHand,
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        charged.add(resource);
+                        if (charged.size() == 1) {
+                            throw new IllegalStateException("the world broke");
+                        }
+                        return true;
+                    }
+                },
+                player -> who,
+                (player, title, body) -> {});
+        for (String name : List.of("first", "second")) {
+            weapons.register(new Weapon(
+                    "demo:" + name,
+                    name,
+                    "Katana",
+                    Map.of(),
+                    List.of(
+                            new Weapon.Stage("Sealed", 0, List.of(), List.of(), Optional.empty(), ""),
+                            new Weapon.Stage("Awake", 0, List.of(), List.of(), Optional.of(new Cost(name, 1)), ""))));
+        }
+        weapons.load(ANA);
+        inHand = Optional.of("Katana");
+        weapons.release(ANA, "demo:first").value();
+        weapons.release(ANA, "demo:second").value();
+        List<String> log = new ArrayList<>();
+        weapons.log(log::add);
+
+        weapons.tick();
+
+        assertThat(charged).containsExactlyInAnyOrder("first", "second");
+        assertThat(log).singleElement().asString().contains("the world broke");
+    }
 }

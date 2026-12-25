@@ -26,6 +26,11 @@ public final class HytaleEnergy implements Energy {
         charge = new Charge(log);
     }
 
+    /** Called when a player leaves. */
+    public void forget(PlayerId player) {
+        charge.forget(player);
+    }
+
     public static final String MANA = "mana";
 
     /** The game's own stats an ability can cost: {@code mana}, {@code stamina} and {@code health}. */

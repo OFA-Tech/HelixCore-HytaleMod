@@ -37,6 +37,13 @@ public final class ShopService implements ShopApi {
         this.signal = signal;
     }
 
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** @param log where a paid offer that failed is written */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
+    }
+
     @Override
     public Subscription register(String modId, int priority, Offer offer) {
         return offers.put(modId, priority, Guard.notNull(offer, "offer").id(), offer);
@@ -53,7 +60,6 @@ public final class ShopService implements ShopApi {
         if (offer == null) {
             return Result.failure(Error.notFound("Shop.Unknown", "The shop does not sell " + offerId + "."));
         }
-        // One buyer at a time, so two fast clicks cannot both pass the check with the same money.
         // The charge decides: it checks and takes in one step.
         if (!energy.spend(player, offer.price().resource(), offer.price().amount())) {
             double has = energy.available(player, offer.price().resource());
@@ -61,7 +67,16 @@ public final class ShopService implements ShopApi {
                     "Shop.CannotAfford",
                     offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
         }
-        actions.accept(player, offer.gives());
+        try {
+            actions.accept(player, offer.gives());
+        } catch (RuntimeException | LinkageError e) {
+            // Part of it may have arrived, so the price stays paid and an admin settles it.
+            log.accept(player.value() + " paid " + offer.price().amount() + " "
+                    + offer.price().resource() + " for " + offer.id() + " and it failed while being given ("
+                    + e.getMessage() + ").");
+            return Result.failure(
+                    Error.failure("Shop.Failed", offer.name() + " may not have arrived in full; tell an admin."));
+        }
         signal.accept(player, "buy:" + offer.id());
         return Result.success(offer);
     }

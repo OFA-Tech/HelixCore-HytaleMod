@@ -288,9 +288,12 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "energies", Resource.State.class, Resource.State.EMPTY),
                 npc,
                 Resource.State.EMPTY);
+        HytaleEnergy gameEnergy =
+                new HytaleEnergy(line -> getLogger().at(Level.WARNING).log(line));
+        gameEnergyForget = gameEnergy::forget;
         EnergyService energies = new EnergyService(
                 tables,
-                new HytaleEnergy(line -> getLogger().at(Level.WARNING).log(line)),
+                gameEnergy,
                 energyStore,
                 (player, resource) -> powersLater.get().energies(player).contains(resource),
                 (player, resource) -> powersLater.get().deniedEnergies(player).contains(resource),
@@ -940,6 +943,7 @@ public final class Main extends JavaPlugin {
         movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
         ShopService shop =
                 new ShopService(tables, energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
+        shop.log(line -> getLogger().at(Level.WARNING).log(line));
 
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
 
@@ -997,6 +1001,7 @@ public final class Main extends JavaPlugin {
                 energies,
                 progress::facts,
                 notices::post);
+        weapons.log(line -> getLogger().at(Level.WARNING).log(line));
         progress.onSignal(weapons::onSignal);
         actions.onWeapon((player, action) -> {
             if (action instanceof Action.Evolve evolve) {
@@ -1156,6 +1161,7 @@ public final class Main extends JavaPlugin {
                             () -> movement.forget(player),
                             () -> appearance.forget(player),
                             () -> energies.forget(player),
+                            () -> gameEnergyForget.accept(player),
                             () -> genetics.forget(player),
                             () -> progress.forget(player),
                             () -> forms.forget(player),
@@ -2858,6 +2864,8 @@ public final class Main extends JavaPlugin {
     }
 
     // Level, attributes, classes and titles, and the shop, as chat commands.
+    private java.util.function.Consumer<PlayerId> gameEnergyForget = player -> {};
+
     private void systemCommands(LevelService levels, ChoiceService choices, ShopService shop) {
         java.util.List<String> none = java.util.List.of();
         command("hx-level", "Shows your level, rank and attributes", null, none, (player, args) -> {
