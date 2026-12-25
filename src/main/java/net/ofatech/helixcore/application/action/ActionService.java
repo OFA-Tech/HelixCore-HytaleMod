@@ -7,7 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.EnergiesApi;
@@ -18,6 +22,7 @@ import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Purchase;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
@@ -219,6 +224,110 @@ public final class ActionService implements ActionsApi {
         summoning = executor;
     }
 
+    /** Told when a paid summon, dismissal or capture did not happen. */
+    public interface Refused {
+        /** @param why the refusal; {@code null} when there is nothing to say */
+        void tell(PlayerId player, Error why, boolean givenBack);
+    }
+
+    /**
+     * @param told tells the player what became of the price
+     * @param dismisses sends a player's summons away, and says whether any were out
+     */
+    public void purchases(Refused told, java.util.function.Predicate<PlayerId> dismisses) {
+        refused = told;
+        this.dismisses = dismisses;
+    }
+
+    private volatile Refused refused = (player, why, givenBack) -> {};
+    private volatile java.util.function.Predicate<PlayerId> dismisses;
+
+    // What a paid run turned out to do. Its summon actions run one after another, so nothing here is shared.
+    private final class Bought {
+
+        private final PlayerId player;
+        private final Runnable giveBack;
+        private int left;
+        private boolean happened;
+        private boolean nothing;
+        private Error why;
+
+        Bought(PlayerId player, List<Action> actions, Runnable giveBack) {
+            this.player = player;
+            this.giveBack = giveBack;
+            left = (int) actions.stream()
+                    .filter(action -> action instanceof Action.Summon
+                            || action instanceof Action.Dismiss
+                            || action instanceof Action.Capture)
+                    .count();
+            happened = actions.size() > left;
+        }
+
+        void did() {
+            happened = true;
+            settle();
+        }
+
+        void didNot(Error reason) {
+            nothing = true;
+            why = reason == null ? why : reason;
+            settle();
+        }
+
+        private void settle() {
+            if (--left != 0 || !nothing) {
+                return;
+            }
+            if (!happened) {
+                giveBack.run();
+            }
+            refused.tell(player, why, !happened);
+        }
+    }
+
+    private void summon(PlayerId player, Bought bought, Supplier<Result<?>> work) {
+        summon(player, () -> {
+            if (!present.test(player)) {
+                if (bought != null) {
+                    bought.didNot(null);
+                }
+                return;
+            }
+            Result<?> result;
+            try {
+                result = work.get();
+            } catch (RuntimeException | LinkageError e) {
+                // Unknown whether it happened, so what was paid stays paid.
+                if (bought != null) {
+                    errors.accept("A summon of " + player.value() + " failed; what was paid for it stays paid", e);
+                    bought.did();
+                    return;
+                }
+                throw e;
+            }
+            if (bought == null) {
+                return;
+            }
+            if (result == null || result.isSuccess()) {
+                bought.did();
+            } else {
+                bought.didNot(result.error());
+            }
+        });
+    }
+
+    private Result<?> dismissed(PlayerId player) {
+        if (dismisses == null) {
+            summons.dismiss(player);
+            return null;
+        }
+        return dismisses.test(player)
+                ? null
+                : Result.failure(Error.notFound(
+                        "Summon.NothingOut",
+                        Text.key("helixcore.refusal.summon_nothing_out", "You have no summon out.")));
+    }
+
     // One at a time and in order for each player: a call followed by a dismissal must not end with the body out.
     private void summon(PlayerId player, Runnable work) {
         CompletableFuture<Void> done = new CompletableFuture<>();
@@ -226,9 +335,7 @@ public final class ActionService implements ActionsApi {
         (before == null ? CompletableFuture.<Void>completedFuture(null) : before)
                 .whenComplete((nothing, failed) -> summoning.execute(() -> {
                     try {
-                        if (present.test(player)) {
-                            work.run();
-                        }
+                        work.run();
                     } catch (RuntimeException e) {
                         errors.accept("Could not handle a summon of " + player.value(), e);
                     } finally {
@@ -240,7 +347,18 @@ public final class ActionService implements ActionsApi {
 
     @Override
     public void run(PlayerId player, List<Action> actions) {
+        Runnable giveBack = Purchase.take();
+        Bought bought = giveBack == null ? null : new Bought(player, actions, giveBack);
         if (!present.test(player)) {
+            if (bought != null) {
+                actions.forEach(action -> {
+                    if (action instanceof Action.Summon
+                            || action instanceof Action.Dismiss
+                            || action instanceof Action.Capture) {
+                        bought.didNot(null);
+                    }
+                });
+            }
             return;
         }
         for (Action action : actions) {
@@ -252,10 +370,10 @@ public final class ActionService implements ActionsApi {
                     case Action.LeaveForm leave -> forms.leave(player);
                     case Action.Signal signal -> progress.signal(player, signal.name(), signal.amount());
                     case Action.Xp xp -> levels.addXp(player, xp.amount());
-                    case Action.Summon called -> summon(player, () -> summons.call(player, called.summonId()));
-                    case Action.Dismiss dismiss -> summon(player, () -> summons.dismiss(player));
+                    case Action.Summon called -> summon(player, bought, () -> summons.call(player, called.summonId()));
+                    case Action.Dismiss dismiss -> summon(player, bought, () -> dismissed(player));
                     case Action.OrderPartners order -> summons.order(player, order.order());
-                    case Action.Capture capture -> summon(player, () -> summons.captureRecent(player));
+                    case Action.Capture capture -> summon(player, bought, () -> summons.captureRecent(player));
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
                     case Action.Standing standing -> standings.accept(player, standing);
                     case Action.Evolve evolve -> weapons.accept(player, evolve);
@@ -376,6 +494,7 @@ public final class ActionService implements ActionsApi {
 
     @Override
     public void cast(PlayerId player, String school, java.time.Duration windUp, List<Action> actions) {
+        Runnable giveBack = Purchase.take();
         double power = 1 + powers.trait(player, POWER + school.toLowerCase(java.util.Locale.ROOT));
         List<Action> scaled = power == 1
                 ? actions
@@ -383,7 +502,7 @@ public final class ActionService implements ActionsApi {
         double faster = Math.max(0, Math.min(0.9, powers.trait(player, CAST_SPEED)));
         java.time.Duration wait = java.time.Duration.ofMillis((long) (windUp.toMillis() * (1 - faster)));
         if (wait.isZero() || wait.isNegative()) {
-            run(player, scaled);
+            Purchase.during(giveBack, () -> run(player, scaled));
             return;
         }
         Instant began = clock.instant();
@@ -392,7 +511,7 @@ public final class ActionService implements ActionsApi {
             if (hit != null && hit.isAfter(began) && powers.trait(player, STEADY) <= 0) {
                 castBroken.accept(player);
             } else {
-                run(player, scaled);
+                Purchase.during(giveBack, () -> run(player, scaled));
             }
         });
     }

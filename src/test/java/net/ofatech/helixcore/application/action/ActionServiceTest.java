@@ -152,4 +152,120 @@ class ActionServiceTest {
         elsewhere.remove(0).run();
         assertThat(calls).containsExactly("call [bear]");
     }
+
+    private final List<String> told = new ArrayList<>();
+    private boolean anyOut;
+
+    private ActionService paying(net.ofatech.controlcore.domain.result.Result<?> answer, RuntimeException fails) {
+        var summons = (net.ofatech.helixcore.api.SummonsApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.api.SummonsApi.class},
+                (proxy, method, args) -> {
+                    if (fails != null) {
+                        throw fails;
+                    }
+                    return "call".equals(method.getName()) && "good".equals(args[1])
+                            ? net.ofatech.controlcore.domain.result.Result.success(null)
+                            : answer;
+                });
+        ActionService service = new ActionService(
+                (player, action) -> calls.add("world " + action),
+                (PowersApi) Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> 0.0),
+                recorder(EnergiesApi.class),
+                recorder(FormsApi.class),
+                recorder(ProgressApi.class),
+                recorder(LevelsApi.class),
+                recorder(ChoicesApi.class),
+                summons,
+                (message, error) -> problems.add(message),
+                Clock.systemUTC());
+        service.purchases(
+                (player, why, givenBack) ->
+                        told.add((why == null ? "-" : why.code()) + (givenBack ? " given back" : " kept")),
+                player -> anyOut);
+        return service;
+    }
+
+    private static final net.ofatech.controlcore.domain.result.Result<?> NO =
+            net.ofatech.controlcore.domain.result.Result.failure(
+                    net.ofatech.controlcore.domain.result.Error.conflict("Summon.Busy", "Busy."));
+
+    private int bought(ActionService service, Action... list) {
+        int[] given = {0};
+        net.ofatech.helixcore.application.Purchase.during(() -> given[0]++, () -> service.run(ANA, List.of(list)));
+        return given[0];
+    }
+
+    @Test
+    void aPaidSummonThatIsRefusedIsGivenBackOnceAndThePlayerToldWhy() {
+        ActionService service = paying(NO, null);
+
+        assertThat(bought(service, new Action.Summon("wolf"), new Action.Capture()))
+                .isEqualTo(1);
+        assertThat(told).containsExactly("Summon.Busy given back");
+        service.run(ANA, List.of(new Action.Summon("wolf")));
+        assertThat(told).as("an unpaid one is nobody's refund").hasSize(1);
+    }
+
+    @Test
+    void thePriceStaysWhenSomethingElseWasGivenToo() {
+        ActionService service = paying(NO, null);
+
+        assertThat(bought(service, new Action.Summon("wolf"), new Action.Xp(5))).isZero();
+        assertThat(bought(service, new Action.Summon("wolf"), new Action.Summon("good")))
+                .isZero();
+        assertThat(told).containsExactly("Summon.Busy kept", "Summon.Busy kept");
+    }
+
+    @Test
+    void aSummonThatHappenedOrMayHaveIsNotGivenBack() {
+        assertThat(bought(paying(NO, null), new Action.Summon("good"))).isZero();
+        assertThat(bought(paying(NO, new IllegalStateException("late")), new Action.Summon("wolf")))
+                .isZero();
+        assertThat(told).isEmpty();
+        assertThat(problems).anyMatch(line -> line.contains("stays paid"));
+    }
+
+    @Test
+    void aDismissalWithNothingOutIsGivenBack() {
+        ActionService service = paying(NO, null);
+
+        assertThat(bought(service, new Action.Dismiss())).isEqualTo(1);
+        anyOut = true;
+        assertThat(bought(service, new Action.Dismiss())).isZero();
+    }
+
+    @Test
+    void aPlayerWhoLeftBeforeTheSummonGetsThePriceBack() {
+        ActionService service = paying(NO, null);
+        boolean[] here = {true};
+        service.present(player -> here[0]);
+        List<Runnable> elsewhere = new ArrayList<>();
+        service.summoning(elsewhere::add);
+        int[] given = {0};
+        net.ofatech.helixcore.application.Purchase.during(
+                () -> given[0]++, () -> service.run(ANA, List.of(new Action.Summon("good"))));
+
+        here[0] = false;
+        elsewhere.forEach(Runnable::run);
+
+        assertThat(given[0]).isEqualTo(1);
+        assertThat(bought(service, new Action.Summon("good"))).isEqualTo(1);
+    }
+
+    @Test
+    void aCastThatEndsLaterKeepsWhatWasPaid() {
+        ActionService service = paying(NO, null);
+        List<Runnable> waiting = new ArrayList<>();
+        service.later((delay, work) -> waiting.add(work));
+        int[] given = {0};
+        net.ofatech.helixcore.application.Purchase.during(
+                () -> given[0]++,
+                () -> service.cast(ANA, "demo", Duration.ofSeconds(1), List.of(new Action.Summon("wolf"))));
+
+        waiting.forEach(Runnable::run);
+
+        assertThat(given[0]).isEqualTo(1);
+    }
 }

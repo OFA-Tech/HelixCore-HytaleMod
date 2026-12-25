@@ -728,4 +728,31 @@ class SystemServicesTest {
         assertThat(answers).containsExactly("Shop.Busy", "bought");
         assertThat(shop[0].buy(ANA, "demo:potion").isSuccess()).as("free again").isTrue();
     }
+
+    @Test
+    void aShopSummonThatWasRefusedGivesThePriceBack() {
+        Map<String, Double> purse = new HashMap<>(Map.of("gold", 70.0));
+        ShopService shop = new ShopService(
+                TestTables.fresh(),
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return purse.get(resource);
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        purse.merge(resource, -amount, Double::sum);
+                        return true;
+                    }
+                },
+                (player, actions) ->
+                        net.ofatech.helixcore.application.Purchase.take().run(),
+                (player, signal) -> {});
+        shop.register(new Offer("demo:wolf", "Wolf", new Cost("gold", 50), List.of(new Action.Summon("wolf"))));
+
+        assertThat(shop.buy(ANA, "demo:wolf").isSuccess()).isTrue();
+
+        assertThat(purse).containsEntry("gold", 70.0);
+    }
 }

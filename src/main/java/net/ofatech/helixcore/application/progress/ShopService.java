@@ -9,6 +9,8 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ShopApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.LostRefund;
+import net.ofatech.helixcore.application.Purchase;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.progress.Offer;
@@ -82,7 +84,7 @@ public final class ShopService implements ShopApi {
                     offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
         }
         try {
-            actions.accept(player, offer.gives());
+            Purchase.during(() -> refund(player, offer), () -> actions.accept(player, offer.gives()));
         } catch (RuntimeException | LinkageError e) {
             // Part of it may have arrived, so the price stays paid and an admin settles it.
             log.accept(player.value() + " paid " + offer.price().amount() + " "
@@ -93,5 +95,15 @@ public final class ShopService implements ShopApi {
         }
         signal.accept(player, "buy:" + offer.id());
         return Result.success(offer);
+    }
+
+    // For an offer whose actions turned out to do nothing.
+    private void refund(PlayerId player, Offer offer) {
+        String resource = offer.price().resource();
+        double amount = offer.price().amount();
+        if (LostRefund.giveBack(energy, player, resource, amount, offer.id(), log)) {
+            log.accept(player.value() + " paid " + amount + " " + resource + " for " + offer.id()
+                    + ", which did not happen; it was given back.");
+        }
     }
 }

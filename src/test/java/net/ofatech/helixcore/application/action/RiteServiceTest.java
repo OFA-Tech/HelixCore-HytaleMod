@@ -200,4 +200,44 @@ class RiteServiceTest {
         assertThat(rites.use(ANA, "Deco_Chalk_White", this::at)).startsWith("Stone Pillar can be worked again in");
         assertThat(bag.get("stone")).as("nothing taken while it rests").isEqualTo(1);
     }
+
+    @Test
+    void aRiteWhoseSummonWasRefusedGivesTheOfferingsBackAndNeedsNoRest() {
+        List<String> given = new ArrayList<>();
+        PlayerItems offered = (PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "count" -> 9;
+                    case "takeAll" -> true;
+                    case "giveAll" -> {
+                        given.add(args[1].toString());
+                        yield List.of();
+                    }
+                    default -> null;
+                });
+        RiteService rites = new RiteService(
+                TestTables.fresh(),
+                offered,
+                facts,
+                (player, actions) ->
+                        net.ofatech.helixcore.application.Purchase.take().run(),
+                (player, signal) -> {},
+                clock);
+        rites.register(new Rite(
+                "pillar",
+                "Stone Pillar",
+                "Chalk",
+                List.of(),
+                List.of(),
+                List.of(new ItemCost("stone", 2)),
+                Optional.empty(),
+                Duration.ofSeconds(30),
+                List.of(new Action.Summon("wolf"))));
+
+        rites.use(ANA, "Deco_Chalk_White", this::at);
+        rites.use(ANA, "Deco_Chalk_White", this::at);
+
+        assertThat(given).hasSize(2).first().asString().contains("stone", "2");
+    }
 }

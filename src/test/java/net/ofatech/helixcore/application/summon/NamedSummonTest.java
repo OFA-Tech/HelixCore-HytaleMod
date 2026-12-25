@@ -1323,4 +1323,13 @@ class NamedSummonTest {
             assertThat(reads[0]).as(press).isEqualTo(1);
         }
     }
+
+    @Test
+    void sendingAllAwaySaysWhetherAnyWasOut() {
+        own(1);
+        assertThat(summons.sendAway(ANA)).isFalse();
+        assertThat(summons.call(ANA, "wolf").isSuccess()).isTrue();
+        assertThat(summons.sendAway(ANA)).isTrue();
+        assertThat(summons.sendAway(ANA)).isFalse();
+    }
 }

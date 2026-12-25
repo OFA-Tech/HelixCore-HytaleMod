@@ -161,6 +161,13 @@ The game has no built-in "fights for this player", so a summon is put on its own
 does have: a shared spawn lineage (NPCs treat it as friendly) and the owner's target set as the summon's locked
 target. Whether a summon then fights depends on its NPC role; this is unverified.
 
+### When a paid summon does not happen
+
+A summon, dismissal or capture runs after the price is taken. When it is refused and it was all that was bought, a
+shop offer, a rite, a `ScriptedAbility` and a scroll that holds one give the price back and tell the player. An
+`Ability` a mod wrote itself keeps its price: HelixCore cannot know what else its `onUse` gave. Calls and results
+of the existing API are unchanged.
+
 ## Named summons (`api.individuals()`)
 
 A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an

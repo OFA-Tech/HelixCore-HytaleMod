@@ -22,9 +22,11 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.api.kit.ScriptedAbility;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.LostRefund;
+import net.ofatech.helixcore.application.Purchase;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
@@ -173,9 +175,16 @@ public final class AbilityService implements AbilitiesApi {
         if (ability == null || !inventory.take(player, held, 1)) {
             return Result.failure(Error.notFound("Scrolls.None", "You are holding no scroll."));
         }
-        ability.onUse(
-                player,
-                new AbilityUse(of(player).instance(ability.id()), AbilityUse.Kind.PRESSED, Optional.empty(), 0, 0));
+        AbilityUse use =
+                new AbilityUse(of(player).instance(ability.id()), AbilityUse.Kind.PRESSED, Optional.empty(), 0, 0);
+        if (ability instanceof ScriptedAbility) {
+            Purchase.during(
+                    () -> LostRefund.giveBack(
+                            inventory, player, List.of(new ItemCost(held, 1)), "the scroll of " + ability.id(), log),
+                    () -> ability.onUse(player, use));
+        } else {
+            ability.onUse(player, use);
+        }
         signal(player, "scroll:" + ability.id());
         return Result.success(ability);
     }
@@ -452,7 +461,7 @@ public final class AbilityService implements AbilitiesApi {
                 }
                 items = session.saved.instance(ability.id()).toggled() ? List.of() : rules.items();
                 if (result.value().spent().isEmpty() && items.isEmpty()) {
-                    return used(player, session, ability, result.value(), now, haste, after);
+                    return used(player, session, ability, result.value(), now, haste, after, List.of());
                 }
                 due = result.value().spent().orElse(null);
                 session.paying = true;
@@ -501,7 +510,7 @@ public final class AbilityService implements AbilitiesApi {
                     if (result.isSuccess()) {
                         // From here on the price stays: nobody can say how far a use that fails got.
                         happened = true;
-                        return used(player, session, ability, result.value(), now, haste, later);
+                        return used(player, session, ability, result.value(), now, haste, later, items);
                     }
                 }
             }
@@ -528,6 +537,28 @@ public final class AbilityService implements AbilitiesApi {
                     + ", which could not be used after all; it was given back.");
         }
         LostRefund.giveBack(inventory, player, items, ability.id(), log);
+    }
+
+    // For a use whose actions turned out to do nothing.
+    private void refund(
+            PlayerId player,
+            Session session,
+            Ability ability,
+            Cost due,
+            List<ItemCost> items,
+            AbilityInstance before,
+            AbilityInstance written) {
+        List<Runnable> after = new ArrayList<>();
+        synchronized (session) {
+            // The cooldown and the toggle go back only if nothing has touched them since.
+            if (sessions.get(player) == session
+                    && session.owns(ability.id())
+                    && session.saved.instance(ability.id()).equals(written)) {
+                change(player, session, session.saved.withInstance(ability.id(), before), after);
+            }
+        }
+        all(after);
+        giveBack(player, ability, due, items);
     }
 
     // What this press does to an instance. Energy is left to the charge.
@@ -563,11 +594,21 @@ public final class AbilityService implements AbilitiesApi {
             AbilityUse use,
             Instant now,
             double haste,
-            List<Runnable> after) {
-        change(player, session, session.saved.withInstance(ability.id(), hastened(use.instance(), now, haste)), after);
+            List<Runnable> after,
+            List<ItemCost> items) {
+        AbilityInstance before = session.saved.instance(ability.id());
+        AbilityInstance written = hastened(use.instance(), now, haste);
+        change(player, session, session.saved.withInstance(ability.id(), written), after);
         after.add(() -> {
             try {
-                ability.onUse(player, use);
+                // Only a scripted ability is known to give nothing but its actions.
+                if (ability instanceof ScriptedAbility && use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
+                    Purchase.during(
+                            () -> refund(player, session, ability, use.spent().orElse(null), items, before, written),
+                            () -> ability.onUse(player, use));
+                } else {
+                    ability.onUse(player, use);
+                }
             } catch (RuntimeException | LinkageError e) {
                 // Its cost stays paid: part of the effect may already have happened.
                 log.accept(ability.id() + " failed while " + player.value() + " used it: " + e.getMessage());

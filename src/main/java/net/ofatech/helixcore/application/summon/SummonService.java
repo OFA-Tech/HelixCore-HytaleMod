@@ -793,6 +793,14 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         summoner.dismiss(player);
     }
 
+    /** Like {@link #dismiss}, and says whether any body was out. */
+    public boolean sendAway(PlayerId player) {
+        boolean any = summons.values().stream()
+                .anyMatch(summon -> !summoner.out(player, summon.id()).isEmpty());
+        dismiss(player);
+        return any;
+    }
+
     @Override
     public Map<String, Integer> owned(PlayerId player) {
         return new TreeMap<>(state(player).owned());

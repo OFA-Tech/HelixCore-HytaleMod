@@ -632,6 +632,20 @@ public final class Main extends JavaPlugin {
         progress.onPenalty(actions::run);
         actions.conditions(facts);
         actions.summoning(hubWork);
+        actions.purchases(
+                (player, why, givenBack) -> {
+                    var paid = givenBack
+                            ? net.ofatech.controlcore.domain.model.text.Text.key(
+                                    "helixcore.refusal.paid_back", "What you paid was given back.")
+                            : net.ofatech.controlcore.domain.model.text.Text.key(
+                                    "helixcore.refusal.paid_kept",
+                                    "You got part of what you paid for, so the price stays.");
+                    HytalePlayers.say(
+                            player,
+                            (why == null ? "" : HytalePlayers.words(player, why.message()) + " ")
+                                    + HytalePlayers.words(player, paid));
+                },
+                summons::sendAway);
         controlCore
                 .events()
                 .subscribe(
@@ -2204,6 +2218,7 @@ public final class Main extends JavaPlugin {
                 actions::run,
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
+        rites.log(line -> getLogger().at(Level.WARNING).log(line));
         actionWorld.rites((player, block, blocks) -> {
             String told = rites.use(PlayerId.of(player), block, blocks);
             if (!told.isEmpty()) {

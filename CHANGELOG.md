@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- A shop offer, ability, scroll or rite whose only result was a summon, dismissal or capture that was refused now
+  gives back what was paid and says why. Where it gave something else too, the price stays and you are told.
 - A name with spaces works in commands when put in quotes; the quotes are no longer part of it.
 - A press or command that fails now says so, and a late answer from the hub is no longer lost when its world closes.
 - A name needs at least one letter or digit. `/hx-summon-name-reset` asks twice, and a mod's `resetName` is logged.

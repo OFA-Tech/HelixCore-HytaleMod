@@ -10,6 +10,8 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.RitesApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.LostRefund;
+import net.ofatech.helixcore.application.Purchase;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -29,6 +31,12 @@ public final class RiteService implements RitesApi {
     private final Clock clock;
     // "player|rite" -> the millisecond it can be worked again
     private final Map<String, Long> ready = new ConcurrentHashMap<>();
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** @param log where offerings that could not be given back are written */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
+    }
 
     public RiteService(
             Tables tables,
@@ -109,10 +117,18 @@ public final class RiteService implements RitesApi {
             ItemCost first = rite.offerings().getFirst();
             return rite.name() + " asks for " + first.count() + " " + first.itemId() + ".";
         }
-        if (!rite.cooldown().isZero()) {
-            ready.put(key, now + rite.cooldown().toMillis());
+        Long rests = rite.cooldown().isZero() ? null : now + rite.cooldown().toMillis();
+        if (rests != null) {
+            ready.put(key, rests);
         }
-        actions.accept(player, rite.actions());
+        Purchase.during(
+                () -> {
+                    if (rests != null) {
+                        ready.remove(key, rests);
+                    }
+                    LostRefund.giveBack(items, player, rite.offerings(), "the rite " + rite.id(), log);
+                },
+                () -> actions.accept(player, rite.actions()));
         signal.accept(player, "rite:" + rite.id());
         return "You work " + rite.name() + ".";
     }

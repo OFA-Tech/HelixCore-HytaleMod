@@ -807,4 +807,124 @@ class AbilityServiceTest {
                 .isEqualTo(net.ofatech.helixcore.domain.model.ability.AbilityUse.Kind.TOGGLED_OFF);
         assertThat(taken).as("only for switching it on").hasSize(1);
     }
+
+    // Stands for the actions of a paid summon that was refused: they give the price back.
+    private net.ofatech.helixcore.api.ActionsApi refusing(Runnable first) {
+        return (net.ofatech.helixcore.api.ActionsApi) java.lang.reflect.Proxy.newProxyInstance(
+                AbilityServiceTest.class.getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.api.ActionsApi.class},
+                (proxy, method, args) -> {
+                    Runnable giveBack = net.ofatech.helixcore.application.Purchase.take();
+                    if (giveBack != null) {
+                        first.run();
+                        giveBack.run();
+                    }
+                    return null;
+                });
+    }
+
+    private void summoner(String id, Activation activation, Runnable first) {
+        abilities.register(new net.ofatech.helixcore.api.kit.ScriptedAbility(
+                refusing(first),
+                new net.ofatech.helixcore.api.kit.ScriptedAbility.Spec(id, activation)
+                        .cost(new Cost("mana", 30))
+                        .cooldown(Duration.ofSeconds(10))));
+        abilities.grant(ANA, id);
+    }
+
+    @Test
+    void aPaidUseThatDidNothingIsGivenBackWithItsCooldown() {
+        summoner("demo:call", Activation.PRESS, () -> {});
+        var before = abilities.of(ANA).instance("demo:call");
+        abilities.log(log::add);
+
+        assertThat(abilities.use(ANA, "demo:call").isSuccess()).isTrue();
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+        assertThat(abilities.of(ANA).instance("demo:call")).isEqualTo(before);
+        assertThat(log).anyMatch(line -> line.contains("given back"));
+    }
+
+    @Test
+    void aToggleThatSummonedNothingIsOffAgain() {
+        summoner("demo:pet", Activation.TOGGLE, () -> {});
+
+        abilities.use(ANA, "demo:pet");
+
+        assertThat(abilities.of(ANA).instance("demo:pet").toggled()).isFalse();
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
+    void whatChangedSinceTheUseIsNotTakenBack() {
+        summoner("demo:call", Activation.PRESS, () -> {
+            clock.advance(20_000);
+            abilities.use(ANA, "demo:kick");
+            abilities.revoke(ANA, "demo:call");
+        });
+        abilities.grant(ANA, "demo:kick");
+
+        abilities.use(ANA, "demo:call");
+        assertThat(abilities.use(ANA, "demo:call").error().code())
+                .as("revoked meanwhile, and the refund does not bring it back")
+                .isEqualTo("Ability.NotOwned");
+        assertThat(energy.amounts.get("mana")).as("only the kick is paid").isEqualTo(70.0);
+    }
+
+    @Test
+    void aCooldownOrToggleSomethingElseChangedIsLeftAsItIs() {
+        var changed = new net.ofatech.helixcore.domain.model.ability.AbilityInstance[1];
+        summoner("demo:pet", Activation.TOGGLE, () -> {
+            abilities.use(ANA, "demo:pet");
+            changed[0] = abilities.of(ANA).instance("demo:pet");
+        });
+
+        abilities.use(ANA, "demo:pet");
+
+        assertThat(abilities.of(ANA).instance("demo:pet")).isEqualTo(changed[0]);
+        assertThat(energy.amounts.get("mana")).as("the price still goes back").isEqualTo(100.0);
+    }
+
+    @Test
+    void anAbilityAModWroteItselfKeepsItsPrice() {
+        abilities.register(new Ability("demo:own", Activation.PRESS) {
+            @Override
+            public Optional<Cost> cost() {
+                return Optional.of(new Cost("mana", 30));
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                assertThat(net.ofatech.helixcore.application.Purchase.take()).isNull();
+            }
+        });
+        abilities.grant(ANA, "demo:own");
+
+        abilities.use(ANA, "demo:own");
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(70.0);
+    }
+
+    @Test
+    void aScrollThatSummonedNothingIsGivenBack() {
+        List<String> given = new ArrayList<>();
+        abilities.inventory((net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                AbilityServiceTest.class.getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "held" -> Optional.of("scroll_of_call");
+                    case "take" -> true;
+                    case "giveAll" -> {
+                        given.add(args[1].toString());
+                        yield List.of();
+                    }
+                    default -> method.getReturnType() == boolean.class ? false : Optional.empty();
+                }));
+        summoner("demo:call", Activation.PRESS, () -> {});
+        abilities.scroll("Scroll_Of_Call", "demo:call");
+
+        assertThat(abilities.read(ANA).isSuccess()).isTrue();
+
+        assertThat(given).singleElement().asString().contains("scroll_of_call", "1");
+    }
 }
