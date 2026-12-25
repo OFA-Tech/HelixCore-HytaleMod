@@ -27,6 +27,7 @@ import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.contract.MemoryContractStore;
 import net.ofatech.helixcore.application.hud.HubTabs;
+import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -413,6 +414,42 @@ class HiddenMembershipTest {
                 .asString()
                 .contains("1 member(s)");
         assertThat(tab.page(CY).toString()).doesNotContain("Bo");
+    }
+
+    // Leak table: contract history and contract pages. They name groups, never who acted for one.
+    @Test
+    void aContractSignedByAHiddenMemberNamesOnlyTheGroups() {
+        groups.register(new Group.Type(
+                "coven",
+                "Coven",
+                0,
+                List.of("member", "chief"),
+                false,
+                true,
+                0,
+                0,
+                true,
+                Map.of(Group.Permission.CONTRACTS, "member"),
+                true));
+        hideBo();
+        var contracts = new ContractService(
+                TestTables.fresh(), new MemoryContractStore(), groups, Clock.systemUTC(), (one, other) -> false);
+        var offer = new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, List.of(), "", 0, 7);
+
+        String id = contracts.offer(BO, coven, cys, offer).value().id();
+        contracts.sign(BO, coven, id).value();
+        Contract signed = contracts.sign(CY, cys, id).value();
+
+        assertThat(signed.history())
+                .extracting(Contract.Entry::text)
+                .containsExactly("Night Coven offered it", "Night Coven signed it", "Cy Clan signed it");
+        var tab = HubTabs.group(
+                groups,
+                contracts,
+                new ContractWords(contracts, groups),
+                null,
+                player -> player.equals(BO.value()) ? "Bo" : "x");
+        assertThat(tab.page(CY).toString()).contains("Night Coven").doesNotContain("Bo,", "Bo ", BO.toString());
     }
 
     // Leak table: members see each other.
