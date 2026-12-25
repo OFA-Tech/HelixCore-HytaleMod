@@ -261,6 +261,7 @@ class EquipmentServiceTest {
         boolean[] raced = {false};
         List<Integer> savedWhenCharged = new ArrayList<>();
         boolean[] unsavable = {false};
+        boolean[] refused = {false};
         List<String> log = new ArrayList<>();
         equipment.upgrades(
                 new StateStore<>() {
@@ -276,6 +277,16 @@ class EquipmentServiceTest {
                             throw new IllegalStateException("the disk broke");
                         }
                         levels.put(player, state);
+                    }
+
+                    @Override
+                    public boolean trySave(
+                            PlayerId player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State state) {
+                        if (refused[0]) {
+                            return false;
+                        }
+                        save(player, state);
+                        return true;
                     }
                 },
                 new net.ofatech.helixcore.domain.ports.Energy() {
@@ -319,6 +330,10 @@ class EquipmentServiceTest {
                 .hasMessage("the disk broke");
         assertThat(coin[0]).as("paid for nothing").isEqualTo(100);
         unsavable[0] = false;
+        refused[0] = true;
+        assertThat(equipment.upgrade(ANA)).isEqualTo("That could not be saved, so nothing was done.");
+        assertThat(coin[0]).as("paid for a level that was not kept").isEqualTo(100);
+        refused[0] = false;
         savedWhenCharged.clear();
         raced[0] = true;
 

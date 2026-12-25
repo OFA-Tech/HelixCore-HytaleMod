@@ -381,4 +381,56 @@ class ProgressServiceTest {
         progress.buy(ANA, "demo:paid", "node");
         assertThat(log).anyMatch(line -> line.contains("could not be given back") && line.contains("gold"));
     }
+
+    @Test
+    void aPurchaseThatCannotBeSavedIsGivenBack() {
+        double[] gold = {100};
+        progress = new ProgressService(
+                TestTables.fresh(),
+                new net.ofatech.helixcore.domain.ports.StateStore<SkillTree.State>() {
+                    @Override
+                    public SkillTree.State load(PlayerId player) {
+                        return SkillTree.State.EMPTY;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, SkillTree.State state) {}
+
+                    @Override
+                    public boolean trySave(PlayerId player, SkillTree.State state) {
+                        return false;
+                    }
+                },
+                new JsonStateStore<>(playerData, "quests", Quest.State.class, Quest.State.EMPTY),
+                powers);
+        progress.wallet(new Energy() {
+            @Override
+            public double available(PlayerId player, String resource) {
+                return gold[0];
+            }
+
+            @Override
+            public boolean spend(PlayerId player, String resource, double amount) {
+                gold[0] -= amount;
+                return true;
+            }
+        });
+        progress.requirements(player -> (net.ofatech.helixcore.domain.model.progress.Requirement.Facts)
+                java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.domain.model.progress.Requirement.Facts.class},
+                        (proxy, method, args) -> method.getName().equals("energy")
+                                ? gold[0]
+                                : java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args)));
+        progress.register(new SkillTree(
+                "demo:paid",
+                "Paid",
+                List.of(new SkillTree.Node("node", "Node", 0, Set.of(), List.of())
+                        .withPrice(new net.ofatech.helixcore.domain.model.ability.Cost("gold", 5)))));
+
+        assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.NotSaved");
+
+        assertThat(gold[0]).isEqualTo(100);
+        assertThat(progress.skills(ANA).bought()).isEmpty();
+    }
 }
