@@ -44,6 +44,9 @@ class ConstructsTest {
     private final Map<Integer, String> blocks = new HashMap<>();
     private final Set<Integer> away = new HashSet<>();
     private boolean worldThere = true;
+    private final Set<Integer> throwing = new HashSet<>();
+    // While set, a world keeps the tasks it is given for the test to run.
+    private List<Runnable> held;
     private List<ConstructBlock> file = List.of();
     private final List<String> errors = new ArrayList<>();
 
@@ -80,6 +83,9 @@ class ConstructsTest {
 
                     @Override
                     public boolean swap(String world, int x, int y, int z, String expected, String block) {
+                        if (block == null && throwing.contains(x)) {
+                            throw new IllegalStateException("broken chunk");
+                        }
                         if (away.contains(x) || !java.util.Objects.equals(blocks.get(x), expected)) {
                             return false;
                         }
@@ -94,7 +100,11 @@ class ConstructsTest {
 
                     @Override
                     public void run(String world, Runnable task) {
-                        task.run();
+                        if (held == null) {
+                            task.run();
+                        } else {
+                            held.add(task);
+                        }
                     }
                 });
     }
@@ -170,5 +180,43 @@ class ConstructsTest {
         after.tick();
         assertThat(blocks).containsEntry(1, null);
         assertThat(file).extracting(ConstructBlock::x).containsExactly(5);
+    }
+
+    @Test
+    void aBlockThatCannotBeTakenStaysOnFileAndTheOthersStillGo() {
+        Constructs<String> constructs = constructs();
+        constructs.place("w", cells(1, 2, 3), "Ice", MINUTE);
+        throwing.add(2);
+        now = now.plusSeconds(60);
+
+        constructs.tick();
+        constructs.tick();
+
+        assertThat(blocks).containsEntry(1, null).containsEntry(2, "Ice").containsEntry(3, null);
+        assertThat(file).extracting(ConstructBlock::x).containsExactly(2);
+        assertThat(errors).containsExactly("Could not take a construct away");
+
+        throwing.clear();
+        constructs.tick();
+        assertThat(blocks).containsEntry(2, null);
+        assertThat(file).isEmpty();
+    }
+
+    @Test
+    void aBlockBeingTakenStaysOnFileUntilTheWorldHasTakenIt() {
+        Constructs<String> constructs = constructs();
+        constructs.place("w", cells(1), "Ice", MINUTE);
+        held = new ArrayList<>();
+        now = now.plusSeconds(60);
+
+        constructs.tick();
+        constructs.tick();
+
+        assertThat(file).extracting(ConstructBlock::x).containsExactly(1);
+        assertThat(held).hasSize(1);
+        held.remove(0).run();
+        constructs.tick();
+        assertThat(blocks).containsEntry(1, null);
+        assertThat(file).isEmpty();
     }
 }

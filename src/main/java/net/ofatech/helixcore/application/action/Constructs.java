@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiConsumer;
 import net.ofatech.helixcore.domain.model.action.ConstructBlock;
@@ -44,6 +46,9 @@ public final class Constructs<W> {
     private final Queue<Placed<W>> placed = new ConcurrentLinkedQueue<>();
     // Read back from the file, until their world is there to take them from.
     private final Queue<ConstructBlock> waiting = new ConcurrentLinkedQueue<>();
+    // Blocks a world has been asked to take, and those it could not: both stay in the list above until gone.
+    private final Set<Placed<W>> going = ConcurrentHashMap.newKeySet();
+    private final Set<Placed<W>> stuck = ConcurrentHashMap.newKeySet();
     private final Ground<W> ground;
     // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
     private final ConstructStore store;
@@ -121,36 +126,40 @@ public final class Constructs<W> {
         store.save(left);
     }
 
+    // A block leaves the list only once it is gone, so a save or a crash in between still has it.
     private void remove(long now) {
         Map<W, List<Placed<W>>> due = new HashMap<>();
-        placed.removeIf(block -> {
-            if (block.until() > now) {
-                return false;
+        for (Placed<W> block : placed) {
+            if (block.until() <= now && going.add(block)) {
+                due.computeIfAbsent(block.world(), world -> new ArrayList<>()).add(block);
             }
-            due.computeIfAbsent(block.world(), world -> new ArrayList<>()).add(block);
-            return true;
-        });
+        }
         due.forEach((world, blocks) -> {
             try {
-                ground.run(world, () -> {
-                    try {
-                        for (Placed<W> block : blocks) {
-                            if (!ground.swap(world, block.x(), block.y(), block.z(), block.name(), null)
-                                    && !ground.loaded(world, block.x(), block.y(), block.z())) {
-                                // Its chunk is away: it is tried again every second until the chunk is back.
-                                placed.add(block);
-                            }
-                        }
-                        // Only now are they gone: written before this, a crash would have lost the ones not yet taken.
-                        changed = true;
-                    } catch (RuntimeException e) {
-                        errors.accept("Could not take a construct away", e);
-                    }
-                });
+                ground.run(world, () -> blocks.forEach(this::take));
             } catch (RuntimeException e) {
                 // The world is closing and takes no more work: its blocks wait for the next start.
-                placed.addAll(blocks);
+                blocks.forEach(going::remove);
             }
         });
+    }
+
+    private void take(Placed<W> block) {
+        try {
+            // A block whose chunk is away is tried again every second until the chunk is back.
+            if (ground.swap(block.world(), block.x(), block.y(), block.z(), block.name(), null)
+                    || ground.loaded(block.world(), block.x(), block.y(), block.z())) {
+                placed.remove(block);
+                stuck.remove(block);
+                changed = true;
+            }
+        } catch (RuntimeException e) {
+            // Tried again every second, said once.
+            if (stuck.add(block)) {
+                errors.accept("Could not take a construct away", e);
+            }
+        } finally {
+            going.remove(block);
+        }
     }
 }
