@@ -78,7 +78,9 @@ The comparison is written here for the owner to confirm.
 - Each member group keeps its own leader, ranks and bonuses. A faction gives no bonuses of its own in this version.
 - A group can be in one faction. A faction cannot join another **[call]**.
 - A group joins by agreement between the two leaders, and can leave or be removed at any time except during a war **[call]**.
-- If the leading group disbands, the longest-standing member group leads. A faction with one group left ends.
+- If the leading group disbands, the longest-standing member group leads. A faction with one group left ends, also in a war, and that group takes over its wars and relationships **[owner]**.
+- A group cannot join when that would put both sides of a hired-fighters contract in the faction **[owner]**. The same holds for the hirer and the target, and such a contract cannot be offered inside a faction **[call]**.
+- A faction cannot declare war on a side one of its member groups has a non-aggression deal with **[owner]**. If the deal is the leading group's own, it can still declare war after a warning, and that breaks its deal **[owner]**.
 
 ### Whose side someone is on
 
@@ -175,7 +177,9 @@ Hytale saves a player's inventory by itself, separately from our contract file. 
 
 ### Hidden membership
 
-- A type can allow secret members. A member can then hide their membership from players outside the group.
+- A type can allow secret members. A member can then hide their membership from players outside the group. Other mods can add such types; none of ours is secret **[owner]**.
+- A hidden member does not count towards the bonuses a group shares **[owner]**.
+- Inviting a player who is already in the most groups allowed shows the same message as any other invitation, so the limit cannot reveal a secret group. Only the invited player is told why it failed **[owner]**.
 - The group's own members and admins always see it.
 - The main group cannot be hidden, because it decides whom others can fight **[call]**. A hidden membership becomes the main one only if the player chooses it, after a warning that it will be visible.
 - The API marks a membership as hidden and leaves showing it to the other mod. Mods on the server are installed by the admin and are trusted, and the documentation says to respect the mark.

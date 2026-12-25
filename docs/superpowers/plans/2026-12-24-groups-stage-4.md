@@ -8,7 +8,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-23-groups-and-diplomacy-design.md` (Factions, Whose side someone is on, Hidden membership).
 
-**Status:** approved by the lead. Tasks 1 and 2 first. Decisions 5, 6, 7, 9, 10 and 11 wait for the owner: do not code them; do the parts of Tasks 3 and 4 that do not depend on them.
+**Status:** approved by the lead. Tasks 1 and 2 first. Decisions 5, 6, 7, 9, 10 and 11 were approved by the owner on 2026-12-24 (in decision 5 the hirer-and-target part is the lead's [call]). Tasks 3 and 4 follow in this order.
 
 ## Constraints
 
