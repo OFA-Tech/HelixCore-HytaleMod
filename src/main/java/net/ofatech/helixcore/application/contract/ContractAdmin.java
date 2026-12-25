@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
 import net.ofatech.helixcore.application.Refusals;
@@ -27,10 +28,17 @@ import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 public final class ContractAdmin {
 
     /** What an admin must know before answering for a move nobody knows the end of. */
-    public static final String WARNING =
-            "A wrong answer loses or doubles the items. Waiting until the player joins gives the answer.";
+    public static String warning(PlayerId reader) {
+        return Refusals.said(
+                reader,
+                Text.key(
+                        "helixcore.contract.wrong_answer",
+                        "A wrong answer loses or doubles the items. Waiting until the player joins gives the answer."));
+    }
 
     private static final long CONFIRM_SECONDS = 30;
+    // Nobody is online with this id, so the log reads the English.
+    private static final PlayerId LOG = PlayerId.of(new UUID(0, 0));
 
     private record Asked(long move, boolean moved, Seen seen, long until) {}
 
@@ -66,19 +74,19 @@ public final class ContractAdmin {
         shownContracts.put(admin, open.stream().map(Contract::id).toList());
         List<String> lines = new ArrayList<>();
         for (Contract contract : open) {
-            lines.add((lines.size() + 1) + ". " + about(contract));
+            lines.add((lines.size() + 1) + ". " + about(admin, contract));
         }
         return lines.isEmpty() ? "There are no open contracts." : String.join("\n", lines);
     }
 
     /** What was agreed and how it stands. */
-    public String about(Contract contract) {
-        return words.terms(contract) + " " + words.status(contract);
+    public String about(PlayerId reader, Contract contract) {
+        return words.terms(reader, contract) + " " + words.status(reader, contract);
     }
 
     /** Such as "Delivery". */
-    public String kind(Contract contract) {
-        return words.kind(contract);
+    public String kind(PlayerId reader, Contract contract) {
+        return words.kind(reader, contract);
     }
 
     public String end(PlayerId admin, String number) {
@@ -90,7 +98,7 @@ public final class ContractAdmin {
     /** Cancels a contract by its id. */
     public String cancel(PlayerId admin, String contractId) {
         Result<Contract> ended = contracts.cancelByAdmin(contractId);
-        return ended.isSuccess() ? words.status(ended.value()) : Refusals.said(admin, ended.error());
+        return ended.isSuccess() ? words.status(admin, ended.value()) : Refusals.said(admin, ended.error());
     }
 
     /** Lists every unfinished item move with a number, for {@link #settle(PlayerId, String, String)}. */
@@ -99,7 +107,7 @@ public final class ContractAdmin {
         shownMoves.put(admin, all.stream().map(one -> one.move().number()).toList());
         List<String> lines = new ArrayList<>();
         for (UnfinishedMove one : all) {
-            lines.add((lines.size() + 1) + ". " + items(one.move()) + ". " + what(one));
+            lines.add((lines.size() + 1) + ". " + items(admin, one.move()) + ". " + what(admin, one));
         }
         return lines.isEmpty() ? "There are no unfinished item moves." : String.join("\n", lines);
     }
@@ -132,8 +140,8 @@ public final class ContractAdmin {
             return settle(admin, move, moved);
         }
         asked.put(admin, new Asked(move, moved, may.value().seen(), now() + CONFIRM_SECONDS));
-        return items(may.value().move()) + ". " + what(may.value())
-                + (may.value().seen() == Seen.UNKNOWN ? " " + WARNING : "") + " Use the command again within "
+        return items(admin, may.value().move()) + ". " + what(admin, may.value())
+                + (may.value().seen() == Seen.UNKNOWN ? " " + warning(admin) : "") + " Use the command again within "
                 + CONFIRM_SECONDS + " seconds to settle it as " + answer + ".";
     }
 
@@ -145,37 +153,86 @@ public final class ContractAdmin {
             return Refusals.said(admin, settled.error());
         }
         String answer = moved ? "moved" : "not moved";
-        log.accept(by + " settled item move " + move + " as " + answer + ": " + items(settled.value()));
-        return "Settled as " + answer + ": " + items(settled.value()) + ".";
+        log.accept(by + " settled item move " + move + " as " + answer + ": " + items(LOG, settled.value()));
+        return "Settled as " + answer + ": " + items(admin, settled.value()) + ".";
     }
 
     /** Such as "10 Gold of Ana". */
-    public String items(ItemMove move) {
-        return move.count() + " " + move.item().itemId() + " of " + names.apply(move.player());
+    public String items(PlayerId reader, ItemMove move) {
+        return Refusals.said(
+                reader,
+                Text.key("helixcore.contract.move_items", "{items} of {name}")
+                        .with("items", move.count() + " " + move.item().itemId(), "name", names.apply(move.player())));
     }
 
     /** Where the items were going, and what the player's file says about it. */
-    public String what(UnfinishedMove one) {
+    public String what(PlayerId reader, UnfinishedMove one) {
         ItemMove move = one.move();
         boolean in = move.way() == Way.IN;
-        return (in ? "Handed in for " : "Collected from the list of ") + owner(move) + " " + ago(now() - move.at())
-                + ": "
+        String where = in
+                ? Refusals.said(
+                        reader,
+                        Text.key("helixcore.contract.handed_for", "Handed in for {name} {ago}: ")
+                                .with("name", owner(move), "ago", ago(now() - move.at())))
+                : Refusals.said(
+                        reader,
+                        Text.key("helixcore.contract.collected_from", "Collected from the list of {name} {ago}: ")
+                                .with("name", owner(move), "ago", ago(now() - move.at())));
+        return where
                 + switch (one.seen()) {
                     case RUNNING ->
                         stuck(one)
-                                ? "stuck: the server has not answered. Nothing decides it by itself; after a restart "
-                                        + "the player's file answers it."
-                                : "still going on, it ends by itself.";
+                                ? Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.move_stuck",
+                                                "stuck: the server has not answered. Nothing decides it by itself; after a restart the player's file answers it."))
+                                : Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.move_running",
+                                                "still going on, it ends by itself."));
                     case UNSAVED ->
                         stuck(one)
-                                ? "stuck: saving the player has not worked. It is tried again; nothing else decides it."
-                                : "the player is still being saved, it ends by itself.";
+                                ? Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.save_stuck",
+                                                "stuck: saving the player has not worked. It is tried again; nothing else decides it."))
+                                : Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.save_running",
+                                                "the player is still being saved, it ends by itself."));
                     case MOVED ->
-                        "the player's file shows that the items " + (in ? "left the bag." : "arrived in the bag.");
+                        in
+                                ? Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.moved_in",
+                                                "the player's file shows that the items left the bag."))
+                                : Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.moved_out",
+                                                "the player's file shows that the items arrived in the bag."));
                     case NOT_MOVED ->
-                        "the player's file shows that the items "
-                                + (in ? "are still in the bag." : "never reached the bag.");
-                    case UNKNOWN -> "it is not known whether the items moved.";
+                        in
+                                ? Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.stayed_in",
+                                                "the player's file shows that the items are still in the bag."))
+                                : Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                "helixcore.contract.never_in",
+                                                "the player's file shows that the items never reached the bag."));
+                    case UNKNOWN ->
+                        Refusals.said(
+                                reader,
+                                Text.key(
+                                        "helixcore.contract.unknown_move", "it is not known whether the items moved."));
                 };
     }
 
@@ -201,7 +258,7 @@ public final class ContractAdmin {
     /** Names every move the last run of the server left behind in the log. */
     public void logUnfinished() {
         for (UnfinishedMove one : contracts.unfinishedMoves()) {
-            log.accept("An item move is not finished: " + items(one.move()) + ". " + what(one)
+            log.accept("An item move is not finished: " + items(LOG, one.move()) + ". " + what(LOG, one)
                     + " Admins settle it with /hx-item-moves.");
         }
     }

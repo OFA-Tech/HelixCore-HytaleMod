@@ -801,11 +801,11 @@ public final class HubTabs {
             String target = "|" + mine + "|" + contract.id();
             cards.add(new Card(
                     Suit.VIOLET,
-                    words.title(contract, mine),
+                    words.title(player, contract, mine),
                     "",
-                    words.terms(contract) + (signable ? ContractWords.risks(contract) : ""),
+                    words.terms(player, contract) + (signable ? ContractWords.risks(player, contract) : ""),
                     contract.open() ? offered ? Mark.PLAIN : Mark.LIVE : Mark.LOCKED,
-                    words.status(contract),
+                    words.status(player, contract),
                     owes
                             ? say(player, Text.key("helixcore.hub.hand_in", "Hand in"))
                             : signable ? say(player, Text.key("helixcore.hub.sign", "Sign")) : "",
@@ -905,11 +905,11 @@ public final class HubTabs {
                                 ? say(
                                         player,
                                         Text.key("helixcore.hub.ends_signed", "{title} (signed)")
-                                                .with("title", words.title(contract, groupId)))
+                                                .with("title", words.title(player, contract, groupId)))
                                 : say(
                                         player,
                                         Text.key("helixcore.hub.ends_offered", "{title} (offered)")
-                                                .with("title", words.title(contract, groupId)))));
+                                                .with("title", words.title(player, contract, groupId)))));
         return ends.isEmpty()
                 ? ""
                 : " "
@@ -2078,10 +2078,10 @@ public final class HubTabs {
                     }
                     // What needs an answer first.
                     for (UnfinishedMove one : contracts.unfinishedMoves()) {
-                        String items = admin.items(one.move());
+                        String items = admin.items(player, one.move());
                         long number = one.move().number();
                         boolean unknown = one.seen() == ItemMove.Seen.UNKNOWN;
-                        String body = admin.what(one) + (unknown ? " " + ContractAdmin.WARNING : "");
+                        String body = admin.what(player, one) + (unknown ? " " + ContractAdmin.warning(player) : "");
                         if (unknown || one.seen() == ItemMove.Seen.MOVED) {
                             cards.add(adminCard(
                                     say(
@@ -2135,9 +2135,9 @@ public final class HubTabs {
                     contracts.all().stream()
                             .filter(Contract::open)
                             .forEach(contract -> cards.add(adminCard(
-                                    admin.kind(contract),
+                                    admin.kind(player, contract),
                                     say(player, Text.key("helixcore.hub.contract", "Contract")),
-                                    admin.about(contract),
+                                    admin.about(player, contract),
                                     say(player, Text.key("helixcore.hub.cancel", "Cancel")),
                                     "contract|" + contract.id(),
                                     ContractWords.stakes(contract))));

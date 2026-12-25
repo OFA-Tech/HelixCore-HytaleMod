@@ -160,7 +160,7 @@ public final class ContractCommands {
                 theirs -> said(
                         player,
                         contracts.offer(player, groups.selectedId(player), theirs.id(), offer),
-                        made -> "Offered: " + words.terms(made) + " " + words.status(made)
+                        made -> "Offered: " + words.terms(player, made) + " " + words.status(player, made)
                                 + " Go on with /hx-contracts or the Group tab."));
     }
 
@@ -209,8 +209,8 @@ public final class ContractCommands {
         shown.put(player, new Shown(mine, all.stream().map(Contract::id).toList()));
         List<String> lines = new ArrayList<>();
         for (Contract contract : all) {
-            lines.add((lines.size() + 1) + ". " + words.title(contract, mine) + ": " + words.terms(contract) + " "
-                    + words.status(contract));
+            lines.add((lines.size() + 1) + ". " + words.title(player, contract, mine) + ": "
+                    + words.terms(player, contract) + " " + words.status(player, contract));
         }
         if (lines.isEmpty()) {
             lines.add(group.get().name() + " has no contracts.");
@@ -233,10 +233,10 @@ public final class ContractCommands {
             }
             Contract read = contract.get();
             if (read.state() == State.OFFERED && read.parties().get(side.get()).signed()) {
-                return "Your group signed it already. " + words.status(read);
+                return "Your group signed it already. " + words.status(player, read);
             }
             if (read.state() == State.OFFERED && !ContractWords.signable(read, side.get())) {
-                return words.terms(read) + " " + words.status(read);
+                return words.terms(player, read) + " " + words.status(player, read);
             }
             if (read.state() != State.OFFERED
                     || before != null
@@ -245,8 +245,8 @@ public final class ContractCommands {
                 return sign(player, groupId, id);
             }
             asked.put(player, new Asked(ContractWords.stakes(read), now() + CONFIRM_SECONDS));
-            return words.terms(read) + ContractWords.risks(read) + " Use the command again within " + CONFIRM_SECONDS
-                    + " seconds to sign it.";
+            return words.terms(player, read) + ContractWords.risks(player, read) + " Use the command again within "
+                    + CONFIRM_SECONDS + " seconds to sign it.";
         });
     }
 
@@ -256,7 +256,7 @@ public final class ContractCommands {
                 player,
                 contracts.sign(player, groupId, contractId),
                 signed -> (signed.state() == State.SIGNED ? "Both groups signed: it counts from now on. " : "Signed. ")
-                        + words.status(signed));
+                        + words.status(player, signed));
     }
 
     /** Takes back or turns down an offer. */
@@ -265,7 +265,8 @@ public final class ContractCommands {
     }
 
     public String withdraw(PlayerId player, String groupId, String contractId) {
-        return said(player, contracts.withdraw(player, groupId, contractId), words::status);
+        return said(
+                player, contracts.withdraw(player, groupId, contractId), contract -> words.status(player, contract));
     }
 
     /** Asks to cancel a signed contract, or agrees to it. */
@@ -279,7 +280,7 @@ public final class ContractCommands {
                 contracts.cancel(player, groupId, contractId),
                 contract -> contract.open()
                         ? "It is cancelled once " + words.other(contract, groupId) + " wants that too."
-                        : words.status(contract));
+                        : words.status(player, contract));
     }
 
     /** Hands in the stack in the player's hand. */
@@ -292,7 +293,8 @@ public final class ContractCommands {
                 player,
                 contracts
                         .handIn(player, groupId, contractId)
-                        .thenApply(result -> said(player, result, contract -> "Handed in. " + words.status(contract))));
+                        .thenApply(result ->
+                                said(player, result, contract -> "Handed in. " + words.status(player, contract))));
     }
 
     /** Collects for the selected group, then what was left for the player. */

@@ -6,7 +6,9 @@ import static net.ofatech.helixcore.application.contract.ContractWorld.CY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Part;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
@@ -122,7 +124,7 @@ class ContractAdminTest {
     void aSettlementAfterTheEndDoesNotHideHowItEnded() {
         world.unknownPayment();
         world.commands.withdraw(ANA, "1");
-        String ended = world.words.status(world.latest());
+        String ended = world.words.status(PlayerId.of(UUID.randomUUID()), world.latest());
 
         world.toasts.clear();
         admin.moves(CY);
@@ -130,7 +132,9 @@ class ContractAdminTest {
         admin.settle(CY, "1", "moved");
         Contract contract = world.latest();
         assertThat(world.toasts).as("the end was told already").isEmpty();
-        assertThat(world.words.status(contract)).isEqualTo(ended).contains("took it back");
+        assertThat(world.words.status(PlayerId.of(UUID.randomUUID()), contract))
+                .isEqualTo(ended)
+                .contains("took it back");
         assertThat(contract.history()).anyMatch(entry -> entry.text().contains("player 3"));
         assertThat(world.waitingFor(world.ana)).isEqualTo(1);
     }

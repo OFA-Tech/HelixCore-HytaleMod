@@ -6,7 +6,9 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.ContractsApi.Term;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Owed;
@@ -43,8 +45,11 @@ public final class ContractWords {
     }
 
     /** Such as "Delivery with Bo Clan", for the group that reads it. */
-    public String title(Contract contract, String groupId) {
-        return kind(contract) + " with " + other(contract, groupId);
+    public String title(PlayerId reader, Contract contract, String groupId) {
+        return Refusals.said(
+                reader,
+                Text.key("helixcore.contract.title", "{kind} with {name}")
+                        .with("kind", kind(reader, contract), "name", other(contract, groupId)));
     }
 
     /** What a confirmation is about: when this differs, it is shown and asked again. No clocks in it. */
@@ -60,8 +65,15 @@ public final class ContractWords {
     }
 
     /** Such as "Delivery". */
-    public String kind(Contract contract) {
-        return term(contract).map(Term::name).orElse(contract.offer().term());
+    public String kind(PlayerId reader, Contract contract) {
+        return switch (contract.offer().term()) {
+            case Contract.NON_AGGRESSION ->
+                Refusals.said(reader, Text.key("helixcore.contract.non_aggression", "Non-aggression"));
+            case Contract.DELIVERY -> Refusals.said(reader, Text.key("helixcore.contract.delivery", "Delivery"));
+            case Contract.HIRED_FIGHTERS ->
+                Refusals.said(reader, Text.key("helixcore.contract.hired", "Hired fighters"));
+            default -> term(contract).map(Term::name).orElse(contract.offer().term());
+        };
     }
 
     /** The name of the other side. */
@@ -70,38 +82,72 @@ public final class ContractWords {
     }
 
     /** Everything that was agreed, and what each side handed in. */
-    public String terms(Contract contract) {
+    public String terms(PlayerId reader, Contract contract) {
         Contract.Offer offer = contract.offer();
         String payer = name(contract, Side.PAYER);
         String doer = name(contract, Side.DOER);
-        String within = " within " + days(offer.days()) + ".";
+        String within = days(reader, offer.days());
         StringBuilder text = new StringBuilder(
                 switch (offer.term()) {
                     case Contract.NON_AGGRESSION ->
-                        "Non-aggression between " + payer + " and " + doer + " for " + days(offer.days()) + ".";
-                    case Contract.DELIVERY -> doer + " brings " + payer + " " + goods(offer) + within;
+                        Refusals.said(
+                                reader,
+                                Text.key(
+                                                "helixcore.contract.terms_peace",
+                                                "Non-aggression between {payer} and {doer} for {time}.")
+                                        .with("payer", payer, "doer", doer, "time", within));
+                    case Contract.DELIVERY ->
+                        Refusals.said(
+                                reader,
+                                Text.key(
+                                                "helixcore.contract.terms_delivery",
+                                                "{doer} brings {payer} {goods} within {time}.")
+                                        .with("doer", doer, "payer", payer, "goods", goods(offer), "time", within));
                     case Contract.HIRED_FIGHTERS ->
-                        doer + " defeats " + offer.goal() + " member(s) of "
-                                + groups.find(offer.targetGroupId())
-                                        .map(Group::name)
-                                        .orElse("a group that is no more")
-                                + within;
+                        Refusals.said(
+                                reader,
+                                Text.key(
+                                                "helixcore.contract.terms_hired",
+                                                "{doer} defeats {number} member(s) of {group} within {time}.")
+                                        .with(
+                                                "doer",
+                                                doer,
+                                                "number",
+                                                offer.goal(),
+                                                "group",
+                                                groups.find(offer.targetGroupId())
+                                                        .map(Group::name)
+                                                        .orElseGet(() -> Refusals.said(
+                                                                reader,
+                                                                Text.key(
+                                                                        "helixcore.contract.gone_group",
+                                                                        "a group that is no more"))),
+                                                "time",
+                                                within));
                     default ->
-                        term(contract).map(term -> term.text() + " ").orElse("") + payer + " and " + doer + within;
+                        term(contract).map(term -> term.text() + " ").orElse("")
+                                + Refusals.said(
+                                        reader,
+                                        Text.key("helixcore.contract.terms_other", "{payer} and {doer} within {time}.")
+                                                .with("payer", payer, "doer", doer, "time", within));
                 });
         List<String> in = new ArrayList<>();
         for (Owed owed : offer.owed()) {
             String who = name(contract, owed.side());
             switch (owed.part()) {
-                case PAYMENT -> text.append(' ').append(who).append(" pays ").append(items(owed.count(), owed));
+                case PAYMENT ->
+                    text.append(' ')
+                            .append(Refusals.said(
+                                    reader,
+                                    Text.key("helixcore.contract.pays", "{name} pays {items}.")
+                                            .with("name", who, "items", items(owed.count(), owed))));
                 case DEPOSIT ->
-                    text.append(' ').append(who).append(" leaves a deposit of ").append(items(owed.count(), owed));
-                case GOODS -> {
-                    // Named above.
-                }
-            }
-            if (owed.part() != Part.GOODS) {
-                text.append('.');
+                    text.append(' ')
+                            .append(Refusals.said(
+                                    reader,
+                                    Text.key("helixcore.contract.deposit", "{name} leaves a deposit of {items}.")
+                                            .with("name", who, "items", items(owed.count(), owed))));
+                case GOODS -> {}
             }
             int handedIn = owed.count() - contract.missing(owed.side(), owed.part());
             if (contract.open() && handedIn > 0) {
@@ -109,21 +155,29 @@ public final class ContractWords {
             }
         }
         if (!in.isEmpty()) {
-            text.append(" Handed in so far: ").append(String.join(", ", in)).append('.');
+            text.append(' ')
+                    .append(Refusals.said(
+                            reader,
+                            Text.key("helixcore.contract.handed_in", "Handed in so far: {list}.")
+                                    .with("list", String.join(", ", in))));
         }
         return text.toString();
     }
 
     /** The ways around a contract that a group should know before it signs; empty if there are none. */
-    public static String risks(Contract contract) {
+    public static String risks(PlayerId reader, Contract contract) {
         return contract.offer().term().equals(Contract.NON_AGGRESSION)
-                ? " Know this first: a player can join a group, make it their main one and kill to break this on purpose,"
-                        + " and a member who leaves their group before killing breaks nothing."
+                ? " "
+                        + Refusals.said(
+                                reader,
+                                Text.key(
+                                        "helixcore.contract.risks",
+                                        "Know this first: a player can join a group, make it their main one and kill to break this on purpose, and a member who leaves their group before killing breaks nothing."))
                 : "";
     }
 
     /** What has to happen next, or how it ended. */
-    public String status(Contract contract) {
+    public String status(PlayerId reader, Contract contract) {
         if (!contract.open()) {
             return contract.history().getLast().text() + ".";
         }
@@ -132,24 +186,42 @@ public final class ContractWords {
             String who = name(contract, side);
             Optional<Owed> owed = owed(contract, side);
             if (owed.isPresent()) {
-                lines.add(who + " still has to hand in "
-                        + items(contract.missing(side, owed.get().part()), owed.get()) + ".");
+                lines.add(Refusals.said(
+                        reader,
+                        Text.key("helixcore.contract.must_hand_in", "{name} still has to hand in {items}.")
+                                .with(
+                                        "name",
+                                        who,
+                                        "items",
+                                        items(contract.missing(side, owed.get().part()), owed.get()))));
             } else if (contract.state() == State.OFFERED
                     && !contract.parties().get(side).signed()) {
-                lines.add(who + " still has to sign.");
+                lines.add(Refusals.said(
+                        reader,
+                        Text.key("helixcore.contract.must_sign", "{name} still has to sign.")
+                                .with("name", who)));
             }
             if (contract.cancelAgreed().contains(side)) {
-                lines.add(who + " wants to cancel it.");
+                lines.add(Refusals.said(
+                        reader,
+                        Text.key("helixcore.contract.wants_cancel", "{name} wants to cancel it.")
+                                .with("name", who)));
             }
         }
+        boolean hired = contract.offer().term().equals(Contract.HIRED_FIGHTERS);
+        if (hired) {
+            int done = contract.state() == State.SIGNED ? contract.progress() : 0;
+            lines.addFirst(Refusals.said(
+                    reader,
+                    Text.key("helixcore.contract.defeated", "{done} of {goal} defeated.")
+                            .with("done", done, "goal", contract.offer().goal())));
+        }
         if (contract.state() == State.SIGNED) {
-            if (contract.offer().term().equals(Contract.HIRED_FIGHTERS)) {
-                lines.addFirst(contract.progress() + " of " + contract.offer().goal() + " defeated.");
-            }
             long left = Math.max(0, contract.endsAt() - contracts.now());
-            lines.add("Ends in " + days((left + DAY - 1) / DAY) + ".");
-        } else if (contract.offer().term().equals(Contract.HIRED_FIGHTERS)) {
-            lines.addFirst("0 of " + contract.offer().goal() + " defeated.");
+            lines.add(Refusals.said(
+                    reader,
+                    Text.key("helixcore.contract.ends_in", "Ends in {time}.")
+                            .with("time", days(reader, (left + DAY - 1) / DAY))));
         }
         return String.join(" ", lines);
     }
@@ -221,8 +293,12 @@ public final class ContractWords {
         return count + " " + owed.itemId();
     }
 
-    private static String days(long days) {
-        return days == 1 ? "1 day" : days + " days";
+    private static String days(PlayerId reader, long days) {
+        return days == 1
+                ? Refusals.said(reader, Text.key("helixcore.contract.one_day", "1 day"))
+                : Refusals.said(
+                        reader,
+                        Text.key("helixcore.contract.days", "{number} days").with("number", days));
     }
 
     private static String name(Contract contract, Side side) {

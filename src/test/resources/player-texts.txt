@@ -8,12 +8,12 @@ application/ability/CustomSpellService.java 12
 application/ability/DiscoveryService.java 3
 application/action/ActionService.java 4
 application/action/RiteService.java 10
-application/contract/ContractAdmin.java 38
+application/contract/ContractAdmin.java 22
 application/contract/ContractCommands.java 29
 application/contract/ContractNews.java 8
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9
-application/contract/ContractWords.java 25
+application/contract/ContractWords.java 3
 application/contract/ItemTransfers.java 5
 application/creature/CreatureMemoryService.java 1
 application/creature/CreatureService.java 1
