@@ -125,4 +125,35 @@ class HubAllGroupsTest {
         assertThat(tab.act(CY, faction.action())).isEqualTo("Pact has ended.");
         assertThat(world.groups.wars()).isEmpty();
     }
+
+    @Test
+    void theAdminIsAskedAgainWhenEndingWouldDoSomethingElse() {
+        world.groups
+                .factions()
+                .invite(ContractWorld.ANA, world.ana, world.bo, "Pact")
+                .value();
+        world.groups.factions().accept(ContractWorld.BO, world.bo, world.ana).value();
+        allowed = true;
+        var session = new HubSession(CY, List.of(tab));
+        String end = card("Pact").action();
+        session.act(end);
+        world.groups.war(ContractWorld.ANA, world.ana, world.cy).value();
+
+        assertThat(session.act(end).notice()).contains("again");
+        assertThat(world.groups.factions().all()).hasSize(1);
+        assertThat(session.act(end).notice()).isEqualTo("Pact has ended.");
+    }
+
+    @Test
+    void aWarIsStillTheSameWarWhenItsClockHasMoved() {
+        world.groups.war(CY, world.cy, world.bo);
+        var session = new HubSession(CY, List.of(tab));
+        String end = card("Cy Clan against Bo Clan").action();
+        session.act(end);
+        world.after(java.time.Duration.ofHours(2));
+
+        session.act(end);
+
+        assertThat(world.groups.wars()).isEmpty();
+    }
 }

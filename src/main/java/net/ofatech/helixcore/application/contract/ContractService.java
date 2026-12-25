@@ -292,7 +292,7 @@ public final class ContractService implements ContractsApi {
                             "Contract.TooManyToThem",
                             "Your group has " + OFFERS_TO_ONE
                                     + " open offers to that group already. Take one back first."))
-                    : markedAndSaved(Step.OFFERED, contract, groupId, otherGroupId);
+                    : markedAndSaved(player, Step.OFFERED, contract, groupId, otherGroupId);
         });
     }
 
@@ -302,10 +302,10 @@ public final class ContractService implements ContractsApi {
                 .flatMap(contract -> groups.damaged(groupsOf(contract).toArray(String[]::new)));
         return damaged.isPresent()
                 ? Result.failure(damaged.get())
-                : asMember(player, groupId, known -> sign(known, groupId, contractId));
+                : asMember(player, groupId, known -> sign(known, player, groupId, contractId));
     }
 
-    private Result<Contract> sign(Known known, String groupId, String contractId) {
+    private Result<Contract> sign(Known known, PlayerId player, String groupId, String contractId) {
         Result<Contract> found = own(known, groupId, contractId, State.OFFERED);
         if (!found.isSuccess()) {
             return found;
@@ -328,6 +328,7 @@ public final class ContractService implements ContractsApi {
         }
         Contract next = contract.signedBy(side, now());
         return markedAndSaved(
+                player,
                 next.state() == State.SIGNED ? Step.SIGNED : Step.CHANGED,
                 next,
                 groupId,
@@ -944,7 +945,7 @@ public final class ContractService implements ContractsApi {
     // groups' lock may come here; a mod that tries from a group event is stopped instead of deadlocking.
     private <T> T locked(Supplier<T> does) {
         if (Thread.holdsLock(groups)) {
-            throw new AssertionError("Contracts cannot be changed while the group lock is held");
+            throw new IllegalStateException("Contracts cannot be changed while the group lock is held");
         }
         synchronized (this) {
             return does.get();
@@ -953,15 +954,24 @@ public final class ContractService implements ContractsApi {
 
     // Under this lock. Sides, wars and damaged factions are asked and the contract marked in one stretch, so none
     // of them changes in between; the write comes after.
-    private Result<Contract> markedAndSaved(Step step, Contract contract, String groupId, String otherGroupId) {
+    private Result<Contract> markedAndSaved(
+            PlayerId player, Step step, Contract contract, String groupId, String otherGroupId) {
+        // Built before the mark, so that only the write stands between it and the finally that clears it.
+        List<Change> news = List.of(new Change(step, contract));
+        SavedContracts next;
         synchronized (groups) {
+            Result<Group> still = groups.allowed(player, groupId, Group.Permission.CONTRACTS);
+            if (!still.isSuccess()) {
+                return Result.failure(still.error());
+            }
             Optional<Error> forbidden = forbidden(contract.offer(), groupId, otherGroupId);
             if (forbidden.isPresent()) {
                 return Result.failure(forbidden.get());
             }
-            writing = saved.with(contract);
+            next = saved.with(contract);
+            writing = next;
         }
-        return change(step, contract);
+        return commit(next, news) ? Result.success(contract) : Result.failure(notSaved());
     }
 
     private Optional<Error> forbidden(Contract.Offer offer, String groupId, String otherGroupId) {

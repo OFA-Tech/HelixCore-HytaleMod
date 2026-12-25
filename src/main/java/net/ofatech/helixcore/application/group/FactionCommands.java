@@ -103,9 +103,8 @@ public final class FactionCommands {
                             : GroupService.noPermission());
         }
         String from = open.get().from();
-        return confirmed(player, "join " + mine + " " + from)
-                ? join(player, mine, from)
-                : joining(player, mine, from) + AGAIN;
+        String what = joining(player, mine, from);
+        return confirmed(player, "join " + mine + " " + from + " " + what) ? join(player, mine, from) : what + AGAIN;
     }
 
     /** What taking that offer does, for before it is taken. */
@@ -123,8 +122,10 @@ public final class FactionCommands {
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.joining(", "));
+        String takes = founding ? "" : with(fromGroupId);
         return (founding ? "Founding " : "Joining ") + name + ": wars and relationships are the faction's from then on."
-                + (ends.isEmpty() ? "" : " This ends " + ends + ".");
+                + (ends.isEmpty() ? "" : " This ends " + ends + ".")
+                + (takes.isEmpty() ? "" : " You take on its " + takes + ".");
     }
 
     private String ended(String groupId, Relation relation) {
@@ -152,21 +153,51 @@ public final class FactionCommands {
     /** Takes the selected group out of its faction; asks first. */
     public String leave(PlayerId player) {
         String mine = groups.selectedId(player);
-        if (factions.of(mine).isEmpty() || !groups.may(player, mine, Group.Permission.RELATIONS)) {
+        if (!mayLeave(player, mine)) {
+            // Says why, and changes nothing.
             return quit(player, mine);
         }
-        return confirmed(player, "leave " + mine) ? quit(player, mine) : leaving(mine) + AGAIN;
+        String what = leaving(mine);
+        return confirmed(player, "leave " + mine + " " + what) ? quit(player, mine) : what + AGAIN;
     }
 
-    /** What leaving does, for before it is done. */
+    /** Whether the player could take this group out of its faction now. */
+    public boolean mayLeave(PlayerId player, String groupId) {
+        return factions.of(groupId).isPresent()
+                && groups.may(player, groupId, Group.Permission.RELATIONS)
+                && !groups.atWar(groupId);
+    }
+
+    /** What leaving would do, to be read before doing it. */
     public String leaving(String groupId) {
+        String loses = with(groupId);
         return factions.of(groupId)
                 .map(faction -> "Leaving " + faction.name() + ": " + name(groupId)
                         + " stands alone again, and the faction's wars and relationships stay behind."
+                        + (loses.isEmpty() ? "" : " Those are its " + loses + ".")
                         + (faction.joined().size() > 2
                                 ? ""
                                 : " With one group left the faction ends, and that group takes them over."))
                 .orElse("");
+    }
+
+    // The relationships of the group's side other than wars, such as "alliance with Cy Clan".
+    private String with(String groupId) {
+        String side = groups.sideId(groupId);
+        return groups.relations(groupId).stream()
+                .filter(relation -> relation.kind() != Relation.Kind.WAR)
+                .map(relation -> kind(relation) + " with " + groups.sideName(relation.other(side)))
+                .sorted()
+                .collect(Collectors.joining(", "));
+    }
+
+    private static String kind(Relation relation) {
+        return switch (relation.kind()) {
+            case ALLY -> "alliance";
+            case PARTNER -> "partnership";
+            case RIVAL -> "rivalry";
+            case WAR -> "war";
+        };
     }
 
     public String quit(PlayerId player, String groupId) {
@@ -209,9 +240,10 @@ public final class FactionCommands {
         if (faction.isEmpty()) {
             return refused(admin, Factions.noSuchFaction());
         }
-        return confirmed(admin, "end " + faction.get().id())
+        String what = ending(faction.get());
+        return confirmed(admin, "end " + faction.get().id() + " " + what)
                 ? end(admin, faction.get())
-                : "Ending " + faction.get().name() + ": " + ending(faction.get()) + AGAIN;
+                : "Ending " + faction.get().name() + ": " + what + AGAIN;
     }
 
     /** What an admin ending it does, for before it is done. */
@@ -220,7 +252,9 @@ public final class FactionCommands {
                 .filter(war -> war.has(faction.id()))
                 .map(war -> "its war with " + groups.sideName(war.other(faction.id())))
                 .collect(Collectors.joining(", "));
-        return (wars.isEmpty() ? "It has no wars. " : "This ends " + wars + ". ") + "Its other relationships end too.";
+        String others = with(faction.lead());
+        return (wars.isEmpty() ? "It has no wars. " : "This ends " + wars + ". ")
+                + (others.isEmpty() ? "Its other relationships end too." : "Its " + others + " ends too.");
     }
 
     public String end(PlayerId admin, Faction faction) {

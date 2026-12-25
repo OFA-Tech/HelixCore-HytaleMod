@@ -352,4 +352,62 @@ class HubGroupTabTest {
         assertThat(tab.act(BO, "group-disband|" + party)).isEqualTo("[helixcore.refusal.group_not_owner]");
         assertThat(tab.act(BO, "relation-end|" + party + "|" + pack)).startsWith("[helixcore.refusal.");
     }
+
+    private String[] factionPair() {
+        groups.register(new Group.Type(
+                "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, java.util.Map.of()));
+        List.of(ANA, BO, CY).forEach(groups::load);
+        String[] ids = {
+            groups.create(ANA, "clan", "Ana Clan").value().id(),
+            groups.create(BO, "clan", "Bo Clan").value().id(),
+            groups.create(CY, "clan", "Cy Clan").value().id()
+        };
+        groups.factions().invite(ANA, ids[0], ids[1], "Pact");
+        groups.select(BO, ids[1]);
+        return ids;
+    }
+
+    @Test
+    void theHubAsksAgainWhenJoiningOrLeavingWouldDoSomethingElse() {
+        String[] ids = factionPair();
+        var session = new HubSession(BO, List.of(tab));
+        String join = card(BO, "Offer: Pact").action();
+        session.act(join);
+        groups.offer(ANA, ids[0], ids[2], Kind.ALLY);
+        groups.offer(CY, ids[2], ids[0], Kind.ALLY);
+
+        assertThat(session.act(join).notice()).contains("again");
+        assertThat(groups.factions().all()).isEmpty();
+        session.act(join);
+        assertThat(groups.factions().of(ids[1])).isPresent();
+
+        String leave = card(BO, "Faction: Pact").action();
+        session.act(leave);
+        String pactId = groups.sideId(ids[0]);
+        assertThat(pactId).isNotEqualTo(ids[0]);
+        groups.offer(ANA, ids[0], ids[2], Kind.PARTNER);
+        groups.offer(CY, ids[2], ids[0], Kind.PARTNER);
+        assertThat(session.act(leave).notice()).contains("again");
+        assertThat(groups.factions().all()).hasSize(1);
+    }
+
+    @Test
+    void leavingAFactionDuringAWarIsRefusedAtTheFirstPress() {
+        String[] ids = factionPair();
+        groups.factions().accept(BO, ids[1], ids[0]);
+        groups.war(ANA, ids[0], ids[2]).value();
+
+        assertThat(card(BO, "Faction: Pact").danger()).isFalse();
+    }
+
+    @Test
+    void anActionTheGroupTabDoesNotKnowDoesNothing() {
+        assertThat(tab.act(BO, "group-nothing|" + party)).isEmpty();
+        groups.invite(ANA, party, BO);
+        groups.accept(BO, party);
+
+        tab.act(BO, "group-nothing|" + party);
+
+        assertThat(groups.find(party).orElseThrow().members()).contains(BO.value());
+    }
 }

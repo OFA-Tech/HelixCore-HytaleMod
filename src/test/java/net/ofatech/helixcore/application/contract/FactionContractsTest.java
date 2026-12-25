@@ -228,4 +228,26 @@ class FactionContractsTest {
 
         assertThat(factions.accept(CY, world.cy, world.bo).error().code()).isEqualTo("Faction.HiredFighters");
     }
+
+    @Test
+    void theFirstPressOfAWarNamesADealWithAnyGroupOfTheOtherFaction() {
+        String id = world.contracts
+                .offer(
+                        ContractWorld.ANA,
+                        world.ana,
+                        world.cy,
+                        new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, java.util.List.of(), "", 0, 7))
+                .value()
+                .id();
+        world.contracts.sign(ContractWorld.ANA, world.ana, id).value();
+        world.contracts.sign(ContractWorld.CY, world.cy, id).value();
+        world.groups
+                .factions()
+                .invite(ContractWorld.BO, world.bo, world.cy, "Horde")
+                .value();
+        world.groups.factions().accept(ContractWorld.CY, world.cy, world.bo).value();
+
+        assertThat(world.diplomacy.war(ContractWorld.ANA, ContractWorld.BO, "Bo", ""))
+                .contains("non-aggression contract with Cy Clan", "again");
+    }
 }

@@ -28,6 +28,7 @@ class FactionCommandsTest {
     private Instant now = Instant.parse("2026-12-24T12:00:00Z");
     private GroupService groups;
     private FactionCommands commands;
+    private DiplomacyCommands diplomacy;
     private String anas;
     private String bos;
     private String cys;
@@ -71,11 +72,9 @@ class FactionCommandsTest {
         bos = groups.create(BO, "clan", "Bo Clan").value().id();
         cys = groups.create(CY, "clan", "Cy Clan").value().id();
         // A translator that shows what it was asked for.
+        diplomacy = new DiplomacyCommands(groups, player -> true, clock);
         commands = new FactionCommands(
-                groups,
-                new DiplomacyCommands(groups, player -> true, clock),
-                (player, text) -> "[" + text.key().orElse("") + "] " + text.fallbackText(),
-                clock);
+                groups, diplomacy, (player, text) -> "[" + text.key().orElse("") + "] " + text.fallbackText(), clock);
     }
 
     private void pact() {
@@ -201,5 +200,81 @@ class FactionCommandsTest {
         assertThat(commands.main(BO, "Night Coven")).contains("again");
         assertThat(commands.leave(BO)).contains("again");
         assertThat(groups.factions().all()).hasSize(1);
+    }
+
+    private void ally(PlayerId one, String ours, PlayerId other, String theirs) {
+        groups.offer(one, ours, theirs, Relation.Kind.ALLY);
+        groups.offer(other, theirs, ours, Relation.Kind.ALLY);
+    }
+
+    @Test
+    void joiningAsksAgainWhenWhatItWouldDoHasChanged() {
+        commands.invite(ANA, BO, "Bo", "", "Pact");
+        commands.accept(BO, ANA, "Ana", "");
+        ally(ANA, anas, CY, cys);
+
+        assertThat(commands.accept(BO, ANA, "Ana", "")).contains("Cy Clan", "again");
+        assertThat(groups.factions().all()).isEmpty();
+        assertThat(commands.accept(BO, ANA, "Ana", "")).isEqualTo("Bo Clan and Ana Clan founded Pact.");
+    }
+
+    @Test
+    void leavingAsksAgainWhenWhatItWouldDoHasChanged() {
+        pact();
+        commands.leave(BO);
+        ally(ANA, anas, CY, cys);
+
+        assertThat(commands.leave(BO)).contains("Cy Clan", "again");
+        assertThat(groups.factions().all()).hasSize(1);
+        assertThat(commands.leave(BO)).isEqualTo("Bo Clan left Pact.");
+    }
+
+    @Test
+    void endingAFactionAsksAgainWhenAWarStartedInBetween() {
+        pact();
+        commands.end(ADMIN, "pact");
+        groups.war(ANA, anas, cys);
+
+        assertThat(commands.end(ADMIN, "pact")).contains("war with Cy Clan", "again");
+        assertThat(groups.factions().all()).hasSize(1);
+        assertThat(commands.end(ADMIN, "pact")).isEqualTo("Pact has ended.");
+    }
+
+    @Test
+    void declaringWarAsksAgainWhenWhatItWouldDoHasChanged() {
+        diplomacy.war(ANA, CY, "Cy", "");
+        ally(ANA, anas, CY, cys);
+
+        assertThat(diplomacy.war(ANA, CY, "Cy", "")).contains("alliance ends", "again");
+        assertThat(groups.wars()).isEmpty();
+        now = now.plusSeconds(10);
+        assertThat(diplomacy.war(ANA, CY, "Cy", "")).contains("declared war");
+    }
+
+    @Test
+    void declaringWarAsksAgainWhenTheOtherSideGrew() {
+        diplomacy.war(ANA, CY, "Cy", "");
+        groups.factions().invite(CY, cys, bos, "Horde");
+        groups.factions().accept(BO, bos, cys);
+
+        assertThat(diplomacy.war(ANA, CY, "Cy", "")).contains("Horde", "Bo Clan", "again");
+        assertThat(groups.wars()).isEmpty();
+    }
+
+    @Test
+    void leavingDuringAWarIsRefusedWithoutAskingFirst() {
+        pact();
+        groups.war(ANA, anas, cys);
+
+        assertThat(commands.leave(BO)).startsWith("[helixcore.refusal.faction_at_war]");
+    }
+
+    @Test
+    void onlyTheLeadingGroupDeclaresTheFactionsWar() {
+        pact();
+
+        assertThat(groups.war(BO, bos, cys).error().code()).isEqualTo("Faction.NotLead");
+        assertThat(diplomacy.war(BO, CY, "Cy", "")).doesNotContain("again");
+        assertThat(groups.wars()).isEmpty();
     }
 }

@@ -483,10 +483,11 @@ public final class HubTabs {
                                             + (approve ? " was approved for " : " was refused by ")
                                             + group.name() + ".");
                         }
+                        case "group-leave" ->
+                            told(factions, player, groups.leave(player, id), group -> "You left " + group.name() + ".");
                         case "group-disband" ->
                             told(factions, player, groups.disband(player, id), group -> group.name() + " is no more.");
-                        default ->
-                            told(factions, player, groups.leave(player, id), group -> "You left " + group.name() + ".");
+                        default -> "";
                     };
                 });
     }
@@ -745,6 +746,7 @@ public final class HubTabs {
             GroupService groups, FactionCommands factions, PlayerId player, String groupId) {
         List<Card> cards = new ArrayList<>();
         boolean decides = groups.may(player, groupId, Group.Permission.RELATIONS);
+        boolean leaves = factions.mayLeave(player, groupId);
         groups.factions()
                 .of(groupId)
                 .ifPresent(faction -> cards.add(new Card(
@@ -756,7 +758,8 @@ public final class HubTabs {
                         "",
                         decides ? "Leave faction" : "",
                         decides ? "faction-leave|" + groupId : "",
-                        decides)));
+                        leaves,
+                        factions.leaving(groupId))));
         for (Faction.Invite invite : groups.factions().invites(player, groupId)) {
             cards.add(new Card(
                     Suit.VIOLET,
@@ -767,7 +770,8 @@ public final class HubTabs {
                     "",
                     "Join",
                     "faction-join|" + groupId + "|" + invite.from(),
-                    true));
+                    true,
+                    factions.joining(player, groupId, invite.from())));
         }
         return cards;
     }
@@ -1053,7 +1057,8 @@ public final class HubTabs {
                                 "War",
                                 "The war, " + diplomacy.state(war) + ". Ending it makes them neutral.",
                                 "End",
-                                "war|" + war.id()));
+                                "war|" + war.id(),
+                                diplomacy.sides(war)));
                     }
                     contracts.all().stream()
                             .filter(Contract::open)
@@ -1069,7 +1074,8 @@ public final class HubTabs {
                                 "Faction",
                                 "It is " + factions.about(faction) + ". Ending it: " + factions.ending(faction),
                                 "End",
-                                "faction|" + faction.id()));
+                                "faction|" + faction.id(),
+                                factions.ending(faction)));
                     }
                     for (Group group : groups.all()) {
                         int size = group.members().size();
@@ -1112,7 +1118,12 @@ public final class HubTabs {
     }
 
     private static Card adminCard(String title, String corner, String body, String button, String action) {
-        return new Card(Suit.RED, title, corner, body, Mark.PLAIN, "", button, action, true);
+        return adminCard(title, corner, body, button, action, "");
+    }
+
+    private static Card adminCard(
+            String title, String corner, String body, String button, String action, String stakes) {
+        return new Card(Suit.RED, title, corner, body, Mark.PLAIN, "", button, action, true, stakes);
     }
 
     /** The places a player has found, each to travel to, and the ones still to find. */

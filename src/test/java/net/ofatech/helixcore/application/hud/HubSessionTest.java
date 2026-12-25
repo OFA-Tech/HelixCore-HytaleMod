@@ -167,4 +167,34 @@ class HubSessionTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new Theme("../Pages/Other"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void aConfirmationRunsOutAfterThirtySeconds() {
+        var now = new java.util.concurrent.atomic.AtomicReference<>(java.time.Instant.parse("2026-12-24T12:00:00Z"));
+        java.time.Clock clock = new java.time.Clock() {
+            @Override
+            public java.time.ZoneId getZone() {
+                return java.time.ZoneOffset.UTC;
+            }
+
+            @Override
+            public java.time.Clock withZone(java.time.ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public java.time.Instant instant() {
+                return now.get();
+            }
+        };
+        var disband = new HubSession.Card(
+                HubSession.Suit.RED, "Gone", "", "", HubSession.Mark.PLAIN, "", "Disband", "group-disband", true);
+        HubSession hub = new HubSession(ANA, List.of(tab("group", disband)), clock);
+        hub.act("group-disband");
+        now.set(now.get().plusSeconds(31));
+
+        assertThat(hub.act("group-disband").notice()).isEqualTo("Press Disband again to confirm.");
+        now.set(now.get().plusSeconds(30));
+        assertThat(hub.act("group-disband").notice()).isEqualTo("did group-disband");
+    }
 }

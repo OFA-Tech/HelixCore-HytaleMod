@@ -28,7 +28,7 @@ public final class DiplomacyCommands {
     private static final long CONFIRM_SECONDS = 30;
 
     /** A war somebody was told about and has not declared yet, and until which second they can. */
-    private record Asked(String mine, String theirs, long until) {}
+    private record Asked(String mine, String theirs, String what, long until) {}
 
     private final GroupService groups;
     private final Predicate<PlayerId> pvp;
@@ -101,17 +101,6 @@ public final class DiplomacyCommands {
             if (!may.isSuccess()) {
                 return refused(player, mine, theirs, may.error());
             }
-            if (before != null
-                    && before.mine().equals(mine)
-                    && before.theirs().equals(theirs.id())
-                    && now() <= before.until()) {
-                Result<Relation> war = groups.war(player, mine, theirs.id());
-                return war.isSuccess()
-                        ? name(mine) + " declared war on " + theirs.name() + ". The fighting starts "
-                                + when(war.value().fightsFrom()) + "."
-                        : refused(player, mine, theirs, war.error());
-            }
-            asked.put(player, new Asked(mine, theirs.id(), now() + CONFIRM_SECONDS));
             String ends = relation(mine, theirs.id())
                     .map(Relation::kind)
                     .map(kind -> switch (kind) {
@@ -120,11 +109,26 @@ public final class DiplomacyCommands {
                         case RIVAL, WAR -> "";
                     })
                     .orElse("");
-            long fightsFrom = now() + Duration.ofHours(groups.warningHours()).toSeconds();
-            return "War of " + name(mine) + " against " + theirs.name() + ": the fighting starts " + when(fightsFrom)
-                    + "." + ends + warCost.apply(mine, theirs.id())
+            String who = side(mine) + " against " + side(theirs.id());
+            String does = ends + warCost.apply(mine, theirs.id())
                     + " Until the war ends, nobody in either group can change their main group."
-                    + (pvp.test(player) ? "" : " PvP is off in this world, so nobody can be hurt here even at war.")
+                    + (pvp.test(player) ? "" : " PvP is off in this world, so nobody can be hurt here even at war.");
+            // Compared without the time until the fighting, which moves by itself.
+            String what = who + does;
+            if (before != null
+                    && before.mine().equals(mine)
+                    && before.theirs().equals(theirs.id())
+                    && before.what().equals(what)
+                    && now() <= before.until()) {
+                Result<Relation> war = groups.war(player, mine, theirs.id());
+                return war.isSuccess()
+                        ? name(mine) + " declared war on " + theirs.name() + ". The fighting starts "
+                                + when(war.value().fightsFrom()) + "."
+                        : refused(player, mine, theirs, war.error());
+            }
+            asked.put(player, new Asked(mine, theirs.id(), what, now() + CONFIRM_SECONDS));
+            long fightsFrom = now() + Duration.ofHours(groups.warningHours()).toSeconds();
+            return "War of " + who + ": the fighting starts " + when(fightsFrom) + "." + does
                     + " Use the command again within " + CONFIRM_SECONDS + " seconds to declare it.";
         });
     }
@@ -329,6 +333,15 @@ public final class DiplomacyCommands {
             return otherName + " has no main group now. Add --group=<name> to name one of their groups.";
         }
         return named.isBlank() ? otherName + " is in no group." : otherName + " is in no group called " + named + ".";
+    }
+
+    // A faction is named with its groups, so that one more of them is seen.
+    private String side(String groupId) {
+        List<Group> all = groups.groupsOf(groups.sideId(groupId));
+        return all.size() < 2
+                ? name(groupId)
+                : groups.sideName(groups.sideId(groupId)) + " ("
+                        + all.stream().map(Group::name).sorted().collect(Collectors.joining(", ")) + ")";
     }
 
     private String name(String groupId) {

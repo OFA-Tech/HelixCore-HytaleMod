@@ -194,7 +194,7 @@ class ContractLocksTest {
         AtomicReference<Result<Contract>> result = new AtomicReference<>();
         synchronized (world.groups) {
             assertThatThrownBy(() -> result.set(world.contracts.cancelByAdmin("none")))
-                    .isInstanceOf(AssertionError.class)
+                    .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("group lock");
             // Reading takes no lock, so a mod may ask from anywhere.
             assertThat(world.contracts.all()).isEmpty();
@@ -211,5 +211,21 @@ class ContractLocksTest {
                         .filter(line -> !line.startsWith("/") && !line.startsWith("*"))
                         .filter(line -> line.contains("synchronized")))
                 .containsExactly("synchronized (this) {", "synchronized (groups) {");
+    }
+
+    @Test
+    void somebodyWhoLostTheRightBeforeTheCheckCannotSignOrOffer() throws InterruptedException {
+        String id =
+                world.contracts.offer(BO, world.bo, world.ana, PEACE).value().id();
+        var holder = heldInItsWrite(() -> world.contracts.offer(CY, world.cy, world.bo, PEACE));
+        var signing = waitingForTheContracts(() -> world.contracts.sign(ANA, world.ana, id));
+        var offering = waitingForTheContracts(() -> world.contracts.offer(ANA, world.ana, world.cy, PEACE));
+
+        world.groups.transfer(ANA, world.ana, ContractWorld.DEE).value();
+        go.countDown();
+
+        holder.join();
+        assertThat(signing.join().isSuccess()).isFalse();
+        assertThat(offering.join().isSuccess()).isFalse();
     }
 }

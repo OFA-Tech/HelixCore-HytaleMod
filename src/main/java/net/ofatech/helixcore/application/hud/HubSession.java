@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application.hud;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -56,7 +57,22 @@ public final class HubSession {
             String note,
             String button,
             String action,
-            boolean danger) {
+            boolean danger,
+            String stakes) {
+
+        /** A card whose button does the same thing whenever it is pressed. */
+        public Card(
+                Suit suit,
+                String title,
+                String corner,
+                String body,
+                Mark mark,
+                String note,
+                String button,
+                String action,
+                boolean danger) {
+            this(suit, title, corner, body, mark, note, button, action, danger, "");
+        }
 
         /** A card with nothing to press. */
         public static Card show(Suit suit, String title, String corner, String body, Mark mark, String note) {
@@ -119,17 +135,26 @@ public final class HubSession {
      */
     public record View(List<TabView> tabs, Page page, String notice, String open) {}
 
+    private static final long CONFIRM_SECONDS = 30;
+
     private final PlayerId player;
     private final List<Tab> tabs;
     private Tab chosen;
     private String notice = "";
     private String armed = "";
+    private long armedUntil;
+    private final Clock clock;
 
     /**
      * @param player whose hub this is
      * @param tabs the tabs, in rail order; at least one
      */
     public HubSession(PlayerId player, List<Tab> tabs) {
+        this(player, tabs, Clock.systemUTC());
+    }
+
+    public HubSession(PlayerId player, List<Tab> tabs, Clock clock) {
+        this.clock = clock;
         if (tabs.isEmpty()) {
             throw new IllegalArgumentException("The hub needs at least one tab");
         }
@@ -168,14 +193,21 @@ public final class HubSession {
             // The page changed under the click, for example a quest that was just claimed elsewhere.
             notice = "That is no longer available.";
             armed = "";
-        } else if (card.danger() && !armed.equals(action)) {
-            armed = action;
+        } else if (card.danger() && !confirmed(card)) {
+            // A second press counts while it would still do what the first one showed.
+            armed = card.action() + "\n" + card.stakes();
+            armedUntil = clock.instant().getEpochSecond() + CONFIRM_SECONDS;
             notice = "Press " + card.button() + " again to confirm.";
         } else {
             armed = "";
             notice = chosen.act(player, action);
         }
         return view("");
+    }
+
+    private boolean confirmed(Card card) {
+        return armed.equals(card.action() + "\n" + card.stakes())
+                && clock.instant().getEpochSecond() <= armedUntil;
     }
 
     private View view(String open) {
