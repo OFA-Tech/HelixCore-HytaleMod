@@ -297,7 +297,8 @@ public final class ProgressService implements ProgressApi {
             Requirement.Facts who,
             List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
         synchronized (this) {
-            Result<SkillTree.State> possible = tree.buy(nodeId, skills(player), who);
+            // Everything but the energy: asking for it waits for the player's world.
+            Result<SkillTree.State> possible = tree.bought(nodeId, skills(player), who);
             if (!possible.isSuccess()) {
                 return possible;
             }
@@ -310,6 +311,12 @@ public final class ProgressService implements ProgressApi {
         boolean taken = false;
         boolean kept = false;
         try {
+            if (price != null && who.energy(price.resource()) < price.amount()) {
+                return Result.failure(Error.conflict(
+                        "Skills.NotEnoughEnergy",
+                        tree.node(nodeId).orElseThrow().name() + " costs " + (long) price.amount() + " "
+                                + price.resource() + "."));
+            }
             paid = price == null || wallet.spend(player, price.resource(), price.amount());
             if (!paid) {
                 return Result.failure(Error.conflict(

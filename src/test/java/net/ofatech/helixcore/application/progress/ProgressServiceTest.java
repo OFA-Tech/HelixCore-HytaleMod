@@ -341,13 +341,19 @@ class ProgressServiceTest {
                                         "gate", "Gate", 0, java.util.Set.of(), java.util.List.of())
                                 .asGate()
                                 .withPrice(new net.ofatech.helixcore.domain.model.ability.Cost("gold", 1)))));
+        java.util.List<Boolean> asked = new java.util.ArrayList<>();
         progress.requirements(player -> (net.ofatech.helixcore.domain.model.progress.Requirement.Facts)
                 java.lang.reflect.Proxy.newProxyInstance(
                         getClass().getClassLoader(),
                         new Class<?>[] {net.ofatech.helixcore.domain.model.progress.Requirement.Facts.class},
-                        (proxy, method, args) -> method.getName().equals("energy")
-                                ? 100.0
-                                : java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args)));
+                        (proxy, method, args) -> {
+                            if (!method.getName().equals("energy")) {
+                                return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                            }
+                            // Asking for an energy waits for the player's world.
+                            asked.add(Thread.holdsLock(progress));
+                            return 100.0;
+                        }));
         refuses[0] = true;
         assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.CannotAfford");
         assertThat(progress.skills(ANA).bought()).isEmpty();
@@ -363,6 +369,7 @@ class ProgressServiceTest {
         assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.MissingItems");
         assertThat(gold[0]).isEqualTo(before);
         assertThat(progress.skills(ANA).bought()).noneMatch(key -> key.endsWith("node"));
+        assertThat(asked).isNotEmpty().containsOnly(false);
         assertThat(locked).isNotEmpty().containsOnly(false);
 
         java.util.List<String> log = new java.util.ArrayList<>();
