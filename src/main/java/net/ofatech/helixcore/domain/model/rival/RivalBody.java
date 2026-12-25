@@ -1,0 +1,55 @@
+package net.ofatech.helixcore.domain.model.rival;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.DoubleSupplier;
+
+/** The choices about a rival's body that need none of the game's own calls. */
+public final class RivalBody {
+
+    private static final double NEAREST = 24;
+    private static final double FARTHEST = 40;
+    private static final int TRIES = 16;
+
+    private RivalBody() {}
+
+    /**
+     * Tries places around the player until one takes the rival.
+     *
+     * @param random from 0 to below 1
+     * @param stands whether the rival could be put at this x and z
+     */
+    public static boolean appear(double x, double z, DoubleSupplier random, BiPredicate<Double, Double> stands) {
+        for (int i = 0; i < TRIES; i++) {
+            double angle = random.getAsDouble() * 2 * Math.PI;
+            double away = NEAREST + random.getAsDouble() * (FARTHEST - NEAREST);
+            if (stands.test(x + Math.cos(angle) * away, z + Math.sin(angle) * away)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The game rounds a blow just before it takes it from the health. */
+    public static boolean deadly(float health, float least, float damage) {
+        return health - Math.round(damage) <= least;
+    }
+
+    /**
+     * @param worn the attachment in each slot now; null for none
+     * @param model the attachments the model has, by slot
+     * @return what is worn with the scars' attachments swapped in; what the model does not have is left out
+     */
+    public static Map<String, String> shown(
+            Map<String, String> worn, Map<String, ? extends Map<String, ?>> model, Map<String, String> look) {
+        Map<String, String> shown = worn == null ? new HashMap<>() : new HashMap<>(worn);
+        look.forEach((slot, attachment) -> {
+            var set = model.get(slot);
+            if (set != null && set.containsKey(attachment)) {
+                shown.put(slot, attachment);
+            }
+        });
+        return shown;
+    }
+}

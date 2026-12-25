@@ -174,6 +174,24 @@ class RivalCommandsTest {
     }
 
     @Test
+    void aRivalsCardListsItsScars() {
+        Rival met = rivals.known.get(0).coming(NOW).out(new UUID(7, 7), 7, NOW).fought();
+        Rival burnt = met.struckDown(3, java.util.Map.of("Fire", 5.0), NOW);
+        rivals.known.set(0, burnt);
+
+        assertThat(own.page(ANA).cards().get(1).body())
+                .isEqualTo("Example Role. Beat you again: 0. Escaped you: 1. Scars: Fire.");
+
+        rivals.known.set(
+                0,
+                burnt.coming(NOW)
+                        .out(new UUID(7, 8), 7, NOW)
+                        .fought()
+                        .struckDown(3, java.util.Map.of("Ice", 5.0), NOW));
+        assertThat(own.page(ANA).cards().get(1).body()).endsWith("Escaped you: 2. Scars: Fire, Ice.");
+    }
+
+    @Test
     void aPlayerSwitchesRivalsOffAndOn() {
         HubSession hub = new HubSession(ANA, List.of(own));
         var before = own.page(ANA).cards().get(0);

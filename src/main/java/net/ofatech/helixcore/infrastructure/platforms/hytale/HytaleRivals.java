@@ -50,7 +50,6 @@ import com.hypixel.hytale.server.spawning.ISpawnableWithModel;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import com.hypixel.hytale.server.spawning.SpawnTestResult;
 import com.hypixel.hytale.server.spawning.SpawningContext;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,15 +68,12 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.rival.RivalService;
 import net.ofatech.helixcore.domain.model.rival.Killer;
 import net.ofatech.helixcore.domain.model.rival.Rival;
+import net.ofatech.helixcore.domain.model.rival.RivalBody;
 import net.ofatech.helixcore.domain.ports.RivalWorld;
 import org.joml.Vector3d;
 
 /** Everything HelixCore's rivals touch of Hytale. */
 public final class HytaleRivals implements RivalWorld {
-
-    private static final double NEAREST = 24;
-    private static final double FARTHEST = 40;
-    private static final int TRIES = 16;
 
     private final ComponentType<EntityStore, Mark> type;
     private final Map<UUID, Ref<EntityStore>> bodies = new ConcurrentHashMap<>();
@@ -149,39 +145,32 @@ public final class HytaleRivals implements RivalWorld {
                             return false;
                         }
                         Vector3d player = new Vector3d(at.getPosition());
-                        for (int i = 0; i < TRIES; i++) {
-                            ThreadLocalRandom random = ThreadLocalRandom.current();
-                            double angle = random.nextDouble(2 * Math.PI);
-                            double away = random.nextDouble(NEAREST, FARTHEST);
-                            if (spot.set(
-                                            world,
-                                            player.x + Math.cos(angle) * away,
-                                            player.y,
-                                            player.z + Math.sin(angle) * away)
-                                    && spot.canSpawn() == SpawnTestResult.TEST_OK
-                                    && spot.getModel() != null) {
-                                return NPCPlugin.get()
-                                                .spawnEntity(
-                                                        store,
-                                                        role,
-                                                        new Vector3d(spot.xSpawn, spot.ySpawn, spot.zSpawn),
-                                                        new Rotation3f(),
-                                                        scarred(spot.getModel(), look),
-                                                        (npc, holder, into) -> {
-                                                            holder.putComponent(
-                                                                    UUIDComponent.getComponentType(),
-                                                                    new UUIDComponent(body));
-                                                            holder.putComponent(
-                                                                    type,
-                                                                    new Mark(rival.id()
-                                                                            .toString()));
-                                                            DisplayNameSupport.setDisplayName(holder, name);
-                                                        },
-                                                        null)
-                                        != null;
+                        return RivalBody.appear(player.x, player.z, ThreadLocalRandom.current()::nextDouble, (x, z) -> {
+                            if (!spot.set(world, x, player.y, z)
+                                    || spot.canSpawn() != SpawnTestResult.TEST_OK
+                                    || spot.getModel() == null) {
+                                return false;
                             }
-                        }
-                        return false;
+                            return NPCPlugin.get()
+                                            .spawnEntity(
+                                                    store,
+                                                    role,
+                                                    new Vector3d(spot.xSpawn, spot.ySpawn, spot.zSpawn),
+                                                    new Rotation3f(),
+                                                    scarred(spot.getModel(), look),
+                                                    (npc, holder, into) -> {
+                                                        holder.putComponent(
+                                                                UUIDComponent.getComponentType(),
+                                                                new UUIDComponent(body));
+                                                        holder.putComponent(
+                                                                type,
+                                                                new Mark(rival.id()
+                                                                        .toString()));
+                                                        DisplayNameSupport.setDisplayName(holder, name);
+                                                    },
+                                                    null)
+                                    != null;
+                        });
                     } finally {
                         spot.releaseFull();
                     }
@@ -197,15 +186,8 @@ public final class HytaleRivals implements RivalWorld {
         if (asset == null || asset.getRandomAttachmentSets() == null) {
             return model;
         }
-        Map<String, String> shown = model.getRandomAttachmentIds() == null
-                ? new HashMap<>()
-                : new HashMap<>(model.getRandomAttachmentIds());
-        look.forEach((slot, attachment) -> {
-            var set = asset.getRandomAttachmentSets().get(slot);
-            if (set != null && set.containsKey(attachment)) {
-                shown.put(slot, attachment);
-            }
-        });
+        Map<String, String> shown =
+                RivalBody.shown(model.getRandomAttachmentIds(), asset.getRandomAttachmentSets(), look);
         return Model.createScaledModel(
                 asset, model.getScale(), shown, model.getConditionalAttachmentIds(), null, false);
     }
@@ -415,8 +397,7 @@ public final class HytaleRivals implements RivalWorld {
                     chunk.getComponent(index, EntityStatMap.getComponentType()).get(DefaultEntityStatTypes.getHealth());
             DamageCause cause = DamageCause.getAssetMap().getAsset(damage.getDamageCauseIndex());
             PlayerRef hitter = known ? store.getComponent(from, PlayerRef.getComponentType()) : null;
-            // Hytale rounds the damage just before it does it.
-            boolean deadly = health != null && health.get() - Math.round(damage.getAmount()) <= health.getMin();
+            boolean deadly = health != null && RivalBody.deadly(health.get(), health.getMin(), damage.getAmount());
             switch (rivals.hurt(
                     id.getUuid(),
                     // A creature's blow is its owner's: they fought, and are paid like anyone who did.

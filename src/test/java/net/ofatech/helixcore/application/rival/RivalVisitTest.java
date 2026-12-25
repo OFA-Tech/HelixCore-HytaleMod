@@ -331,6 +331,40 @@ class RivalVisitTest {
     }
 
     @Test
+    void theFinalDefeatFiresItsSignalAndRunsItsActions() {
+        List<String> ran = new ArrayList<>();
+        Map<PlayerId, EncounterReward.State> claims = new HashMap<>();
+        List<String> notices = new ArrayList<>();
+        wired = RivalService.paidBy(
+                new EncounterService(
+                        TestTables.fresh(),
+                        new StateStore<>() {
+                            @Override
+                            public EncounterReward.State load(PlayerId player) {
+                                return claims.getOrDefault(player, EncounterReward.State.EMPTY);
+                            }
+
+                            @Override
+                            public void save(PlayerId player, EncounterReward.State state) {
+                                claims.put(player, state);
+                            }
+                        },
+                        player -> true,
+                        (player, signal) -> ran.add(signal),
+                        (player, actions) -> ran.add("actions"),
+                        Clock.fixed(START.plusSeconds(3600), ZoneOffset.UTC),
+                        (message, cause) -> errors.add(message)),
+                (player, line) -> notices.add(line.fallbackText()));
+        beaten();
+
+        tick();
+
+        assertThat(ran).containsExactly("rival:defeated", "actions");
+        assertThat(notices).isEmpty();
+        assertThat(debts).isEmpty();
+    }
+
+    @Test
     void aRemovalTheDiskRefusesIsKeptAndPaidOnceItWorks() throws InterruptedException {
         beaten();
         rivals.writeOn(disk::add, Duration.ofMillis(5), news::add);

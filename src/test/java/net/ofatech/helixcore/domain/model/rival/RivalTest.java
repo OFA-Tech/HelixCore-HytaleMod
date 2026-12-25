@@ -179,6 +179,24 @@ class RivalTest {
     }
 
     @Test
+    void everyUsualKindOfDamageHasItsOwnTitle() {
+        RivalKind plain = new RivalKind(0.25, 2, List.of("Grak"), Map.of(), Map.of(), List.of());
+
+        Map.of(
+                        "Physical", "Scarred",
+                        "Slashing", "Cut",
+                        "Bludgeoning", "Broken",
+                        "Projectile", "Pierced",
+                        "Fire", "Burned",
+                        "Ice", "Frostbitten",
+                        "Lightning", "Thunderstruck",
+                        "Poison", "Poisoned")
+                .forEach((damage, title) -> assertThat(
+                                plain.fullName(out().fought().struckDown(2, Map.of(damage, 5.0), LATER)))
+                        .isEqualTo("Grak the " + title));
+    }
+
+    @Test
     void whatCannotWorkIsRefused() {
         assertThatThrownBy(() -> made(0)).isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> new RivalKind(1.1, 2, List.of("Grak"), Map.of(), Map.of(), List.of()))
