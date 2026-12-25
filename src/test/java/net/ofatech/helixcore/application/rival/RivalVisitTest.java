@@ -692,6 +692,29 @@ class RivalVisitTest {
         assertThat(told).endsWith("Grak is dead for good.");
     }
 
+    // A creature's blow arrives under its owner's name.
+    @Test
+    void anOwnerWhoHitsBothThemselvesAndThroughACreatureIsPaidOnce() {
+        UUID body = lastVisit();
+        hit(body, ANA, false);
+        hit(body, BO, false);
+        hit(body, BO, false);
+
+        assertThat(rivals.hurt(body, Optional.empty(), "Fall", 50, true)).isEqualTo(Blow.LAST);
+        tick();
+        assertThat(paid).containsExactlyInAnyOrder(ANA, BO);
+    }
+
+    @Test
+    void theRivalsOwnPlayerFightingOnlyThroughACreatureCountsAsFighting() {
+        UUID body = lastVisit();
+        hit(body, ANA, false);
+
+        assertThat(rivals.hurt(body, Optional.empty(), "Fall", 50, true)).isEqualTo(Blow.LAST);
+        tick();
+        assertThat(paid).containsExactly(ANA);
+    }
+
     @Test
     void theLastDefeatPaysOnceAlsoWhenTheServerRestartsRightAfter() {
         UUID body = lastVisit();

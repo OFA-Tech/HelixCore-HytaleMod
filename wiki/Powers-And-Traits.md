@@ -46,6 +46,9 @@ A trait is a number every holder has, summed from all sources.
 | `helixcore:bane-<species tag>` | extra damage dealt to anyone with that species tag |
 | `helixcore:weakness-item-<item id>` | extra damage taken from anyone holding that item, such as a silver blade. The item id is in lower case |
 
+A hit by a player's summon or adopted creature is judged with that player's guard pierce, banes and species tags; its
+strength stays the creature's own. `weakness-item` reads what the creature itself holds, not what its owner holds.
+
 Your own:
 
 ```java

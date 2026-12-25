@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.creature;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,6 +20,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -145,11 +147,12 @@ public final class EncounterService implements EncountersApi {
     /**
      * A creature of a player's hurt a creature of this lineage: the owner fought too, in each run that has them near.
      *
-     * @param near whether a run counts the owner among the players around it
+     * @param around the players a run counts as around it; the owner fights in it only as one of them
      */
-    public void foughtThrough(String lineage, PlayerId owner, Predicate<UUID> near) {
+    public void foughtThrough(String lineage, PlayerId owner, Function<UUID, Collection<UUID>> around) {
         runs.entrySet().stream()
-                .filter(run -> run.getValue().lineage().equals(lineage) && near.test(run.getKey()))
+                .filter(run -> run.getValue().lineage().equals(lineage)
+                        && around.apply(run.getKey()).contains(owner.value()))
                 .forEach(run -> run.getValue().fighters().add(owner));
     }
 

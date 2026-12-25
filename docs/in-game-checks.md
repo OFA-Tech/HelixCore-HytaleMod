@@ -96,7 +96,7 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (25)
+## Needs a second player (27)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -106,9 +106,11 @@ All of this is built and none of it has been seen in a game.
 | The hit is taken away before anything uses its amount | With a groupmate who has thorns, let your summon hit them: your summon loses nothing, and no duel or second chance is used up | The dependencies of `Protection`: after the gather group, before the filter group |
 | A summon cannot finish off a duellist | Duel a second player and let only your summon hit them until they are nearly down: they keep one health and you win | `HytaleTraitSystems.duel` must ask for the creature's owner |
 | A summon's kill breaks non-aggression for its owner | Sign non-aggression between two groups, let your summon kill the other player; in another contract let their summon hit you first, then kill them: it holds | `HytaleSummons.Kills.byCreature` and the hit's owner in `HytaleTraitSystems` |
+| A creature's arrow counts as its owner's | With a summon or adopted creature that shoots, let it shoot a groupmate, then an enemy at war: no harm to the groupmate, harm to the enemy, and a death by it names the creature | The source of the damage is the projectile or not the creature: read the shooter from it in `HytaleActors.Protection` and `HytaleSummons.Kills` |
+| A creature's area damage counts as its owner's | The same with a creature whose attack hits an area | The source of area damage is not the creature: read it in the same places |
 | A creature remembers the owner of a summon or adopted creature that hurt it | With a creature that has memory, hurt it only with your summon, then look at what it remembers and how it treats you. Repeat with an adopted creature | `HytaleActors.Hits`, or the owner is not found for the body |
 | A rival counts and pays the owner of a summon once | A second player fights your rival only through a summon until it is beaten for good; then another run where they hit it themselves too. They are paid once each time, and not for a group creature | `HytaleRivals.Blows` |
-| An encounter counts an owner who fights only through a summon | Start the sample encounter, let only your summon hit the boss while you stand within 40 blocks: you are paid once. Again from beyond 40 blocks: you are not | `HytaleEncounters.Fights` and `sees`; the sensor may not hold the owner yet at the first hit |
+| An encounter counts an owner who fights only through a summon | Start the sample encounter, let only your summon hit the boss while you stand within 40 blocks: you are paid once. Again from beyond 40 blocks: you are not | `HytaleEncounters.Fights` and `around`; the sensor may not hold the owner yet at the first hit |
 | Guard, bane and weakness judge a summon's hit with its owner's values | Hit a player who holds a guard with your summon, with and without pierce on you; then with a bane on you against their kind. A wild creature behaves as before | `HytaleTraitSystems.Dealt` and `HitTraits` |
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
 | Creatures of a scaled encounter grow with its players, keep that after a reload, and have full health when they appear | An `encounterScales` entry with max health; start the encounter with two players; leave the area and return | `HytaleEncounters.grow`. The count comes from Hytale's encounter members, which only some encounter files keep: if it stays 0, count the run's fighters or the players nearby. If health is not full, fill it after adding the trait |

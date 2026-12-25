@@ -50,6 +50,7 @@ and costs nothing extra. `"memory": {}` takes these defaults:
 - Hurting it costs regard: the part of its health the hit took, at least `hurtRegard`. Killing one of its kind within
   `killRadius` blocks costs `killRegard`; with the defaults, that one kill is a grudge for a bit over a day. Staying within `nearRadius` blocks without a fight adds `nearFamiliarity` a
   minute.
+- A hit by your summon or adopted creature counts as you hurting it. A kill your creature makes is not counted.
 - Regard halves every `regardDays` and familiarity every `familiarityDays` of real time.
 - At `hostileAt` or lower it is hostile to that player. At `friendlyAt` or higher it is friendly, only with
   `"friendly": true`. In between, the game decides as usual.
@@ -103,6 +104,7 @@ A pack says what that name gives:
 
 - **Who is paid**: players who hurt, or were hurt by, a creature the encounter spawned, and players who healed one of
   them with a HelixCore `heal` action. Standing near does not count, and whoever left the server is not paid.
+  A player whose summon or adopted creature hurts one counts too, if they are around the fight themselves.
 - Each of them gets the signal `encounter:mypack:den` and the actions, once in a run of the encounter.
 - The same player is not paid for the same name again for `waitHours`: 20 unless the pack says otherwise, 0 for no
   wait. A name no pack registered only fires its signal, with the 20 hours.

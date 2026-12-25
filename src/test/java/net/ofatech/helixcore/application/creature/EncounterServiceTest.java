@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.EncountersApi;
 import net.ofatech.helixcore.api.EncountersApi.Paid;
@@ -131,9 +133,11 @@ class EncounterServiceTest {
         encounters.began(RUN, "Den", "lineage", HERE);
         encounters.began(NEXT_RUN, "Den", "lineage", HERE);
 
-        encounters.foughtThrough("lineage", ANA, RUN::equals);
-        encounters.foughtThrough("lineage", ANA, RUN::equals);
-        encounters.foughtThrough("lineage", BO, run -> false);
+        // Who the game has around each run.
+        Function<UUID, Collection<UUID>> around = run -> run.equals(RUN) ? Set.of(ANA.value()) : Set.of();
+        encounters.foughtThrough("lineage", ANA, around);
+        encounters.foughtThrough("lineage", ANA, around);
+        encounters.foughtThrough("lineage", BO, around);
 
         assertThat(encounters.fighters(RUN)).containsExactly(ANA);
         assertThat(encounters.fighters(NEXT_RUN)).isEmpty();

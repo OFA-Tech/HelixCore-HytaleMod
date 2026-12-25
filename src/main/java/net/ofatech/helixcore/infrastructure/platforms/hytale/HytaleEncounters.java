@@ -54,6 +54,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -144,14 +145,16 @@ public final class HytaleEncounters implements EncounterWorld {
     }
 
     // The players around the fight, as its file's sensor collects them; scaling counts the same ones.
-    private static boolean sees(UUID run, UUID player, CommandBuffer<EntityStore> commands) {
+    private static List<UUID> around(UUID run, CommandBuffer<EntityStore> commands) {
         EncounterMembers members = collected(run, commands);
-        return members != null
-                && members.getMemberTtl().keySet().stream().anyMatch(member -> {
-                    PlayerRef seen =
-                            member.isValid() ? commands.getComponent(member, PlayerRef.getComponentType()) : null;
-                    return seen != null && seen.getUuid().equals(player);
-                });
+        return members == null
+                ? List.of()
+                : members.getMemberTtl().keySet().stream()
+                        .filter(Ref::isValid)
+                        .map(member -> commands.getComponent(member, PlayerRef.getComponentType()))
+                        .filter(Objects::nonNull)
+                        .map(PlayerRef::getUuid)
+                        .toList();
     }
 
     private static int members(UUID run, CommandBuffer<EntityStore> commands) {
@@ -416,8 +419,7 @@ public final class HytaleEncounters implements EncounterWorld {
                 SpawnLineage struck = chunk.getComponent(index, SpawnLineage.getComponentType());
                 UUID master = struck == null || struck.getLineageId() == null ? null : owner.apply(attacker, store);
                 if (master != null) {
-                    encounters.foughtThrough(
-                            struck.getLineageId(), PlayerId.of(master), run -> sees(run, master, commands));
+                    encounters.foughtThrough(struck.getLineageId(), PlayerId.of(master), run -> around(run, commands));
                 }
                 return;
             }
