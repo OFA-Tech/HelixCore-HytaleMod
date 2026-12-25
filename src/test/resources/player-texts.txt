@@ -108,7 +108,7 @@ infrastructure/platforms/hytale/HytaleHub.java 4
 infrastructure/platforms/hytale/HytaleIcons.java 1
 infrastructure/platforms/hytale/HytaleItemMoves.java 1
 infrastructure/platforms/hytale/HytaleMovement.java 2
-infrastructure/platforms/hytale/HytaleRacePicker.java 2
+infrastructure/platforms/hytale/HytaleRacePicker.java 4
 infrastructure/platforms/hytale/HytaleRivals.java 1
 infrastructure/platforms/hytale/HytaleSignals.java 5
 infrastructure/platforms/hytale/HytaleSlotHud.java 2
