@@ -4,6 +4,8 @@
 
 ### Added
 
+- Quest tracker: **Track** on a quest under way, or on a running contract on the Group tab, keeps it in a box on your
+  screen with what to do next. One goal at a time, shared with other mods; the Home tab stops it. Also `/hx-track`.
 - Personal rivals: a creature that beats a player can get a name, come back and grow stronger. Off until an admin
   switches them on.
 - Admins can list and release the named and adopted creatures of players who are not online.
@@ -59,9 +61,9 @@
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - A mode can no longer be changed from the session of a player who has just left.
 - Evolving a weapon checks again that the skill node it needs is still owned.
-- HelixCore needs ControlCore 0.27.0 (not released yet) or later, so a late second disconnect no longer drops what
+- HelixCore needs ControlCore 0.28.0 (not released yet) or later, so a late second disconnect no longer drops what
   a player who rejoined has. With an older ControlCore the server starts without HelixCore, and its log says that
-  the dependency `OFATech:ControlCore` does not satisfy `>=0.27.0`.
+  the dependency `OFATech:ControlCore` does not satisfy `>=0.28.0`.
 - A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
   saved, neither happens and the player is told.
 - A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is

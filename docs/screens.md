@@ -152,6 +152,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-summon-name-reset <player> <name>` | All groups | Reset name | admin right | had |
 | `/hx-summons` | Summons | the tab itself |  | had |
 | `/hx-theme <look>` | Actions > Theme | Choose "Theme", fill in, Run | admin right | built |
+| `/hx-track <goal>` | Quests, Group | Track (quest or contract) |  | built |
 | `/hx-train <drill>` | Training | Train |  | had |
 | `/hx-trait <trait> <value>` | Actions > Trait | Choose "Trait", fill in, Run | admin right | built |
 | `/hx-transmit <player> <gene>` | Actions > Transmit | Choose "Transmit", fill in, Run | admin right | built |

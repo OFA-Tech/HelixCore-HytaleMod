@@ -101,6 +101,12 @@ A `Quest` has tasks, each a signal and a target count. `start` it, let signals c
 its skill points and what it gives for good. Claiming fires `quest:<id>`, which a [reaction](Actions-And-Kits) can
 pay further rewards on.
 
+**Track** on a quest under way keeps it in a small box on your screen: its name, the first open task with its count,
+and a bar over all tasks. A running contract has the same button on the Group tab. There is one box, shared with other
+mods, so tracking something else replaces it. Stop it on the Home tab or with `/cc-untrack`. It comes back after a
+restart, and leaves when the quest is claimed or gone, or the contract ends. A daily quest that starts over before you
+claim it stays, counted from zero.
+
 ## Daily quests
 
 ```java

@@ -12,9 +12,9 @@ No release is published yet. These are the coordinates it will have; until then,
 ```kotlin
 dependencies {
     compileOnly("net.ofatech:helixcore:0.1.0")
-    compileOnly("net.ofatech:controlcore:0.27.0")
+    compileOnly("net.ofatech:controlcore:0.28.0")
     vineImplementation("net.ofatech:helixcore:0.1.0")     // loads it in your dev server (runServer)
-    vineImplementation("net.ofatech:controlcore:0.27.0")
+    vineImplementation("net.ofatech:controlcore:0.28.0")
 }
 ```
 
@@ -23,7 +23,7 @@ Use `compileOnly`, never `implementation`: server owners install HelixCore once 
 ## 2. Declare it in your manifest
 
 ```properties
-manifest_dependencies = OFATech:HelixCore=*,OFATech:ControlCore=>=0.27.0
+manifest_dependencies = OFATech:HelixCore=*,OFATech:ControlCore=>=0.28.0
 ```
 
 ## 3. Use it

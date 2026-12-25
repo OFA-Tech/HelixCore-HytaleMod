@@ -344,6 +344,11 @@ public final class HubTabs {
 
     /** Every quest with its tasks, to start or to claim. */
     public static Tab quests(ProgressService progress) {
+        return quests(progress, null);
+    }
+
+    /** With a button on each quest under way that puts it on the screen. */
+    public static Tab quests(ProgressService progress, net.ofatech.helixcore.application.tracking.Tracker tracker) {
         return new Simple(
                 "quests",
                 Text.key("helixcore.hub.tab_quests", "Quests"),
@@ -389,7 +394,7 @@ public final class HubTabs {
                                     Mark.LIVE,
                                     say(player, Text.key("helixcore.hub.claim", "Claim")),
                                     "quest-claim|" + quest.id()));
-                        } else {
+                        } else if (tracker == null) {
                             cards.add(Card.show(
                                     Suit.GOLD,
                                     quest.name(),
@@ -397,6 +402,23 @@ public final class HubTabs {
                                     body,
                                     Mark.PLAIN,
                                     say(player, Text.key("helixcore.hub.in_progress", "In progress"))));
+                        } else {
+                            String goal = net.ofatech.helixcore.application.tracking.Goals.QUEST + quest.id();
+                            boolean on = tracker.tracking(player)
+                                    .filter(goal::equals)
+                                    .isPresent();
+                            cards.add(new Card(
+                                    Suit.GOLD,
+                                    quest.name(),
+                                    corner,
+                                    body,
+                                    Mark.PLAIN,
+                                    on
+                                            ? say(player, Text.key("helixcore.goal.on_screen", "On your screen"))
+                                            : say(player, Text.key("helixcore.hub.in_progress", "In progress")),
+                                    on ? "" : say(player, Text.key("helixcore.goal.button", "Track")),
+                                    on ? "" : "track|" + goal,
+                                    false));
                         }
                     }
                     return new Page(
@@ -411,6 +433,9 @@ public final class HubTabs {
                 },
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
+                    if (parts[0].equals("track")) {
+                        return tracker.press(player, parts[1]);
+                    }
                     return parts[0].equals("quest-start")
                             ? said(
                                     player,
@@ -788,6 +813,39 @@ public final class HubTabs {
                         : act(player, action);
             }
         };
+    }
+
+    /** A card for each running contract on the group tab, to put it on the screen. */
+    public static Tab trackedContracts(Tab group, net.ofatech.helixcore.application.tracking.Tracker tracker) {
+        return new Slowly(
+                group,
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (var goal : tracker.goals().of(player)) {
+                        if (!goal.id().startsWith(net.ofatech.helixcore.application.tracking.Goals.CONTRACT)) {
+                            continue;
+                        }
+                        boolean on = tracker.tracking(player)
+                                .filter(goal.id()::equals)
+                                .isPresent();
+                        cards.add(new Card(
+                                Suit.VIOLET,
+                                goal.title(),
+                                "",
+                                goal.line(),
+                                Mark.PLAIN,
+                                on ? say(player, Text.key("helixcore.goal.on_screen", "On your screen")) : "",
+                                on ? "" : say(player, Text.key("helixcore.goal.button", "Track")),
+                                on ? "" : goal.action(),
+                                false));
+                    }
+                    return cards;
+                },
+                (player, action, stakes, text) -> action.startsWith("track|")
+                        ? Optional.of(new HubSession.Slow(
+                                say(player, Text.key("helixcore.creature.meanwhile", "One moment.")),
+                                () -> tracker.press(player, action.substring(6))))
+                        : Optional.empty());
     }
 
     // One card per contract, and one to get out of it.

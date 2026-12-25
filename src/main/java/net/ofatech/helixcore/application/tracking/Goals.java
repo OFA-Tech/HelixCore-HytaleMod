@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -16,21 +17,49 @@ import net.ofatech.helixcore.domain.model.progress.Quest;
 
 /**
  * What a player can track: a quest they have started and not claimed, and a running contract of their selected
- * group. A goal is gone once the quest is claimed or starts over, or the contract ends.
+ * group. A goal is gone once the quest is claimed or its pack is, or the contract ends. A daily quest that starts
+ * over unclaimed is still under way, from zero.
  */
 public final class Goals {
+
+    /** How a goal's id starts. */
+    public static final String QUEST = "quest:";
+
+    public static final String CONTRACT = "contract:";
 
     private final ProgressService progress;
     private final ContractWords contracts;
     private final Function<PlayerId, String> selected;
+    private final BiPredicate<PlayerId, String> member;
 
-    public Goals(ProgressService progress, ContractWords contracts, Function<PlayerId, String> selected) {
+    public Goals(
+            ProgressService progress,
+            ContractWords contracts,
+            Function<PlayerId, String> selected,
+            BiPredicate<PlayerId, String> member) {
         this.progress = progress;
         this.contracts = contracts;
         this.selected = selected;
+        this.member = member;
     }
 
+    /** Quests, and the contracts of the selected group. */
     public List<Goal> of(PlayerId player) {
+        List<Goal> goals = quests(player);
+        goals.addAll(contracts(player, selected.apply(player)));
+        return goals;
+    }
+
+    /** By id, also a contract of a group that is not the selected one, as long as the player is in it. */
+    public Optional<Goal> find(PlayerId player, String goalId) {
+        String[] parts = goalId.split(":", 3);
+        List<Goal> among = !parts[0].equals("contract")
+                ? quests(player)
+                : parts.length == 3 && member.test(player, parts[1]) ? contracts(player, parts[1]) : List.of();
+        return among.stream().filter(goal -> goal.id().equals(goalId)).findFirst();
+    }
+
+    private List<Goal> quests(PlayerId player) {
         List<Goal> goals = new ArrayList<>();
         Quest.State state = progress.quests(player);
         for (Quest quest : progress.registeredQuests()) {
@@ -39,11 +68,15 @@ public final class Goals {
                 goals.add(quest(player, quest, counts));
             }
         }
-        String group = selected.apply(player);
+        return goals;
+    }
+
+    private List<Goal> contracts(PlayerId player, String group) {
+        List<Goal> goals = new ArrayList<>();
         for (Contract contract : contracts.shown(group)) {
             if (contract.open() && contract.state() != Contract.State.OFFERED) {
                 goals.add(new Goal(
-                        "contract:" + group + ":" + contract.id(),
+                        CONTRACT + group + ":" + contract.id(),
                         contracts.title(player, contract, group),
                         contracts.status(player, contract),
                         0,
@@ -51,22 +84,6 @@ public final class Goals {
             }
         }
         return goals;
-    }
-
-    /** Puts the goal in the box, from the player's own press; false when it is no longer there. */
-    public boolean track(PlayerId player, String goalId, GoalBox box) {
-        Optional<Goal> goal = find(player, goalId);
-        goal.ifPresent(found -> box.show(player, found));
-        return goal.isPresent();
-    }
-
-    /** Brings the tracked goal up to date, or takes it out of the box when it is over. */
-    public void refresh(PlayerId player, String goalId, GoalBox box) {
-        find(player, goalId).ifPresentOrElse(goal -> box.update(player, goal), () -> box.end(player, goalId));
-    }
-
-    private Optional<Goal> find(PlayerId player, String goalId) {
-        return of(player).stream().filter(goal -> goal.id().equals(goalId)).findFirst();
     }
 
     // The line is the first task still open.
@@ -85,6 +102,6 @@ public final class Goals {
         if (line == null) {
             line = Refusals.said(player, Text.key("helixcore.goal.ready", "Ready to claim"));
         }
-        return new Goal("quest:" + quest.id(), quest.name(), line, done, target);
+        return new Goal(QUEST + quest.id(), quest.name(), line, done, target);
     }
 }

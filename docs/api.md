@@ -16,13 +16,13 @@ second by the mod that owns the danger. MultiversalTale does that itself.
 ```kotlin
 dependencies {
     compileOnly("net.ofatech:helixcore:0.1.0")
-    compileOnly("net.ofatech:controlcore:0.27.0")
+    compileOnly("net.ofatech:controlcore:0.28.0")
     vineImplementation("net.ofatech:helixcore:0.1.0")     // loads it in your dev server
-    vineImplementation("net.ofatech:controlcore:0.27.0")
+    vineImplementation("net.ofatech:controlcore:0.28.0")
 }
 ```
 
-Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.27.0` in `Dependencies`. HelixCore publishes its API
+Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.28.0` in `Dependencies`. HelixCore publishes its API
 during its own `setup()`; use it from yours:
 
 ```java
@@ -157,6 +157,11 @@ actions) and the signal `quest-failed:<id>` fires. Claiming any quest fires `que
 An `Offer` has a price in an energy and a list of actions to run for the buyer. Register the currency as an
 energy that starts empty (`new Resource("gold", "Gold", 1_000_000, 0).startingEmpty()`) and give players access
 to it with an `EnergyAccess` contribution.
+
+## Track on HUD
+
+HelixCore puts a player's chosen quest or contract into ControlCore's `hub().tracking()` box, with the id
+`helixcore:goal`. There is no HelixCore call for it: it happens only when the player presses Track or runs `/hx-track`.
 
 ## Summons (`api.summons()`)
 
