@@ -1,7 +1,9 @@
 package net.ofatech.helixcore.application.duel;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -39,7 +41,17 @@ public final class DuelService implements DuelsApi {
     }
 
     @Override
-    public synchronized Result<PlayerId> challenge(PlayerId challenger, PlayerId challenged) {
+    public Result<PlayerId> challenge(PlayerId challenger, PlayerId challenged) {
+        List<Runnable> after = new ArrayList<>();
+        Result<PlayerId> result;
+        synchronized (this) {
+            result = challengeLocked(challenger, challenged, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private Result<PlayerId> challengeLocked(PlayerId challenger, PlayerId challenged, List<Runnable> after) {
         if (challenger.equals(challenged)) {
             return Result.failure(Error.conflict("Duels.Self", "You cannot duel yourself."));
         }
@@ -47,12 +59,23 @@ public final class DuelService implements DuelsApi {
             return Result.failure(Error.conflict("Duels.Busy", "One of you is already in a duel."));
         }
         challenges.put(challenged, new Challenge(challenger, clock.millis() + CHALLENGE_MILLIS));
-        notices.post(challenged, "Duel", "You are challenged. /hx-duel-accept to fight; nobody dies of a duel.");
+        after.add(() -> notices.post(
+                challenged, "Duel", "You are challenged. /hx-duel-accept to fight; nobody dies of a duel."));
         return Result.success(challenged);
     }
 
     @Override
-    public synchronized Result<PlayerId> accept(PlayerId challenged) {
+    public Result<PlayerId> accept(PlayerId challenged) {
+        List<Runnable> after = new ArrayList<>();
+        Result<PlayerId> result;
+        synchronized (this) {
+            result = acceptLocked(challenged, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private Result<PlayerId> acceptLocked(PlayerId challenged, List<Runnable> after) {
         Challenge challenge = challenges.remove(challenged);
         if (challenge == null
                 || challenge.until() < clock.millis()
@@ -63,18 +86,28 @@ public final class DuelService implements DuelsApi {
         long until = clock.millis() + LONGEST_MILLIS;
         duels.put(challenged, new Duel(challenge.from(), until));
         duels.put(challenge.from(), new Duel(challenged, until));
-        notices.post(challenged, "Duel", "Begin.");
-        notices.post(challenge.from(), "Duel", "Begin.");
+        after.add(() -> notices.post(challenged, "Duel", "Begin."));
+        after.add(() -> notices.post(challenge.from(), "Duel", "Begin."));
         return Result.success(challenge.from());
     }
 
     @Override
-    public synchronized boolean giveUp(PlayerId player) {
+    public boolean giveUp(PlayerId player) {
+        List<Runnable> after = new ArrayList<>();
+        boolean result;
+        synchronized (this) {
+            result = giveUpLocked(player, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private boolean giveUpLocked(PlayerId player, List<Runnable> after) {
         Duel duel = duels.get(player);
         if (duel == null) {
             return false;
         }
-        end(duel.opponent(), player);
+        end(duel.opponent(), player, after);
         return true;
     }
 
@@ -93,38 +126,65 @@ public final class DuelService implements DuelsApi {
      * @return the damage to do: the same, unless this blow would have felled a duellist, which ends the duel
      *     and leaves them one point of health
      */
-    public synchronized float onHit(PlayerId victim, PlayerId attacker, float amount, float health) {
+    public float onHit(PlayerId victim, PlayerId attacker, float amount, float health) {
+        List<Runnable> after = new ArrayList<>();
+        float result;
+        synchronized (this) {
+            result = onHitLocked(victim, attacker, amount, health, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private float onHitLocked(PlayerId victim, PlayerId attacker, float amount, float health, List<Runnable> after) {
         Duel duel = duels.get(victim);
         if (duel == null || !duel.opponent().equals(attacker) || health - amount > 1) {
             return amount;
         }
-        end(attacker, victim);
+        end(attacker, victim, after);
         return Math.max(0, health - 1);
     }
 
     /** Called every second: a duel that has gone on too long is a draw. */
-    public synchronized void tick() {
+    public void tick() {
+        List<Runnable> after = new ArrayList<>();
+        synchronized (this) {
+            tickLocked(after);
+        }
+        after.forEach(Runnable::run);
+    }
+
+    private void tickLocked(List<Runnable> after) {
         long now = clock.millis();
         challenges.values().removeIf(challenge -> challenge.until() < now);
         for (Map.Entry<PlayerId, Duel> entry : Map.copyOf(duels).entrySet()) {
             if (entry.getValue().until() < now && duels.remove(entry.getKey()) != null) {
-                notices.post(entry.getKey(), "Duel", "Time is up: a draw.");
+                PlayerId drawn = entry.getKey();
+                after.add(() -> notices.post(drawn, "Duel", "Time is up: a draw."));
             }
         }
     }
 
     /** A player who leaves in the middle of a duel has lost it. */
-    public synchronized void forget(PlayerId player) {
-        challenges.remove(player);
-        giveUp(player);
+    public void forget(PlayerId player) {
+        List<Runnable> after = new ArrayList<>();
+        synchronized (this) {
+            forgetLocked(player, after);
+        }
+        after.forEach(Runnable::run);
     }
 
-    private void end(PlayerId winner, PlayerId loser) {
+    private void forgetLocked(PlayerId player, List<Runnable> after) {
+        challenges.remove(player);
+        giveUpLocked(player, after);
+    }
+
+    private void end(PlayerId winner, PlayerId loser, List<Runnable> after) {
         duels.remove(winner);
         duels.remove(loser);
-        notices.post(winner, "Duel", "You won.");
-        notices.post(loser, "Duel", "You lost.");
-        signal.accept(winner, "duel:win");
-        signal.accept(loser, "duel:loss");
+        after.add(() -> notices.post(winner, "Duel", "You won."));
+        after.add(() -> notices.post(loser, "Duel", "You lost."));
+        after.add(() -> signal.accept(winner, "duel:win"));
+        after.add(() -> signal.accept(loser, "duel:loss"));
     }
 }

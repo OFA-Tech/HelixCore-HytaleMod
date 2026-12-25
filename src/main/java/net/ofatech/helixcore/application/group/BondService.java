@@ -17,10 +17,10 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.BondsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.group.Bond;
-import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.BondStore;
 
 /** The bonds between players: making them, ending them, and what they give as they grow old. */
@@ -80,7 +80,17 @@ public final class BondService implements BondsApi {
     }
 
     @Override
-    public synchronized Result<Bond.Kind> offer(PlayerId from, PlayerId to, String kindId) {
+    public Result<Bond.Kind> offer(PlayerId from, PlayerId to, String kindId) {
+        List<Runnable> after = new ArrayList<>();
+        Result<Bond.Kind> result;
+        synchronized (this) {
+            result = offerLocked(from, to, kindId, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private Result<Bond.Kind> offerLocked(PlayerId from, PlayerId to, String kindId, List<Runnable> after) {
         Bond.Kind kind = kindId == null ? null : kinds.get(kindId);
         if (kind == null) {
             return Result.failure(Error.notFound("Bonds.Unknown", "There is no bond " + kindId + "."));
@@ -96,12 +106,22 @@ public final class BondService implements BondsApi {
                     Error.conflict("Bonds.Full", "One of you has as many bonds of " + kind.name() + " as can be."));
         }
         offers.put(to, new Offer(from, kindId, now() + OFFER_SECONDS));
-        notices.post(to, kind.name(), "You are offered this bond. /hx-bond-accept to take it.");
+        after.add(() -> notices.post(to, kind.name(), "You are offered this bond. /hx-bond-accept to take it."));
         return Result.success(kind);
     }
 
     @Override
-    public synchronized Result<Bond> accept(PlayerId player) {
+    public Result<Bond> accept(PlayerId player) {
+        List<Runnable> after = new ArrayList<>();
+        Result<Bond> result;
+        synchronized (this) {
+            result = acceptLocked(player, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private Result<Bond> acceptLocked(PlayerId player, List<Runnable> after) {
         Offer offer = offers.remove(player);
         Bond.Kind kind = offer == null ? null : kinds.get(offer.kind());
         if (kind == null
@@ -115,14 +135,24 @@ public final class BondService implements BondsApi {
         bonds.add(bond);
         store.save(List.copyOf(bonds));
         for (PlayerId each : List.of(offer.from(), player)) {
-            notices.post(each, kind.name(), "The bond is made.");
-            signal.accept(each, "bond:" + kind.id());
+            after.add(() -> notices.post(each, kind.name(), "The bond is made."));
+            after.add(() -> signal.accept(each, "bond:" + kind.id()));
         }
         return Result.success(bond);
     }
 
     @Override
-    public synchronized boolean end(PlayerId player, PlayerId other, String kindId) {
+    public boolean end(PlayerId player, PlayerId other, String kindId) {
+        List<Runnable> after = new ArrayList<>();
+        boolean result;
+        synchronized (this) {
+            result = endLocked(player, other, kindId, after);
+        }
+        after.forEach(Runnable::run);
+        return result;
+    }
+
+    private boolean endLocked(PlayerId player, PlayerId other, String kindId, List<Runnable> after) {
         Optional<Bond> bond = find(player, other, kindId);
         if (bond.isEmpty()) {
             return false;
@@ -133,10 +163,10 @@ public final class BondService implements BondsApi {
         for (PlayerId each : List.of(player, other)) {
             PlayerId partner = each.equals(player) ? other : player;
             if (giving.remove(key(each, kindId, partner)) != null) {
-                powers.set(each, source(kindId, partner), List.of());
+                after.add(() -> give(each, kindId, partner));
             }
-            notices.post(each, kind == null ? kindId : kind.name(), "The bond is broken.");
-            signal.accept(each, "bond-broken:" + kindId);
+            after.add(() -> notices.post(each, kind == null ? kindId : kind.name(), "The bond is broken."));
+            after.add(() -> signal.accept(each, "bond-broken:" + kindId));
         }
         return true;
     }
@@ -185,11 +215,23 @@ public final class BondService implements BondsApi {
             int gives = stage >= 0 && within(kind, player, other) ? stage : -1;
             Integer before = giving.put(key(player, kind.id(), other), gives);
             if (before == null || before != gives) {
-                List<Contribution> carried =
-                        gives < 0 ? List.of() : kind.stages().get(gives).gives();
-                powers.set(player, source(kind.id(), other), carried);
+                give(player, kind.id(), other);
             }
         }
+    }
+
+    // Outside the lock: what the bond gives this player now, or nothing once it is broken.
+    private void give(PlayerId player, String kindId, PlayerId other) {
+        String key = key(player, kindId, other);
+        Newest.give(() -> giving.getOrDefault(key, -1), stage -> {
+            Bond.Kind kind = kinds.get(kindId);
+            powers.set(
+                    player,
+                    source(kindId, other),
+                    stage < 0 || kind == null
+                            ? List.of()
+                            : kind.stages().get(stage).gives());
+        });
     }
 
     // Asked through the predicate so the game can say "in the game and within this kind's radius".
@@ -214,7 +256,15 @@ public final class BondService implements BondsApi {
         this.apart = apart;
     }
 
-    private synchronized void reach(Bond bond, Bond.Kind kind, int stage) {
+    private void reach(Bond bond, Bond.Kind kind, int stage) {
+        List<Runnable> after = new ArrayList<>();
+        synchronized (this) {
+            reachLocked(bond, kind, stage, after);
+        }
+        after.forEach(Runnable::run);
+    }
+
+    private void reachLocked(Bond bond, Bond.Kind kind, int stage, List<Runnable> after) {
         int at = bonds.indexOf(bond);
         if (at < 0 || bonds.get(at).reached() >= stage) {
             return;
@@ -225,9 +275,9 @@ public final class BondService implements BondsApi {
         for (UUID each : List.of(bond.first(), bond.second())) {
             PlayerId one = PlayerId.of(each);
             if (!reached.notice().isEmpty()) {
-                notices.post(one, kind.name(), reached.notice());
+                after.add(() -> notices.post(one, kind.name(), reached.notice()));
             }
-            signal.accept(one, "bond-stage:" + kind.id() + ":" + reached.name());
+            after.add(() -> signal.accept(one, "bond-stage:" + kind.id() + ":" + reached.name()));
         }
     }
 

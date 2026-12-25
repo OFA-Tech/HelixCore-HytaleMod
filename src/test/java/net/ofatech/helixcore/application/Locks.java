@@ -11,12 +11,12 @@ public final class Locks {
 
     private Locks() {}
 
-    /** The monitors of our services, private ones included, that the current thread holds. */
+    /** The monitors our services took on the current thread, whatever object they are on. */
     public static List<String> held() {
         return Arrays.stream(ManagementFactory.getThreadMXBean()
                         .getThreadInfo(new long[] {Thread.currentThread().threadId()}, true, false)[0]
                         .getLockedMonitors())
-                .map(monitor -> monitor.getClassName())
+                .map(monitor -> monitor.getLockedStackFrame().getClassName() + " on " + monitor.getClassName())
                 .filter(name -> name.startsWith("net.ofatech.helixcore.application."))
                 .toList();
     }
