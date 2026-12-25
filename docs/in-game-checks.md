@@ -33,7 +33,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (34)
+## One person, in one go (35)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -71,6 +71,7 @@ All of this is built and none of it has been seen in a game.
 | The role's translated name is shown | Adopt one with the game in Portuguese | Compare the key `server.npcRoles.<role>.name` with the game's files |
 | An adopted creature's death is recorded | Kill one, then `/hx-adopted` | the death system in `HytaleAdopted` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
+| Ties are lines on a creature's card, and the card says when creatures are not being saved | Have a mod tie two creatures; then make the save folder read-only | `HubTabs.creatureCards` and `unsavedCreatures` |
 
 ## Needs a restart or a wait (6)
 

@@ -53,6 +53,36 @@ public final class NameCommands {
         this.clock = clock;
     }
 
+    private volatile Function<UUID, String> players = id -> id.toString().substring(0, SHORT_ID);
+
+    /** How a player a creature has a tie to is named on screen. */
+    public void players(Function<UUID, String> names) {
+        players = names;
+    }
+
+    /** Who others are to this creature, one line each; empty when it has no tie. */
+    public String ties(PlayerId viewer, Individual one) {
+        return summons.ties(one.id()).stream()
+                .map(tied -> {
+                    Text kind = switch (tied.tie().kind()) {
+                        case "parent" -> Text.key("helixcore.creature.tie_parent", "Parent");
+                        case "child" -> Text.key("helixcore.creature.tie_child", "Child");
+                        case "partner" -> Text.key("helixcore.creature.tie_partner", "Partner");
+                        // A mod's own kind is shown as the mod wrote it.
+                        default -> Text.of(tied.tie().kind());
+                    };
+                    UUID record = tied.tie().record();
+                    String who = record == null
+                            ? players.apply(tied.tie().player())
+                            : summons.find(record)
+                                    .map(other -> shown(viewer, other))
+                                    .orElseGet(
+                                            () -> say(viewer, Text.key("helixcore.creature.tie_unknown", "unknown")));
+                    return say(viewer, kind) + ": " + who;
+                })
+                .collect(Collectors.joining(", "));
+    }
+
     /**
      * One press at a time for each player. Marked now, on the thread of the press, so a second one made before the
      * first has run is told it is busy; the mark goes however the work ends.

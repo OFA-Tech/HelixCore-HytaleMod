@@ -483,6 +483,42 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void tiesAreLinesOnTheOwnersAndTheAdminsScreen() {
+        NameCommands names = names();
+        names.players(id -> "Bo");
+        Individual one = adopted(ANA);
+        Individual other = adopted(ANA);
+        summons.rename(ANA, one.id(), "Rex");
+        summons.rename(ANA, other.id(), "Old");
+        summons.tie(one.id(), new Individual.Tie("parent", other.id(), null));
+        summons.tie(one.id(), new Individual.Tie("partner", null, BO.value()));
+
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names);
+        assertThat(tab.page(ANA).cards().toString()).contains("Parent: Old", "Partner: Bo", "Child: Rex");
+        var admin = net.ofatech.helixcore.application.hud.HubTabs.namedAdmin(
+                bare("admin"), names, summons, id -> "Ana", name -> null, player -> true);
+        assertThat(admin.page(BO).cards().toString()).contains("Parent: Old");
+    }
+
+    @Test
+    void theScreensSayWhenCreaturesAreNotBeingSaved() {
+        NameCommands names = names();
+        Individual one = adopted(ANA);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names);
+        disk = false;
+        summons.lives(one.body(), new Individual.Lived(7, CreatureMemory.EMPTY));
+        summons.keep();
+
+        assertThat(tab.page(ANA).cards().toString()).contains("Creatures are not being saved");
+        assertThat(summons.level(one.body())).hasValue(7);
+        assertThat(summons.level(UUID.randomUUID())).isEmpty();
+        disk = true;
+        now = now.plusSeconds(31);
+        summons.keep();
+        assertThat(tab.page(ANA).cards().toString()).doesNotContain("not being saved");
+    }
+
+    @Test
     void aDeathWhileAnotherChangeIsBeingSavedIsNotUndone() {
         Individual one = adopted(ANA);
         List<Runnable> writer = new ArrayList<>();

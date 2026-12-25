@@ -1335,6 +1335,9 @@ public final class HubTabs {
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     groups.selected(player).ifPresent(mine -> {
+                        if (!summons.ofGroup(mine.id()).isEmpty()) {
+                            cards.addAll(unsavedCreatures(player, names, summons));
+                        }
                         boolean holder = groups.may(player, mine.id(), Group.Permission.CREATURES);
                         for (var one : summons.ofGroup(mine.id())) {
                             if (holder) {
@@ -1518,7 +1521,8 @@ public final class HubTabs {
                     if (!allowed.test(player)) {
                         return List.of();
                     }
-                    List<Card> cards = new ArrayList<>(nameCards(player, names, summons, players, search[0]));
+                    List<Card> cards = new ArrayList<>(unsavedCreatures(player, names, summons));
+                    cards.addAll(nameCards(player, names, summons, players, search[0]));
                     cards.addAll(adoptCards(player, names, summons, owner[0], near));
                     return cards;
                 },
@@ -1688,7 +1692,9 @@ public final class HubTabs {
         found.stream()
                 .limit(NAMES_SHOWN)
                 .map(one -> {
-                    String body = names.whose(admin, players.apply(one.owner()), one);
+                    String ties = names.ties(admin, one);
+                    String body =
+                            names.whose(admin, players.apply(one.owner()), one) + (ties.isEmpty() ? "" : " " + ties);
                     return new Card(
                             Suit.VIOLET,
                             one.name(),
@@ -1852,7 +1858,7 @@ public final class HubTabs {
     // Each named summon to call or send away, rename and release, and one card to name an unnamed one of each kind.
     private static List<Card> ownCards(
             PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, SummonService summons) {
-        List<Card> cards = new ArrayList<>();
+        List<Card> cards = new ArrayList<>(unsavedCreatures(player, names, summons));
         List<net.ofatech.helixcore.domain.model.individual.Individual> mine = summons.of(player);
         mine.forEach(one -> creatureCards(player, names, summons, one, cards));
         Map<String, Integer> owned = summons.owned(player);
@@ -1872,6 +1878,19 @@ public final class HubTabs {
         return cards;
     }
 
+    private static List<Card> unsavedCreatures(
+            PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, SummonService summons) {
+        return summons.saved()
+                ? List.of()
+                : List.of(Card.show(
+                        Suit.RED,
+                        names.say(player, Text.key("helixcore.hub.creatures_unsaved", "Creatures are not being saved")),
+                        "",
+                        names.say(player, Text.key("helixcore.hub.tell_admin", "Tell an admin.")),
+                        Mark.LOCKED,
+                        ""));
+    }
+
     // What can be done with one creature: call or send it away, rename and release.
     private static void creatureCards(
             PlayerId player,
@@ -1881,6 +1900,10 @@ public final class HubTabs {
             List<Card> cards) {
         boolean out = summons.isOut(one);
         String title = names.shown(player, one);
+        String ties = names.ties(player, one);
+        if (!ties.isEmpty()) {
+            cards.add(Card.show(Suit.VIOLET, title, "", ties, Mark.PLAIN, ""));
+        }
         String lost = names.lossWarning(player, one);
         if (!lost.isEmpty()) {
             cards.add(new Card(

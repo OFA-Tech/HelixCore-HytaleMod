@@ -450,6 +450,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             unsettling.removeIf(
                     id -> !records.containsKey(id) || records.get(id).group() == null);
             unwritable.retainAll(records.keySet());
+            unsaved.retainAll(records.keySet());
             due = unwritten.stream()
                     .filter(id -> !written.containsKey(id)
                             || !now.isBefore(written.get(id).plus(KEPT_EVERY)))
@@ -566,6 +567,19 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Set<UUID> unsettling = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Set<UUID> unwritable = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    private final Set<UUID> unsaved = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Whether what records learnt is reaching the disk. */
+    public boolean saved() {
+        return unsaved.isEmpty() && unsettling.isEmpty() && unwritable.isEmpty();
+    }
+
+    /** The level the record of this body keeps. */
+    public synchronized java.util.OptionalInt level(UUID body) {
+        Individual.Lived found = lived(body);
+        return found == null ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(found.level());
+    }
+
     private void writeGuarded(UUID id) {
         apart(unwritable, id, () -> write(id));
     }
@@ -598,7 +612,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             try {
                 saved = individuals.save(now);
             } finally {
-                if (!saved) {
+                if (saved) {
+                    unsaved.remove(id);
+                } else {
+                    unsaved.add(id);
                     synchronized (this) {
                         unwritten.add(id);
                     }

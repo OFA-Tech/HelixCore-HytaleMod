@@ -130,7 +130,7 @@ Admins see and change all. A creature of a group that hides its members never te
 | Piece | Now | Later |
 |---|---|---|
 | Rivals' spawning with a chosen body id and look, and `belongs` | Moved to a shared helper that both use | Rivals keep their own file and rules until the lawyer has looked. **Not built:** each still spawns on its own |
-| `CreatureService` levels (`ownLevels`) | Records answer it too, beside rivals. **Not built** | |
+| `CreatureService` levels (`ownLevels`) | Records answer it too, beside rivals | |
 | Summons | Named ones get a record | Gear, relationships |
 | Creature memory | Stays on the body | Step 2 moves memory into the record, so a new body remembers |
 | NPC powers, energy, a kept form | Unchanged (lost as today) | A record can hold them |

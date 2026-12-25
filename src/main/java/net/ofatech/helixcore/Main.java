@@ -2256,7 +2256,11 @@ public final class Main extends JavaPlugin {
             encounterWorld.readCast();
             rivals.warnAbout(rivalWorld::risky);
         });
-        creatures.ownLevels(creature -> rivals.level(creature.value()));
+        creatures.ownLevels(creature -> {
+            var kept = summons.level(creature.value());
+            return kept.isPresent() ? kept : rivals.level(creature.value());
+        });
+        nameCommands.players(Main::nameOf);
         actionWorld.healed((healer, healed) -> {
             encounters.healed(PlayerId.of(healer), PlayerId.of(healed));
             rivals.healed(PlayerId.of(healer), PlayerId.of(healed));

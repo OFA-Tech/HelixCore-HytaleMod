@@ -19,7 +19,7 @@
   Admins move a creature no player owns with `/hx-adopted-give`.
 - Mods can give, group and tie creatures and keep their own fields on them through `api.individuals()`.
 - Named summons: name one on the Summons tab or with `/hx-summon-name`, then call, send away, rename or release it.
-  A name stays across calls and restarts. Admins can take a name away. Mods use `api.individuals()`.
+  A name stays across calls and restarts. A creature's card shows its ties, and says when creatures are not being saved. Admins can take a name away. Mods use `api.individuals()`.
 
 ### Fixed
 
