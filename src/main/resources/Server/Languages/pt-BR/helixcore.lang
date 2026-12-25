@@ -540,3 +540,4 @@ hub.train = Treinar
 hub.free = Grátis
 hub.war = Guerra
 hub.go = Ir
+hub.place_in = seu lugar em {name}

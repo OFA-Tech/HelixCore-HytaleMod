@@ -31,7 +31,7 @@ application/group/RelationNews.java 15
 application/group/WarSettings.java 7
 application/hud/DrillSession.java 15
 application/hud/HubSession.java 3
-application/hud/HubTabs.java 2
+application/hud/HubTabs.java 1
 application/hud/RacePick.java 11
 application/hud/SlotHudService.java 1
 application/hud/TreeSession.java 18

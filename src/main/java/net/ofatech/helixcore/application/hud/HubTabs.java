@@ -776,12 +776,13 @@ public final class HubTabs {
                                 parts[1],
                                 parts[2],
                                 stakes,
-                                say(
-                                        player,
-                                        Text.key(
-                                                        "helixcore.hub.press_join",
-                                                        " Press Join again within {seconds} seconds to do it.")
-                                                .with("seconds", FactionCommands.CONFIRM_SECONDS)))
+                                " "
+                                        + say(
+                                                player,
+                                                Text.key(
+                                                                "helixcore.hub.press_join",
+                                                                "Press Join again within {seconds} seconds to do it.")
+                                                        .with("seconds", FactionCommands.CONFIRM_SECONDS)))
                         : act(player, action);
             }
         };
@@ -867,7 +868,10 @@ public final class HubTabs {
         groups.factions()
                 .of(groupId)
                 .ifPresentOrElse(
-                        faction -> ends.add("its place in " + faction.name()),
+                        faction -> ends.add(say(
+                                player,
+                                Text.key("helixcore.hub.place_in", "its place in {name}")
+                                        .with("name", faction.name()))),
                         () -> groups.relations(groupId).forEach(relation -> {
                             String name = groups.sideName(relation.other(side));
                             ends.add(
@@ -908,10 +912,11 @@ public final class HubTabs {
                                                 .with("title", words.title(contract, groupId)))));
         return ends.isEmpty()
                 ? ""
-                : say(
-                        player,
-                        Text.key("helixcore.hub.also_ends", " Also ends: {list}.")
-                                .with("list", ends.stream().sorted().collect(Collectors.joining(", "))));
+                : " "
+                        + say(
+                                player,
+                                Text.key("helixcore.hub.also_ends", "Also ends: {list}.")
+                                        .with("list", ends.stream().sorted().collect(Collectors.joining(", "))));
     }
 
     public static String leaving(GroupService groups, PlayerId player, Group group) {
@@ -1856,10 +1861,11 @@ public final class HubTabs {
                     for (Rival rival : theirs) {
                         String scars = rival.scars().isEmpty()
                                 ? ""
-                                : say(
-                                        player,
-                                        Text.key("helixcore.hub.scars", " Scars: {list}.")
-                                                .with("list", String.join(", ", rival.scars())));
+                                : " "
+                                        + say(
+                                                player,
+                                                Text.key("helixcore.hub.scars", "Scars: {list}.")
+                                                        .with("list", String.join(", ", rival.scars())));
                         cards.add(Card.show(
                                 Suit.RED,
                                 rivals.title(rival),
