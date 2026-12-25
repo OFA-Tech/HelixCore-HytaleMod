@@ -14,6 +14,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FactionsApi;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -156,13 +157,15 @@ public final class FactionCommands {
 
     /** As the command does, saying in {@code again} how to confirm where there is no command. */
     public String join(PlayerId player, String groupId, String fromGroupId, String shown, String again) {
-        synchronized (groups) {
-            String now = joining(player, groupId, fromGroupId);
-            if (mayJoin(groupId, fromGroupId) && !now.equals(shown)) {
-                confirmed(player, "join " + groupId + " " + fromGroupId + " " + now);
-                return now + again;
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                String now = joining(player, groupId, fromGroupId);
+                if (mayJoin(groupId, fromGroupId) && !now.equals(shown)) {
+                    confirmed(player, "join " + groupId + " " + fromGroupId + " " + now);
+                    return now + again;
+                }
+                return join(player, groupId, fromGroupId);
             }
-            return join(player, groupId, fromGroupId);
         }
     }
 

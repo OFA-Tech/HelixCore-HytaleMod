@@ -15,6 +15,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FactionsApi;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 
@@ -88,185 +89,207 @@ final class Factions implements FactionsApi {
 
     @Override
     public Result<Faction.Invite> invite(PlayerId player, String groupId, String otherGroupId, String name) {
-        synchronized (groups) {
-            Result<Group> mine = groups.allowed(player, groupId, Group.Permission.RELATIONS);
-            if (!mine.isSuccess()) {
-                return Result.failure(mine.error());
-            }
-            Optional<Group> other =
-                    groups.find(otherGroupId).filter(group -> !group.id().equals(groupId));
-            if (other.isEmpty()) {
-                return Result.failure(Error.notFound(
-                        "Faction.NoSuchGroup",
-                        Text.key("helixcore.refusal.faction_no_such_group", "There is no such other group.")));
-            }
-            Optional<Error> barred = barred(mine.value(), other.get());
-            if (barred.isPresent()) {
-                return Result.failure(barred.get());
-            }
-            if (of(otherGroupId).isPresent()) {
-                return Result.failure(alreadyIn());
-            }
-            Faction.Invite offer;
-            Optional<Faction> own = of(groupId);
-            if (own.isPresent()) {
-                if (!own.get().lead().equals(groupId)) {
-                    return Result.failure(notLead());
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                Result<Group> mine = groups.allowed(player, groupId, Group.Permission.RELATIONS);
+                if (!mine.isSuccess()) {
+                    return Result.failure(mine.error());
                 }
-                offer = new Faction.Invite(
-                        groupId, otherGroupId, own.get().id(), own.get().name());
-            } else {
-                String trimmed = name == null ? "" : name.trim();
-                if (trimmed.length() < 2 || trimmed.length() > 24) {
-                    return Result.failure(Error.validation(
-                            "Faction.BadName",
-                            Text.key(
-                                    "helixcore.refusal.faction_bad_name", "A faction's name has 2 to 24 characters.")));
+                Optional<Group> other =
+                        groups.find(otherGroupId).filter(group -> !group.id().equals(groupId));
+                if (other.isEmpty()) {
+                    return Result.failure(Error.notFound(
+                            "Faction.NoSuchGroup",
+                            Text.key("helixcore.refusal.faction_no_such_group", "There is no such other group.")));
                 }
-                if (groups.nameTaken(trimmed)) {
-                    return Result.failure(nameTaken());
+                Optional<Error> barred = barred(mine.value(), other.get());
+                if (barred.isPresent()) {
+                    return Result.failure(barred.get());
                 }
-                offer = new Faction.Invite(groupId, otherGroupId, "", trimmed);
+                if (of(otherGroupId).isPresent()) {
+                    return Result.failure(alreadyIn());
+                }
+                Faction.Invite offer;
+                Optional<Faction> own = of(groupId);
+                if (own.isPresent()) {
+                    if (!own.get().lead().equals(groupId)) {
+                        return Result.failure(notLead());
+                    }
+                    offer = new Faction.Invite(
+                            groupId, otherGroupId, own.get().id(), own.get().name());
+                } else {
+                    String trimmed = name == null ? "" : name.trim();
+                    if (trimmed.length() < 2 || trimmed.length() > 24) {
+                        return Result.failure(Error.validation(
+                                "Faction.BadName",
+                                Text.key(
+                                        "helixcore.refusal.faction_bad_name",
+                                        "A faction's name has 2 to 24 characters.")));
+                    }
+                    if (groups.nameTaken(trimmed)) {
+                        return Result.failure(nameTaken());
+                    }
+                    offer = new Faction.Invite(groupId, otherGroupId, "", trimmed);
+                }
+                offers.removeIf(old -> old.from().equals(groupId) && old.to().equals(otherGroupId));
+                offers.add(offer);
+                return Result.success(offer);
             }
-            offers.removeIf(old -> old.from().equals(groupId) && old.to().equals(otherGroupId));
-            offers.add(offer);
-            return Result.success(offer);
         }
     }
 
     @Override
     public Result<Faction> accept(PlayerId player, String groupId, String fromGroupId) {
-        synchronized (groups) {
-            Result<Group> mine = groups.allowed(player, groupId, Group.Permission.RELATIONS);
-            if (!mine.isSuccess()) {
-                return Result.failure(mine.error());
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                Result<Group> mine = groups.allowed(player, groupId, Group.Permission.RELATIONS);
+                if (!mine.isSuccess()) {
+                    return Result.failure(mine.error());
+                }
+                Optional<Faction.Invite> open = offers.stream()
+                        .filter(offer ->
+                                offer.from().equals(fromGroupId) && offer.to().equals(groupId))
+                        .findFirst();
+                Optional<Group> from = groups.find(fromGroupId);
+                if (open.isEmpty() || from.isEmpty()) {
+                    return Result.failure(noInvite());
+                }
+                Faction.Invite offer = open.get();
+                Optional<Faction> theirs = of(fromGroupId);
+                if (!theirs.map(Faction::id).orElse("").equals(offer.factionId())
+                        || theirs.isPresent() && !theirs.get().lead().equals(fromGroupId)) {
+                    return Result.failure(noInvite());
+                }
+                Optional<Error> barred = barred(mine.value(), from.get());
+                if (barred.isPresent()) {
+                    return Result.failure(barred.get());
+                }
+                if (of(groupId).isPresent()) {
+                    return Result.failure(alreadyIn());
+                }
+                if (groups.atWar(groupId) || groups.atWar(fromGroupId)) {
+                    return Result.failure(atWar());
+                }
+                Set<String> there =
+                        theirs.map(faction -> faction.joined().keySet()).orElse(Set.of(fromGroupId));
+                Optional<Error> together = groups.joinBarred(there, Set.of(groupId));
+                if (together.isPresent()) {
+                    return Result.failure(together.get());
+                }
+                if (theirs.isEmpty() && groups.nameTaken(offer.name())) {
+                    return Result.failure(nameTaken());
+                }
+                long now = groups.now();
+                Faction next = theirs.map(faction -> faction.with(groupId, now))
+                        .orElseGet(() -> new Faction(
+                                "faction:" + UUID.randomUUID(),
+                                offer.name(),
+                                fromGroupId,
+                                Map.of(fromGroupId, now, groupId, now)));
+                groups.endOwnRelations(groupId);
+                if (theirs.isEmpty()) {
+                    groups.endOwnRelations(fromGroupId);
+                }
+                all.put(next.id(), next);
+                // What either offered or was offered before no longer fits.
+                offers.removeIf(old -> old.from().equals(groupId)
+                        || old.to().equals(groupId)
+                        || theirs.isEmpty()
+                                && (old.from().equals(fromGroupId) || old.to().equals(fromGroupId)));
+                changed(theirs.isEmpty() ? Faction.Change.Step.FOUNDED : Faction.Change.Step.JOINED, next, groupId);
+                groups.changedFactions();
+                return Result.success(next);
             }
-            Optional<Faction.Invite> open = offers.stream()
-                    .filter(offer ->
-                            offer.from().equals(fromGroupId) && offer.to().equals(groupId))
-                    .findFirst();
-            Optional<Group> from = groups.find(fromGroupId);
-            if (open.isEmpty() || from.isEmpty()) {
-                return Result.failure(noInvite());
-            }
-            Faction.Invite offer = open.get();
-            Optional<Faction> theirs = of(fromGroupId);
-            if (!theirs.map(Faction::id).orElse("").equals(offer.factionId())
-                    || theirs.isPresent() && !theirs.get().lead().equals(fromGroupId)) {
-                return Result.failure(noInvite());
-            }
-            Optional<Error> barred = barred(mine.value(), from.get());
-            if (barred.isPresent()) {
-                return Result.failure(barred.get());
-            }
-            if (of(groupId).isPresent()) {
-                return Result.failure(alreadyIn());
-            }
-            if (groups.atWar(groupId) || groups.atWar(fromGroupId)) {
-                return Result.failure(atWar());
-            }
-            Set<String> there = theirs.map(faction -> faction.joined().keySet()).orElse(Set.of(fromGroupId));
-            Optional<Error> together = groups.joinBarred(there, Set.of(groupId));
-            if (together.isPresent()) {
-                return Result.failure(together.get());
-            }
-            if (theirs.isEmpty() && groups.nameTaken(offer.name())) {
-                return Result.failure(nameTaken());
-            }
-            long now = groups.now();
-            Faction next = theirs.map(faction -> faction.with(groupId, now))
-                    .orElseGet(() -> new Faction(
-                            "faction:" + UUID.randomUUID(),
-                            offer.name(),
-                            fromGroupId,
-                            Map.of(fromGroupId, now, groupId, now)));
-            groups.endOwnRelations(groupId);
-            if (theirs.isEmpty()) {
-                groups.endOwnRelations(fromGroupId);
-            }
-            all.put(next.id(), next);
-            // What either offered or was offered before no longer fits.
-            offers.removeIf(old -> old.from().equals(groupId)
-                    || old.to().equals(groupId)
-                    || theirs.isEmpty()
-                            && (old.from().equals(fromGroupId) || old.to().equals(fromGroupId)));
-            changed(theirs.isEmpty() ? Faction.Change.Step.FOUNDED : Faction.Change.Step.JOINED, next, groupId);
-            groups.changedFactions();
-            return Result.success(next);
         }
     }
 
     @Override
     public List<Faction.Invite> invites(PlayerId player, String groupId) {
-        synchronized (groups) {
-            if (!groups.allowed(player, groupId, Group.Permission.RELATIONS).isSuccess()) {
-                return List.of();
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                if (!groups.allowed(player, groupId, Group.Permission.RELATIONS).isSuccess()) {
+                    return List.of();
+                }
+                return offers.stream()
+                        .filter(offer -> offer.to().equals(groupId))
+                        .toList();
             }
-            return offers.stream().filter(offer -> offer.to().equals(groupId)).toList();
         }
     }
 
     @Override
     public Result<Faction> leave(PlayerId player, String groupId) {
-        synchronized (groups) {
-            Result<Faction> mine = member(player, groupId);
-            if (mine.isSuccess() && groups.atWar(groupId)) {
-                return Result.failure(atWar());
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                Result<Faction> mine = member(player, groupId);
+                if (mine.isSuccess() && groups.atWar(groupId)) {
+                    return Result.failure(atWar());
+                }
+                return mine.isSuccess() ? without(mine.value(), groupId) : mine;
             }
-            return mine.isSuccess() ? without(mine.value(), groupId) : mine;
         }
     }
 
     @Override
     public Result<Faction> remove(PlayerId player, String groupId, String otherGroupId) {
-        synchronized (groups) {
-            Result<Faction> mine = leading(player, groupId, otherGroupId);
-            return mine.isSuccess() ? without(mine.value(), otherGroupId) : mine;
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                Result<Faction> mine = leading(player, groupId, otherGroupId);
+                return mine.isSuccess() ? without(mine.value(), otherGroupId) : mine;
+            }
         }
     }
 
     @Override
     public Result<Faction> lead(PlayerId player, String groupId, String otherGroupId) {
-        synchronized (groups) {
-            Result<Faction> mine = leading(player, groupId, otherGroupId);
-            if (!mine.isSuccess()) {
-                return mine;
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                Result<Faction> mine = leading(player, groupId, otherGroupId);
+                if (!mine.isSuccess()) {
+                    return mine;
+                }
+                Faction next = mine.value().ledBy(otherGroupId);
+                all.put(next.id(), next);
+                changed(Faction.Change.Step.LEAD, next, otherGroupId);
+                groups.changedFactions();
+                return Result.success(next);
             }
-            Faction next = mine.value().ledBy(otherGroupId);
-            all.put(next.id(), next);
-            changed(Faction.Change.Step.LEAD, next, otherGroupId);
-            groups.changedFactions();
-            return Result.success(next);
         }
     }
 
     @Override
     public Optional<Faction> of(String groupId) {
-        synchronized (groups) {
-            return all.values().stream()
-                    .filter(faction -> faction.joined().containsKey(groupId))
-                    .findFirst();
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                return all.values().stream()
+                        .filter(faction -> faction.joined().containsKey(groupId))
+                        .findFirst();
+            }
         }
     }
 
     @Override
     public List<Faction> all() {
-        synchronized (groups) {
-            return List.copyOf(all.values());
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                return List.copyOf(all.values());
+            }
         }
     }
 
     @Override
     public Result<Faction> end(String factionId) {
-        synchronized (groups) {
-            Faction faction = all.get(factionId);
-            if (faction == null) {
-                return Result.failure(noSuchFaction());
+        try (var _ = Later.hold()) {
+            synchronized (groups) {
+                Faction faction = all.get(factionId);
+                if (faction == null) {
+                    return Result.failure(noSuchFaction());
+                }
+                ended(faction, "", "");
+                groups.settleWaiting();
+                groups.changedFactions();
+                return Result.success(faction);
             }
-            ended(faction, "", "");
-            groups.settleWaiting();
-            groups.changedFactions();
-            return Result.success(faction);
         }
     }
 

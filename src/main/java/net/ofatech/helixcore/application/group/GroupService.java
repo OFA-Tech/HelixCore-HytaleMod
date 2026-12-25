@@ -34,6 +34,8 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -261,27 +263,29 @@ public final class GroupService implements GroupsApi {
         String cause = echoing.get();
         Set<UUID> others = Set.of();
         String mainId;
-        synchronized (this) {
-            Group group = mainOf(player.value());
-            // Who waits out a war has no main group, but still shares with the members of their groups.
-            mainId = mainId(player);
-            Long xp = rewards.get(signal);
-            if (group != null && xp != null && (cause == null || cause.equals(mainId))) {
-                int before = level(group);
-                Group next = group.withXp(xp * amount);
-                put(next);
-                // Perks only change with the level, so members are only given theirs again when it rose.
-                if (level(next) != before) {
-                    sync(next);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Group group = mainOf(player.value());
+                // Who waits out a war has no main group, but still shares with the members of their groups.
+                mainId = mainId(player);
+                Long xp = rewards.get(signal);
+                if (group != null && xp != null && (cause == null || cause.equals(mainId))) {
+                    int before = level(group);
+                    Group next = group.withXp(xp * amount);
+                    put(next);
+                    // Perks only change with the level, so members are only given theirs again when it rose.
+                    if (level(next) != before) {
+                        sync(next);
+                    }
                 }
-            }
-            if (radius != null && cause == null) {
-                others = companions(player);
-                Set<String> partners = partners(sideId(mainId), Relation.Benefit.SIGNALS);
-                online.stream()
-                        .filter(member -> partners.contains(side(member)))
-                        .forEach(others::add);
-                others.remove(player.value());
+                if (radius != null && cause == null) {
+                    others = companions(player);
+                    Set<String> partners = partners(sideId(mainId), Relation.Benefit.SIGNALS);
+                    online.stream()
+                            .filter(member -> partners.contains(side(member)))
+                            .forEach(others::add);
+                    others.remove(player.value());
+                }
             }
         }
         if (others.isEmpty()) {
@@ -303,32 +307,36 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Group> create(PlayerId owner, String typeId, String name) {
-        Group.Type type = typeId == null ? null : types.get(typeId);
-        if (type == null) {
-            return Result.failure(Error.notFound(
-                    "Group.UnknownType",
-                    Text.key("helixcore.refusal.group_unknown_type", "There is no kind of group {kind}.")
-                            .with("kind", typeId)));
+    public Result<Group> create(PlayerId owner, String typeId, String name) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Group.Type type = typeId == null ? null : types.get(typeId);
+                if (type == null) {
+                    return Result.failure(Error.notFound(
+                            "Group.UnknownType",
+                            Text.key("helixcore.refusal.group_unknown_type", "There is no kind of group {kind}.")
+                                    .with("kind", typeId)));
+                }
+                Optional<Error> full = limitReached(typeId, type, owner.value());
+                if (full.isPresent()) {
+                    return Result.failure(full.get());
+                }
+                String trimmed = name == null ? "" : name.trim();
+                if (trimmed.length() < 2 || trimmed.length() > 24) {
+                    return Result.failure(Error.validation(
+                            "Group.BadName",
+                            Text.key("helixcore.refusal.group_bad_name", "A group's name has 2 to 24 characters.")));
+                }
+                if (factions.named(trimmed)) {
+                    return Result.failure(Error.conflict(
+                            "Group.NameTaken",
+                            Text.key("helixcore.refusal.group_name_taken", "A faction is already called that.")));
+                }
+                Group group = new Group(UUID.randomUUID().toString(), trimmed, type, owner.value(), now());
+                entered(group, owner.value());
+                return Result.success(groups.get(group.id()));
+            }
         }
-        Optional<Error> full = limitReached(typeId, type, owner.value());
-        if (full.isPresent()) {
-            return Result.failure(full.get());
-        }
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.length() < 2 || trimmed.length() > 24) {
-            return Result.failure(Error.validation(
-                    "Group.BadName",
-                    Text.key("helixcore.refusal.group_bad_name", "A group's name has 2 to 24 characters.")));
-        }
-        if (factions.named(trimmed)) {
-            return Result.failure(Error.conflict(
-                    "Group.NameTaken",
-                    Text.key("helixcore.refusal.group_name_taken", "A faction is already called that.")));
-        }
-        Group group = new Group(UUID.randomUUID().toString(), trimmed, type, owner.value(), now());
-        entered(group, owner.value());
-        return Result.success(groups.get(group.id()));
     }
 
     @Override
@@ -351,25 +359,33 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Group> accept(PlayerId invited) {
-        List<String> open = open(invitations, invited);
-        return accept(invited, open.isEmpty() ? "" : open.getLast());
+    public Result<Group> accept(PlayerId invited) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                List<String> open = open(invitations, invited);
+                return accept(invited, open.isEmpty() ? "" : open.getLast());
+            }
+        }
     }
 
     @Override
-    public synchronized Result<Group> accept(PlayerId invited, String groupId) {
-        if (!open(invitations, invited).contains(groupId)) {
-            return Result.failure(Error.notFound(
-                    "Group.NoInvitation",
-                    Text.key("helixcore.refusal.group_no_invitation", "You have no invitation to a group.")));
+    public Result<Group> accept(PlayerId invited, String groupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!open(invitations, invited).contains(groupId)) {
+                    return Result.failure(Error.notFound(
+                            "Group.NoInvitation",
+                            Text.key("helixcore.refusal.group_no_invitation", "You have no invitation to a group.")));
+                }
+                Group group = groups.get(groupId);
+                Result<Group> room = room(group, invited.value(), true);
+                if (!room.isSuccess()) {
+                    return room;
+                }
+                // Full through members they cannot see.
+                return full(group) ? Result.failure(refusedNow(group)) : Result.success(join(group, invited.value()));
+            }
         }
-        Group group = groups.get(groupId);
-        Result<Group> room = room(group, invited.value(), true);
-        if (!room.isSuccess()) {
-            return room;
-        }
-        // Full through members they cannot see.
-        return full(group) ? Result.failure(refusedNow(group)) : Result.success(join(group, invited.value()));
     }
 
     @Override
@@ -418,47 +434,55 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Group> answer(PlayerId owner, PlayerId requester, boolean approve) {
-        return answer(owner, mainId(owner), requester, approve);
+    public Result<Group> answer(PlayerId owner, PlayerId requester, boolean approve) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return answer(owner, mainId(owner), requester, approve);
+            }
+        }
     }
 
     @Override
-    public synchronized Result<Group> answer(PlayerId owner, String groupId, PlayerId requester, boolean approve) {
-        Result<Group> owned = allowed(owner, groupId, Group.Permission.ANSWER);
-        if (!owned.isSuccess()) {
-            return owned;
-        }
-        if (!open(requests, requester).contains(groupId)) {
-            return Result.failure(Error.notFound(
-                    "Group.NoInvitation",
-                    Text.key("helixcore.refusal.group_no_request", "That player has not asked to join.")));
-        }
-        if (!approve) {
-            requests.get(requester.value()).remove(groupId);
-            return owned;
-        }
-        Result<Group> room = room(owned.value(), requester.value(), false);
-        // A request for a full group waits: it can be approved once there is room.
-        if (room.isSuccess() || !room.error().code().equals("Group.Full")) {
-            requests.get(requester.value()).remove(groupId);
-        }
-        if (!room.isSuccess()) {
-            return room;
-        }
-        Optional<Error> full = limitReached(owned.value().type(), type(owned.value()), requester.value());
-        if (full.isPresent()) {
-            String why = words.apply(
-                            requester,
-                            Text.key("helixcore.refusal.group_join_failed", "You could not join {group}.")
-                                    .with("group", owned.value().name()))
-                    + " " + words.apply(requester, full.get().message());
-            if (online.contains(requester.value())) {
-                news.add(() -> hear(List.of(told -> refusedTeller.accept(requester, told)), why));
-                tell();
+    public Result<Group> answer(PlayerId owner, String groupId, PlayerId requester, boolean approve) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Result<Group> owned = allowed(owner, groupId, Group.Permission.ANSWER);
+                if (!owned.isSuccess()) {
+                    return owned;
+                }
+                if (!open(requests, requester).contains(groupId)) {
+                    return Result.failure(Error.notFound(
+                            "Group.NoInvitation",
+                            Text.key("helixcore.refusal.group_no_request", "That player has not asked to join.")));
+                }
+                if (!approve) {
+                    requests.get(requester.value()).remove(groupId);
+                    return owned;
+                }
+                Result<Group> room = room(owned.value(), requester.value(), false);
+                // A request for a full group waits: it can be approved once there is room.
+                if (room.isSuccess() || !room.error().code().equals("Group.Full")) {
+                    requests.get(requester.value()).remove(groupId);
+                }
+                if (!room.isSuccess()) {
+                    return room;
+                }
+                Optional<Error> full = limitReached(owned.value().type(), type(owned.value()), requester.value());
+                if (full.isPresent()) {
+                    String why = words.apply(
+                                    requester,
+                                    Text.key("helixcore.refusal.group_join_failed", "You could not join {group}.")
+                                            .with("group", owned.value().name()))
+                            + " " + words.apply(requester, full.get().message());
+                    if (online.contains(requester.value())) {
+                        news.add(() -> hear(List.of(told -> refusedTeller.accept(requester, told)), why));
+                        tell();
+                    }
+                    return owned;
+                }
+                return Result.success(join(owned.value(), requester.value()));
             }
-            return owned;
         }
-        return Result.success(join(owned.value(), requester.value()));
     }
 
     // Opens an invitation or a request; one made again counts as the newest.
@@ -489,91 +513,132 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized void leave(PlayerId player) {
-        leave(player, mainId(player));
-    }
-
-    @Override
-    public synchronized Result<Group> leave(PlayerId player, String groupId) {
-        return isIn(player, groupId)
-                ? Result.success(remove(groups.get(groupId), player.value()))
-                : Result.failure(notIn());
-    }
-
-    @Override
-    public synchronized Result<Group> kick(PlayerId owner, PlayerId member, Duration ban) {
-        return kick(owner, mainId(owner), member, ban);
-    }
-
-    @Override
-    public synchronized Result<Group> kick(PlayerId owner, String groupId, PlayerId member, Duration ban) {
-        Result<Group> owned = below(owner, groupId, member, Group.Permission.KICK);
-        if (!owned.isSuccess()) {
-            return owned;
+    public void leave(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                leave(player, mainId(player));
+            }
         }
-        Group group = owned.value();
-        if (ban != null && !ban.isZero() && !ban.isNegative()) {
-            group = put(group.withBan(member.value(), now() + ban.toSeconds()));
+    }
+
+    @Override
+    public Result<Group> leave(PlayerId player, String groupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return isIn(player, groupId)
+                        ? Result.success(remove(groups.get(groupId), player.value()))
+                        : Result.failure(notIn());
+            }
         }
-        return Result.success(remove(group, member.value()));
     }
 
     @Override
-    public synchronized Result<Group> transfer(PlayerId owner, PlayerId member) {
-        return transfer(owner, mainId(owner), member);
-    }
-
-    @Override
-    public synchronized Result<Group> transfer(PlayerId owner, String groupId, PlayerId member) {
-        return member(owned(owner, groupId), owner, member).map(group -> {
-            Group next = put(group.withOwner(member.value(), type(group), now()));
-            sync(next);
-            news.add(() -> hear(leadListeners, next));
-            tell();
-            return next;
-        });
-    }
-
-    @Override
-    public synchronized Result<Group> promote(PlayerId owner, PlayerId member, boolean up) {
-        return promote(owner, mainId(owner), member, up);
-    }
-
-    @Override
-    public synchronized Result<Group> promote(PlayerId owner, String groupId, PlayerId member, boolean up) {
-        Result<Group> owned = below(owner, groupId, member, Group.Permission.RANKS);
-        if (!owned.isSuccess()) {
-            return owned;
+    public Result<Group> kick(PlayerId owner, PlayerId member, Duration ban) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return kick(owner, mainId(owner), member, ban);
+            }
         }
-        Group.Type rules = type(owned.value());
-        int height = rules.height(owned.value().ranks().get(member.value())) + (up ? 1 : -1);
-        // The top rank is the owner's alone, and nobody else gives a rank as high as their own.
-        if (height < 0 || height >= height(owned.value(), owner)) {
-            return Result.failure(Error.conflict(
-                    "Group.NoSuchRank",
-                    Text.key("helixcore.refusal.group_no_such_rank", "There is no rank to move them to.")));
+    }
+
+    @Override
+    public Result<Group> kick(PlayerId owner, String groupId, PlayerId member, Duration ban) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Result<Group> owned = below(owner, groupId, member, Group.Permission.KICK);
+                if (!owned.isSuccess()) {
+                    return owned;
+                }
+                Group group = owned.value();
+                if (ban != null && !ban.isZero() && !ban.isNegative()) {
+                    group = put(group.withBan(member.value(), now() + ban.toSeconds()));
+                }
+                return Result.success(remove(group, member.value()));
+            }
         }
-        Group next = put(owned.value().withRank(member.value(), rules.ranks().get(height)));
-        sync(next);
-        return Result.success(next);
     }
 
     @Override
-    public synchronized Result<Group> disband(PlayerId owner) {
-        return disband(owner, mainId(owner));
+    public Result<Group> transfer(PlayerId owner, PlayerId member) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return transfer(owner, mainId(owner), member);
+            }
+        }
     }
 
     @Override
-    public synchronized Result<Group> disband(PlayerId owner, String groupId) {
-        return owned(owner, groupId).map(group -> {
-            Set<String> wars = end(group);
-            group.members().forEach(member -> left(group, member, wars));
-            settleWaiting();
-            save();
-            group.members().forEach(this::refresh);
-            tell();
-            return group;
-        });
+    public Result<Group> transfer(PlayerId owner, String groupId, PlayerId member) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return member(owned(owner, groupId), owner, member).map(group -> {
+                    Group next = put(group.withOwner(member.value(), type(group), now()));
+                    sync(next);
+                    news.add(() -> hear(leadListeners, next));
+                    tell();
+                    return next;
+                });
+            }
+        }
+    }
+
+    @Override
+    public Result<Group> promote(PlayerId owner, PlayerId member, boolean up) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return promote(owner, mainId(owner), member, up);
+            }
+        }
+    }
+
+    @Override
+    public Result<Group> promote(PlayerId owner, String groupId, PlayerId member, boolean up) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Result<Group> owned = below(owner, groupId, member, Group.Permission.RANKS);
+                if (!owned.isSuccess()) {
+                    return owned;
+                }
+                Group.Type rules = type(owned.value());
+                int height = rules.height(owned.value().ranks().get(member.value())) + (up ? 1 : -1);
+                // The top rank is the owner's alone, and nobody else gives a rank as high as their own.
+                if (height < 0 || height >= height(owned.value(), owner)) {
+                    return Result.failure(Error.conflict(
+                            "Group.NoSuchRank",
+                            Text.key("helixcore.refusal.group_no_such_rank", "There is no rank to move them to.")));
+                }
+                Group next =
+                        put(owned.value().withRank(member.value(), rules.ranks().get(height)));
+                sync(next);
+                return Result.success(next);
+            }
+        }
+    }
+
+    @Override
+    public Result<Group> disband(PlayerId owner) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return disband(owner, mainId(owner));
+            }
+        }
+    }
+
+    @Override
+    public Result<Group> disband(PlayerId owner, String groupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return owned(owner, groupId).map(group -> {
+                    Set<String> wars = end(group);
+                    group.members().forEach(member -> left(group, member, wars));
+                    settleWaiting();
+                    save();
+                    group.members().forEach(this::refresh);
+                    tell();
+                    return group;
+                });
+            }
+        }
     }
 
     private boolean isSide(String id) {
@@ -801,27 +866,31 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Relation> end(PlayerId player, String groupId, String otherGroupId) {
-        Result<Group> theirs = other(player, groupId, otherGroupId);
-        if (!theirs.isSuccess()) {
-            return Result.failure(theirs.error());
+    public Result<Relation> end(PlayerId player, String groupId, String otherGroupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Result<Group> theirs = other(player, groupId, otherGroupId);
+                if (!theirs.isSuccess()) {
+                    return Result.failure(theirs.error());
+                }
+                Optional<Relation> now = between(groupId, otherGroupId);
+                if (now.isEmpty()) {
+                    return Result.failure(noRelation());
+                }
+                if (now.get().kind() == Relation.Kind.WAR) {
+                    return Result.failure(atWar());
+                }
+                if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(sideId(groupId))) {
+                    return Result.failure(Error.forbidden(
+                            "Group.NotYours",
+                            Text.key(
+                                    "helixcore.refusal.group_not_yours",
+                                    "Only the group that declared the rivalry can end it.")));
+                }
+                unmake(now.get());
+                return Result.success(now.get());
+            }
         }
-        Optional<Relation> now = between(groupId, otherGroupId);
-        if (now.isEmpty()) {
-            return Result.failure(noRelation());
-        }
-        if (now.get().kind() == Relation.Kind.WAR) {
-            return Result.failure(atWar());
-        }
-        if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(sideId(groupId))) {
-            return Result.failure(Error.forbidden(
-                    "Group.NotYours",
-                    Text.key(
-                            "helixcore.refusal.group_not_yours",
-                            "Only the group that declared the rivalry can end it.")));
-        }
-        unmake(now.get());
-        return Result.success(now.get());
     }
 
     @Override
@@ -941,20 +1010,24 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Relation.Offer> peace(PlayerId player, String groupId, String otherGroupId) {
-        Result<Group> theirs = other(player, groupId, otherGroupId);
-        if (!theirs.isSuccess()) {
-            return Result.failure(theirs.error());
+    public Result<Relation.Offer> peace(PlayerId player, String groupId, String otherGroupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Result<Group> theirs = other(player, groupId, otherGroupId);
+                if (!theirs.isSuccess()) {
+                    return Result.failure(theirs.error());
+                }
+                Optional<Relation> war = between(groupId, otherGroupId, Relation.Kind.WAR);
+                if (war.isEmpty()) {
+                    return Result.failure(noRelation());
+                }
+                boolean agreed = relations.offer(sideId(groupId), sideId(otherGroupId), Relation.Kind.WAR);
+                if (agreed) {
+                    unmake(war.get());
+                }
+                return Result.success(new Relation.Offer(groupId, otherGroupId, Relation.Kind.WAR, agreed));
+            }
         }
-        Optional<Relation> war = between(groupId, otherGroupId, Relation.Kind.WAR);
-        if (war.isEmpty()) {
-            return Result.failure(noRelation());
-        }
-        boolean agreed = relations.offer(sideId(groupId), sideId(otherGroupId), Relation.Kind.WAR);
-        if (agreed) {
-            unmake(war.get());
-        }
-        return Result.success(new Relation.Offer(groupId, otherGroupId, Relation.Kind.WAR, agreed));
     }
 
     /**
@@ -983,32 +1056,41 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Relation> endWarByAdmin(String relationId) {
-        Optional<Relation> war =
-                wars().stream().filter(one -> one.id().equals(relationId)).findFirst();
-        war.ifPresent(this::unmake);
-        return war.map(Result::success).orElseGet(() -> Result.failure(noRelation()));
+    public Result<Relation> endWarByAdmin(String relationId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Optional<Relation> war = wars().stream()
+                        .filter(one -> one.id().equals(relationId))
+                        .findFirst();
+                war.ifPresent(this::unmake);
+                return war.map(Result::success).orElseGet(() -> Result.failure(noRelation()));
+            }
+        }
     }
 
     // Ends the wars once they are switched off, and tells of each whose warning is over.
-    private synchronized void tickWars() {
-        if (!warRules.allowed()) {
-            wars().forEach(this::unmake);
-        }
-        Set<String> now = new HashSet<>();
-        for (Relation war : wars()) {
-            if (war.fighting(now())) {
-                now.add(war.id());
-                if (!fighting.contains(war.id())) {
-                    changed(Relation.Step.FIGHTING, war);
+    private void tickWars() {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!warRules.allowed()) {
+                    wars().forEach(this::unmake);
                 }
+                Set<String> now = new HashSet<>();
+                for (Relation war : wars()) {
+                    if (war.fighting(now())) {
+                        now.add(war.id());
+                        if (!fighting.contains(war.id())) {
+                            changed(Relation.Step.FIGHTING, war);
+                        }
+                    }
+                }
+                fighting = now;
+                if (settleWaiting()) {
+                    save();
+                }
+                tell();
             }
         }
-        fighting = now;
-        if (settleWaiting()) {
-            save();
-        }
-        tell();
     }
 
     @Override
@@ -1122,30 +1204,36 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Group> hide(PlayerId player, String groupId, boolean hidden) {
-        if (!isIn(player, groupId)) {
-            return Result.failure(notIn());
+    public Result<Group> hide(PlayerId player, String groupId, boolean hidden) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!isIn(player, groupId)) {
+                    return Result.failure(notIn());
+                }
+                Group group = groups.get(groupId);
+                if (hidden && !type(group).secret()) {
+                    return Result.failure(Error.validation(
+                            "Group.NotSecret",
+                            Text.key(
+                                            "helixcore.refusal.group_not_secret",
+                                            "Nobody can hide being in a group like {group}.")
+                                    .with("group", group.name())));
+                }
+                if (hidden && group.owner().equals(player.value())) {
+                    return Result.failure(Error.conflict(
+                            "Group.OwnerShows",
+                            Text.key("helixcore.refusal.group_owner_shows", "Who leads a group is never hidden.")));
+                }
+                if (hidden && group.mains().containsKey(player.value())) {
+                    return Result.failure(Error.conflict(
+                            "Group.MainShows",
+                            Text.key("helixcore.refusal.group_main_shows", "Your main group cannot be hidden.")));
+                }
+                Group next = put(group.withHidden(player.value(), hidden));
+                sync(next);
+                return Result.success(next);
+            }
         }
-        Group group = groups.get(groupId);
-        if (hidden && !type(group).secret()) {
-            return Result.failure(Error.validation(
-                    "Group.NotSecret",
-                    Text.key("helixcore.refusal.group_not_secret", "Nobody can hide being in a group like {group}.")
-                            .with("group", group.name())));
-        }
-        if (hidden && group.owner().equals(player.value())) {
-            return Result.failure(Error.conflict(
-                    "Group.OwnerShows",
-                    Text.key("helixcore.refusal.group_owner_shows", "Who leads a group is never hidden.")));
-        }
-        if (hidden && group.mains().containsKey(player.value())) {
-            return Result.failure(Error.conflict(
-                    "Group.MainShows",
-                    Text.key("helixcore.refusal.group_main_shows", "Your main group cannot be hidden.")));
-        }
-        Group next = put(group.withHidden(player.value(), hidden));
-        sync(next);
-        return Result.success(next);
     }
 
     @Override
@@ -1304,19 +1392,27 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Group> unally(PlayerId owner, PlayerId otherOwner) {
-        Group theirs = mainOf(otherOwner.value());
-        return theirs == null ? Result.failure(notOwner()) : unally(owner, mainId(owner), theirs.id());
+    public Result<Group> unally(PlayerId owner, PlayerId otherOwner) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Group theirs = mainOf(otherOwner.value());
+                return theirs == null ? Result.failure(notOwner()) : unally(owner, mainId(owner), theirs.id());
+            }
+        }
     }
 
     @Override
-    public synchronized Result<Group> unally(PlayerId owner, String groupId, String otherGroupId) {
-        Result<Group> theirs = other(owner, groupId, otherGroupId);
-        if (theirs.isSuccess()) {
-            relations.takeBack(sideId(groupId), sideId(otherGroupId), Relation.Kind.ALLY);
-            between(groupId, otherGroupId, Relation.Kind.ALLY).ifPresent(this::unmake);
+    public Result<Group> unally(PlayerId owner, String groupId, String otherGroupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Result<Group> theirs = other(owner, groupId, otherGroupId);
+                if (theirs.isSuccess()) {
+                    relations.takeBack(sideId(groupId), sideId(otherGroupId), Relation.Kind.ALLY);
+                    between(groupId, otherGroupId, Relation.Kind.ALLY).ifPresent(this::unmake);
+                }
+                return theirs;
+            }
         }
-        return theirs;
     }
 
     @Override
@@ -1409,41 +1505,49 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Result<Group> main(PlayerId player, String groupId) {
-        Group main = mainOf(player.value());
-        if (isIn(player, groupId) && !groupId.equals(mainId(player))) {
-            if (!locks(player.value()).isEmpty()) {
-                return Result.failure(Error.conflict(
-                        "Group.MainLocked",
-                        Text.key(
-                                "helixcore.refusal.group_main_locked",
-                                "The main group cannot be changed while one of your groups is at war.")));
-            }
-            if (main != null && now() - main.mains().get(player.value()) < DAY_SECONDS) {
-                return Result.failure(Error.conflict(
-                        "Group.MainTooSoon",
-                        Text.key(
-                                "helixcore.refusal.group_main_too_soon",
-                                "The main group can be changed once every 24 hours.")));
+    public Result<Group> main(PlayerId player, String groupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Group main = mainOf(player.value());
+                if (isIn(player, groupId) && !groupId.equals(mainId(player))) {
+                    if (!locks(player.value()).isEmpty()) {
+                        return Result.failure(Error.conflict(
+                                "Group.MainLocked",
+                                Text.key(
+                                        "helixcore.refusal.group_main_locked",
+                                        "The main group cannot be changed while one of your groups is at war.")));
+                    }
+                    if (main != null && now() - main.mains().get(player.value()) < DAY_SECONDS) {
+                        return Result.failure(Error.conflict(
+                                "Group.MainTooSoon",
+                                Text.key(
+                                        "helixcore.refusal.group_main_too_soon",
+                                        "The main group can be changed once every 24 hours.")));
+                    }
+                }
+                return main(player, groupId, now());
             }
         }
-        return main(player, groupId, now());
     }
 
     @Override
-    public synchronized Result<Group> mainByAdmin(PlayerId player, String groupId) {
-        Group group = groups.get(groupId);
-        if (group != null && group.hidden().contains(player.value())) {
-            return Result.failure(Error.conflict(
-                    "Group.Hidden",
-                    Text.key(
-                            "helixcore.refusal.group_hidden",
-                            "Only the player can make a group they hide their main one.")));
+    public Result<Group> mainByAdmin(PlayerId player, String groupId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Group group = groups.get(groupId);
+                if (group != null && group.hidden().contains(player.value())) {
+                    return Result.failure(Error.conflict(
+                            "Group.Hidden",
+                            Text.key(
+                                    "helixcore.refusal.group_hidden",
+                                    "Only the player can make a group they hide their main one.")));
+                }
+                Group main = mainOf(player.value());
+                Waiting waits = waiting.get(player.value());
+                long chosenAt = main != null ? main.mains().get(player.value()) : waits != null ? waits.chosenAt() : 0;
+                return main(player, groupId, chosenAt);
+            }
         }
-        Group main = mainOf(player.value());
-        Waiting waits = waiting.get(player.value());
-        long chosenAt = main != null ? main.mains().get(player.value()) : waits != null ? waits.chosenAt() : 0;
-        return main(player, groupId, chosenAt);
     }
 
     private Result<Group> main(PlayerId player, String groupId, long chosenAt) {
@@ -1511,8 +1615,12 @@ public final class GroupService implements GroupsApi {
     }
 
     /** Works out again what everyone online gets, for when an admin changed what groups give. */
-    public synchronized void refresh() {
-        List.copyOf(online).forEach(this::refresh);
+    public void refresh() {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                List.copyOf(online).forEach(this::refresh);
+            }
+        }
     }
 
     @Override
@@ -1542,15 +1650,19 @@ public final class GroupService implements GroupsApi {
     }
 
     /** A player came online: they get their group's perks, or what loners have. */
-    public synchronized void load(PlayerId player) {
-        online.add(player.value());
-        if (allOf(player.value()).isEmpty()) {
-            refresh(player.value());
-        } else {
-            seen(player.value());
+    public void load(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                online.add(player.value());
+                if (allOf(player.value()).isEmpty()) {
+                    refresh(player.value());
+                } else {
+                    seen(player.value());
+                }
+                tellWhyWaiting(player.value());
+                tell();
+            }
         }
-        tellWhyWaiting(player.value());
-        tell();
     }
 
     // The member came or went: the groups they own were seen to by their owner, and all of theirs change with
@@ -1562,13 +1674,17 @@ public final class GroupService implements GroupsApi {
     }
 
     /** A player went offline: what was pending for them is dropped and their group's perks are worked out again. */
-    public synchronized void forget(PlayerId player) {
-        online.remove(player.value());
-        selections.remove(player.value());
-        nearbyCounts.values().forEach(counts -> counts.remove(player.value()));
-        invitations.remove(player.value());
-        requests.remove(player.value());
-        seen(player.value());
+    public void forget(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                online.remove(player.value());
+                selections.remove(player.value());
+                nearbyCounts.values().forEach(counts -> counts.remove(player.value()));
+                invitations.remove(player.value());
+                requests.remove(player.value());
+                seen(player.value());
+            }
+        }
     }
 
     /**
@@ -1578,8 +1694,10 @@ public final class GroupService implements GroupsApi {
     public void tick() {
         tickWars();
         List<Group> all;
-        synchronized (this) {
-            all = List.copyOf(groups.values());
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                all = List.copyOf(groups.values());
+            }
         }
         long now = now();
         for (Group group : all) {
@@ -1601,24 +1719,28 @@ public final class GroupService implements GroupsApi {
                             here.stream().filter(other -> !other.equals(member)).toList();
                     counts.put(member, nearby.near(member, others, radius).size());
                 }
-                synchronized (this) {
-                    Group current = groups.get(group.id());
-                    if (current != null) {
-                        nearbyCounts.put(current.id(), counts);
-                        sync(current);
+                try (var _ = Later.hold()) {
+                    synchronized (this) {
+                        Group current = groups.get(group.id());
+                        if (current != null) {
+                            nearbyCounts.put(current.id(), counts);
+                            sync(current);
+                        }
                     }
                 }
             }
-            synchronized (this) {
-                Group current = groups.get(group.id());
-                if (current != null
-                        && rules.absentDays() > 0
-                        && !online.contains(current.owner())
-                        && now - current.ownerSeen() >= rules.absentDays() * DAY_SECONDS) {
-                    heir(current).ifPresent(heir -> {
-                        Group next = put(current.withOwner(heir, rules, now));
-                        sync(next);
-                    });
+            try (var _ = Later.hold()) {
+                synchronized (this) {
+                    Group current = groups.get(group.id());
+                    if (current != null
+                            && rules.absentDays() > 0
+                            && !online.contains(current.owner())
+                            && now - current.ownerSeen() >= rules.absentDays() * DAY_SECONDS) {
+                        heir(current).ifPresent(heir -> {
+                            Group next = put(current.withOwner(heir, rules, now));
+                            sync(next);
+                        });
+                    }
                 }
             }
         }
@@ -1812,7 +1934,7 @@ public final class GroupService implements GroupsApi {
         } else {
             put(group.withoutMain(player));
         }
-        powers.set(PlayerId.of(player), LONER, List.of());
+        apply(player);
         sync(groups.get(group.id()));
         changed(Group.Change.Kind.JOINED, player, group.id());
         if (main) {
@@ -1878,15 +2000,37 @@ public final class GroupService implements GroupsApi {
 
     // Gives a player what their groups give, or what loners have.
     private void refresh(UUID player) {
-        if (!allOf(player).isEmpty()) {
-            give(player);
-            return;
-        }
-        PlayerId id = PlayerId.of(player);
-        powers.set(id, SOURCE, List.of());
-        if (online.contains(player)) {
-            powers.set(id, LONER, loners);
-        }
+        apply(player);
+    }
+
+    // What a player is to have now; a null part is left as it is.
+    private record Given(List<Contribution> groups, List<Contribution> loner) {}
+
+    private Given given(UUID player) {
+        boolean grouped = !allOf(player).isEmpty();
+        boolean here = online.contains(player);
+        return new Given(!grouped ? List.of() : here ? own(player) : null, grouped ? List.of() : here ? loners : null);
+    }
+
+    // Powers reach abilities, effects and other mods, so they are given after the lock.
+    private void apply(UUID member) {
+        PlayerId id = PlayerId.of(member);
+        Later.run(() -> Newest.give(
+                () -> {
+                    try (var _ = Later.hold()) {
+                        synchronized (this) {
+                            return given(member);
+                        }
+                    }
+                },
+                now -> {
+                    if (now.groups() != null) {
+                        powers.set(id, SOURCE, now.groups());
+                    }
+                    if (now.loner() != null) {
+                        powers.set(id, LONER, now.loner());
+                    }
+                }));
     }
 
     private Group put(Group group) {
@@ -1914,12 +2058,15 @@ public final class GroupService implements GroupsApi {
         group.members().forEach(this::give);
     }
 
-    // Gives a player what their groups give now: all of the main one, and a share of the others' numbers. Without a
-    // main group that is nothing.
     private void give(UUID member) {
-        if (!online.contains(member)) {
-            return;
+        if (online.contains(member)) {
+            apply(member);
         }
+    }
+
+    // What a player's groups give now: all of the main one, and a share of the others' numbers. Without a main
+    // group that is nothing.
+    private List<Contribution> own(UUID member) {
         double share = limits.otherBonusPercent() / 100.0;
         List<Contribution> gives = new ArrayList<>();
         for (Group group : mainOf(member) == null ? List.<Group>of() : allOf(member)) {
@@ -1930,7 +2077,7 @@ public final class GroupService implements GroupsApi {
                         .forEach(contribution -> shareOf(contribution, share).ifPresent(gives::add));
             }
         }
-        powers.set(PlayerId.of(member), SOURCE, gives);
+        return gives;
     }
 
     private Optional<Contribution> shareOf(Contribution contribution, double share) {
