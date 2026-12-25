@@ -159,6 +159,7 @@ class NamedSummonTest {
         summons.records(store, () -> perPlayer, () -> server, task -> news.execute(task), (message, error) -> {});
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", java.util.Optional.empty(), 3));
         summons.listen(changes::add);
+        summons.log(logged::add);
     }
 
     private void own(int count) {
@@ -872,10 +873,111 @@ class NamedSummonTest {
         Individual rex = named("Rex");
         PlayerId admin = PlayerId.of(UUID.randomUUID());
 
-        assertThat(commands().reset(admin, ANA, "Rex")).isEqualTo("The name Rex is taken away.");
+        NameCommands commands = commands();
+        assertThat(commands.reset(admin, ANA, "Rex")).contains("Rex", "again");
+        assertThat(logged).isEmpty();
+        assertThat(commands.reset(admin, ANA, "Rex")).isEqualTo("The name Rex is taken away.");
 
         assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly((String) null);
         assertThat(logged).singleElement().asString().contains("Rex", rex.id().toString(), admin.toString());
+    }
+
+    @Test
+    void aModsResetIsLoggedWithWhoAsked() {
+        own(1);
+        Individual rex = named("Rex");
+
+        summons.resetName(rex.id());
+
+        assertThat(logged)
+                .singleElement()
+                .asString()
+                .contains("Rex", rex.id().toString(), getClass().getName());
+    }
+
+    @Test
+    void aResetAsksAgainWhenTheNameChangedOrTheAdminLeft() {
+        own(1);
+        Individual rex = named("Rex");
+        PlayerId admin = PlayerId.of(UUID.randomUUID());
+        NameCommands commands = commands();
+
+        commands.reset(admin, ANA, rex.id().toString());
+        summons.rename(ANA, rex.id(), "Bruno");
+        assertThat(commands.reset(admin, ANA, rex.id().toString())).contains("Bruno", "again");
+        commands.forget(admin);
+        assertThat(commands.reset(admin, ANA, rex.id().toString())).contains("again");
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Bruno");
+    }
+
+    @Test
+    void aNameNeedsALetterOrADigit() {
+        own(1);
+        for (String bad : new String[] {"\u0301\u0301", "...", "- '"}) {
+            assertThat(code(summons.name(ANA, "wolf", bad))).as(bad).isEqualTo("Individual.BadName");
+        }
+        assertThat(summons.name(ANA, "wolf", "7").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aShortStartOfAnIdMeansNobody() {
+        own(1);
+        Individual rex = named("Rex");
+
+        assertThat(commands().call(ANA, rex.id().toString().substring(0, 7))).isEqualTo("You have no such creature.");
+    }
+
+    @Test
+    void aNameThatIsAlsoTheStartOfAnotherIdActsOnNeither() {
+        own(2);
+        Individual rex = named("Rex");
+        String start = rex.id().toString().substring(0, 8);
+        Individual other = named(start);
+
+        assertThat(commands().call(ANA, start))
+                .contains("More than one", start, other.id().toString().substring(0, 8));
+        assertThat(spawned).isEmpty();
+    }
+
+    @Test
+    void whatWasAskedAboutOneCreatureConfirmsNoOtherAndNobodyElse() {
+        own(2);
+        Individual first = named("Rex");
+        Individual second = named("Rex");
+        summons.give(BO, "wolf");
+        summons.name(BO, "wolf", "Rex");
+        NameCommands commands = commands();
+
+        commands.release(ANA, first.id().toString());
+        assertThat(commands.release(ANA, second.id().toString())).contains("again");
+        assertThat(commands.release(BO, "Rex")).contains("again");
+
+        assertThat(summons.of(ANA)).hasSize(2);
+        assertThat(summons.of(BO)).hasSize(1);
+    }
+
+    @Test
+    void theAdminHubShowsSomeNamesSaysHowManyMoreAndSearches() {
+        for (int i = 10; i < 35; i++) {
+            PlayerId owner = PlayerId.of(UUID.randomUUID());
+            summons.give(owner, "wolf");
+            summons.name(owner, "wolf", "Wolf" + i);
+        }
+        HubSession admin = adminHub(PlayerId.of(UUID.randomUUID()), () -> true);
+
+        var cards = admin.view().page().cards();
+        assertThat(cards.stream().filter(card -> card.action().startsWith("named-reset|")))
+                .hasSize(20);
+        assertThat(cards).extracting(HubSession.Card::body).anyMatch(body -> body.startsWith("5 more"));
+
+        HubSession.View found = admin.act("named-search", "wolf3");
+        found = admin.told(found.work().get());
+        assertThat(found.page().cards().stream().filter(card -> card.action().startsWith("named-reset|")))
+                .extracting(HubSession.Card::title)
+                .containsExactly("Wolf30", "Wolf31", "Wolf32", "Wolf33", "Wolf34");
+        found = admin.told(admin.act("named-search", "ana").work().get());
+        assertThat(found.page().cards().stream().filter(card -> card.action().startsWith("named-reset|")))
+                .hasSize(20);
     }
 
     private HubSession hub(PlayerId player) {

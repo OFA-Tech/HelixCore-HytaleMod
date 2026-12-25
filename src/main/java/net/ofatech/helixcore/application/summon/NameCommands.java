@@ -148,21 +148,7 @@ public final class NameCommands {
     public String release(PlayerId player, String which) {
         return with(player, which, found -> {
             String warning = warning(player, found);
-            long now = clock.instant().getEpochSecond();
-            Asked before = asked.remove(player);
-            String what = found.id() + " " + warning;
-            if (before == null || !before.what().equals(what) || now > before.until()) {
-                asked.put(player, new Asked(what, now + CONFIRM_SECONDS));
-                return warning
-                        + " "
-                        + say(
-                                player,
-                                Text.key(
-                                                "helixcore.creature.again",
-                                                "Use the command again within {seconds} seconds to do it.")
-                                        .with("seconds", CONFIRM_SECONDS));
-            }
-            return released(player, found.id());
+            return twice(player, "release " + found.id() + " " + warning, warning, () -> released(player, found.id()));
         });
     }
 
@@ -203,34 +189,62 @@ public final class NameCommands {
                         .with("name", shown(one)));
     }
 
-    /** As {@link #reset}, if the name is still the one the admin saw. */
+    /** For admins: takes a name away. The caller checks that {@code admin} is one, and that the admin saw the name. */
     public String reset(PlayerId admin, PlayerId owner, String which, String shown) {
         return with(
                 admin,
                 owner,
                 which,
                 found -> shown.endsWith(": " + found.name())
-                        ? reset(admin, owner, which)
+                        ? take(admin, found)
                         : say(
                                 admin,
                                 Text.key(
                                         "helixcore.creature.name_changed", "The name changed meanwhile. Look again.")));
     }
 
-    /** For admins: takes a name away. The caller checks that {@code admin} is one. */
+    /** As {@link #release}: for admins, takes the name away on the second use. */
     public String reset(PlayerId admin, PlayerId owner, String which) {
         return with(admin, owner, which, found -> {
-            Result<Individual> done = summons.resetName(found.id());
-            if (done.isSuccess()) {
-                log.accept("Admin " + admin.value() + " took the name " + found.name() + " from creature " + found.id()
-                        + " of " + found.owner());
-            }
-            return answer(
+            String warning = say(
                     admin,
-                    done,
-                    one -> Text.key("helixcore.creature.name_taken", "The name {name} is taken away.")
-                            .with("name", shown(found)));
+                    Text.key(
+                                    "helixcore.creature.reset_warning",
+                                    "This takes the name {name} from that {kind} for good.")
+                            .with("name", shown(found), "kind", kind(found)));
+            return twice(admin, "reset " + found.id() + " " + found.name(), warning, () -> take(admin, found));
         });
+    }
+
+    private String take(PlayerId admin, Individual found) {
+        Result<Individual> done = summons.takeName(found.id());
+        if (done.isSuccess()) {
+            log.accept("Admin " + admin.value() + " took the name " + found.name() + " from creature " + found.id()
+                    + " of " + found.owner());
+        }
+        return answer(
+                admin,
+                done,
+                one -> Text.key("helixcore.creature.name_taken", "The name {name} is taken away.")
+                        .with("name", shown(found)));
+    }
+
+    // Does it if the same thing was asked a moment ago, else says what it will do.
+    private String twice(PlayerId player, String what, String warning, Supplier<String> then) {
+        long now = clock.instant().getEpochSecond();
+        Asked before = asked.remove(player);
+        if (before == null || !before.what().equals(what) || now > before.until()) {
+            asked.put(player, new Asked(what, now + CONFIRM_SECONDS));
+            return warning
+                    + " "
+                    + say(
+                            player,
+                            Text.key(
+                                            "helixcore.creature.again",
+                                            "Use the command again within {seconds} seconds to do it.")
+                                    .with("seconds", CONFIRM_SECONDS));
+        }
+        return then.get();
     }
 
     private String with(PlayerId player, String which, Function<Individual, String> then) {

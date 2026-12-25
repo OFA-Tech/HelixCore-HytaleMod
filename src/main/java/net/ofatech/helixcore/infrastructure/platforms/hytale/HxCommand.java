@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
+import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.command.system.AbstractCommand;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
@@ -12,8 +13,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
+import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.hud.CommandText;
 
 /** A player-only chat command with text arguments that answers with one line. */
 public final class HxCommand extends AbstractCommand {
@@ -85,13 +89,34 @@ public final class HxCommand extends AbstractCommand {
             context.sendMessage(Message.raw("Only players can run this command."));
         } else {
             List<String> values = new ArrayList<>();
-            arguments.forEach(argument -> values.add(context.get(argument)));
-            options.forEach(option -> values.add(context.provided(option) ? context.get(option) : ""));
+            arguments.forEach(argument -> values.add(CommandText.unquoted(context.get(argument))));
+            options.forEach(
+                    option -> values.add(context.provided(option) ? CommandText.unquoted(context.get(option)) : ""));
             PlayerId player = PlayerId.of(context.sender().getUuid());
             Supplier<String> work = () -> handler.apply(player, values);
             Supplier<String> run = gate == null ? work : gate.apply(player, work);
-            return CompletableFuture.runAsync(() -> context.sendMessage(Message.raw(run.get())), elsewhere);
+            Runnable answer = () -> {
+                try {
+                    context.sendMessage(Message.raw(run.get()));
+                } catch (Throwable broken) {
+                    failed(context, player, broken);
+                }
+            };
+            try {
+                elsewhere.execute(answer);
+            } catch (Throwable refused) {
+                failed(context, player, refused);
+            }
         }
         return CompletableFuture.completedFuture(null);
     }
+
+    private void failed(CommandContext context, PlayerId player, Throwable broken) {
+        HytaleLogger.forEnclosingClass().at(Level.SEVERE).withCause(broken).log("/%s failed", getName());
+        context.sendMessage(Message.raw(HytalePlayers.words(player, PRESS_FAILED)));
+    }
+
+    static final Text PRESS_FAILED = Text.key(
+            "helixcore.refusal.press_failed",
+            "That failed. Part of it may have happened, so check before you try again.");
 }

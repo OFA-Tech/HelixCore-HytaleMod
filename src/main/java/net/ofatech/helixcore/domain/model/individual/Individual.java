@@ -34,7 +34,8 @@ public record Individual(UUID id, UUID owner, String summonId, String name, UUID
                 .map(String::strip)
                 .filter(found -> !found.isEmpty()
                         && found.length() <= LONGEST_NAME
-                        && NAME.matcher(found).matches());
+                        && NAME.matcher(found).matches()
+                        && found.codePoints().anyMatch(Character::isLetterOrDigit));
     }
 
     public Individual named(String next) {

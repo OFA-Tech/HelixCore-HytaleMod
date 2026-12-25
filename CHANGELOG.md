@@ -9,6 +9,11 @@
 
 ### Fixed
 
+- A name with spaces works in commands when put in quotes; the quotes are no longer part of it.
+- A press or command that fails now says so, and a late answer from the hub is no longer lost when its world closes.
+- A name needs at least one letter or digit. `/hx-summon-name-reset` asks twice, and a mod's `resetName` is logged.
+- The admin tab shows 20 named summons and searches by player or name.
+
 - An item kept for a full inventory is no longer given twice when saving fails; the accessories page says how many are waiting, and `ItemsApi.waiting` lists them.
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - The server could freeze when an ability was used while a skill node was bought.

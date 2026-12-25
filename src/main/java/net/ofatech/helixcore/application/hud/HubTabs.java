@@ -864,10 +864,17 @@ public final class HubTabs {
             SummonService summons,
             Function<UUID, String> players,
             java.util.function.Predicate<PlayerId> allowed) {
+        String[] search = {""}; // of this hub page: a tab is made for each one
         return new Slowly(
                 admin,
-                player -> allowed.test(player) ? nameCards(player, names, summons, players) : List.of(),
+                player -> allowed.test(player) ? nameCards(player, names, summons, players, search[0]) : List.of(),
                 (player, action, stakes, text) -> {
+                    if (action.equals("named-search")) {
+                        return Optional.of(slowly(player, names, () -> {
+                            search[0] = text.strip();
+                            return "";
+                        }));
+                    }
                     if (!action.startsWith("named-reset|")) {
                         return Optional.empty();
                     }
@@ -875,7 +882,7 @@ public final class HubTabs {
                     return Optional.of(slowly(player, names, names.once(player, () -> {
                         // Asked again where the work runs: rights and name may have changed since the press.
                         if (!allowed.test(player)) {
-                            return "You may not do that.";
+                            return names.say(player, Text.key("helixcore.refusal.not_allowed", "You may not do that."));
                         }
                         return summons.all().stream()
                                 .filter(one -> one.id().toString().equals(id))
@@ -892,9 +899,37 @@ public final class HubTabs {
             PlayerId admin,
             net.ofatech.helixcore.application.summon.NameCommands names,
             SummonService summons,
-            Function<UUID, String> players) {
-        return summons.all().stream()
+            Function<UUID, String> players,
+            String search) {
+        String wanted = search.toLowerCase(java.util.Locale.ROOT);
+        var found = summons.all().stream()
                 .filter(one -> one.name() != null)
+                .filter(one -> wanted.isEmpty()
+                        || one.name().toLowerCase(java.util.Locale.ROOT).contains(wanted)
+                        || players.apply(one.owner())
+                                .toLowerCase(java.util.Locale.ROOT)
+                                .contains(wanted))
+                .sorted(java.util.Comparator.comparing(net.ofatech.helixcore.domain.model.individual.Individual::name))
+                .toList();
+        if (found.isEmpty() && wanted.isEmpty()) {
+            return List.of();
+        }
+        List<Card> cards = new ArrayList<>();
+        cards.add(Card.typed(
+                Suit.VIOLET,
+                names.say(admin, Text.key("helixcore.creature.search_title", "Named summons")),
+                String.valueOf(found.size()),
+                wanted.isEmpty()
+                        ? ""
+                        : names.say(
+                                admin,
+                                Text.key("helixcore.creature.search_for", "Matching {search}")
+                                        .with("search", search)),
+                Mark.PLAIN,
+                names.say(admin, Text.key("helixcore.creature.button_search", "Search")),
+                "named-search"));
+        found.stream()
+                .limit(NAMES_SHOWN)
                 .map(one -> {
                     String body = names.whose(admin, players.apply(one.owner()), one);
                     return new Card(
@@ -909,8 +944,23 @@ public final class HubTabs {
                             true,
                             body);
                 })
-                .toList();
+                .forEach(cards::add);
+        if (found.size() > NAMES_SHOWN) {
+            cards.add(Card.show(
+                    Suit.VIOLET,
+                    "",
+                    "",
+                    names.say(
+                            admin,
+                            Text.key("helixcore.creature.more", "{count} more are not shown. Search by player or name.")
+                                    .with("count", found.size() - NAMES_SHOWN)),
+                    Mark.PLAIN,
+                    ""));
+        }
+        return cards;
     }
+
+    private static final int NAMES_SHOWN = 20;
 
     private static HubSession.Slow slowly(
             PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, Supplier<String> work) {

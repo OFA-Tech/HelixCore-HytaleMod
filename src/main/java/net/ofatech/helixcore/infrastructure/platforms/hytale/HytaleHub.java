@@ -17,12 +17,15 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.hud.HubSession;
+import net.ofatech.helixcore.application.hud.LateAnswer;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 
 /**
@@ -85,7 +88,7 @@ public final class HytaleHub {
 
         private final PlayerId player;
         private final HubSession session;
-        private boolean dismissed;
+        private volatile boolean dismissed;
         // Kept for the life of the page: a look changed while it is open would mix two sets of layouts.
         private final Theme look = theme.get();
 
@@ -113,12 +116,14 @@ public final class HytaleHub {
                 @Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store, @Nonnull Event event) {
             try {
                 if (event.action == null || event.action.equals("close")) {
+                    dismissed = true;
                     close();
                     return;
                 }
                 HubSession.View next = session.act(event.action, event.text == null ? "" : event.text);
                 if (!next.open().isEmpty()) {
                     // Opening the other page replaces this one.
+                    dismissed = true;
                     others.accept(next.open(), player);
                     return;
                 }
@@ -131,6 +136,7 @@ public final class HytaleHub {
                 }
             } catch (RuntimeException e) {
                 errors.accept("The hub of " + playerRef.getUsername() + " failed on " + event.action, e);
+                dismissed = true;
                 close();
             }
         }
@@ -140,27 +146,31 @@ public final class HytaleHub {
             dismissed = true;
         }
 
-        // Saves and waits for worlds off this thread, then says what happened: on the page if it is still open, and
-        // in chat if not, as drawing on a closed page is an error for the client.
+        // Saves and waits for worlds off this thread, then says what happened, once.
         private void later(Ref<EntityStore> ref, Store<EntityStore> store, Supplier<String> work) {
             World world = store.getExternalData().getWorld();
-            slow.execute(() -> {
-                try {
-                    String said = work.get();
-                    world.execute(() -> {
-                        if (dismissed) {
-                            playerRef.sendMessage(Message.raw(said));
-                            return;
-                        }
+            LateAnswer.give(
+                    work,
+                    slow,
+                    world::execute,
+                    CompletableFuture.delayedExecutor(3, TimeUnit.SECONDS),
+                    () -> !dismissed
+                            && playerRef.getReference() != null
+                            && playerRef.getReference().isValid()
+                            && playerRef.getReference().getStore() == store,
+                    said -> {
                         UICommandBuilder commands = new UICommandBuilder();
                         UIEventBuilder events = new UIEventBuilder();
                         draw(commands, events, session.told(said), look);
                         sendUpdate(commands, events, false);
-                    });
-                } catch (RuntimeException e) {
-                    errors.accept("A press in the hub of " + playerRef.getUsername() + " failed", e);
-                }
-            });
+                    },
+                    said -> {
+                        if (!said.isEmpty()) {
+                            playerRef.sendMessage(Message.raw(said));
+                        }
+                    },
+                    () -> HytalePlayers.words(player, HxCommand.PRESS_FAILED),
+                    e -> errors.accept("A press in the hub of " + playerRef.getUsername() + " failed", e));
         }
 
         private static void draw(UICommandBuilder commands, UIEventBuilder events, HubSession.View view, Theme look) {

@@ -47,6 +47,15 @@ class LanguageFilesTest {
         return texts;
     }
 
+    private static List<String> placeholders(String text) {
+        return Pattern.compile("\\{[a-z_]+}")
+                .matcher(text)
+                .results()
+                .map(found -> found.group())
+                .sorted()
+                .toList();
+    }
+
     @Test
     void everyGroupAndFactionRefusalHasATranslationKey() throws IOException {
         Pattern plain = Pattern.compile(
@@ -69,6 +78,10 @@ class LanguageFilesTest {
         for (String language : List.of("pt-BR", "es-ES")) {
             assertThat(file(language).keySet()).as(language).isEqualTo(used.keySet());
             assertThat(file(language).values()).as(language).noneMatch(used.values()::contains);
+            Map<String, String> texts = file(language);
+            used.forEach((key, english) -> assertThat(placeholders(texts.get(key)))
+                    .as("%s %s", language, key)
+                    .isEqualTo(placeholders(english)));
         }
     }
 }

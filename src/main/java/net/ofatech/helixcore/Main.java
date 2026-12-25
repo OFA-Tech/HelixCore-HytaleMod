@@ -561,6 +561,7 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "summons", Summon.State.class, Summon.State.EMPTY),
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
+        summons.log(line -> getLogger().at(Level.INFO).log("%s", line));
         nameCommands = new net.ofatech.helixcore.application.summon.NameCommands(
                 summons,
                 HytalePlayers::words,

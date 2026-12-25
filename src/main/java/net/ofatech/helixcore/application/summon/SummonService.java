@@ -496,6 +496,29 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public Result<Individual> resetName(UUID id) {
+        String lost = find(id).map(Individual::name).orElse(null);
+        Result<Individual> done = takeName(id);
+        if (done.isSuccess() && lost != null) {
+            String caller = StackWalker.getInstance()
+                    .walk(frames -> frames.map(StackWalker.StackFrame::getClassName)
+                            .filter(name -> !name.equals(SummonService.class.getName()))
+                            .findFirst())
+                    .orElse("unknown code");
+            log.accept("The name " + lost + " of creature " + id + " of "
+                    + done.value().owner() + " was taken away by " + caller);
+        }
+        return done;
+    }
+
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** Records what was changed through the API. */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
+    }
+
+    // For the admin's own path, which logs who the admin is.
+    Result<Individual> takeName(UUID id) {
         Individual known = find(id).orElse(null);
         if (known == null) {
             return noRecord();

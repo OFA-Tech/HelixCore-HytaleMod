@@ -101,6 +101,14 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 |---|---|---|
 | The accessories page says how many items wait, and the line fits | Move an item out with a full inventory so that it is kept, then open the page | Shorten the line, or give it its own label |
 
+## Named summons: answers, names and the admin tab
+
+| Check | How | If it fails |
+|---|---|---|
+| A name in quotes is read without them | `/hx-summon-name <summon> "Old Rex"`, then `/hx-named-call "Old Rex"` | Make the name the command's greedy last argument |
+| A late answer arrives once | Press Call in the hub, then close it, open accessories, or change world at once | Look at what `onDismiss` saw |
+| The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
+
 ## Before release
 
 - A native speaker checks the Portuguese and Spanish texts in `Server/Languages/*/helixcore.lang`; the builder wrote
