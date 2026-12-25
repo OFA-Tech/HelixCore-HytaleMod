@@ -106,6 +106,7 @@ public final class GroupService implements GroupsApi {
         this(tables, store, powers, (center, others, radius) -> Set.of(), Clock.systemUTC());
     }
 
+    private final Map<String, UUID> lastOwners = new HashMap<>();
     private UnaryOperator<String> sideRule = UnaryOperator.identity();
     /** What loading left out, until there is somewhere to say it. */
     private List<String> leftOut;
@@ -506,6 +507,7 @@ public final class GroupService implements GroupsApi {
 
     // A group is no more: nothing points to it afterwards.
     private void end(Group group) {
+        lastOwners.put(group.id(), group.owner());
         groups.remove(group.id());
         nearbyCounts.remove(group.id());
         factions.dropped(group.id());
@@ -1007,6 +1009,11 @@ public final class GroupService implements GroupsApi {
      */
     public synchronized boolean gone(String groupId) {
         return !groups.containsKey(groupId) && !store.unread(groupId);
+    }
+
+    /** Who led a group that ended since the start, so what it was owed can still reach them. */
+    public synchronized Optional<UUID> lastOwner(String groupId) {
+        return Optional.ofNullable(lastOwners.get(groupId));
     }
 
     @Override

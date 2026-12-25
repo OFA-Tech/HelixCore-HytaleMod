@@ -7,14 +7,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -77,8 +79,14 @@ public final class ContractService implements ContractsApi {
     private final BiPredicate<PlayerId, PlayerId> duelling;
     private final Fights fights = new Fights();
     /** Kills not counted yet, the oldest first; lost at a restart. */
-    private final Queue<Kill> kills = new ConcurrentLinkedQueue<>();
+    private final BlockingQueue<Kill> kills = new LinkedBlockingQueue<>(MAX_WAITING);
 
+    // Kills that could not be saved yet; far more than a server makes while its disk fails for an hour.
+    static final int MAX_WAITING = 10_000;
+
+    private final AtomicBoolean counting = new AtomicBoolean();
+    private final AtomicBoolean full = new AtomicBoolean();
+    private final Set<String> failed = ConcurrentHashMap.newKeySet();
     private volatile Executor counter = Runnable::run;
     private final List<Consumer<Change>> listeners = new CopyOnWriteArrayList<>();
     private volatile ContractRules rules = ContractRules.DEFAULT;
@@ -92,8 +100,14 @@ public final class ContractService implements ContractsApi {
      *
      * @param loaded the groups the contracts name, by id
      * @param gone those that are certainly over; one in neither is damaged in the save
+     * @param owners who led those that ended since the start
      */
-    private record Known(Map<String, Group> loaded, Set<String> gone, List<Relation> wars, Map<String, String> sides) {
+    private record Known(
+            Map<String, Group> loaded,
+            Set<String> gone,
+            Map<String, UUID> owners,
+            List<Relation> wars,
+            Map<String, String> sides) {
 
         // Whose side a group the contracts name is on.
         String side(String groupId) {
@@ -480,16 +494,50 @@ public final class ContractService implements ContractsApi {
                 .isPresent();
         Optional<Group> theirs = groups.of(victim);
         Optional<Group> ours = groups.of(killer);
-        if (ours.isEmpty() || theirs.isEmpty()) {
+        if (ours.isEmpty() || theirs.isEmpty() || !underContract(ours.get().id())) {
             return;
         }
         Group other = theirs.get();
-        kills.add(new Kill(ours.get().id(), other.id(), other.name(), victim.value(), provoked, now));
-        try {
-            counter.execute(this::countKills);
-        } catch (RejectedExecutionException e) {
-            // The server is stopping.
-            countKills();
+        if (!kills.offer(new Kill(ours.get().id(), other.id(), other.name(), victim.value(), provoked, now))) {
+            if (full.compareAndSet(false, true)) {
+                errors.accept(
+                        "Already " + MAX_WAITING + " kills wait for contracts to be saved; more are not counted", null);
+            }
+            return;
+        }
+        startCounting();
+    }
+
+    // Read without the lock: the thread that reports a kill never waits for a save.
+    private boolean underContract(String groupId) {
+        return saved.contracts().stream()
+                .anyMatch(contract -> contract.state() == State.SIGNED
+                        && contract.sideOf(groupId).isPresent());
+    }
+
+    // One counting task at a time.
+    private void startCounting() {
+        if (!counting.compareAndSet(false, true)) {
+            return;
+        }
+        counter.execute(() -> {
+            boolean counted = false;
+            try {
+                counted = countKills();
+            } finally {
+                counting.set(false);
+            }
+            // One may have arrived after the last was taken.
+            if (counted && !kills.isEmpty()) {
+                startCounting();
+            }
+        });
+    }
+
+    // One contract that throws must not stop the others.
+    private void failed(Contract contract, RuntimeException failure) {
+        if (failed.add(contract.id())) {
+            errors.accept("The contract " + contract.id() + " fails and is left as it is", failure);
         }
     }
 
@@ -502,6 +550,7 @@ public final class ContractService implements ContractsApi {
             }
             kills.poll();
         }
+        full.set(false);
         return true;
     }
 
@@ -510,39 +559,43 @@ public final class ContractService implements ContractsApi {
         SavedContracts next = saved;
         List<Change> news = new ArrayList<>();
         for (Contract contract : saved.contracts()) {
-            Optional<Side> side = contract.sideOf(kill.ours());
-            if (contract.state() != State.SIGNED
-                    || kill.at() < contract.signedAt()
-                    || kill.at() >= contract.endsAt()
-                    || side.isEmpty()) {
-                continue;
-            }
-            String term = contract.offer().term();
-            Contract after = contract;
-            End end = null;
-            if (term.equals(Contract.NON_AGGRESSION)
-                    && !kill.provoked()
-                    && contract.sideOf(kill.theirs()).equals(side.map(Side::other))) {
-                end = broken(contract, side.get(), "killing a member of " + kill.theirName());
-            } else if (term.equals(Contract.HIRED_FIGHTERS)
-                    && side.get() == Side.DOER
-                    && contract.offer().targetGroupId().equals(kill.theirs())
-                    && contract.counts(kill.victim(), kill.at())) {
-                after = contract.defeated(kill.victim(), kill.at());
-                if (after.progress() >= after.offer().goal()) {
-                    end = new End(
-                            Ending.FULFILLED,
-                            name(after, Side.DOER) + " defeated enough members of " + kill.theirName());
+            try {
+                Optional<Side> side = contract.sideOf(kill.ours());
+                if (contract.state() != State.SIGNED
+                        || kill.at() < contract.signedAt()
+                        || kill.at() >= contract.endsAt()
+                        || side.isEmpty()) {
+                    continue;
                 }
-            } else {
-                continue;
-            }
-            if (end == null) {
-                next = next.with(after);
-                news.add(new Change(Step.PROGRESS, after));
-            } else {
-                next = next.ended(after, end.ending(), kill.at(), end.text());
-                news.add(new Change(Step.ENDED, next.find(after.id()).orElseThrow()));
+                String term = contract.offer().term();
+                Contract after = contract;
+                End end = null;
+                if (term.equals(Contract.NON_AGGRESSION)
+                        && !kill.provoked()
+                        && contract.sideOf(kill.theirs()).equals(side.map(Side::other))) {
+                    end = broken(contract, side.get(), "killing a member of " + kill.theirName());
+                } else if (term.equals(Contract.HIRED_FIGHTERS)
+                        && side.get() == Side.DOER
+                        && contract.offer().targetGroupId().equals(kill.theirs())
+                        && contract.counts(kill.victim(), kill.at())) {
+                    after = contract.defeated(kill.victim(), kill.at());
+                    if (after.progress() >= after.offer().goal()) {
+                        end = new End(
+                                Ending.FULFILLED,
+                                name(after, Side.DOER) + " defeated enough members of " + kill.theirName());
+                    }
+                } else {
+                    continue;
+                }
+                if (end == null) {
+                    next = next.with(after);
+                    news.add(new Change(Step.PROGRESS, after));
+                } else {
+                    next = next.ended(after, end.ending(), kill.at(), end.text());
+                    news.add(new Change(Step.ENDED, next.find(after.id()).orElseThrow()));
+                }
+            } catch (RuntimeException e) {
+                failed(contract, e);
             }
         }
         return next.equals(saved) || commit(next, news);
@@ -562,30 +615,46 @@ public final class ContractService implements ContractsApi {
         SavedContracts next = saved;
         List<Change> news = new ArrayList<>();
         for (Contract contract : saved.contracts()) {
-            // One that is over stays up to date while a side has items waiting, for the owner they may go to.
-            if (!contract.open() && !waiting(saved, contract)) {
-                continue;
-            }
-            Contract current = refreshed(known, contract);
-            Optional<End> end = contract.open() ? judged(known, current, now) : Optional.empty();
-            if (end.isPresent()) {
-                next = next.ended(current, end.get().ending(), now, end.get().text());
-                news.add(new Change(Step.ENDED, next.find(contract.id()).orElseThrow()));
-            } else if (!current.equals(contract)) {
-                next = next.with(current);
+            try {
+                // One that is over stays up to date while a side has items waiting, for the owner they may go to.
+                if (!contract.open() && !waiting(saved, contract)) {
+                    continue;
+                }
+                Contract current = refreshed(known, contract);
+                Optional<End> end = contract.open() ? judged(known, current, now) : Optional.empty();
+                if (end.isPresent()) {
+                    next = next.ended(
+                            current, end.get().ending(), now, end.get().text());
+                    news.add(new Change(Step.ENDED, next.find(contract.id()).orElseThrow()));
+                } else if (!current.equals(contract)) {
+                    next = next.with(current);
+                }
+            } catch (RuntimeException e) {
+                failed(contract, e);
             }
         }
         for (Contract contract : next.contracts().reversed()) {
-            for (Party party : contract.parties().values()) {
-                if (known.gone().contains(party.groupId())) {
-                    next = next.handedOver(
-                            SavedContracts.ofGroup(party.groupId()), SavedContracts.ofPlayer(party.owner()));
+            try {
+                for (Party party : contract.parties().values()) {
+                    if (known.gone().contains(party.groupId())) {
+                        next = next.handedOver(
+                                SavedContracts.ofGroup(party.groupId()), SavedContracts.ofPlayer(party.owner()));
+                    }
                 }
+            } catch (RuntimeException e) {
+                failed(contract, e);
             }
         }
         SavedContracts all = next;
         next = next.withContracts(next.contracts().stream()
-                .filter(contract -> !old(all, contract, now))
+                .filter(contract -> {
+                    try {
+                        return !old(all, contract, now);
+                    } catch (RuntimeException e) {
+                        failed(contract, e);
+                        return true;
+                    }
+                })
                 .toList());
         if (!next.equals(saved)) {
             commit(next, news);
@@ -665,6 +734,10 @@ public final class ContractService implements ContractsApi {
             Group group = known.loaded().get(party.groupId());
             if (group != null) {
                 next = next.with(side, party(group, party.signed()));
+            } else if (known.owners().containsKey(party.groupId())) {
+                // It ended; a new lead may not have reached the contract yet.
+                UUID owner = known.owners().get(party.groupId());
+                next = next.with(side, new Party(party.groupId(), party.name(), owner, party.signed()));
             }
         }
         return next;
@@ -702,20 +775,26 @@ public final class ContractService implements ContractsApi {
     private Known known(String... asked) {
         Map<String, Group> loaded = new HashMap<>();
         Set<String> gone = new HashSet<>();
+        Map<String, UUID> owners = new HashMap<>();
         Map<String, String> sides = new HashMap<>();
         for (String id : asked) {
             sides.put(id, groups.sideId(id));
         }
         for (Contract contract : saved.contracts()) {
-            for (String id : groupsOf(contract)) {
-                sides.put(id, groups.sideId(id));
-                groups.find(id).ifPresent(group -> loaded.put(group.id(), group));
-                if (groups.gone(id)) {
-                    gone.add(id);
+            try {
+                for (String id : groupsOf(contract)) {
+                    sides.put(id, groups.sideId(id));
+                    groups.find(id).ifPresent(group -> loaded.put(group.id(), group));
+                    if (groups.gone(id)) {
+                        gone.add(id);
+                        groups.lastOwner(id).ifPresent(owner -> owners.put(id, owner));
+                    }
                 }
+            } catch (RuntimeException e) {
+                failed(contract, e);
             }
         }
-        return new Known(loaded, gone, groups.wars(), sides);
+        return new Known(loaded, gone, owners, groups.wars(), sides);
     }
 
     // Its sides, and the group that hired fighters are sent against.

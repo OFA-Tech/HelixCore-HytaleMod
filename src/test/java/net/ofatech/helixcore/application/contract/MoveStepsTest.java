@@ -37,6 +37,11 @@ class MoveStepsTest {
 
     @Test
     void aMoveIsNumberedAndWritten() {
+        change = () -> {
+            assertThat(number).as("numbered before the change").isEqualTo(5);
+            held -= 3;
+        };
+
         assertThat(run()).isCompletedWithValue(true);
         assertThat(number).isEqualTo(5);
     }
@@ -58,6 +63,35 @@ class MoveStepsTest {
 
         assertThat(run()).isCompletedWithValue(true);
         assertThat(errors).hasSize(1);
+    }
+
+    @Test
+    void aFailingErrorHandlerChangesNothingAboutTheAnswer() {
+        assertThat(MoveSteps.run(
+                        () -> held,
+                        () -> () -> {
+                            throw new IllegalStateException("gone");
+                        },
+                        () -> {
+                            held -= 3;
+                            throw new LinkageError("listener");
+                        },
+                        () -> file,
+                        error -> {
+                            throw new IllegalStateException("log");
+                        }))
+                .isCompletedWithValue(true);
+        assertThat(MoveSteps.run(
+                        () -> held,
+                        () -> () -> {
+                            throw new IllegalStateException("gone");
+                        },
+                        () -> {},
+                        () -> file,
+                        error -> {
+                            throw new IllegalStateException("log");
+                        }))
+                .isCompletedWithValue(false);
     }
 
     @Test

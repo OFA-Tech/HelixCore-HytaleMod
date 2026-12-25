@@ -1636,10 +1636,11 @@ public final class Main extends JavaPlugin {
                 java.util.List.of(),
                 (player, args) -> contractCommands.collect(player));
         // A war can break a contract, so do not wait for the next tick.
-        groups.onRelation(change -> contracts.tick());
+        Runnable contractTick = guarded("contracts", contracts::tick);
+        groups.onRelation(change -> contractTick.run());
         // So a group that ends right after a handover gives its items to the new lead.
-        groups.onHandOver(contracts::tick);
-        controlCore.scheduler().every(Duration.ofSeconds(5), contracts::tick);
+        groups.onHandOver(contractTick);
+        controlCore.scheduler().every(Duration.ofSeconds(5), contractTick);
         ItemTransfers transfers = new ItemTransfers(
                 contracts,
                 new HytaleItemMoves(getEntityStoreRegistry(), errors),

@@ -32,7 +32,7 @@ public final class MoveSteps {
             change.run();
         } catch (Throwable e) {
             // Whoever listens to the bag may throw after it changed, so only the count can tell.
-            errors.accept(e);
+            report(errors, e);
         }
         try {
             if (count.getAsInt() != before) {
@@ -45,8 +45,16 @@ public final class MoveSteps {
             // A number without its move would read as "moved" from the file if our own write then failed.
             unmark.run();
         } catch (Throwable e) {
-            errors.accept(e);
+            report(errors, e);
         }
         return CompletableFuture.completedFuture(false);
+    }
+
+    private static void report(Consumer<Throwable> errors, Throwable failure) {
+        try {
+            errors.accept(failure);
+        } catch (Throwable ignored) {
+            // A log that fails changes nothing about what moved.
+        }
     }
 }

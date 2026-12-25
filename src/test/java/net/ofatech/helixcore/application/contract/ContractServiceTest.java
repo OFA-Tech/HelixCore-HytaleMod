@@ -472,6 +472,149 @@ class ContractServiceTest {
         assertThat(contracts.all()).isEmpty();
     }
 
+    /** A contract that breaks whatever pays it out, as a hand-edited file could hold. */
+    private Contract broken(Contract contract) {
+        Contract bad = new Contract(
+                contract.id(),
+                contract.offer(),
+                contract.parties(),
+                contract.state(),
+                contract.offeredAt(),
+                contract.signedAt(),
+                List.of(new Contract.Held(1, null, null, null, 1)),
+                contract.progress(),
+                contract.counted(),
+                contract.cancelAgreed(),
+                contract.history());
+        store.saved = store.saved.with(bad);
+        restart();
+        return bad;
+    }
+
+    @Test
+    void oneContractThatThrowsDoesNotStopTheOthers() {
+        Contract bad = broken(signed());
+        Contract good = signed();
+
+        after(Duration.ofDays(8));
+        contracts.tick();
+        contracts.tick();
+
+        assertThat(latest(good).state()).isEqualTo(State.FULFILLED);
+        assertThat(latest(bad)).isEqualTo(bad);
+        assertThat(problems).singleElement().asString().contains(bad.id());
+    }
+
+    @Test
+    void anEndedContractWithNoHistoryDoesNotStopTheTick() {
+        Contract empty = signed();
+        contracts.cancelByAdmin(empty.id());
+        Contract ended = latest(empty);
+        store.saved = store.saved.with(new Contract(
+                ended.id(),
+                ended.offer(),
+                ended.parties(),
+                ended.state(),
+                ended.offeredAt(),
+                ended.signedAt(),
+                ended.held(),
+                ended.progress(),
+                ended.counted(),
+                ended.cancelAgreed(),
+                List.of()));
+        restart();
+        Contract good = signed();
+
+        after(Duration.ofDays(8));
+        contracts.tick();
+
+        assertThat(latest(good).state()).isEqualTo(State.FULFILLED);
+    }
+
+    @Test
+    void aKillStillCountsForTheHealthyContractsAndDoesNotStayInTheWay() {
+        Contract bad = broken(signed());
+        Contract good = signed();
+
+        contracts.struck(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        brokenBy(good, "Bo Clan");
+        after(Duration.ofDays(8));
+        Contract later = signed();
+        after(Duration.ofDays(8));
+        contracts.tick();
+        assertThat(latest(later).state()).isEqualTo(State.FULFILLED);
+        assertThat(problems).allMatch(line -> line.contains(bad.id()));
+    }
+
+    @Test
+    void aKillThatNoSignedContractCaresAboutStartsNothing() {
+        List<Runnable> tasks = new ArrayList<>();
+        contracts.countsOn(tasks::add);
+        offered();
+
+        contracts.killed(BO, ANA);
+
+        assertThat(tasks).isEmpty();
+    }
+
+    @Test
+    void oneTaskCountsAllTheKillsThatWait() {
+        Contract contract = signed();
+        List<Runnable> tasks = new ArrayList<>();
+        contracts.countsOn(tasks::add);
+        contracts.struck(BO, ANA);
+
+        contracts.killed(BO, ANA);
+        contracts.killed(BO, ANA);
+
+        assertThat(tasks).hasSize(1);
+        tasks.removeFirst().run();
+        brokenBy(contract, "Bo Clan");
+    }
+
+    @Test
+    void theNextKillStartsATaskAgain() {
+        signed();
+        List<Runnable> tasks = new ArrayList<>();
+        contracts.countsOn(tasks::add);
+        signed();
+        contracts.killed(BO, ANA);
+        tasks.removeFirst().run();
+        signed();
+
+        contracts.killed(BO, ANA);
+
+        assertThat(tasks).hasSize(1);
+    }
+
+    @Test
+    void theKillsThatWaitHaveALimitThatIsSaidOnce() {
+        signed();
+        store.refuses = true;
+
+        for (int i = 0; i < 10_002; i++) {
+            contracts.killed(BO, ANA);
+        }
+
+        assertThat(problems).singleElement().asString().contains("10000");
+    }
+
+    @Test
+    void aKillIsReportedWithoutWaitingForTheContracts() throws InterruptedException {
+        signed();
+        contracts.countsOn(task -> {});
+        Thread game = new Thread(() -> contracts.killed(BO, ANA));
+
+        synchronized (contracts) {
+            game.start();
+            game.join(2_000);
+        }
+
+        assertThat(game.isAlive()).isFalse();
+    }
+
     @Test
     void aBrokenListenerDoesNotStopTheNext() {
         List<Contract> second = new ArrayList<>();

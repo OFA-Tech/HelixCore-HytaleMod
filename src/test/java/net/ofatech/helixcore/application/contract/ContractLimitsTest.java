@@ -90,4 +90,37 @@ class ContractLimitsTest {
         assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(DEE.value())))
                 .hasSize(1);
     }
+
+    private void holdsAPayment() {
+        world.offerDelivery();
+        world.commands.handIn(ANA, "1");
+        world.commands.withdraw(ANA, "1");
+    }
+
+    @Test
+    void theNewLeadGetsTheItemsEvenWhenTheNewsIsLate() {
+        holdsAPayment();
+        List<Runnable> news = new java.util.ArrayList<>();
+        world.groups.announce(news::add, (message, cause) -> {});
+
+        world.groups.transfer(ANA, world.ana, DEE);
+        world.groups.disband(DEE, world.ana);
+        news.forEach(Runnable::run);
+        world.contracts.tick();
+
+        assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(DEE.value())))
+                .hasSize(1);
+    }
+
+    @Test
+    void theHeirOfALeadWhoLeftGetsTheItems() {
+        holdsAPayment();
+
+        assertThat(world.groups.leave(ANA, world.ana).isSuccess()).isTrue();
+        world.groups.disband(DEE, world.ana);
+        world.contracts.tick();
+
+        assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(DEE.value())))
+                .hasSize(1);
+    }
 }
