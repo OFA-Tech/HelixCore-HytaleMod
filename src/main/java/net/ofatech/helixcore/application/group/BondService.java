@@ -15,6 +15,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.BondsApi;
@@ -115,17 +116,24 @@ public final class BondService implements BondsApi {
     private Result<Bond.Kind> offerLocked(PlayerId from, PlayerId to, String kindId, List<Runnable> after) {
         Bond.Kind kind = kindId == null ? null : kinds.get(kindId);
         if (kind == null) {
-            return Result.failure(Error.notFound("Bonds.Unknown", "There is no bond " + kindId + "."));
+            return Result.failure(Error.notFound(
+                    "Bonds.Unknown",
+                    Text.key("helixcore.refusal.bonds_unknown", "There is no bond {bond}.")
+                            .with("bond", kindId)));
         }
         if (from.equals(to)) {
-            return Result.failure(Error.conflict("Bonds.Self", "A bond takes two."));
+            return Result.failure(
+                    Error.conflict("Bonds.Self", Text.key("helixcore.refusal.bonds_self", "A bond takes two.")));
         }
         if (find(from, to, kindId).isPresent()) {
-            return Result.failure(Error.conflict("Bonds.Already", "You two already share that bond."));
+            return Result.failure(Error.conflict(
+                    "Bonds.Already", Text.key("helixcore.refusal.bonds_already", "You two already share that bond.")));
         }
         if (count(from, kindId) >= kind.most() || count(to, kindId) >= kind.most()) {
-            return Result.failure(
-                    Error.conflict("Bonds.Full", "One of you has as many bonds of " + kind.name() + " as can be."));
+            return Result.failure(Error.conflict(
+                    "Bonds.Full",
+                    Text.key("helixcore.refusal.bonds_full", "One of you has as many bonds of {kind} as can be.")
+                            .with("kind", kind.name())));
         }
         offers.put(to, new Offer(from, kindId, now() + OFFER_SECONDS));
         after.add(() -> notices.post(to, kind.name(), "You are offered this bond. /hx-bond-accept to take it."));
@@ -151,7 +159,9 @@ public final class BondService implements BondsApi {
                 || find(offer.from(), player, offer.kind()).isPresent()
                 || count(offer.from(), offer.kind()) >= kind.most()
                 || count(player, offer.kind()) >= kind.most()) {
-            return Result.failure(Error.notFound("Bonds.NoOffer", "Nobody is waiting on your answer."));
+            return Result.failure(Error.notFound(
+                    "Bonds.NoOffer",
+                    Text.key("helixcore.refusal.bonds_no_offer", "Nobody is waiting on your answer.")));
         }
         Bond bond = new Bond(offer.kind(), offer.from().value(), player.value(), now(), -1);
         bonds.add(bond);
