@@ -13,8 +13,11 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.UniquesApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService.Warnings;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.ports.UniqueStore;
 
@@ -50,33 +53,42 @@ public final class UniqueService implements UniquesApi {
     }
 
     @Override
-    public synchronized Result<Unique> claim(PlayerId player, String uniqueId) {
-        Unique unique = uniques.get(uniqueId);
-        if (unique == null) {
-            return Result.failure(Error.notFound("Uniques.Unknown", "There is no power " + uniqueId + "."));
+    public Result<Unique> claim(PlayerId player, String uniqueId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Unique unique = uniques.get(uniqueId);
+                if (unique == null) {
+                    return Result.failure(Error.notFound("Uniques.Unknown", "There is no power " + uniqueId + "."));
+                }
+                UUID holder = holders.get(uniqueId);
+                if (holder != null && !holder.equals(player.value())) {
+                    return Result.failure(Error.conflict("Uniques.Held", unique.name() + " already has a holder."));
+                }
+                if (holder == null) {
+                    give(player, unique);
+                }
+                return Result.success(unique);
+            }
         }
-        UUID holder = holders.get(uniqueId);
-        if (holder != null && !holder.equals(player.value())) {
-            return Result.failure(Error.conflict("Uniques.Held", unique.name() + " already has a holder."));
-        }
-        if (holder == null) {
-            give(player, unique);
-        }
-        return Result.success(unique);
     }
 
     @Override
-    public synchronized boolean release(String uniqueId) {
-        UUID holder = holders.remove(uniqueId);
-        if (holder == null) {
-            return false;
+    public boolean release(String uniqueId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                UUID holder = holders.remove(uniqueId);
+                if (holder == null) {
+                    return false;
+                }
+                store.save(Map.copyOf(holders));
+                PlayerId player = PlayerId.of(holder);
+                carry(player, uniqueId);
+                Unique unique = uniques.get(uniqueId);
+                Later.run(() ->
+                        warnings.post(player, unique == null ? uniqueId : unique.name(), "It is yours no longer."));
+                return true;
+            }
         }
-        store.save(Map.copyOf(holders));
-        PlayerId player = PlayerId.of(holder);
-        powers.set(player, source(uniqueId), List.of());
-        Unique unique = uniques.get(uniqueId);
-        warnings.post(player, unique == null ? uniqueId : unique.name(), "It is yours no longer.");
-        return true;
     }
 
     @Override
@@ -85,24 +97,32 @@ public final class UniqueService implements UniquesApi {
     }
 
     /** Called when one player kills another: the powers that are taken by a kill change hands. */
-    public synchronized void onKill(PlayerId killer, PlayerId victim) {
-        List<Unique> taken = new ArrayList<>();
-        for (Unique unique : uniques.values()) {
-            if (unique.takenByKill() && victim.value().equals(holders.get(unique.id()))) {
-                taken.add(unique);
+    public void onKill(PlayerId killer, PlayerId victim) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                List<Unique> taken = new ArrayList<>();
+                for (Unique unique : uniques.values()) {
+                    if (unique.takenByKill() && victim.value().equals(holders.get(unique.id()))) {
+                        taken.add(unique);
+                    }
+                }
+                for (Unique unique : taken) {
+                    release(unique.id());
+                    give(killer, unique);
+                }
             }
-        }
-        for (Unique unique : taken) {
-            release(unique.id());
-            give(killer, unique);
         }
     }
 
     /** Gives a player who joined what the powers they hold give. */
-    public synchronized void load(PlayerId player) {
-        for (Unique unique : uniques.values()) {
-            if (player.value().equals(holders.get(unique.id()))) {
-                powers.set(player, source(unique.id()), unique.gives());
+    public void load(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                for (Unique unique : uniques.values()) {
+                    if (player.value().equals(holders.get(unique.id()))) {
+                        carry(player, unique.id());
+                    }
+                }
             }
         }
     }
@@ -110,11 +130,21 @@ public final class UniqueService implements UniquesApi {
     private void give(PlayerId player, Unique unique) {
         holders.put(unique.id(), player.value());
         store.save(Map.copyOf(holders));
-        powers.set(player, source(unique.id()), unique.gives());
-        warnings.post(player, unique.name(), "It is yours, and yours alone.");
+        carry(player, unique.id());
+        Later.run(() -> warnings.post(player, unique.name(), "It is yours, and yours alone."));
     }
 
     private static String source(String uniqueId) {
         return "unique:" + uniqueId;
+    }
+
+    private void carry(PlayerId player, String uniqueId) {
+        Later.run(
+                () -> Newest.give(() -> gives(player, uniqueId), gives -> powers.set(player, source(uniqueId), gives)));
+    }
+
+    private synchronized List<Contribution> gives(PlayerId player, String uniqueId) {
+        Unique unique = uniques.get(uniqueId);
+        return unique != null && player.value().equals(holders.get(uniqueId)) ? unique.gives() : List.of();
     }
 }

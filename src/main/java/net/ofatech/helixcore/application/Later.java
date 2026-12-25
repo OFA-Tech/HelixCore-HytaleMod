@@ -1,0 +1,49 @@
+package net.ofatech.helixcore.application;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Holds back what leaves a service (powers, signals, notices) until the locks are released, so that code of ours
+ * or of another mod is never called with a lock held. Open it around the locked part:
+ *
+ * <pre>try (var _ = Later.hold()) { synchronized (this) { ... Later.run(() -> ...); } }</pre>
+ *
+ * The outermost hold runs everything, also when a service holding its own lock called the one that asked.
+ */
+public final class Later implements AutoCloseable {
+
+    private static final ThreadLocal<List<Runnable>> HELD = new ThreadLocal<>();
+
+    private final boolean outermost;
+
+    private Later() {
+        outermost = HELD.get() == null;
+        if (outermost) {
+            HELD.set(new ArrayList<>());
+        }
+    }
+
+    public static Later hold() {
+        return new Later();
+    }
+
+    /** Runs now if nothing is being held. */
+    public static void run(Runnable work) {
+        List<Runnable> held = HELD.get();
+        if (held == null) {
+            work.run();
+        } else {
+            held.add(work);
+        }
+    }
+
+    @Override
+    public void close() {
+        if (outermost) {
+            List<Runnable> held = HELD.get();
+            HELD.remove();
+            held.forEach(Runnable::run);
+        }
+    }
+}

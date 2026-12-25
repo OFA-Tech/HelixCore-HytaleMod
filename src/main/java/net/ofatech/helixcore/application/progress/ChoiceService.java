@@ -13,7 +13,10 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
@@ -72,23 +75,29 @@ public final class ChoiceService implements ChoicesApi {
             return known;
         }
         Choice choice = known.value();
-        synchronized (this) {
-            if (!choice.open() && !of(player).unlocked().contains(choice.id())) {
-                return Result.failure(
-                        Error.forbidden("Choice.Locked", "You have not unlocked " + choice.name() + " yet."));
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!choice.open() && !of(player).unlocked().contains(choice.id())) {
+                    return Result.failure(
+                            Error.forbidden("Choice.Locked", "You have not unlocked " + choice.name() + " yet."));
+                }
+                save(player, of(player).withActive(choice.group(), choice.id()));
+                give(player, choice.group());
             }
-            save(player, of(player).withActive(choice.group(), choice.id()));
-            powers.set(player, SOURCE + choice.group(), choice.gives());
         }
         signal.accept(player, "choice:" + choice.id());
         return known;
     }
 
     @Override
-    public synchronized void clear(PlayerId player, String group) {
-        if (of(player).active().containsKey(group)) {
-            save(player, of(player).withActive(group, null));
-            powers.set(player, SOURCE + group, List.of());
+    public void clear(PlayerId player, String group) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (of(player).active().containsKey(group)) {
+                    save(player, of(player).withActive(group, null));
+                    give(player, group);
+                }
+            }
         }
     }
 
@@ -98,11 +107,14 @@ public final class ChoiceService implements ChoicesApi {
     }
 
     /** Gives a player who joined what their chosen options give. */
-    public synchronized void load(PlayerId player) {
-        of(player).active().forEach((group, id) -> {
-            Choice choice = choices.get(id);
-            powers.set(player, SOURCE + group, choice == null ? List.of() : choice.gives());
-        });
+    public void load(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                of(player).active().forEach((group, id) -> {
+                    give(player, group);
+                });
+            }
+        }
     }
 
     /** Drops what is kept in memory for a player who left. */
@@ -120,5 +132,15 @@ public final class ChoiceService implements ChoicesApi {
     private void save(PlayerId player, Choice.State next) {
         states.put(player, next);
         store.save(player, next);
+    }
+
+    private void give(PlayerId player, String group) {
+        Later.run(() -> Newest.give(
+                () -> {
+                    String active = of(player).active().get(group);
+                    Choice choice = active == null ? null : choices.get(active);
+                    return choice == null ? List.<Contribution>of() : choice.gives();
+                },
+                gives -> powers.set(player, SOURCE + group, gives)));
     }
 }

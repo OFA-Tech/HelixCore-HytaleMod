@@ -16,6 +16,8 @@ import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -103,8 +105,10 @@ public final class LevelService implements LevelsApi {
     public void onSignal(PlayerId player, String signal, int amount) {
         // A new class or title can open or close the milestones that need it.
         if (signal.startsWith("choice:")) {
-            synchronized (this) {
-                syncMilestones(player);
+            try (var _ = Later.hold()) {
+                synchronized (this) {
+                    syncMilestones(player);
+                }
             }
         }
         Long xp = rewards.get(signal);
@@ -117,17 +121,19 @@ public final class LevelService implements LevelsApi {
     public Leveling.State addXp(PlayerId player, long xp) {
         int gained;
         Leveling.State next;
-        synchronized (this) {
-            Leveling.State before = of(player);
-            next = leveling.gain(before, xp);
-            if (next.equals(before)) {
-                return before;
-            }
-            gained = next.level() - before.level();
-            save(player, next);
-            if (gained > 0) {
-                syncRank(player);
-                syncMilestones(player);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Leveling.State before = of(player);
+                next = leveling.gain(before, xp);
+                if (next.equals(before)) {
+                    return before;
+                }
+                gained = next.level() - before.level();
+                save(player, next);
+                if (gained > 0) {
+                    syncRank(player);
+                    syncMilestones(player);
+                }
             }
         }
         // Outside the lock: a signal may be worth experience itself and come back in here.
@@ -140,16 +146,20 @@ public final class LevelService implements LevelsApi {
     }
 
     @Override
-    public synchronized Result<Leveling.State> spend(PlayerId player, String attributeId, int points) {
-        Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
-        if (attribute == null) {
-            return Result.failure(
-                    Error.notFound("Levels.UnknownAttribute", "There is no attribute " + attributeId + "."));
+    public Result<Leveling.State> spend(PlayerId player, String attributeId, int points) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
+                if (attribute == null) {
+                    return Result.failure(
+                            Error.notFound("Levels.UnknownAttribute", "There is no attribute " + attributeId + "."));
+                }
+                return Leveling.spend(of(player), attribute, points).onSuccess(next -> {
+                    save(player, next);
+                    syncAttributes(player);
+                });
+            }
         }
-        return Leveling.spend(of(player), attribute, points).onSuccess(next -> {
-            save(player, next);
-            syncAttributes(player);
-        });
     }
 
     @Override
@@ -166,10 +176,14 @@ public final class LevelService implements LevelsApi {
     }
 
     /** Gives a player who joined what their attributes and rank give. */
-    public synchronized void load(PlayerId player) {
-        syncAttributes(player);
-        syncRank(player);
-        syncMilestones(player);
+    public void load(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                syncAttributes(player);
+                syncRank(player);
+                syncMilestones(player);
+            }
+        }
     }
 
     /** Drops what is kept in memory for a player who left. */
@@ -183,14 +197,22 @@ public final class LevelService implements LevelsApi {
     }
 
     private void syncAttributes(PlayerId player) {
+        Later.run(() -> Newest.give(() -> givesAttributes(player), gives -> powers.set(player, ATTRIBUTES, gives)));
+    }
+
+    private synchronized List<Contribution> givesAttributes(PlayerId player) {
         List<Contribution> gives = new ArrayList<>();
         for (Attribute attribute : attributes()) {
             gives.addAll(attribute.gives(of(player).attributes().getOrDefault(attribute.id(), 0)));
         }
-        powers.set(player, ATTRIBUTES, gives);
+        return gives;
     }
 
     private void syncMilestones(PlayerId player) {
+        Later.run(() -> Newest.give(() -> givesMilestones(player), gives -> powers.set(player, "milestones", gives)));
+    }
+
+    private synchronized List<Contribution> givesMilestones(PlayerId player) {
         int level = of(player).level();
         List<Contribution> gives = new ArrayList<>();
         for (Leveling.Milestone milestone : milestones.values()) {
@@ -202,10 +224,14 @@ public final class LevelService implements LevelsApi {
                 gives.addAll(milestone.gives());
             }
         }
-        powers.set(player, "milestones", gives);
+        return gives;
     }
 
     private void syncRank(PlayerId player) {
-        powers.set(player, RANK, rank(player).map(Rank::gives).orElse(List.of()));
+        Later.run(() -> Newest.give(() -> givesRank(player), gives -> powers.set(player, RANK, gives)));
+    }
+
+    private synchronized List<Contribution> givesRank(PlayerId player) {
+        return rank(player).map(Rank::gives).orElse(List.of());
     }
 }

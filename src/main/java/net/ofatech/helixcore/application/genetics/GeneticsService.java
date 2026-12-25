@@ -21,6 +21,8 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
@@ -30,6 +32,7 @@ import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Genomes;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.GeneticsStore;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 
@@ -123,8 +126,12 @@ public final class GeneticsService implements GeneticsApi {
      * @param raceId the race's id
      * @return one line to show the player
      */
-    public synchronized String pick(PlayerId player, String raceId) {
-        return pick(player, raceId, Map.of());
+    public String pick(PlayerId player, String raceId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return pick(player, raceId, Map.of());
+            }
+        }
     }
 
     /**
@@ -132,51 +139,73 @@ public final class GeneticsService implements GeneticsApi {
      *
      * @return one line to show the player
      */
-    public synchronized String pick(PlayerId player, String raceId, Map<String, String> choices) {
-        if (!of(player).genome().pairs().isEmpty()) {
-            return "Your character already has its DNA.";
+    public String pick(PlayerId player, String raceId, Map<String, String> choices) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!of(player).genome().pairs().isEmpty()) {
+                    return "Your character already has its DNA.";
+                }
+                Result<Genome> assigned = assign(player, raceId, choices);
+                return assigned.isSuccess()
+                        ? "You are now of the race " + races.get(raceId).name() + "."
+                        : assigned.error().description();
+            }
         }
-        Result<Genome> assigned = assign(player, raceId, choices);
-        return assigned.isSuccess()
-                ? "You are now of the race " + races.get(raceId).name() + "."
-                : assigned.error().description();
     }
 
     @Override
-    public synchronized Result<Genome> assign(PlayerId player, String raceId, Map<String, String> choices) {
-        Race race = raceId == null ? null : races.get(raceId);
-        if (race == null) {
-            return Result.failure(Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+    public Result<Genome> assign(PlayerId player, String raceId, Map<String, String> choices) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Race race = raceId == null ? null : races.get(raceId);
+                if (race == null) {
+                    return Result.failure(Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+                }
+                return Genomes.roll(race, choices, random).onSuccess(genome -> {
+                    temporary.remove(player);
+                    change(
+                            player,
+                            new GeneticState(genome, Map.of(), Set.of(), Optional.empty(), Optional.of(race.id())));
+                });
+            }
         }
-        return Genomes.roll(race, choices, random).onSuccess(genome -> {
-            temporary.remove(player);
-            change(player, new GeneticState(genome, Map.of(), Set.of(), Optional.empty(), Optional.of(race.id())));
-        });
     }
 
     @Override
-    public synchronized Result<Expression> express(PlayerId player, String geneId, Expression state) {
-        return carried(player, geneId).map(gene -> {
-            change(player, of(player).withExpression(geneId, state));
-            return state;
-        });
+    public Result<Expression> express(PlayerId player, String geneId, Expression state) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return carried(player, geneId).map(gene -> {
+                    change(player, of(player).withExpression(geneId, state));
+                    return state;
+                });
+            }
+        }
     }
 
     @Override
-    public synchronized Result<Expression> expressFor(PlayerId player, String geneId, Expression state, Duration time) {
-        return carried(player, geneId).map(gene -> {
-            temporary
-                    .computeIfAbsent(player, id -> new HashMap<>())
-                    .put(geneId, new Temporary(state, clock.instant().plus(time)));
-            sync(player);
-            return state;
-        });
+    public Result<Expression> expressFor(PlayerId player, String geneId, Expression state, Duration time) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return carried(player, geneId).map(gene -> {
+                    temporary
+                            .computeIfAbsent(player, id -> new HashMap<>())
+                            .put(geneId, new Temporary(state, clock.instant().plus(time)));
+                    sync(player);
+                    return state;
+                });
+            }
+        }
     }
 
     @Override
-    public synchronized void reveal(PlayerId player, String geneId) {
-        if (of(player).genome().pairs().containsKey(geneId)) {
-            change(player, of(player).withRevealed(geneId));
+    public void reveal(PlayerId player, String geneId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (of(player).genome().pairs().containsKey(geneId)) {
+                    change(player, of(player).withRevealed(geneId));
+                }
+            }
         }
     }
 
@@ -185,40 +214,52 @@ public final class GeneticsService implements GeneticsApi {
      *
      * @return the new genome, or why it could not be rolled
      */
-    public synchronized Result<Genome> reroll(PlayerId player, String geneId) {
-        Race race = of(player).race().map(races::get).orElse(null);
-        Optional<Genome.Pair> pair = race == null ? Optional.empty() : Genomes.reroll(race, geneId, random);
-        if (pair.isEmpty()) {
-            return Result.failure(
-                    Error.conflict("Genetics.NotRolled", "The gene " + geneId + " is not one your race rolls."));
-        }
-        Genome next = of(player).genome().with(geneId, pair.get());
-        change(player, of(player).withGenome(next));
-        return Result.success(next);
-    }
-
-    @Override
-    public synchronized Result<Genome> mutate(PlayerId player, String geneId, String first, String second) {
-        Gene gene = geneId == null ? null : genes.get(geneId);
-        if (gene == null) {
-            return Result.failure(Error.notFound("Genetics.UnknownGene", "There is no gene " + geneId + "."));
-        }
-        for (String allele : new String[] {first, second}) {
-            if (allele == null || gene.allele(allele).isEmpty()) {
-                return Result.failure(
-                        Error.notFound("Genetics.UnknownAllele", "Gene " + geneId + " has no allele " + allele + "."));
+    public Result<Genome> reroll(PlayerId player, String geneId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Race race = of(player).race().map(races::get).orElse(null);
+                Optional<Genome.Pair> pair = race == null ? Optional.empty() : Genomes.reroll(race, geneId, random);
+                if (pair.isEmpty()) {
+                    return Result.failure(Error.conflict(
+                            "Genetics.NotRolled", "The gene " + geneId + " is not one your race rolls."));
+                }
+                Genome next = of(player).genome().with(geneId, pair.get());
+                change(player, of(player).withGenome(next));
+                return Result.success(next);
             }
         }
-        Genome next = of(player).genome().with(geneId, new Genome.Pair(first, second));
-        change(player, of(player).withGenome(next));
-        return Result.success(next);
     }
 
     @Override
-    public synchronized Genome transmit(PlayerId giver, PlayerId receiver, Collection<String> geneIds) {
-        Genome next = Genomes.transmit(of(giver).genome(), of(receiver).genome(), geneIds, random);
-        change(receiver, of(receiver).withGenome(next).withSire(giver.value()));
-        return next;
+    public Result<Genome> mutate(PlayerId player, String geneId, String first, String second) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Gene gene = geneId == null ? null : genes.get(geneId);
+                if (gene == null) {
+                    return Result.failure(Error.notFound("Genetics.UnknownGene", "There is no gene " + geneId + "."));
+                }
+                for (String allele : new String[] {first, second}) {
+                    if (allele == null || gene.allele(allele).isEmpty()) {
+                        return Result.failure(Error.notFound(
+                                "Genetics.UnknownAllele", "Gene " + geneId + " has no allele " + allele + "."));
+                    }
+                }
+                Genome next = of(player).genome().with(geneId, new Genome.Pair(first, second));
+                change(player, of(player).withGenome(next));
+                return Result.success(next);
+            }
+        }
+    }
+
+    @Override
+    public Genome transmit(PlayerId giver, PlayerId receiver, Collection<String> geneIds) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Genome next = Genomes.transmit(of(giver).genome(), of(receiver).genome(), geneIds, random);
+                change(receiver, of(receiver).withGenome(next).withSire(giver.value()));
+                return next;
+            }
+        }
     }
 
     @Override
@@ -227,12 +268,20 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     @Override
-    public synchronized void adopt(PlayerId player, Genome genome) {
-        temporary.remove(player);
-        change(
-                player,
-                new GeneticState(
-                        Guard.notNull(genome, "genome"), Map.of(), Set.of(), Optional.empty(), Optional.empty()));
+    public void adopt(PlayerId player, Genome genome) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                temporary.remove(player);
+                change(
+                        player,
+                        new GeneticState(
+                                Guard.notNull(genome, "genome"),
+                                Map.of(),
+                                Set.of(),
+                                Optional.empty(),
+                                Optional.empty()));
+            }
+        }
     }
 
     @Override
@@ -255,23 +304,32 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     @Override
-    public synchronized Result<Genome> assignMixed(PlayerId player, List<String> raceIds, Map<String, String> choices) {
-        List<Race> parents = new java.util.ArrayList<>();
-        for (String raceId : raceIds) {
-            Race race = raceId == null ? null : races.get(raceId);
-            if (race == null) {
-                return Result.failure(Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+    public Result<Genome> assignMixed(PlayerId player, List<String> raceIds, Map<String, String> choices) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                List<Race> parents = new java.util.ArrayList<>();
+                for (String raceId : raceIds) {
+                    Race race = raceId == null ? null : races.get(raceId);
+                    if (race == null) {
+                        return Result.failure(
+                                Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+                    }
+                    parents.add(race);
+                }
+                return Genomes.mixed(parents, choices, random).onSuccess(genome -> {
+                    temporary.remove(player);
+                    // Kept as every race it came from, joined, so that what a character started as can still be told.
+                    change(
+                            player,
+                            new GeneticState(
+                                    genome,
+                                    Map.of(),
+                                    Set.of(),
+                                    Optional.empty(),
+                                    Optional.of(String.join("+", raceIds))));
+                });
             }
-            parents.add(race);
         }
-        return Genomes.mixed(parents, choices, random).onSuccess(genome -> {
-            temporary.remove(player);
-            // Kept as every race it came from, joined, so that what a character started as can still be told.
-            change(
-                    player,
-                    new GeneticState(
-                            genome, Map.of(), Set.of(), Optional.empty(), Optional.of(String.join("+", raceIds))));
-        });
     }
 
     /**
@@ -279,20 +337,26 @@ public final class GeneticsService implements GeneticsApi {
      *
      * @return one line to show the player
      */
-    public synchronized String pick(PlayerId player, List<String> raceIds, Map<String, String> choices) {
-        if (raceIds.size() == 1) {
-            return pick(player, raceIds.get(0), choices);
+    public String pick(PlayerId player, List<String> raceIds, Map<String, String> choices) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (raceIds.size() == 1) {
+                    return pick(player, raceIds.get(0), choices);
+                }
+                if (!of(player).genome().pairs().isEmpty()) {
+                    return "Your character already has its DNA.";
+                }
+                Result<Genome> assigned = assignMixed(player, raceIds, choices);
+                return assigned.isSuccess()
+                        ? "Your blood is of "
+                                + String.join(
+                                        " and ",
+                                        raceIds.stream()
+                                                .map(id -> races.get(id).name())
+                                                .toList()) + "."
+                        : assigned.error().description();
+            }
         }
-        if (!of(player).genome().pairs().isEmpty()) {
-            return "Your character already has its DNA.";
-        }
-        Result<Genome> assigned = assignMixed(player, raceIds, choices);
-        return assigned.isSuccess()
-                ? "Your blood is of "
-                        + String.join(
-                                " and ",
-                                raceIds.stream().map(id -> races.get(id).name()).toList()) + "."
-                : assigned.error().description();
     }
 
     @Override
@@ -344,17 +408,23 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     /** Gives a player who joined what their DNA gives them. */
-    public synchronized void load(PlayerId player) {
-        sync(player);
+    public void load(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                sync(player);
+            }
+        }
     }
 
     /** Ends temporary expressions whose time is up and checks the triggers; called every second. */
     public void tick() {
         Instant now = clock.instant();
         Map<PlayerId, Set<String>> carried = new HashMap<>();
-        synchronized (this) {
-            for (PlayerId player : states.keySet()) {
-                carried.put(player, Set.copyOf(of(player).genome().pairs().keySet()));
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                for (PlayerId player : states.keySet()) {
+                    carried.put(player, Set.copyOf(of(player).genome().pairs().keySet()));
+                }
             }
         }
         // Asked outside the lock: a condition may wait for the player's world, which may want this lock.
@@ -368,19 +438,21 @@ public final class GeneticsService implements GeneticsApi {
             }
             holding.put(player, held);
         });
-        synchronized (this) {
-            holding.forEach((player, held) -> {
-                // Not one who left while the conditions were asked.
-                if (states.containsKey(player) && !held.equals(triggered.getOrDefault(player, Map.of()))) {
-                    triggered.put(player, held);
-                    sync(player);
-                }
-            });
-            temporary.forEach((player, byGene) -> {
-                if (byGene.values().removeIf(entry -> !now.isBefore(entry.until()))) {
-                    sync(player);
-                }
-            });
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                holding.forEach((player, held) -> {
+                    // Not one who left while the conditions were asked.
+                    if (states.containsKey(player) && !held.equals(triggered.getOrDefault(player, Map.of()))) {
+                        triggered.put(player, held);
+                        sync(player);
+                    }
+                });
+                temporary.forEach((player, byGene) -> {
+                    if (byGene.values().removeIf(entry -> !now.isBefore(entry.until()))) {
+                        sync(player);
+                    }
+                });
+            }
         }
     }
 
@@ -415,9 +487,14 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     private void sync(PlayerId player) {
-        powers.set(
-                player,
-                SOURCE,
-                of(player).genome().phenotype(current(player), id -> Optional.ofNullable(genes.get(id))));
+        of(player);
+        Later.run(() -> Newest.give(() -> gives(player), gives -> powers.set(player, SOURCE, gives)));
+    }
+
+    // Nothing for a player who left meanwhile.
+    private synchronized List<Contribution> gives(PlayerId player) {
+        return states.containsKey(player)
+                ? of(player).genome().phenotype(current(player), id -> Optional.ofNullable(genes.get(id)))
+                : List.of();
     }
 }
