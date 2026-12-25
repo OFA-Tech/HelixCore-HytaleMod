@@ -1,4 +1,5 @@
 import java.time.Duration
+import java.util.zip.ZipFile
 plugins {
     java
     `maven-publish`
@@ -34,6 +35,8 @@ hytaleTools {
     patchline = prop("patchline")
     injectServerJavadocsIntoSources = prop("injectServerJavadocsIntoSources").toBoolean()
     generateAssetsBinary = prop("generateAssetsBinary").toBoolean()
+    // Code of another project that the plugin packs into the jar by default. We do not use it.
+    bundleAssetEditorRuntime = false
     findProperty("hytaleHomeOverride")?.let { hytaleHomeOverride = it.toString() }
 }
 
@@ -104,6 +107,33 @@ tasks.matching { it.name == "prepareRunServer" }.configureEach {
 tasks.named<Jar>("jar") {
     archiveBaseName.set(prop("mod_name"))
     archiveVersion.set(prop("version"))
+}
+
+// The MIT license asks for its text in every copy.
+tasks.withType<Jar>().configureEach {
+    from("LICENSE") { into("META-INF") }
+}
+
+// We ship no library: a class from anywhere else is someone's code going out without its licence.
+val checkJar by tasks.registering {
+    val jar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    val license = layout.projectDirectory.file("LICENSE").asFile
+    inputs.files(jar, license)
+    doLast {
+        ZipFile(jar.get().asFile).use { zip ->
+            val packed = zip.getEntry("META-INF/LICENSE")?.let { zip.getInputStream(it).readBytes() }
+            check(packed != null && packed.contentEquals(license.readBytes())) {
+                "The jar must hold the project's LICENSE as META-INF/LICENSE"
+            }
+            val foreign = zip.entries().asSequence().map { it.name }
+                .filter { it.endsWith(".class") && !it.startsWith("net/ofatech/helixcore/") }.toList()
+            check(foreign.isEmpty()) { "The jar must hold only our own classes, not $foreign" }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(checkJar)
 }
 
 publishing {
