@@ -60,6 +60,20 @@ public final class ShopService implements ShopApi {
         if (offer == null) {
             return Result.failure(Error.notFound("Shop.Unknown", "The shop does not sell " + offerId + "."));
         }
+        // One purchase per player at a time; no lock is held, as charging waits for the buyer's world.
+        if (!buyers.add(player)) {
+            return Result.failure(Error.conflict("Shop.Busy", "Your last purchase is still being made."));
+        }
+        try {
+            return sell(player, offer);
+        } finally {
+            buyers.remove(player);
+        }
+    }
+
+    private final java.util.Set<PlayerId> buyers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private Result<Offer> sell(PlayerId player, Offer offer) {
         // The charge decides: it checks and takes in one step.
         if (!energy.spend(player, offer.price().resource(), offer.price().amount())) {
             double has = energy.available(player, offer.price().resource());

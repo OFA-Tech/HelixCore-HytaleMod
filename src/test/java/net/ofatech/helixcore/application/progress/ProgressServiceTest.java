@@ -486,4 +486,109 @@ class ProgressServiceTest {
         progress.skills(ANA);
         assertThat(loads[0]).as("read again: nothing was kept for them").isEqualTo(before + 1);
     }
+
+    // A node "leaf" below a free node "root", priced in gold and two items; what runs while the gold is spent is
+    // the test's.
+    private List<String> pricedLeaf(double[] gold, double[] shown, Runnable[] during, List<String> givenBack) {
+        progress.wallet(new Energy() {
+            @Override
+            public double available(PlayerId player, String resource) {
+                return shown[0];
+            }
+
+            @Override
+            public boolean spend(PlayerId player, String resource, double amount) {
+                gold[0] -= amount;
+                if (amount > 0) {
+                    during[0].run();
+                }
+                return true;
+            }
+        });
+        progress.requirements(player -> (Requirement.Facts) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {Requirement.Facts.class},
+                (proxy, method, args) -> method.getName().equals("energy")
+                        ? shown[0]
+                        : java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args)));
+        progress.register(new SkillTree(
+                "demo:paid",
+                "Paid",
+                List.of(
+                        new SkillTree.Node("root", "Root", 0, Set.of(), List.of()),
+                        new SkillTree.Node("leaf", "Leaf", 0, Set.of("root"), List.of())
+                                .withPrice(new net.ofatech.helixcore.domain.model.ability.Cost("gold", 5)))));
+        progress.inventory((net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "count" -> 99;
+                    case "takeAll" -> true;
+                    case "giveAll" -> {
+                        givenBack.add(args[1].toString());
+                        // The ash does not fit any more.
+                        yield ((List<?>) args[1])
+                                .stream()
+                                        .filter(item -> item.toString().contains("ash"))
+                                        .toList();
+                    }
+                    default -> method.getReturnType() == boolean.class ? false : java.util.Optional.empty();
+                }));
+        progress.price(
+                "demo:paid",
+                "leaf",
+                List.of(
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 2),
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost("ash", 1)));
+        assertThat(progress.buy(ANA, "demo:paid", "root").isSuccess()).isTrue();
+        List<String> log = new java.util.ArrayList<>();
+        progress.log(log::add);
+        return log;
+    }
+
+    @Test
+    void aSecondPurchaseWaitsForTheFirst() {
+        double[] gold = {100};
+        Runnable[] during = {() -> {}};
+        List<String> second = new java.util.ArrayList<>();
+        pricedLeaf(gold, new double[] {100}, during, new java.util.ArrayList<>());
+        during[0] =
+                () -> second.add(progress.buy(ANA, "demo:paid", "leaf").error().code());
+
+        assertThat(progress.buy(ANA, "demo:paid", "leaf").isSuccess()).isTrue();
+
+        assertThat(second).containsExactly("Skills.Busy");
+        assertThat(gold[0]).isEqualTo(95);
+    }
+
+    @Test
+    void aPurchaseWithTooLittleEnergyTakesNothing() {
+        double[] gold = {100};
+        List<String> givenBack = new java.util.ArrayList<>();
+        pricedLeaf(gold, new double[] {4}, new Runnable[] {() -> {}}, givenBack);
+
+        assertThat(progress.buy(ANA, "demo:paid", "leaf").error().code()).isEqualTo("Skills.NotEnoughEnergy");
+
+        assertThat(gold[0]).isEqualTo(100);
+        assertThat(givenBack).isEmpty();
+    }
+
+    @Test
+    void aRespecDuringThePurchaseGivesBackTheEnergyAndEveryItemAndNamesWhatDidNotFit() {
+        double[] gold = {100};
+        Runnable[] during = {() -> {}};
+        List<String> givenBack = new java.util.ArrayList<>();
+        List<String> log = pricedLeaf(gold, new double[] {100}, during, givenBack);
+        during[0] = () -> progress.respec(ANA, "demo:paid");
+
+        assertThat(progress.buy(ANA, "demo:paid", "leaf").isSuccess()).isFalse();
+
+        assertThat(gold[0]).isEqualTo(100);
+        assertThat(givenBack).singleElement().asString().contains("bone", "ash");
+        assertThat(log)
+                .singleElement()
+                .asString()
+                .contains("ash", "could not be given back")
+                .doesNotContain("bone");
+    }
 }

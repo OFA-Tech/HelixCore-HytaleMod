@@ -48,7 +48,9 @@ public interface ShopApi {
      *
      * @param player the buyer
      * @param offerId the offer's id
-     * @return the offer, or {@code Shop.Unknown} or {@code Shop.CannotAfford}
+     * @return the offer, or {@code Shop.Unknown}, {@code Shop.CannotAfford},
+     * {@code Shop.Busy} while their last purchase is still being made, or {@code Shop.Failed} when the price was
+     * paid and the offer may not have arrived in full
      */
     Result<Offer> buy(PlayerId player, String offerId);
 }

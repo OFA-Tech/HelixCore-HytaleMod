@@ -681,4 +681,38 @@ class SystemServicesTest {
         summons.dismiss(ANA);
         assertThat(summons.call(ANA, "demo:shadow-wolf").isSuccess()).isTrue();
     }
+
+    @Test
+    void aSecondPurchaseWaitsForTheFirstAndAnotherPlayerDoesNot() {
+        List<String> answers = new ArrayList<>();
+        ShopService[] shop = new ShopService[1];
+        PlayerId other = PlayerId.of(java.util.UUID.randomUUID());
+        shop[0] = new ShopService(
+                TestTables.fresh(),
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (answers.isEmpty() && player.equals(ANA)) {
+                            var again = shop[0].buy(ANA, "demo:potion");
+                            answers.add(
+                                    again.isSuccess() ? "bought" : again.error().code());
+                            answers.add(shop[0].buy(other, "demo:potion").isSuccess() ? "bought" : "refused");
+                        }
+                        return true;
+                    }
+                },
+                (player, actions) -> {},
+                (player, signal) -> {});
+        shop[0].register(new Offer("demo:potion", "Potion", new Cost("gold", 50), List.of()));
+
+        assertThat(shop[0].buy(ANA, "demo:potion").isSuccess()).isTrue();
+
+        assertThat(answers).containsExactly("Shop.Busy", "bought");
+        assertThat(shop[0].buy(ANA, "demo:potion").isSuccess()).as("free again").isTrue();
+    }
 }
