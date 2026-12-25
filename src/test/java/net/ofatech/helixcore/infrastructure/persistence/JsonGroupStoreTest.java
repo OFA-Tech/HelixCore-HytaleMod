@@ -395,6 +395,59 @@ class JsonGroupStoreTest {
         assertThat(groups.waiting(PlayerId.of(BO))).isPresent();
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"first\":\"g1\",\"kind\":\"WAR\",\"since\":8}",
+                "{\"first\":{},\"second\":\"g1\",\"kind\":\"WAR\",\"since\":8}"
+            })
+    void aDamagedWarWithOneReadableSideCountsAgainstItAndBarsNewWars(String war) throws IOException {
+        written("\"relations\":[" + war + "]");
+        GroupService groups = service();
+
+        assertThat(groups.damaged().warsUnread()).isTrue();
+        assertThat(groups.war(PlayerId.of(CY), "g2", "g1").error().code()).isEqualTo("Group.WarsUnread");
+        assertThat(groups.factions()
+                        .invite(PlayerId.of(CY), "g2", "g1", "Pact")
+                        .error()
+                        .code())
+                .isEqualTo("Group.WarsUnread");
+        groups.leave(PlayerId.of(BO), "g1").value();
+        assertThat(groups.waiting(PlayerId.of(BO))).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"relations\":{\"odd\":1}", "\"factions\":\"by hand\""})
+    void aWarListThatCannotBeReadBarsNewWarsAndJoiningAFaction(String part) throws IOException {
+        written(part);
+        GroupService groups = service();
+
+        assertThat(groups.damaged().warsUnread()).isTrue();
+        assertThat(groups.war(PlayerId.of(CY), "g2", "g1").error().code()).isEqualTo("Group.WarsUnread");
+        assertThat(groups.factions()
+                        .invite(PlayerId.of(CY), "g2", "g1", "Pact")
+                        .error()
+                        .code())
+                .isEqualTo("Group.WarsUnread");
+    }
+
+    @Test
+    void someoneWhoWaitsForAWarKeepsWaitingWhileTheWarsCannotAllBeRead() throws IOException {
+        written("""
+                "relations":[{"first":"g1","kind":"WAR","since":8}],
+                "waiting":{"%s":{"wars":["g1|g2|8"],"chosenAt":0}}""".formatted(BO));
+
+        assertThat(service().waiting(PlayerId.of(BO))).isPresent();
+    }
+
+    @Test
+    void aDamagedWarWithBothSidesReadableBarsOnlyThem() throws IOException {
+        written("""
+                "relations":[{"first":"g1","second":"g9","kind":"WAR","since":8,"by":"g1","startsAt":90}]""");
+
+        assertThat(service().damaged().warsUnread()).isFalse();
+    }
+
     // Ana leads g1 with Bo, whose main group it is not; g9 cannot be read.
     private void written(String more) {
         saves.file(file, JsonGroupStore.FORMAT).write("""

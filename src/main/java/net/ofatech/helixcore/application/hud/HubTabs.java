@@ -1232,6 +1232,9 @@ public final class HubTabs {
         if (groups.waiting() > 0) {
             lines.add("In groups.json, waits for a main group that name no player: " + groups.waiting() + ".");
         }
+        if (groups.warsUnread()) {
+            lines.add("A war in groups.json cannot be read, so no group can join a faction or declare war.");
+        }
         if (groups.endedGroupsWait()) {
             lines.add("Contracts of ended groups wait until groups.json is repaired.");
         }

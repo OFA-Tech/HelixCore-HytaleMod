@@ -342,6 +342,10 @@ final class Factions implements FactionsApi {
 
     // Why these two cannot be in a faction together, whatever their factions are now.
     private Optional<Error> barred(Group one, Group other) {
+        Optional<Error> unread = groups.warsUnread();
+        if (unread.isPresent()) {
+            return unread;
+        }
         if (!groups.type(one).war() || !groups.type(other).war()) {
             return Optional.of(Error.validation(
                     "Faction.TypeCannotJoin",

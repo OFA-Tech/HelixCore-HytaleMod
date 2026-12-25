@@ -692,6 +692,17 @@ public final class GroupService implements GroupsApi {
                 : Optional.empty();
     }
 
+    /** @return why no war can be declared and no faction joined, while a saved war cannot be told apart */
+    Optional<Error> warsUnread() {
+        return store.warsUnread()
+                ? Optional.of(Error.conflict(
+                        "Group.WarsUnread",
+                        Text.key(
+                                "helixcore.refusal.wars_unread",
+                                "A saved war cannot be read; an admin must repair it first.")))
+                : Optional.empty();
+    }
+
     /** Saves a change to the factions and then tells of it. */
     void changedFactions() {
         save();
@@ -868,6 +879,10 @@ public final class GroupService implements GroupsApi {
         if (!theirs.isSuccess()) {
             return theirs;
         }
+        Optional<Error> unread = warsUnread();
+        if (unread.isPresent()) {
+            return Result.failure(unread.get());
+        }
         if (!warRules.allowed()
                 || !type(groups.get(groupId)).war()
                 || !type(theirs.value()).war()) {
@@ -1015,7 +1030,9 @@ public final class GroupService implements GroupsApi {
             UUID player = entry.getKey();
             Waiting before = entry.getValue();
             Set<String> wars = new HashSet<>(before.wars());
-            wars.retainAll(running);
+            if (!store.warsUnread()) {
+                wars.retainAll(running);
+            }
             List<Group> all = shownOf(player);
             if (mainOf(player) != null) {
                 // Only a save changed by hand has both.
@@ -1102,7 +1119,8 @@ public final class GroupService implements GroupsApi {
                 store.heldFactions(),
                 store.namelessWaiting(),
                 store.nameless(),
-                store.setAside());
+                store.setAside(),
+                store.warsUnread());
     }
 
     @Override

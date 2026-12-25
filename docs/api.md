@@ -213,7 +213,9 @@ When `contracts.json` cannot be read, nobody joins a faction and a faction canno
 (`Faction.ContractsUnread`); wars between lone groups go on. A single damaged contract stops only a join or a faction
 war between the groups it names, and one whose groups cannot be read stops all of them.
 `api.groups().damaged()` and `api.contracts().damaged()` count what cannot be read. A group whose saved faction cannot be read starts no new
-war, relationship or contract (`Faction.Damaged`). `Faction.ContractsUnread` for one pair of groups tells a player that
+war, relationship or contract (`Faction.Damaged`). While a saved war names fewer than two sides that can be read, or the
+relationships or factions cannot be read at all, no war is declared and no faction is joined (`Group.WarsUnread`, and
+`damaged().warsUnread()`). `Faction.ContractsUnread` for one pair of groups tells a player that
 some damaged contract names both of them. A war that cannot be read still counts for joining, leaving and waiting. A
 saved wait that cannot be read is kept: its player waits until every war there was at the start is over. A save file
 that cannot be read is first copied to `.broken` (then `.broken-2` and so on) and is not written over without a copy.

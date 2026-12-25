@@ -21,6 +21,11 @@ public interface GroupStore {
      */
     boolean unread(String groupId);
 
+    /** @return whether there may be wars that cannot be read, between groups that cannot be told */
+    default boolean warsUnread() {
+        return false;
+    }
+
     /**
      * @return whether that group is in a faction that is damaged in the save, so it must not join another
      */

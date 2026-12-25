@@ -57,12 +57,14 @@ public final class JsonGroupStore implements GroupStore {
 
     /** Whether any group may be missing, because the save or an entry's id could not be read. */
     private volatile boolean anyUnread;
+    // The relationships or the factions are no list, so there may be wars in there.
+    private boolean partUnread;
 
     /** Waits that cannot be read, by the key they had; a player's goes once they are released. */
     private final Map<String, JsonElement> keptWaiting = new HashMap<>();
 
     // Worked out by load and read without the lock, which is held while the file is written.
-    private volatile Held held = new Held(Set.of(), Set.of(), Map.of(), Set.of(), 0, 0, 0, false);
+    private volatile Held held = new Held(Set.of(), Set.of(), Map.of(), Set.of(), 0, 0, 0, false, false);
     // Whether the file could be neither read nor copied, so that writing over it would lose it.
     private boolean uncopied;
     private volatile String setAside = "";
@@ -89,6 +91,7 @@ public final class JsonGroupStore implements GroupStore {
         keptRelations.clear();
         keptFactions.clear();
         heldBack.clear();
+        partUnread = false;
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         kept = switch (save.state()) {
@@ -205,6 +208,7 @@ public final class JsonGroupStore implements GroupStore {
         wrongShape(part);
         // No id can be read in there, so no group is taken to be free of a war or a faction.
         anyUnread = true;
+        partUnread = true;
         setAside = (setAside + " In " + file.getFileName() + ", the " + part
                         + " could not be read; they are kept as they are.")
                 .strip();
@@ -284,27 +288,30 @@ public final class JsonGroupStore implements GroupStore {
             int namelessWaiting,
             int groups,
             int factions,
-            boolean nameless) {}
+            boolean nameless,
+            boolean warsUnread) {}
 
     // What the load left out, for the questions that must not wait for a write.
     private void publish() {
         Map<String, Set<String>> wars = new HashMap<>();
         Set<String> ids = damagedIds();
+        boolean warsUnread = partUnread;
         for (JsonElement entry : keptRelations) {
-            Relation relation;
-            try {
-                relation = GSON.fromJson(entry, Relation.class);
-            } catch (RuntimeException e) {
-                // One that cannot be read at all has no id to wait for.
+            if (!(entry instanceof JsonObject relation)
+                    || !text(relation, "kind").equals(Optional.of(Relation.Kind.WAR.name()))) {
                 continue;
             }
-            if (relation.kind() != Relation.Kind.WAR) {
-                continue;
-            }
-            for (String side : List.of(relation.first(), relation.second())) {
-                wars.computeIfAbsent(side, key -> new HashSet<>()).add(relation.id());
+            List<String> sides = Stream.of("first", "second")
+                    .flatMap(key -> text(relation, key).stream())
+                    .toList();
+            warsUnread |= sides.size() < 2;
+            // As Relation.id(), so who waited for it before the damage still does.
+            String id = String.join("|", sides) + "|"
+                    + (relation.get("since") instanceof JsonPrimitive since ? since.getAsString() : "");
+            for (String side : sides) {
+                wars.computeIfAbsent(side, key -> new HashSet<>()).add(id);
                 for (String member : membersOfHeld(side)) {
-                    wars.computeIfAbsent(member, key -> new HashSet<>()).add(relation.id());
+                    wars.computeIfAbsent(member, key -> new HashSet<>()).add(id);
                 }
             }
         }
@@ -318,7 +325,14 @@ public final class JsonGroupStore implements GroupStore {
                         .count(),
                 damagedGroups.size(),
                 keptFactions.size(),
-                ids.size() < damagedGroups.size());
+                ids.size() < damagedGroups.size(),
+                warsUnread);
+    }
+
+    private static Optional<String> text(JsonObject entry, String key) {
+        return entry.get(key) instanceof JsonPrimitive value && value.isString()
+                ? Optional.of(value.getAsString())
+                : Optional.empty();
     }
 
     // The groups of a faction that is held back.
@@ -344,6 +358,11 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public boolean unread(String groupId) {
         return anyUnread || held.ids().contains(groupId) || held.nameless();
+    }
+
+    @Override
+    public boolean warsUnread() {
+        return held.warsUnread();
     }
 
     @Override
