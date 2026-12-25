@@ -90,6 +90,46 @@ class AbilityServiceTest {
                 "demo:uppercut"));
     }
 
+    private static void untilStopped(Thread thread) {
+        while (thread.getState() != Thread.State.BLOCKED && thread.getState() != Thread.State.TERMINATED) {
+            Thread.onSpinWait();
+        }
+    }
+
+    @Test
+    void leavingWaitsForWhoeverHoldsTheSession() throws InterruptedException {
+        Thread leaving = new Thread(() -> abilities.forget(ANA));
+        List<Thread.State> seen = new ArrayList<>();
+        store.during = () -> {
+            leaving.start();
+            untilStopped(leaving);
+            seen.add(leaving.getState());
+        };
+
+        abilities.grant(ANA, "demo:jab");
+        leaving.join();
+
+        assertThat(seen).containsExactly(Thread.State.BLOCKED);
+    }
+
+    @Test
+    void aSessionThatWasLeftSavesNothing() throws InterruptedException {
+        abilities.grant(ANA, "demo:aura");
+        abilities.use(ANA, "demo:aura");
+        Thread late = new Thread(() -> abilities.switchOff(ANA, "demo:aura"));
+        store.during = () -> {
+            late.start();
+            untilStopped(late);
+            abilities.forget(ANA);
+            abilities.grant(ANA, "demo:kick");
+        };
+
+        abilities.grant(ANA, "demo:jab");
+        late.join();
+
+        assertThat(store.saved.get(ANA).granted()).contains("demo:kick");
+    }
+
     @Test
     void aCheckRefusesAUseButNeverTurningAToggleOff() {
         register(abilities);
@@ -661,9 +701,17 @@ class AbilityServiceTest {
             return saved.getOrDefault(player, PlayerAbilities.EMPTY);
         }
 
+        // Runs once, inside the next save: the saving player's session is locked there.
+        Runnable during;
+
         @Override
         public void save(PlayerId player, PlayerAbilities abilities) {
             saved.put(player, abilities);
+            Runnable now = during;
+            during = null;
+            if (now != null) {
+                now.run();
+            }
         }
     }
 

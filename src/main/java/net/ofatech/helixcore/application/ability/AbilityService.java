@@ -910,7 +910,13 @@ public final class AbilityService implements AbilitiesApi {
 
     /** Drops what is kept in memory for a player who left; everything saved stays saved. */
     public void forget(PlayerId player) {
-        sessions.remove(player);
+        Session session = sessions.get(player);
+        if (session != null) {
+            // Under its lock: whoever holds it may still save, and finds itself left once it asks again.
+            synchronized (session) {
+                sessions.remove(player, session);
+            }
+        }
     }
 
     public List<Ability> registered() {
@@ -979,6 +985,10 @@ public final class AbilityService implements AbilitiesApi {
     // With the session's lock held. What is queued in `after` runs once it is let go: listeners, abilities and
     // signals reach other services and mods, and those may hold a lock of their own while asking for this one.
     private void change(PlayerId player, Session session, PlayerAbilities next, List<Runnable> after) {
+        // Left meanwhile: what this session holds is old and must not be saved over the next one.
+        if (sessions.get(player) != session) {
+            return;
+        }
         session.saved = next;
         session.ownedNow = session.owned();
         store.save(player, next);
