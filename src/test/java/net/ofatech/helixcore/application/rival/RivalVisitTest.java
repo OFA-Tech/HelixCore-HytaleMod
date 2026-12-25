@@ -476,6 +476,18 @@ class RivalVisitTest {
     void theLastDefeatPaysItsPlayerAndThoseWhoFoughtOrHealed() {
         UUID body = lastVisit();
         hit(body, ANA, false);
+        synchronized (rivals) {
+            Thread healing = new Thread(() -> rivals.healed(BO, ANA));
+            healing.start();
+            try {
+                healing.join(200);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            assertThat(healing.isAlive())
+                    .as("it waits for whoever changes the visits")
+                    .isTrue();
+        }
         rivals.healed(BO, ANA);
         rivals.healed(PlayerId.of(new UUID(0, 9)), CY);
 

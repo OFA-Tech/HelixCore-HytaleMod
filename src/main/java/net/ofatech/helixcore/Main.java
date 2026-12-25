@@ -538,6 +538,8 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
                 powers);
         equipment.log(line -> getLogger().at(Level.WARNING).log(line));
+        net.ofatech.helixcore.application.Newest.log(
+                line -> getLogger().at(Level.WARNING).log(line));
         equipment.upgrades(
                 new JsonStateStore<>(
                         data,

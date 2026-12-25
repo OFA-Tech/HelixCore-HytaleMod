@@ -515,7 +515,7 @@ public final class RivalService implements RivalsApi {
         }
     }
 
-    public void healed(PlayerId healer, PlayerId healed) {
+    public synchronized void healed(PlayerId healer, PlayerId healed) {
         for (Visit visit : visits.values()) {
             if (visit.player.equals(healed) || visit.attackers.contains(healed)) {
                 visit.healers.add(healer);

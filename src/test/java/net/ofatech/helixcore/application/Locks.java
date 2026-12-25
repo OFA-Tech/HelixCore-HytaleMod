@@ -17,7 +17,7 @@ public final class Locks {
                         .getThreadInfo(new long[] {Thread.currentThread().threadId()}, true, false)[0]
                         .getLockedMonitors())
                 .map(monitor -> monitor.getLockedStackFrame().getClassName() + " on " + monitor.getClassName())
-                .filter(name -> name.startsWith("net.ofatech.helixcore.application."))
+                .filter(name -> name.startsWith("net.ofatech.helixcore."))
                 .toList();
     }
 

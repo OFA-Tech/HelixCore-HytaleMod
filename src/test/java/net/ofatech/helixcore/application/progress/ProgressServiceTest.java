@@ -105,7 +105,7 @@ class ProgressServiceTest {
     void anAddonIsAskedAboutItsNeedsWithoutTheLock() {
         List<Boolean> locked = new java.util.ArrayList<>();
         progress.requirements(player -> facts(need -> {
-            locked.add(Thread.holdsLock(progress));
+            locked.add(!net.ofatech.helixcore.application.Locks.held().isEmpty());
             return java.util.Optional.empty();
         }));
         Requirement elder =
@@ -275,7 +275,8 @@ class ProgressServiceTest {
         progress.signal(ANA, "demo:fed", 3);
         progress.signal(ANA, "ability:demo:pounce", 1);
         List<String> heard = new java.util.ArrayList<>();
-        progress.onSignal((player, signal, amount) -> heard.add(signal + " " + Thread.holdsLock(progress)));
+        progress.onSignal((player, signal, amount) -> heard.add(
+                signal + " " + !net.ofatech.helixcore.application.Locks.held().isEmpty()));
 
         progress.claim(ANA, "demo:first-hunt");
         progress.claim(ANA, "demo:first-hunt");
@@ -322,7 +323,7 @@ class ProgressServiceTest {
 
             @Override
             public boolean spend(PlayerId player, String resource, double amount) {
-                locked.add(Thread.holdsLock(progress));
+                locked.add(!net.ofatech.helixcore.application.Locks.held().isEmpty());
                 if (refuses[0] || amount < 0 && gold[0] < 0) {
                     return false;
                 }
@@ -351,7 +352,8 @@ class ProgressServiceTest {
                                 return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
                             }
                             // Asking for an energy waits for the player's world.
-                            asked.add(Thread.holdsLock(progress));
+                            asked.add(!net.ofatech.helixcore.application.Locks.held()
+                                    .isEmpty());
                             return 100.0;
                         }));
         progress.addSkillPoints(ANA, 2);

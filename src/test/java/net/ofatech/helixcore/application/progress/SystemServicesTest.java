@@ -386,6 +386,7 @@ class SystemServicesTest {
         assertThat(gold.amount(Resource.State.EMPTY, now)).isZero();
         Map<String, Double> purse = new HashMap<>(Map.of("gold", 70.0));
         List<List<Action>> ran = new ArrayList<>();
+        List<String> underLock = new ArrayList<>();
         ShopService shop = new ShopService(
                 TestTables.fresh(),
                 new Energy() {
@@ -396,6 +397,7 @@ class SystemServicesTest {
 
                     @Override
                     public boolean spend(PlayerId player, String resource, double amount) {
+                        net.ofatech.helixcore.application.Locks.note(underLock, "spend");
                         if (purse.containsKey("refuses") || purse.getOrDefault(resource, 0.0) < amount) {
                             return false;
                         }
@@ -489,6 +491,8 @@ class SystemServicesTest {
         double[] mana = {3, 0};
         List<String> told = new ArrayList<>();
         List<String> locked = new ArrayList<>();
+        boolean[] loaded = {true};
+        List<String> dismissed = new ArrayList<>();
         SummonService partners = new SummonService(
                 TestTables.fresh(),
                 new Summoner() {
@@ -506,12 +510,13 @@ class SystemServicesTest {
                     @Override
                     public java.util.List<Out> out(PlayerId owner, String summonId) {
                         return java.util.Collections.nCopies(
-                                out.getOrDefault(summonId, 0), new Out(java.util.UUID.randomUUID(), null, true));
+                                out.getOrDefault(summonId, 0), new Out(java.util.UUID.randomUUID(), null, loaded[0]));
                     }
 
                     @Override
                     public void dismiss(PlayerId owner, java.util.UUID body) {
                         net.ofatech.helixcore.application.Locks.note(locked, "dismiss");
+                        dismissed.add(owner.value().toString());
                     }
 
                     @Override
@@ -610,6 +615,13 @@ class SystemServicesTest {
         assertThat(out).as("it left: the upkeep could not be paid").isEmpty();
         assertThat(carried.get("partner:cat")).isEmpty();
         assertThat(told).containsExactly("Black Cat: You cannot keep it at your side any longer.");
+
+        // Its body is somewhere not loaded: calling it sends that one away first.
+        out.put("cat", 1);
+        loaded[0] = false;
+        mana[0] = 10;
+        partners.call(ANA, "cat");
+        assertThat(dismissed).hasSize(1);
         assertThat(locked).isEmpty();
     }
 

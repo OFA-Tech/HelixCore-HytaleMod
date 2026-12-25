@@ -58,6 +58,7 @@ class AbilityServiceTest {
 
         @Override
         public void onUse(PlayerId player, AbilityUse use) {
+            net.ofatech.helixcore.application.Locks.note(energy.locked, "onUse");
             log.add(id() + " " + use.kind());
         }
 
@@ -65,6 +66,11 @@ class AbilityServiceTest {
         public void onCombo(PlayerId player, ComboMatch match) {
             log.add(id() + " COMBO" + (match.perfect() ? " PERFECT" : ""));
         }
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void nothingLeftTheServiceUnderALock() {
+        net.ofatech.helixcore.application.Locks.assertNone(energy.locked);
     }
 
     @BeforeEach
@@ -595,6 +601,7 @@ class AbilityServiceTest {
             return amounts.getOrDefault(resource, 0.0);
         }
 
+        final List<String> locked = new ArrayList<>();
         boolean refuses;
         int asked;
         // What happens elsewhere while the next charge waits for the player's world.
@@ -602,6 +609,7 @@ class AbilityServiceTest {
 
         @Override
         public boolean spend(PlayerId player, String resource, double amount) {
+            net.ofatech.helixcore.application.Locks.note(locked, "spend");
             Runnable meanwhile = during;
             during = null;
             if (meanwhile != null) {

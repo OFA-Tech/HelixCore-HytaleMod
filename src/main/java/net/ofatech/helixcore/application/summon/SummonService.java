@@ -293,6 +293,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     private Result<Summon> callKind(Turn turn, PlayerId player, Summon summon) {
         UUID away = null;
+        UUID stale = null;
         synchronized (this) {
             int owned = known(turn, player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
             List<Individual> named = of(player).stream()
@@ -305,7 +306,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 Optional<Summoner.Out> unloaded =
                         unnamed.stream().filter(body -> !body.present()).findFirst();
                 if (unloaded.isPresent()) {
-                    summoner.dismiss(player, unloaded.get().body());
+                    stale = unloaded.get().body();
                 } else {
                     // Calling the kind also calls a named one that is not there.
                     away = named.stream()
@@ -319,6 +320,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                     }
                 }
             }
+        }
+        if (stale != null) {
+            summoner.dismiss(player, stale);
         }
         if (away != null) {
             Result<Individual> called = callRecord(turn, player, away);
