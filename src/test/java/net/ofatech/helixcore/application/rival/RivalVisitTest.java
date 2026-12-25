@@ -564,8 +564,11 @@ class RivalVisitTest {
     void itLeavesWithItsPlayer() {
         arrived();
         rivals.left(ANA);
+        var left = grak();
+        rivals.left(ANA);
 
         assertThat(bodies).isEmpty();
+        assertThat(grak()).isEqualTo(left);
         assertThat(grak().state()).isEqualTo(new State.Away());
         assertThat(grak().lastSeen()).isEqualTo(now);
     }

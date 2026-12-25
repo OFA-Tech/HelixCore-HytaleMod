@@ -156,6 +156,21 @@ class FormKeepTest {
     }
 
     @Test
+    void aLeaveToldTwiceKeepsTheFormOnce() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        forms.suspend(ANA);
+        forms.forget(ANA);
+        now = now.plusSeconds(100);
+        forms.suspend(ANA);
+        forms.forget(ANA);
+        forms.joined(ANA);
+        forms.entered(ANA);
+
+        assertThat(forms.remaining(ANA)).contains(Duration.ofSeconds(300));
+    }
+
+    @Test
     void theNextJoinGivesItAgainButChangingWorldsNeverDoes() {
         boolean[] broken = {true};
         forms.register(wolf.keptOnLogout((player, asked) -> {

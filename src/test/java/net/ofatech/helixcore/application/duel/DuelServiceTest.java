@@ -84,6 +84,9 @@ class DuelServiceTest {
         duels.forget(BO);
         assertThat(signals).as("leaving loses").endsWith("1 duel:win", "2 duel:loss");
         assertThat(duels.giveUp(ANA)).isFalse();
+        int told = signals.size();
+        duels.forget(BO);
+        assertThat(signals).as("Hytale can tell of one leave twice").hasSize(told);
     }
 
     @Test

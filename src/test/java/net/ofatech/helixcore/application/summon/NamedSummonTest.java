@@ -601,8 +601,12 @@ class NamedSummonTest {
         everySecond();
 
         summons.forget(ANA);
-
         assertThat(carried.get("partner:cat")).isEmpty();
+        carried.clear();
+        // Hytale can tell of one leave twice.
+        summons.forget(ANA);
+
+        assertThat(carried).isEmpty();
     }
 
     @Test
