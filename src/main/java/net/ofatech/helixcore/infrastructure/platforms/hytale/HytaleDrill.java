@@ -20,6 +20,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.hud.DrillSession;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 
@@ -95,6 +97,15 @@ public final class HytaleDrill {
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
             commands.append(look.layout("Drill.ui"));
+            commands.set(
+                    "#Strike.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.drill.strike", "Strike")));
+            commands.set(
+                    "#Again.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.drill.again", "Train again")));
+            commands.set(
+                    "#Close.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.drill.leave", "Leave")));
             for (int cell = 0; cell < DrillSession.TRACK; cell++) {
                 commands.append(TRACK, look.layout("DrillCell.ui"));
             }

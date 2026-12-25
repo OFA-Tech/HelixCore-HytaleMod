@@ -11,7 +11,7 @@ $C.@PageOverlay {
     Background: $K.@Cover;
     Padding: (Full: 42);
 
-    Label {
+    Label #Heading {
       Text: "Choose your race";
       Anchor: (Height: 44, Bottom: 8);
       Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);

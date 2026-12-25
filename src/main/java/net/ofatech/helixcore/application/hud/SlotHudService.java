@@ -7,7 +7,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.hud.SlotView;
 import net.ofatech.helixcore.domain.ports.SlotHud;
@@ -86,7 +88,7 @@ public final class SlotHudService {
                             abilities
                                             .find(combo.combo().result())
                                             .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
-                                            .orElse("Combo")
+                                            .orElse(Refusals.said(player, Text.key("helixcore.slots.combo", "Combo")))
                                     + "  " + combo.done() + "/"
                                     + combo.combo().steps().size(),
                             combo.left().toMillis(),

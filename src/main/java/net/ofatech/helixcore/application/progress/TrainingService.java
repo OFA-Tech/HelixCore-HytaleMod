@@ -63,7 +63,8 @@ public final class TrainingService implements TrainingApi {
         }
         pages.accept(
                 player,
-                new DrillSession(drill, System::currentTimeMillis, new Random(), points -> pay(player, drill, points)));
+                new DrillSession(
+                        player, drill, System::currentTimeMillis, new Random(), points -> pay(player, drill, points)));
         return true;
     }
 

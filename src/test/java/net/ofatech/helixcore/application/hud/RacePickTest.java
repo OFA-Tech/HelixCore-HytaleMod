@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class RacePickTest {
 
     @Test
     void aRaceWithNothingToChooseIsStillAskedForOnceMore() {
-        RacePick pick = new RacePick(List.of(HUMAN, ELF));
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(HUMAN, ELF));
 
         assertThat(pick.view().options())
                 .containsExactly(new RacePick.Option("demo:human", "Human"), new RacePick.Option("demo:elf", "Elf"));
@@ -41,7 +42,7 @@ class RacePickTest {
 
     @Test
     void eachChosenGeneIsAskedInIdOrderAndASingleOptionIsNotAsked() {
-        RacePick pick = new RacePick(List.of(HUMAN, ELF));
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(HUMAN, ELF));
 
         assertThat(pick.click("demo:elf")).isEmpty();
         assertThat(pick.view().info()).isEqualTo("Elf: choose your ears.");
@@ -58,7 +59,7 @@ class RacePickTest {
 
     @Test
     void aClickOnSomethingNotShowingChangesNothing() {
-        RacePick pick = new RacePick(List.of(ELF));
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(ELF));
 
         assertThat(pick.click("demo:nope")).isEmpty();
         assertThat(pick.view().options()).containsExactly(new RacePick.Option("demo:elf", "Elf"));
@@ -69,7 +70,7 @@ class RacePickTest {
 
     @Test
     void whereMixingIsAllowedAnotherBloodlineCanBeAddedBeforeTheLastStep() {
-        RacePick pick = new RacePick(List.of(HUMAN, ELF), 2);
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(HUMAN, ELF), 2);
 
         pick.click("demo:human");
         assertThat(pick.view().options())

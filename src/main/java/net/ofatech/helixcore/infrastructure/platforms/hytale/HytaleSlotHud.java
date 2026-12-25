@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 import net.ofatech.helixcore.domain.model.hud.SlotView;
 import net.ofatech.helixcore.domain.model.hud.Theme;
@@ -40,7 +42,7 @@ public final class HytaleSlotHud implements SlotHud {
                 existing.slots = slots;
                 existing.bars = bars;
                 UICommandBuilder commands = new UICommandBuilder();
-                fill(commands, slots, bars, theme.get());
+                fill(player, commands, slots, bars, theme.get());
                 existing.update(false, commands);
             } else {
                 hud.addCustomHud(playerRef, new SlotsHud(playerRef, slots, bars));
@@ -54,7 +56,8 @@ public final class HytaleSlotHud implements SlotHud {
                 player, errors, "the ability slots", (playerRef, hud) -> hud.removeCustomHud(playerRef, KEY));
     }
 
-    private static void fill(UICommandBuilder commands, List<SlotView> slots, List<BarView> bars, Theme theme) {
+    private static void fill(
+            PlayerId reader, UICommandBuilder commands, List<SlotView> slots, List<BarView> bars, Theme theme) {
         HytaleHuds.bars(commands, "#Bars", theme.layout("HudBar.ui"), 240, bars);
         commands.clear(SLOTS);
         for (int index = 0; index < slots.size(); index++) {
@@ -73,19 +76,22 @@ public final class HytaleSlotHud implements SlotHud {
                 commands.set(cell + " #Icon.Background", icon);
             }
             commands.set(cell + " #Label.Text", icon.isEmpty() ? slot.name() : "");
-            commands.set(cell + " #Name.Text", under(slot));
+            commands.set(cell + " #Name.Text", under(reader, slot));
         }
     }
 
     // Under the slot: what the ability is doing, or its name while it is simply ready.
-    private static String under(SlotView slot) {
+    private static String under(PlayerId reader, SlotView slot) {
         return switch (slot.state()) {
-            case EMPTY -> "Empty";
+            case EMPTY -> Refusals.said(reader, Text.key("helixcore.slots.empty", "Empty"));
             case READY -> slot.name();
-            case ON -> "ON";
+            case ON -> Refusals.said(reader, Text.key("helixcore.wheel.on", "ON"));
             case COOLDOWN -> slot.secondsLeft() + "s";
-            case CHARGING -> "Charge " + slot.secondsLeft() + "s";
-            case LOCKED, MISSING -> "Locked";
+            case CHARGING ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.slots.charge", "Charge {seconds}s").with("seconds", slot.secondsLeft()));
+            case LOCKED, MISSING -> Refusals.said(reader, Text.key("helixcore.slots.locked", "Locked"));
         };
     }
 
@@ -103,7 +109,7 @@ public final class HytaleSlotHud implements SlotHud {
         @Override
         protected void build(UICommandBuilder commands) {
             commands.append(theme.get().layout("SlotHud.ui"));
-            fill(commands, slots, bars, theme.get());
+            fill(PlayerId.of(getPlayerRef().getUuid()), commands, slots, bars, theme.get());
         }
     }
 }

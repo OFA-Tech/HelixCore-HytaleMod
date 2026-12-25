@@ -24,6 +24,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 
@@ -100,6 +102,21 @@ public final class HytaleTree {
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
             commands.append(look.layout("Tree.ui"));
+            commands.set(
+                    "#PanLeft.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.tree.left", "Left")));
+            commands.set(
+                    "#PanUp.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.tree.up", "Up")));
+            commands.set(
+                    "#PanDown.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.tree.down", "Down")));
+            commands.set(
+                    "#PanRight.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.tree.right", "Right")));
+            commands.set(
+                    "#Back.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.tree.back", "Back")));
             click(events, "#PanLeft", "pan|-1|0");
             click(events, "#PanRight", "pan|1|0");
             click(events, "#PanUp", "pan|0|-1");
@@ -132,10 +149,15 @@ public final class HytaleTree {
             }
         }
 
-        private static void draw(UICommandBuilder commands, UIEventBuilder events, TreeSession.View view, Theme look) {
+        private void draw(UICommandBuilder commands, UIEventBuilder events, TreeSession.View view, Theme look) {
             commands.set("#Title.Text", view.title());
             commands.set("#Progress.Text", view.progress());
-            commands.set("#Points.Text", view.points() + " skill point(s)");
+            commands.set(
+                    "#Points.Text",
+                    Refusals.said(
+                            player,
+                            Text.key("helixcore.tree.points", "{points} skill point(s)")
+                                    .with("points", view.points())));
             commands.set("#PanLeft.Disabled", !view.left());
             commands.set("#PanRight.Disabled", !view.right());
             commands.set("#PanUp.Disabled", !view.up());

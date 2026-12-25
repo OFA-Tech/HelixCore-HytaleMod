@@ -22,7 +22,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.hud.WheelSession;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 
@@ -98,8 +100,34 @@ public final class HytaleWheel {
                 @Nonnull Store<EntityStore> store) {
             commands.append(look.layout("Wheel.ui"));
             for (int slot = 1; slot <= AbilitiesApi.SLOTS; slot++) {
+                commands.set(
+                        "#Put" + slot + ".Text",
+                        Refusals.said(
+                                PlayerId.of(playerRef.getUuid()),
+                                Text.key("helixcore.wheel.slot_button", "Slot {slot}")
+                                        .with("slot", slot)));
                 click(events, "#Put" + slot, "put:" + slot);
             }
+            commands.set(
+                    "#Prev.Text",
+                    Refusals.said(
+                            PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.previous", "Previous page")));
+            commands.set(
+                    "#Next.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.next", "Next page")));
+            commands.set(
+                    "#NextMode.Text",
+                    Refusals.said(
+                            PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.next_mode", "Next mode")));
+            commands.set(
+                    "#Upgrades.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.upgrades", "Upgrades")));
+            commands.set(
+                    "#CancelPick.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.cancel", "Cancel")));
+            commands.set(
+                    "#CloseButton.Text",
+                    Refusals.said(PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.close", "Close")));
             click(events, "#CancelPick", "cancel");
             click(events, "#Prev", "page:-1");
             click(events, "#Next", "page:1");
@@ -148,16 +176,28 @@ public final class HytaleWheel {
             }
         }
 
-        private static void draw(UICommandBuilder commands, UIEventBuilder events, WheelSession.View view, Theme look) {
+        private void draw(UICommandBuilder commands, UIEventBuilder events, WheelSession.View view, Theme look) {
             WheelSession.Detail detail = view.detail();
-            commands.set("#DetailTitle.Text", detail.title().isEmpty() ? "Skill wheel" : detail.title());
+            commands.set(
+                    "#DetailTitle.Text",
+                    detail.title().isEmpty()
+                            ? Refusals.said(
+                                    PlayerId.of(playerRef.getUuid()), Text.key("helixcore.wheel.title", "Skill wheel"))
+                            : detail.title());
             commands.set("#DetailKind.Text", detail.kind());
             commands.set("#DetailHow.Text", detail.how());
             commands.set("#DetailCost.Text", detail.cost());
             commands.set("#DetailState.Text", detail.state());
             commands.set("#DetailSlot.Text", detail.slot());
             commands.set("#DetailMastery.Text", detail.mastery());
-            commands.set("#DetailMode.Text", detail.mode().isEmpty() ? "" : "Mode: " + detail.mode());
+            commands.set(
+                    "#DetailMode.Text",
+                    detail.mode().isEmpty()
+                            ? ""
+                            : Refusals.said(
+                                    PlayerId.of(playerRef.getUuid()),
+                                    Text.key("helixcore.wheel.mode_line", "Mode: {mode}")
+                                            .with("mode", detail.mode())));
             commands.set("#NextMode.Visible", !detail.mode().isEmpty());
             commands.set("#DetailAbout.Text", detail.about());
             commands.set("#Upgrades.Visible", !detail.tree().isEmpty());

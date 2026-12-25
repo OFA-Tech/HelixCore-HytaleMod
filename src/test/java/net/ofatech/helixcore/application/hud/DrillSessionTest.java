@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.progress.Drill;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +17,7 @@ class DrillSessionTest {
     private final List<Integer> paid = new ArrayList<>();
 
     private DrillSession play(Drill drill) {
-        return new DrillSession(drill, () -> now, new Random(7), points -> {
+        return new DrillSession(PlayerId.of(java.util.UUID.randomUUID()), drill, () -> now, new Random(7), points -> {
             paid.add(points);
             return "Earned " + points * 10 + ".";
         });

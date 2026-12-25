@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.progress.ProgressService;
@@ -161,7 +162,14 @@ public final class TreeSession {
         } else if (parts[0].equals("buy") && !chosen.isEmpty()) {
             Result<SkillTree.State> bought = progress.buy(player, tree.id(), chosen);
             notice = bought.isSuccess()
-                    ? "Bought " + tree.node(chosen).map(SkillTree.Node::name).orElse(chosen) + "."
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.tree.bought_done", "Bought {name}.")
+                                    .with(
+                                            "name",
+                                            tree.node(chosen)
+                                                    .map(SkillTree.Node::name)
+                                                    .orElse(chosen)))
                     : Refusals.said(player, bought.error());
         }
         return draw();
@@ -251,42 +259,93 @@ public final class TreeSession {
     private Detail detail(SkillTree.State state, Requirement.Facts who) {
         Optional<SkillTree.Node> found = tree.node(chosen).filter(node -> tree.shown(state, node));
         if (found.isEmpty()) {
-            return new Detail("", "Click a node to read about it.", List.of(), "");
+            return new Detail(
+                    "",
+                    Refusals.said(player, Text.key("helixcore.tree.click", "Click a node to read about it.")),
+                    List.of(),
+                    "");
         }
         SkillTree.Node node = found.get();
         int rank = tree.rank(state, node.id());
         List<String> lines = new ArrayList<>();
-        lines.add(node.ranks() > 1 ? "Rank " + rank + " of " + node.ranks() : rank > 0 ? "Bought" : "Not bought");
+        lines.add(
+                node.ranks() > 1
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.tree.rank", "Rank {rank} of {most}")
+                                        .with("rank", rank, "most", node.ranks()))
+                        : rank > 0
+                                ? Refusals.said(player, Text.key("helixcore.tree.is_bought", "Bought"))
+                                : Refusals.said(player, Text.key("helixcore.tree.not_bought", "Not bought")));
         lines.addAll(node.stats());
         if (rank < node.ranks()) {
-            lines.add("Costs " + node.cost() + " skill point(s); you have " + state.points());
+            lines.add(Refusals.said(
+                    player,
+                    Text.key("helixcore.tree.costs", "Costs {cost} skill point(s); you have {points}")
+                            .with("cost", node.cost(), "points", state.points())));
             node.price()
-                    .ifPresent(
-                            price -> lines.add((who.energy(price.resource()) >= price.amount() ? "Have: " : "Missing: ")
-                                    + (long) price.amount() + " " + price.resource()));
+                    .ifPresent(price -> lines.add(
+                            who.energy(price.resource()) >= price.amount()
+                                    ? Refusals.said(
+                                            player,
+                                            Text.key("helixcore.tree.have", "Have: {what}")
+                                                    .with("what", (long) price.amount() + " " + price.resource()))
+                                    : Refusals.said(
+                                            player,
+                                            Text.key("helixcore.tree.missing", "Missing: {what}")
+                                                    .with("what", (long) price.amount() + " " + price.resource()))));
         }
         for (String required : node.requires()) {
             String name = tree.node(required).map(SkillTree.Node::name).orElse(required);
-            lines.add((tree.rank(state, required) > 0 ? "Have: " : "Missing: ") + name);
+            lines.add(
+                    tree.rank(state, required) > 0
+                            ? Refusals.said(
+                                    player,
+                                    Text.key("helixcore.tree.have", "Have: {what}")
+                                            .with("what", name))
+                            : Refusals.said(
+                                    player,
+                                    Text.key("helixcore.tree.missing", "Missing: {what}")
+                                            .with("what", name)));
         }
         for (Requirement need : node.needs()) {
-            lines.add((need.unmet(who).isEmpty() ? "Met: " : "Not met: ") + need.text());
+            lines.add(
+                    need.unmet(who).isEmpty()
+                            ? Refusals.said(
+                                    player,
+                                    Text.key("helixcore.tree.met", "Met: {what}")
+                                            .with("what", need.text()))
+                            : Refusals.said(
+                                    player,
+                                    Text.key("helixcore.tree.not_met", "Not met: {what}")
+                                            .with("what", need.text())));
         }
         tree.excludedBy(node.id(), state)
                 .ifPresentOrElse(
-                        fork -> lines.add("Shut out by " + fork.name()),
+                        fork -> lines.add(Refusals.said(
+                                player,
+                                Text.key("helixcore.tree.shut_by", "Shut out by {name}")
+                                        .with("name", fork.name()))),
                         () -> node.excludes().stream()
                                 .sorted()
-                                .forEach(other -> lines.add("Shuts out "
-                                        + tree.node(other)
-                                                .map(SkillTree.Node::name)
-                                                .orElse(other))));
+                                .forEach(other -> lines.add(Refusals.said(
+                                        player,
+                                        Text.key("helixcore.tree.shuts", "Shuts out {name}")
+                                                .with(
+                                                        "name",
+                                                        tree.node(other)
+                                                                .map(SkillTree.Node::name)
+                                                                .orElse(other))))));
         boolean open = tree.buy(node.id(), state, who).isSuccess();
         return new Detail(
                 node.name(),
                 node.description(),
                 lines.subList(0, Math.min(FACTS, lines.size())),
-                open ? rank > 0 ? "Upgrade" : "Buy" : "");
+                !open
+                        ? ""
+                        : rank > 0
+                                ? Refusals.said(player, Text.key("helixcore.tree.upgrade", "Upgrade"))
+                                : Refusals.said(player, Text.key("helixcore.tree.buy", "Buy")));
     }
 
     /**

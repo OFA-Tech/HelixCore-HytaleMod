@@ -19,7 +19,7 @@ class LanguageFilesTest {
     private static final Pattern KEY =
             Pattern.compile("Text\\.key\\(\\s*\"helixcore\\.([a-z_.]+)\",\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
 
-    private static final List<String> SAME_WORD = List.of("Gene");
+    private static final List<String> SAME_WORD = List.of("Gene", "General", "Combo");
 
     private static Map<String, String> used() throws IOException {
         Map<String, String> used = new TreeMap<>();

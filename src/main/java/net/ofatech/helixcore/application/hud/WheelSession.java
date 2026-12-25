@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.application.Refusals;
@@ -119,7 +120,7 @@ public final class WheelSession {
     private int page;
     private String picking;
     private String seen = "";
-    private String info = "Click a power to use it. Right-click it to put it in a slot.";
+    private String info;
 
     public WheelSession(PlayerId player, AbilitiesApi abilities, Clock clock) {
         this(player, abilities, clock, ability -> "");
@@ -134,6 +135,9 @@ public final class WheelSession {
         this.abilities = abilities;
         this.clock = clock;
         this.upgrades = upgrades;
+        this.info = Refusals.said(
+                player,
+                Text.key("helixcore.wheel.intro", "Click a power to use it. Right-click it to put it in a slot."));
     }
 
     public View view() {
@@ -165,17 +169,28 @@ public final class WheelSession {
         } else if (action.startsWith("mode:")) {
             Result<String> mode = abilities.nextMode(player, value);
             info = mode.isSuccess()
-                    ? name(value) + " is now in the mode " + mode.value() + "."
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.wheel.mode_now", "{name} is now in the mode {mode}.")
+                                    .with("name", name(value), "mode", mode.value()))
                     : Refusals.said(player, mode.error());
         } else if (action.startsWith("page:")) {
             page += Integer.parseInt(value);
         } else if (action.startsWith("pick:")) {
             picking = value;
-            info = "Pick a slot for " + name(value) + ".";
+            info = Refusals.said(
+                    player,
+                    Text.key("helixcore.wheel.pick_slot", "Pick a slot for {name}.")
+                            .with("name", name(value)));
         } else if (action.startsWith("put:") && picking != null) {
             int slot = Integer.parseInt(value);
             Result<Ability> put = abilities.setSlot(player, slot, picking);
-            info = put.isSuccess() ? name(picking) + " is in slot " + slot + "." : Refusals.said(player, put.error());
+            info = put.isSuccess()
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.wheel.in_slot_done", "{name} is in slot {slot}.")
+                                    .with("name", name(picking), "slot", slot))
+                    : Refusals.said(player, put.error());
             picking = null;
         } else if (action.equals("cancel")) {
             picking = null;
@@ -186,12 +201,22 @@ public final class WheelSession {
                 // An instant power closes the wheel; a switch stays so the player sees it flip.
                 AbilityUse.Kind kind = use.value().kind();
                 close = kind == AbilityUse.Kind.PRESSED || kind == AbilityUse.Kind.RELEASED;
-                info = name(value)
-                        + (kind == AbilityUse.Kind.TOGGLED_OFF
-                                ? " is off."
-                                : kind == AbilityUse.Kind.CHARGING
-                                        ? " is charging; use it again to let it go."
-                                        : " used.");
+                info = kind == AbilityUse.Kind.TOGGLED_OFF
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.wheel.off", "{name} is off.")
+                                        .with("name", name(value)))
+                        : kind == AbilityUse.Kind.CHARGING
+                                ? Refusals.said(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.wheel.charging",
+                                                        "{name} is charging; use it again to let it go.")
+                                                .with("name", name(value)))
+                                : Refusals.said(
+                                        player,
+                                        Text.key("helixcore.wheel.used", "{name} used.")
+                                                .with("name", name(value)));
             } else {
                 info = Refusals.said(player, use.error());
             }
@@ -221,7 +246,13 @@ public final class WheelSession {
         }
         List<Cell> cells = new ArrayList<>();
         if (tree.isEmpty()) {
-            return new View("You have no powers yet.", cells, false, 1, close, Detail.NONE);
+            return new View(
+                    Refusals.said(player, Text.key("helixcore.wheel.no_powers", "You have no powers yet.")),
+                    cells,
+                    false,
+                    1,
+                    close,
+                    Detail.NONE);
         }
         if (!tree.containsKey(category)) {
             category = tree.keySet().iterator().next();
@@ -246,7 +277,7 @@ public final class WheelSession {
                         1,
                         index,
                         names.size(),
-                        name.isEmpty() ? "General" : name,
+                        name.isEmpty() ? Refusals.said(player, Text.key("helixcore.wheel.general", "General")) : name,
                         "grp:" + name,
                         "",
                         name.equals(group),
@@ -280,56 +311,81 @@ public final class WheelSession {
         return new View(info, cells, picking != null, pages, close, detail);
     }
 
-    private static String label(Entry entry, Instant now) {
+    private String label(Entry entry, Instant now) {
         String state = "";
         if (entry.instance().toggled()) {
-            state = " [ON]";
+            state = " [" + Refusals.said(player, Text.key("helixcore.wheel.on", "ON")) + "]";
         } else if (now.isBefore(entry.instance().cooldownUntil())) {
             long millis =
                     Duration.between(now, entry.instance().cooldownUntil()).toMillis();
             state = " (" + (millis + 999) / 1000 + "s)";
         } else if (entry.ability().activation() == Activation.TOGGLE) {
-            state = " [off]";
+            state = " [" + Refusals.said(player, Text.key("helixcore.wheel.switch_off", "off")) + "]";
         }
         return (entry.slot() > 0 ? entry.slot() + ". " : "") + entry.ability().displayName() + state;
     }
 
     private String badge(Entry entry, Instant now) {
         if (entry.instance().toggled()) {
-            return "ON";
+            return Refusals.said(player, Text.key("helixcore.wheel.on", "ON"));
         }
         if (now.isBefore(entry.instance().cooldownUntil())) {
             return (Duration.between(now, entry.instance().cooldownUntil()).toMillis() + 999) / 1000 + "s";
         }
-        return abilities.locked(player, entry.ability().id()).isPresent() ? "Lock" : "";
+        return abilities.locked(player, entry.ability().id()).isPresent()
+                ? Refusals.said(player, Text.key("helixcore.wheel.lock", "Lock"))
+                : "";
     }
 
     private Detail detail(Entry entry, Instant now) {
         Ability ability = entry.ability();
         String badge = badge(entry, now);
+        Optional<String> locked = abilities.locked(player, ability.id());
         String state = badge.isEmpty()
-                ? "Ready"
-                : badge.equals("ON")
-                        ? "Switched on"
-                        : badge.equals("Lock")
-                                ? "Locked: "
-                                        + abilities.locked(player, ability.id()).orElse("")
-                                : "Cooling down, " + badge;
+                ? Refusals.said(player, Text.key("helixcore.wheel.ready", "Ready"))
+                : entry.instance().toggled()
+                        ? Refusals.said(player, Text.key("helixcore.wheel.switched_on", "Switched on"))
+                        : !now.isBefore(entry.instance().cooldownUntil()) && locked.isPresent()
+                                ? Refusals.said(
+                                        player,
+                                        Text.key("helixcore.wheel.locked", "Locked: {reason}")
+                                                .with("reason", locked.get()))
+                                : Refusals.said(
+                                        player,
+                                        Text.key("helixcore.wheel.cooling", "Cooling down, {time}")
+                                                .with("time", badge));
         return new Detail(
                 ability.displayName(),
                 ability.group().isEmpty() ? ability.category() : ability.category() + " - " + ability.group(),
                 ability.activation() == Activation.TOGGLE
-                        ? "Toggle: stays on until used again"
+                        ? Refusals.said(
+                                player, Text.key("helixcore.wheel.how_toggle", "Toggle: stays on until used again"))
                         : ability.activation() == Activation.CHARGE
-                                ? "Charge: press to start, press again to let go"
-                                : "Press: used at once",
+                                ? Refusals.said(
+                                        player,
+                                        Text.key(
+                                                "helixcore.wheel.how_charge",
+                                                "Charge: press to start, press again to let go"))
+                                : Refusals.said(player, Text.key("helixcore.wheel.how_press", "Press: used at once")),
                 ability.cost()
-                        .map(cost -> "Costs " + (long) cost.amount() + " " + cost.resource())
-                        .orElse("No cost"),
+                        .map(cost -> Refusals.said(
+                                player,
+                                Text.key("helixcore.wheel.costs", "Costs {amount} {resource}")
+                                        .with("amount", (long) cost.amount(), "resource", cost.resource())))
+                        .orElse(Refusals.said(player, Text.key("helixcore.wheel.no_cost", "No cost"))),
                 state,
-                entry.slot() > 0 ? "In slot " + entry.slot() : "In no slot",
+                entry.slot() > 0
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.wheel.slot_is", "In slot {slot}")
+                                        .with("slot", entry.slot()))
+                        : Refusals.said(player, Text.key("helixcore.wheel.no_slot", "In no slot")),
                 ability.maxMastery() > 0
-                        ? "Mastery " + (long) entry.instance().mastery() + " / " + (long) ability.maxMastery()
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.wheel.mastery", "Mastery {now} / {most}")
+                                        .with("now", (long) entry.instance().mastery(), "most", (long)
+                                                ability.maxMastery()))
                         : "",
                 ability.mode(entry.instance()),
                 ability.id(),

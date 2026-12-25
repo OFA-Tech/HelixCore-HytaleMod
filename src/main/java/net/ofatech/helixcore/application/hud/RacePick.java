@@ -5,6 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 
 /**
@@ -64,6 +67,7 @@ public final class RacePick {
     /** The button that adds another bloodline to the one picked. */
     public static final String MORE = "!more";
 
+    private final PlayerId player;
     private final List<Race> races;
     private final int most;
     private final Map<String, String> choices = new LinkedHashMap<>();
@@ -74,15 +78,16 @@ public final class RacePick {
     /**
      * @param races the races to offer, in the order to show them
      */
-    public RacePick(List<Race> races) {
-        this(races, 1);
+    public RacePick(PlayerId player, List<Race> races) {
+        this(player, races, 1);
     }
 
     /**
      * @param races the races to offer, in the order to show them
      * @param most how many races one character can be of: 1 for no mixing, 2 for hybrids, 3 for tribrids
      */
-    public RacePick(List<Race> races, int most) {
+    public RacePick(PlayerId player, List<Race> races, int most) {
+        this.player = player;
         this.races = List.copyOf(races);
         this.most = Math.max(1, most);
     }
@@ -91,8 +96,17 @@ public final class RacePick {
         if (race == null) {
             return new View(
                     blood.isEmpty()
-                            ? "Your race decides the DNA you start with. What you become after that is up to you."
-                            : "Your blood so far: " + names(" and ") + ". Choose another bloodline to mix with it.",
+                            ? Refusals.said(
+                                    player,
+                                    Text.key(
+                                            "helixcore.race.intro",
+                                            "Your race decides the DNA you start with. What you become after that is up to you."))
+                            : Refusals.said(
+                                    player,
+                                    Text.key(
+                                                    "helixcore.race.blood",
+                                                    "Your blood so far: {names}. Choose another bloodline to mix with it.")
+                                            .with("names", bloodlines())),
                     races.stream()
                             .filter(option -> !blood.contains(option))
                             .map(option -> new Option(option.id(), option.name()))
@@ -100,27 +114,40 @@ public final class RacePick {
         }
         if (pending().isEmpty()) {
             // The last step: a race is for good, so it is said once more and asked for.
-            StringBuilder words = new StringBuilder(names(" and "));
+            StringBuilder words = new StringBuilder(bloodlines());
             if (!race.description().isEmpty()) {
                 words.append(": ").append(race.description());
             }
             if (!choices.isEmpty()) {
-                words.append(" You chose ")
-                        .append(String.join(", ", choices.values()))
-                        .append('.');
+                words.append(' ')
+                        .append(Refusals.said(
+                                player,
+                                Text.key("helixcore.race.chose", "You chose {choices}.")
+                                        .with("choices", String.join(", ", choices.values()))));
             }
-            words.append(" This cannot be changed afterwards.");
+            words.append(' ')
+                    .append(Refusals.said(
+                            player, Text.key("helixcore.race.forever", "This cannot be changed afterwards.")));
             List<Option> options = new ArrayList<>();
-            options.add(new Option(CONFIRM, "Become " + names("-")));
+            options.add(new Option(
+                    CONFIRM,
+                    Refusals.said(
+                            player,
+                            Text.key("helixcore.race.become", "Become {name}").with("name", names("-")))));
             if (blood.size() + 1 < most && blood.size() + 1 < races.size()) {
-                options.add(new Option(MORE, "Add another bloodline"));
+                options.add(new Option(
+                        MORE, Refusals.said(player, Text.key("helixcore.race.add", "Add another bloodline"))));
             }
-            options.add(new Option(BACK, "Choose another race"));
+            options.add(
+                    new Option(BACK, Refusals.said(player, Text.key("helixcore.race.back", "Choose another race"))));
             return new View(words.toString(), options);
         }
         String gene = pending().orElseThrow();
         return new View(
-                race.name() + ": choose your " + gene.substring(gene.indexOf(':') + 1) + ".",
+                Refusals.said(
+                        player,
+                        Text.key("helixcore.race.gene", "{race}: choose your {gene}.")
+                                .with("race", race.name(), "gene", gene.substring(gene.indexOf(':') + 1))),
                 ((Race.Chosen) race.loci().get(gene))
                         .options().stream()
                                 .map(allele -> new Option(allele, allele))
@@ -159,6 +186,15 @@ public final class RacePick {
                     .ifPresent(gene -> choices.put(gene, id));
         }
         return Optional.empty();
+    }
+
+    private String bloodlines() {
+        List<String> names = List.of(names("\n").split("\n"));
+        return names.stream()
+                .reduce((first, second) -> Refusals.said(
+                        player,
+                        Text.key("helixcore.race.and", "{first} and {second}").with("first", first, "second", second)))
+                .orElse("");
     }
 
     // The bloodlines settled on and the one being looked at, if one is, joined.

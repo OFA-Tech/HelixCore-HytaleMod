@@ -21,6 +21,8 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.hud.RacePick;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 
@@ -68,7 +70,9 @@ public final class HytaleRacePicker {
                     component
                             .getPageManager()
                             .openCustomPage(
-                                    entity, store, new Page(playerRef, player, new RacePick(races, most.getAsInt())));
+                                    entity,
+                                    store,
+                                    new Page(playerRef, player, new RacePick(player, races, most.getAsInt())));
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not open the race picker of " + playerRef.getUsername(), e);
@@ -96,6 +100,10 @@ public final class HytaleRacePicker {
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
             commands.append(look.layout("RacePicker.ui"));
+            commands.set(
+                    "#Heading.Text",
+                    Refusals.said(
+                            PlayerId.of(playerRef.getUuid()), Text.key("helixcore.race.heading", "Choose your race")));
             draw(commands, events, session.view(), look.layout("RaceRow.ui"));
         }
 

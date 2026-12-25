@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Random;
 import java.util.function.IntFunction;
 import java.util.function.LongSupplier;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.progress.Drill;
 
 /**
@@ -72,6 +75,7 @@ public final class DrillSession {
             int timeLeft,
             int timeTotal) {}
 
+    private final PlayerId player;
     private final Drill drill;
     private final LongSupplier millis;
     private final Random random;
@@ -92,7 +96,8 @@ public final class DrillSession {
      * @param random picks targets and keys
      * @param done called once with the points when the play ends; answers what was earned, to show
      */
-    public DrillSession(Drill drill, LongSupplier millis, Random random, IntFunction<String> done) {
+    public DrillSession(PlayerId player, Drill drill, LongSupplier millis, Random random, IntFunction<String> done) {
+        this.player = player;
         this.drill = drill;
         this.millis = millis;
         this.random = random;
@@ -122,13 +127,23 @@ public final class DrillSession {
             }
         } else if (drill.kind() == Drill.Kind.TIMING && action.equals(STRIKE)) {
             int off = Math.abs(position() - target);
-            end(off == 0 ? 2 : off == 1 ? 1 : 0, off == 0 ? "Perfect!" : off == 1 ? "Good." : "Missed.");
+            end(
+                    off == 0 ? 2 : off == 1 ? 1 : 0,
+                    off == 0
+                            ? Refusals.said(player, Text.key("helixcore.drill.perfect", "Perfect!"))
+                            : off == 1
+                                    ? Refusals.said(player, Text.key("helixcore.drill.good", "Good."))
+                                    : Refusals.said(player, Text.key("helixcore.drill.missed", "Missed.")));
         } else if (drill.kind() == Drill.Kind.SEQUENCE && action.startsWith(KEY)) {
             if (!action.equals(KEY + keys.get(pressed))) {
-                end(0, "Wrong key.");
+                end(0, Refusals.said(player, Text.key("helixcore.drill.wrong", "Wrong key.")));
             } else if (++pressed == keys.size()) {
                 boolean fast = millis.getAsLong() - started <= drill.time().toMillis() / 2;
-                end(fast ? 2 : 1, fast ? "Perfect!" : "Good.");
+                end(
+                        fast ? 2 : 1,
+                        fast
+                                ? Refusals.said(player, Text.key("helixcore.drill.perfect", "Perfect!"))
+                                : Refusals.said(player, Text.key("helixcore.drill.good", "Good.")));
             }
         }
         return view();
@@ -141,9 +156,9 @@ public final class DrillSession {
         }
         long elapsed = millis.getAsLong() - started;
         if (drill.kind() == Drill.Kind.TIMING && elapsed > drill.time().toMillis() * CROSSINGS) {
-            end(0, "Missed.");
+            end(0, Refusals.said(player, Text.key("helixcore.drill.missed", "Missed.")));
         } else if (drill.kind() == Drill.Kind.SEQUENCE && elapsed > drill.time().toMillis()) {
-            end(0, "Too slow.");
+            end(0, Refusals.said(player, Text.key("helixcore.drill.slow", "Too slow.")));
         }
     }
 
@@ -170,8 +185,19 @@ public final class DrillSession {
             }
         }
         String status = over
-                ? "Finished"
-                : "Round " + (round + 1) + " of " + drill.rounds() + "   Score " + score + " of " + drill.rounds() * 2;
+                ? Refusals.said(player, Text.key("helixcore.drill.finished", "Finished"))
+                : Refusals.said(
+                        player,
+                        Text.key("helixcore.drill.status", "Round {round} of {rounds}   Score {score} of {most}")
+                                .with(
+                                        "round",
+                                        round + 1,
+                                        "rounds",
+                                        drill.rounds(),
+                                        "score",
+                                        score,
+                                        "most",
+                                        drill.rounds() * 2));
         boolean clock = drill.kind() == Drill.Kind.SEQUENCE && !over;
         long left = Math.max(0, drill.time().toMillis() - (millis.getAsLong() - started));
         return new View(
@@ -216,6 +242,11 @@ public final class DrillSession {
         }
         over = true;
         String earned = done.apply(score);
-        result = how + " " + score + " of " + drill.rounds() * 2 + " points." + (earned.isEmpty() ? "" : " " + earned);
+        result = how + " "
+                + Refusals.said(
+                        player,
+                        Text.key("helixcore.drill.total", "{score} of {most} points.")
+                                .with("score", score, "most", drill.rounds() * 2))
+                + (earned.isEmpty() ? "" : " " + earned);
     }
 }
