@@ -1015,7 +1015,7 @@ public final class HubTabs {
                 case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
                 default -> null;
             };
-            return Optional.ofNullable(work).map(found -> slowly(player, names, found));
+            return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
         });
     }
 

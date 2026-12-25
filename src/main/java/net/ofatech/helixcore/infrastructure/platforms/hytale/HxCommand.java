@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 
@@ -21,6 +22,7 @@ public final class HxCommand extends AbstractCommand {
     private final List<OptionalArg<String>> options = new ArrayList<>();
     private final BiFunction<PlayerId, List<String>, String> handler;
     private Executor elsewhere = Runnable::run;
+    private BiFunction<PlayerId, Supplier<String>, Supplier<String>> gate;
 
     /**
      * @param name the command, without {@code /}
@@ -65,6 +67,12 @@ public final class HxCommand extends AbstractCommand {
         }
     }
 
+    /** Wraps each run on the thread the command was typed on, such as to refuse one while another runs. */
+    public HxCommand gated(BiFunction<PlayerId, Supplier<String>, Supplier<String>> gate) {
+        this.gate = gate;
+        return this;
+    }
+
     /** For a command that saves a file or waits for a world: it runs, and answers, on {@code executor}. */
     public HxCommand on(Executor executor) {
         this.elsewhere = executor;
@@ -80,8 +88,9 @@ public final class HxCommand extends AbstractCommand {
             arguments.forEach(argument -> values.add(context.get(argument)));
             options.forEach(option -> values.add(context.provided(option) ? context.get(option) : ""));
             PlayerId player = PlayerId.of(context.sender().getUuid());
-            return CompletableFuture.runAsync(
-                    () -> context.sendMessage(Message.raw(handler.apply(player, values))), elsewhere);
+            Supplier<String> work = () -> handler.apply(player, values);
+            Supplier<String> run = gate == null ? work : gate.apply(player, work);
+            return CompletableFuture.runAsync(() -> context.sendMessage(Message.raw(run.get())), elsewhere);
         }
         return CompletableFuture.completedFuture(null);
     }

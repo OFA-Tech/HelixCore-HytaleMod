@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -32,6 +33,7 @@ public final class NameCommands {
     private final Consumer<String> log;
     private final Clock clock;
     private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
+    private final Map<PlayerId, Object> running = new ConcurrentHashMap<>();
 
     /**
      * @param words says a text in a player's language
@@ -43,6 +45,30 @@ public final class NameCommands {
         this.words = words;
         this.log = log;
         this.clock = clock;
+    }
+
+    /**
+     * One press at a time for each player. Marked now, on the thread of the press, so a second one made before the
+     * first has run is told it is busy; the mark goes however the work ends.
+     */
+    public Supplier<String> once(PlayerId player, Supplier<String> work) {
+        Object mine = new Object();
+        if (running.putIfAbsent(player, mine) != null) {
+            return () -> say(player, Text.key("helixcore.refusal.summon_busy", "Your summons are busy. Try again."));
+        }
+        return () -> {
+            try {
+                return work.get();
+            } finally {
+                running.remove(player, mine);
+            }
+        };
+    }
+
+    /** For a player who left: what they are still waiting for no longer keeps them busy. */
+    public void forget(PlayerId player) {
+        running.remove(player);
+        asked.remove(player);
     }
 
     public String list(PlayerId player) {

@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.ActionsApi;
@@ -207,6 +208,36 @@ public final class ActionService implements ActionsApi {
         afflictions = handler;
     }
 
+    private volatile java.util.concurrent.Executor summoning = Runnable::run;
+    private final Map<PlayerId, CompletableFuture<Void>> summonTurns = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * @param executor runs what actions do with summons, as that saves files and waits for worlds; without one it
+     *     runs on the calling thread
+     */
+    public void summoning(java.util.concurrent.Executor executor) {
+        summoning = executor;
+    }
+
+    // One at a time and in order for each player: a call followed by a dismissal must not end with the body out.
+    private void summon(PlayerId player, Runnable work) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        CompletableFuture<Void> before = summonTurns.put(player, done);
+        (before == null ? CompletableFuture.<Void>completedFuture(null) : before)
+                .whenComplete((nothing, failed) -> summoning.execute(() -> {
+                    try {
+                        if (present.test(player)) {
+                            work.run();
+                        }
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not handle a summon of " + player.value(), e);
+                    } finally {
+                        summonTurns.remove(player, done);
+                        done.complete(null);
+                    }
+                }));
+    }
+
     @Override
     public void run(PlayerId player, List<Action> actions) {
         if (!present.test(player)) {
@@ -221,10 +252,10 @@ public final class ActionService implements ActionsApi {
                     case Action.LeaveForm leave -> forms.leave(player);
                     case Action.Signal signal -> progress.signal(player, signal.name(), signal.amount());
                     case Action.Xp xp -> levels.addXp(player, xp.amount());
-                    case Action.Summon summon -> summons.call(player, summon.summonId());
-                    case Action.Dismiss dismiss -> summons.dismiss(player);
+                    case Action.Summon called -> summon(player, () -> summons.call(player, called.summonId()));
+                    case Action.Dismiss dismiss -> summon(player, () -> summons.dismiss(player));
                     case Action.OrderPartners order -> summons.order(player, order.order());
-                    case Action.Capture capture -> summons.captureRecent(player);
+                    case Action.Capture capture -> summon(player, () -> summons.captureRecent(player));
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
                     case Action.Standing standing -> standings.accept(player, standing);
                     case Action.Evolve evolve -> weapons.accept(player, evolve);

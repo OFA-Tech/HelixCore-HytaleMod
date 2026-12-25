@@ -115,4 +115,41 @@ class ActionServiceTest {
         actions.tick();
         assertThat(calls).hasSize(2).last().isEqualTo("set [bonus:demo:speed, []]");
     }
+
+    @Test
+    void summonsLeaveTheCallingThreadInOrder() {
+        List<Runnable> elsewhere = new ArrayList<>();
+        actions.summoning(elsewhere::add);
+
+        actions.run(ANA, List.of(new Action.Summon("wolf"), new Action.Dismiss()));
+        actions.run(ANA, List.of(new Action.Capture()));
+        assertThat(calls).isEmpty();
+
+        // One at a time: the next is handed over when the one before is done.
+        assertThat(elsewhere).hasSize(1);
+        elsewhere.remove(0).run();
+        assertThat(calls).containsExactly("call [wolf]");
+        elsewhere.remove(0).run();
+        elsewhere.remove(0).run();
+        assertThat(calls).containsExactly("call [wolf]", "dismiss []", "captureRecent []");
+        assertThat(elsewhere).isEmpty();
+    }
+
+    @Test
+    void aSummonOfAPlayerWhoLeftIsNotCalledAndTheNextStillIs() {
+        List<Runnable> elsewhere = new ArrayList<>();
+        actions.summoning(elsewhere::add);
+        boolean[] here = {true};
+        actions.present(holder -> here[0]);
+
+        actions.run(ANA, List.of(new Action.Summon("wolf")));
+        here[0] = false;
+        elsewhere.remove(0).run();
+        assertThat(calls).isEmpty();
+
+        here[0] = true;
+        actions.run(ANA, List.of(new Action.Summon("bear")));
+        elsewhere.remove(0).run();
+        assertThat(calls).containsExactly("call [bear]");
+    }
 }

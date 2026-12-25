@@ -558,6 +558,11 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "summons", Summon.State.class, Summon.State.EMPTY),
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
+        nameCommands = new net.ofatech.helixcore.application.summon.NameCommands(
+                summons,
+                HytalePlayers::words,
+                line -> getLogger().at(Level.INFO).log("%s", line),
+                clock);
         JsonIndividualStore creatureRecords = new JsonIndividualStore(
                 file -> saves.file("helixcore", file, JsonIndividualStore.FORMAT),
                 getDataDirectory().resolve("individuals"),
@@ -622,6 +627,7 @@ public final class Main extends JavaPlugin {
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         actions.conditions(facts);
+        actions.summoning(hubWork);
         controlCore
                 .events()
                 .subscribe(
@@ -1161,6 +1167,7 @@ public final class Main extends JavaPlugin {
                             () -> abilities.forget(player),
                             // Before the powers are forgotten, as it takes back what partners gave.
                             () -> summons.forget(player),
+                            () -> nameCommands.forget(player),
                             () -> powers.forget(player),
                             () -> movement.forget(player),
                             () -> appearance.forget(player),
@@ -1463,7 +1470,7 @@ public final class Main extends JavaPlugin {
                             ? "Arise: " + captured.value().name() + "."
                             : captured.error().description();
                 });
-        command(
+        slowCommand(
                 "hx-summon-give",
                 "Gives you a summon",
                 HelixCommands.ADMIN,
@@ -2303,12 +2310,7 @@ public final class Main extends JavaPlugin {
                         ? "Opening " + args.get(0)
                         : "There is no drill " + args.get(0) + ".");
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
-        var names = new net.ofatech.helixcore.application.summon.NameCommands(
-                summons,
-                HytalePlayers::words,
-                line -> getLogger().at(Level.INFO).log("%s", line),
-                Clock.systemUTC());
-        namedSummonCommands(names);
+        namedSummonCommands(nameCommands);
         HytaleHub hub = new HytaleHub(
                 player -> {
                     java.util.function.Predicate<PlayerId> mayRun =
@@ -2325,7 +2327,7 @@ public final class Main extends JavaPlugin {
                             HubTabs.quests(progress),
                             HubTabs.shop(shop, energies),
                             HubTabs.group(groups, contracts, contractWords, contractCommands, factions, Main::nameOf),
-                            HubTabs.summons(summons, names),
+                            HubTabs.summons(summons, nameCommands),
                             HubTabs.constructs(designs),
                             HubTabs.weapons(weapons, progress),
                             HubTabs.training(training),
@@ -2355,7 +2357,7 @@ public final class Main extends JavaPlugin {
                                         factions,
                                         Main::nameOrId,
                                         isAdmin),
-                                names,
+                                nameCommands,
                                 summons,
                                 Main::nameOrId,
                                 isAdmin));
@@ -3085,6 +3087,8 @@ public final class Main extends JavaPlugin {
                 });
     }
 
+    private net.ofatech.helixcore.application.summon.NameCommands nameCommands;
+
     private void slowCommand(
             String name,
             String description,
@@ -3092,7 +3096,9 @@ public final class Main extends JavaPlugin {
             java.util.List<String> arguments,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
         getCommandRegistry()
-                .registerCommand(new HxCommand(name, description, permission, arguments, handler::apply).on(hubWork));
+                .registerCommand(new HxCommand(name, description, permission, arguments, handler::apply)
+                        .gated((player, work) -> nameCommands.once(player, work))
+                        .on(hubWork));
     }
 
     private void factionCommands(FactionCommands factions) {

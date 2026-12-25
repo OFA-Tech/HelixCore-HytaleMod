@@ -1030,4 +1030,39 @@ class NamedSummonTest {
         assertThat(dismiss.get()).isEqualTo("Your summons are gone.");
         assertThat(bodies.out(ANA, "wolf")).isEmpty();
     }
+
+    @Test
+    void aSecondPressWhileOneRunsIsToldItIsBusy() {
+        own(3);
+        HubSession hub = hub(ANA);
+
+        var first = hub.act("named-name|wolf", "Rex").work();
+        var second = hub.act("named-name|wolf", "Bruno").work();
+
+        assertThat(second.get()).isEqualTo("Your summons are busy. Try again.");
+        assertThat(first.get()).isEqualTo("Your Wolf is called Rex now.");
+        assertThat(summons.of(ANA)).hasSize(1);
+        assertThat(hub.act("named-name|wolf", "Bruno").work().get()).isEqualTo("Your Wolf is called Bruno now.");
+    }
+
+    @Test
+    void busyEndsAfterAnErrorAndWhenThePlayerLeaves() {
+        NameCommands names =
+                new NameCommands(summons, (player, text) -> text.fallback(), line -> {}, java.time.Clock.systemUTC());
+        var failing = names.once(ANA, () -> {
+            throw new IllegalStateException("broke");
+        });
+        org.assertj.core.api.Assertions.assertThatThrownBy(failing::get).hasMessage("broke");
+
+        var left = names.once(ANA, () -> "first");
+        assertThat(names.once(ANA, () -> "second").get()).isNotEqualTo("second");
+        assertThat(names.once(BO, () -> "other").get()).isEqualTo("other");
+        names.forget(ANA);
+        var after = names.once(ANA, () -> "third");
+
+        // The press from before leaving ends, and takes nothing from the one made since.
+        assertThat(left.get()).isEqualTo("first");
+        assertThat(names.once(ANA, () -> "fourth").get()).isNotEqualTo("fourth");
+        assertThat(after.get()).isEqualTo("third");
+    }
 }
