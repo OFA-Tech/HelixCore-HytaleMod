@@ -294,6 +294,18 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aDeadCreatureCountsOnlyAgainstTheServerLimit() {
+        Individual gone = adopted(ANA);
+        summons.died(gone.body());
+        perPlayer = 1;
+
+        assertThat(summons.adopt(boar(), ANA).isSuccess()).isTrue();
+        assertThat(code(summons.adopt(boar(), ANA))).isEqualTo("Individual.Full");
+        server = 2;
+        assertThat(code(summons.adopt(boar(), BO))).isEqualTo("Individual.Full");
+    }
+
+    @Test
     void adoptingIsRefusedForOneNotThereOneTakenOneWithARecordAtTheLimitsAndWithoutTheDisk() {
         assertThat(code(summons.adopt(UUID.randomUUID(), ANA))).isEqualTo("Individual.NotThere");
         UUID body = boar();

@@ -802,6 +802,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     // Records that cannot be read but say they are this player's; with a summon, only those of that kind.
+    // A dead creature's record counts against the server limit only.
+    private static int alive(List<Individual> owned) {
+        return (int) owned.stream().filter(one -> one.diedAt() == null).count();
+    }
+
     private int lost(PlayerId owner, String summonId) {
         return individuals == null
                 ? 0
@@ -934,7 +939,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                                     .with("name", summon.name())));
                 }
                 // Those being saved right now count too.
-                if (of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()) {
+                if (alive(of(owner)) + lost(owner, null) >= perPlayer.getAsInt()) {
                     return Result.failure(Error.conflict(
                             "Individual.Full",
                             Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
@@ -1183,7 +1188,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (bodyRecords.containsKey(seen.body())) {
                 return alreadyOne();
             }
-            if (owner != null && of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()) {
+            if (owner != null && alive(of(owner)) + lost(owner, null) >= perPlayer.getAsInt()) {
                 return Result.failure(Error.conflict(
                         "Individual.Full",
                         Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
@@ -1661,7 +1666,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     private Result<Individual> full(IndividualsApi.Recipient to) {
         if (to.player() != null) {
-            return of(to.player()).size() + lost(to.player(), null) < perPlayer.getAsInt()
+            return alive(of(to.player())) + lost(to.player(), null) < perPlayer.getAsInt()
                     ? null
                     : refused(
                             "Individual.Full",
@@ -1675,7 +1680,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             return noRecord();
         }
         synchronized (this) {
-            return ofGroup(to.groupId()).size() + coming.getOrDefault(to.groupId(), 0) < perGroup.getAsInt()
+            return alive(ofGroup(to.groupId())) + coming.getOrDefault(to.groupId(), 0) < perGroup.getAsInt()
                     ? null
                     : refused(
                             "Individual.GroupFull",
