@@ -59,7 +59,7 @@ abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
 
 - `PRESS` uses the ability once per press.
 - `TOGGLE` turns it on and off. Turning off is always allowed, and the cooldown starts then.
-- There is no "held" ability: the server is not told when a key is released.
+- There is no "held" ability: no report of a key being released was found in Hytale's server code (not confirmed in game).
 - `instance.mastery()` grows by one per use up to `maxMastery()`. Read it in `cooldown` or in your effect.
 - Hooks run on a background thread. Touch the world only on the world's thread.
 

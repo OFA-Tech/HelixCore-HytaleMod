@@ -40,12 +40,14 @@ abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
 ```
 
 - `PRESS` uses the ability once per press. `TOGGLE` turns it on and off; turning off is always allowed and its
-  cooldown starts then. There is no "held": the server is not told when a key is released.
+  cooldown starts then. There is no "held": no report of a key being released was found in Hytale's server code (not confirmed in game).
 - Hooks run on a background thread. Touch the world only on the world's thread.
 - `instance.mastery()` grows by one per use up to `maxMastery()`; read it in `cooldown` or in your effect.
 - `abilities.beforeUse((player, ability) -> Optional.of("You are silenced."))` refuses uses (the use fails with
   `Ability.Refused` and the player sees the reason); answer `Optional.empty()` to let one go on. Turning a toggle
-  off is never refused.
+  off is never refused. A check runs on whichever thread asks for the use or for the lock shown on screen, which may
+  be a world thread or a background thread, so answer quickly. It may be called for a use that is then refused for
+  another reason.
 - A combo is a list of steps, each with a time limit since the previous one and an optional "perfect" window.
   Every press still does its own thing; completing the sequence also calls `onCombo` on the combo's result ability.
 
