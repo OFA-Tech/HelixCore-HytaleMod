@@ -380,8 +380,8 @@ class BuilderTest {
     @Test
     void aBlockPlacedAndBrokenAgainStillMakesTheHutLost() {
         Camp camp = builder.work(planned(camp(3)), HUT, Set.of(), 1);
-        blocks.clear();
-        blocks.put(on(0, 1, 0, 0), "Wood_Oak_Planks");
+        // Broken, and something else put where it stood.
+        blocks.put(on(0, 0, 0, 0), "Wood_Oak_Planks");
 
         camp = built(camp);
 
