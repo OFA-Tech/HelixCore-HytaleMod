@@ -2,20 +2,35 @@ package net.ofatech.helixcore.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.group.MemoryGroupStore;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Part;
 import net.ofatech.helixcore.domain.model.contract.Contract.Party;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.SavedContracts;
+import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,6 +102,80 @@ class JsonContractStoreTest {
 
         store.save(loaded);
         assertThat(Files.readString(file)).contains("700").contains("\"one\"");
+    }
+
+    @Test
+    void anEntryWithoutBothPartiesInFullIsSetAsideAndTheOthersStillEnd() throws IOException {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC);
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
+        GroupService groups = new GroupService(
+                TestTables.fresh(), new MemoryGroupStore(), powers, (center, others, radius) -> Set.of(), clock);
+        groups.register(
+                new Group.Type("clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, Map.of()));
+        PlayerId ana = PlayerId.of(new UUID(0, 1));
+        PlayerId bo = PlayerId.of(new UUID(0, 2));
+        groups.load(ana);
+        groups.load(bo);
+        Contract healthy = new Contract(
+                "healthy",
+                new Contract.Offer(Contract.NON_AGGRESSION, Side.PAYER, List.of(), "", 0, 7),
+                Map.of(
+                        Side.PAYER,
+                                new Party(
+                                        groups.create(ana, "clan", "Ana Clan")
+                                                .value()
+                                                .id(),
+                                        "A",
+                                        ana.value(),
+                                        true),
+                        Side.DOER,
+                                new Party(
+                                        groups.create(bo, "clan", "Bo Clan")
+                                                .value()
+                                                .id(),
+                                        "B",
+                                        bo.value(),
+                                        true)),
+                Contract.State.SIGNED,
+                100,
+                200,
+                List.of(),
+                0,
+                Map.of(),
+                Set.of(),
+                List.of(new Contract.Entry(100, "offered")));
+        open().save(new SavedContracts(List.of(healthy)));
+
+        JsonObject all = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        JsonArray contracts = all.getAsJsonObject("data").getAsJsonArray("contracts");
+        JsonObject good = contracts.get(0).getAsJsonObject();
+        Map<String, Consumer<JsonObject>> faults = Map.of(
+                "no-parties", bad -> bad.remove("parties"),
+                "one-side", bad -> bad.getAsJsonObject("parties").remove("DOER"),
+                "no-group", bad -> party(bad).remove("groupId"),
+                "no-owner", bad -> party(bad).remove("owner"));
+        faults.forEach((id, fault) -> {
+            JsonObject bad = good.deepCopy();
+            bad.addProperty("id", id);
+            fault.accept(bad);
+            contracts.add(bad);
+        });
+        Files.writeString(file, all.toString());
+        saves.restart();
+
+        JsonContractStore store = open();
+        ContractService service = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
+        service.tick();
+
+        assertThat(service.all()).extracting(Contract::id).containsExactly("healthy");
+        assertThat(service.all().getFirst().state()).isEqualTo(Contract.State.FULFILLED);
+        assertThat(store.damaged()).isEqualTo(faults.size());
+        assertThat(Files.readString(file)).contains(faults.keySet().toArray(String[]::new));
+    }
+
+    private static JsonObject party(JsonObject contract) {
+        return contract.getAsJsonObject("parties").getAsJsonObject("DOER");
     }
 
     private static SavedContracts withItems() {
