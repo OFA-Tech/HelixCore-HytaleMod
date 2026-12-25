@@ -1,0 +1,299 @@
+package net.ofatech.helixcore.application.tribe;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.Piece;
+import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.TribeGround;
+
+/**
+ * Puts up a camp's huts, one layer at a time, into air and into the wild plants it wrote down. A layer is paid and saved
+ * before its first block. What was taken off a plot goes back if the hut is not built.
+ */
+public final class Builder {
+
+    public static final Duration REPLACED_EVERY = Duration.ofHours(6);
+    private static final String AIR = "Empty";
+
+    private enum Plot {
+        FREE,
+        TAKEN,
+        UNREAD
+    }
+
+    private final CampStore camps;
+    private final TribeGround ground;
+
+    public Builder(CampStore camps, TribeGround ground) {
+        this.camps = camps;
+        this.ground = ground;
+    }
+
+    /**
+     * Reserves a plot for the next hut. Its trees are felled for that hut, then {@link #work} builds it.
+     *
+     * @param trees every block of the trees the camp may cut
+     */
+    public Optional<Camp> plan(Camp camp, List<Piece> design, Set<BlockSpot> trees) {
+        boolean replacing = camp.lost() > 0;
+        if (camp.state() != Camp.State.RUNNING
+                || design.isEmpty()
+                || camp.building().isPresent()
+                || camp.huts().size() >= Hut.PLOTS
+                || (replacing && camp.rest().isPositive())) {
+            return Optional.empty();
+        }
+        for (int plot = 0; plot < Hut.PLOTS; plot++) {
+            int at = plot;
+            if (camp.huts().stream().anyMatch(hut -> hut.plot() == at)) {
+                continue;
+            }
+            switch (look(camp, plot, design, trees)) {
+                case UNREAD -> {
+                    return Optional.empty();
+                }
+                case TAKEN -> {}
+                case FREE -> {
+                    List<Hut> huts = new ArrayList<>(camp.huts());
+                    huts.add(new Hut(plot, layers(design).size(), 0, 0));
+                    Camp next = replacing
+                            ? camp.housed(huts, camp.lost() - 1, REPLACED_EVERY)
+                            : camp.housed(huts, 0, camp.rest());
+                    return camps.save(next) ? Optional.of(next) : Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Places up to one layer of the unfinished hut. A camp that is not building gives back what it cleared.
+     *
+     * @param trees blocks of trees still to be felled, waited for
+     * @param blocks how many blocks it may change
+     */
+    public Camp work(Camp camp, List<Piece> design, Set<BlockSpot> trees, int blocks) {
+        Optional<Hut> building = camp.building();
+        if (camp.state() != Camp.State.RUNNING || building.isEmpty()) {
+            return giveBack(camp);
+        }
+        if (!camp.debts().isEmpty()) {
+            return camp;
+        }
+        Hut hut = building.get();
+        List<Integer> layers = layers(design);
+        if (layers.size() != hut.layers()) {
+            return dropped(camp, hut, design);
+        }
+        int y = layers.get(hut.done());
+        List<Piece> layer = design.stream().filter(piece -> piece.y() == y).toList();
+        List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), layer);
+        if (spots.stream().anyMatch(trees::contains)) {
+            return camp;
+        }
+        if (hut.paid() == hut.done()) {
+            if (hut.done() == 0) {
+                Plot plot = look(camp, hut.plot(), design, trees);
+                if (plot != Plot.FREE) {
+                    return plot == Plot.UNREAD ? camp : dropped(camp, hut, design);
+                }
+            }
+            Optional<Camp> paid = pay(camp, hut, layer.size());
+            if (paid.isEmpty()) {
+                return camp;
+            }
+            camp = paid.get();
+            hut = camp.building().orElseThrow();
+        }
+        for (int i = 0; i < layer.size(); i++) {
+            Piece piece = layer.get(i);
+            BlockSpot at = spots.get(i);
+            Optional<String> there = ground.block(at);
+            if (there.isEmpty()) {
+                return camp;
+            }
+            if (there.get().equals(piece.block())) {
+                continue;
+            }
+            if (blocks <= 0) {
+                return camp;
+            }
+            blocks--;
+            if (!there.get().equals(AIR)) {
+                if (!wild(camp, at, there.get())) {
+                    return dropped(camp, hut, design);
+                }
+                List<Plant> cleared = new ArrayList<>(camp.cleared());
+                Plant plant = new Plant(at, there.get());
+                if (!cleared.contains(plant)) {
+                    cleared.add(plant);
+                    Camp next = camp.clearing(cleared);
+                    if (!camps.save(next)) {
+                        return camp;
+                    }
+                    camp = next;
+                }
+                switch (ground.cut(at, there.get())) {
+                    case TribeGround.Cut.Taken taken -> camp = camp.with(taken.items());
+                    case TribeGround.Cut.Gone gone -> {}
+                    case TribeGround.Cut.Wait wait -> {
+                        return camp;
+                    }
+                    case TribeGround.Cut.Forbidden forbidden -> {
+                        return dropped(camp, hut, design);
+                    }
+                }
+                if (blocks <= 0) {
+                    return camp;
+                }
+                blocks--;
+            }
+            switch (ground.put(at, piece.block(), piece.rotation())) {
+                case DONE -> {}
+                case WAIT -> {
+                    return camp;
+                }
+                case OCCUPIED, FORBIDDEN -> {
+                    return dropped(camp, hut, design);
+                }
+            }
+        }
+        Hut next = new Hut(hut.plot(), hut.layers(), hut.paid(), hut.done() + 1);
+        camp = camp.housed(replaced(camp.huts(), hut, next), camp.lost(), camp.rest());
+        if (!next.finished()) {
+            return camp;
+        }
+        // The hut stands where these were taken from: that debt is paid.
+        List<BlockSpot> covered = Hut.spots(camp.centre(), next.plot(), design);
+        return giveBack(camp.clearing(camp.cleared().stream()
+                .filter(plant -> !covered.contains(plant.at()))
+                .toList()));
+    }
+
+    /** Drops huts that are mostly gone. A hut not wholly loaded is left alone. */
+    public Camp check(Camp camp, List<Piece> design) {
+        if (camp.state() != Camp.State.RUNNING) {
+            return camp;
+        }
+        List<Hut> kept = new ArrayList<>(camp.huts());
+        for (Hut hut : camp.huts()) {
+            if (!hut.finished()) {
+                continue;
+            }
+            List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), design);
+            int standing = 0;
+            boolean seen = true;
+            for (int i = 0; i < spots.size(); i++) {
+                Optional<String> there = ground.block(spots.get(i));
+                seen &= there.isPresent();
+                if (there.filter(design.get(i).block()::equals).isPresent()) {
+                    standing++;
+                }
+            }
+            if (seen && standing * 2 < spots.size()) {
+                kept.remove(hut);
+            }
+        }
+        int gone = camp.huts().size() - kept.size();
+        return gone == 0 ? camp : camp.housed(kept, camp.lost() + gone, camp.rest());
+    }
+
+    private Camp giveBack(Camp camp) {
+        List<Plant> owed = new ArrayList<>(camp.cleared());
+        owed.removeIf(plant -> ground.put(plant.at(), plant.block(), 0) != TribeGround.Put.WAIT);
+        return owed.size() == camp.cleared().size() ? camp : camp.clearing(owed);
+    }
+
+    /** Gives the plot up: the wood of a layer not yet standing comes back, and so does what was cleared. */
+    private Camp dropped(Camp camp, Hut hut, List<Piece> design) {
+        List<Hut> huts = new ArrayList<>(camp.huts());
+        huts.remove(hut);
+        Camp next = camp.housed(huts, camp.lost(), camp.rest());
+        List<Integer> layers = layers(design);
+        if (hut.paid() > hut.done() && hut.done() < layers.size()) {
+            int y = layers.get(hut.done());
+            int back = (int) design.stream().filter(piece -> piece.y() == y).count();
+            next = next.with(Map.of(wood(camp), back));
+        }
+        return giveBack(next);
+    }
+
+    private static String wood(Camp camp) {
+        return camp.store().keySet().stream()
+                .filter(Builder::isWood)
+                .sorted()
+                .findFirst()
+                .orElse("Wood_Oak_Trunk");
+    }
+
+    private static boolean isWood(String item) {
+        return item.startsWith("Wood_") && item.contains("Trunk");
+    }
+
+    private Optional<Camp> pay(Camp camp, Hut hut, int wood) {
+        Map<String, Integer> taken = new java.util.HashMap<>();
+        int left = wood;
+        for (String item :
+                camp.store().keySet().stream().filter(Builder::isWood).sorted().toList()) {
+            int some = Math.min(left, camp.store().get(item));
+            if (some > 0) {
+                taken.put(item, -some);
+                left -= some;
+            }
+        }
+        if (left > 0) {
+            return Optional.empty();
+        }
+        Hut paid = new Hut(hut.plot(), hut.layers(), hut.paid() + 1, hut.done());
+        Camp next = camp.with(taken).housed(replaced(camp.huts(), hut, paid), camp.lost(), camp.rest());
+        return camps.save(next) ? Optional.of(next) : Optional.empty();
+    }
+
+    private Plot look(Camp camp, int plot, List<Piece> design, Set<BlockSpot> trees) {
+        List<BlockSpot> spots = Hut.spots(camp.centre(), plot, design);
+        for (int i = 0; i < spots.size(); i++) {
+            BlockSpot at = spots.get(i);
+            Optional<String> there = ground.block(at);
+            if (there.isEmpty()) {
+                return Plot.UNREAD;
+            }
+            if (design.get(i).y() == 0) {
+                Optional<String> soil = ground.block(new BlockSpot(at.world(), at.x(), at.y() - 1, at.z()));
+                if (soil.isEmpty()) {
+                    return Plot.UNREAD;
+                }
+                if (soil.get().contains("Tilled")) {
+                    return Plot.TAKEN;
+                }
+            }
+            if (!there.get().equals(AIR) && !trees.contains(at) && !wild(camp, at, there.get())) {
+                return Plot.TAKEN;
+            }
+        }
+        return Plot.FREE;
+    }
+
+    private static boolean wild(Camp camp, BlockSpot at, String block) {
+        return camp.plants().contains(new Plant(at, block))
+                && !camp.placed().contains(at)
+                && camp.placed().size() < Camp.MOST_PLACED;
+    }
+
+    private static List<Integer> layers(List<Piece> design) {
+        return design.stream().map(Piece::y).distinct().sorted().toList();
+    }
+
+    private static List<Hut> replaced(List<Hut> huts, Hut old, Hut next) {
+        List<Hut> changed = new ArrayList<>(huts);
+        changed.set(changed.indexOf(old), next);
+        return changed;
+    }
+}

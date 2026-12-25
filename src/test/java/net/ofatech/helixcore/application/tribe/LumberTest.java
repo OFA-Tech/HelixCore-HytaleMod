@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -44,12 +45,12 @@ class LumberTest {
         }
 
         @Override
-        public See see(BlockSpot at, String block) {
-            return unreadable ? See.UNKNOWN : block.equals(blocks.get(at)) ? See.SAME : See.OTHER;
+        public Optional<String> block(BlockSpot at) {
+            return unreadable ? Optional.empty() : Optional.of(blocks.getOrDefault(at, "Empty"));
         }
 
         @Override
-        public Put put(BlockSpot at, String block) {
+        public Put put(BlockSpot at, String block, int rotation) {
             if (unreadable) {
                 return Put.WAIT;
             }
@@ -105,7 +106,7 @@ class LumberTest {
 
     private Camp started() {
         grow();
-        return lumber.fell(camp(), BASE, SAPLING, tree()).orElseThrow();
+        return lumber.fell(camp(), BASE, SAPLING, tree(), false).orElseThrow();
     }
 
     private Camp finish(Camp camp) {
@@ -129,7 +130,7 @@ class LumberTest {
         grow();
         saved.full = true;
 
-        assertThat(lumber.fell(camp(), BASE, SAPLING, tree())).isEmpty();
+        assertThat(lumber.fell(camp(), BASE, SAPLING, tree(), false)).isEmpty();
     }
 
     @Test
@@ -156,7 +157,7 @@ class LumberTest {
 
         assertThat(world.blocks).containsExactly(Map.entry(BASE, SAPLING));
         grow();
-        assertThat(lumber.fell(camp, BASE, SAPLING, tree())).isEmpty();
+        assertThat(lumber.fell(camp, BASE, SAPLING, tree(), false)).isEmpty();
     }
 
     @Test
@@ -170,10 +171,10 @@ class LumberTest {
     @Test
     void oneTreeAtATimeAndNoneWithAFullStore() {
         Camp camp = started();
-        assertThat(lumber.fell(camp, BASE, SAPLING, tree())).isEmpty();
+        assertThat(lumber.fell(camp, BASE, SAPLING, tree(), false)).isEmpty();
 
         Camp full = camp().stored(Map.of("wood", Camp.STORE_EACH));
-        assertThat(lumber.fell(full, BASE, SAPLING, tree())).isEmpty();
+        assertThat(lumber.fell(full, BASE, SAPLING, tree(), false)).isEmpty();
     }
 
     @Test

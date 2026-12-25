@@ -1,9 +1,13 @@
 package net.ofatech.helixcore.domain.ports;
 
 import java.util.Map;
+import java.util.Optional;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 
-/** The land as a camp sees it. Every change it makes follows claims and the other guards. */
+/**
+ * The land as a camp sees it. A change inside a claim, within 32 blocks of a claim or a home, or refused by a guard is
+ * {@code Forbidden}; while claims cannot be read it is {@code Wait}.
+ */
 public interface TribeGround {
 
     sealed interface Cut {
@@ -19,23 +23,20 @@ public interface TribeGround {
         record Wait() implements Cut {}
     }
 
-    enum See {
-        SAME,
-        OTHER,
-        UNKNOWN
-    }
-
     enum Put {
         /** The block is there, placed now or before. */
         DONE,
-        /** Something else is there, or placing is forbidden. */
+        /** Something else is there. */
         OCCUPIED,
+        /** A claim, a home or a guard says no. */
+        FORBIDDEN,
         WAIT
     }
 
     Cut cut(BlockSpot at, String block);
 
-    See see(BlockSpot at, String block);
+    /** The id of the block there, {@code Empty} for air; nothing when the land cannot be read. */
+    Optional<String> block(BlockSpot at);
 
-    Put put(BlockSpot at, String block);
+    Put put(BlockSpot at, String block, int rotation);
 }

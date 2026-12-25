@@ -9,7 +9,7 @@ import net.ofatech.helixcore.domain.model.tribe.Plant;
 public interface TribeLand {
 
     /**
-     * @param y the height of the ground at the spot
+     * @param y the first block of air above the ground at the spot
      * @param trees how many trees a camp may cut stand within reach
      */
     record Survey(int y, boolean soil, boolean flat, boolean water, int trees) {}

@@ -13,8 +13,9 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param cells the blocks to take, in the order to take them
  * @param age how long the camp has run since it was closed
  * @param unsure the server started again, so the world may hold less than this says was taken
+ * @param forHut it stands on a plot: the hut pays what it owes, so no sapling goes back while that hut is being built
  */
-public record Felling(BlockSpot base, String sapling, List<Cell> cells, Duration age, boolean unsure) {
+public record Felling(BlockSpot base, String sapling, List<Cell> cells, Duration age, boolean unsure, boolean forHut) {
 
     /**
      * @param got what the camp's store received for it

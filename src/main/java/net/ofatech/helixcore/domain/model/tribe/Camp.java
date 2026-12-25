@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -17,6 +18,11 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param debts trees it still owes the land for, the one being worked first
  * @param recent trees closed a short while ago, looked at again after a restart
  * @param plants wild plants of its plots, written down while the land was new; none for a camp an admin made
+ * @param huts its huts, at most one of them unfinished
+ * @param cleared what was taken off a plot for the unfinished hut, to go back if that hut is not built
+ * @param placed where a player was seen placing something; over {@link #MOST_PLACED} no plant is cleared any more
+ * @param lost huts dropped for being mostly gone and not yet replaced
+ * @param rest running time left before another lost hut may be replaced
  */
 public record Camp(
         UUID id,
@@ -28,7 +34,12 @@ public record Camp(
         Map<String, Integer> store,
         List<Felling> debts,
         List<Felling> recent,
-        List<Plant> plants) {
+        List<Plant> plants,
+        List<Hut> huts,
+        List<Plant> cleared,
+        List<BlockSpot> placed,
+        int lost,
+        Duration rest) {
 
     public enum State {
         RUNNING,
@@ -38,6 +49,7 @@ public record Camp(
 
     public static final int STORE_KINDS = 16;
     public static final int STORE_EACH = 1000;
+    public static final int MOST_PLACED = 500;
     private static final Duration REMEMBERED = Duration.ofMinutes(5);
 
     public Camp {
@@ -46,31 +58,94 @@ public record Camp(
         Guard.notNull(race, "race");
         Guard.notNull(centre, "centre");
         Guard.notNull(state, "state");
+        Guard.notNull(rest, "rest");
         members = List.copyOf(members);
         store = Map.copyOf(store);
         debts = List.copyOf(debts);
         recent = List.copyOf(recent);
         plants = List.copyOf(plants);
+        huts = List.copyOf(huts);
+        cleared = List.copyOf(cleared);
+        placed = List.copyOf(placed);
     }
 
     public static Camp founded(UUID id, String kind, String race, BlockSpot centre) {
-        return new Camp(id, kind, race, centre, State.RUNNING, List.of(), Map.of(), List.of(), List.of(), List.of());
+        return new Camp(
+                id,
+                kind,
+                race,
+                centre,
+                State.RUNNING,
+                List.of(),
+                Map.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                0,
+                Duration.ZERO);
     }
 
     public Camp in(State next) {
-        return new Camp(id, kind, race, centre, next, members, store, debts, recent, plants);
+        return new Camp(
+                id, kind, race, centre, next, members, store, debts, recent, plants, huts, cleared, placed, lost, rest);
     }
 
     public Camp stored(Map<String, Integer> next) {
-        return new Camp(id, kind, race, centre, state, members, next, debts, recent, plants);
+        return new Camp(
+                id, kind, race, centre, state, members, next, debts, recent, plants, huts, cleared, placed, lost, rest);
     }
 
     public Camp owing(List<Felling> nextDebts, List<Felling> nextRecent) {
-        return new Camp(id, kind, race, centre, state, members, store, nextDebts, nextRecent, plants);
+        return new Camp(
+                id,
+                kind,
+                race,
+                centre,
+                state,
+                members,
+                store,
+                nextDebts,
+                nextRecent,
+                plants,
+                huts,
+                cleared,
+                placed,
+                lost,
+                rest);
     }
 
     public Camp settled(List<Member> next, List<Plant> wild) {
-        return new Camp(id, kind, race, centre, state, next, store, debts, recent, wild);
+        return new Camp(
+                id, kind, race, centre, state, next, store, debts, recent, wild, huts, cleared, placed, lost, rest);
+    }
+
+    public Camp housed(List<Hut> next, int nextLost, Duration nextRest) {
+        return new Camp(
+                id, kind, race, centre, state, members, store, debts, recent, plants, next, cleared, placed, nextLost,
+                nextRest);
+    }
+
+    public Camp clearing(List<Plant> next) {
+        return new Camp(
+                id, kind, race, centre, state, members, store, debts, recent, plants, huts, next, placed, lost, rest);
+    }
+
+    /** A player placed something there. */
+    public Camp noted(BlockSpot at) {
+        if (placed.size() >= MOST_PLACED || placed.contains(at)) {
+            return this;
+        }
+        List<BlockSpot> next = new ArrayList<>(placed);
+        next.add(at);
+        return new Camp(
+                id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, next, lost, rest);
+    }
+
+    public Optional<Hut> building() {
+        return huts.stream().filter(hut -> !hut.finished()).findFirst();
     }
 
     public boolean storeFull() {
@@ -93,14 +168,14 @@ public record Camp(
 
     /** Whether nothing is left to do for a camp being removed. */
     public boolean gone() {
-        return state == State.REMOVING && debts.isEmpty();
+        return state == State.REMOVING && debts.isEmpty() && cleared.isEmpty();
     }
 
     /** After a restart, everything that is owed or was lately closed is checked against the world again. */
     public Camp restarted() {
         return owing(
                 Stream.concat(debts.stream(), recent.stream())
-                        .map(f -> new Felling(f.base(), f.sapling(), f.cells(), Duration.ZERO, true))
+                        .map(f -> new Felling(f.base(), f.sapling(), f.cells(), Duration.ZERO, true, f.forHut()))
                         .toList(),
                 List.of());
     }
@@ -110,9 +185,10 @@ public record Camp(
         for (Felling f : recent) {
             Duration age = f.age().plus(elapsed);
             if (age.compareTo(REMEMBERED) < 0) {
-                kept.add(new Felling(f.base(), f.sapling(), f.cells(), age, f.unsure()));
+                kept.add(new Felling(f.base(), f.sapling(), f.cells(), age, f.unsure(), f.forHut()));
             }
         }
-        return owing(debts, kept);
+        Duration left = rest.minus(elapsed);
+        return owing(debts, kept).housed(huts, lost, left.isNegative() ? Duration.ZERO : left);
     }
 }

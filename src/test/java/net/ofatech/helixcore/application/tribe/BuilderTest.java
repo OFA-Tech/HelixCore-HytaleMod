@@ -1,0 +1,336 @@
+package net.ofatech.helixcore.application.tribe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.Piece;
+import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.TribeGround;
+import org.junit.jupiter.api.Test;
+
+class BuilderTest {
+
+    private static final BlockSpot CENTRE = new BlockSpot("default", 0, 70, 0);
+    private static final String WOOD = "Wood_Oak_Trunk";
+    private static final String WALL = "Cloth_Trork";
+    private static final String SAPLING = "Plant_Sapling_Oak";
+    private static final String GRASS = "Plant_Grass";
+
+    // Two layers: two walls, then one on top.
+    private static final List<Piece> HUT =
+            List.of(new Piece(0, 0, 0, WALL, 0), new Piece(1, 0, 0, WALL, 0), new Piece(0, 1, 0, WALL, 0));
+
+    private final Map<BlockSpot, String> blocks = new HashMap<>();
+    private final Set<BlockSpot> claimed = new HashSet<>();
+    private final Set<BlockSpot> unloaded = new HashSet<>();
+    private Camp saved;
+    private boolean cannotSave;
+
+    private final TribeGround ground = new TribeGround() {
+        @Override
+        public Cut cut(BlockSpot at, String block) {
+            if (unloaded.contains(at)) {
+                return new Cut.Wait();
+            }
+            if (claimed.contains(at)) {
+                return new Cut.Forbidden();
+            }
+            return blocks.remove(at, block) ? new Cut.Taken(Map.of()) : new Cut.Gone();
+        }
+
+        @Override
+        public Optional<String> block(BlockSpot at) {
+            return unloaded.contains(at) ? Optional.empty() : Optional.of(blocks.getOrDefault(at, "Empty"));
+        }
+
+        @Override
+        public Put put(BlockSpot at, String block, int rotation) {
+            if (unloaded.contains(at)) {
+                return Put.WAIT;
+            }
+            if (claimed.contains(at)) {
+                return Put.FORBIDDEN;
+            }
+            return blocks.merge(at, block, (old, next) -> old).equals(block) ? Put.DONE : Put.OCCUPIED;
+        }
+    };
+
+    private final CampStore store = new CampStore() {
+        @Override
+        public List<Camp> load() {
+            return List.of(saved);
+        }
+
+        @Override
+        public boolean save(Camp camp) {
+            if (!cannotSave) {
+                saved = camp;
+            }
+            return !cannotSave;
+        }
+
+        @Override
+        public boolean delete(UUID id) {
+            return true;
+        }
+    };
+
+    private final Builder builder = new Builder(store, ground);
+
+    private static Camp camp(int wood) {
+        return Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE).stored(Map.of(WOOD, wood));
+    }
+
+    private static BlockSpot on(int plot, int x, int y, int z) {
+        BlockSpot middle = Hut.middle(CENTRE, plot);
+        return new BlockSpot("default", middle.x() + x, middle.y() + y, middle.z() + z);
+    }
+
+    private Camp planned(Camp camp) {
+        return builder.plan(camp, HUT, Set.of()).orElseThrow();
+    }
+
+    private Camp built(Camp camp) {
+        return builder.work(camp, HUT, Set.of(), 16);
+    }
+
+    private static Camp stood(Camp camp) {
+        return camp.housed(List.of(new Hut(0, 2, 2, 2)), 0, Duration.ZERO);
+    }
+
+    @Test
+    void eachLayerIsPaidAndSavedBeforeItIsPlaced() {
+        Camp camp = planned(camp(3));
+        cannotSave = true;
+        assertThat(built(camp)).isEqualTo(camp);
+        assertThat(blocks).isEmpty();
+        cannotSave = false;
+
+        camp = built(camp);
+        assertThat(camp.store()).containsEntry(WOOD, 1);
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 1));
+        assertThat(saved.huts()).containsExactly(new Hut(0, 2, 1, 0));
+        assertThat(blocks).containsOnlyKeys(on(0, 0, 0, 0), on(0, 1, 0, 0));
+
+        camp = built(camp);
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 2, 2));
+        assertThat(camp.store()).doesNotContainKey(WOOD);
+        assertThat(blocks).hasSize(3);
+    }
+
+    @Test
+    void withoutTheWoodForAWholeLayerNothingIsPlaced() {
+        Camp camp = built(planned(camp(1)));
+
+        assertThat(blocks).isEmpty();
+        assertThat(camp.store()).containsEntry(WOOD, 1);
+    }
+
+    @Test
+    void aLayerCutShortGoesOnWithoutPayingTwice() {
+        Camp camp = builder.work(planned(camp(3)), HUT, Set.of(), 1);
+        assertThat(blocks).hasSize(1);
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 0));
+
+        // Restarted from what was saved.
+        camp = builder.work(saved, HUT, Set.of(), 1);
+
+        assertThat(blocks).hasSize(2);
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 1));
+        assertThat(camp.store()).containsEntry(WOOD, 1);
+    }
+
+    @Test
+    void onlyAirAndAWrittenDownPlantStillThereIsBuiltOn() {
+        BlockSpot spot = on(0, 0, 0, 0);
+        Camp camp = camp(3).settled(List.of(), List.of(new Plant(spot, GRASS)));
+
+        blocks.put(spot, GRASS);
+        assertThat(planned(camp).huts().getFirst().plot()).as("wild grass").isZero();
+
+        blocks.put(spot, "Plant_Flower");
+        assertThat(planned(camp).huts().getFirst().plot()).as("another plant").isEqualTo(1);
+
+        blocks.put(spot, GRASS);
+        assertThat(planned(camp.noted(spot)).huts().getFirst().plot())
+                .as("placed")
+                .isEqualTo(1);
+        assertThat(planned(camp(3)).huts().getFirst().plot())
+                .as("an admin's camp")
+                .isEqualTo(1);
+    }
+
+    @Test
+    void tilledSoilAClaimAndUnloadedLandAreNeverPlanned() {
+        blocks.put(on(0, 0, -1, 0), "Soil_Dirt_Tilled");
+        claimed.add(on(1, 0, 0, 0));
+        // A claim shows when the camp asks to build.
+        Camp camp = planned(camp(3));
+        assertThat(camp.huts().getFirst().plot()).isEqualTo(1);
+        camp = built(camp);
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.store()).containsEntry(WOOD, 3);
+
+        blocks.clear();
+        unloaded.add(on(0, 0, 0, 0));
+        assertThat(builder.plan(camp(3), HUT, Set.of())).isEmpty();
+    }
+
+    @Test
+    void aPlotWithSomethingBuiltOnItByTheTimeOfTheFirstLayerIsGivenUpUnpaid() {
+        Camp camp = planned(camp(3));
+        blocks.put(on(0, 0, 1, 0), "Wood_Oak_Planks");
+
+        camp = built(camp);
+
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.store()).containsEntry(WOOD, 3);
+    }
+
+    @Test
+    void aClearedPlantIsNotedBeforeItGoesAndForgottenWhenTheHutStandsOnIt() {
+        BlockSpot spot = on(0, 0, 0, 0);
+        blocks.put(spot, GRASS);
+        Camp camp = planned(camp(3).settled(List.of(), List.of(new Plant(spot, GRASS))));
+
+        camp = builder.work(camp, HUT, Set.of(), 1);
+        assertThat(saved.cleared()).containsExactly(new Plant(spot, GRASS));
+        assertThat(blocks).doesNotContainKey(spot);
+
+        camp = built(built(built(camp)));
+        assertThat(camp.cleared()).isEmpty();
+        assertThat(blocks.get(spot)).isEqualTo(WALL);
+    }
+
+    @Test
+    void aStoppedCampPutsBackWhatItClearedAndMayClearItAgainLater() {
+        BlockSpot spot = on(0, 0, 0, 0);
+        blocks.put(spot, GRASS);
+        Camp camp = planned(camp(3).settled(List.of(), List.of(new Plant(spot, GRASS))));
+        camp = builder.work(camp, HUT, Set.of(), 1);
+
+        camp = built(camp.in(Camp.State.STOPPED));
+
+        assertThat(blocks).containsEntry(spot, GRASS).hasSize(1);
+        assertThat(camp.cleared()).isEmpty();
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 0));
+
+        camp = built(built(camp.in(Camp.State.RUNNING)));
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 2, 2));
+        assertThat(camp.store()).doesNotContainKey(WOOD);
+    }
+
+    @Test
+    void aRemovedCampGivesBackWhatItClearedBeforeItIsGone() {
+        BlockSpot spot = on(0, 0, 0, 0);
+        blocks.put(spot, GRASS);
+        Camp camp = planned(camp(3).settled(List.of(), List.of(new Plant(spot, GRASS))));
+        camp = builder.work(camp, HUT, Set.of(), 1).in(Camp.State.REMOVING);
+        unloaded.add(spot);
+
+        camp = built(camp);
+        assertThat(camp.gone()).isFalse();
+
+        unloaded.clear();
+        camp = built(camp);
+        assertThat(camp.gone()).isTrue();
+        assertThat(blocks).containsEntry(spot, GRASS);
+    }
+
+    @Test
+    void aTreeOnThePlotIsPaidByTheHutAndItsSaplingGoesWhereNoBlockDoes() {
+        BlockSpot under = on(0, 0, 0, 0);
+        BlockSpot beside = on(0, 3, 0, 3);
+        for (BlockSpot base : List.of(under, beside)) {
+            blocks.put(base, WOOD);
+            Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
+            Lumber lumber = new Lumber(store, ground);
+            camp = lumber.fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
+                    .orElseThrow();
+            camp = lumber.work(camp, 16);
+            assertThat(blocks).doesNotContainKey(base);
+            assertThat(camp.cleared()).containsExactly(new Plant(base, SAPLING));
+
+            camp = built(built(built(camp)));
+
+            assertThat(camp.cleared()).isEmpty();
+            assertThat(blocks).containsEntry(base, base.equals(under) ? WALL : SAPLING);
+            blocks.clear();
+        }
+    }
+
+    @Test
+    void aStopBetweenFellingAndBuildingPlantsTheSapling() {
+        BlockSpot base = on(0, 0, 0, 0);
+        blocks.put(base, WOOD);
+        Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
+        Lumber lumber = new Lumber(store, ground);
+        camp = lumber.fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
+                .orElseThrow();
+
+        camp = lumber.work(camp.in(Camp.State.STOPPED), 16);
+
+        assertThat(blocks).containsEntry(base, SAPLING);
+        assertThat(camp.cleared()).isEmpty();
+    }
+
+    @Test
+    void aHutUnderHalfIsDroppedAndOnlyOneIsReplacedInSixHours() {
+        Camp camp = stood(camp(9));
+        blocks.put(on(0, 0, 0, 0), WALL);
+        blocks.put(on(0, 1, 0, 0), WALL);
+        assertThat(builder.check(camp, HUT).huts()).as("two of three").hasSize(1);
+        blocks.remove(on(0, 1, 0, 0));
+        unloaded.add(on(0, 0, 1, 0));
+        assertThat(builder.check(camp, HUT).huts()).as("not all seen").hasSize(1);
+        unloaded.clear();
+
+        camp = builder.check(camp, HUT);
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.lost()).isOne();
+        blocks.clear();
+
+        camp = planned(camp);
+        assertThat(camp.lost()).isZero();
+        assertThat(camp.rest()).isEqualTo(Builder.REPLACED_EVERY);
+        camp = built(built(camp));
+        blocks.clear();
+        camp = builder.check(camp, HUT);
+        assertThat(builder.plan(camp, HUT, Set.of())).as("too soon").isEmpty();
+
+        assertThat(builder.plan(camp.aged(Duration.ofHours(6)), HUT, Set.of())).isPresent();
+    }
+
+    @Test
+    void aTreeNotYetFelledOnThePlotIsWaitedFor() {
+        BlockSpot base = on(0, 0, 0, 0);
+        blocks.put(base, WOOD);
+        Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
+
+        assertThat(builder.work(camp, HUT, Set.of(base), 16)).isEqualTo(camp);
+        assertThat(blocks).containsOnlyKeys(base);
+    }
+
+    @Test
+    void oneHutAtATimeAndNoMoreThanTwo() {
+        Camp camp = planned(camp(9));
+        assertThat(builder.plan(camp, HUT, Set.of())).isEmpty();
+
+        camp = planned(built(built(camp)));
+        assertThat(camp.huts()).extracting(Hut::plot).containsExactly(0, 1);
+        camp = built(built(camp));
+        assertThat(builder.plan(camp, HUT, Set.of())).isEmpty();
+    }
+}

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 
@@ -27,11 +28,11 @@ public final class Lumber {
     }
 
     /** Starts on a tree the tree rules passed. Empty if the camp may not, or the debt could not be saved. */
-    public Optional<Camp> fell(Camp camp, BlockSpot base, String sapling, List<Felling.Cell> cells) {
+    public Optional<Camp> fell(Camp camp, BlockSpot base, String sapling, List<Felling.Cell> cells, boolean forHut) {
         if (camp.state() != Camp.State.RUNNING || !camp.debts().isEmpty() || camp.storeFull()) {
             return Optional.empty();
         }
-        Camp next = camp.owing(List.of(new Felling(base, sapling, cells, Duration.ZERO, false)), camp.recent());
+        Camp next = camp.owing(List.of(new Felling(base, sapling, cells, Duration.ZERO, false, forHut)), camp.recent());
         return camps.save(next) ? Optional.of(next) : Optional.empty();
     }
 
@@ -53,11 +54,11 @@ public final class Lumber {
                 if (!cell.done()) {
                     continue;
                 }
-                TribeGround.See seen = ground.see(cell.at(), cell.block());
-                if (seen == TribeGround.See.UNKNOWN) {
+                Optional<String> seen = ground.block(cell.at());
+                if (seen.isEmpty()) {
                     return camp;
                 }
-                if (seen == TribeGround.See.SAME) {
+                if (seen.get().equals(cell.block())) {
                     camp = camp.with(cell.got().entrySet().stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, e -> -e.getValue())));
                     cells.set(i, Felling.Cell.of(cell.at(), cell.block()));
@@ -86,20 +87,34 @@ public final class Lumber {
                 case TribeGround.Cut.Forbidden forbidden -> {
                     // The tree stays as it is, and nothing goes back.
                     cells.removeIf(left -> !left.done());
-                    return closed(camp, new Felling(felling.base(), null, cells, Duration.ZERO, false));
+                    return closed(
+                            camp, new Felling(felling.base(), null, cells, Duration.ZERO, false, felling.forHut()));
                 }
             }
             cells.set(i, new Felling.Cell(cell.at(), cell.block(), got, true));
         }
-        if (felling.sapling() != null && ground.put(felling.base(), felling.sapling()) == TribeGround.Put.WAIT) {
-            return open(camp, felling, cells);
+        if (felling.sapling() != null) {
+            if (felling.forHut()
+                    && camp.state() == Camp.State.RUNNING
+                    && camp.building().isPresent()) {
+                // The hut pays for this tree; the sapling goes back only if the hut is not built.
+                List<Plant> cleared = new ArrayList<>(camp.cleared());
+                Plant owed = new Plant(felling.base(), felling.sapling());
+                if (!cleared.contains(owed)) {
+                    cleared.add(owed);
+                }
+                camp = camp.clearing(cleared);
+            } else if (ground.put(felling.base(), felling.sapling(), 0) == TribeGround.Put.WAIT) {
+                return open(camp, felling, cells);
+            }
         }
-        return closed(camp, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false));
+        return closed(
+                camp, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false, felling.forHut()));
     }
 
     private static Camp open(Camp camp, Felling felling, List<Felling.Cell> cells) {
         List<Felling> debts = new ArrayList<>(camp.debts());
-        debts.set(0, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false));
+        debts.set(0, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false, felling.forHut()));
         return camp.owing(debts, camp.recent());
     }
 

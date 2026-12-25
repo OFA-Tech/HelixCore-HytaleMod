@@ -13,7 +13,9 @@ import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
+import net.ofatech.helixcore.domain.model.tribe.Plant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,8 +34,8 @@ class JsonCampStoreTest {
         BlockSpot spot = new BlockSpot("default", 1, 64, 2);
         var member = new Member(UUID.randomUUID(), "chief", Duration.ofHours(1), Duration.ofHours(2), 1.5);
         var cell = new Felling.Cell(spot, "Wood_Oak_Trunk", Map.of("wood", 1), true);
-        var debt = new Felling(spot, "Plant_Sapling_Oak", List.of(cell), Duration.ofSeconds(3), true);
-        var planted = new Felling(spot, null, List.of(cell), Duration.ZERO, false);
+        var debt = new Felling(spot, "Plant_Sapling_Oak", List.of(cell), Duration.ofSeconds(3), true, true);
+        var planted = new Felling(spot, null, List.of(cell), Duration.ZERO, false, false);
         Camp founded = Camp.founded(UUID.randomUUID(), "trork", "trork", spot);
         return new Camp(
                 founded.id(),
@@ -45,7 +47,12 @@ class JsonCampStoreTest {
                 Map.of("wood", 7),
                 List.of(debt),
                 List.of(planted),
-                List.of(new net.ofatech.helixcore.domain.model.tribe.Plant(spot, "Plant_Grass_Lush")));
+                List.of(new Plant(spot, "Plant_Grass_Lush")),
+                List.of(new Hut(1, 3, 2, 1)),
+                List.of(new Plant(spot, "Plant_Sapling_Oak")),
+                List.of(spot),
+                1,
+                Duration.ofHours(5));
     }
 
     @Test
