@@ -11,11 +11,13 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.application.hud.Droppable;
+import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
@@ -447,7 +449,7 @@ public final class NameCommands {
     /** What giving it does, to be read before doing it. */
     public String giftWarning(PlayerId giver, Individual found, IndividualsApi.Recipient to, String toName) {
         Text said = to.groupId() == null
-                ? Text.key("helixcore.creature.give_warning", "Give {name} to {to}?")
+                ? Text.key("helixcore.creature.give_warning", "Give {name} to the player {to}?")
                 : Text.key(
                         "helixcore.creature.give_group_warning",
                         "Give {name} to the group {to}? It cannot be taken back: the group keeps it, even if you leave.");
@@ -473,16 +475,92 @@ public final class NameCommands {
                                 .with("name", shown(player, one)));
     }
 
+    /** Offers it to the one group of the giver's that {@code typed} means. */
+    public String giveGroup(PlayerId giver, String which, String typed, List<Group> own) {
+        List<Group> called = called(typed, own);
+        if (called.isEmpty()) {
+            return say(giver, Text.key("helixcore.refusal.creature_not_member", "You are not in that group."));
+        }
+        if (called.size() > 1) {
+            return several(giver, typed, null, "", called);
+        }
+        Group into = called.get(0);
+        return give(giver, which, IndividualsApi.Recipient.group(into.id()), into.name());
+    }
+
+    /**
+     * For admins: hands over to whoever {@code typed} means, or says who it could mean.
+     *
+     * @param player the player it reads as, by name or id, or null
+     */
+    public String handOver(
+            PlayerId admin,
+            String which,
+            String typed,
+            @Nullable PlayerId player,
+            String playerName,
+            List<Group> groups) {
+        if (typed.equalsIgnoreCase("nobody")) {
+            return handOver(admin, which, IndividualsApi.Recipient.nobody(), typed);
+        }
+        List<Group> called = called(typed, groups);
+        // Any UUID reads as a player, so a group's own id has to win.
+        PlayerId meant = called.size() == 1 && called.get(0).id().equals(typed) ? null : player;
+        if (meant != null && called.isEmpty()) {
+            return handOver(admin, which, IndividualsApi.Recipient.player(meant), playerName);
+        }
+        if (meant == null && called.size() == 1) {
+            Group into = called.get(0);
+            return handOver(admin, which, IndividualsApi.Recipient.group(into.id()), into.name());
+        }
+        return called.isEmpty()
+                ? say(
+                        admin,
+                        Text.key("helixcore.creature.no_recipient", "There is no player or group called {name}.")
+                                .with("name", typed))
+                : several(admin, typed, meant, playerName, called);
+    }
+
+    private static List<Group> called(String typed, List<Group> groups) {
+        List<Group> byId = groups.stream().filter(one -> one.id().equals(typed)).toList();
+        return byId.isEmpty()
+                ? groups.stream().filter(one -> one.isCalled(typed)).toList()
+                : byId;
+    }
+
+    private String several(
+            PlayerId reader, String typed, @Nullable PlayerId player, String playerName, List<Group> groups) {
+        List<String> found = new ArrayList<>();
+        if (player != null) {
+            found.add(say(
+                    reader,
+                    Text.key("helixcore.creature.which_player", "the player {name}, id {id}")
+                            .with("name", playerName, "id", player.value().toString())));
+        }
+        groups.forEach(one -> found.add(say(
+                reader,
+                Text.key("helixcore.creature.which_group", "the group {name}, id {id}")
+                        .with("name", one.name(), "id", one.id()))));
+        return say(
+                reader,
+                Text.key(
+                                "helixcore.creature.which_one",
+                                "More than one is called {name}: {list}. Use the command again with one of these ids.")
+                        .with("name", typed, "list", String.join("; ", found)));
+    }
+
     /** For admins: hands over a creature that no player owns, on the second use. */
     public String handOver(PlayerId admin, String which, IndividualsApi.Recipient to, String toName) {
         List<Individual> movable = summons.all().stream()
                 .filter(one -> one.isAdopted() && one.owner() == null)
                 .toList();
         return among(admin, movable, which, found -> {
-            String warning = say(
-                    admin,
-                    Text.key("helixcore.creature.give_warning", "Give {name} to {to}?")
-                            .with("name", shown(admin, found), "to", toName));
+            Text asks = to.groupId() != null
+                    ? Text.key("helixcore.creature.hand_group", "Give {name} to the group {to}?")
+                    : to.player() != null
+                            ? Text.key("helixcore.creature.give_warning", "Give {name} to the player {to}?")
+                            : Text.key("helixcore.creature.hand_nobody", "Make {name} nobody's?");
+            String warning = say(admin, asks.with("name", shown(admin, found), "to", toName));
             return twice(admin, "hand " + found.id() + " " + to, warning, () -> {
                 Result<Individual> done = summons.give(found.id(), to);
                 if (done.isSuccess()) {

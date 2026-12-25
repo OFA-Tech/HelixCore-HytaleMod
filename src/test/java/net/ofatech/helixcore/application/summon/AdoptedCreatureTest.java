@@ -1377,7 +1377,7 @@ class AdoptedCreatureTest {
         NameCommands names = names();
         String id = one.id().toString();
 
-        assertThat(names.give(ANA, id, to(BO), "Bo")).contains("to Bo", "within 30 seconds");
+        assertThat(names.give(ANA, id, to(BO), "Bo")).contains("to the player Bo", "within 30 seconds");
         assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
         assertThat(names.give(ANA, id, to(BO), "Bo")).contains("60 seconds");
         assertThat(names.accept(BO, ANA)).contains("yours now");
@@ -1439,12 +1439,95 @@ class AdoptedCreatureTest {
         NameCommands names = names();
 
         assertThat(names.handOver(DI, mine.id().toString(), to(BO), "Bo")).contains("no such creature");
-        assertThat(names.handOver(DI, held.id().toString(), to(CY), "Cy")).contains("to Cy", "within 30 seconds");
+        assertThat(names.handOver(DI, held.id().toString(), to(CY), "Cy"))
+                .contains("to the player Cy", "within 30 seconds");
         assertThat(files.get(held.id()).owner()).isNull();
         names.handOver(DI, held.id().toString(), to(CY), "Cy");
 
         assertThat(files.get(held.id()).owner()).isEqualTo(CY.value());
         assertThat(logged).anyMatch(line -> line.contains(held.id().toString()));
+    }
+
+    // A second group with the same name as the first, led by Bo, with Ana in it.
+    private String twin() {
+        groups.register(
+                new Group.Type("guild", "Guild", 0, List.of("member", "chief"), false, true, 0, 1, false, Map.of()));
+        String other = groups.create(BO, "guild", "Red Clan").value().id();
+        groups.invite(BO, other, ANA);
+        groups.accept(ANA, other);
+        return other;
+    }
+
+    @Test
+    void aNameThatMeansSeveralIsRefusedAndListedForTheAdmin() {
+        Individual held = held();
+        summons.give(held.id(), IndividualsApi.Recipient.nobody());
+        String other = twin();
+        NameCommands names = names();
+        String id = held.id().toString();
+        List<Group> all = groups.all();
+
+        for (int press = 0; press < 2; press++) {
+            assertThat(names.handOver(DI, id, "Red Clan", null, "", all))
+                    .contains("More than one", "the group Red Clan, id " + clan, "the group Red Clan, id " + other);
+        }
+        assertThat(names.handOver(DI, id, "red clan", CY, "Red Clan", all))
+                .contains("the player Red Clan, id " + CY.value(), "id " + clan, "id " + other);
+        assertThat(files.get(held.id()).group()).isNull();
+        assertThat(files.get(held.id()).owner()).isNull();
+
+        // A group's id is a UUID too, so it reads as a player until the groups are looked at.
+        PlayerId read = PlayerId.of(UUID.fromString(other));
+        assertThat(names.handOver(DI, id, other, read, other, all)).contains("to the group Red Clan?");
+        names.handOver(DI, id, other, read, other, all);
+        assertThat(files.get(held.id()).group()).isEqualTo(other);
+    }
+
+    @Test
+    void theAdminQuestionSaysPlayerOrGroupAndAnUnknownNameIsRefused() {
+        Individual held = held();
+        summons.give(held.id(), IndividualsApi.Recipient.nobody());
+        NameCommands names = names();
+        String id = held.id().toString();
+
+        assertThat(names.handOver(DI, id, "Cy", CY, "Cy", groups.all())).contains("to the player Cy?");
+        assertThat(names.handOver(DI, id, "Red Clan", null, "", groups.all())).contains("to the group Red Clan?");
+        assertThat(names.handOver(DI, id, "nobody", null, "", groups.all())).contains("nobody's");
+        assertThat(names.handOver(DI, id, "Zed", null, "", groups.all())).contains("no player or group called Zed");
+    }
+
+    @Test
+    void givingToAGroupNameThatMeansTwoOfMineIsRefused() {
+        held();
+        String other = twin();
+        Individual mine = adopted(ANA);
+
+        assertThat(names().giveGroup(ANA, mine.id().toString(), "Red Clan", groups.all(ANA)))
+                .contains("More than one", clan, other);
+        assertThat(names().giveGroup(ANA, mine.id().toString(), other, groups.all(ANA)))
+                .contains("to the group Red Clan?");
+        assertThat(names().giveGroup(ANA, mine.id().toString(), "Zed", groups.all(ANA)))
+                .contains("not in that group");
+    }
+
+    @Test
+    void theHubGivesToTheGroupShownEvenWhenTheSelectionChangesBetweenPresses() {
+        held();
+        String other = twin();
+        Individual mine = adopted(ANA);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.giving(
+                bare("summons"), summons, names(), groups, id -> "Ana", name -> null);
+        groups.select(ANA, clan);
+        var card = tab.page(ANA).cards().stream()
+                .filter(one -> one.button().equals("Give to group"))
+                .findFirst()
+                .orElseThrow();
+
+        groups.select(ANA, other);
+        tab.slow(ANA, card.action(), card.stakes(), "").orElseThrow().work().get();
+        summons.accept(BO, ANA);
+
+        assertThat(files.get(mine.id()).group()).isEqualTo(clan);
     }
 
     @Test

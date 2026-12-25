@@ -1412,14 +1412,22 @@ public final class HubTabs {
                                                 stakes);
                             };
                         case "give-group" ->
-                            () -> groups.selected(player)
-                                    .map(mine -> names.giveShown(
-                                            player,
-                                            asked[1],
-                                            net.ofatech.helixcore.api.IndividualsApi.Recipient.group(mine.id()),
-                                            mine.name(),
-                                            stakes))
-                                    .orElse("");
+                            () -> {
+                                // The action names the group, so a changed selection cannot move the gift.
+                                String[] ids = asked[1].split("\\|", 2);
+                                return groups.find(ids[1])
+                                        .map(into -> names.giveShown(
+                                                player,
+                                                ids[0],
+                                                net.ofatech.helixcore.api.IndividualsApi.Recipient.group(into.id()),
+                                                into.name(),
+                                                stakes))
+                                        .orElseGet(() -> names.say(
+                                                player,
+                                                Text.key(
+                                                        "helixcore.refusal.creature_not_member",
+                                                        "You are not in that group.")));
+                            };
                         case "gift-accept" -> () -> names.accept(player, PlayerId.of(UUID.fromString(asked[1])));
                         default -> null;
                     };
@@ -1483,7 +1491,7 @@ public final class HubTabs {
                             net.ofatech.helixcore.api.IndividualsApi.Recipient.group(into.id()),
                             into.name()),
                     names.say(player, Text.key("helixcore.creature.button_give_group", "Give to group")),
-                    "give-group|" + one.id())));
+                    "give-group|" + one.id() + "|" + into.id())));
         }
         return cards;
     }

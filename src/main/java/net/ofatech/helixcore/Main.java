@@ -3781,15 +3781,7 @@ public final class Main extends JavaPlugin {
                 "Offers an adopted creature to a group you are in; asks first",
                 null,
                 java.util.List.of("name", "group"),
-                (player, args) -> groups.named(player, args.get(1))
-                        .map(group -> names.give(
-                                player,
-                                args.get(0),
-                                net.ofatech.helixcore.api.IndividualsApi.Recipient.group(group.id()),
-                                group.name()))
-                        .orElseGet(() -> HytalePlayers.words(
-                                player,
-                                Text.key("helixcore.refusal.creature_not_member", "You are not in that group."))));
+                (player, args) -> names.giveGroup(player, args.get(0), args.get(1), groups.all(player)));
         slowCommand(
                 "hx-named-accept",
                 "Accepts the creature a player offers",
@@ -3805,28 +3797,9 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("name", "to"),
                 (admin, args) -> {
-                    String typed = args.get(1);
-                    if (typed.equalsIgnoreCase("nobody")) {
-                        return names.handOver(
-                                admin, args.get(0), net.ofatech.helixcore.api.IndividualsApi.Recipient.nobody(), typed);
-                    }
-                    PlayerId to = byNameOrId(typed);
-                    if (to != null) {
-                        return names.handOver(
-                                admin,
-                                args.get(0),
-                                net.ofatech.helixcore.api.IndividualsApi.Recipient.player(to),
-                                nameOrId(to.value()));
-                    }
-                    return groups.all().stream()
-                            .filter(group -> group.isCalled(typed))
-                            .findFirst()
-                            .map(group -> names.handOver(
-                                    admin,
-                                    args.get(0),
-                                    net.ofatech.helixcore.api.IndividualsApi.Recipient.group(group.id()),
-                                    group.name()))
-                            .orElseGet(() -> nobody(admin, typed));
+                    PlayerId to = byNameOrId(args.get(1));
+                    return names.handOver(
+                            admin, args.get(0), args.get(1), to, to == null ? "" : nameOrId(to.value()), groups.all());
                 });
         slowCommand(
                 "hx-summon-name-reset",
