@@ -23,6 +23,7 @@ creature.unnamed = Sin nombre: {list}.
 creature.whose = {kind} de {owner}: {name}
 refusal.creature_bad_name = Un nombre tiene de 1 a 32 letras, números, espacios, apóstrofos, guiones o puntos.
 refusal.creature_full = No se puede poner nombre a más criaturas.
+refusal.creature_server_full = Este servidor ha alcanzado su límite de {limit} criaturas con nombre, así que no se puede poner nombre a más.
 refusal.creature_none_to_name = No tienes ningún {name} sin nombre.
 refusal.creature_not_saved = No se pudo guardar, así que no se hizo nada.
 refusal.creature_out = Esa criatura ya está fuera.

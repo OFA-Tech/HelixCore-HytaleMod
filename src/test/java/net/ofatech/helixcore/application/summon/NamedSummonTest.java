@@ -567,6 +567,24 @@ class NamedSummonTest {
         assertThat(code(summons.name(ANA, "wolf", "Bo"))).isEqualTo("Individual.Full");
     }
 
+    @Test
+    void aFullServerSaysSoToThePlayerAndOnceInTheLog() {
+        own(3);
+        named("Rex");
+        server = 1;
+
+        Result<Individual> refused = summons.name(ANA, "wolf", "Bo");
+        summons.name(ANA, "wolf", "Bo");
+
+        assertThat(refused.error().toString()).contains("refusal.creature_server_full", "limit of");
+        assertThat(logged).singleElement().asString().contains("limit of 1 named creatures");
+
+        server = 2;
+        named("Bo");
+        summons.name(ANA, "wolf", "Cy");
+        assertThat(logged).hasSize(2);
+    }
+
     private void damage(PlayerId owner) {
         damaged.put(
                 UUID.randomUUID(),

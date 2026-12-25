@@ -336,6 +336,12 @@ health). Such an NPC is a holder of powers like a player: pass `PlayerId.of(itsE
 abilities, forms and actions APIs. What an NPC holds is kept in memory only and given again each time it enters
 the world; its abilities cost it no energy. Killing one fires `kill-level` with its level as the amount.
 
+How many players one creature remembers is yours to set, without a ceiling. The cost follows the players it has
+really met, not the number you allow. Measured on a development PC for one creature with a record: at 1,000
+remembered players about 110 KB and some 10 ms to save or load; at 10,000 about 1 MB, 50 ms, and 8 ms on the world
+thread each time its memory changes; at 100,000 about 11 MB, 400 ms to load, and 70 ms per change, which players
+feel. Records are saved in the background and read when the server starts, so the load times add up over all of them.
+
 Not for NPCs yet: genes, skill trees, quests, accessories and item powers, movement kits, and looks.
 
 ## Reactions and milestones

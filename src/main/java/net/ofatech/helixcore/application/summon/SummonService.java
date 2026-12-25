@@ -599,7 +599,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (clean.isEmpty()) {
             return badName();
         }
-        return alone(owner, turn -> {
+        int[] full = {0};
+        Result<Individual> answer = alone(owner, turn -> {
             Individual made;
             int free;
             synchronized (this) {
@@ -615,12 +616,23 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                                     .with("name", summon.name())));
                 }
                 // Those being saved right now count too.
-                if (of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()
-                        || records.size() + damaged().records() + naming >= perServer.getAsInt()) {
+                if (of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()) {
                     return Result.failure(Error.conflict(
                             "Individual.Full",
                             Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
                 }
+                int most = perServer.getAsInt();
+                if (records.size() + damaged().records() + naming >= most) {
+                    full[0] = saidFull ? 0 : most;
+                    saidFull = true;
+                    return Result.failure(Error.conflict(
+                            "Individual.Full",
+                            Text.key(
+                                            "helixcore.refusal.creature_server_full",
+                                            "This server has reached its limit of {limit} named creatures, so no more can be given a name.")
+                                    .with("limit", most)));
+                }
+                saidFull = false;
                 made = new Individual(UUID.randomUUID(), owner.value(), summon.id(), clean.get(), null);
                 naming++;
             }
@@ -649,6 +661,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made);
             return Result.success(made);
         });
+        if (full[0] > 0) {
+            log.accept("The server has reached its limit of " + full[0]
+                    + " named creatures: nobody can name another until one is released or the setting is raised");
+        }
+        return answer;
     }
 
     @Override
@@ -683,6 +700,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     private volatile java.util.function.Consumer<String> log = line -> {};
+    private boolean saidFull;
 
     /** Records what was changed through the API. */
     public void log(java.util.function.Consumer<String> log) {
