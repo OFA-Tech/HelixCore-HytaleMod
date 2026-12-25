@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.summon;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
@@ -583,6 +584,21 @@ class NamedSummonTest {
         named("Bo");
         summons.name(ANA, "wolf", "Cy");
         assertThat(logged).hasSize(2);
+    }
+
+    @Test
+    void aDamagedAdoptedRecordTakesNoneOfTheOwnedSummons() {
+        own(1);
+        damaged.put(UUID.randomUUID(), new IndividualStore.Owner(ANA.value(), null, "Boar"));
+
+        assertThat(summons.name(ANA, "wolf", "Rex").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aRecordIsASummonOrAnAdoptedCreatureNeverBoth() {
+        assertThatThrownBy(() -> new Individual(
+                        UUID.randomUUID(), ANA.value(), "wolf", null, null, null, "Wolf_Black", null, null))
+                .hasMessageContaining("not both");
     }
 
     private void damage(PlayerId owner) {
