@@ -112,6 +112,9 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | An adopted creature's death is recorded | Kill one, then `/hx-adopted` | the death system in `HytaleAdopted` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
+| Giving works between two players, and the offer is told | `/hx-named-give`, then `/hx-named-accept`; again from the Summons tab | `HubTabs.giving` and the offer notice in `Main` |
+| The Group tab's creature cards fit and act | A leader and a member without `CREATURES` open the tab with several creatures | `HubTabs.groupCreatures` |
+| A given creature that is out follows its new owner | Give one during a call and during a change of world | `HytaleAdopted` |
 
 ## Before release
 
