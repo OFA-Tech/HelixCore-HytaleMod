@@ -1209,4 +1209,50 @@ class AdoptedCreatureTest {
         assertThat(summons.field(boar.id(), "farm:3")).isEmpty();
         assertThat(files.get(boar.id()).fields()).hasSize(16);
     }
+
+    private static final Runnable BROKEN_RECORD = () -> {
+        throw new IllegalStateException("this record cannot be written");
+    };
+
+    @Test
+    void oneFailingRecordDoesNotStopTheHandOverOfTheOthers() {
+        Individual held = held();
+        Individual other = summons.adopt(boar(), null).value();
+        summons.give(other.id(), IndividualsApi.Recipient.group(clan));
+        groups.disband(ANA, clan);
+        duringSave = BROKEN_RECORD;
+
+        summons.keep();
+
+        assertThat(List.of(held.id(), other.id()))
+                .filteredOn(id -> ANA.value().equals(files.get(id).owner()))
+                .hasSize(1);
+        now = now.plusSeconds(31);
+        summons.keep();
+        assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
+        assertThat(files.get(other.id()).owner()).isEqualTo(ANA.value());
+    }
+
+    @Test
+    void oneFailingRecordDoesNotStopTheWritingOfTheOthers() {
+        List<Runnable> writer = new ArrayList<>();
+        Individual one = adopted(ANA);
+        Individual two = adopted(ANA);
+        summons.keepOn(writer::add);
+        summons.died(one.body());
+        summons.died(two.body());
+        duringSave = BROKEN_RECORD;
+
+        summons.keep();
+        writer.get(writer.size() - 1).run();
+
+        assertThat(List.of(one.id(), two.id()))
+                .filteredOn(id -> files.get(id).diedAt() != null)
+                .hasSize(1);
+        Individual three = adopted(ANA);
+        duringSave = BROKEN_RECORD;
+        summons.died(three.body());
+        now = now.plusSeconds(31);
+        assertThat(summons.flush(java.time.Duration.ofSeconds(5))).isFalse();
+    }
 }
