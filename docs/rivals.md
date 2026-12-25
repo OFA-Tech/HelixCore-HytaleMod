@@ -53,7 +53,7 @@ HelixCore refuses bosses and tamed animals it can recognise: creatures an encoun
 | `chance` | how likely the creature becomes a rival when it kills a player, 0 to 1 | 0.25 |
 | `escapes` | how many killing blows it survives | 2 |
 | `scars` | by the game's id of the kind of damage: a `title` for its name, and a `slot` and `attachment` of the creature's model to show | the usual kinds of damage have a title; no art |
-| `actions` | run for its player and everyone who fought or healed, when it is beaten for good; one who is away is paid when next in a world, also after a restart, and a crash at the wrong moment can lose that. A player gets rival rewards at most once in 20 hours and is told so. If what defined the rival is gone by then, nothing is paid and the log says so | nothing |
+| `actions` | run for its player and everyone who fought or healed, when it is beaten for good; one who is away is paid when next in a world, also after a restart, and a crash at the wrong moment can lose that. A player gets rival rewards at most once in 20 hours and is told so. While what defined the rival is not there (its mod is off or not loaded yet), the reward waits; one reward per player and kind of rival waits at a time | nothing |
 
 `neverRivals` lists roles that never become rivals, whichever pack or mod named them. Rivals such a role already has stay away.
 

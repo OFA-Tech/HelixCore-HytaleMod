@@ -65,7 +65,7 @@ class RivalVisitTest {
     private double roll = 0.05;
     private final List<String> told = new ArrayList<>();
     private List<Owed> debts = List.of();
-    private boolean refusing;
+    private boolean gone;
     private boolean throwing;
     private final List<String> errors = new ArrayList<>();
     private final List<PlayerId> paid = new ArrayList<>();
@@ -169,7 +169,7 @@ class RivalVisitTest {
                     if (throwing) {
                         throw new IllegalStateException("broken");
                     }
-                    return !refusing;
+                    return !gone;
                 },
                 () -> on,
                 (player, line) -> {
@@ -836,38 +836,72 @@ class RivalVisitTest {
     }
 
     @Test
-    void aRewardOfARivalNobodyDefinesAnyMoreIsDroppedAndLogged() {
+    void aRewardWhoseKindIsNotThereWaitsUntilItIs() {
         debts = List.of(new Owed(GRAK, ANA, "Gone_Role", "Grak"));
         rivals = service();
 
         tick();
+        assertThat(paid).isEmpty();
+        assertThat(debts).hasSize(1);
+
+        rivals.register("mypack", 0, "Gone_Role", new RivalKind(0, 2, List.of("Grak"), Map.of(), Map.of(), PRIZE));
         tick();
 
-        assertThat(paid).isEmpty();
+        assertThat(paid).containsExactly(ANA);
         assertThat(debts).isEmpty();
-        assertThat(errors).singleElement().asString().contains("Grak", ANA.toString());
     }
 
     @Test
-    void aPaymentThatFailsIsLoggedAndNotTriedAgain() {
+    void onePlayerIsOwedOnceForAKind() {
+        debts = List.of(new Owed(new UUID(5, 5), ANA, "Example_Role", "Old"));
+        rivals = service();
+        UUID body = lastVisit();
+        offline.add(ANA);
+
+        hit(body, ANA, true);
+
+        assertThat(debts).extracting(Owed::name).containsExactly("Old");
+    }
+
+    @Test
+    void aPaymentThatThrowsIsLoggedAndNotTriedAgain() {
         beaten();
         throwing = true;
         tick();
         tick();
+
         assertThat(paid).containsExactly(ANA);
         assertThat(errors).singleElement().asString().contains("Grak", ANA.toString());
-
-        throwing = false;
-        refusing = true;
-        errors.clear();
-        debts = List.of(new Owed(GRAK, BO, "Example_Role", "Grak"));
-        rivals = service();
-        tick();
-        tick();
-
-        assertThat(paid).containsExactly(ANA, BO);
-        assertThat(errors).singleElement().asString().contains("Grak", BO.toString());
         assertThat(debts).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoWentOfflineBeforeThePaymentIsStillOwed() {
+        beaten();
+        gone = true;
+        tick();
+        assertThat(debts).hasSize(1);
+
+        gone = false;
+        tick();
+        tick();
+
+        assertThat(paid).as("asked twice, given once").containsExactly(ANA, ANA);
+        assertThat(debts).isEmpty();
+    }
+
+    @Test
+    void aPaymentTheWorldNeverRanIsAskedForAgain() {
+        beaten();
+        tickQueued();
+        worldWork.clear();
+        tick();
+        assertThat(paid).isEmpty();
+
+        rivals.left(ANA);
+        tick();
+
+        assertThat(paid).containsExactly(ANA);
     }
 
     @Test

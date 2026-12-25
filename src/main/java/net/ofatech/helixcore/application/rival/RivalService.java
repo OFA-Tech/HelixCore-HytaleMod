@@ -27,6 +27,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -138,7 +139,8 @@ public final class RivalService implements RivalsApi {
      * No visit outlives the server: a rival that was coming or out is away again.
      *
      * @param choices what each player chose about rivals
-     * @param reward pays one player for a rival beaten for good, unless they were paid for one too recently
+     * @param reward pays one player for a rival beaten for good, unless they were paid for one too recently;
+     *     {@code false} only when nothing was given because they are gone, so they are still owed
      * @param on whether an admin switched rivals on
      * @param notices tells a player something about one of their rivals
      * @param errors receives what went wrong
@@ -425,7 +427,7 @@ public final class RivalService implements RivalsApi {
                 List<Owed> due = stopped
                         ? List.of()
                         : owed.stream()
-                                .filter(debt -> facts.online(debt.player()))
+                                .filter(debt -> facts.online(debt.player()) && kinds.get(debt.role()) != null)
                                 .toList();
                 if (due.isEmpty()) {
                     return;
@@ -692,7 +694,8 @@ public final class RivalService implements RivalsApi {
         return Blow.LAST;
     }
 
-    // On the player's world thread. The reward is out of the save by now, so whatever fails is not tried again.
+    // On the player's world thread. The reward is out of the save by now, so it is owed again only when surely
+    // nothing was given; what throws is not tried again.
     private void pay(Owed debt, Object claim) {
         synchronized (this) {
             if (!paying.remove(debt, claim)) {
@@ -702,7 +705,7 @@ public final class RivalService implements RivalsApi {
         String who = debt.player() + " for the rival " + debt.name();
         RivalKind kind = kinds.get(debt.role());
         if (kind == null) {
-            errors.accept("Nobody pays " + who + ": what defined it is gone", null);
+            oweAgain(debt);
             return;
         }
         try {
@@ -712,11 +715,25 @@ public final class RivalService implements RivalsApi {
                             kind.actions(),
                             debt.name() + " is dead for good. You had a rival reward less than 20 hours ago, so you"
                                     + " get none for this one."))) {
-                errors.accept("Could not pay " + who, null);
+                oweAgain(debt);
             }
         } catch (RuntimeException | LinkageError e) {
             errors.accept("Could not pay " + who, e);
         }
+    }
+
+    private synchronized void oweAgain(Owed debt) {
+        if (!owes(debt)) {
+            owed.add(debt);
+            save();
+        }
+    }
+
+    // One reward for each player and kind is enough, as the wait between rewards allows no second one.
+    private boolean owes(Owed debt) {
+        return Stream.concat(owed.stream(), paying.keySet().stream())
+                .anyMatch(other ->
+                        other.player().equals(debt.player()) && other.role().equalsIgnoreCase(debt.role()));
     }
 
     /** A rival's body hurt a player. */
@@ -909,6 +926,7 @@ public final class RivalService implements RivalsApi {
      */
     private boolean end(Rival rival, boolean remove, List<Owed> rewards) {
         rivals.remove(rival.id());
+        rewards = rewards.stream().filter(debt -> !owes(debt)).toList();
         owed.addAll(rewards);
         if (!save()) {
             owed.removeAll(rewards);
