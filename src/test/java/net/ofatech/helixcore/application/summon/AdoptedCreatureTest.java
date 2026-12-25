@@ -706,8 +706,7 @@ class AdoptedCreatureTest {
                 getClass().getClassLoader(),
                 new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
                 (proxy, method, args) -> null);
-        groups = new net.ofatech.helixcore.application.group.GroupService(
-                TestTables.fresh(), new net.ofatech.helixcore.application.group.MemoryGroupStore(), powers);
+        groups = new net.ofatech.helixcore.application.group.GroupService(TestTables.fresh(), groupStore, powers);
         groups.register(new Group.Type(
                 "clan",
                 "Clan",
@@ -814,6 +813,8 @@ class AdoptedCreatureTest {
     private final Set<PlayerId> ignoring = new HashSet<>();
     private final List<PlayerId> offered = new ArrayList<>();
     private int perGroup = 200;
+    private final net.ofatech.helixcore.application.group.MemoryGroupStore groupStore =
+            new net.ofatech.helixcore.application.group.MemoryGroupStore();
 
     private Runnable duringLimit = () -> {};
 
@@ -1081,11 +1082,26 @@ class AdoptedCreatureTest {
         disk = false;
         summons.keep();
         disk = true;
+        summons.keep();
+        assertThat(files.get(held.id()).group()).isEqualTo(clan);
         now = now.plusSeconds(31);
 
         summons.keep();
 
         assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
+    }
+
+    @Test
+    void aGroupThatCannotBeReadKeepsItsCreatures() {
+        Individual held = held();
+        groupStore.unread.add("damaged");
+        files.put(held.id(), held.heldBy("damaged", ANA.value()));
+        start();
+        summons.groups(groups, () -> perGroup, (leader, by, creature) -> {});
+
+        summons.keep();
+
+        assertThat(files.get(held.id()).group()).isEqualTo("damaged");
     }
 
     // Cy's own boar, beside the clan.
