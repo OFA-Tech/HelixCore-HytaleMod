@@ -993,7 +993,6 @@ public final class ContractService implements ContractsApi {
 
     // Nothing counts before it is on disk.
     private boolean commit(SavedContracts next, List<Change> news) {
-        writing = next;
         try {
             if (!store.save(next)) {
                 return false;
