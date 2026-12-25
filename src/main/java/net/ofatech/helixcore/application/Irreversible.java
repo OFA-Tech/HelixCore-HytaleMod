@@ -117,6 +117,13 @@ public final class Irreversible {
                                     "Every node of the tree {name} is taken back, with what it gave. Skill points return; prices paid in energy or items do not."),
                             List.of("name"))),
             Map.entry(
+                    "hx-bestiary-reset",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.bestiary_reset",
+                                    "{name} forgets the bestiary entry {entry} and has to find it again."),
+                            List.of("name", "entry"))),
+            Map.entry(
                     "hx-choice-clear",
                     new Stakes(
                             Text.key(

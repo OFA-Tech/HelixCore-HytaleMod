@@ -33,7 +33,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (39)
+## One person, in one go (41)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -82,6 +82,8 @@ All of this is built and none of it has been seen in a game.
 | Reviving takes the Life Essence from the bag and hotbar, and the creature appears beside you | Carry 20, revive from the Summons tab, count what is left | `HytaleItems.takeAll` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
 | Ties are lines on a creature's card, and the card says when creatures are not being saved | Have a mod tie two creatures; then make the save folder read-only | `HubTabs.creatureCards` and `unsavedCreatures` |
+| A creature that hurts a player, that a player uses, or that a player gets the kill on is noted in the bestiary | Let a wolf hit you, use a sheep, kill a cow. Then on the Actions tab run Bestiary reset for yourself, all, twice: it says 3 | `HytaleNpcs.hurting`, or the `use:` and kill hooks in `Main`. A use of some creatures may not be reported by the game |
+| A kill by your summon or your arrow counts as yours for the bestiary | Kill one with each and reset as above | The kill credit in `HytaleSummons.Kills`, which quests use too |
 
 ## Needs a restart or a wait (6)
 

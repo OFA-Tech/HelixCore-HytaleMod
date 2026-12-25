@@ -223,6 +223,7 @@ public final class Main extends JavaPlugin {
                     HytalePlayers::words,
                     player -> groupsAtStop == null ? "" : groupsAtStop.selectedId(player));
     private SummonService summonsAtStop;
+    private net.ofatech.helixcore.application.creature.BestiaryService bestiaryAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
     private Runnable stopUndo = () -> {};
@@ -457,6 +458,18 @@ public final class Main extends JavaPlugin {
                     3,
                     java.util.concurrent.TimeUnit.SECONDS);
         });
+        var progressLater = new AtomicReference<ProgressService>();
+        var bestiary = new net.ofatech.helixcore.application.creature.BestiaryService(
+                tables,
+                new JsonStateStore<>(
+                        data,
+                        "bestiary",
+                        net.ofatech.helixcore.application.creature.BestiaryService.State.class,
+                        net.ofatech.helixcore.application.creature.BestiaryService.State.EMPTY),
+                (player, name) -> progressLater.get().signal(player, name, 1),
+                errors);
+        net.ofatech.helixcore.application.creature.BestiaryBuiltIns.register(bestiary);
+        bestiaryAtStop = bestiary;
         ProgressService progress = new ProgressService(
                 tables,
                 new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
@@ -654,6 +667,7 @@ public final class Main extends JavaPlugin {
                             // Worth experience by the level of what died, for creatures that have one.
                             if (victim != null) {
                                 memories.killed(player, PlayerId.of(victim));
+                                bestiary.defeated(player, what);
                                 creaturesLater
                                         .get()
                                         .level(PlayerId.of(victim))
@@ -672,6 +686,7 @@ public final class Main extends JavaPlugin {
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
+        progressLater.set(progress);
         actions.conditions(facts);
         actions.summoning(hubWork);
         actions.purchases(
@@ -1293,13 +1308,23 @@ public final class Main extends JavaPlugin {
                         .toList()));
         ticks.put("partners", () -> summons.tick(onWorld));
         ticks.put("creature records", summons::keep);
+        ticks.put("bestiary", bestiary::keep);
         ticks.put("equipment", equipment::tick);
         // The game says when an inventory changes, so a ring put on works at once; the tick above stays until
         // that has been seen in a running game.
         var npcWorld = new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNpcs(actors, errors);
-        var npcs = new net.ofatech.helixcore.application.creature.NpcService(npcWorld, progress::signal, errors);
+        var npcs = new net.ofatech.helixcore.application.creature.NpcService(
+                npcWorld,
+                (player, name, amount, details) -> {
+                    progress.signal(player, name, amount, details);
+                    if (name.startsWith("use:")) {
+                        bestiary.met(player, name.substring("use:".length()));
+                    }
+                },
+                errors);
         npcWorld.bind(npcs);
         npcWorld.systems().forEach(getEntityStoreRegistry()::registerSystem);
+        getEntityStoreRegistry().registerSystem(npcWorld.hurting(bestiary::met));
         for (var heard : new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSignals(
                         (player, name, amount) -> progress.signal(player, name, amount), errors)
                 .systems(player -> fast.execute(guarded("equipment", () -> equipment.refresh(player))))) {
@@ -1874,6 +1899,56 @@ public final class Main extends JavaPlugin {
                                     Text.key("helixcore.command.is_yours", "{name} is yours.")
                                             .with("name", claimed.value().name()))
                             : Refusals.said(player, claimed.error());
+                });
+        command(
+                "hx-bestiary-grant",
+                "Unlocks a bestiary entry, or all of them, for a player",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "entry", "state"),
+                (admin, args) -> {
+                    PlayerId whose = byNameOrId(args.get(0));
+                    if (whose == null) {
+                        return nobody(admin, args.get(0));
+                    }
+                    var discovery = java.util.Arrays.stream(net.ofatech.helixcore.api.BestiaryApi.Discovery.values())
+                            .filter(one -> one.name().equalsIgnoreCase(args.get(2)))
+                            .findFirst();
+                    if (discovery.isEmpty()) {
+                        return Refusals.said(
+                                admin, Text.key("helixcore.command.bestiary_state", "Say seen or defeated."));
+                    }
+                    var ids = args.get(1).equals("all") ? bestiary.entries().keySet() : java.util.Set.of(args.get(1));
+                    if (!bestiary.entries().keySet().containsAll(ids)) {
+                        return Refusals.said(
+                                admin,
+                                Text.key("helixcore.command.bestiary_entry", "There is no bestiary entry {entry}.")
+                                        .with("entry", args.get(1)));
+                    }
+                    long changed = ids.stream()
+                            .filter(id -> bestiary.mark(whose, id, discovery.get()))
+                            .count();
+                    return Refusals.said(
+                            admin,
+                            Text.key("helixcore.command.bestiary_granted", "Entries unlocked for {name}: {count}.")
+                                    .with("name", args.get(0), "count", String.valueOf(changed)));
+                });
+        command(
+                "hx-bestiary-reset",
+                "Locks a bestiary entry, or all of them, for a player again",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "entry"),
+                (admin, args) -> {
+                    PlayerId whose = byNameOrId(args.get(0));
+                    if (whose == null) {
+                        return nobody(admin, args.get(0));
+                    }
+                    var ids = args.get(1).equals("all") ? bestiary.of(whose).keySet() : java.util.Set.of(args.get(1));
+                    long changed =
+                            ids.stream().filter(id -> bestiary.reset(whose, id)).count();
+                    return Refusals.said(
+                            admin,
+                            Text.key("helixcore.command.bestiary_reset", "Entries locked again for {name}: {count}.")
+                                    .with("name", args.get(0), "count", String.valueOf(changed)));
                 });
         command(
                 "hx-choice-clear",
@@ -2854,6 +2929,11 @@ public final class Main extends JavaPlugin {
                                 .toList();
                     case "race" ->
                         genetics.races().stream().map(one -> one.id()).toList();
+                    case "entry" ->
+                        java.util.stream.Stream.concat(
+                                        java.util.stream.Stream.of("all"), bestiary.entries().keySet().stream())
+                                .toList();
+                    case "state" -> java.util.List.of("seen", "defeated");
                     case "energy" ->
                         energies.registered().stream().map(one -> one.id()).toList();
                     case "standing" ->
@@ -3385,6 +3465,11 @@ public final class Main extends JavaPlugin {
             @Override
             public net.ofatech.helixcore.api.NpcsApi npcs() {
                 return npcs;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.BestiaryApi bestiary() {
+                return bestiary;
             }
 
             @Override

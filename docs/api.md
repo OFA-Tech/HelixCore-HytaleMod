@@ -492,6 +492,30 @@ Subscription kills = api.signals().listen("mymod", "kill", event ->
 - `hit` and `hurt` reach quests before resistances, and listeners after them. A hit that is resisted completely counts
   for a quest, but no listener hears it.
 
+## Bestiary (`api.bestiary()`)
+
+The creatures each player has met (`SEEN`) or got the kill on (`DEFEATED`). A creature is seen when it hurts the player,
+is used by them or is defeated. HelixCore lists about 30 vanilla creatures, with ids starting `helixcore:`.
+
+Register an entry and close what comes back to take it out:
+
+```java
+api.bestiary().register("mymod", 0, new BestiaryApi.Entry(
+        "mymod:wyrm", Text.of("Wyrm"), Text.of("Dragons"), Text.of("Look up."),
+        List.of("My_Dragon"),
+        List.of(new BestiaryApi.Part(BestiaryApi.Part.Kind.PARAGRAPH, Text.of("Sleeps a lot."), null)),
+        List.of()));
+```
+
+The id is `mod:key` of at most 48 characters, an entry has at most 40 parts and there are at most 500 entries; past a
+limit `register` throws `IllegalArgumentException`. A role counts for one entry: another mod's wins over HelixCore's.
+
+`entries()` lists them, `of(player)` says what a player knows, `mark` and `reset` change it (also for an offline
+player), and `onChange` hears every change. Each new step also fires the signal `bestiary-seen:<id>` or
+`bestiary-defeated:<id>`, so quests and experience can reward it. A pack lists entries under `"bestiary"`, with `id`,
+`name`, `group`, `hint`, `roles`, and `seen` and `defeated` parts written as `{"heading": …}`, `{"text": …}` or
+`{"fact": …, "value": …}`.
+
 ## NPCs (`api.npcs()`)
 
 - `usable(modId, priority, role, hint, handler)` puts the use prompt on NPCs of a role and asks the handler when a

@@ -23,7 +23,11 @@ public final class Entries<T> {
      * @param name its name for admins
      */
     public Entries(Tables tables, String key, String name) {
-        table = tables.table("helixcore:" + key, Text.of(name));
+        this(tables, key, Text.of(name));
+    }
+
+    public Entries(Tables tables, String key, Text name) {
+        table = tables.table("helixcore:" + key, name);
     }
 
     public Subscription put(String modId, int priority, String id, T entry) {

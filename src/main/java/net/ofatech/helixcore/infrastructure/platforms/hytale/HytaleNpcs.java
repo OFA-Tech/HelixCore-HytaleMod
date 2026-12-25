@@ -6,6 +6,7 @@ import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.dependency.Dependency;
 import com.hypixel.hytale.component.dependency.RootDependency;
 import com.hypixel.hytale.component.query.Query;
@@ -19,6 +20,9 @@ import com.hypixel.hytale.server.core.event.events.ecs.UseEntityEvent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
 import com.hypixel.hytale.server.core.modules.entity.component.Interactable;
+import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
 import com.hypixel.hytale.server.core.modules.interaction.Interactions;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -65,6 +69,60 @@ public final class HytaleNpcs implements NpcWorld {
      */
     public List<ISystem<EntityStore>> systems() {
         return List.of(new Asked(), new Passed(), new Prompts());
+    }
+
+    /** Hears which role of NPC just hurt a player. */
+    public DamageEventSystem hurting(BiConsumer<PlayerId, String> hurt) {
+        return new Hurting(hurt);
+    }
+
+    private final class Hurting extends DamageEventSystem {
+
+        private final BiConsumer<PlayerId, String> hurt;
+
+        Hurting(BiConsumer<PlayerId, String> hurt) {
+            this.hurt = hurt;
+        }
+
+        @Nullable
+        @Override
+        public SystemGroup<EntityStore> getGroup() {
+            DamageModule damage = DamageModule.get();
+            return damage == null ? null : damage.getInspectDamageGroup();
+        }
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return PlayerRef.getComponentType();
+        }
+
+        @Override
+        public void handle(
+                int index,
+                @Nonnull ArchetypeChunk<EntityStore> chunk,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands,
+                @Nonnull Damage damage) {
+            if (damage.isCancelled()
+                    || damage.getAmount() <= 0
+                    || !(damage.getSource() instanceof Damage.EntitySource source)) {
+                return;
+            }
+            Ref<EntityStore> attacker = source.getRef();
+            NPCComponent npc = attacker == null || !attacker.isValid()
+                    ? null
+                    : store.getComponent(attacker, NPCComponent.getComponentType());
+            PlayerRef victim = chunk.getComponent(index, PlayerRef.getComponentType());
+            if (npc == null || npc.getNPCTypeId() == null || victim == null) {
+                return;
+            }
+            try {
+                hurt.accept(PlayerId.of(victim.getUuid()), npc.getNPCTypeId());
+            } catch (RuntimeException e) {
+                errors.accept("The bestiary could not note a meeting", e);
+            }
+        }
     }
 
     @Override

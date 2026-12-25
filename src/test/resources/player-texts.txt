@@ -1,4 +1,4 @@
-Main.java 175
+Main.java 179
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityService.java 8
@@ -9,6 +9,7 @@ application/action/RiteService.java 3
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9
 application/contract/ItemTransfers.java 5
+application/creature/BestiaryService.java 1
 application/creature/CreatureService.java 1
 application/creature/EncounterService.java 4
 application/creature/NpcService.java 2

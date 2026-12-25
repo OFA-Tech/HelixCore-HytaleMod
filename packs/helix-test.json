@@ -1,4 +1,6 @@
 {
+  "bestiary": [{"id": "helixtest:dummy", "name": "Test sheep", "group": "Tests", "roles": ["Sheep"],
+    "seen": [{"text": "Seen in the test pack."}], "defeated": [{"fact": "Pack", "value": "helix-test"}]}],
   "energies": [
     {"id": "test:focus", "name": "Focus", "max": 100, "perSecond": 4},
     {"id": "test:coin", "name": "Coin", "max": 100000, "startsEmpty": true},

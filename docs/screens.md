@@ -21,6 +21,8 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-age` | Actions > Age | Choose "Age", Run |  | built |
 | `/hx-age-add <age> <days>` | Actions > Age | Choose "Age add", fill in, Run | admin right | built |
 | `/hx-attr <attribute> <points>` | Character | attribute card button |  | had |
+| `/hx-bestiary-grant <player> <entry> <state>` | Actions > Bestiary | Choose "Bestiary grant", fill in, Run | admin right | built |
+| `/hx-bestiary-reset <player> <entry>` | Actions > Bestiary | Choose "Bestiary reset", fill in, Run (twice) | admin right | built |
 | `/hx-bond <player> <kind>` | Actions > Bond | Choose "Bond", fill in, Run |  | built |
 | `/hx-bond-accept` | Actions > Bond | Choose "Bond accept", Run |  | built |
 | `/hx-bond-age <player> <kind> <days>` | Actions > Bond | Choose "Bond age", fill in, Run | admin right | built |

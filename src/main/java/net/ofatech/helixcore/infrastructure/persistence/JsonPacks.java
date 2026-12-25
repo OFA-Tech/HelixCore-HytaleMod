@@ -24,6 +24,8 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.guard.DomainException;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.api.BestiaryApi;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.PacksApi;
 import net.ofatech.helixcore.api.kit.ScriptedAbility;
@@ -915,6 +917,23 @@ public final class JsonPacks implements PacksApi {
                     .register(
                             PACKS, 0, new Weapon(text(o, "id"), text(o, "name"), text(o, "item", ""), xpFrom, stages));
         });
+        each(
+                pack,
+                "bestiary",
+                name,
+                problems,
+                o -> api.bestiary()
+                        .register(
+                                PACKS,
+                                0,
+                                new BestiaryApi.Entry(
+                                        text(o, "id"),
+                                        Text.of(text(o, "name")),
+                                        Text.of(o.has("group") ? text(o, "group") : ""),
+                                        Text.of(o.has("hint") ? text(o, "hint") : ""),
+                                        texts(o, "roles"),
+                                        parts(o, "seen"),
+                                        parts(o, "defeated"))));
         each(pack, "standings", name, problems, o -> {
             List<Standing.Rank> ranks = new ArrayList<>();
             for (JsonElement element : array(o, "ranks")) {
@@ -1576,6 +1595,22 @@ public final class JsonPacks implements PacksApi {
 
     private static JsonArray array(JsonObject o, String key) {
         return o.has(key) ? o.getAsJsonArray(key) : new JsonArray();
+    }
+
+    private static List<BestiaryApi.Part> parts(JsonObject o, String key) {
+        List<BestiaryApi.Part> parts = new ArrayList<>();
+        for (JsonElement element : array(o, key)) {
+            JsonObject part = element.getAsJsonObject();
+            if (part.has("fact")) {
+                parts.add(new BestiaryApi.Part(
+                        BestiaryApi.Part.Kind.FACT, Text.of(text(part, "fact")), Text.of(text(part, "value"))));
+            } else if (part.has("heading")) {
+                parts.add(new BestiaryApi.Part(BestiaryApi.Part.Kind.HEADING, Text.of(text(part, "heading")), null));
+            } else {
+                parts.add(new BestiaryApi.Part(BestiaryApi.Part.Kind.PARAGRAPH, Text.of(text(part, "text")), null));
+            }
+        }
+        return parts;
     }
 
     private static CreatureMemory.Rules memory(JsonObject o) {

@@ -221,6 +221,8 @@ public interface HelixCoreApi {
      */
     SignalsApi signals();
 
+    BestiaryApi bestiary();
+
     /**
      * @return loading content written as JSON
      */

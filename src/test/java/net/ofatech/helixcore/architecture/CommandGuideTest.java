@@ -79,7 +79,10 @@ class CommandGuideTest {
         Set<String> written = new TreeSet<>();
         Set<String> admins = new TreeSet<>();
         boolean section = false;
-        for (String line : Files.readAllLines(Path.of("wiki/Commands.md"))) {
+        var lines = new java.util.ArrayList<>(Files.readAllLines(Path.of("wiki/Commands.md")));
+        // Not published yet; see the page.
+        lines.addAll(Files.readAllLines(Path.of("docs/bestiary.md")));
+        for (String line : lines) {
             if (line.startsWith("#") || line.startsWith("For admins")) {
                 section = line.contains("For admins");
             }

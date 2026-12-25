@@ -169,6 +169,19 @@ class JsonPacksTest {
     }
 
     @Test
+    void aPackAddsABestiaryEntryWithItsParts() {
+        assertThat(packs.load("beasts.json", """
+                {"bestiary": [{"id": "mypack:wyrm", "name": "Wyrm", "roles": ["My_Dragon"],
+                  "seen": [{"heading": "Habits"}, {"text": "Sleeps."}],
+                  "defeated": [{"fact": "Weak to", "value": "Ice"}]}]}""")).isEmpty();
+        var entry = only(net.ofatech.helixcore.api.BestiaryApi.Entry.class);
+        assertThat(entry.id()).isEqualTo("mypack:wyrm");
+        assertThat(entry.roles()).containsExactly("My_Dragon");
+        assertThat(entry.seen()).extracting(part -> part.kind().name()).containsExactly("HEADING", "PARAGRAPH");
+        assertThat(entry.defeated()).extracting(part -> part.kind().name()).containsExactly("FACT");
+    }
+
+    @Test
     void aPackNamesRivalsAndExcludesRoles() {
         assertThat(packs.load("rivals.json", """
                 {"neverRivals": ["My_Dragon", "My_Horse"],

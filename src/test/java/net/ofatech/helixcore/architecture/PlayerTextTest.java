@@ -23,9 +23,14 @@ class PlayerTextTest {
     private static final Path ROOT = Path.of("src/main/java/net/ofatech/helixcore");
     private static final Path LEFT = Path.of("src/test/resources/player-texts.txt");
 
-    // Persistence, ports and the public API speak to mod authors and the log; SkinColours holds the game's own ids.
+    // Persistence, ports and the public API speak to mod authors and the log; SkinColours and the bestiary's built-ins
+    // hold the game's own ids beside keyed texts.
     private static final List<String> NOT_FOR_PLAYERS = List.of(
-            "infrastructure/persistence", "domain/ports", "api/", "infrastructure/platforms/hytale/SkinColours.java");
+            "infrastructure/persistence",
+            "domain/ports",
+            "api/",
+            "infrastructure/platforms/hytale/SkinColours.java",
+            "application/creature/BestiaryBuiltIns.java");
 
     private static final Pattern COMMENT = Pattern.compile("(?s)/\\*.*?\\*/|(?m)^\\s*//[^\\n]*$");
     private static final Pattern KEYED =
