@@ -115,6 +115,13 @@ public final class Irreversible {
                                     "Every node of the tree {name} is taken back, with what it gave. Skill points return; prices paid in energy or items do not."),
                             List.of("name"))),
             Map.entry(
+                    "hx-choice-clear",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.choice_clear",
+                                    "{name} loses the choice made in {group}, with what it gives."),
+                            List.of("name", "group"))),
+            Map.entry(
                     "hx-revoke",
                     new Stakes(
                             Text.key(

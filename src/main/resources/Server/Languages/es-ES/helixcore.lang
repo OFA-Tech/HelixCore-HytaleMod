@@ -1114,3 +1114,6 @@ sure.bond_break = Tu vínculo {kind} con {name} termina, con su etapa.
 sure.construct_delete = La construcción guardada {name} se borra.
 sure.respec = Se quitan todos los nodos del árbol {name}, con lo que daban. Los puntos vuelven; lo pagado en energía u objetos no.
 sure.revoke = Se te quita la habilidad {name} y sale de las ranuras.
+sure.choice_clear = {name} pierde la elección hecha en {group}, con lo que da.
+command.no_choice = {name} no tiene elección en {group}.
+command.choice_cleared = {name} ya no tiene elección en {group}.

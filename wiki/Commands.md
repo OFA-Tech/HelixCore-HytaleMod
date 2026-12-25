@@ -44,6 +44,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-buy <tree> <node>` | Buys a node of a skill tree |
 | `/hx-choices` | Shows the classes, titles and other options |
 | `/hx-choose <option>` | Makes an option your class, title or other choice |
+| `/hx-choice-clear <player> <option-group>` | Admins: takes away a player's saved choice in one group of options. Use it twice within 30 seconds |
 | `/hx-quests` | Shows the quests and your progress |
 | `/hx-quest-start <quest>` | Starts a quest |
 | `/hx-quest-claim <quest>` | Claims a finished quest |

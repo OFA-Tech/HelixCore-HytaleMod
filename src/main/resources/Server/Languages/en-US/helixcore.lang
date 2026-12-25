@@ -1114,3 +1114,6 @@ sure.bond_break = Your {kind} bond with {name} ends, with its stage.
 sure.construct_delete = The saved construct {name} is deleted.
 sure.respec = Every node of the tree {name} is taken back, with what it gave. Skill points return; prices paid in energy or items do not.
 sure.revoke = The ability {name} is taken from you and leaves your slots.
+sure.choice_clear = {name} loses the choice made in {group}, with what it gives.
+command.no_choice = {name} has no choice in {group}.
+command.choice_cleared = {name} has no choice in {group} now.

@@ -1876,6 +1876,31 @@ public final class Main extends JavaPlugin {
                             : Refusals.said(player, claimed.error());
                 });
         command(
+                "hx-choice-clear",
+                "Takes away a player's saved choice in one group of options",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "option-group"),
+                (admin, args) -> {
+                    PlayerId whose = byNameOrId(args.get(0));
+                    if (whose == null) {
+                        return Refusals.said(
+                                admin,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)));
+                    }
+                    if (!choices.of(whose).active().containsKey(args.get(1))) {
+                        return Refusals.said(
+                                admin,
+                                Text.key("helixcore.command.no_choice", "{name} has no choice in {group}.")
+                                        .with("name", args.get(0), "group", args.get(1)));
+                    }
+                    choices.clear(whose, args.get(1));
+                    return Refusals.said(
+                            admin,
+                            Text.key("helixcore.command.choice_cleared", "{name} has no choice in {group} now.")
+                                    .with("name", args.get(0), "group", args.get(1)));
+                });
+        command(
                 "hx-unique-release",
                 "Takes a one-holder power from whoever holds it",
                 HelixCommands.ADMIN,
@@ -2843,6 +2868,11 @@ public final class Main extends JavaPlugin {
                     case "power" ->
                         uniques.registered().stream().map(one -> one.id()).toList();
                     case "kind" -> bonds.kinds().stream().map(one -> one.id()).toList();
+                    case "option-group" ->
+                        choices.registered().stream()
+                                .map(one -> one.group())
+                                .distinct()
+                                .toList();
                     case "group" -> groups.all(player).stream().map(Group::name).toList();
                     case "faction" ->
                         groups.factions().all().stream().map(Faction::name).toList();

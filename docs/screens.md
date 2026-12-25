@@ -29,6 +29,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-capture` | Actions > Capture | Choose "Capture", Run |  | built |
 | `/hx-choices` | Character | the tab itself |  | had |
 | `/hx-choose <option>` | Character | Choose |  | had |
+| `/hx-choice-clear <player> <option-group>` | Actions > Choice | Choose "Choice clear", fill in, Run, Run again | admin right | built |
 | `/hx-construct-choose <name>` | Constructs | Choose |  | had |
 | `/hx-construct-delete <name>` | Constructs | Delete (twice) |  | had |
 | `/hx-construct-save <name> <size>` | Actions > Construct | Choose "Construct save", fill in, Run |  | built |
