@@ -129,7 +129,8 @@ class FactionContractsTest {
     void theAdminIsToldADamagedEntryMayBeAMissingDeal() {
         world.store.damaged = 1;
 
-        assertThat(world.admin.damaged()).contains("faction");
+        assertThat(world.admin.damaged(net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID())))
+                .contains("faction");
     }
 
     @Test

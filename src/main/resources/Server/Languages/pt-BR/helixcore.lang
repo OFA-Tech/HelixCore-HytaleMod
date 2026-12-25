@@ -605,3 +605,4 @@ diplomacy.in_hours = em {number} horas
 diplomacy.unreadable_war = uma que não pode ser lida até um admin reparar os grupos
 diplomacy.lost_main_one = Você perdeu seu grupo principal durante uma guerra. Você ganha um novo quando esta guerra acabar: {list}. Até lá os bônus de grupo ficam pausados.
 diplomacy.lost_main_many = Você perdeu seu grupo principal durante uma guerra. Você ganha um novo quando estas guerras acabarem: {list}. Até lá os bônus de grupo ficam pausados.
+contract.unreadable_entries = Entradas em contracts.json que não puderam ser lidas: {number}. Elas ficam no arquivo e nada as usa até alguém repará-las. Pode haver entre elas um acordo que deveria impedir a guerra de uma facção ou a entrada de um grupo em uma.

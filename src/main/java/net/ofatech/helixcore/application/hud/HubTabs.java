@@ -2066,7 +2066,7 @@ public final class HubTabs {
                                 List.of(),
                                 cards);
                     }
-                    String damaged = damagedSaves(player, groups.damaged(), admin.damaged(), creatures.damaged());
+                    String damaged = damagedSaves(player, groups.damaged(), admin.damaged(player), creatures.damaged());
                     if (!damaged.isEmpty()) {
                         cards.add(Card.show(
                                 Suit.GOLD,

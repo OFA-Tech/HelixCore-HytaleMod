@@ -605,3 +605,4 @@ diplomacy.in_hours = in {number} hours
 diplomacy.unreadable_war = one that cannot be read until an admin repairs the groups
 diplomacy.lost_main_one = You lost your main group during a war. You get a new one when this war ends: {list}. Until then your group bonuses are paused.
 diplomacy.lost_main_many = You lost your main group during a war. You get a new one when these wars end: {list}. Until then your group bonuses are paused.
+contract.unreadable_entries = Entries in contracts.json that could not be read: {number}. They stay in the file and nothing uses them until someone repairs them. A deal that should stop a faction's war or a group joining one may be among them.

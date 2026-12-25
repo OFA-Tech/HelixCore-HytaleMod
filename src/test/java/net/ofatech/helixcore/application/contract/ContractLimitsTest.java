@@ -91,11 +91,13 @@ class ContractLimitsTest {
 
     @Test
     void adminsAreToldOfDamagedEntries() {
-        assertThat(world.admin.damaged()).isEmpty();
+        assertThat(world.admin.damaged(net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID())))
+                .isEmpty();
 
         world.store.damaged = 2;
 
-        assertThat(world.admin.damaged()).contains("2", "contracts.json");
+        assertThat(world.admin.damaged(net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID())))
+                .contains("2", "contracts.json");
     }
 
     @Test
