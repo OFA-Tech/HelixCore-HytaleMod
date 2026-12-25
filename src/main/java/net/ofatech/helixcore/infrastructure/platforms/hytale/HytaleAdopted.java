@@ -113,7 +113,8 @@ public final class HytaleAdopted implements WildCreatures {
                     npc.getNPCTypeId(),
                     world.getName(),
                     memory.read(body, ref, store),
-                    mark == null ? null : mark.record));
+                    mark == null ? null : mark.record,
+                    mark != null && mark.barren));
         };
         return world.isInThread() ? read.get() : Waited.on(world, read, notThere(), PATIENCE);
     }
@@ -169,7 +170,7 @@ public final class HytaleAdopted implements WildCreatures {
     @Override
     public void claim(UUID body, UUID record) {
         later(body, "mark an adopted creature", (ref, store) -> {
-            store.putComponent(ref, type, new HytaleSummons.Mark(body, record, true));
+            store.putComponent(ref, type, mark(body, record));
             memory.clear(ref, store);
             settle(ref, store);
             summons.find(record)
@@ -177,6 +178,12 @@ public final class HytaleAdopted implements WildCreatures {
                     .ifPresent(owner -> store.putComponent(
                             ref, SpawnLineage.getComponentType(), new SpawnLineage(LINEAGE + owner)));
         });
+    }
+
+    private HytaleSummons.Mark mark(UUID body, UUID record) {
+        HytaleSummons.Mark mark = new HytaleSummons.Mark(body, record, true);
+        mark.barren = summons.revivedBefore(record);
+        return mark;
     }
 
     // Cut loose from what would despawn it or count it as theirs.
@@ -218,7 +225,7 @@ public final class HytaleAdopted implements WildCreatures {
                                         (npc, holder, into) -> {
                                             holder.putComponent(
                                                     UUIDComponent.getComponentType(), new UUIDComponent(body));
-                                            holder.putComponent(type, new HytaleSummons.Mark(body, record, true));
+                                            holder.putComponent(type, mark(body, record));
                                             if (name != null) {
                                                 DisplayNameSupport.setDisplayName(holder, name);
                                             }
@@ -265,7 +272,14 @@ public final class HytaleAdopted implements WildCreatures {
     }
 
     private void unmark(Ref<EntityStore> ref, Store<EntityStore> store) {
-        store.tryRemoveComponent(ref, type);
+        HytaleSummons.Mark mark = store.getComponent(ref, type);
+        if (mark != null && mark.barren) {
+            HytaleSummons.Mark bare = new HytaleSummons.Mark(mark.body, null, true);
+            bare.barren = true;
+            store.putComponent(ref, type, bare);
+        } else {
+            store.tryRemoveComponent(ref, type);
+        }
         SpawnLineage lineage = store.getComponent(ref, SpawnLineage.getComponentType());
         if (lineage != null
                 && lineage.getLineageId() != null
@@ -402,10 +416,16 @@ public final class HytaleAdopted implements WildCreatures {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
             UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
-            if (id == null || store.getComponent(ref, NPCComponent.getComponentType()) == null) {
+            NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
+            if (id == null || npc == null) {
                 return;
             }
             try {
+                HytaleSummons.Mark mark = store.getComponent(ref, type);
+                if (npc.getRole() != null && (summons.dropsNothing(id.getUuid()) || mark != null && mark.barren)) {
+                    // What Hytale's own drop system sets once it has dropped, so it drops nothing now.
+                    npc.getRole().setDeathItemsDropped();
+                }
                 summons.died(id.getUuid());
             } catch (RuntimeException e) {
                 errors.accept("Could not record the death of a creature", e);

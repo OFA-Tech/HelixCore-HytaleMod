@@ -1,14 +1,11 @@
 Main.java 173
 application/BackgroundWriter.java 7
 application/Entries.java 1
-application/LostRefund.java 6
-application/Newest.java 1
-application/ability/AbilityService.java 22
+application/ability/AbilityService.java 8
 application/ability/CustomSpellService.java 2
 application/ability/DiscoveryService.java 2
 application/action/ActionService.java 4
 application/action/RiteService.java 3
-application/contract/ContractAdmin.java 5
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9
 application/contract/ItemTransfers.java 5
@@ -23,8 +20,8 @@ application/group/GroupService.java 2
 application/group/GroupSettings.java 7
 application/group/WarSettings.java 7
 application/hud/WheelSession.java 14
-application/item/EquipmentService.java 13
-application/item/WeaponService.java 3
+application/item/EquipmentService.java 4
+application/item/WeaponService.java 2
 application/kind/KindsService.java 9
 application/need/AfflictionService.java 2
 application/need/AgingService.java 4
@@ -38,7 +35,7 @@ application/progress/ChoiceService.java 4
 application/progress/HomeService.java 2
 application/progress/LevelService.java 5
 application/progress/ProgressService.java 6
-application/progress/ShopService.java 8
+application/progress/ShopService.java 2
 application/progress/SignalService.java 2
 application/progress/StandingService.java 1
 application/progress/TrainingService.java 3
@@ -46,8 +43,8 @@ application/progress/TravelService.java 3
 application/rival/RivalService.java 2
 application/rival/RivalSettings.java 4
 application/runtime/HelixCommands.java 22
-application/summon/NameCommands.java 25
-application/summon/SummonService.java 19
+application/summon/NameCommands.java 10
+application/summon/SummonService.java 11
 application/summon/SummonSettings.java 9
 application/tracking/Goals.java 2
 domain/model/ability/Ability.java 1
@@ -97,7 +94,6 @@ domain/model/rival/RivalKind.java 17
 domain/model/summon/Summon.java 3
 domain/model/world/Calendar.java 4
 domain/model/world/HomeRules.java 13
-infrastructure/platforms/hytale/Charge.java 2
 infrastructure/platforms/hytale/HxCommand.java 1
 infrastructure/platforms/hytale/HytaleAccessories.java 4
 infrastructure/platforms/hytale/HytaleActions.java 4
@@ -113,7 +109,7 @@ infrastructure/platforms/hytale/HytaleRacePicker.java 4
 infrastructure/platforms/hytale/HytaleRivals.java 1
 infrastructure/platforms/hytale/HytaleSignals.java 5
 infrastructure/platforms/hytale/HytaleSlotHud.java 2
-infrastructure/platforms/hytale/HytaleSummons.java 6
+infrastructure/platforms/hytale/HytaleSummons.java 7
 infrastructure/platforms/hytale/HytaleTraitSystems.java 1
 infrastructure/platforms/hytale/HytaleTravel.java 1
 infrastructure/platforms/hytale/HytaleTree.java 4

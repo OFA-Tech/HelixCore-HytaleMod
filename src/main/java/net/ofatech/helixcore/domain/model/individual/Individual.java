@@ -25,6 +25,7 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
  * @param heir who gets the creature of a group that ends: its last known leader; null without a group
  * @param ties what this creature is to others; the other direction is found from them, never saved twice
  * @param fields what mods keep on it, under their own prefix
+ * @param revivals how often it came back from death; one that did drops nothing when it dies again
  */
 public record Individual(
         UUID id,
@@ -39,7 +40,8 @@ public record Individual(
         String group,
         UUID heir,
         List<Tie> ties,
-        Map<String, String> fields) {
+        Map<String, String> fields,
+        int revivals) {
 
     /**
      * One relationship, such as {@code parent} or a mod's {@code mymod:rider}.
@@ -75,11 +77,11 @@ public record Individual(
     }
 
     public Individual(UUID id, UUID owner, String summonId, String name, UUID body, Lived lived) {
-        this(id, owner, summonId, name, body, lived, null, null, null, null, null, null, null);
+        this(id, owner, summonId, name, body, lived, null, null, null, null, null, null, null, 0);
     }
 
     public static Individual adopted(UUID id, UUID owner, String role, Lived lived, UUID body, String world) {
-        return new Individual(id, owner, null, null, body, lived, role, world, null, null, null, null, null);
+        return new Individual(id, owner, null, null, body, lived, role, world, null, null, null, null, null, 0);
     }
 
     public static final int LONGEST_NAME = 32;
@@ -131,15 +133,18 @@ public record Individual(
     }
 
     public Individual named(String next) {
-        return new Individual(id, owner, summonId, next, body, lived, role, world, diedAt, group, heir, ties, fields);
+        return new Individual(
+                id, owner, summonId, next, body, lived, role, world, diedAt, group, heir, ties, fields, revivals);
     }
 
     public Individual calling(UUID next) {
-        return new Individual(id, owner, summonId, name, next, lived, role, world, diedAt, group, heir, ties, fields);
+        return new Individual(
+                id, owner, summonId, name, next, lived, role, world, diedAt, group, heir, ties, fields, revivals);
     }
 
     public Individual living(Lived next) {
-        return new Individual(id, owner, summonId, name, body, next, role, world, diedAt, group, heir, ties, fields);
+        return new Individual(
+                id, owner, summonId, name, body, next, role, world, diedAt, group, heir, ties, fields, revivals);
     }
 
     public boolean isAdopted() {
@@ -149,11 +154,19 @@ public record Individual(
     /** The same record with its body here; both null when it has none. */
     public Individual at(UUID nextBody, String nextWorld) {
         return new Individual(
-                id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt, group, heir, ties, fields);
+                id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt, group, heir, ties, fields,
+                revivals);
     }
 
     public Individual died(Instant at) {
-        return new Individual(id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields);
+        return new Individual(
+                id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields, revivals);
+    }
+
+    /** The same record alive again, with a new body that is not out yet. */
+    public Individual revived(UUID nextBody) {
+        return new Individual(
+                id, owner, summonId, name, nextBody, lived, role, null, null, group, heir, ties, fields, revivals + 1);
     }
 
     /** Neither a player nor a group owns it. */
@@ -163,20 +176,24 @@ public record Individual(
 
     /** The same record owned by this player and by no group; by nobody with null. */
     public Individual ownedBy(UUID next) {
-        return new Individual(id, next, summonId, name, body, lived, role, world, diedAt, null, null, ties, fields);
+        return new Individual(
+                id, next, summonId, name, body, lived, role, world, diedAt, null, null, ties, fields, revivals);
     }
 
     /** The same record owned by a group, and by no player. */
     public Individual heldBy(String nextGroup, UUID nextHeir) {
         return new Individual(
-                id, null, summonId, name, body, lived, role, world, diedAt, nextGroup, nextHeir, ties, fields);
+                id, null, summonId, name, body, lived, role, world, diedAt, nextGroup, nextHeir, ties, fields,
+                revivals);
     }
 
     public Individual tied(List<Tie> next) {
-        return new Individual(id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, next, fields);
+        return new Individual(
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, next, fields, revivals);
     }
 
     public Individual noting(Map<String, String> next) {
-        return new Individual(id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next);
+        return new Individual(
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next, revivals);
     }
 }

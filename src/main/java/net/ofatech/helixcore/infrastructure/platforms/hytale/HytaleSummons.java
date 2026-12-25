@@ -331,11 +331,18 @@ public final class HytaleSummons implements Summoner {
                         (mark, value) -> mark.adopted = value,
                         mark -> mark.adopted)
                 .add()
+                .append(
+                        new KeyedCodec<>("Barren", Codec.BOOLEAN),
+                        (mark, value) -> mark.barren = value,
+                        mark -> mark.barren)
+                .add()
                 .build();
 
         UUID body = new UUID(0, 0);
         UUID record;
         boolean adopted;
+        // Revived once, so it leaves no loot. It stays on the body after a release.
+        boolean barren;
         // Not saved: a body read from disk has a new one, a body the game only moves keeps it.
         Object token = new Object();
 
@@ -351,6 +358,7 @@ public final class HytaleSummons implements Summoner {
         public Mark clone() {
             Mark copy = new Mark(body, record, adopted);
             copy.token = token;
+            copy.barren = barren;
             return copy;
         }
     }

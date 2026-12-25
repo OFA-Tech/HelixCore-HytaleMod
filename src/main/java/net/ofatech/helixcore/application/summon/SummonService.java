@@ -31,6 +31,7 @@ import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -48,6 +49,7 @@ import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -815,7 +817,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (whole.body() != null && whole.body().equals(known.body())) {
             whole = whole.at(known.body(), known.world());
         }
-        return known.diedAt() == null || whole.diedAt() != null ? whole : whole.died(known.diedAt());
+        boolean stale = known.diedAt() != null && whole.diedAt() == null && whole.revivals() <= known.revivals();
+        return stale ? whole.died(known.diedAt()) : whole;
     }
 
     // A dead creature's record counts against the server limit only.
@@ -1221,6 +1224,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                     seen.lived(),
                     seen.body(),
                     seen.world());
+            if (seen.barren()) {
+                // Releasing and adopting again must not bring its loot back.
+                made = made.revived(seen.body()).at(seen.body(), seen.world());
+            }
             naming++;
         }
         try {
@@ -1306,6 +1313,203 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                         "It died, so it cannot be called. Nothing is lost: its record is kept.")));
     }
 
+    private final List<IndividualsApi.Rule> rules = new CopyOnWriteArrayList<>();
+    private volatile ToIntBiFunction<PlayerId, String> held = (player, item) -> 0;
+    private volatile BiPredicate<PlayerId, ItemCost> take = (player, cost) -> false;
+    private volatile Supplier<Duration> wait = () -> Duration.ofMinutes(10);
+    private volatile Supplier<Optional<ItemCost>> price = Optional::empty;
+
+    /** What players pay to bring a dead creature back, and how long after its death they may. */
+    public void revival(
+            ToIntBiFunction<PlayerId, String> held,
+            BiPredicate<PlayerId, ItemCost> take,
+            Supplier<Duration> wait,
+            Supplier<Optional<ItemCost>> price) {
+        this.held = held;
+        this.take = take;
+        this.wait = wait;
+        this.price = price;
+    }
+
+    @Override
+    public Subscription reviving(IndividualsApi.Rule rule) {
+        Guard.notNull(rule, "rule");
+        rules.add(rule);
+        return () -> rules.remove(rule);
+    }
+
+    @Override
+    public Result<IndividualsApi.Terms> terms(UUID id) {
+        return find(id).map(this::termsOf).orElseGet(SummonService::noRecord);
+    }
+
+    // Mods are asked with no lock of ours held.
+    private Result<IndividualsApi.Terms> termsOf(Individual dead) {
+        IndividualsApi.Terms terms =
+                new IndividualsApi.Terms(wait.get(), price.get().orElse(null));
+        for (IndividualsApi.Rule rule : rules) {
+            try {
+                Result<IndividualsApi.Terms> said = rule.terms(dead, terms);
+                if (!said.isSuccess()) {
+                    return said;
+                }
+                terms = Guard.notNull(said.value(), "terms");
+            } catch (RuntimeException | LinkageError e) {
+                errors.accept("A mod failed while saying what reviving a creature needs", e);
+                return refused(
+                        "Individual.ReviveRefused",
+                        Text.key(
+                                "helixcore.refusal.creature_revive_unchecked",
+                                "That could not be checked, so nothing was done."));
+            }
+        }
+        return Result.success(terms);
+    }
+
+    public synchronized boolean revivedBefore(UUID record) {
+        Individual found = records.get(record);
+        return found != null && found.revivals() > 0;
+    }
+
+    /** Whether this body is of a creature that was revived: it leaves no loot behind. */
+    public synchronized boolean dropsNothing(UUID body) {
+        Individual found = records.get(bodyRecords.get(body));
+        return found != null && found.revivals() > 0;
+    }
+
+    /**
+     * For its owner, or a member of its group who may: takes the price and calls it. The terms are asked again, so
+     * what was shown is the caller's to compare.
+     */
+    public Result<Individual> revive(PlayerId actor, UUID id) {
+        return handling(actor, id, (turn, found) -> {
+            if (found.diedAt() == null) {
+                return isAlive();
+            }
+            Result<IndividualsApi.Terms> terms = termsOf(found);
+            if (!terms.isSuccess()) {
+                return Result.failure(terms.error());
+            }
+            Duration left = Duration.between(
+                    clock.instant(), found.diedAt().plus(terms.value().delay()));
+            if (left.isPositive()) {
+                return refused(
+                        "Individual.TooSoon",
+                        Text.key("helixcore.refusal.creature_too_soon", "It can be revived in {minutes} minutes.")
+                                .with("minutes", (left.toSeconds() + 59) / 60));
+            }
+            ItemCost cost = terms.value().cost();
+            return back(turn, found, actor, cost);
+        });
+    }
+
+    @Override
+    public Result<Individual> revive(UUID id) {
+        return revive(id, null);
+    }
+
+    /**
+     * For admins and mods: at once and for nothing.
+     *
+     * @param beside who it appears beside when nobody owns it; null to leave it away
+     */
+    public Result<Individual> revive(UUID id, PlayerId beside) {
+        return unturned(turn -> claimed(id, () -> {
+            Individual found = find(id).orElse(null);
+            if (found == null) {
+                return noRecord();
+            }
+            if (found.diedAt() == null) {
+                return isAlive();
+            }
+            return back(turn, found, found.unowned() ? beside : null, null);
+        }));
+    }
+
+    // With the record claimed. Saved as alive before anything is taken, so a crash never takes for nothing.
+    private Result<Individual> back(Turn turn, Individual dead, PlayerId beside, ItemCost cost) {
+        String group = dead.group();
+        synchronized (this) {
+            boolean full = group != null
+                    ? alive(ofGroup(group)) + coming.getOrDefault(group, 0) >= perGroup.getAsInt()
+                    : dead.owner() != null
+                            && alive(of(PlayerId.of(dead.owner()))) + lost(PlayerId.of(dead.owner()), null)
+                                    >= perPlayer.getAsInt();
+            if (full) {
+                return refused(
+                        "Individual.Full",
+                        Text.key(
+                                "helixcore.refusal.creature_revive_full",
+                                "Its owner is at the limit of creatures, so it cannot be revived."));
+            }
+            if (group != null) {
+                coming.merge(group, 1, Integer::sum);
+            }
+        }
+        Individual next;
+        try {
+            if (cost != null && held.applyAsInt(beside, cost.itemId()) < cost.count()) {
+                return cannotPay(cost);
+            }
+            next = dead.revived(UUID.randomUUID());
+            if (!save(next)) {
+                return notSaved();
+            }
+        } finally {
+            if (group != null) {
+                synchronized (this) {
+                    coming.merge(group, -1, Integer::sum);
+                }
+            }
+        }
+        if (cost != null && !take.test(beside, cost)) {
+            if (!save(dead)) {
+                log.accept("Creature " + dead.id() + " stays revived without payment: it could not be saved as dead");
+            }
+            return cannotPay(cost);
+        }
+        if (dead.body() != null) {
+            wild.remove(dead.body());
+        }
+        if (beside != null && !appear(turn, beside, next)) {
+            log.accept("Revived creature " + next.id() + " did not appear; it is away");
+        } else if (beside == null) {
+            stayAway(next);
+        }
+        Individual now = find(next.id()).orElse(next);
+        turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.REVIVED, now);
+        return Result.success(now);
+    }
+
+    // Makes the body the record names; on failure the record is left with none out.
+    private boolean appear(Turn turn, PlayerId owner, Individual next) {
+        Optional<String> world =
+                wild.spawn(owner, next.body(), next.id(), next.role(), next.name(), () -> !cancelled(turn));
+        if (world.isEmpty()) {
+            stayAway(next);
+            return false;
+        }
+        adoptedMoved(next.body(), world.get());
+        return true;
+    }
+
+    private void stayAway(Individual next) {
+        if (!save(next.at(null, null))) {
+            log.accept("Could not record that creature " + next.id() + " is away");
+        }
+    }
+
+    private static <T> Result<T> isAlive() {
+        return refused("Individual.NotDead", Text.key("helixcore.refusal.creature_not_dead", "It is not dead."));
+    }
+
+    private static <T> Result<T> cannotPay(ItemCost cost) {
+        return refused(
+                "Individual.CannotPay",
+                Text.key("helixcore.refusal.creature_cannot_pay", "You need {count} {item}.")
+                        .with("count", cost.count(), "item", cost.itemId()));
+    }
+
     private Result<Individual> callAdopted(Turn turn, PlayerId owner, Individual found) {
         if (found.diedAt() != null) {
             return isDead();
@@ -1327,20 +1531,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (found.body() != null) {
             wild.remove(found.body());
         }
-        Optional<String> world =
-                wild.spawn(owner, next.body(), next.id(), next.role(), next.name(), () -> !cancelled(turn));
-        if (world.isEmpty()) {
-            if (!save(next.at(null, null))) {
-                log.accept("Could not record that creature " + next.id() + " is away after it failed to appear");
-            }
+        if (!appear(turn, owner, next)) {
             return Result.failure(
                     cannotSpawn(next.name() == null ? next.role() : next.name()).error());
         }
-        Individual out;
-        synchronized (this) {
-            adoptedMoved(next.body(), world.get());
-            out = records.get(next.id());
-        }
+        Individual out = find(next.id()).orElse(next);
         turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, out);
         return Result.success(out);
     }

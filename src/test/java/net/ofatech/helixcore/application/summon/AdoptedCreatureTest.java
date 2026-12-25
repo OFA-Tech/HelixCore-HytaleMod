@@ -21,6 +21,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -1685,5 +1686,243 @@ class AdoptedCreatureTest {
         press(tab, BO, "Accept");
 
         assertThat(files.get(mine.id()).owner()).isEqualTo(BO.value());
+    }
+
+    private final Map<PlayerId, Integer> essence = new HashMap<>();
+    private Runnable beforeTake = () -> {};
+
+    private void revival() {
+        summons.revival(
+                (player, item) -> essence.getOrDefault(player, 0),
+                (player, cost) -> {
+                    Runnable meanwhile = beforeTake;
+                    beforeTake = () -> {};
+                    meanwhile.run();
+                    if (essence.getOrDefault(player, 0) < cost.count()) {
+                        return false;
+                    }
+                    essence.merge(player, -cost.count(), Integer::sum);
+                    return true;
+                },
+                () -> java.time.Duration.ofMinutes(10),
+                () -> Optional.of(new ItemCost("Essence", 20)));
+    }
+
+    // Ana's boar, dead long enough, and Ana with fifty essence.
+    private Individual dead() {
+        Individual one = adopted(ANA);
+        summons.died(one.body());
+        loaded.remove(one.body());
+        now = now.plusSeconds(600);
+        essence.put(ANA, 50);
+        revival();
+        return summons.find(one.id()).orElseThrow();
+    }
+
+    @Test
+    void revivingTakesThePriceOnceAndBringsTheSameRecordBackWithANewBody() {
+        Individual dead = dead();
+
+        Individual back = summons.revive(ANA, dead.id()).value();
+
+        assertThat(back.id()).isEqualTo(dead.id());
+        assertThat(back.lived()).isEqualTo(dead.lived());
+        assertThat(back.diedAt()).isNull();
+        assertThat(back.body()).isNotEqualTo(dead.body());
+        assertThat(loaded).containsExactly(back.body());
+        summons.keep();
+        assertThat(files.get(dead.id())).isEqualTo(back);
+        assertThat(essence.get(ANA)).isEqualTo(30);
+        assertThat(changes)
+                .extracting(IndividualsApi.Change::kind)
+                .last()
+                .isEqualTo(IndividualsApi.Change.Kind.REVIVED);
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.NotDead");
+        assertThat(essence.get(ANA)).isEqualTo(30);
+        assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void itIsRefusedBeforeTheWaitIsOverAlsoAfterARestart() {
+        Individual dead = dead();
+        now = dead.diedAt().plusSeconds(599);
+        start();
+        revival();
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.TooSoon");
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        now = now.plusSeconds(1);
+        assertThat(code(summons.revive(ANA, dead.id()))).isEmpty();
+    }
+
+    @Test
+    void withoutThePriceItStaysDead() {
+        Individual dead = dead();
+        essence.put(ANA, 19);
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.CannotPay");
+        assertThat(files.get(dead.id())).isEqualTo(dead);
+        assertThat(essence.get(ANA)).isEqualTo(19);
+        assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void whenItCannotBeSavedNothingIsTaken() {
+        Individual dead = dead();
+        disk = false;
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.NotSaved");
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoLeavesBeforePayingFindsItStillDead() {
+        Individual dead = dead();
+        beforeTake = () -> essence.remove(ANA);
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.CannotPay");
+        assertThat(files.get(dead.id())).isEqualTo(dead);
+        assertThat(summons.find(dead.id()).orElseThrow()).isEqualTo(dead);
+        assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void whenItCannotBeSavedAsDeadAgainItLivesForFreeWithNoSecondBody() {
+        Individual dead = dead();
+        beforeTake = () -> {
+            essence.put(ANA, 0);
+            disk = false;
+        };
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.CannotPay");
+        disk = true;
+
+        assertThat(essence.get(ANA)).isZero();
+        assertThat(files.get(dead.id()).diedAt()).isNull();
+        assertThat(loaded).isEmpty();
+        assertThat(code(summons.call(ANA, dead.id()))).isEmpty();
+        assertThat(loaded).hasSize(1);
+    }
+
+    @Test
+    void onlyARevivedCreatureDropsNothingAlsoAfterARestartAndAGift() {
+        Individual one = adopted(ANA);
+        assertThat(summons.dropsNothing(one.body())).isFalse();
+        summons.died(one.body());
+        loaded.remove(one.body());
+        now = now.plusSeconds(600);
+        essence.put(ANA, 20);
+        revival();
+        Individual back = summons.revive(ANA, one.id()).value();
+        start();
+
+        assertThat(summons.dropsNothing(back.body())).isTrue();
+        summons.died(back.body());
+        assertThat(files.get(one.id()).diedAt()).isEqualTo(now);
+        assertThat(files.get(one.id()).revivals()).isEqualTo(1);
+        revival();
+        loaded.remove(back.body());
+        Individual again = summons.revive(one.id()).value();
+        assertThat(code(summons.give(one.id(), to(BO)))).isEmpty();
+        assertThat(code(summons.call(BO, one.id()))).isEmpty();
+        assertThat(summons.dropsNothing(files.get(again.id()).body())).isTrue();
+    }
+
+    @Test
+    void releasingARevivedCreatureAndAdoptingItAgainDoesNotBringItsLootBack() {
+        UUID body = boar();
+        standing.put(
+                body,
+                new WildCreatures.Wild(body, "Boar", "orbis", standing.get(body).lived(), null, true));
+
+        Individual again = summons.adopt(body, ANA).value();
+
+        assertThat(summons.dropsNothing(body)).isTrue();
+        assertThat(files.get(again.id()).revivals()).isEqualTo(1);
+        assertThat(files.get(again.id()).body()).isEqualTo(body);
+        assertThat(files.get(again.id()).world()).isEqualTo("orbis");
+    }
+
+    @Test
+    void atTheLimitItIsRefusedBeforeAnythingIsPaid() {
+        Individual dead = dead();
+        perPlayer = 1;
+        adopted(ANA);
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.Full");
+        assertThat(code(summons.revive(dead.id()))).isEqualTo("Individual.Full");
+        assertThat(essence.get(ANA)).isEqualTo(50);
+    }
+
+    @Test
+    void aRevivalUnderWayHoldsTheRecord() {
+        Individual dead = dead();
+        List<String> meanwhile = new ArrayList<>();
+        beforeTake = () -> {
+            meanwhile.add(code(summons.release(ANA, dead.id())));
+            meanwhile.add(code(summons.give(dead.id(), to(BO))));
+        };
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEmpty();
+        assertThat(meanwhile).containsExactly("Summon.Busy", "Summon.Busy");
+    }
+
+    @Test
+    void aGroupsDeadCreatureIsPaidByTheMemberWhoMayAndGoesToTheHeirWhenTheGroupEnds() {
+        Individual held = held();
+        summons.died(held.body());
+        loaded.remove(held.body());
+        now = now.plusSeconds(600);
+        essence.put(BO, 20);
+        essence.put(CY, 20);
+        essence.put(ANA, 20);
+        revival();
+
+        assertThat(code(summons.revive(CY, held.id()))).isNotEmpty();
+        assertThat(essence.get(CY)).isEqualTo(20);
+        List<String> meanwhile = new ArrayList<>();
+        beforeTake = () -> meanwhile.add(code(summons.revive(ANA, held.id())));
+        assertThat(code(summons.revive(BO, held.id()))).isEmpty();
+        assertThat(meanwhile).containsExactly("Summon.Busy");
+        assertThat(essence.get(ANA)).isEqualTo(20);
+        assertThat(essence.get(BO)).isZero();
+
+        summons.died(files.get(held.id()).body());
+        summons.keep();
+        groups.disband(ANA, clan);
+        summons.keep();
+        now = now.plusSeconds(600);
+        assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
+        assertThat(code(summons.revive(ANA, held.id()))).isEmpty();
+    }
+
+    @Test
+    void anAdminOrAModRevivesAtOnceAndForNothing() {
+        Individual one = adopted(ANA);
+        summons.died(one.body());
+        revival();
+
+        Individual back = summons.revive(one.id()).value();
+
+        assertThat(back.diedAt()).isNull();
+        assertThat(back.revivals()).isEqualTo(1);
+        assertThat(essence).isEmpty();
+    }
+
+    @Test
+    void aModCanReadChangeOrRefuseTheTerms() {
+        Individual dead = dead();
+        var cheaper = summons.reviving(
+                (one, terms) -> Result.success(new IndividualsApi.Terms(terms.delay(), new ItemCost("Essence", 5))));
+        assertThat(summons.terms(dead.id()).value().cost().count()).isEqualTo(5);
+        var broken = summons.reviving((one, terms) -> {
+            throw new IllegalStateException("broken");
+        });
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.ReviveRefused");
+        broken.close();
+        assertThat(code(summons.revive(ANA, dead.id()))).isEmpty();
+        assertThat(essence.get(ANA)).isEqualTo(45);
+        cheaper.close();
     }
 }

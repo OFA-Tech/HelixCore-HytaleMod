@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,6 +9,7 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 
 /** Creatures with a saved record of their own. Named summons and adopted creatures. */
@@ -18,7 +20,8 @@ public interface IndividualsApi {
             MADE,
             CHANGED,
             DIED,
-            ENDED
+            ENDED,
+            REVIVED
         }
     }
 
@@ -119,6 +122,35 @@ public interface IndividualsApi {
 
     /** For admins: takes a name away. */
     Result<Individual> resetName(UUID id);
+
+    /**
+     * What a player needs to bring a dead creature back.
+     *
+     * @param delay how long after its death
+     * @param cost what it takes from the one who revives it; null when free
+     */
+    record Terms(Duration delay, ItemCost cost) {
+
+        public Terms {
+            Guard.notNull(delay, "delay");
+        }
+    }
+
+    /** A mod's say in the terms of one creature: the same, other ones, or a failure with its reason. */
+    @FunctionalInterface
+    interface Rule {
+        Result<Terms> terms(Individual dead, Terms soFar);
+    }
+
+    Subscription reviving(Rule rule);
+
+    /** What reviving this creature needs now, or why a mod refuses it. */
+    Result<Terms> terms(UUID id);
+
+    /**
+     * Brings a dead adopted creature back at once and for nothing; limits still hold. It is away until called.
+     */
+    Result<Individual> revive(UUID id);
 
     /**
      * @return how many records are there but cannot be read

@@ -80,7 +80,8 @@ class JsonIndividualStoreTest {
                 .tied(List.of(
                         new Individual.Tie("parent", UUID.randomUUID(), null),
                         new Individual.Tie("mymod:rider", null, UUID.randomUUID())))
-                .noting(Map.of("mymod:saddle", "red"));
+                .noting(Map.of("mymod:saddle", "red"))
+                .revived(UUID.randomUUID());
         Individual old = some("Bo");
         JsonIndividualStore store = store();
         store.load();
@@ -91,7 +92,7 @@ class JsonIndividualStoreTest {
         saves.restart();
 
         assertThat(held.owner()).isNull();
-        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":3");
+        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":4");
         assertThat(store().load()).containsExactlyInAnyOrder(held, old);
     }
 

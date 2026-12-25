@@ -30,7 +30,7 @@ import net.ofatech.helixcore.domain.ports.IndividualStore;
 public final class JsonIndividualStore implements IndividualStore {
 
     public static final SaveFormat FORMAT =
-            SaveFormat.version(3).upgrade(1, old -> old).upgrade(2, old -> old);
+            SaveFormat.version(4).upgrade(1, old -> old).upgrade(2, old -> old).upgrade(3, old -> old);
 
     private static final Gson GSON = new Gson();
     private static final String JSON = ".json";
