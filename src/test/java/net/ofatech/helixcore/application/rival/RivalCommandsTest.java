@@ -244,4 +244,15 @@ class RivalCommandsTest {
         assertThat(session.act(forget).notice()).contains("again");
         assertThat(rivals.known).hasSize(3);
     }
+
+    @Test
+    void endingARivalShowsWhomItHuntsAsWhatIsConfirmed() {
+        allowed = true;
+        forgetStakes();
+
+        assertThat(admin.page(BO).cards())
+                .filteredOn(card -> card.action().startsWith("end|"))
+                .isNotEmpty()
+                .allSatisfy(card -> assertThat(card.stakes()).hasSize(36));
+    }
 }

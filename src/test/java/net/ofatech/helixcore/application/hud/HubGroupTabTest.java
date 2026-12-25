@@ -507,4 +507,24 @@ class HubGroupTabTest {
 
         assertThat(groups.factions().all()).isEmpty();
     }
+
+    @Test
+    void endingARelationshipThatChangedInBetweenAsksAgain() {
+        groups.load(BO);
+        groups.register(new Group.Type(
+                "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, java.util.Map.of()));
+        String mine = groups.create(ANA, "clan", "Ana Clan").value().id();
+        String other = groups.create(BO, "clan", "Bo Clan").value().id();
+        groups.offer(ANA, mine, other, Kind.ALLY);
+        groups.offer(BO, other, mine, Kind.ALLY);
+        groups.select(ANA, mine);
+        var session = new HubSession(ANA, List.of(tab));
+        String end = card(ANA, "Bo Clan").action();
+        session.act(end);
+        groups.offer(ANA, mine, other, Kind.PARTNER);
+        groups.offer(BO, other, mine, Kind.PARTNER);
+
+        assertThat(session.act(end).notice()).contains("again");
+        assertThat(groups.between(mine, other)).isPresent();
+    }
 }

@@ -217,6 +217,8 @@ war, relationship or contract (`Faction.Damaged`). `Faction.ContractsUnread` for
 some damaged contract names both of them. A war that cannot be read still counts for joining, leaving and waiting. A
 saved wait that cannot be read is kept: its player waits until every war there was at the start is over. A save file
 that cannot be read is first copied to `.broken` (then `.broken-2` and so on) and is not written over without a copy.
+Until the next restart `api.groups().damaged().setAside()` and `api.contracts().setAside()` say so to admins. A list of
+relationships, waits or factions of the wrong shape is kept as it is and does not cost the groups.
 
 An outsider hears `Group.Full` only when the members they can see fill the group. Otherwise a request is taken and
 whoever answers it hears `Group.Full`; the request is kept. An invited player whose group is full through hidden

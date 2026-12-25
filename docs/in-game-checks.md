@@ -81,6 +81,7 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 | An encounter in another world can be stopped without a pause | From the hub in one world, stop an encounter that runs in another; the answer comes in chat | `HytaleEncounters.ask` |
 | Stopping removes the encounter and what it spawned | Stop the sample in each phase and see the skeleton go | `HytaleEncounters.stop` and `removeSpawned` |
 | The sample's file loads, changes phase at 20% health and pays once at the end | Look for errors about it in the log at start, then fight it to the end | `HelixCore_Sample_Skeleton.json`: compare it with Hytale's `Encounter_Skeleton_Elite` |
+| A summon in a world that closes is not lost | Call a summon in an instance or a second world, close that world, then call it again elsewhere; one body comes | `Bodies` and the world-removed handler in `Main` |
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 
 ## Before release

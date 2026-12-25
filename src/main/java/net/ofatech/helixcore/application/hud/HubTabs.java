@@ -634,7 +634,9 @@ public final class HubTabs {
                     state,
                     !presses ? "" : war ? "Offer peace" : "End",
                     !presses ? "" : (war ? "relation-peace" : "relation-end") + target,
-                    presses));
+                    presses,
+                    // Which relationship, and whose: either can change between the two presses.
+                    relation.id() + "|" + relation.kind() + "|" + groups.sideId(mine)));
             if (manages && relation.kind() == Relation.Kind.PARTNER) {
                 for (Relation.Benefit benefit : Relation.Benefit.values()) {
                     boolean ticked = relation.benefits()
@@ -1045,7 +1047,8 @@ public final class HubTabs {
                                 "",
                                 "End",
                                 "end|" + rival.id(),
-                                true));
+                                true,
+                                rival.player().value().toString()));
                     }
                     hunted.forEach((who, name) -> cards.add(new Card(
                             Suit.RED,
