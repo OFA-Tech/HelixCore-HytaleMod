@@ -5,6 +5,9 @@
 - Hytale server **0.8.0 or newer 0.8.x** (built against 0.8.3).
 - [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.7.0** (ControlCore 0.23.0). If the
   server's ControlCore is older, HelixCore writes one log line and turns itself off; nothing else breaks.
+- ControlCore **0.27.0** or later is better, though not required. Hytale can tell of one disconnect twice. With an
+  older ControlCore, a late second one that arrives after the player has rejoined can drop the powers and other state
+  of their new session, until they rejoin again.
 - At least one content mod or [data pack](Data-Packs). HelixCore alone adds commands and screens but no powers.
 
 ## Getting the jar

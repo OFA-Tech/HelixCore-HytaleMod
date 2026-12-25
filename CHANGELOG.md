@@ -16,6 +16,9 @@
 
 - An item kept for a full inventory is no longer given twice when saving fails; the accessories page says how many are waiting, and `ItemsApi.waiting` lists them.
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
+- A mode can no longer be changed from the session of a player who has just left.
+- Evolving a weapon checks again that the skill node it needs is still owned.
+- With ControlCore 0.27.0 or later, a late second disconnect no longer drops what a player who rejoined has.
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.
 - A second try while the first is still being done is now refused: abilities (`Ability.Busy`), skill nodes
