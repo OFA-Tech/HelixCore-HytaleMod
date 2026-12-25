@@ -112,6 +112,11 @@ public final class TravelService implements TravelApi {
             String owner = ownerOf(waypoint.id());
             return owner != null && welcome.test(owner, player);
         }
+        return known(player, waypoint);
+    }
+
+    // Without asking anybody else, so it may be used under the lock.
+    private boolean known(PlayerId player, Waypoint waypoint) {
         return waypoint.known() || store.load(player).found().contains(waypoint.id());
     }
 
@@ -119,7 +124,7 @@ public final class TravelService implements TravelApi {
     public boolean discover(PlayerId player, String waypointId) {
         Waypoint waypoint = waypoints.get(waypointId);
         synchronized (this) {
-            if (waypoint == null || found(player, waypoint)) {
+            if (waypoint == null || known(player, waypoint)) {
                 return false;
             }
             store.save(player, store.load(player).with(waypointId));
@@ -145,14 +150,21 @@ public final class TravelService implements TravelApi {
                     "Travel.Fee",
                     "The way to " + waypoint.name() + " costs " + (long) fee.amount() + " " + fee.resource() + "."));
         }
+        boolean welcomed = false;
         boolean sent = false;
         try {
-            sent = traveller.send(player, waypoint);
+            // Asked again: paying can take a while.
+            welcomed = found(player, waypoint);
+            sent = welcomed && traveller.send(player, waypoint);
         } finally {
             // Paid only for a journey that began.
             if (!sent && fee != null) {
                 LostRefund.giveBack(energy, player, fee.resource(), fee.amount(), "a journey to " + waypointId, log);
             }
+        }
+        if (!welcomed) {
+            return Result.failure(
+                    Error.forbidden("Travel.NotFound", "You have not found " + waypoint.name() + " yet."));
         }
         if (!sent) {
             return Result.failure(Error.conflict("Travel.Failed", "The way to " + waypoint.name() + " is closed."));

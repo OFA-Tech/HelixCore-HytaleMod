@@ -85,4 +85,56 @@ class ScaleAndWarpTest {
                 .as("the warp was removed")
                 .isFalse();
     }
+
+    @Test
+    void whoIsNoLongerWelcomeAfterPayingDoesNotTravelAndGetsTheFeeBack() {
+        boolean[] welcome = {true};
+        List<String> sent = new ArrayList<>();
+        List<Double> spent = new ArrayList<>();
+        TravelService travel = new TravelService(
+                TestTables.fresh(),
+                new StateStore<>() {
+                    @Override
+                    public Waypoint.State load(PlayerId player) {
+                        return Waypoint.State.EMPTY;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, Waypoint.State state) {}
+                },
+                (player, waypoint) -> sent.add(waypoint.id()),
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 10;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        spent.add(amount);
+                        welcome[0] = false; // the owner turns them away while the fee is being taken
+                        return true;
+                    }
+                },
+                (player, signal) -> {},
+                (player, title, body) -> {});
+        travel.owned(
+                () -> List.of(new Waypoint.Owned(
+                        new Waypoint(
+                                "warp:cabin",
+                                "cabin",
+                                "",
+                                1,
+                                2,
+                                3,
+                                Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("coin", 5)),
+                                false),
+                        "ana")),
+                (owner, player) -> welcome[0]);
+
+        assertThat(travel.travel(BO, "warp:cabin").error().code()).isEqualTo("Travel.NotFound");
+
+        assertThat(sent).isEmpty();
+        assertThat(spent).containsExactly(5.0, -5.0);
+    }
 }
