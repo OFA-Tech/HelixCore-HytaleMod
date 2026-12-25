@@ -185,8 +185,11 @@ class LumberTest {
 
         assertThat(world.blocks).containsOnlyKeys(spot(1), spot(0));
         assertThat(camp.debts()).isEmpty();
+        // Later the claim is gone and so is the rest of the tree: still nothing goes back.
+        world.forbidden = null;
+        world.blocks.clear();
         assertThat(finish(camp.restarted()).debts()).isEmpty();
-        assertThat(world.blocks).containsOnlyKeys(spot(1), spot(0));
+        assertThat(world.blocks).doesNotContainValue(SAPLING);
     }
 
     @Test
