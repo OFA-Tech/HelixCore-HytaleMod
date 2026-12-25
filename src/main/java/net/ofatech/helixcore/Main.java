@@ -2308,6 +2308,7 @@ public final class Main extends JavaPlugin {
                 HytalePlayers::words,
                 line -> getLogger().at(Level.INFO).log("%s", line),
                 Clock.systemUTC());
+        namedSummonCommands(names);
         HytaleHub hub = new HytaleHub(
                 player -> {
                     java.util.function.Predicate<PlayerId> mayRun =
@@ -3033,6 +3034,65 @@ public final class Main extends JavaPlugin {
                         (player, args) -> HytalePlayers.byName(args.get(0))
                                 .map(other -> action.run(player, other, args.get(0), args.get(1)))
                                 .orElse("There is no player " + args.get(0) + " online.")));
+    }
+
+    // A summon that has a name is meant by that name, or by an id when two share it.
+    private void namedSummonCommands(net.ofatech.helixcore.application.summon.NameCommands names) {
+        slowCommand(
+                "hx-named",
+                "Lists your named summons",
+                null,
+                java.util.List.of(),
+                (player, args) -> names.list(player));
+        slowCommand(
+                "hx-summon-name",
+                "Gives one of your unnamed summons of a kind a name",
+                null,
+                java.util.List.of("summon", "name"),
+                (player, args) -> names.name(player, args.get(0), args.get(1)));
+        slowCommand(
+                "hx-named-call",
+                "Calls a named summon to your side",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> names.call(player, args.get(0)));
+        slowCommand(
+                "hx-named-away",
+                "Sends a named summon away",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> names.away(player, args.get(0)));
+        slowCommand(
+                "hx-named-rename",
+                "Gives a named summon another name",
+                null,
+                java.util.List.of("name", "new-name"),
+                (player, args) -> names.rename(player, args.get(0), args.get(1)));
+        slowCommand(
+                "hx-named-release",
+                "Gives up a named summon's name and record; asks first",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> names.release(player, args.get(0)));
+        slowCommand(
+                "hx-summon-name-reset",
+                "Takes a summon's name away",
+                HelixCommands.ADMIN,
+                java.util.List.of("player", "name"),
+                (admin, args) -> {
+                    PlayerId owner = byNameOrId(args.get(0));
+                    return owner == null ? nobody(args.get(0)) : names.reset(admin, owner, args.get(1));
+                });
+    }
+
+    private void slowCommand(
+            String name,
+            String description,
+            String permission,
+            java.util.List<String> arguments,
+            java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
+        getCommandRegistry()
+                .registerCommand(new HxCommand(name, description, permission, arguments, handler::apply).on(hubWork));
     }
 
     private void factionCommands(FactionCommands factions) {

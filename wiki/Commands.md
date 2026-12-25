@@ -125,6 +125,14 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-summon <summon>` | Calls one of your summons; `none` sends them away |
 | `/hx-partners <order>` | Tells the partners you have out to `assist`, be `passive`, or come back (`recall`) |
 | `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
+| `/hx-named` | Lists your named summons, and how many of each kind have no name |
+| `/hx-summon-name <summon> <name>` | Gives one unnamed summon of that kind a name, up to 32 characters |
+| `/hx-named-call <name>` | Calls a named summon to your side |
+| `/hx-named-away <name>` | Sends a named summon away |
+| `/hx-named-rename <name> <new-name>` | Gives it another name |
+| `/hx-named-release <name>` | Deletes its name and record for good; you keep the summon, without a name. Use it twice within 30 seconds |
+
+`<name>` is the name, or the first 8 characters of the id when two of yours share a name.
 
 ### Groups
 
@@ -240,6 +248,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
+| `/hx-summon-name-reset <player> <name>` | Takes a summon's name away. The server log says who did it |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
 
 ## Keys

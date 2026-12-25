@@ -159,6 +159,16 @@ The game has no built-in "fights for this player", so a summon is put on its own
 does have: a shared spawn lineage (NPCs treat it as friendly) and the owner's target set as the summon's locked
 target. Whether a summon then fights depends on its NPC role; this is unverified.
 
+## Named summons (`api.individuals()`)
+
+A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an
+`Individual`, `rename`, `call`, `sendAway` and `release` act on it, and `resetName` is for admins. A name is one line
+of at most 32 characters without `<`, `>`, `{` or `}`; every way in checks it the same. `listen` hears records being
+made, changed and ended.
+
+The methods that change something save a file and may wait for a world, so do not call them on a world thread. They
+check that the record is the owner's you pass, not who is asking: your mod checks that. `resetName` checks nothing.
+
 ## Instances
 
 The `EnterInstance` action sends a player into a new copy of one of the game's instance worlds (a folder under

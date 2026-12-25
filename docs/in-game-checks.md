@@ -69,6 +69,17 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 | Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
 | The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |
 
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| The Summons tab's text field sends what was typed with the button beside it | Name and rename a summon from the hub, in all three looks | `HytaleHub.draw` and `HubCard.ui`: the `@Text` binding |
+| The answer to a slow press lands on the page, or in chat once the page is closed or replaced, without a client error | Call a named summon and close the hub at once; do it again and open the wheel at once | `HytaleHub.Page.later` |
+| A command answered from another thread reaches the player | Run each `/hx-named` command | `HxCommand.on` |
+| A command takes a name with spaces when it is quoted | `/hx-summon-name wolf "Old Rex"`, then `/hx-named-call "Old Rex"` | Say in the wiki to use the id, or take the rest of the line as the name |
+| A named summon left far behind never gets a second body | Call one, walk until its chunk unloads, call it again, walk back | `Bodies` |
+| Releasing a summon that is far away removes its body later | Call one, walk away, release it, walk back | the load check in `HytaleSummons` |
+| A restart with a named summon out leaves no body behind | Stop the server with one out, start it, go there | the load check in `HytaleSummons` |
+| An owner who changes worlds with a summon out keeps one body at most | Call one, teleport to another world, call it again, go back | `Bodies` |
+
 ## Designed, not built yet
 
 From the [creature memory and encounters design](superpowers/specs/2026-12-24-creature-memory-and-encounters-design.md).

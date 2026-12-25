@@ -9,6 +9,7 @@ import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.BiFunction;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -19,6 +20,7 @@ public final class HxCommand extends AbstractCommand {
     private final List<RequiredArg<String>> arguments = new ArrayList<>();
     private final List<OptionalArg<String>> options = new ArrayList<>();
     private final BiFunction<PlayerId, List<String>, String> handler;
+    private Executor elsewhere = Runnable::run;
 
     /**
      * @param name the command, without {@code /}
@@ -63,6 +65,12 @@ public final class HxCommand extends AbstractCommand {
         }
     }
 
+    /** For a command that saves a file or waits for a world: it runs, and answers, on {@code executor}. */
+    public HxCommand on(Executor executor) {
+        this.elsewhere = executor;
+        return this;
+    }
+
     @Override
     protected CompletableFuture<Void> execute(@Nonnull CommandContext context) {
         if (!context.isPlayer()) {
@@ -71,8 +79,9 @@ public final class HxCommand extends AbstractCommand {
             List<String> values = new ArrayList<>();
             arguments.forEach(argument -> values.add(context.get(argument)));
             options.forEach(option -> values.add(context.provided(option) ? context.get(option) : ""));
-            context.sendMessage(
-                    Message.raw(handler.apply(PlayerId.of(context.sender().getUuid()), values)));
+            PlayerId player = PlayerId.of(context.sender().getUuid());
+            return CompletableFuture.runAsync(
+                    () -> context.sendMessage(Message.raw(handler.apply(player, values))), elsewhere);
         }
         return CompletableFuture.completedFuture(null);
     }

@@ -98,3 +98,7 @@ Groups can also sign contracts, such as a promise not to fight for a week: `/hx-
 
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`
 lists what you own, `/hx-summon <summon>` calls one and `/hx-summon none` sends them away.
+
+You can give a summon a name, on the Summons tab of the hub or with `/hx-summon-name`. A named summon has its own
+cards there: call or send away, rename, and release. Releasing asks twice; it deletes the name, and you keep the
+summon. An admin can take a name away.

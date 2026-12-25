@@ -146,8 +146,9 @@ A `Summon` is a creature a player owns a number of and calls to their side:
   `Capture` action, or `/hx-capture`). It fires `capture:<id>`.
 - **Calling**: `call` spawns one next to the owner; `dismiss` sends them away. The `Summon` and `Dismiss` actions
   do the same from an ability.
-- Summons are counted per kind. One summon has no level, name or equipment of its own, and there are no orders
-  such as follow or guard.
+- Summons are counted per kind. An owner can give one a **name**, which makes it a record of its own that keeps
+  the name across calls and restarts (`api.individuals()`). It has no level or equipment of its own, and there are
+  no orders such as follow or guard.
 
 The game has no built-in "fights for this player". A summon is put on its owner's side with what the game does
 have: a shared spawn lineage, which NPCs treat as friendly, and the owner's target set as the summon's target.
