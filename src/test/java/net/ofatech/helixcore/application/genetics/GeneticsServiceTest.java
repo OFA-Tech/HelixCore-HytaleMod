@@ -177,6 +177,19 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void aConditionThatThrowsCostsOnlyItsOwnTrigger() {
+        genetics.register(new GeneTrigger("demo:vampirism", Expression.SUPPRESSED, (player, facts) -> {
+            throw new IllegalStateException("broken condition");
+        }));
+        genetics.register(new GeneTrigger("demo:lycanthropy", Expression.ACTIVE, (player, facts) -> true));
+        genetics.assign(ANA, "demo:vampire", Map.of());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(genetics::tick).hasMessage("broken condition");
+
+        assertThat(genetics.species(ANA)).map(Species::name).contains("Hybrid");
+    }
+
+    @Test
     void aTriggerSwitchesAGeneWhileItsConditionHoldsAndSavesNothing() {
         genetics.register(new GeneTrigger("demo:lycanthropy", Expression.ACTIVE, GeneTrigger.Condition.atNight()));
         genetics.register(new GeneTrigger("demo:vampirism", Expression.SUPPRESSED, GeneTrigger.Condition.inSunlight()));

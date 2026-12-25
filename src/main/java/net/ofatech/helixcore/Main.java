@@ -1056,7 +1056,11 @@ public final class Main extends JavaPlugin {
                                     () -> getLogger()
                                             .at(Level.WARNING)
                                             .log(
-                                                    "This MultiversalTale has no seasons to tell. Update MultiversalTale."));
+                                                    "This MultiversalTale has no seasons to tell. Update MultiversalTale."),
+                                    e -> getLogger()
+                                            .at(Level.WARNING)
+                                            .withCause(e)
+                                            .log("MultiversalTale could not tell the season; this is logged once"));
                             MultiversalTaleLink.dangers(
                                     link,
                                     needs,

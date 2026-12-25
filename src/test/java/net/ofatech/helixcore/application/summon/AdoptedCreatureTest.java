@@ -386,6 +386,33 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void anOldBodyThatArrivesWhileTheCallIsWrittenGoesBeforeTheNewOneAppears() {
+        Individual one = adopted(ANA);
+        UUID old = one.body();
+        loaded.remove(old);
+        duringSave = () -> loaded.add(old);
+
+        Individual out = summons.call(ANA, one.id()).value();
+
+        assertThat(loaded).containsExactly(out.body());
+    }
+
+    @Test
+    void anOldBodyThatArrivesAndACallThatThenCannotAppearLeaveItAwayNotLost() {
+        Individual one = adopted(ANA);
+        UUID old = one.body();
+        loaded.remove(old);
+        duringSave = () -> loaded.add(old);
+        room = false;
+
+        assertThat(code(summons.call(ANA, one.id()))).isEqualTo("Summon.CannotSpawn");
+
+        assertThat(loaded).isEmpty();
+        assertThat(files.get(one.id()).body()).isNull();
+        assertThat(files.get(one.id()).lived()).isEqualTo(one.lived());
+    }
+
+    @Test
     void releasingGivesTheBodyBackAndAStrayOneIsFreedWhenItLoads() {
         Individual one = adopted(ANA);
 

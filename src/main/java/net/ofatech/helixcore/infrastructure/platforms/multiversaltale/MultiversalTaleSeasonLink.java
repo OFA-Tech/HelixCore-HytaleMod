@@ -11,19 +11,28 @@ final class MultiversalTaleSeasonLink {
 
     private MultiversalTaleSeasonLink() {}
 
-    static void start(LinkContext link, Consumer<Function<String, String>> use, Runnable older) {
+    static void start(
+            LinkContext link, Consumer<Function<String, String>> use, Runnable older, Consumer<Throwable> failed) {
         AtomicBoolean on = new AtomicBoolean(true);
         AtomicBoolean told = new AtomicBoolean();
+        AtomicBoolean broken = new AtomicBoolean();
         link.onStop(() -> on.set(false));
         use.accept(world -> {
             if (!on.get()) {
                 return "";
             }
             try {
-                return MultiversalTaleApi.find()
+                String season = MultiversalTaleApi.find()
                         .flatMap(api -> api.sky().season(world))
                         .map(now -> now.season().id())
                         .orElse("");
+                broken.set(false);
+                return season;
+            } catch (RuntimeException e) {
+                if (broken.compareAndSet(false, true)) {
+                    failed.accept(e);
+                }
+                return "";
             } catch (LinkageError e) {
                 on.set(false);
                 if (told.compareAndSet(false, true)) {

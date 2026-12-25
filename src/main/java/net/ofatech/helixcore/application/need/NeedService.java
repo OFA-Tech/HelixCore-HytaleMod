@@ -13,6 +13,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -238,22 +239,29 @@ public final class NeedService implements NeedsApi {
      *     asking where they stand costs no wait
      */
     public void tick(java.util.function.BiConsumer<PlayerId, Runnable> runner) {
-        for (PlayerId player : online) {
-            runner.accept(player, () -> {
-                if (!online.contains(player)) {
-                    // Queued before they left: running it now would bring back what forget() dropped.
-                    return;
-                }
-                Set<String> has = powers.energies(player);
-                for (Need need : needs.values()) {
-                    step(player, need, has.contains(need.energy()));
-                }
-                breathe(player);
-                for (Weakness weakness : weaknesses.values()) {
-                    expose(player, weakness);
-                }
-                thrive(player);
-            });
+        try (var _ = Later.hold()) {
+            for (PlayerId player : online) {
+                Later.guarded(() -> runner.accept(player, () -> share(player)));
+            }
+        }
+    }
+
+    // One failing need, weakness or condition of an addon costs the others nothing.
+    private void share(PlayerId player) {
+        if (!online.contains(player)) {
+            // Queued before they left: running it now would bring back what forget() dropped.
+            return;
+        }
+        try (var _ = Later.hold()) {
+            Set<String> has = powers.energies(player);
+            for (Need need : needs.values()) {
+                Later.guarded(() -> step(player, need, has.contains(need.energy())));
+            }
+            Later.guarded(() -> breathe(player));
+            for (Weakness weakness : weaknesses.values()) {
+                Later.guarded(() -> expose(player, weakness));
+            }
+            Later.guarded(() -> thrive(player));
         }
     }
 

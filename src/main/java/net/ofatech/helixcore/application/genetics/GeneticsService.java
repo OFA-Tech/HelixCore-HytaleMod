@@ -429,16 +429,20 @@ public final class GeneticsService implements GeneticsApi {
         }
         // Asked outside the lock: a condition may wait for the player's world, which may want this lock.
         Map<PlayerId, Map<String, Expression>> holding = new HashMap<>();
-        carried.forEach((player, genes) -> {
-            Map<String, Expression> held = new HashMap<>();
-            for (GeneTrigger trigger : triggers) {
-                if (genes.contains(trigger.geneId()) && trigger.condition().holds(player, facts)) {
-                    held.put(trigger.geneId(), trigger.state());
-                }
-            }
-            holding.put(player, held);
-        });
+        // What a condition of an addon throws is thrown on once everybody's genes are set.
         try (var _ = Later.hold()) {
+            carried.forEach((player, genes) -> {
+                Map<String, Expression> held = new HashMap<>();
+                for (GeneTrigger trigger : triggers) {
+                    Later.guarded(() -> {
+                        if (genes.contains(trigger.geneId())
+                                && trigger.condition().holds(player, facts)) {
+                            held.put(trigger.geneId(), trigger.state());
+                        }
+                    });
+                }
+                holding.put(player, held);
+            });
             synchronized (this) {
                 holding.forEach((player, held) -> {
                     // Not one who left while the conditions were asked.

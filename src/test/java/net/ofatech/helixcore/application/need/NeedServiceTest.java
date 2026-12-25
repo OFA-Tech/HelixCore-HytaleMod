@@ -55,7 +55,7 @@ class NeedServiceTest {
                     return args[0].equals(HUMAN) ? Set.copyOf(humanHas) : Set.of();
                 }
                 if (method.getName().equals("trait")) {
-                    if (args[0].equals(HUMAN) && args[1].equals(weakTo)) {
+                    if (args[0].equals(HUMAN) && weakTo.contains((String) args[1])) {
                         return 1.0;
                     }
                     return args[0].equals(HUMAN) && humanBreathes && args[1].equals("needs-oxygen") ? 1.0 : 0.0;
@@ -165,6 +165,33 @@ class NeedServiceTest {
                 .as("fed: the penalty is lifted")
                 .isEmpty();
         assertThat(ran).hasSize(2);
+    }
+
+    @Test
+    void aWeaknessWhoseConditionThrowsCostsNeitherTheOtherWeaknessNorTheNextPlayer() {
+        Action burn = new Action.Damage(Action.Target.SELF, 0, 2);
+        needs.register(new Weakness(
+                "broken",
+                "Broken",
+                (player, facts) -> {
+                    throw new IllegalStateException("broken condition");
+                },
+                "",
+                List.of(),
+                List.of()));
+        needs.register(new Weakness("sunburn", "Sunlight", (player, facts) -> true, "", List.of(burn), List.of()));
+        needs.load(HUMAN);
+        needs.load(VAMPIRE);
+        weakTo = "broken sunburn";
+
+        List<PlayerId> asked = new ArrayList<>();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> needs.tick((player, work) -> {
+                    asked.add(player);
+                    work.run();
+                }))
+                .hasMessage("broken condition");
+        assertThat(asked).containsExactlyInAnyOrder(HUMAN, VAMPIRE);
+        assertThat(ran).containsExactly(burn);
     }
 
     @Test

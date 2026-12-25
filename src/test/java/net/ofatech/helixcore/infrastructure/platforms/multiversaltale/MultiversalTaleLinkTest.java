@@ -75,7 +75,7 @@ class MultiversalTaleLinkTest {
             return null;
         });
 
-        MultiversalTaleLink.seasons(stoppable, found -> season[0] = found, () -> {});
+        MultiversalTaleLink.seasons(stoppable, found -> season[0] = found, () -> {}, e -> {});
 
         assertThat(season[0].apply("orbis")).as("the mod is not loaded").isEmpty();
         net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
@@ -97,7 +97,7 @@ class MultiversalTaleLinkTest {
         java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
         int[] told = {0};
 
-        MultiversalTaleLink.seasons(context, found -> season[0] = found, () -> told[0]++);
+        MultiversalTaleLink.seasons(context, found -> season[0] = found, () -> told[0]++, e -> {});
         var asked = season[0];
         net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
         try {
@@ -107,6 +107,35 @@ class MultiversalTaleLinkTest {
             net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
         }
         assertThat(told[0]).isEqualTo(1);
+    }
+
+    @Test
+    void aSkyThatThrowsAnswersNoSeasonAndIsLoggedOnceUntilItWorksAgain() {
+        boolean[] broken = {true};
+        var sky = fake(net.ofatech.multiversaltale.api.SkyApi.class, (name, args) -> {
+            if (broken[0]) {
+                throw new IllegalStateException("broken sky");
+            }
+            return java.util.Optional.empty();
+        });
+        var mod = fake(net.ofatech.multiversaltale.api.MultiversalTaleApi.class, (name, args) -> sky);
+        java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
+        int[] failed = {0};
+
+        MultiversalTaleLink.seasons(context, found -> season[0] = found, () -> {}, e -> failed[0]++);
+        net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
+        try {
+            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(failed[0]).isEqualTo(1);
+            broken[0] = false;
+            assertThat(season[0].apply("orbis")).isEmpty();
+            broken[0] = true;
+            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(failed[0]).isEqualTo(2);
+        } finally {
+            net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
+        }
     }
 
     @Test

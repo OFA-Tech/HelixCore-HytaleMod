@@ -37,8 +37,9 @@ public final class MultiversalTaleLink {
      * @param use takes what to ask; it answers empty once the link stops
      * @param older told once when this MultiversalTale has no seasons to ask for
      */
-    public static void seasons(LinkContext link, Consumer<Function<String, String>> use, Runnable older) {
-        MultiversalTaleSeasonLink.start(link, use, older);
+    public static void seasons(
+            LinkContext link, Consumer<Function<String, String>> use, Runnable older, Consumer<Throwable> failed) {
+        MultiversalTaleSeasonLink.start(link, use, older, failed);
     }
 
     /**

@@ -997,6 +997,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (find(next.id()).map(Individual::diedAt).isPresent()) {
             return isDead();
         }
+        // It may have loaded while that was written, when it was still the record's body.
+        if (found.body() != null) {
+            wild.remove(found.body());
+        }
         Optional<String> world =
                 wild.spawn(owner, next.body(), next.id(), next.role(), next.name(), () -> !cancelled(turn));
         if (world.isEmpty()) {
