@@ -180,6 +180,64 @@ class MeterAndWeaponTest {
     }
 
     @Test
+    void whatAStageGivesAndWhatItSaysLeaveTheWeaponsLock() {
+        List<Boolean> locked = new ArrayList<>();
+        WeaponService[] weapons = new WeaponService[1];
+        net.ofatech.helixcore.api.PowersApi watched = (net.ofatech.helixcore.api.PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
+                (proxy, method, args) -> {
+                    locked.add(Thread.holdsLock(weapons[0]));
+                    return null;
+                });
+        List<String> said = new ArrayList<>();
+        weapons[0] = new WeaponService(
+                TestTables.fresh(),
+                memory(Weapon.State.EMPTY.withUnlocked("demo:blade", 0)),
+                watched,
+                player -> inHand,
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return false;
+                    }
+                },
+                player -> who,
+                (player, title, text) -> {
+                    locked.add(Thread.holdsLock(weapons[0]));
+                    said.add(text);
+                });
+        weapons[0].register(new Weapon(
+                "demo:blade",
+                "Blade",
+                "Demo_Blade",
+                Map.of(),
+                List.of(
+                        new Weapon.Stage("Sealed", 0, List.of(), List.of(), Optional.empty(), ""),
+                        new Weapon.Stage(
+                                "Awake", 0, List.of(), List.of(), Optional.of(new Cost("spirit", 1)), "Awake."))));
+        weapons[0].load(ANA);
+        inHand = Optional.of("Demo_Blade");
+
+        assertThat(weapons[0].evolve(ANA, "demo:blade").isSuccess()).isTrue();
+        assertThat(weapons[0].release(ANA, "demo:blade").isSuccess()).isTrue();
+        weapons[0].tick();
+        assertThat(weapons[0].released(ANA, "demo:blade"))
+                .as("a refused upkeep seals it")
+                .isZero();
+        weapons[0].release(ANA, "demo:blade");
+        weapons[0].seal(ANA, "demo:blade");
+
+        assertThat(said).contains("Awake.", "It seals itself: you cannot keep it released.");
+        assertThat(locked).isNotEmpty().containsOnly(false);
+    }
+
+    @Test
     void rageFillsFromHitsDrainsWhenIdleAndItsThresholdsComeAndGo() {
         energies.register(new Resource("rage", "Rage", 100, 0).startingEmpty());
         Action transform = new Action.EnterForm("hulk");

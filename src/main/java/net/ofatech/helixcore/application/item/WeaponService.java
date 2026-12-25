@@ -123,12 +123,16 @@ public final class WeaponService implements WeaponsApi {
                 asked == null
                         ? java.util.stream.Stream.empty()
                         : asked.stages().stream().flatMap(stage -> stage.needs().stream()));
+        List<Runnable> after = new java.util.ArrayList<>();
+        Result<Weapon.Stage> result;
         synchronized (this) {
-            return evolve(player, weaponId, who);
+            result = evolve(player, weaponId, who, after);
         }
+        after.forEach(Runnable::run);
+        return result;
     }
 
-    private Result<Weapon.Stage> evolve(PlayerId player, String weaponId, Requirement.Facts who) {
+    private Result<Weapon.Stage> evolve(PlayerId player, String weaponId, Requirement.Facts who, List<Runnable> after) {
         Weapon weapon = weapons.get(weaponId);
         if (weapon == null) {
             return Result.failure(unknown(weaponId));
@@ -146,7 +150,7 @@ public final class WeaponService implements WeaponsApi {
         save(player, state.withUnlocked(weaponId, next));
         Weapon.Stage stage = weapon.stages().get(next);
         if (!stage.notice().isEmpty()) {
-            warnings.post(player, weapon.name(), stage.notice());
+            after.add(() -> warnings.post(player, weapon.name(), stage.notice()));
         }
         return Result.success(stage);
     }
@@ -155,12 +159,17 @@ public final class WeaponService implements WeaponsApi {
     public Result<Weapon.Stage> release(PlayerId player, String weaponId) {
         // Asked before the lock, as in onSignal.
         Optional<String> inHand = held.apply(player);
+        List<Runnable> after = new java.util.ArrayList<>();
+        Result<Weapon.Stage> result;
         synchronized (this) {
-            return release(player, weaponId, inHand);
+            result = release(player, weaponId, inHand, after);
         }
+        after.forEach(Runnable::run);
+        return result;
     }
 
-    private Result<Weapon.Stage> release(PlayerId player, String weaponId, Optional<String> inHand) {
+    private Result<Weapon.Stage> release(
+            PlayerId player, String weaponId, Optional<String> inHand, List<Runnable> after) {
         Weapon weapon = weapons.get(weaponId);
         if (weapon == null) {
             return Result.failure(unknown(weaponId));
@@ -178,18 +187,22 @@ public final class WeaponService implements WeaponsApi {
                                     + weapon.stages().get(next).name() + "."));
         }
         released.put(key(player, weaponId), next);
-        apply(player, weapon, next);
+        apply(player, weapon, next, after);
         return Result.success(weapon.stages().get(next));
     }
 
     @Override
-    public synchronized void seal(PlayerId player, String weaponId) {
-        Weapon weapon = weapons.get(weaponId);
-        if (weapon != null
-                && released.remove(key(player, weaponId)) != null
-                && carried.containsKey(key(player, weaponId))) {
-            apply(player, weapon, 0);
+    public void seal(PlayerId player, String weaponId) {
+        List<Runnable> after = new java.util.ArrayList<>();
+        synchronized (this) {
+            Weapon weapon = weapons.get(weaponId);
+            if (weapon != null
+                    && released.remove(key(player, weaponId)) != null
+                    && carried.containsKey(key(player, weaponId))) {
+                apply(player, weapon, 0, after);
+            }
         }
+        after.forEach(Runnable::run);
     }
 
     @Override
@@ -253,15 +266,19 @@ public final class WeaponService implements WeaponsApi {
                 }
             }
             java.util.Map<Weapon, Cost> spent = new java.util.LinkedHashMap<>();
+            List<Runnable> after = new java.util.ArrayList<>();
             synchronized (this) {
-                settle(player, inHand, has, spent);
+                settle(player, inHand, has, spent, after);
             }
+            after.forEach(Runnable::run);
             spent.forEach((weapon, cost) -> {
                 if (!energies.spend(player, cost.resource(), cost.amount())) {
+                    List<Runnable> sealed = new java.util.ArrayList<>();
                     synchronized (this) {
-                        seal(player, weapon);
-                        apply(player, weapon, 0);
+                        seal(player, weapon, sealed);
+                        apply(player, weapon, 0, sealed);
                     }
+                    sealed.forEach(Runnable::run);
                 }
             });
         }
@@ -271,7 +288,8 @@ public final class WeaponService implements WeaponsApi {
             PlayerId player,
             Optional<String> inHand,
             java.util.Map<String, Double> has,
-            java.util.Map<Weapon, Cost> spent) {
+            java.util.Map<Weapon, Cost> spent,
+            List<Runnable> after) {
         {
             for (Weapon weapon : weapons.values()) {
                 String key = key(player, weapon.id());
@@ -279,7 +297,7 @@ public final class WeaponService implements WeaponsApi {
                     // Put away: it is sealed and gives nothing.
                     released.remove(key);
                     if (carried.remove(key) != null) {
-                        powers.set(player, source(weapon), List.of());
+                        after.add(() -> give(player, weapon));
                     }
                     continue;
                 }
@@ -288,29 +306,41 @@ public final class WeaponService implements WeaponsApi {
                 if (stage > 0 && upkeep.isPresent()) {
                     Cost cost = upkeep.get();
                     if (has.getOrDefault(cost.resource(), 0.0) < cost.amount()) {
-                        seal(player, weapon);
+                        seal(player, weapon, after);
                         stage = 0;
                     } else {
                         has.merge(cost.resource(), -cost.amount(), Double::sum);
                         spent.put(weapon, cost);
                     }
                 }
-                apply(player, weapon, stage);
+                apply(player, weapon, stage, after);
             }
         }
     }
 
-    private void seal(PlayerId player, Weapon weapon) {
+    private void seal(PlayerId player, Weapon weapon, List<Runnable> after) {
         released.remove(key(player, weapon.id()));
-        warnings.post(player, weapon.name(), "It seals itself: you cannot keep it released.");
+        after.add(() -> warnings.post(player, weapon.name(), "It seals itself: you cannot keep it released."));
     }
 
     // Gives the wielder what a stage gives, once for each change of stage.
-    private void apply(PlayerId player, Weapon weapon, int stage) {
+    private void apply(PlayerId player, Weapon weapon, int stage, List<Runnable> after) {
         Integer before = carried.put(key(player, weapon.id()), stage);
         if (before == null || before != stage) {
-            powers.set(player, source(weapon), weapon.stages().get(stage).gives());
+            after.add(() -> give(player, weapon));
         }
+    }
+
+    // Outside the lock, and again if the stage changed meanwhile, so that the last one said is the one carried.
+    private void give(PlayerId player, Weapon weapon) {
+        Integer stage;
+        do {
+            stage = carried.get(key(player, weapon.id()));
+            powers.set(
+                    player,
+                    source(weapon),
+                    stage == null ? List.of() : weapon.stages().get(stage).gives());
+        } while (!java.util.Objects.equals(stage, carried.get(key(player, weapon.id()))));
     }
 
     private static boolean wields(Weapon weapon, Optional<String> inHand) {
