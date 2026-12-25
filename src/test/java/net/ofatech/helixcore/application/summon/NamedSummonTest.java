@@ -1065,4 +1065,21 @@ class NamedSummonTest {
         assertThat(names.once(ANA, () -> "fourth").get()).isNotEqualTo("fourth");
         assertThat(after.get()).isEqualTo("third");
     }
+
+    @Test
+    void theAdminsResetIsAlsoOnePressAtATime() {
+        own(1);
+        Individual rex = named("Rex");
+        HubSession hub = adminHub(BO, () -> true);
+        String reset = "named-reset|" + rex.id();
+        hub.act(reset);
+        var first = hub.act(reset).work();
+
+        hub.act(reset);
+        var second = hub.act(reset).work();
+
+        assertThat(second.get()).isEqualTo("Your summons are busy. Try again.");
+        first.get();
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsOnlyNulls();
+    }
 }

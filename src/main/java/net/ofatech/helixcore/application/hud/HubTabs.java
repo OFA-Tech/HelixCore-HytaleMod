@@ -872,7 +872,7 @@ public final class HubTabs {
                         return Optional.empty();
                     }
                     String id = action.substring(action.indexOf('|') + 1);
-                    return Optional.of(slowly(player, names, () -> {
+                    return Optional.of(slowly(player, names, names.once(player, () -> {
                         // Asked again where the work runs: rights and name may have changed since the press.
                         if (!allowed.test(player)) {
                             return "You may not do that.";
@@ -884,7 +884,7 @@ public final class HubTabs {
                                 .orElseGet(() -> names.say(
                                         player,
                                         Text.key("helixcore.refusal.creature_unknown", "You have no such creature.")));
-                    }));
+                    })));
                 });
     }
 
