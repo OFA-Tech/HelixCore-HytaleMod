@@ -44,7 +44,8 @@ class JsonCampStoreTest {
                 List.of(member),
                 Map.of("wood", 7),
                 List.of(debt),
-                List.of(planted));
+                List.of(planted),
+                List.of(new net.ofatech.helixcore.domain.model.tribe.Plant(spot, "Plant_Grass_Lush")));
     }
 
     @Test

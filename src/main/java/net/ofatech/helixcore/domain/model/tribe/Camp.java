@@ -16,6 +16,7 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param store item ids and how many of each
  * @param debts trees it still owes the land for, the one being worked first
  * @param recent trees closed a short while ago, looked at again after a restart
+ * @param plants wild plants of its plots, written down while the land was new; none for a camp an admin made
  */
 public record Camp(
         UUID id,
@@ -26,7 +27,8 @@ public record Camp(
         List<Member> members,
         Map<String, Integer> store,
         List<Felling> debts,
-        List<Felling> recent) {
+        List<Felling> recent,
+        List<Plant> plants) {
 
     public enum State {
         RUNNING,
@@ -48,22 +50,27 @@ public record Camp(
         store = Map.copyOf(store);
         debts = List.copyOf(debts);
         recent = List.copyOf(recent);
+        plants = List.copyOf(plants);
     }
 
     public static Camp founded(UUID id, String kind, String race, BlockSpot centre) {
-        return new Camp(id, kind, race, centre, State.RUNNING, List.of(), Map.of(), List.of(), List.of());
+        return new Camp(id, kind, race, centre, State.RUNNING, List.of(), Map.of(), List.of(), List.of(), List.of());
     }
 
     public Camp in(State next) {
-        return new Camp(id, kind, race, centre, next, members, store, debts, recent);
+        return new Camp(id, kind, race, centre, next, members, store, debts, recent, plants);
     }
 
     public Camp stored(Map<String, Integer> next) {
-        return new Camp(id, kind, race, centre, state, members, next, debts, recent);
+        return new Camp(id, kind, race, centre, state, members, next, debts, recent, plants);
     }
 
     public Camp owing(List<Felling> nextDebts, List<Felling> nextRecent) {
-        return new Camp(id, kind, race, centre, state, members, store, nextDebts, nextRecent);
+        return new Camp(id, kind, race, centre, state, members, store, nextDebts, nextRecent, plants);
+    }
+
+    public Camp settled(List<Member> next, List<Plant> wild) {
+        return new Camp(id, kind, race, centre, state, next, store, debts, recent, wild);
     }
 
     public boolean storeFull() {

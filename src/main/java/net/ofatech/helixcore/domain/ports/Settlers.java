@@ -1,0 +1,18 @@
+package net.ofatech.helixcore.domain.ports;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+
+/** The creature records of a camp's members. */
+public interface Settlers {
+
+    /** Holds room for all of them under the creature limit, or for none. */
+    Optional<List<UUID>> reserve(int count);
+
+    /** Makes the records; false if they could not be saved. */
+    boolean settle(List<UUID> ids, Camp camp);
+
+    void release(List<UUID> ids);
+}
