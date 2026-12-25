@@ -358,6 +358,22 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aPlayerWhoLeftWhileTheModesWereAskedIsNotChangedFromTheOldSession() {
+        abilities.register("demo", 0, new Ability("demo:stance", Activation.PRESS) {
+            @Override
+            public List<String> modes() {
+                abilities.forget(ANA);
+                return List.of("low", "high");
+            }
+        });
+        abilities.grant(ANA, "demo:stance");
+
+        assertThat(abilities.nextMode(ANA, "demo:stance").error().code()).isEqualTo("Ability.Interrupted");
+
+        assertThat(store.load(ANA).instance("demo:stance").mode()).isEmpty();
+    }
+
+    @Test
     void aPressWhileAChargeWaitsIsNeitherChargedNorUsed() {
         kickGranted();
         abilities.grant(ANA, "demo:jab");
