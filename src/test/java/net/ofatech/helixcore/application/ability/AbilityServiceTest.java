@@ -112,6 +112,91 @@ class AbilityServiceTest {
         assertThat(seen).containsExactly(Thread.State.BLOCKED);
     }
 
+    // The call waits for a session that is then left, and must reach the one that replaces it.
+    private void duringALeave(Runnable call) throws InterruptedException {
+        Thread late = new Thread(call);
+        store.during = () -> {
+            late.start();
+            untilStopped(late);
+            abilities.forget(ANA);
+        };
+        abilities.grant(ANA, "demo:jab");
+        late.join();
+    }
+
+    @Test
+    void aGrantThatMeetsALeaveIsMadeOnTheNextSession() throws InterruptedException {
+        List<Boolean> answer = new ArrayList<>();
+        duringALeave(() -> answer.add(abilities.grant(ANA, "demo:kick").isSuccess()));
+
+        assertThat(answer).containsExactly(true);
+        assertThat(store.saved.get(ANA).granted()).contains("demo:kick", "demo:jab");
+    }
+
+    @Test
+    void aSlotSetAsThePlayerLeavesIsKept() throws InterruptedException {
+        abilities.grant(ANA, "demo:kick");
+        duringALeave(() -> abilities.setSlot(ANA, 1, "demo:kick"));
+
+        assertThat(store.saved.get(ANA).slots()).containsEntry(1, "demo:kick");
+    }
+
+    @Test
+    void aRevokeAndASwitchOffThatMeetALeaveAreStillDone() throws InterruptedException {
+        abilities.grant(ANA, "demo:aura");
+        abilities.grant(ANA, "demo:kick");
+        abilities.use(ANA, "demo:aura");
+
+        duringALeave(() -> abilities.switchOff(ANA, "demo:aura"));
+        assertThat(store.saved.get(ANA).instances().get("demo:aura").toggled()).isFalse();
+        duringALeave(() -> abilities.revoke(ANA, "demo:kick"));
+        assertThat(store.saved.get(ANA).granted()).doesNotContain("demo:kick");
+    }
+
+    @Test
+    void aGrantThatMeetsALeaveTwiceSaysNothingChanged() throws InterruptedException {
+        List<String> answer = new ArrayList<>();
+        Thread late = new Thread(
+                () -> answer.add(abilities.grant(ANA, "demo:kick").error().code()));
+        var nextIsHeld = new java.util.concurrent.CountDownLatch(1);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        Thread next = new Thread(() -> abilities.grant(ANA, "demo:aura"));
+        store.during = () -> {
+            late.start();
+            untilStopped(late);
+            abilities.forget(ANA);
+            store.during = () -> {
+                nextIsHeld.countDown();
+                await(go);
+                abilities.forget(ANA);
+            };
+            next.start();
+            await(nextIsHeld);
+        };
+
+        abilities.grant(ANA, "demo:jab");
+        var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+        while (late.isAlive()
+                && threads.getThreadInfo(late.threadId()) != null
+                && threads.getThreadInfo(late.threadId()).getLockOwnerId() != next.threadId()) {
+            Thread.onSpinWait();
+        }
+        go.countDown();
+        late.join();
+        next.join();
+
+        assertThat(answer).containsExactly("Ability.Interrupted");
+        assertThat(store.saved.get(ANA).granted()).doesNotContain("demo:kick");
+    }
+
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Test
     void aSessionThatWasLeftSavesNothing() throws InterruptedException {
         abilities.grant(ANA, "demo:aura");
@@ -128,6 +213,7 @@ class AbilityServiceTest {
         late.join();
 
         assertThat(store.saved.get(ANA).granted()).contains("demo:kick");
+        assertThat(store.saved.get(ANA).instances().get("demo:aura").toggled()).isFalse();
     }
 
     @Test

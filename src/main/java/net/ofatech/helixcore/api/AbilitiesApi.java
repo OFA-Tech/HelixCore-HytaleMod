@@ -78,7 +78,8 @@ public interface AbilitiesApi {
      *
      * @param player the player
      * @param abilityId the ability's id
-     * @return the ability, or {@code Ability.Unknown}
+     * @return the ability, {@code Ability.Unknown}, or {@code Ability.Interrupted} when nothing changed because
+     *     the player left and came back while it was made
      */
     Result<Ability> grant(PlayerId player, String abilityId);
 

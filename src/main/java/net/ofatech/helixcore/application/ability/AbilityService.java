@@ -233,35 +233,26 @@ public final class AbilityService implements AbilitiesApi {
 
     @Override
     public Result<Ability> grant(PlayerId player, String abilityId) {
-        return known(abilityId).map(ability -> {
-            Session session = session(player);
-            List<Runnable> after = new ArrayList<>();
-            try {
-                synchronized (session) {
-                    change(player, session, session.saved.withGranted(ability.id()), after);
-                }
-            } finally {
-                all(after);
-            }
-            return ability;
-        });
+        return known(abilityId)
+                .flatMap(ability -> onSession(player, (session, after) -> {
+                            change(player, session, session.saved.withGranted(ability.id()), after);
+                            return Result.success(ability);
+                        })
+                        .orElseGet(() -> Result.failure(leftMeanwhile(ability.id()))));
     }
 
     @Override
     public void revoke(PlayerId player, String abilityId) {
-        Session session = session(player);
-        List<Runnable> after = new ArrayList<>();
-        try {
-            synchronized (session) {
-                if (!session.saved.granted().contains(abilityId)) {
-                    return;
-                }
+        var done = onSession(player, (session, after) -> {
+            if (session.saved.granted().contains(abilityId)) {
                 Set<String> before = session.owned();
                 session.saved = session.saved.withGrant(abilityId, false);
                 lose(player, session, before, after);
             }
-        } finally {
-            all(after);
+            return true;
+        });
+        if (done.isEmpty()) {
+            log.accept(leftMeanwhile("The revoke of " + abilityId).description() + " " + player.value());
         }
     }
 
@@ -732,21 +723,15 @@ public final class AbilityService implements AbilitiesApi {
         if (slot < 1 || slot > SLOTS) {
             return Result.failure(Error.validation("Ability.NoSuchSlot", "Slots go from 1 to " + SLOTS + "."));
         }
-        return known(abilityId).flatMap(ability -> {
-            Session session = session(player);
-            List<Runnable> after = new ArrayList<>();
-            try {
-                synchronized (session) {
-                    if (!session.owns(ability.id())) {
-                        return Result.failure(notOwned(ability));
-                    }
-                    change(player, session, session.saved.withSlot(slot, ability.id()), after);
-                    return Result.success(ability);
-                }
-            } finally {
-                all(after);
-            }
-        });
+        return known(abilityId)
+                .flatMap(ability -> onSession(player, (session, after) -> {
+                            if (!session.owns(ability.id())) {
+                                return Result.<Ability>failure(notOwned(ability));
+                            }
+                            change(player, session, session.saved.withSlot(slot, ability.id()), after);
+                            return Result.success(ability);
+                        })
+                        .orElseGet(() -> Result.failure(leftMeanwhile(ability.id()))));
     }
 
     @Override
@@ -861,50 +846,46 @@ public final class AbilityService implements AbilitiesApi {
 
     @Override
     public void switchOff(PlayerId player, String abilityId) {
-        Session session = session(player);
-        List<Runnable> after = new ArrayList<>();
-        try {
-            synchronized (session) {
-                AbilityInstance old = session.saved.instance(abilityId);
-                if (old.toggled()) {
-                    change(
-                            player,
-                            session,
-                            session.saved.withInstance(
-                                    abilityId,
-                                    new AbilityInstance(
-                                            old.mastery(),
-                                            old.cooldownUntil(),
-                                            false,
-                                            old.mode(),
-                                            old.usesDay(),
-                                            old.uses())),
-                            after);
-                }
+        var done = onSession(player, (session, after) -> {
+            AbilityInstance old = session.saved.instance(abilityId);
+            if (old.toggled()) {
+                change(
+                        player,
+                        session,
+                        session.saved.withInstance(
+                                abilityId,
+                                new AbilityInstance(
+                                        old.mastery(),
+                                        old.cooldownUntil(),
+                                        false,
+                                        old.mode(),
+                                        old.usesDay(),
+                                        old.uses())),
+                        after);
             }
-        } finally {
-            all(after);
+            return true;
+        });
+        if (done.isEmpty()) {
+            log.accept(leftMeanwhile("Switching off " + abilityId).description() + " " + player.value());
         }
     }
 
     /** Ends every cooldown and daily count of a player's abilities, for testing. */
     public void refresh(PlayerId player) {
-        Session session = session(player);
-        List<Runnable> after = new ArrayList<>();
-        try {
-            synchronized (session) {
-                PlayerAbilities next = session.saved;
-                for (Map.Entry<String, AbilityInstance> entry :
-                        session.saved.instances().entrySet()) {
-                    AbilityInstance old = entry.getValue();
-                    next = next.withInstance(
-                            entry.getKey(),
-                            new AbilityInstance(old.mastery(), Instant.MIN, old.toggled(), old.mode(), 0, 0));
-                }
-                change(player, session, next, after);
+        var done = onSession(player, (session, after) -> {
+            PlayerAbilities next = session.saved;
+            for (Map.Entry<String, AbilityInstance> entry :
+                    session.saved.instances().entrySet()) {
+                AbilityInstance old = entry.getValue();
+                next = next.withInstance(
+                        entry.getKey(),
+                        new AbilityInstance(old.mastery(), Instant.MIN, old.toggled(), old.mode(), 0, 0));
             }
-        } finally {
-            all(after);
+            change(player, session, next, after);
+            return true;
+        });
+        if (done.isEmpty()) {
+            log.accept(leftMeanwhile("Ending the cooldowns").description() + " " + player.value());
         }
     }
 
@@ -980,6 +961,28 @@ public final class AbilityService implements AbilitiesApi {
 
     private Session session(PlayerId player) {
         return sessions.computeIfAbsent(Guard.notNull(player, "player"), id -> new Session(store.load(id)));
+    }
+
+    // A session that was left takes no change, so the one that replaced it is asked, once. Empty: nothing was done.
+    private <T> Optional<T> onSession(PlayerId player, BiFunction<Session, List<Runnable>, T> work) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Session session = session(player);
+            List<Runnable> after = new ArrayList<>();
+            try {
+                synchronized (session) {
+                    if (sessions.get(player) == session) {
+                        return Optional.of(work.apply(session, after));
+                    }
+                }
+            } finally {
+                all(after);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Error leftMeanwhile(String what) {
+        return Error.conflict("Ability.Interrupted", what + " changed nothing: the player left meanwhile.");
     }
 
     // With the session's lock held. What is queued in `after` runs once it is let go: listeners, abilities and
