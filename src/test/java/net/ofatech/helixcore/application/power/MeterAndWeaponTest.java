@@ -150,8 +150,8 @@ class MeterAndWeaponTest {
         WeaponService[] weapons = new WeaponService[1];
         Requirement.Facts asking = (Requirement.Facts) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {Requirement.Facts.class}, (proxy, method, args) -> {
+                    locked.add(Thread.holdsLock(weapons[0]));
                     if (method.getName().equals("unmet")) {
-                        locked.add(Thread.holdsLock(weapons[0]));
                         return Optional.empty();
                     }
                     return method.invoke(who, args);
@@ -173,10 +173,16 @@ class MeterAndWeaponTest {
                 Map.of(),
                 List.of(
                         new Weapon.Stage("Sealed", 0, List.of(), List.of(), Optional.empty(), ""),
-                        new Weapon.Stage("Awake", 0, List.of(elder), List.of(), Optional.empty(), ""))));
+                        new Weapon.Stage(
+                                "Awake",
+                                0,
+                                List.of(new Requirement.Level(0), elder),
+                                List.of(),
+                                Optional.empty(),
+                                ""))));
 
         assertThat(weapons[0].evolve(ANA, "demo:blade").isSuccess()).isTrue();
-        assertThat(locked).containsExactly(false);
+        assertThat(locked).containsExactly(false, false);
     }
 
     @Test
