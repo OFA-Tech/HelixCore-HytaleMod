@@ -14,7 +14,6 @@ application/contract/ContractWords.java 11
 application/creature/CreatureService.java 1
 application/creature/EncounterCommands.java 20
 application/creature/EncounterService.java 3
-application/duel/DuelService.java 15
 application/group/DiplomacyCommands.java 13
 application/group/FactionCommands.java 10
 application/group/Factions.java 10
@@ -88,3 +87,4 @@ infrastructure/platforms/hytale/HytaleSignals.java 4
 infrastructure/platforms/hytale/HytaleSlotHud.java 2
 infrastructure/platforms/hytale/HytaleTraitSystems.java 1
 infrastructure/platforms/hytale/HytaleTravel.java 1
+application/duel/DuelService.java 3

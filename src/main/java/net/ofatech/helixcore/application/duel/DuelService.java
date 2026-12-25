@@ -8,11 +8,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.DuelsApi;
 import net.ofatech.helixcore.application.Later;
-import net.ofatech.helixcore.application.need.NeedService;
 
 /** Who has challenged whom, who is duelling whom, and how a duel ends. */
 public final class DuelService implements DuelsApi {
@@ -27,7 +27,7 @@ public final class DuelService implements DuelsApi {
     private final Map<PlayerId, Challenge> challenges = new HashMap<>();
     private final Map<PlayerId, Duel> duels = new HashMap<>();
     private final BiConsumer<PlayerId, String> signal;
-    private final NeedService.Warnings notices;
+    private final BiConsumer<PlayerId, Text> notices;
     private final Clock clock;
 
     /**
@@ -35,7 +35,7 @@ public final class DuelService implements DuelsApi {
      * @param notices tells the two what happened
      * @param clock tells when a challenge or a duel has gone on too long
      */
-    public DuelService(BiConsumer<PlayerId, String> signal, NeedService.Warnings notices, Clock clock) {
+    public DuelService(BiConsumer<PlayerId, String> signal, BiConsumer<PlayerId, Text> notices, Clock clock) {
         this.signal = signal;
         this.notices = notices;
         this.clock = clock;
@@ -60,8 +60,11 @@ public final class DuelService implements DuelsApi {
             return Result.failure(Error.conflict("Duels.Busy", "One of you is already in a duel."));
         }
         challenges.put(challenged, new Challenge(challenger, clock.millis() + CHALLENGE_MILLIS));
-        after.add(() -> notices.post(
-                challenged, "Duel", "You are challenged. /hx-duel-accept to fight; nobody dies of a duel."));
+        after.add(() -> notices.accept(
+                challenged,
+                Text.key(
+                        "helixcore.duel.challenged",
+                        "You are challenged. /hx-duel-accept to fight; nobody dies of a duel.")));
         return Result.success(challenged);
     }
 
@@ -87,8 +90,8 @@ public final class DuelService implements DuelsApi {
         long until = clock.millis() + LONGEST_MILLIS;
         duels.put(challenged, new Duel(challenge.from(), until));
         duels.put(challenge.from(), new Duel(challenged, until));
-        after.add(() -> notices.post(challenged, "Duel", "Begin."));
-        after.add(() -> notices.post(challenge.from(), "Duel", "Begin."));
+        after.add(() -> notices.accept(challenged, Text.key("helixcore.duel.begin", "Begin.")));
+        after.add(() -> notices.accept(challenge.from(), Text.key("helixcore.duel.begin", "Begin.")));
         return Result.success(challenge.from());
     }
 
@@ -161,7 +164,7 @@ public final class DuelService implements DuelsApi {
         for (Map.Entry<PlayerId, Duel> entry : Map.copyOf(duels).entrySet()) {
             if (entry.getValue().until() < now && duels.remove(entry.getKey()) != null) {
                 PlayerId drawn = entry.getKey();
-                after.add(() -> notices.post(drawn, "Duel", "Time is up: a draw."));
+                after.add(() -> notices.accept(drawn, Text.key("helixcore.duel.draw", "Time is up: a draw.")));
             }
         }
     }
@@ -183,8 +186,8 @@ public final class DuelService implements DuelsApi {
     private void end(PlayerId winner, PlayerId loser, List<Runnable> after) {
         duels.remove(winner);
         duels.remove(loser);
-        after.add(() -> notices.post(winner, "Duel", "You won."));
-        after.add(() -> notices.post(loser, "Duel", "You lost."));
+        after.add(() -> notices.accept(winner, Text.key("helixcore.duel.won", "You won.")));
+        after.add(() -> notices.accept(loser, Text.key("helixcore.duel.lost", "You lost.")));
         after.add(() -> signal.accept(winner, "duel:win"));
         after.add(() -> signal.accept(loser, "duel:loss"));
     }

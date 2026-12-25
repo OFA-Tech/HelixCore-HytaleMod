@@ -1654,7 +1654,10 @@ public final class Main extends JavaPlugin {
                 (player, args) -> uniques.release(args.get(0)) ? "Released." : "Nobody holds " + args.get(0) + ".");
         DuelService duels = new DuelService(
                 (player, signal) -> progress.signal(player, signal, 1),
-                (player, title, body) -> notices.post(player, title, body),
+                (player, body) -> notices.post(
+                        player,
+                        HytalePlayers.words(player, Text.key("helixcore.duel.title", "Duel")),
+                        HytalePlayers.words(player, body)),
                 clock);
         ContractService contracts = new ContractService(
                 tables,

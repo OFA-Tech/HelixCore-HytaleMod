@@ -52,7 +52,7 @@ class DuelServiceTest {
     void aDuelIsAgreedSoftensOnlyTheBlowThatWouldKillAndNamesAWinner() {
         DuelService duels = new DuelService(
                 (player, signal) -> signals.add(player.value().toString().substring(35) + " " + signal),
-                (player, title, body) -> {},
+                (player, body) -> {},
                 clock);
 
         assertThat(duels.challenge(ANA, ANA).error().code()).isEqualTo("Duels.Self");
@@ -95,9 +95,9 @@ class DuelServiceTest {
         List<PlayerId> told = new ArrayList<>();
         DuelService duels = new DuelService(
                 (player, signal) -> signals.add(player.value().toString().substring(35) + " " + signal),
-                (player, title, body) -> {
+                (player, body) -> {
                     told.add(player);
-                    if (body.equals("You won.")) {
+                    if (body.fallbackText().equals("You won.")) {
                         throw new IllegalStateException("broken notice");
                     }
                 },

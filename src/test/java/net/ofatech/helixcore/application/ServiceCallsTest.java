@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.EnergiesApi;
@@ -137,8 +138,9 @@ class ServiceCallsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void duels() {
-        DuelService duels = new DuelService(this::signal, notices, Clock.systemUTC());
+        DuelService duels = new DuelService(this::signal, watched(BiConsumer.class), Clock.systemUTC());
 
         duels.challenge(ANA, BO);
         duels.accept(BO);
