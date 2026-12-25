@@ -924,6 +924,10 @@ public final class ContractService implements ContractsApi {
         return store.damaged();
     }
 
+    Result<Group> mayHandle(PlayerId player, String groupId) {
+        return groups.allowed(player, groupId, Group.Permission.CONTRACTS);
+    }
+
     SavedContracts saved() {
         return saved;
     }

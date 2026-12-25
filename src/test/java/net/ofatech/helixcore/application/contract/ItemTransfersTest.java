@@ -287,6 +287,39 @@ class ItemTransfersTest {
         assertThat(refused()).isEqualTo("Contract.NotSavedYet");
     }
 
+    private static final PlayerId CY = PlayerId.of(new UUID(0, 3));
+
+    // Ana's clan is handed to Cy, so Ana may no longer handle its contracts.
+    private void demoteAna() {
+        groups.load(CY);
+        groups.invite(ANA, ana, CY).value();
+        groups.accept(CY, ana).value();
+        groups.transfer(ANA, ana, CY).value();
+    }
+
+    @Test
+    void somebodyDemotedWhileTheirHandIsReadHandsNothingIn() {
+        world.afterReading = this::demoteAna;
+
+        assertThat(pay().join().isSuccess()).isFalse();
+        assertThat(world.live).isEqualTo(30);
+        assertThat(inContract()).isZero();
+        assertThat(transfers.unfinished()).isEmpty();
+    }
+
+    @Test
+    void theRightIsAskedBeforeEveryStackOfAGroupsList() {
+        waiting(2);
+        world.beforeAnswer = () -> {
+            world.beforeAnswer = () -> {};
+            demoteAna();
+        };
+
+        assertThat(transfers.collect(ANA, list()).join()).isEqualTo(1);
+        assertThat(world.live).isEqualTo(40);
+        assertThat(inLists()).isEqualTo(10);
+    }
+
     @Test
     void aHandInLandsInTheContractAndClearsTheSignatures() {
         assertThat(pay().join().value().count()).isEqualTo(10);

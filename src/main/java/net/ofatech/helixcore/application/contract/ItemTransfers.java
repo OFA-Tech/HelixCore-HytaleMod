@@ -102,6 +102,14 @@ public final class ItemTransfers {
             return refused("Contract.Worn", "Worn items are not accepted.");
         }
         Result<ItemMove> begun = begin(player, saved -> {
+            String groupId = saved.find(contractId)
+                    .map(contract -> contract.parties().get(owed.side()).groupId())
+                    .orElse("");
+            // Asked again: reading the hand took a while.
+            Result<?> may = contracts.mayHandle(player, groupId);
+            if (!may.isSuccess()) {
+                return Result.failure(may.error());
+            }
             // Somebody else may have handed in the same thing since.
             Result<Owed> still = owed(saved, contractId, owed.side(), owed.part());
             if (!still.isSuccess()) {
@@ -160,6 +168,13 @@ public final class ItemTransfers {
 
     private CompletableFuture<Integer> collect(PlayerId player, String owner, int given) {
         Result<ItemMove> begun = begin(player, saved -> {
+            // Asked before every stack, as each takes a while. A player's own list needs no right.
+            if (!owner.equals(SavedContracts.ofPlayer(player.value()))) {
+                Result<?> may = contracts.mayHandle(player, SavedContracts.groupOf(owner));
+                if (!may.isSuccess()) {
+                    return Result.failure(may.error());
+                }
+            }
             List<Held> list = saved.listOf(owner);
             if (list.isEmpty()) {
                 return Result.failure(Error.notFound("Contract.NothingToCollect", "There is nothing to collect."));

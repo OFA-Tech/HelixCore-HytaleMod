@@ -13,7 +13,8 @@ public interface Energy {
     double available(PlayerId player, String resource);
 
     /**
-     * Takes energy from a player; never below zero.
+     * Takes energy from a player; never below zero. It may land a moment later, on the player's world, and nobody
+     * waits for it; {@link #available} asked from another thread sees it.
      *
      * @param player the player
      * @param resource the energy's id

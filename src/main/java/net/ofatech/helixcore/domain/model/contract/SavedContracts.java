@@ -47,6 +47,11 @@ public record SavedContracts(List<Contract> contracts, List<Listed> lists, List<
         return "group:" + groupId;
     }
 
+    /** The group of a list from {@link #ofGroup}. */
+    public static String groupOf(String owner) {
+        return owner.substring("group:".length());
+    }
+
     public static String ofPlayer(UUID player) {
         return "player:" + player;
     }

@@ -46,16 +46,34 @@ public final class HytaleEnergy implements Energy {
     @Override
     public void spend(PlayerId player, String resource, double amount) {
         int stat = stat(resource);
-        if (stat >= 0) {
-            onWorldThread(player, stats -> (double) stats.subtractStatValue(stat, (float) amount));
+        Ref<EntityStore> ref = stat < 0 ? null : ref(player);
+        if (ref == null) {
+            return;
         }
+        Function<EntityStatMap, Double> charge = stats -> (double) stats.subtractStatValue(stat, (float) amount);
+        World world = ref.getStore().getExternalData().getWorld();
+        if (world.isInThread()) {
+            read(ref, charge);
+            return;
+        }
+        // Not waited for, so it is never given up: what it pays for has been handed out already.
+        try {
+            world.execute(() -> read(ref, charge));
+        } catch (RuntimeException e) {
+            // The world is closing and takes its stats with it.
+        }
+    }
+
+    private static Ref<EntityStore> ref(PlayerId player) {
+        PlayerRef playerRef = Universe.get().getPlayer(player.value());
+        Ref<EntityStore> ref = playerRef == null ? null : playerRef.getReference();
+        return ref == null || !ref.isValid() ? null : ref;
     }
 
     // Stats may only be touched on the player's world thread; callers come from key presses on other threads.
     private static double onWorldThread(PlayerId player, Function<EntityStatMap, Double> work) {
-        PlayerRef playerRef = Universe.get().getPlayer(player.value());
-        Ref<EntityStore> ref = playerRef == null ? null : playerRef.getReference();
-        if (ref == null || !ref.isValid()) {
+        Ref<EntityStore> ref = ref(player);
+        if (ref == null) {
             return 0;
         }
         World world = ref.getStore().getExternalData().getWorld();
