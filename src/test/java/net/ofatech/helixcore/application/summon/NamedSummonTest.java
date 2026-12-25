@@ -158,6 +158,34 @@ class NamedSummonTest {
     }
 
     @Test
+    void forgettingAPlayerReachesARecordWithNoBodyAndIsWritten() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(-0.5)));
+        summons.sendAway(ANA, rex.id());
+        summons.keep();
+
+        summons.forgotten(friend, clock.instant());
+        millis.addAndGet(30_000);
+        summons.keep();
+
+        assertThat(saved(rex)).isEqualTo(new Individual.Lived(4, CreatureMemory.EMPTY));
+    }
+
+    @Test
+    void aRecordWhoseKindIsGoneCanStillBeReleased() {
+        var kind = summons.register("test", 0, new Summon("elk", "Elk", "Elk", java.util.Optional.empty(), 1));
+        summons.joined(ANA);
+        summons.give(ANA, "elk");
+        Individual bo = summons.name(ANA, "elk", "Bo").value();
+        kind.close();
+
+        assertThat(summons.release(ANA, bo.id()).isSuccess()).isTrue();
+        assertThat(files).doesNotContainKey(bo.id());
+    }
+
+    @Test
     void aReleasedRecordIsNotWrittenBack() {
         own(1);
         Individual rex = named("Rex");
