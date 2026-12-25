@@ -393,6 +393,11 @@ public final class RivalService implements RivalsApi {
     /**
      * @param world the world rivals visit
      */
+    /** Whether this body is a rival's, or a creature turning into one. */
+    public synchronized boolean isBody(UUID body) {
+        return visits.containsKey(body) || becoming.contains(body);
+    }
+
     public void world(RivalWorld world) {
         this.world = Guard.notNull(world, "world");
     }

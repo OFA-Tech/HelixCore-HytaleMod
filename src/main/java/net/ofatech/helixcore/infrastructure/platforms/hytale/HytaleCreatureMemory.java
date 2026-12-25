@@ -28,6 +28,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.View;
+import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.infrastructure.persistence.CreatureSave;
 import net.ofatech.helixcore.infrastructure.persistence.CreatureSaves;
 
@@ -73,6 +74,28 @@ public final class HytaleCreatureMemory {
                 errors.accept("Could not save what a creature remembers", e);
             }
         });
+    }
+
+    // The three below run on the creature's world thread.
+    Individual.Lived read(UUID id, Ref<EntityStore> creature, Store<EntityStore> store) {
+        Saved saved = store.getComponent(creature, type);
+        CreatureSave read = saves.read(id, saved == null ? "" : saved.data);
+        return new Individual.Lived(read.level(), read.memory());
+    }
+
+    void give(UUID id, Ref<EntityStore> creature, Store<EntityStore> store, int level, CreatureMemory memory) {
+        Saved saved = store.getComponent(creature, type);
+        CreatureSave read = saves.read(id, saved == null ? "" : saved.data);
+        if (read.readable()) {
+            store.putComponent(
+                    creature, type, new Saved(read.with(level, memory).text()));
+            markDirty(store.getComponent(creature, Dirty.getComponentType()));
+        }
+    }
+
+    void clear(Ref<EntityStore> creature, Store<EntityStore> store) {
+        store.tryRemoveComponent(creature, type);
+        markDirty(store.getComponent(creature, Dirty.getComponentType()));
     }
 
     // Hytale writes a creature to disk only when it is marked as changed.

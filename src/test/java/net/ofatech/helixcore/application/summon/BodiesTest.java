@@ -3,7 +3,6 @@ package net.ofatech.helixcore.application.summon;
 import static net.ofatech.helixcore.application.summon.Bodies.Verdict.KEEP;
 import static net.ofatech.helixcore.application.summon.Bodies.Verdict.LEAVE;
 import static net.ofatech.helixcore.application.summon.Bodies.Verdict.REMOVE;
-import static net.ofatech.helixcore.application.summon.Bodies.Verdict.STRIP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashSet;
@@ -56,7 +55,7 @@ class BodiesTest {
     }
 
     private Bodies.Verdict arrive(String world, String ref) {
-        return bodies.arrived(BODY, RECORD, false, world, ref, ref);
+        return bodies.arrived(BODY, RECORD, world, ref, ref);
     }
 
     @Test
@@ -94,7 +93,7 @@ class BodiesTest {
 
         assertThat(bodies.active(ANA, "wolf")).isEqualTo(1);
         assertThat(arrive("far", "copy")).isEqualTo(REMOVE);
-        assertThat(bodies.arrived(BODY, RECORD, false, "far", "first", "moved")).isEqualTo(KEEP);
+        assertThat(bodies.arrived(BODY, RECORD, "far", "first", "moved")).isEqualTo(KEEP);
         assertThat(bodies.of("moved")).isPresent();
         bodies.left(BODY, "first", false);
         assertThat(bodies.out(ANA, "wolf")).isEmpty();
@@ -119,9 +118,8 @@ class BodiesTest {
     }
 
     @Test
-    void aBodyThatIsNotOutIsRemovedOrLosesItsMark() {
+    void aBodyThatIsNotOutIsRemoved() {
         assertThat(arrive("home", "old")).isEqualTo(REMOVE);
-        assertThat(bodies.arrived(BODY, RECORD, true, "home", "old", "old")).isEqualTo(STRIP);
 
         call(BODY, null);
         unload();

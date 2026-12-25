@@ -164,6 +164,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HxCommand;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAccessories;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAdopted;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleCreatureMemory;
@@ -1909,6 +1910,10 @@ public final class Main extends JavaPlugin {
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;
         rivalsLater.set(rivals);
+        HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, errors);
+        summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));
+        getEntityStoreRegistry().registerSystem(adopted.bodies());
+        getEntityStoreRegistry().registerSystem(adopted.deaths());
         RivalCommands rivalCommands = new RivalCommands(rivals, Main::nameOrId);
         command(
                 "hx-rivals",

@@ -98,3 +98,4 @@ refusal.press_failed = Isso falhou. Parte pode ter sido feita, então confira an
 refusal.creature_already_one = Essa já tem um registro.
 refusal.creature_dead = Ela morreu, então não pode ser chamada. Nada se perde: o registro dela é mantido.
 refusal.creature_taken = Essa não pode ser adotada.
+refusal.creature_not_there = Essa criatura não está mais aqui.

@@ -1,0 +1,351 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.component.AddReason;
+import com.hypixel.hytale.component.Archetype;
+import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.ComponentType;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.RemoveReason;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
+import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.flock.FlockMembership;
+import com.hypixel.hytale.server.npc.NPCPlugin;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
+import com.hypixel.hytale.server.npc.components.SpawnBeaconReference;
+import com.hypixel.hytale.server.npc.components.SpawnMarkerReference;
+import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
+import com.hypixel.hytale.server.spawning.SpawnLineage;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javax.annotation.Nonnull;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.ports.WildCreatures;
+
+/**
+ * Adopted creatures in the game. Everything here follows from reading the server's code and has not been seen
+ * working: that the mark survives unload and restart, and that the creature stops despawning.
+ */
+public final class HytaleAdopted implements WildCreatures {
+
+    private static final Duration PATIENCE = Duration.ofSeconds(5);
+    private static final String LINEAGE = "helixcore:";
+
+    // Every loaded creature, as any of them may be adopted.
+    private final Map<UUID, Ref<EntityStore>> loaded = new ConcurrentHashMap<>();
+    // The mark each adopted body had here: the game hands the same one over when it moves a body to another world.
+    private final Map<UUID, Object> tokens = new ConcurrentHashMap<>();
+
+    private final ComponentType<EntityStore, HytaleSummons.Mark> type;
+    private final HytaleCreatureMemory memory;
+    private final SummonService summons;
+    private final BiConsumer<String, Throwable> errors;
+
+    public HytaleAdopted(
+            HytaleSummons summonWorld,
+            HytaleCreatureMemory memory,
+            SummonService summons,
+            BiConsumer<String, Throwable> errors) {
+        type = summonWorld.mark();
+        this.memory = memory;
+        this.summons = summons;
+        this.errors = errors;
+    }
+
+    @Override
+    public Result<Wild> look(UUID body) {
+        Ref<EntityStore> ref = loaded.get(body);
+        if (ref == null || !ref.isValid()) {
+            return notThere();
+        }
+        Store<EntityStore> store = ref.getStore();
+        World world = store.getExternalData().getWorld();
+        Supplier<Result<Wild>> read = () -> {
+            NPCComponent npc = ref.isValid() ? store.getComponent(ref, NPCComponent.getComponentType()) : null;
+            if (npc == null
+                    || npc.getNPCTypeId() == null
+                    || store.getComponent(ref, DeathComponent.getComponentType()) != null) {
+                return notThere();
+            }
+            HytaleSummons.Mark mark = store.getComponent(ref, type);
+            if (mark != null && !mark.adopted) {
+                return Result.failure(Error.conflict(
+                        "Individual.Taken",
+                        Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
+            }
+            return Result.success(new Wild(body, npc.getNPCTypeId(), world.getName(), memory.read(body, ref, store)));
+        };
+        return world.isInThread() ? read.get() : Waited.on(world, read, notThere(), PATIENCE);
+    }
+
+    private static Result<Wild> notThere() {
+        return Result.failure(Error.notFound(
+                "Individual.NotThere",
+                Text.key("helixcore.refusal.creature_not_there", "That creature is not here any more.")));
+    }
+
+    @Override
+    public void claim(UUID body, UUID record) {
+        later(body, "mark an adopted creature", (ref, store) -> {
+            store.putComponent(ref, type, new HytaleSummons.Mark(body, record, true));
+            memory.clear(ref, store);
+            settle(ref, store);
+            summons.find(record)
+                    .map(Individual::owner)
+                    .ifPresent(owner -> store.putComponent(
+                            ref, SpawnLineage.getComponentType(), new SpawnLineage(LINEAGE + owner)));
+        });
+    }
+
+    // Cut loose from what would despawn it or count it as theirs.
+    private static void settle(Ref<EntityStore> ref, Store<EntityStore> store) {
+        NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
+        if (npc != null) {
+            npc.setSpawnConfiguration(com.hypixel.hytale.assetstore.map.AssetMapWithIndexes.NOT_FOUND);
+        }
+        store.tryRemoveComponent(ref, SpawnMarkerReference.getComponentType());
+        store.tryRemoveComponent(ref, SpawnBeaconReference.getComponentType());
+        store.tryRemoveComponent(ref, FlockMembership.getComponentType());
+    }
+
+    @Override
+    public boolean loaded(UUID body) {
+        Ref<EntityStore> ref = body == null ? null : loaded.get(body);
+        return ref != null && ref.isValid();
+    }
+
+    @Override
+    public Optional<String> spawn(
+            PlayerId owner, UUID body, UUID record, String role, String name, BooleanSupplier wanted) {
+        return HytalePlayers.ask(
+                owner,
+                (playerRef, entity, store, world) -> {
+                    try {
+                        TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
+                        int index = NPCPlugin.get().getIndex(role);
+                        if (at == null || index < 0 || !wanted.getAsBoolean()) {
+                            return Optional.<String>empty();
+                        }
+                        var spawned = NPCPlugin.get()
+                                .spawnEntity(
+                                        store,
+                                        index,
+                                        new org.joml.Vector3d(at.getPosition()).add(1.5, 0, 0),
+                                        at.getRotation(),
+                                        null,
+                                        (npc, holder, into) -> {
+                                            holder.putComponent(
+                                                    UUIDComponent.getComponentType(), new UUIDComponent(body));
+                                            holder.putComponent(type, new HytaleSummons.Mark(body, record, true));
+                                            if (name != null) {
+                                                DisplayNameSupport.setDisplayName(holder, name);
+                                            }
+                                        },
+                                        null);
+                        if (spawned == null) {
+                            return Optional.<String>empty();
+                        }
+                        String lineage = LINEAGE + owner.value();
+                        if (store.getComponent(entity, SpawnLineage.getComponentType()) == null) {
+                            store.putComponent(entity, SpawnLineage.getComponentType(), new SpawnLineage(lineage));
+                        }
+                        store.putComponent(spawned.first(), SpawnLineage.getComponentType(), new SpawnLineage(lineage));
+                        return Optional.of(world.getName());
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not call an adopted creature for " + playerRef.getUsername(), e);
+                        return loaded(body) ? Optional.of(world.getName()) : Optional.<String>empty();
+                    }
+                },
+                Optional.empty());
+    }
+
+    @Override
+    public void rename(UUID body, String name) {
+        later(
+                body,
+                "rename an adopted creature",
+                (ref, store) -> DisplayNameSupport.setDisplayName(ref, name, true, store));
+    }
+
+    @Override
+    public void remove(UUID body) {
+        later(body, "send an adopted creature away", (ref, store) -> store.removeEntity(ref, RemoveReason.REMOVE));
+    }
+
+    @Override
+    public void release(UUID body, Individual.Lived lived) {
+        later(body, "release an adopted creature", (ref, store) -> {
+            if (lived != null) {
+                memory.give(body, ref, store, lived.level(), lived.memory());
+            }
+            unmark(ref, store);
+        });
+    }
+
+    private void unmark(Ref<EntityStore> ref, Store<EntityStore> store) {
+        store.tryRemoveComponent(ref, type);
+        SpawnLineage lineage = store.getComponent(ref, SpawnLineage.getComponentType());
+        if (lineage != null
+                && lineage.getLineageId() != null
+                && lineage.getLineageId().startsWith(LINEAGE)) {
+            store.removeComponent(ref, SpawnLineage.getComponentType());
+        }
+    }
+
+    private void later(UUID body, String what, BiConsumer<Ref<EntityStore>, Store<EntityStore>> work) {
+        Ref<EntityStore> ref = body == null ? null : loaded.get(body);
+        if (ref != null && ref.isValid()) {
+            later(ref, what, store -> work.accept(ref, store));
+        }
+    }
+
+    private void later(Ref<EntityStore> ref, String what, Consumer<Store<EntityStore>> work) {
+        Store<EntityStore> store = ref.getStore();
+        try {
+            store.getExternalData().getWorld().execute(() -> {
+                try {
+                    if (ref.isValid()) {
+                        work.accept(store);
+                    }
+                } catch (RuntimeException e) {
+                    errors.accept("Could not " + what, e);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Its world is closing.
+            errors.accept("Could not " + what, e);
+        }
+    }
+
+    /**
+     * @return the system that follows creatures entering and leaving the world; register it once
+     */
+    public RefSystem<EntityStore> bodies() {
+        return new Loading();
+    }
+
+    /**
+     * @return the system that records the death of an adopted creature; register it once
+     */
+    public DeathSystems.OnDeathSystem deaths() {
+        return new Deaths();
+    }
+
+    private final class Loading extends RefSystem<EntityStore> {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return NPCComponent.getComponentType();
+        }
+
+        @Override
+        public void onEntityAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull AddReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
+            if (id == null) {
+                return;
+            }
+            UUID body = id.getUuid();
+            loaded.put(body, ref);
+            HytaleSummons.Mark mark = commands.getComponent(ref, type);
+            if (mark != null && !mark.adopted) {
+                return;
+            }
+            String world = store.getExternalData().getWorld().getName();
+            boolean moved = mark != null && tokens.get(body) == mark.token;
+            if (mark != null) {
+                tokens.put(body, mark.token);
+            }
+            if (moved) {
+                summons.adoptedMoved(body, world);
+            }
+            if (moved || reason != AddReason.LOAD) {
+                return;
+            }
+            UUID record = mark == null ? null : mark.record;
+            switch (summons.adoptedArrived(body, record, world)) {
+                case REMOVE -> commands.removeEntity(ref, RemoveReason.REMOVE);
+                case FREE ->
+                    later(ref, "free a creature", into -> {
+                        memory.clear(ref, into);
+                        unmark(ref, into);
+                    });
+                case KEEP -> {
+                    summons.adoptedMoved(body, world);
+                    if (mark == null) {
+                        summons.recordOf(body).ifPresent(found -> claim(body, found.id()));
+                    } else {
+                        summons.find(mark.record)
+                                .map(Individual::name)
+                                .ifPresent(name -> DisplayNameSupport.setDisplayName(ref, name, true, commands));
+                    }
+                }
+                case NONE -> {}
+            }
+        }
+
+        @Override
+        public void onEntityRemove(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull RemoveReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+            if (id == null || !loaded.remove(id.getUuid(), ref)) {
+                return;
+            }
+            if (reason != RemoveReason.UNLOAD) {
+                tokens.remove(id.getUuid());
+            }
+            summons.bodyLeft(id.getUuid());
+        }
+    }
+
+    private final class Deaths extends DeathSystems.OnDeathSystem {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return Archetype.empty();
+        }
+
+        @Override
+        public void onComponentAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull DeathComponent component,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+            if (id == null || store.getComponent(ref, NPCComponent.getComponentType()) == null) {
+                return;
+            }
+            try {
+                summons.died(id.getUuid());
+            } catch (RuntimeException e) {
+                errors.accept("Could not record the death of a creature", e);
+            }
+        }
+    }
+}

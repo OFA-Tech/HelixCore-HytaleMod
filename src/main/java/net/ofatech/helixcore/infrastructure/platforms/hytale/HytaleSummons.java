@@ -256,6 +256,10 @@ public final class HytaleSummons implements Summoner {
         return bonds.getOrDefault(summonId, new double[] {0, 0});
     }
 
+    ComponentType<EntityStore, Mark> mark() {
+        return type;
+    }
+
     /**
      * @return the system that keeps one body per summon as bodies load and unload; register it once
      */
@@ -279,13 +283,13 @@ public final class HytaleSummons implements Summoner {
                 @Nonnull CommandBuffer<EntityStore> commands) {
             // A new body is registered by the call that spawned it.
             Mark mark = commands.getComponent(ref, type);
-            if (reason != AddReason.LOAD || mark == null) {
+            // An adopted creature is HytaleAdopted's to decide.
+            if (reason != AddReason.LOAD || mark == null || mark.adopted) {
                 return;
             }
             String world = store.getExternalData().getWorld().getName();
-            switch (bodies.arrived(mark.body, mark.record, mark.adopted, world, mark.token, ref)) {
+            switch (bodies.arrived(mark.body, mark.record, world, mark.token, ref)) {
                 case REMOVE -> commands.removeEntity(ref, RemoveReason.REMOVE);
-                case STRIP -> commands.removeComponent(ref, type);
                 case KEEP -> {
                     if (mark.record != null) {
                         DisplayNameSupport.setDisplayName(ref, bodies.name(mark.body), true, commands);
@@ -329,15 +333,15 @@ public final class HytaleSummons implements Summoner {
                 .add()
                 .build();
 
-        private UUID body = new UUID(0, 0);
-        private UUID record;
-        private boolean adopted;
+        UUID body = new UUID(0, 0);
+        UUID record;
+        boolean adopted;
         // Not saved: a body read from disk has a new one, a body the game only moves keeps it.
-        private Object token = new Object();
+        Object token = new Object();
 
         private Mark() {}
 
-        private Mark(UUID body, UUID record, boolean adopted) {
+        Mark(UUID body, UUID record, boolean adopted) {
             this.body = body;
             this.record = record;
             this.adopted = adopted;

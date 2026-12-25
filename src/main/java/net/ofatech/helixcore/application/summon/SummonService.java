@@ -750,6 +750,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         return Fate.KEEP;
     }
 
+    /** The record whose live body this is. */
+    public synchronized Optional<Individual> recordOf(UUID body) {
+        return Optional.ofNullable(records.get(bodyRecords.get(body)));
+    }
+
     /** The live body went to another world. */
     public synchronized void adoptedMoved(UUID body, String world) {
         Individual found = records.get(bodyRecords.get(body));

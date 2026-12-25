@@ -453,7 +453,7 @@ class NamedSummonTest {
         unload(spawned.get(0));
         assertThat(summons.call(ANA, rex.id()).isSuccess()).isTrue();
         assertThat(bodies.out(ANA, "wolf")).hasSize(1);
-        assertThat(bodies.arrived(spawned.get(0).body(), rex.id(), false, "home", new Object(), UUID.randomUUID()))
+        assertThat(bodies.arrived(spawned.get(0).body(), rex.id(), "home", new Object(), UUID.randomUUID()))
                 .isEqualTo(Bodies.Verdict.REMOVE);
     }
 

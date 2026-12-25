@@ -200,6 +200,11 @@ public final class HomeService implements HomesApi {
         return any;
     }
 
+    /** Whether this entity is a townsperson who moved into a home. */
+    public synchronized boolean isResident(UUID entity) {
+        return homes.values().stream().anyMatch(home -> home.residents().containsValue(entity.toString()));
+    }
+
     @Override
     public synchronized List<Home> of(PlayerId player) {
         return homes.values().stream()

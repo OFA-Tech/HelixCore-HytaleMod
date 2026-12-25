@@ -18,8 +18,6 @@ public final class Bodies<R> {
     public enum Verdict {
         KEEP,
         REMOVE,
-        /** An adopted creature whose record is gone: it stays, without our component. */
-        STRIP,
         LEAVE
     }
 
@@ -90,14 +88,14 @@ public final class Bodies<R> {
         out.put(call.body(), entry);
     }
 
-    public synchronized Verdict arrived(UUID body, UUID record, boolean adopted, String world, Object token, R ref) {
+    public synchronized Verdict arrived(UUID body, UUID record, String world, Object token, R ref) {
         if (record != null && records.test(record)) {
             return Verdict.LEAVE;
         }
         expire();
         Entry<R> entry = out.get(body);
         if (entry == null) {
-            return adopted ? Verdict.STRIP : Verdict.REMOVE;
+            return Verdict.REMOVE;
         }
         if (entry.token != token && (entry.ref != null || !entry.world.equals(world))) {
             return Verdict.REMOVE;
