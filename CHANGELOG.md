@@ -11,3 +11,8 @@
 
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.
+- A second try while the first is still being done is now refused: abilities (`Ability.Busy`), skill nodes
+  (`Skills.Busy`), the shop (`Shop.Busy`), accessories (`Accessory.Busy`) and summons (`Summon.Busy`).
+- A toggle whose state changed while it was being checked is refused (`Ability.Interrupted`).
+- What cannot be saved is now said and not done: `Skills.NotSaved`, `Summon.NotSaved`, `Individual.NotSaved`,
+  `Contract.NotSaved`. A shop offer that fails halfway says so (`Shop.Failed`).
