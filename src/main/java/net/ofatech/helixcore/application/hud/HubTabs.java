@@ -1525,6 +1525,7 @@ public final class HubTabs {
                     }
                     List<Card> cards = new ArrayList<>(unsavedCreatures(player, names, summons));
                     cards.addAll(nameCards(player, names, summons, players, search[0]));
+                    cards.addAll(absentCards(player, names, summons, players));
                     cards.addAll(adoptCards(player, names, summons, owner[0], near));
                     return cards;
                 },
@@ -1583,6 +1584,8 @@ public final class HubTabs {
                                                     "helixcore.refusal.creature_unknown",
                                                     "You have no such creature.")));
                         case "unowned-release" -> () -> names.releaseUnownedShown(player, asked[1], stakes);
+                        case "absent-release" ->
+                            () -> names.releaseAbsentShown(player, UUID.fromString(asked[1]), stakes);
                         default -> null;
                     };
                     if (work == null) {
@@ -1655,6 +1658,30 @@ public final class HubTabs {
                     warning));
         });
         return cards;
+    }
+
+    private static List<Card> absentCards(
+            PlayerId admin,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            SummonService summons,
+            Function<UUID, String> players) {
+        return names.absent().stream()
+                .limit(NAMES_SHOWN)
+                .map(one -> {
+                    String warning = names.absentWarning(admin, one);
+                    return new Card(
+                            Suit.RED,
+                            names.whose(admin, players.apply(one.owner()), one),
+                            "",
+                            warning,
+                            Mark.PLAIN,
+                            "",
+                            names.say(admin, Text.key("helixcore.creature.button_release", "Release")),
+                            "absent-release|" + one.id(),
+                            true,
+                            warning);
+                })
+                .toList();
     }
 
     private static List<Card> nameCards(

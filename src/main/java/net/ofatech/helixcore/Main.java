@@ -14,6 +14,7 @@ import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.api.ControlCoreApi;
 import net.ofatech.controlcore.api.Link;
+import net.ofatech.controlcore.api.PlayersApi;
 import net.ofatech.controlcore.api.SavesApi;
 import net.ofatech.controlcore.domain.event.PlayerEnteredWorld;
 import net.ofatech.controlcore.domain.event.PlayerJoined;
@@ -2249,7 +2250,16 @@ public final class Main extends JavaPlugin {
             var kept = summons.level(creature.value());
             return kept.isPresent() ? kept : rivals.level(creature.value());
         });
-        nameCommands.players(Main::nameOf);
+        nameCommands.players(owner -> {
+            String online = nameOf(owner);
+            // ControlCore remembers the name an offline player last used.
+            return controlCore.players().list(PlayersApi.Filter.OFFLINE, owner.toString()).stream()
+                    .findFirst()
+                    .map(PlayersApi.Player::name)
+                    .orElse(online);
+        });
+        nameCommands.present(
+                player -> com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(player.value()) != null);
         actionWorld.healed((healer, healed) -> {
             encounters.healed(PlayerId.of(healer), PlayerId.of(healed));
             rivals.healed(PlayerId.of(healer), PlayerId.of(healed));
@@ -3872,6 +3882,18 @@ public final class Main extends JavaPlugin {
                             ? nobody(admin, args.get(0))
                             : names.adopt(admin, nameOrId(owner.value()), owner);
                 });
+        slowCommand(
+                "hx-absent-creatures",
+                "Lists the creatures of players who are not online",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> names.absentList(admin));
+        slowCommand(
+                "hx-absent-release",
+                "Releases the creature of a player who is not online; asks first",
+                HelixCommands.ADMIN,
+                java.util.List.of("owner", "name"),
+                (admin, args) -> names.releaseAbsent(admin, args.get(0), args.get(1)));
         slowCommand(
                 "hx-adopted",
                 "Lists the adopted creatures that nobody owns",

@@ -274,6 +274,8 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-summon-name-reset <player> <name>` | Takes a summon's name away. Use it twice within 30 seconds. The server log says who did it |
 | `/hx-adopt <owner>` | Adopts the creature you look at for a player, or `nobody`. The first use shows its kind, level and how many players it remembers; use it again within 30 seconds to adopt that one |
+| `/hx-absent-creatures` | Lists the creatures of players who are not online |
+| `/hx-absent-release <owner> <name>` | Releases one of them for good, by the owner's name or id. Use it twice within 30 seconds. Refused while the owner is online |
 | `/hx-adopted` | Lists the adopted creatures that nobody owns |
 | `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
 | `/hx-adopted-give <name> <to>` | Gives a creature no player owns (nobody's or a group's) to a player, a group or `nobody`, without an accept. Use it twice within 30 seconds. A name that means more than one is refused and listed with ids; `<to>` takes an id |

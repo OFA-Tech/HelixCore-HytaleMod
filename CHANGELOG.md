@@ -6,6 +6,7 @@
 
 - Personal rivals: a creature that beats a player can get a name, come back and grow stronger. Off until an admin
   switches them on.
+- Admins can list and release the named and adopted creatures of players who are not online.
 - An Info card tab in the hub shows the player you were looking at, or any player online you pick.
 - A Spell tab in the hub composes your own spell from the parts you have learnt. Other mods can do the same with
   `api.spells()`.

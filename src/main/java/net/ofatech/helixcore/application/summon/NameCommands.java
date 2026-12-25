@@ -445,6 +445,115 @@ public final class NameCommands {
                 : all;
     }
 
+    private volatile java.util.function.Predicate<PlayerId> present = player -> true;
+
+    /** Whether a player is online: only an absent one's creatures can be released for them. */
+    public void present(java.util.function.Predicate<PlayerId> online) {
+        present = online;
+    }
+
+    public List<Individual> absent() {
+        return summons.all().stream()
+                .filter(one -> one.owner() != null && !present.test(PlayerId.of(one.owner())))
+                .toList();
+    }
+
+    // A name of an offline player is looked up once, however many creatures they own.
+    private Function<UUID, String> ownerNames() {
+        Map<UUID, String> known = new java.util.HashMap<>();
+        return owner -> known.computeIfAbsent(owner, players);
+    }
+
+    /** For admins: what players who are not online own. */
+    public String absentList(PlayerId admin) {
+        Function<UUID, String> named = ownerNames();
+        String all = absent().stream()
+                .map(one -> named.apply(one.owner()) + " (" + one.owner() + "): " + listed(admin, one))
+                .collect(Collectors.joining(" "));
+        return all.isEmpty()
+                ? say(admin, Text.key("helixcore.creature.absent_none", "No absent player has a saved creature."))
+                : all;
+    }
+
+    /** What releasing an absent player's creature does. */
+    public String absentWarning(PlayerId admin, Individual found) {
+        return say(
+                admin,
+                Text.key(
+                                "helixcore.creature.release_absent",
+                                "Releasing {owner}'s {kind} {name} deletes its record for good: its name, and what it remembers if it is not here now.")
+                        .with(
+                                "owner",
+                                players.apply(found.owner()),
+                                "kind",
+                                kind(admin, found),
+                                "name",
+                                shown(admin, found)));
+    }
+
+    /** For admins: releases the creature of an absent player, named by their name or id, on the second use. */
+    public String releaseAbsent(PlayerId admin, String owner, String which) {
+        Function<UUID, String> named = ownerNames();
+        List<Individual> theirs = summons.all().stream()
+                .filter(one -> one.owner() != null
+                        && (one.owner().toString().equals(owner)
+                                || named.apply(one.owner()).equalsIgnoreCase(owner)))
+                .toList();
+        if (theirs.isEmpty()) {
+            return say(
+                    admin,
+                    Text.key("helixcore.creature.absent_unknown", "There is no creature of a player called {name}.")
+                            .with("name", owner));
+        }
+        return among(admin, theirs, which, found -> {
+            if (present.test(PlayerId.of(found.owner()))) {
+                return here(admin, found);
+            }
+            String warning = absentWarning(admin, found);
+            return twice(admin, "absent " + found.id(), warning, () -> releasedFor(admin, found, warning));
+        });
+    }
+
+    /** For the hub, which has asked twice. */
+    public String releaseAbsentShown(PlayerId admin, UUID id, String shown) {
+        return summons.find(id)
+                .filter(one -> one.owner() != null)
+                .map(found -> {
+                    if (present.test(PlayerId.of(found.owner()))) {
+                        return here(admin, found);
+                    }
+                    String warning = absentWarning(admin, found);
+                    return warning.equals(shown) ? releasedFor(admin, found, shown) : warning;
+                })
+                .orElseGet(
+                        () -> say(admin, Text.key("helixcore.refusal.creature_unknown", "You have no such creature.")));
+    }
+
+    private String here(PlayerId admin, Individual found) {
+        return say(
+                admin,
+                Text.key("helixcore.creature.owner_here", "{owner} is here and can release it themselves.")
+                        .with("owner", players.apply(found.owner())));
+    }
+
+    private String releasedFor(PlayerId admin, Individual found, String shown) {
+        Result<Individual> done = summons.release(
+                PlayerId.of(found.owner()),
+                found.id(),
+                now -> absentWarning(admin, now).equals(shown));
+        if (done.isSuccess()) {
+            log.accept("Admin " + admin.value() + " released creature " + found.id() + " of absent player "
+                    + found.owner());
+        } else if (done.error().code().equals(SummonService.CHANGED)) {
+            return absentWarning(admin, summons.find(found.id()).orElse(found));
+        }
+        return answer(
+                admin,
+                done,
+                one -> Text.key("helixcore.creature.released", "{name} is released.")
+                        .with("name", shown(admin, one)));
+    }
+
     public String releasedNotice(PlayerId leader, String by, Individual creature) {
         return say(
                 leader,

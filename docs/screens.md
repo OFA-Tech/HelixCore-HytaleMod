@@ -11,6 +11,8 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-abilities` | Actions > Ability | Choose "Abilities", Run |  | built |
 | `/hx-accessories` | Any tab | Accessories button |  | had |
 | `/hx-adopt <owner>` | All groups | Look around, then Adopt (twice) | admin right | had |
+| `/hx-absent-creatures` | All groups | creature cards of absent players | admin right | built |
+| `/hx-absent-release <owner> <name>` | All groups | Release (absent player's creature) | admin right | built |
 | `/hx-adopted` | All groups | creature name cards | admin right | had |
 | `/hx-adopted-give <name> <to>` | Actions > Adopted | Choose "Adopted give", fill in, Run | admin right | built |
 | `/hx-adopted-release <name>` | All groups | Release (ownerless creature) | admin right | had |

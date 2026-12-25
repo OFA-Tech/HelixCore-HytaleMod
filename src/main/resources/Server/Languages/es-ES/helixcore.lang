@@ -1092,3 +1092,7 @@ hub.weaker = Más débil
 hub.stronger = Más fuerte
 hub.compose = Componer
 hub.spell_pick_first = Elige primero un elemento y una forma.
+creature.absent_none = Ningún jugador ausente tiene una criatura guardada.
+creature.release_absent = Liberar {kind} {name} de {owner} borra su registro para siempre: su nombre y, si no está aquí ahora, lo que recuerda.
+creature.absent_unknown = No hay ninguna criatura de un jugador llamado {name}.
+creature.owner_here = {owner} está aquí y puede liberarla.

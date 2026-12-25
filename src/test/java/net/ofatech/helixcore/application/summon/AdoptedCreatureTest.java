@@ -295,6 +295,43 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void anAdminReleasesAnAbsentPlayersCreatureOnTheSecondUse() {
+        Individual one = adopted(ANA);
+        Set<PlayerId> online = new HashSet<>(Set.of(ANA));
+        NameCommands names = names();
+        names.present(online::contains);
+        names.players(id -> id.equals(ANA.value()) ? "Ana" : "Bo");
+        String which = one.id().toString();
+
+        assertThat(names.absentList(BO)).doesNotContain("Ana");
+        assertThat(names.releaseAbsent(BO, "ana", which)).contains("is here");
+        online.clear();
+        assertThat(names.absentList(BO)).contains("Ana", ANA.value().toString());
+        assertThat(names.releaseAbsent(BO, "nobody-by-that-name", which)).contains("no creature");
+        assertThat(names.releaseAbsent(BO, "ana", which)).contains("Ana", "Use the command again");
+        assertThat(summons.find(one.id())).isPresent();
+
+        assertThat(names.releaseAbsent(BO, "ana", which)).contains("is released");
+        assertThat(summons.find(one.id())).isEmpty();
+        assertThat(logged)
+                .anySatisfy(line -> assertThat(line)
+                        .contains(one.id().toString(), BO.value().toString()));
+    }
+
+    @Test
+    void anOwnerWhoCameBackKeepsTheCreature() {
+        Individual one = adopted(ANA);
+        NameCommands names = names();
+        Set<PlayerId> online = new HashSet<>();
+        names.present(online::contains);
+        String shown = names.absentWarning(BO, one);
+        online.add(ANA);
+
+        assertThat(names.releaseAbsentShown(BO, one.id(), shown)).contains("is here");
+        assertThat(summons.find(one.id())).isPresent();
+    }
+
+    @Test
     void aDeadCreatureCountsOnlyAgainstTheServerLimit() {
         Individual gone = adopted(ANA);
         summons.died(gone.body());
