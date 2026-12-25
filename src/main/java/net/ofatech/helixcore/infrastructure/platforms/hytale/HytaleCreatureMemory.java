@@ -145,20 +145,16 @@ public final class HytaleCreatureMemory {
                 return null;
             }
             View seen = view.apply(id.getUuid(), player.getUuid());
-            if (seen == View.NONE || sameLineage(creature, target, accessor)) {
+            seen = CreatureMemory.toward(seen, lineage(creature, accessor), lineage(target, accessor));
+            if (seen == View.NONE) {
                 return null;
             }
             return seen == View.HOSTILE ? Attitude.HOSTILE : Attitude.FRIENDLY;
         }
 
-        private static boolean sameLineage(
-                Ref<EntityStore> creature, Ref<EntityStore> target, ComponentAccessor<EntityStore> accessor) {
-            SpawnLineage mine = accessor.getComponent(creature, SpawnLineage.getComponentType());
-            SpawnLineage theirs = accessor.getComponent(target, SpawnLineage.getComponentType());
-            return mine != null
-                    && theirs != null
-                    && mine.getLineageId() != null
-                    && mine.getLineageId().equals(theirs.getLineageId());
+        private static String lineage(Ref<EntityStore> ref, ComponentAccessor<EntityStore> accessor) {
+            SpawnLineage spawned = accessor.getComponent(ref, SpawnLineage.getComponentType());
+            return spawned == null ? null : spawned.getLineageId();
         }
     }
 

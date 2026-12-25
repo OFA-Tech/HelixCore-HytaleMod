@@ -51,6 +51,7 @@ All of this is built and none of it has been seen in a game.
 | A gene's `model` look changes a player's body on the night of a full moon and gives it back at sunrise | Load a pack with the two triggers shown in the wiki page Needs, under Cycles, and set the night and the moon | `HytaleAppearance`; use a form instead |
 | The war text and Actions > Group > "Group why" read PvP from the world the player is in | Use both in a world with PvP on and one with it off | `HytalePlayers.pvp`; without an answer it says nothing about PvP |
 | An NPC with a grudge attacks because its attitude is hostile | Hit a neutral creature, wait for calm, go back | Also set the creature's target, as summons do |
+| A grudge beats spawn lineage, reputation and species, not a scripted attitude | Hurt a creature of a friendly faction until it is hostile; then one whose role scripts its attitude | `HytaleCreatureMemory.ATTITUDE_PRIORITY` |
 | Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
 | Hytale knows the `HelixReward` action before it reads encounter files | Start the server with an encounter that uses it and look for an unknown action in the log | The Hytale plugins named in `manifest_dependencies`, or listen for a world event signal in `HytaleEncounters` |
 | Everything an encounter spawns shares its spawn lineage, also after a role change | Fight only creatures it spawned, in each phase, and see that you are paid | Mark the creatures when they spawn, in `HytaleEncounters` |
@@ -101,6 +102,7 @@ All of this is built and none of it has been seen in a game.
 | Assumed | How to check | If it is wrong |
 |---|---|---|
 | A summon does no harm to a groupmate or an ally, and is not pointed at them | In a group without friendly fire, with a second player: call a summon, hit the groupmate, and let them hit you. The same with an ally. The summon does not turn on them; make it hit them anyway: no health is lost, shared pain and thorns give nothing | `CreatureHarm`, `HytaleActors.Protection` and `HytaleSummons.Assist` |
+| The role reads the target a summon is pointed at from its `LockedTarget` slot | Hit a creature: your summon goes for it; with passive on it does not | `HytaleSummons.TARGET_SLOT`, or the slot name the role uses |
 | A summon hurts an enemy at war as before | Declare war, wait for the warning to end, hit the enemy: the summon attacks and does damage | The same classes |
 | An adopted creature does no harm to a groupmate or an ally, and does to an enemy at war | Adopt a hostile creature for one player and let it attack each of the three; then give it to the group and repeat | `SummonService.findByBody` may not know the body, or the attacker on the damage is not the creature |
 | The hit is taken away before anything uses its amount | With a groupmate who has thorns, let your summon hit them: your summon loses nothing, and no duel or second chance is used up | The dependencies of `Protection`: after the gather group, before the filter group |
@@ -140,6 +142,7 @@ All of this is built and none of it has been seen in a game.
 | Falling, burning and drowning have no attacker, so they are `harmed` and not `hurt` | Listen to both, fall from a height and stand in fire | `HytaleSignals.Blows`: tell them apart by the cause |
 | A death still knows its damage and who did it when our death system hears it | Listen to `death` and `kill`, die to a creature and kill one | `HytaleSummons.Kills`: leave the details empty |
 | With an item in hand the key still uses the NPC, and the held item is the one in the event | Give a listed item with the key, and try an item that has a use of its own | `HytaleNpcs.Held`: give through a page with an empty hand |
+| Only the use key counts as meeting a townsperson, and a gift comes out of the held slot | Hit a listed NPC: nothing. Give with two stacks of the item, one in hand: only the held one shrinks | `HytaleNpcs.using` and `Held.take` |
 | Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
 | The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |
 | A stronger race gains its bonuses in a danger and loses them on leaving it | Stand in the danger with and without the trait | `NeedService.exposed` and the link |

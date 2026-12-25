@@ -64,7 +64,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.world.Home;
@@ -412,25 +411,18 @@ public final class HytaleEncounters implements EncounterWorld {
             }
             PlayerRef victim = chunk.getComponent(index, PlayerRef.getComponentType());
             PlayerRef hitter = store.getComponent(attacker, PlayerRef.getComponentType());
-            if (victim != null && hitter != null) {
-                return;
-            }
-            if (victim == null && hitter == null) {
-                SpawnLineage struck = chunk.getComponent(index, SpawnLineage.getComponentType());
-                UUID master = struck == null || struck.getLineageId() == null ? null : owner.apply(attacker, store);
-                if (master != null) {
-                    encounters.foughtThrough(struck.getLineageId(), PlayerId.of(master), run -> around(run, commands));
-                }
-                return;
-            }
-            SpawnLineage lineage = victim == null
-                    ? chunk.getComponent(index, SpawnLineage.getComponentType())
-                    : store.getComponent(attacker, SpawnLineage.getComponentType());
-            if (lineage != null && lineage.getLineageId() != null) {
-                UUID player = (victim == null ? hitter : victim).getUuid();
-                encounters.fought(lineage.getLineageId(), PlayerId.of(player));
-            }
+            encounters.struck(
+                    hitter == null ? null : hitter.getUuid(),
+                    victim == null ? null : victim.getUuid(),
+                    lineage(store.getComponent(attacker, SpawnLineage.getComponentType())),
+                    lineage(chunk.getComponent(index, SpawnLineage.getComponentType())),
+                    () -> owner.apply(attacker, store),
+                    run -> around(run, commands));
         }
+    }
+
+    private static String lineage(SpawnLineage spawned) {
+        return spawned == null ? null : spawned.getLineageId();
     }
 
     private static final class Players implements Component<EntityStore> {

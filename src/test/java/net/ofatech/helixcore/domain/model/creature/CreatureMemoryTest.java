@@ -145,4 +145,12 @@ class CreatureMemoryTest {
                 .isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> new Row(Double.NaN, 0, NOW)).isInstanceOf(DomainException.class);
     }
+
+    @Test
+    void aMemorySaysNothingOfACreaturesOwnSummoner() {
+        assertThat(CreatureMemory.toward(View.HOSTILE, "a", "a")).isEqualTo(View.NONE);
+        assertThat(CreatureMemory.toward(View.HOSTILE, "a", "b")).isEqualTo(View.HOSTILE);
+        assertThat(CreatureMemory.toward(View.FRIENDLY, null, null)).isEqualTo(View.FRIENDLY);
+        assertThat(CreatureMemory.toward(View.HOSTILE, "a", null)).isEqualTo(View.HOSTILE);
+    }
 }

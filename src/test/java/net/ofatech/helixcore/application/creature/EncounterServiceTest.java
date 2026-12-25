@@ -189,6 +189,25 @@ class EncounterServiceTest {
     }
 
     @Test
+    void aBlowMakesAFighterOfThePlayerWhoFacedTheCreature() {
+        encounters.began(RUN, "Den", "den", HERE);
+        Function<UUID, Collection<UUID>> around = run -> Set.of(CY.value());
+
+        encounters.struck(ANA.value(), BO.value(), null, null, () -> null, around);
+        encounters.struck(ANA.value(), null, null, null, () -> null, around);
+        assertThat(encounters.fighters(RUN)).isEmpty();
+        encounters.struck(ANA.value(), null, null, "den", () -> null, around);
+        assertThat(encounters.fighters(RUN)).containsExactly(ANA);
+        encounters.struck(null, BO.value(), "den", null, () -> null, around);
+        assertThat(encounters.fighters(RUN)).containsExactlyInAnyOrder(ANA, BO);
+        // A creature of nobody on the encounter's, then one of a player's.
+        encounters.struck(null, null, null, "den", () -> null, around);
+        assertThat(encounters.fighters(RUN)).hasSize(2);
+        encounters.struck(null, null, null, "den", CY::value, around);
+        assertThat(encounters.fighters(RUN)).containsExactlyInAnyOrder(ANA, BO, CY);
+    }
+
+    @Test
     void theWaitHoldsAcrossRunsAndRestarts() {
         den(Duration.ofHours(20));
         fight(RUN, ANA);

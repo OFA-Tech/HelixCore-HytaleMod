@@ -22,6 +22,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -154,6 +155,41 @@ public final class EncounterService implements EncountersApi {
                 .filter(run -> run.getValue().lineage().equals(lineage)
                         && around.apply(run.getKey()).contains(owner.value()))
                 .forEach(run -> run.getValue().fighters().add(owner));
+    }
+
+    /**
+     * A blow between two things in a world, and who it makes a fighter.
+     *
+     * @param hitter the player who struck, or null for a creature
+     * @param victim the player who was hurt, or null for a creature
+     * @param hitterLineage the spawn lineage of a creature that struck, or null
+     * @param victimLineage the spawn lineage of a creature that was hurt, or null
+     * @param master whose the creature that struck is, or null; asked only for a creature on a creature
+     */
+    public void struck(
+            UUID hitter,
+            UUID victim,
+            String hitterLineage,
+            String victimLineage,
+            Supplier<UUID> master,
+            Function<UUID, Collection<UUID>> around) {
+        if (hitter != null && victim != null) {
+            return;
+        }
+        if (hitter != null) {
+            if (victimLineage != null) {
+                fought(victimLineage, PlayerId.of(hitter));
+            }
+        } else if (victim != null) {
+            if (hitterLineage != null) {
+                fought(hitterLineage, PlayerId.of(victim));
+            }
+        } else if (victimLineage != null) {
+            UUID owner = master.get();
+            if (owner != null) {
+                foughtThrough(victimLineage, PlayerId.of(owner), around);
+            }
+        }
     }
 
     public void healed(PlayerId healer, PlayerId healed) {

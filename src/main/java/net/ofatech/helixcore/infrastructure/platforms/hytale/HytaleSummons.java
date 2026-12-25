@@ -49,6 +49,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.progress.SignalService;
 import net.ofatech.helixcore.application.summon.Assisting;
 import net.ofatech.helixcore.application.summon.Bodies;
+import net.ofatech.helixcore.application.summon.Leash;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.joml.Vector3d;
 
@@ -174,19 +175,19 @@ public final class HytaleSummons implements Summoner {
 
     @Override
     public void recall(PlayerId owner) {
-        bring(owner, 0);
+        bring(owner, true);
     }
 
     @Override
     public void tick() {
         if (bonds.values().stream().anyMatch(bond -> bond[0] > 0)) {
-            bodies.owners().forEach(owner -> bring(owner, -1));
+            bodies.owners().forEach(owner -> bring(owner, false));
         }
     }
 
-    // Brings a player's summons to their side: all of them for a recall (farther than 0), or with -1 only
-    // those past their own leash. A summon in another world stays where it is.
-    private void bring(PlayerId owner, double fartherThan) {
+    // Brings a player's summons to their side: all of them for a recall, or only those past their own leash. A
+    // summon in another world stays where it is.
+    private void bring(PlayerId owner, boolean recall) {
         HytalePlayers.tell(owner, (playerRef, entity, store, world) -> {
             try {
                 TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
@@ -195,12 +196,15 @@ public final class HytaleSummons implements Summoner {
                 }
                 for (var summon : bodies.loaded(owner)) {
                     Ref<EntityStore> ref = summon.ref();
-                    double limit = fartherThan < 0 ? bond(summon.summonId())[0] : fartherThan;
-                    if (!ref.isValid() || ref.getStore() != store || (fartherThan < 0 && limit <= 0)) {
+                    if (!ref.isValid() || ref.getStore() != store) {
                         continue;
                     }
                     TransformComponent where = store.getComponent(ref, TransformComponent.getComponentType());
-                    if (where != null && where.getPosition().distance(at.getPosition()) > limit) {
+                    if (where != null
+                            && Leash.brings(
+                                    where.getPosition().distance(at.getPosition()),
+                                    recall,
+                                    bond(summon.summonId())[0])) {
                         store.putComponent(
                                 ref,
                                 com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
@@ -491,7 +495,7 @@ public final class HytaleSummons implements Summoner {
             return;
         }
         float amount = damage.getAmount();
-        float passed = (float) (amount * shared);
+        float passed = Leash.passed(amount, shared);
         damage.setAmount(amount - passed);
         com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems.executeDamage(
                 body, commands, new Damage(damage.getSource(), damage.getDamageCauseIndex(), passed));

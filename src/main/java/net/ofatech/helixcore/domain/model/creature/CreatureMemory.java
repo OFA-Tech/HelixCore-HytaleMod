@@ -19,6 +19,11 @@ import net.ofatech.controlcore.domain.model.PlayerId;
  */
 public record CreatureMemory(Map<UUID, Row> rows) {
 
+    /** What a memory may say of a player: nothing about a creature's own summoner, who shares its spawn lineage. */
+    public static View toward(View seen, String creatureLineage, String playerLineage) {
+        return creatureLineage != null && creatureLineage.equals(playerLineage) ? View.NONE : seen;
+    }
+
     public static final CreatureMemory EMPTY = new CreatureMemory(Map.of());
 
     /** Under this, for both values, a row is too faint to keep. */
