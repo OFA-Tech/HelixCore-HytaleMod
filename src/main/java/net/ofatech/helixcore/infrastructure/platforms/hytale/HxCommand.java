@@ -19,6 +19,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.application.hud.CommandText;
 import net.ofatech.helixcore.application.hud.Droppable;
+import net.ofatech.helixcore.application.hud.LateAnswer;
 
 /** A player-only chat command with text arguments that answers with one line. */
 public final class HxCommand extends AbstractCommand {
@@ -96,13 +97,11 @@ public final class HxCommand extends AbstractCommand {
             PlayerId player = PlayerId.of(context.sender().getUuid());
             Supplier<String> work = () -> handler.apply(player, values);
             Supplier<String> run = gate == null ? work : gate.apply(player, work);
-            Runnable answer = () -> {
-                try {
-                    context.sendMessage(Message.raw(run.get()));
-                } catch (Throwable broken) {
-                    failed(context, player, broken);
-                }
-            };
+            Runnable answer = () -> LateAnswer.say(
+                    run,
+                    said -> context.sendMessage(Message.raw(said)),
+                    () -> HytalePlayers.words(player, PRESS_FAILED),
+                    broken -> logged(broken));
             try {
                 elsewhere.execute(answer);
             } catch (Throwable refused) {
@@ -114,8 +113,12 @@ public final class HxCommand extends AbstractCommand {
     }
 
     private void failed(CommandContext context, PlayerId player, Throwable broken) {
-        HytaleLogger.forEnclosingClass().at(Level.SEVERE).withCause(broken).log("/%s failed", getName());
+        logged(broken);
         context.sendMessage(Message.raw(HytalePlayers.words(player, PRESS_FAILED)));
+    }
+
+    private void logged(Throwable broken) {
+        HytaleLogger.forEnclosingClass().at(Level.SEVERE).withCause(broken).log("/%s failed", getName());
     }
 
     static final Text PRESS_FAILED = Text.key(

@@ -11,6 +11,23 @@ public final class LateAnswer {
 
     private LateAnswer() {}
 
+    /** Runs the work and says its answer. An answer that cannot be sent is not called a failure of the work. */
+    public static void say(
+            Supplier<String> work, Consumer<String> chat, Supplier<String> failed, Consumer<Throwable> errors) {
+        String said;
+        try {
+            said = work.get();
+        } catch (Throwable broken) {
+            errors.accept(broken);
+            said = null;
+        }
+        try {
+            chat.accept(said != null ? said : failed.get());
+        } catch (Throwable unsent) {
+            errors.accept(unsent);
+        }
+    }
+
     /**
      * @param slow runs the work
      * @param world runs what draws on the page
@@ -64,6 +81,10 @@ public final class LateAnswer {
         try {
             world.execute(() -> {
                 if (!given.compareAndSet(false, true)) {
+                    // Chat had it: the page still says to wait.
+                    if (open.getAsBoolean()) {
+                        page.accept("");
+                    }
                     return;
                 }
                 try {

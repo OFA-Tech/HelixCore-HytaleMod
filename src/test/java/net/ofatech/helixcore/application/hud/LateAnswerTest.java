@@ -59,7 +59,41 @@ class LateAnswerTest {
         queued.forEach(Runnable::run);
 
         assertThat(chat).containsExactly("refused", "dropped");
-        assertThat(page).isEmpty();
+        // The world runs again: the page stops saying to wait, and the answer is not given twice.
+        assertThat(page).containsExactly("");
+    }
+
+    @Test
+    void anAnswerThatCannotBeSentIsNotCalledAFailure() {
+        List<String> tried = new ArrayList<>();
+        LateAnswer.say(
+                () -> "done",
+                said -> {
+                    tried.add(said);
+                    throw new IllegalStateException("gone");
+                },
+                () -> "failed",
+                errors::add);
+
+        assertThat(tried).containsExactly("done");
+        assertThat(errors).hasSize(1);
+    }
+
+    @Test
+    void workThatFailsIsCalledAFailureAndThatMayFailToArriveToo() {
+        LateAnswer.say(
+                () -> {
+                    throw new AssertionError("broken");
+                },
+                said -> {
+                    chat.add(said);
+                    throw new IllegalStateException("gone");
+                },
+                () -> "failed",
+                errors::add);
+
+        assertThat(chat).containsExactly("failed");
+        assertThat(errors).hasSize(2);
     }
 
     @Test

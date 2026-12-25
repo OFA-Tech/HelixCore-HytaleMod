@@ -231,7 +231,8 @@ public final class HubSession {
             armed = "";
             return view("");
         }
-        Card card = chosen.page(player).cards().stream()
+        Page read = chosen.page(player);
+        Card card = read.cards().stream()
                 .filter(shown -> !shown.action().isEmpty() && shown.action().equals(action))
                 .findFirst()
                 .orElse(null);
@@ -252,15 +253,17 @@ public final class HubSession {
                 notice = slow.get().meanwhile();
                 Supplier<String> work = slow.get().work();
                 try {
-                    return view("", work);
+                    return view("", work, read);
                 } catch (Throwable undrawn) {
                     Droppable.drop(work);
                     throw undrawn;
                 }
             }
             notice = chosen.confirmed(player, action, stakes);
+            return view("");
         }
-        return view("");
+        // Nothing was done, so what was just read still holds: a long page is read once for each press.
+        return view("", null, read);
     }
 
     /** What became of a slow press, once it is done. */
@@ -280,8 +283,12 @@ public final class HubSession {
     }
 
     private View view(String open, Supplier<String> work) {
+        return view(open, work, chosen.page(player));
+    }
+
+    private View view(String open, Supplier<String> work, Page page) {
         List<TabView> rail = new ArrayList<>();
         tabs.forEach(tab -> rail.add(new TabView(tab.id(), tab.name(), tab == chosen)));
-        return new View(rail, chosen.page(player), notice, open, work);
+        return new View(rail, page, notice, open, work);
     }
 }

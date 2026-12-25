@@ -52,19 +52,22 @@ class DroppedWorkTest {
         HubSession hub = new HubSession(ANA, List.of(new HubSession.Tab() {
             @Override
             public String id() {
-                return "summons";
+                if (broken[0]) {
+                    throw new IllegalStateException("cannot draw");
+                }
+                return "Summons";
             }
 
             @Override
             public String name() {
+                if (broken[0]) {
+                    throw new IllegalStateException("cannot draw");
+                }
                 return "Summons";
             }
 
             @Override
             public HubSession.Page page(PlayerId player) {
-                if (broken[0]) {
-                    throw new IllegalStateException("cannot draw");
-                }
                 return new HubSession.Page(
                         "",
                         "",

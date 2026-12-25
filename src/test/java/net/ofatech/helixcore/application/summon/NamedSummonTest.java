@@ -764,6 +764,25 @@ class NamedSummonTest {
 
     private final List<String> logged = new ArrayList<>();
 
+    private Clock ticking() {
+        return new Clock() {
+            @Override
+            public java.time.Instant instant() {
+                return java.time.Instant.ofEpochMilli(millis.get());
+            }
+
+            @Override
+            public java.time.ZoneId getZone() {
+                return java.time.ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(java.time.ZoneId zone) {
+                return this;
+            }
+        };
+    }
+
     private NameCommands commands() {
         return new NameCommands(
                 summons,
@@ -772,7 +791,7 @@ class NamedSummonTest {
                     return text.format(text.fallbackText());
                 },
                 logged::add,
-                Clock.fixed(java.time.Instant.ofEpochMilli(millis.get()), java.time.ZoneOffset.UTC));
+                ticking());
     }
 
     @Test
@@ -1265,5 +1284,43 @@ class NamedSummonTest {
 
         assertThat(commands.release(ANA, "Rex")).contains("Bruno");
         assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Bruno");
+    }
+
+    @Test
+    void aConfirmationLastsThirtySeconds() {
+        own(1);
+        named("Rex");
+        NameCommands commands = commands();
+
+        commands.release(ANA, "Rex");
+        millis.addAndGet(31_000);
+        assertThat(commands.release(ANA, "Rex")).contains("again");
+        assertThat(summons.of(ANA)).hasSize(1);
+        millis.addAndGet(30_000);
+        assertThat(commands.release(ANA, "Rex")).isEqualTo("Rex is released.");
+    }
+
+    @Test
+    void theAdminHubReadsAllTheNamesOncePerPress() {
+        for (int i = 0; i < 5000; i++) {
+            PlayerId owner = PlayerId.of(new UUID(7, i));
+            summons.give(owner, "wolf");
+            summons.name(owner, "wolf", "Wolf" + i);
+        }
+        assertThat(summons.all()).hasSize(5000);
+        // The rights are asked once for each time the names are read.
+        int[] reads = {0};
+        HubSession admin = adminHub(BO, () -> ++reads[0] > 0);
+        String reset = admin.view().page().cards().stream()
+                .map(HubSession.Card::action)
+                .filter(action -> action.startsWith("named-reset|"))
+                .findFirst()
+                .orElseThrow();
+
+        for (String press : List.of(reset, reset, "named-search")) {
+            reads[0] = 0;
+            admin.act(press, "wolf1");
+            assertThat(reads[0]).as(press).isEqualTo(1);
+        }
     }
 }
