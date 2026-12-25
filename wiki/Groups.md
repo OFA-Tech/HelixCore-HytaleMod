@@ -135,7 +135,7 @@ the server restarts.
 Groups that can go to war can join into a faction. It acts as one side in wars and relationships, and only the members
 of its leading group decide those. Members of its groups cannot hurt each other, unless a type has friendly fire. A
 group cannot join or leave during a war. When only one group is left, the faction ends and that group takes over its
-wars and relationships.
+wars and relationships. There are no commands or screens for factions yet; other mods can make them.
 
 ## War
 `war(player, groupId, otherGroupId)` declares war, in place of what the groups were to each other. Both types must

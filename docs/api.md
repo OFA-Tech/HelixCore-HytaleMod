@@ -202,8 +202,13 @@ members wait for the war like the others. A faction cannot declare war on a side
 leading one has a non-aggression contract with (`Faction.NonAggression`). Groups that a hired-fighters contract sets
 apart cannot come together (`Faction.HiredFighters`), and such a contract cannot be offered within one faction
 (`Contract.SameFaction`). `warBar` and `joinBar` on `GroupService` belong to contracts and are not for mods.
+Two groups of one faction are no sides to each other (`Group.SameSide`).
 
-When one group is left, it takes over the faction's wars, relationships and offers. `onRelation` says nothing about
+When `contracts.json` cannot be read, nobody joins a faction and a faction cannot declare war
+(`Faction.ContractsUnread`); wars between lone groups go on. A group whose saved faction cannot be read starts no new
+war, relationship or contract (`Faction.Damaged`).
+
+When one group is left, it takes over the faction's wars, relationships and offers, and their `Relation.id` changes. `onRelation` says nothing about
 that move; listen to the faction's `ENDED`. When an admin ends a faction with several groups, its wars and
 relationships end.
 

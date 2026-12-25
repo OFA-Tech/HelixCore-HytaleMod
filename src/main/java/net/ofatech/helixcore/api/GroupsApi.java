@@ -240,7 +240,9 @@ public interface GroupsApi {
      *
      * @param kind {@code PARTNER} or {@code ALLY}
      * @return the offer, and whether it holds now; {@code Group.NotOffered} for another kind,
-     *     {@code Group.AtWar} for two sides at war,
+     *     {@code Group.AtWar} for two sides at war, {@code Group.SameSide} for two groups of one faction,
+     *     {@code Faction.NotLead} for a group that does not lead its faction, {@code Faction.Damaged} when a saved
+     *     faction cannot be read,
      *     {@code Group.NotOwner} or {@code Group.NoPermission} for who may not manage relationships
      */
     Result<Relation.Offer> offer(PlayerId player, String groupId, String otherGroupId, Relation.Kind kind);
@@ -254,7 +256,8 @@ public interface GroupsApi {
      * Declares a group a rival, which the other side need not agree to. It ends a partnership or an alliance, and
      * changes nothing about who can hurt whom.
      *
-     * @return the rivalry; the one there is when they are rivals already; {@code Group.AtWar} for two sides at war
+     * @return the rivalry; the one there is when they are rivals already; {@code Group.AtWar} for two sides at war;
+     *     {@code Group.SameSide}, {@code Faction.NotLead} or {@code Faction.Damaged} as for {@link #offer}
      */
     Result<Relation> rival(PlayerId player, String groupId, String otherGroupId);
 
@@ -291,7 +294,10 @@ public interface GroupsApi {
      * other. It never switches on PvP where the server or the world has it off.
      *
      * @return the war; {@code Group.NoWar} when wars are off or either type cannot go to war, {@code Group.AtWar}
-     *     when they already are, {@code Group.TooManyWars} when the group declared as many as it may
+     *     when they already are, {@code Group.TooManyWars} when the group declared as many as it may,
+     *     {@code Faction.NonAggression} over a non-aggression contract, {@code Faction.ContractsUnread} for a faction
+     *     while the contracts cannot be read; {@code Group.SameSide}, {@code Faction.NotLead} and
+     *     {@code Faction.Damaged} as for {@link #offer}
      */
     Result<Relation> war(PlayerId player, String groupId, String otherGroupId);
 
@@ -310,7 +316,8 @@ public interface GroupsApi {
     /**
      * Ends a war whatever its sides want.
      *
-     * @param relationId the war's {@link Relation#id}
+     * @param relationId the war's {@link Relation#id}; it changes when a faction's last group takes the war over, so
+     *     read {@link #wars} again
      * @return the war as it was, or {@code Group.NoRelation}
      */
     Result<Relation> endWarByAdmin(String relationId);
@@ -329,7 +336,8 @@ public interface GroupsApi {
     HarmRule harm(PlayerId attacker, PlayerId target);
 
     /**
-     * @return whether these two may not hurt each other: {@link #harm} is {@code SHARED_GROUP} or {@code ALLIED}
+     * @return whether these two may not hurt each other: {@link #harm} is {@code SHARED_GROUP},
+     *     {@code SHARED_FACTION} or {@code ALLIED}
      */
     boolean protectedFrom(PlayerId attacker, PlayerId target);
 
