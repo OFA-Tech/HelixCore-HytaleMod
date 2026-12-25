@@ -125,7 +125,7 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-summon <summon>` | Calls one of your summons; `none` sends them away |
 | `/hx-partners <order>` | Tells the partners you have out to `assist`, be `passive`, or come back (`recall`) |
 | `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
-| `/hx-named` | Lists your named summons, and how many of each kind have no name. Put a name with spaces in quotes: `"Old Rex"` |
+| `/hx-named` | Lists your named summons, and how many of each kind have no name. Put a name with spaces in quotes: `"Old Rex"`. A name in single quotes, such as `'Rex'`, is looked for as typed first |
 | `/hx-summon-name <summon> <name>` | Gives one unnamed summon of that kind a name, up to 32 characters |
 | `/hx-named-call <name>` | Calls a named summon to your side |
 | `/hx-named-away <name>` | Sends a named summon away |

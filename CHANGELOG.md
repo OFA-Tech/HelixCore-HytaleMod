@@ -29,6 +29,7 @@
 - A reaction between marks in one world no longer makes the marks of other worlds wait.
 - A summon press that could not be started no longer leaves your summons busy until you leave.
 - Accessories: an item kept for you is no longer lost when you leave before it could be saved, and a failed hand-over can no longer give a second one. Taking one off is refused (NotSaved) when that cannot be saved.
+- Summon names: invisible characters are refused, a name in single quotes is no longer mistaken for the one without, and a rename that comes in while you confirm a release or a name reset is no longer lost.
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.
 - A second try while the first is still being done is now refused: abilities (`Ability.Busy`), skill nodes

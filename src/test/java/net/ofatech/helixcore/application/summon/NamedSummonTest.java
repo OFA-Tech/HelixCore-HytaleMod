@@ -1200,4 +1200,70 @@ class NamedSummonTest {
         first.get();
         assertThat(summons.of(ANA)).extracting(Individual::name).containsOnlyNulls();
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            ints = {
+                0x3164, 0x115F, 0x1160, 0xFFA0, 0x034F, 0x17B4, 0x17B5, 0x180B, 0x180D, 0x180F, 0xFE00, 0xFE0F, 0xE0100
+            })
+    void aNameWithSomethingNobodyCanSeeIsRefused(int unseen) {
+        assertThat(Individual.clean("Re" + Character.toString(unseen) + "x")).isEmpty();
+        assertThat(Individual.clean(Character.toString(unseen))).isEmpty();
+    }
+
+    @Test
+    void aNameInSingleQuotesIsTriedAsTypedFirst() {
+        own(2);
+        Individual rex = named("Rex");
+        Individual quoted = named("'Rex'");
+        NameCommands commands = commands();
+
+        assertThat(commands.away(ANA, "'Rex'")).isEqualTo("'Rex' is sent away.");
+        commands.releaseShown(ANA, quoted.id().toString(), commands.warning(ANA, quoted));
+        assertThat(commands.away(ANA, "'Rex'")).isEqualTo("Rex is sent away.");
+        assertThat(summons.of(ANA)).containsExactly(rex);
+    }
+
+    // The words are looked up between the check and the change: there the owner renames.
+    private NameCommands renamingAt(String key, UUID id) {
+        boolean[] renamed = {false};
+        return new NameCommands(
+                summons,
+                (player, text) -> {
+                    String said = text.format(text.fallbackText());
+                    if (text.key().equals(java.util.Optional.of(key)) && armed && !renamed[0]) {
+                        renamed[0] = true;
+                        summons.rename(ANA, id, "Bruno");
+                    }
+                    return said;
+                },
+                line -> {},
+                Clock.systemUTC());
+    }
+
+    private boolean armed;
+
+    @Test
+    void aRenameBetweenTheAdminsCheckAndTheResetKeepsTheNewName() {
+        own(1);
+        Individual rex = named("Rex");
+        NameCommands commands = renamingAt("helixcore.creature.reset_warning", rex.id());
+        commands.reset(BO, ANA, "Rex");
+        armed = true;
+
+        assertThat(commands.reset(BO, ANA, "Rex")).contains("changed");
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Bruno");
+    }
+
+    @Test
+    void aRenameBetweenTheCheckAndTheReleaseKeepsTheCreature() {
+        own(1);
+        Individual rex = named("Rex");
+        NameCommands commands = renamingAt("helixcore.creature.release_warning", rex.id());
+        commands.release(ANA, "Rex");
+        armed = true;
+
+        assertThat(commands.release(ANA, "Rex")).contains("Bruno");
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Bruno");
+    }
 }

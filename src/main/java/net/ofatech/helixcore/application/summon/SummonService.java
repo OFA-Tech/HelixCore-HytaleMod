@@ -497,7 +497,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     @Override
     public Result<Individual> resetName(UUID id) {
         String lost = find(id).map(Individual::name).orElse(null);
-        Result<Individual> done = takeName(id);
+        Result<Individual> done = takeName(id, null);
         if (done.isSuccess() && lost != null) {
             String caller = StackWalker.getInstance()
                     .walk(frames -> frames.map(StackWalker.StackFrame::getClassName)
@@ -517,15 +517,23 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         this.log = log;
     }
 
-    // For the admin's own path, which logs who the admin is.
-    Result<Individual> takeName(UUID id) {
+    private static Result<Individual> changed() {
+        return Result.failure(Error.conflict(
+                CHANGED, Text.key("helixcore.creature.name_changed", "The name changed meanwhile. Look again.")));
+    }
+
+    // For the admin's own path, which logs who the admin is. With a confirmed name, only that one is taken.
+    Result<Individual> takeName(UUID id, String confirmed) {
         Individual known = find(id).orElse(null);
         if (known == null) {
             return noRecord();
         }
         return alone(PlayerId.of(known.owner()), turn -> {
             Individual found = find(id).orElse(null);
-            return found == null ? noRecord() : renamed(turn, found, null);
+            if (found == null) {
+                return noRecord();
+            }
+            return confirmed == null || confirmed.equals(found.name()) ? renamed(turn, found, null) : changed();
         });
     }
 
@@ -602,6 +610,13 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public Result<Individual> release(PlayerId owner, UUID id) {
+        return release(owner, id, found -> true);
+    }
+
+    static final String CHANGED = "Individual.Changed";
+
+    // For a release that was warned about: it happens only while the warning still holds.
+    Result<Individual> release(PlayerId owner, UUID id, java.util.function.Predicate<Individual> asWarned) {
         if (owner == null) {
             return noRecord();
         }
@@ -609,6 +624,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             Individual found = owned(owner, id);
             if (found == null) {
                 return noRecord();
+            }
+            if (!asWarned.test(found)) {
+                return changed();
             }
             if (!individuals.delete(id)) {
                 return notSaved();

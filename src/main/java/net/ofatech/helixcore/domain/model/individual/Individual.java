@@ -18,6 +18,11 @@ public record Individual(UUID id, UUID owner, String summonId, String name, UUID
 
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{M}\\p{N} '.\\-]+");
 
+    // Drawn as nothing although Unicode counts them as letters or marks: fillers, joiners and variation selectors.
+    private static final Pattern UNSEEN = Pattern.compile(
+            "[\\x{034F}\\x{115F}\\x{1160}\\x{17B4}\\x{17B5}\\x{180B}-\\x{180F}\\x{3164}\\x{FE00}-\\x{FE0F}"
+                    + "\\x{FFA0}\\x{E0100}-\\x{E01EF}]");
+
     public Individual {
         Guard.notNull(id, "id");
         Guard.notNull(owner, "owner");
@@ -35,6 +40,7 @@ public record Individual(UUID id, UUID owner, String summonId, String name, UUID
                 .filter(found -> !found.isEmpty()
                         && found.length() <= LONGEST_NAME
                         && NAME.matcher(found).matches()
+                        && !UNSEEN.matcher(found).find()
                         && found.codePoints().anyMatch(Character::isLetterOrDigit));
     }
 

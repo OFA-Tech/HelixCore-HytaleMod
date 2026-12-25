@@ -166,7 +166,7 @@ target. Whether a summon then fights depends on its NPC role; this is unverified
 A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an
 `Individual`, `rename`, `call`, `sendAway` and `release` act on it, and `resetName` is for admins. A name is one line
 of at most 32 characters: letters, combining marks, digits, spaces, apostrophes, full stops and hyphens, with at least
-one letter or digit. Nothing else is allowed, and every way in checks it the same. `listen` hears records being
+one letter or digit. Characters that are drawn as nothing (fillers, joiners, variation selectors) are not. Nothing else is allowed, and every way in checks it the same. `listen` hears records being
 made, changed and ended.
 
 The methods that change something save a file and may wait for a world, so do not call them on a world thread. They

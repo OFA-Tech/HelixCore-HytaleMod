@@ -157,7 +157,8 @@ public final class NameCommands {
     public String release(PlayerId player, String which) {
         return with(player, which, found -> {
             String warning = warning(player, found);
-            return twice(player, "release " + found.id() + " " + warning, warning, () -> released(player, found.id()));
+            return twice(
+                    player, "release " + found.id() + " " + warning, warning, () -> released(player, found, warning));
         });
     }
 
@@ -178,7 +179,7 @@ public final class NameCommands {
     public String releaseShown(PlayerId player, String which, String shown) {
         return with(player, which, found -> {
             String warning = warning(player, found);
-            return warning.equals(shown) ? released(player, found.id()) : warning;
+            return warning.equals(shown) ? released(player, found, shown) : warning;
         });
     }
 
@@ -190,10 +191,16 @@ public final class NameCommands {
                         .with("owner", owner, "kind", kind(found), "name", shown(found)));
     }
 
-    private String released(PlayerId player, java.util.UUID id) {
+    // The warning is asked again where the release happens: a rename may have come in between.
+    private String released(PlayerId player, Individual found, String shown) {
+        Result<Individual> done =
+                summons.release(player, found.id(), now -> warning(player, now).equals(shown));
+        if (!done.isSuccess() && done.error().code().equals(SummonService.CHANGED)) {
+            return warning(player, summons.find(found.id()).orElse(found));
+        }
         return answer(
                 player,
-                summons.release(player, id),
+                done,
                 one -> Text.key("helixcore.creature.released", "{name} is released.")
                         .with("name", shown(one)));
     }
@@ -226,7 +233,10 @@ public final class NameCommands {
     }
 
     private String take(PlayerId admin, Individual found) {
-        Result<Individual> done = summons.takeName(found.id());
+        Result<Individual> done = summons.takeName(found.id(), found.name());
+        if (!done.isSuccess() && done.error().code().equals(SummonService.CHANGED)) {
+            return say(admin, Text.key("helixcore.creature.name_changed", "The name changed meanwhile. Look again."));
+        }
         if (done.isSuccess()) {
             log.accept("Admin " + admin.value() + " took the name " + found.name() + " from creature " + found.id()
                     + " of " + found.owner());
@@ -263,11 +273,11 @@ public final class NameCommands {
     // The one creature of the owner that is meant, by name, id or the start of its id.
     private String with(PlayerId asking, PlayerId owner, String which, Function<Individual, String> then) {
         String wanted = which.strip();
-        List<Individual> found = summons.of(owner).stream()
-                .filter(one -> wanted.equalsIgnoreCase(one.name())
-                        || wanted.length() >= SHORT_ID
-                                && one.id().toString().startsWith(wanted.toLowerCase(java.util.Locale.ROOT)))
-                .toList();
+        List<Individual> found = meant(owner, wanted);
+        // As typed first: only when nothing is called that are single quotes taken as quoting.
+        if (found.isEmpty() && wanted.length() > 2 && wanted.startsWith("'") && wanted.endsWith("'")) {
+            found = meant(owner, wanted.substring(1, wanted.length() - 1));
+        }
         if (found.size() == 1) {
             return then.apply(found.get(0));
         }
@@ -284,6 +294,14 @@ public final class NameCommands {
                                 found.stream()
                                         .map(one -> one.id().toString().substring(0, SHORT_ID))
                                         .collect(Collectors.joining(", "))));
+    }
+
+    private List<Individual> meant(PlayerId owner, String wanted) {
+        return summons.of(owner).stream()
+                .filter(one -> wanted.equalsIgnoreCase(one.name())
+                        || wanted.length() >= SHORT_ID
+                                && one.id().toString().startsWith(wanted.toLowerCase(java.util.Locale.ROOT)))
+                .toList();
     }
 
     private <T> String answer(PlayerId player, Result<T> done, Function<T, Text> said) {
