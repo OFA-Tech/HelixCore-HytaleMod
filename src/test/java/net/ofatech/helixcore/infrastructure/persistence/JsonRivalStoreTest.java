@@ -54,7 +54,8 @@ class JsonRivalStoreTest {
                 .out(BODY, 7, NOW)
                 .won(NOW);
 
-        assertThat(open().save(List.of(away(1), coming, out, scarred))).isTrue();
+        assertThat(open().save(List.of(away(1), coming, out, scarred), List.of()))
+                .isTrue();
         saves.restart();
 
         assertThat(open().load()).containsExactly(away(1), coming, out, scarred);
@@ -63,10 +64,10 @@ class JsonRivalStoreTest {
 
     @Test
     void aFailedSaveIsSaidAndLeavesTheLastGoodFile() throws IOException {
-        open().save(List.of(away(1)));
+        open().save(List.of(away(1)), List.of());
         Files.createDirectories(folder.resolve("rivals.json.tmp").resolve("in-the-way"));
 
-        assertThat(open().save(List.of())).isFalse();
+        assertThat(open().save(List.of(), List.of())).isFalse();
 
         assertThat(open().load()).containsExactly(away(1));
         assertThat(problems).hasSize(1);
@@ -74,7 +75,7 @@ class JsonRivalStoreTest {
 
     @Test
     void oneDamagedRivalIsReportedAndTheOthersLoad() throws IOException {
-        open().save(List.of(away(1), away(2), away(3)));
+        open().save(List.of(away(1), away(2), away(3)), List.of());
         String text = Files.readString(file);
         String second = new UUID(1, 2).toString();
         assertThat(text).contains(second);
@@ -84,5 +85,23 @@ class JsonRivalStoreTest {
         assertThat(open().load()).containsExactly(away(1), away(3));
         assertThat(problems).hasSize(1);
         assertThat(problems.getFirst()).contains("rival").contains("Grak");
+    }
+
+    @Test
+    void rewardsOwedComeBackBesideTheRivals() {
+        var owed = new net.ofatech.helixcore.domain.model.rival.Owed(new UUID(1, 9), ANA, "Example_Role", "Grak");
+        open().save(List.of(away(1)), List.of(owed));
+        saves.restart();
+
+        JsonRivalStore store = open();
+        assertThat(store.load()).containsExactly(away(1));
+        assertThat(store.owed()).containsExactly(owed);
+
+        store.save(List.of(away(1)), List.of());
+        saves.restart();
+        JsonRivalStore without = open();
+        without.load();
+        assertThat(without.owed()).as("a file with no rewards in it").isEmpty();
+        assertThat(problems).isEmpty();
     }
 }

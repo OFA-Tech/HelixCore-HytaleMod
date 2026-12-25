@@ -40,7 +40,7 @@ Groups and rivals are written in the background. Creature records are written ou
 | Where in `RivalService` | What is called | Why it does not wait |
 |---|---|---|
 | `killed`, `made` | save, clock, random, rival kind | save only queues; the kind is a plain record, so no mod code runs |
-| `tick` | settings switch, `facts.online` | config read; server player lookup |
+| `tick` (also paying owed rewards) | settings switch, `facts.online` | config read; server player lookup |
 | `look`, `send` | the player's rival choice, `online` | read from memory |
 | `arrive` | save, `world.remove` | removal only queues work |
 | `hurt`, `removed`, `left`, `end` | save, `world.remove` | the same |

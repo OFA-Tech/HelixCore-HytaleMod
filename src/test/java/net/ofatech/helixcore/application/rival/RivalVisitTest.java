@@ -29,6 +29,7 @@ import net.ofatech.helixcore.application.rival.RivalService.Blow;
 import net.ofatech.helixcore.application.rival.RivalService.Stance;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.rival.Killer;
+import net.ofatech.helixcore.domain.model.rival.Owed;
 import net.ofatech.helixcore.domain.model.rival.Rival;
 import net.ofatech.helixcore.domain.model.rival.Rival.State;
 import net.ofatech.helixcore.domain.model.rival.RivalChoice;
@@ -63,6 +64,9 @@ class RivalVisitTest {
     private boolean room = true;
     private double roll = 0.05;
     private final List<String> told = new ArrayList<>();
+    private List<Owed> debts = List.of();
+    private boolean refusing;
+    private boolean throwing;
     private final List<String> errors = new ArrayList<>();
     private final List<PlayerId> paid = new ArrayList<>();
     private final List<String> tooSoon = new ArrayList<>();
@@ -105,9 +109,15 @@ class RivalVisitTest {
                     }
 
                     @Override
-                    public boolean save(Collection<Rival> all) {
+                    public List<Owed> owed() {
+                        return debts;
+                    }
+
+                    @Override
+                    public boolean save(Collection<Rival> all, Collection<Owed> owed) {
                         if (saving) {
                             file = List.copyOf(all);
+                            debts = List.copyOf(owed);
                         }
                         return saving;
                     }
@@ -156,6 +166,10 @@ class RivalVisitTest {
                     assertThat(prize.actions()).isEqualTo(PRIZE);
                     tooSoon.add(prize.tooSoon());
                     paid.add(player);
+                    if (throwing) {
+                        throw new IllegalStateException("broken");
+                    }
+                    return !refusing;
                 },
                 () -> on,
                 (player, line) -> {
@@ -605,6 +619,7 @@ class RivalVisitTest {
         assertThat(rivals.hurt(body, Optional.empty(), "Fall", 50, true))
                 .as("its player fought it, so also a fall ends it")
                 .isEqualTo(Blow.LAST);
+        tick();
         assertThat(paid).containsExactlyInAnyOrder(ANA, BO);
         assertThat(rivals.all()).isEmpty();
         assertThat(file).isEmpty();
@@ -617,6 +632,7 @@ class RivalVisitTest {
         assertThat(hit(body, ANA, true)).isEqualTo(Blow.LAST);
         hit(body, ANA, true);
         rivals.removed(body);
+        tick();
         assertThat(paid).containsExactly(ANA);
 
         rivals = service();
@@ -632,6 +648,7 @@ class RivalVisitTest {
         UUID body = lastVisit();
 
         hit(body, ANA, true);
+        tick();
 
         assertThat(tooSoon)
                 .containsExactly("Grak is dead for good. You had a rival reward less than 20 hours ago, so you get"
@@ -712,8 +729,145 @@ class RivalVisitTest {
         assertThat(hit(body, ANA, true)).isEqualTo(Blow.LAST);
         assertThat(paid).as("not on disk yet").isEmpty();
         written();
+        tick();
+        assertThat(paid).as("its removal is not on disk yet").isEmpty();
+        written();
 
         assertThat(paid).containsExactly(ANA);
+    }
+
+    private final List<Runnable> worldWork = new ArrayList<>();
+
+    private void tickQueued() {
+        rivals.tick((player, work) -> worldWork.add(work));
+    }
+
+    private void beaten() {
+        UUID body = lastVisit();
+        hit(body, ANA, true);
+    }
+
+    @Test
+    void whoeverIsOfflineAtTheEndIsPaidWhenNextInAWorld() {
+        UUID body = lastVisit();
+        rivals.healed(BO, ANA);
+        offline.add(BO);
+        hit(body, ANA, true);
+        tick();
+        assertThat(paid).containsExactly(ANA);
+
+        rivals = service();
+        offline.remove(BO);
+        tick();
+        tick();
+
+        assertThat(paid).containsExactly(ANA, BO);
+        assertThat(debts).isEmpty();
+    }
+
+    @Test
+    void whoeverLeavesBeforeAWriteIsDoneIsPaidOnReturn() {
+        UUID body = lastVisit();
+        queuedWriter();
+        hit(body, ANA, true);
+        offline.add(ANA);
+        rivals.left(ANA);
+        written();
+        offline.remove(ANA);
+
+        // And once more while the reward's removal is being written.
+        tickQueued();
+        offline.add(ANA);
+        rivals.left(ANA);
+        written();
+        drain(worldWork);
+        assertThat(paid).isEmpty();
+
+        offline.remove(ANA);
+        tickQueued();
+        written();
+        drain(worldWork);
+        assertThat(paid).containsExactly(ANA);
+    }
+
+    @Test
+    void aStopBetweenTheSaveAndThePaymentKeepsTheReward() {
+        beaten();
+        tickQueued();
+        rivals.flush(Duration.ofSeconds(1));
+        drain(worldWork);
+        assertThat(paid).isEmpty();
+
+        rivals = service();
+        tick();
+
+        assertThat(paid).containsExactly(ANA);
+    }
+
+    @Test
+    void aRewardWhoseRemovalCannotBeSavedIsKeptAndNotPaid() {
+        beaten();
+        saving = false;
+        tick();
+        assertThat(paid).isEmpty();
+        assertThat(debts).hasSize(1);
+
+        saving = true;
+        tick();
+
+        assertThat(paid).containsExactly(ANA);
+        assertThat(debts).isEmpty();
+    }
+
+    @Test
+    void twoJoinsRightAfterEachOtherPayOnce() {
+        beaten();
+        tickQueued();
+        rivals.left(ANA);
+        tickQueued();
+        rivals.left(ANA);
+        rivals.left(ANA);
+        tickQueued();
+        tickQueued();
+        drain(worldWork);
+        tick();
+
+        assertThat(paid).containsExactly(ANA);
+    }
+
+    @Test
+    void aRewardOfARivalNobodyDefinesAnyMoreIsDroppedAndLogged() {
+        debts = List.of(new Owed(GRAK, ANA, "Gone_Role", "Grak"));
+        rivals = service();
+
+        tick();
+        tick();
+
+        assertThat(paid).isEmpty();
+        assertThat(debts).isEmpty();
+        assertThat(errors).singleElement().asString().contains("Grak", ANA.toString());
+    }
+
+    @Test
+    void aPaymentThatFailsIsLoggedAndNotTriedAgain() {
+        beaten();
+        throwing = true;
+        tick();
+        tick();
+        assertThat(paid).containsExactly(ANA);
+        assertThat(errors).singleElement().asString().contains("Grak", ANA.toString());
+
+        throwing = false;
+        refusing = true;
+        errors.clear();
+        debts = List.of(new Owed(GRAK, BO, "Example_Role", "Grak"));
+        rivals = service();
+        tick();
+        tick();
+
+        assertThat(paid).containsExactly(ANA, BO);
+        assertThat(errors).singleElement().asString().contains("Grak", BO.toString());
+        assertThat(debts).isEmpty();
     }
 
     @Test
@@ -865,6 +1019,7 @@ class RivalVisitTest {
         UUID body = arrived();
         hit(body, ANA, false);
         hit(body, ANA, true);
+        tick();
         rivals.killed(BO, killer(new UUID(5, 5))).join();
         rivals.all().forEach(rival -> rivals.end(rival.id()));
 

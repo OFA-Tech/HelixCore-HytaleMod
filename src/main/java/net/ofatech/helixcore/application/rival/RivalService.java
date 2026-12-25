@@ -20,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -34,6 +35,7 @@ import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.rival.Killer;
+import net.ofatech.helixcore.domain.model.rival.Owed;
 import net.ofatech.helixcore.domain.model.rival.Rival;
 import net.ofatech.helixcore.domain.model.rival.Rival.State;
 import net.ofatech.helixcore.domain.model.rival.RivalChoice;
@@ -81,16 +83,24 @@ public final class RivalService implements RivalsApi {
 
     private final Entries<RivalKind> kinds;
     // Writes off the callers' threads: world threads wait for this service's lock, so it never waits for the disk.
-    private final BackgroundWriter<List<Rival>> writer;
+    private final BackgroundWriter<Snapshot> writer;
     private final StateStore<RivalChoice> choices;
     private final RivalFacts facts;
-    private final BiConsumer<PlayerId, Prize> reward;
+    private final BiPredicate<PlayerId, Prize> reward;
     private final BooleanSupplier on;
     private final BiConsumer<PlayerId, String> notices;
     private final BiConsumer<String, Throwable> errors;
     private final RandomGenerator random;
     private final Clock clock;
     private final Map<UUID, Rival> rivals = new ConcurrentHashMap<>();
+
+    /** Rewards still to be paid, and those taken out of the save that are being paid; both under the monitor. */
+    private final List<Owed> owed = new ArrayList<>();
+
+    private final Map<Owed, Object> paying = new HashMap<>();
+    private boolean stopped;
+
+    private record Snapshot(List<Rival> rivals, List<Owed> owed) {}
 
     /** By the entity id of the body. */
     private final Map<UUID, Visit> visits = new ConcurrentHashMap<>();
@@ -128,7 +138,7 @@ public final class RivalService implements RivalsApi {
             RivalStore store,
             StateStore<RivalChoice> choices,
             RivalFacts facts,
-            BiConsumer<PlayerId, Prize> reward,
+            BiPredicate<PlayerId, Prize> reward,
             BooleanSupplier on,
             BiConsumer<PlayerId, String> notices,
             BiConsumer<String, Throwable> errors,
@@ -149,8 +159,14 @@ public final class RivalService implements RivalsApi {
                 rivals.put(rival.id(), rival.left(clock.instant()));
             }
         }
-        writer = new BackgroundWriter<>("rivals", store::save, () -> true, list -> Set.of(), List.of());
+        writer = new BackgroundWriter<>(
+                "rivals",
+                state -> store.save(state.rivals(), state.owed()),
+                () -> true,
+                state -> Set.of(),
+                new Snapshot(List.of(), List.of()));
         writer.announce(Runnable::run, errors);
+        owed.addAll(store.owed());
         if (!List.copyOf(rivals.values()).containsAll(saved)) {
             save();
         }
@@ -170,12 +186,21 @@ public final class RivalService implements RivalsApi {
 
     /** @return whether everything was written within the limit */
     public boolean flush(Duration limit) {
+        // The worlds are gone by now: what was about to be paid is owed again, and nothing more is taken.
+        synchronized (this) {
+            stopped = true;
+            if (!paying.isEmpty()) {
+                owed.addAll(paying.keySet());
+                paying.clear();
+                save();
+            }
+        }
         return writer.flush(limit);
     }
 
     // With the monitor held. False while the disk refuses, so what depends on a save does not happen.
     private boolean save() {
-        writer.save(all());
+        writer.save(new Snapshot(all(), List.copyOf(owed)));
         return writer.healthy();
     }
 
@@ -378,6 +403,42 @@ public final class RivalService implements RivalsApi {
         }
         arriving.forEach(rival -> onWorld.accept(rival.player(), () -> arrive(rival.id(), onWorld)));
         hunted.forEach(player -> onWorld.accept(player, () -> look(player)));
+        payOwed(onWorld);
+    }
+
+    // Each reward leaves the save first and is paid only once that is on disk, so it is never paid twice.
+    private void payOwed(BiConsumer<PlayerId, Runnable> onWorld) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                List<Owed> due = stopped
+                        ? List.of()
+                        : owed.stream()
+                                .filter(debt -> facts.online(debt.player()))
+                                .toList();
+                if (due.isEmpty()) {
+                    return;
+                }
+                owed.removeAll(due);
+                Map<Owed, Object> claims = new HashMap<>();
+                due.forEach(debt -> claims.put(debt, new Object()));
+                paying.putAll(claims);
+                save();
+                claims.forEach((debt, claim) -> whenWritten(written -> {
+                    if (written) {
+                        onWorld.accept(debt.player(), () -> pay(debt, claim));
+                    } else {
+                        putBack(debt, claim);
+                    }
+                }));
+            }
+        }
+    }
+
+    private synchronized void putBack(Owed debt, Object claim) {
+        if (paying.remove(debt, claim)) {
+            owed.add(debt);
+            save();
+        }
     }
 
     // Asked before the lock is taken: some answers come from the player's world, which may be waiting for the lock.
@@ -597,33 +658,52 @@ public final class RivalService implements RivalsApi {
         }
     }
 
-    // The end is saved before anyone is paid, so neither a failed save nor a restart can pay twice.
+    // The end and who is owed for it are saved in one write; see payOwed for the paying.
     private Blow defeated(Rival rival, Visit visit, UUID body) {
-        if (!end(rival, false)) {
+        Set<PlayerId> fought = new HashSet<>(visit.attackers);
+        fought.addAll(visit.healers);
+        String name = title(rival);
+        if (!end(
+                rival,
+                false,
+                fought.stream()
+                        .map(player -> new Owed(rival.id(), player, rival.role(), name))
+                        .toList())) {
             Later.run(() -> errors.accept(
                     "The rival " + rival.name() + " goes away instead of ending, and nobody is paid",
                     new IllegalStateException("Its end could not be saved")));
-            tellPlayer(visit.player, title(rival) + " went away.");
+            tellPlayer(visit.player, name + " went away.");
             return Blow.TURNED;
         }
         visits.remove(body);
-        tellPlayer(visit.player, title(rival) + " is dead for good.");
-        Set<PlayerId> paid = new HashSet<>(visit.attackers);
-        paid.addAll(visit.healers);
-        onceSaved(() -> paid.forEach(player -> pay(player, visit.kind, rival)));
+        tellPlayer(visit.player, name + " is dead for good.");
         return Blow.LAST;
     }
 
-    private void pay(PlayerId player, RivalKind kind, Rival rival) {
+    // On the player's world thread. The reward is out of the save by now, so whatever fails is not tried again.
+    private void pay(Owed debt, Object claim) {
+        synchronized (this) {
+            if (!paying.remove(debt, claim)) {
+                return;
+            }
+        }
+        String who = debt.player() + " for the rival " + debt.name();
+        RivalKind kind = kinds.get(debt.role());
+        if (kind == null) {
+            errors.accept("Nobody pays " + who + ": what defined it is gone", null);
+            return;
+        }
         try {
-            reward.accept(
-                    player,
+            if (!reward.test(
+                    debt.player(),
                     new Prize(
                             kind.actions(),
-                            title(rival) + " is dead for good. You had a rival reward less than 20 hours ago, so you"
-                                    + " get none for this one."));
+                            debt.name() + " is dead for good. You had a rival reward less than 20 hours ago, so you"
+                                    + " get none for this one."))) {
+                errors.accept("Could not pay " + who, null);
+            }
         } catch (RuntimeException | LinkageError e) {
-            errors.accept("Could not pay " + player + " for the rival " + rival.name(), e);
+            errors.accept("Could not pay " + who, e);
         }
     }
 
@@ -654,6 +734,15 @@ public final class RivalService implements RivalsApi {
     /** A player left the server or their world, so whatever hunts them loses them. */
     public synchronized void left(PlayerId player) {
         of(player).stream().filter(RivalService::active).forEach(this::sendAway);
+        // Also on entering a world: what was on its way there is asked for again.
+        List<Owed> waiting = paying.keySet().stream()
+                .filter(debt -> debt.player().equals(player))
+                .toList();
+        if (!waiting.isEmpty()) {
+            paying.keySet().removeAll(waiting);
+            owed.addAll(waiting);
+            save();
+        }
     }
 
     @Override
@@ -798,7 +887,7 @@ public final class RivalService implements RivalsApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 Rival known = rivals.get(rival);
-                return known != null && end(known, true);
+                return known != null && end(known, true, List.of());
             }
         }
     }
@@ -806,9 +895,11 @@ public final class RivalService implements RivalsApi {
     /**
      * @param remove whether its body is taken out of the world, not left to die there
      */
-    private boolean end(Rival rival, boolean remove) {
+    private boolean end(Rival rival, boolean remove, List<Owed> rewards) {
         rivals.remove(rival.id());
+        owed.addAll(rewards);
         if (!save()) {
+            owed.removeAll(rewards);
             rivals.put(rival.id(), rival);
             sendAway(rival);
             save();

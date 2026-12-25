@@ -61,7 +61,7 @@ class RivalServiceTest {
         }
 
         @Override
-        public boolean save(Collection<Rival> rivals) {
+        public boolean save(Collection<Rival> rivals, Collection<net.ofatech.helixcore.domain.model.rival.Owed> owed) {
             if (works) {
                 saved = List.copyOf(rivals);
             }
@@ -111,7 +111,7 @@ class RivalServiceTest {
                         return dueling;
                     }
                 },
-                (player, prize) -> {},
+                (player, prize) -> true,
                 () -> on,
                 (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line),
                 (message, cause) -> {},

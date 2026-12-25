@@ -1873,14 +1873,20 @@ public final class Main extends JavaPlugin {
                     }
                 },
                 // Later, because a blow is heard while the world's systems run.
-                (player, prize) -> onWorld.accept(
-                        player,
-                        () -> encounters.payOne(
-                                player,
-                                new EncounterReward(
-                                        "rival:defeated", prize.actions(), EncounterReward.DEFAULT_COOLDOWN),
-                                "rival:defeated",
-                                () -> notices.post(player, "Rival", prize.tooSoon()))),
+                // Asked on the player's world thread. A refusal for the 20-hour wait is told, so it counts as done.
+                (player, prize) -> {
+                    boolean[] tooSoon = {false};
+                    return encounters.payOne(
+                                    player,
+                                    new EncounterReward(
+                                            "rival:defeated", prize.actions(), EncounterReward.DEFAULT_COOLDOWN),
+                                    "rival:defeated",
+                                    () -> {
+                                        tooSoon[0] = true;
+                                        notices.post(player, "Rival", prize.tooSoon());
+                                    })
+                            || tooSoon[0];
+                },
                 rivalsOn,
                 (player, line) -> notices.post(player, "Rival", line),
                 errors,

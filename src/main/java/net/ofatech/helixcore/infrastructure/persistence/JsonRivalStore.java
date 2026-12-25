@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import java.util.function.BiConsumer;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.rival.Owed;
 import net.ofatech.helixcore.domain.model.rival.Rival;
 import net.ofatech.helixcore.domain.model.rival.Rival.State;
 import net.ofatech.helixcore.domain.ports.RivalStore;
@@ -44,12 +46,15 @@ public final class JsonRivalStore implements RivalStore {
             UUID body,
             boolean fought) {}
 
+    private record Debt(UUID owedTo, UUID rival, String role, String name) {}
+
     private static final Gson GSON = new Gson();
 
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
     private boolean failing;
+    private List<Owed> owed = List.of();
 
     public JsonRivalStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
@@ -58,13 +63,34 @@ public final class JsonRivalStore implements RivalStore {
     }
 
     @Override
-    public Collection<Rival> load() {
-        return JsonEntries.read(save, file, "rival", JsonRivalStore::read, errors);
+    public synchronized Collection<Rival> load() {
+        List<Object> all = JsonEntries.read(save, file, "rival", JsonRivalStore::entry, errors);
+        owed = all.stream().filter(Owed.class::isInstance).map(Owed.class::cast).toList();
+        return all.stream()
+                .filter(Rival.class::isInstance)
+                .map(Rival.class::cast)
+                .toList();
     }
 
     @Override
-    public synchronized boolean save(Collection<Rival> rivals) {
-        List<Saved> all = rivals.stream().map(JsonRivalStore::saved).toList();
+    public synchronized List<Owed> owed() {
+        return owed;
+    }
+
+    // Rivals and the rewards still owed for them share the file, so one write moves a rival's end to its rewards.
+    private static Object entry(JsonElement entry) {
+        if (!entry.getAsJsonObject().has("owedTo")) {
+            return read(entry);
+        }
+        Debt debt = GSON.fromJson(entry, Debt.class);
+        return new Owed(debt.rival(), PlayerId.of(debt.owedTo()), debt.role(), debt.name());
+    }
+
+    @Override
+    public synchronized boolean save(Collection<Rival> rivals, Collection<Owed> owed) {
+        List<Object> all =
+                new ArrayList<>(rivals.stream().map(JsonRivalStore::saved).toList());
+        owed.forEach(one -> all.add(new Debt(one.player().value(), one.rival(), one.role(), one.name())));
         // Reported once per outage: a failed write is tried again every few seconds.
         boolean done =
                 SavedJson.write(save, GSON.toJson(all), "the rivals", file, failing ? (message, cause) -> {} : errors);

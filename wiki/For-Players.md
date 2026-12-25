@@ -102,8 +102,9 @@ Groups can also sign contracts, such as a promise not to fight for a week: `/hx-
 ## Rivals
 
 If the server has them: a creature that kills you may become your rival, grow, and come back for you. Beating it for good
-pays you and everyone who fought it or healed a fighter and is still on the server. You can get a rival reward once in 20
-hours; if another of your rivals dies sooner, you are told and get nothing for it. The **Rivals** tab of the hub lists
+pays you and everyone who fought it or healed a fighter. Whoever is away gets it when next in a world; a server crash
+at the wrong moment can lose it. You can get a rival reward once in 20 hours, counted when it is paid; a reward due
+sooner than that is dropped and you are told. The **Rivals** tab of the hub lists
 yours and has the switch **Rivals may hunt me**.
 
 ## Summons
