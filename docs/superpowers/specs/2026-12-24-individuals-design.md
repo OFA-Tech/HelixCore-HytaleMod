@@ -231,6 +231,72 @@ A marked wild creature keeps its id and component over unload and restart; it le
 3. How does an admin point at the creature? Proposal: the command takes the one the admin is looking at, and the screen lists the creatures nearby.
 4. May the owner of an adopted creature send it away and call it in step 2, as written, or only admins?
 
+## Step 3 plan: group owners, relationships, addon fields
+
+**Plan only, waiting for the lead. No code.**
+
+### What can change owner
+
+Only **adopted** creatures. A named summon is one of its owner's summon count, so giving it away would have to move that count between two files; it stays personal. **[call]**
+
+| From | To | Who does it |
+|---|---|---|
+| Nobody | A player or a group | An admin |
+| A player | A player | The owner offers, the other accepts |
+| A player | A group they are in | The owner; the group's leader or a `CREATURES` holder accepts |
+| A group | A player or nobody | Not in this step |
+
+The accept is there so that nobody's limit is filled unasked. An offer is held in memory only, lasts 60 seconds and ends on leave or restart. Both sides' rights and limits are checked again at the accept. Giving takes a second press within 30 seconds, on command and screen alike.
+
+"Tribe" has no code of its own: it is a group of whatever type a pack makes. A faction does not own creatures; its groups do. **[call]**
+
+### A group as owner
+
+- New permission `CREATURES`. The leader always has it; a rank only where its pack lists it, so no existing pack gives it to anyone else by surprise.
+- Members see the group's creatures. `CREATURES` holders rename, call, send away and release them. A call brings the creature to the caller; it still has one body.
+- Outsiders get "You have no such creature" and never learn a member from it (the `shows` rule).
+- Limit: 200 per group, a setting. Refused at the limit.
+- **Group ends:** the creature goes to its last leader. If that puts the leader over 30, it is kept, and nothing more can be adopted or accepted until they are under it. Nothing is deleted.
+- **A crash at that moment:** the group's end and each record are separate files, and the last leader is only remembered in memory. So the record also keeps `heir`, the leader as last saved, and on load a record of a group that is certainly gone (`GroupService.gone`) goes to the heir. A group that is only damaged or unread changes nothing.
+- A member who leaves loses access; the creature stays with the group.
+
+### Relationships
+
+A tie is `(kind, other)`, where other is a record or a player. `parent`, `child` and `partner` are built in; mods add `mymod:kind`. Each tie is **stored on one record only**, and the other direction is found in memory, where all records already are. So a tie is always one write and cannot half exist. A tie to a record that is gone is not shown and is dropped at the next save. **[call]**
+
+In this step ties are set and removed through the API only. Players and admins see them as lines on the screen. No breeding, no effects.
+
+### Addon fields
+
+Text values under a mod's prefix, at most 16 keys of 256 characters per mod, set and read through the API. Fields of a mod that is not loaded are written back unchanged. They are not shown to players.
+
+### Saving
+
+Format 2 becomes 3: `group` and `heir` (instead of `owner`, never both), `ties`, `fields`. Version 2 files load unchanged. An older HelixCore leaves a version 3 file untouched. A damaged record of a group creature counts toward the server limit and nobody's own.
+
+### API, commands, screen
+
+- `api.individuals()`: `ofGroup(groupId)`, `give(id, newOwner)` for mods (trusted, no accept), `ties(id)`, `tie`, `untie`, `field`, `setField`. `of(player)` stays the player's own. `Change` gets no new kind: a new owner is `CHANGED`.
+- Commands: give, accept, and the admin hand-over; the existing name, call, send away and release also reach the group's creatures.
+- Screen: the group's creatures on the Group tab, the give and accept cards, texts in en-US, pt-BR and es-ES from the start.
+
+### Order, each with its failing test first
+
+1. Record format 3 and old files. 2. Group owner, rights and limits. 3. Giving and accepting. 4. Group end, with the crash case. 5. Ties and fields. 6. Commands, screen, API docs.
+
+### Left open on purpose
+
+- Whether a dead pet is gone for good. A death still only writes `diedAt`; no dead record is deleted, and the "drop the oldest dead entry at the server limit" rule above is **not** built. A dead creature cannot be given or accepted.
+- Whether admins may release an absent player's named summon. No such command.
+- Addon-registered creature kinds (`mymod:dragon`) are not part of this step.
+
+### Questions for the lead
+
+1. Named summons stay personal: agreed?
+2. Does giving need the other side's accept (proposed), or is it immediate?
+3. May a group give a creature back to a player? Proposed: not yet, so that a `CREATURES` holder cannot take the group's creatures for themselves.
+4. Ties through the API only in this step: enough?
+
 ## Open questions for the owner, for the pets design
 
 - Is a dead pet gone for good? Players feel this rule. Step 1 has only summons, which return.
