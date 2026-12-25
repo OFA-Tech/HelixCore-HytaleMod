@@ -66,7 +66,7 @@ class MultiversalTaleLinkTest {
                 net.ofatech.multiversaltale.api.SkyApi.class,
                 (name, args) -> args[0].equals("orbis") ? java.util.Optional.of(summer) : java.util.Optional.empty());
         var mod = fake(net.ofatech.multiversaltale.api.MultiversalTaleApi.class, (name, args) -> sky);
-        java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
+        var season = new java.util.ArrayList<java.util.function.Function<String, String>>();
         Runnable[] stop = {null};
         var stoppable = fake(LinkContext.class, (name, args) -> {
             if (name.equals("onStop")) {
@@ -75,15 +75,15 @@ class MultiversalTaleLinkTest {
             return null;
         });
 
-        MultiversalTaleLink.seasons(stoppable, found -> season[0] = found, () -> {}, e -> {});
+        MultiversalTaleLink.seasons(stoppable, season::add, () -> {}, e -> {});
 
-        assertThat(season[0].apply("orbis")).as("the mod is not loaded").isEmpty();
+        assertThat(season.get(0).apply("orbis")).as("the mod is not loaded").isEmpty();
         net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
         try {
-            assertThat(season[0].apply("orbis")).isEqualTo("summer");
-            assertThat(season[0].apply("a world without seasons")).isEmpty();
+            assertThat(season.get(0).apply("orbis")).isEqualTo("summer");
+            assertThat(season.get(0).apply("a world without seasons")).isEmpty();
             stop[0].run();
-            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(season.get(0).apply("orbis")).isEmpty();
         } finally {
             net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
         }
@@ -94,11 +94,11 @@ class MultiversalTaleLinkTest {
         var mod = fake(net.ofatech.multiversaltale.api.MultiversalTaleApi.class, (name, args) -> {
             throw new NoSuchMethodError("sky");
         });
-        java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
+        var season = new java.util.ArrayList<java.util.function.Function<String, String>>();
         int[] told = {0};
 
-        MultiversalTaleLink.seasons(context, found -> season[0] = found, () -> told[0]++, e -> {});
-        var asked = season[0];
+        MultiversalTaleLink.seasons(context, season::add, () -> told[0]++, e -> {});
+        var asked = season.get(0);
         net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
         try {
             assertThat(asked.apply("orbis")).isEmpty();
@@ -119,19 +119,19 @@ class MultiversalTaleLinkTest {
             return java.util.Optional.empty();
         });
         var mod = fake(net.ofatech.multiversaltale.api.MultiversalTaleApi.class, (name, args) -> sky);
-        java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
+        var season = new java.util.ArrayList<java.util.function.Function<String, String>>();
         int[] failed = {0};
 
-        MultiversalTaleLink.seasons(context, found -> season[0] = found, () -> {}, e -> failed[0]++);
+        MultiversalTaleLink.seasons(context, season::add, () -> {}, e -> failed[0]++);
         net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
         try {
-            assertThat(season[0].apply("orbis")).isEmpty();
-            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(season.get(0).apply("orbis")).isEmpty();
+            assertThat(season.get(0).apply("orbis")).isEmpty();
             assertThat(failed[0]).isEqualTo(1);
             broken[0] = false;
-            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(season.get(0).apply("orbis")).isEmpty();
             broken[0] = true;
-            assertThat(season[0].apply("orbis")).isEmpty();
+            assertThat(season.get(0).apply("orbis")).isEmpty();
             assertThat(failed[0]).isEqualTo(2);
         } finally {
             net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
