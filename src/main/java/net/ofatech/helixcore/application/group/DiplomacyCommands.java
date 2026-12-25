@@ -369,7 +369,7 @@ public final class DiplomacyCommands {
                     admin,
                     Text.key(
                                     "helixcore.command.no_war",
-                                    "There is no war {number} in the list you were shown. Use /hx-wars.")
+                                    "There is no war {number} in the list you were shown. Look at the list again.")
                             .with("number", number));
         }
         return endWar(admin, wars.get(index));

@@ -161,7 +161,8 @@ public final class CustomSpellService {
             return Refusals.said(
                     player,
                     Text.key(
-                            "helixcore.answer.no_spell", "You have no spell of your own. Compose one with /hx-spell."));
+                            "helixcore.answer.no_spell",
+                            "You have no spell of your own. Compose one: Actions tab, Spell, Spell."));
         }
         // Parts can be lost: a spell made of one the player no longer knows cannot be cast.
         if (powers.trait(player, element.id()) <= 0 || powers.trait(player, shape.id()) <= 0) {

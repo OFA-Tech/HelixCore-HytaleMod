@@ -98,7 +98,7 @@ public final class ContractAdmin {
                         admin,
                         Text.key(
                                         "helixcore.admin.no_contract_number",
-                                        "There is no contract {number} in the list you were shown. Use /hx-contracts-all.")
+                                        "There is no contract {number} in the list you were shown. Look at the list again.")
                                 .with("number", number)));
     }
 
@@ -134,7 +134,7 @@ public final class ContractAdmin {
                     admin,
                     Text.key(
                                     "helixcore.admin.no_move_number",
-                                    "There is no move {number} in the list you were shown. Use /hx-item-moves.")
+                                    "There is no move {number} in the list you were shown. Look at the list again.")
                             .with("number", number));
         }
         boolean moved = answer.equals("moved");

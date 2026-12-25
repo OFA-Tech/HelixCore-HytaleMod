@@ -131,7 +131,8 @@ class RivalCommandsTest {
 
     @Test
     void aNumberThatWasNotShownDoesNothing() {
-        assertThat(commands.end(ANA, "1")).isEqualTo("There is no rival 1 in the list you were shown. Use /hx-rivals.");
+        assertThat(commands.end(ANA, "1"))
+                .isEqualTo("There is no rival 1 in the list you were shown. Look at the list again.");
         commands.list(ANA);
         for (String number : List.of("0", "3", "x")) {
             assertThat(commands.end(ANA, number)).startsWith("There is no rival " + number);

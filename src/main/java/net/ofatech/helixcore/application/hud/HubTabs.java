@@ -539,7 +539,7 @@ public final class HubTabs {
                                         player,
                                         Text.key(
                                                 "helixcore.hub.no_group_hint",
-                                                "Found one with /hx-group-create, or accept an invitation with /hx-group-accept.")),
+                                                "Found one (Actions tab, Group, Group create), or accept an invitation on this tab.")),
                                 "",
                                 "",
                                 List.of(),
@@ -2582,7 +2582,7 @@ public final class HubTabs {
                                             player,
                                             Text.key(
                                                     "helixcore.hub.no_bonds",
-                                                    "You are bound to nobody. Offer a bond with /hx-bond."))
+                                                    "You are bound to nobody. Offer a bond: Actions tab, Bond, Bond."))
                                     : "",
                             "",
                             "",
@@ -2805,7 +2805,7 @@ public final class HubTabs {
                                     player,
                                     Text.key(
                                             "helixcore.hub.construct_hint",
-                                            "Build a shape, stand two blocks from it, and save it with /hx-construct-save <name> <size>.")),
+                                            "Build a shape, stand two blocks from it, and save it: Actions tab, Construct, Construct save.")),
                             String.valueOf(state.saved().size()),
                             say(
                                     player,

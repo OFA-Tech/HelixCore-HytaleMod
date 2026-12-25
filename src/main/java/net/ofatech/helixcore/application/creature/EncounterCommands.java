@@ -65,7 +65,7 @@ public final class EncounterCommands {
         if (!encounters.installed().contains(encounter)) {
             return Refusals.said(
                     admin,
-                    Text.key("helixcore.encounter.unknown", "There is no encounter {name}. Use /hx-encounters.")
+                    Text.key("helixcore.encounter.unknown", "There is no encounter {name}. See the Encounters tab.")
                             .with("name", encounter));
         }
         Optional<Home.Spot> here = places.where(admin);
@@ -111,7 +111,7 @@ public final class EncounterCommands {
                     admin,
                     Text.key(
                                     "helixcore.encounter.no_number",
-                                    "There is no encounter {number} in the list you were shown. Use /hx-encounters.")
+                                    "There is no encounter {number} in the list you were shown. Look at the list again.")
                             .with("number", number));
         }
         return stop(admin, running.get(index));

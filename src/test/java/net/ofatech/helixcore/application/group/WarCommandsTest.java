@@ -305,7 +305,8 @@ class WarCommandsTest {
         assertThat(commands.wars(CY)).isEqualTo("There are no wars.");
         groups.war(ANA, ana, bo);
         groups.war(BO, bo, cy);
-        assertThat(commands.endWar(CY, "1")).isEqualTo("There is no war 1 in the list you were shown. Use /hx-wars.");
+        assertThat(commands.endWar(CY, "1"))
+                .isEqualTo("There is no war 1 in the list you were shown. Look at the list again.");
         assertThat(commands.wars(CY))
                 .isEqualTo("1. Ana Clan against Bo Clan, in 24 hours\n2. Bo Clan against Cy Clan, in 24 hours");
 

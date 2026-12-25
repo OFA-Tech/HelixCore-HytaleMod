@@ -1581,7 +1581,7 @@ public final class Main extends JavaPlugin {
                                                         invited,
                                                         Text.key(
                                                                         "helixcore.command.invited_to",
-                                                                        "You were invited to {name}: /hx-group-accept")
+                                                                        "You were invited to {name}. Accept on the Group tab.")
                                                                 .with(
                                                                         "name",
                                                                         sent.value()

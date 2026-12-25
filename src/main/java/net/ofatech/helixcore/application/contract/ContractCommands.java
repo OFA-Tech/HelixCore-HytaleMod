@@ -183,7 +183,7 @@ public final class ContractCommands {
                                 player,
                                 Text.key(
                                                 "helixcore.command.contract_offered",
-                                                "Offered: {terms} {status} Go on with /hx-contracts or the Group tab.")
+                                                "Offered: {terms} {status} Go on in the Group tab.")
                                         .with(
                                                 "terms",
                                                 words.terms(player, made),
@@ -255,7 +255,9 @@ public final class ContractCommands {
         if (waiting > 0) {
             lines.add(Refusals.said(
                     player,
-                    Text.key("helixcore.command.contract_waiting", "{stacks} to collect: /hx-contract-collect")
+                    Text.key(
+                                    "helixcore.command.contract_waiting",
+                                    "{stacks} to collect: press Collect on the Group tab.")
                             .with("stacks", stacks(player, waiting))));
         }
         return String.join("\n", lines);
@@ -418,7 +420,7 @@ public final class ContractCommands {
                 player,
                 Text.key(
                         "helixcore.command.contract_failed",
-                        "That did not work. Look at /hx-contracts before you try it again.")));
+                        "That did not work. Look at your contracts on the Group tab before you try it again.")));
         if (safe.isDone()) {
             return safe.join();
         }
@@ -441,7 +443,7 @@ public final class ContractCommands {
                         player,
                         Text.key(
                                         "helixcore.command.no_contract",
-                                        "There is no contract {number} in the list you were shown. Use /hx-contracts.")
+                                        "There is no contract {number} in the list you were shown. Look at the list again.")
                                 .with("number", number))
                 : does.apply(list.groupId(), list.contractIds().get(index));
     }

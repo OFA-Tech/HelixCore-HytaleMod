@@ -34,8 +34,8 @@ class ContractAdminTest {
         assertThat(world.latest().state()).isEqualTo(State.OFFERED);
 
         assertThat(admin.end(CY, "1")).contains("not possible");
-        assertThat(admin.end(CY, "2")).contains("/hx-contracts-all");
-        assertThat(admin.end(ANA, "1")).as("Ana saw no list").contains("/hx-contracts-all");
+        assertThat(admin.end(CY, "2")).contains("list you were shown");
+        assertThat(admin.end(ANA, "1")).as("Ana saw no list").contains("list you were shown");
         assertThat(admin.contracts(CY)).doesNotContain("Ana Clan and Bo Clan");
     }
 
@@ -144,8 +144,8 @@ class ContractAdminTest {
         world.unknownPayment();
         admin.moves(CY);
         assertThat(admin.settle(CY, "1", "yes")).contains("moved", "not-moved");
-        assertThat(admin.settle(CY, "2", "moved")).contains("/hx-item-moves");
-        assertThat(admin.settle(CY, "x", "moved")).contains("/hx-item-moves");
+        assertThat(admin.settle(CY, "2", "moved")).contains("list you were shown");
+        assertThat(admin.settle(CY, "x", "moved")).contains("list you were shown");
         assertThat(world.contracts.unfinishedMoves()).hasSize(1);
     }
 

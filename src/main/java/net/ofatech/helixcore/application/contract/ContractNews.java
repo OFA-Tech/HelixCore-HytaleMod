@@ -124,6 +124,6 @@ public final class ContractNews {
 
     private static String collect(PlayerId reader) {
         return Refusals.said(
-                reader, Text.key("helixcore.news.collect", "Items are waiting: use /hx-contract-collect."));
+                reader, Text.key("helixcore.news.collect", "Items are waiting: collect them on the Group tab."));
     }
 }

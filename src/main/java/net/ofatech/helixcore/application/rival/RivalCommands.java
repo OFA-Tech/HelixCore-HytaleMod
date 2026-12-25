@@ -91,7 +91,7 @@ public final class RivalCommands {
                         admin,
                         Text.key(
                                         "helixcore.rival.no_number",
-                                        "There is no rival {number} in the list you were shown. Use /hx-rivals.")
+                                        "There is no rival {number} in the list you were shown. Look at the list again.")
                                 .with("number", number))
                 : action.apply(listed.get(index));
     }

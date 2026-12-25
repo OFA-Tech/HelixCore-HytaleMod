@@ -73,6 +73,16 @@ class LanguageFilesTest {
     }
 
     @Test
+    void noTextTellsThePlayerToTypeACommand() throws IOException {
+        for (String language : new String[] {"en-US", "pt-BR", "es-ES"}) {
+            var file = java.nio.file.Path.of("src/main/resources/Server/Languages", language, "helixcore.lang");
+            assertThat(java.nio.file.Files.readAllLines(file))
+                    .filteredOn(line -> line.contains("/hx-"))
+                    .isEmpty();
+        }
+    }
+
+    @Test
     void everyKeyIsInAllThreeLanguagesAndTheEnglishMatchesTheCode() throws IOException {
         Map<String, String> used = used();
 

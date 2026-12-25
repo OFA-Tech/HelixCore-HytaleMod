@@ -66,7 +66,7 @@ public final class DuelService implements DuelsApi {
                 challenged,
                 Text.key(
                         "helixcore.duel.challenged",
-                        "You are challenged. /hx-duel-accept to fight; nobody dies of a duel.")));
+                        "You are challenged. To fight: Actions tab, Duel, Duel accept. Nobody dies of a duel.")));
         return Result.success(challenged);
     }
 

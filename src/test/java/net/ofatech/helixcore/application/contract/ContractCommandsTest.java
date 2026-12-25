@@ -22,7 +22,7 @@ class ContractCommandsTest {
 
     @Test
     void signingShowsTheTermsAndBothWaysAroundThemFirst() {
-        assertThat(world.peace("", "")).contains("Ana Clan", "Bo Clan", "/hx-contracts");
+        assertThat(world.peace("", "")).contains("Ana Clan", "Bo Clan", "Group tab");
         assertThat(commands.list(ANA)).startsWith("1. Non-aggression with Bo Clan");
 
         assertThat(commands.sign(ANA, "1"))
@@ -69,9 +69,9 @@ class ContractCommandsTest {
         assertThat(world.contracts.find(second).orElseThrow().state()).isEqualTo(State.OFFERED);
 
         assertThat(commands.withdraw(ANA, "1")).contains("not possible");
-        assertThat(commands.withdraw(ANA, "9")).contains("/hx-contracts");
-        assertThat(commands.withdraw(BO, "1")).as("Bo saw no list").contains("/hx-contracts");
-        assertThat(commands.withdraw(ANA, "one")).contains("/hx-contracts");
+        assertThat(commands.withdraw(ANA, "9")).contains("list you were shown");
+        assertThat(commands.withdraw(BO, "1")).as("Bo saw no list").contains("list you were shown");
+        assertThat(commands.withdraw(ANA, "one")).contains("list you were shown");
     }
 
     @Test
@@ -213,8 +213,8 @@ class ContractCommandsTest {
         assertThat(world.toasts)
                 .hasSize(2)
                 .allMatch(toast -> toast.contains("Bo Clan turned it down"))
-                .anyMatch(toast -> toast.startsWith("1:") && toast.contains("/hx-contract-collect"))
-                .anyMatch(toast -> toast.startsWith("2:") && !toast.contains("/hx-contract-collect"));
+                .anyMatch(toast -> toast.startsWith("1:") && toast.contains("Group tab"))
+                .anyMatch(toast -> toast.startsWith("2:") && !toast.contains("Group tab"));
     }
 
     @Test
@@ -232,7 +232,7 @@ class ContractCommandsTest {
         world.news.joined(DEE);
         assertThat(world.toasts).as("Dee may not collect").isEmpty();
         world.news.joined(ANA);
-        assertThat(world.toasts).singleElement().asString().contains("Ana Clan", "/hx-contract-collect");
+        assertThat(world.toasts).singleElement().asString().contains("Ana Clan", "Group tab");
 
         world.toasts.clear();
         world.groups.disband(ANA, world.ana);
@@ -242,7 +242,7 @@ class ContractCommandsTest {
                 .as("now it is her own")
                 .singleElement()
                 .asString()
-                .contains("/hx-contract-collect");
+                .contains("Group tab");
         assertThat(commands.collect(ANA)).contains("1 stack");
     }
 }

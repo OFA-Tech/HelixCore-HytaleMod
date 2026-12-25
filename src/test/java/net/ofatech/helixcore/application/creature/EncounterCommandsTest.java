@@ -55,7 +55,7 @@ class EncounterCommandsTest {
 
     @Test
     void aStartThatFailsSaysWhy() {
-        assertThat(commands.start(ANA, "Nope")).isEqualTo("There is no encounter Nope. Use /hx-encounters.");
+        assertThat(commands.start(ANA, "Nope")).isEqualTo("There is no encounter Nope. See the Encounters tab.");
         assertThat(commands.start(NOWHERE, "Den")).isEqualTo("You are not in a world.");
         assertThat(encounters.runs).isEmpty();
     }
@@ -107,7 +107,8 @@ class EncounterCommandsTest {
         commands.start(ANA, "Den");
         for (String number : List.of("1", "0", "x")) {
             assertThat(commands.stop(ANA, number))
-                    .isEqualTo("There is no encounter " + number + " in the list you were shown. Use /hx-encounters.");
+                    .isEqualTo(
+                            "There is no encounter " + number + " in the list you were shown. Look at the list again.");
         }
         assertThat(encounters.runs).hasSize(1);
     }

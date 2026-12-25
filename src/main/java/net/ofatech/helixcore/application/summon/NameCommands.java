@@ -608,9 +608,7 @@ public final class NameCommands {
     public String offeredNotice(PlayerId to, String by, Individual creature) {
         return say(
                 to,
-                Text.key(
-                                "helixcore.creature.offered",
-                                "{player} offers {creature}. Accept with /hx-named-accept {player}, or on the Summons tab.")
+                Text.key("helixcore.creature.offered", "{player} offers {creature}. Accept on the Summons tab.")
                         .with("player", by, "creature", shown(to, creature)));
     }
 

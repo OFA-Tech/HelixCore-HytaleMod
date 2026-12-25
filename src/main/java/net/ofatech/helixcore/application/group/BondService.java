@@ -144,7 +144,7 @@ public final class BondService implements BondsApi {
                         to,
                         Text.key(
                                 "helixcore.answer.bond_offer",
-                                "You are offered this bond. /hx-bond-accept to take it."))));
+                                "You are offered this bond. To take it: Actions tab, Bond, Bond accept."))));
         return Result.success(kind);
     }
 
