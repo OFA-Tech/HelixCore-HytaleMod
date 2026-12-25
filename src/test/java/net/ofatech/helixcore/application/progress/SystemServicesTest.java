@@ -462,6 +462,7 @@ class SystemServicesTest {
         Map<String, List<Contribution>> carried = new HashMap<>();
         double[] mana = {3, 0};
         List<String> told = new ArrayList<>();
+        List<String> locked = new ArrayList<>();
         SummonService partners = new SummonService(
                 TestTables.fresh(),
                 new Summoner() {
@@ -483,10 +484,13 @@ class SystemServicesTest {
                     }
 
                     @Override
-                    public void dismiss(PlayerId owner, java.util.UUID body) {}
+                    public void dismiss(PlayerId owner, java.util.UUID body) {
+                        net.ofatech.helixcore.application.Locks.note(locked, "dismiss");
+                    }
 
                     @Override
                     public void dismiss(PlayerId owner) {
+                        net.ofatech.helixcore.application.Locks.note(locked, "dismiss all");
                         out.clear();
                     }
 
@@ -497,11 +501,13 @@ class SystemServicesTest {
 
                     @Override
                     public void passive(PlayerId owner, boolean passive) {
+                        net.ofatech.helixcore.application.Locks.note(locked, "passive");
                         orders.add("passive " + passive);
                     }
 
                     @Override
                     public void recall(PlayerId owner) {
+                        net.ofatech.helixcore.application.Locks.note(locked, "recall");
                         orders.add("recall");
                     }
                 },
@@ -516,6 +522,7 @@ class SystemServicesTest {
                             if (method.getName().equals("set")) {
                                 @SuppressWarnings("unchecked")
                                 List<Contribution> gives = (List<Contribution>) args[2];
+                                net.ofatech.helixcore.application.Locks.note(locked, "powers");
                                 carried.put((String) args[1], gives);
                             }
                             return null;
@@ -535,7 +542,10 @@ class SystemServicesTest {
                         return true;
                     }
                 },
-                (player, title, body) -> told.add(title + ": " + body));
+                (player, title, body) -> {
+                    net.ofatech.helixcore.application.Locks.note(locked, "notice");
+                    told.add(title + ": " + body);
+                });
         Contribution gift = new Contribution.TraitBonus("spell-power", 0.2);
         partners.register(new Summon("cat", "Black Cat", "Cat", Optional.empty(), 1)
                 .withBond(new Summon.Bond(
@@ -574,6 +584,7 @@ class SystemServicesTest {
         assertThat(out).as("it left: the upkeep could not be paid").isEmpty();
         assertThat(carried.get("partner:cat")).isEmpty();
         assertThat(told).containsExactly("Black Cat: You cannot keep it at your side any longer.");
+        assertThat(locked).isEmpty();
     }
 
     @Test
