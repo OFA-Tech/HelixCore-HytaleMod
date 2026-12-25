@@ -14,6 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -97,6 +98,9 @@ public final class AbilityService implements AbilitiesApi {
         final Map<String, Set<String>> sourced = new HashMap<>();
 
         List<InputRecord> inputs = List.of();
+
+        // A charge is on its way to the player's world, and no other press counts until it is back.
+        boolean paying;
 
         /** When each charged ability that is charging now was started; never saved. */
         final Map<String, Instant> charging = new HashMap<>();
@@ -201,6 +205,15 @@ public final class AbilityService implements AbilitiesApi {
         return combos.put(modId, priority, Guard.notNull(combo, "combo").id(), combo);
     }
 
+    private volatile Consumer<String> log = message -> {};
+
+    /**
+     * @param log where energy taken for a use that did not happen is noted
+     */
+    public void log(Consumer<String> log) {
+        this.log = log;
+    }
+
     @Override
     public Result<Ability> grant(PlayerId player, String abilityId) {
         return known(abilityId).map(ability -> {
@@ -286,9 +299,15 @@ public final class AbilityService implements AbilitiesApi {
         }
         Ability ability = known.value();
         Session session = session(player);
+        Instant now;
+        Function<AbilityInstance, Result<AbilityUse>> attempt;
+        Cost due;
         synchronized (session) {
             if (!session.owns(ability.id())) {
                 return Result.failure(notOwned(ability));
+            }
+            if (session.paying) {
+                return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
             }
             if (!session.saved.instance(ability.id()).toggled()) {
                 for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
@@ -300,7 +319,7 @@ public final class AbilityService implements AbilitiesApi {
                     }
                 }
             }
-            Instant now = clock.instant();
+            now = clock.instant();
             Optional<Cost> cost = ability.cost();
             boolean charges = ability.activation() == Activation.CHARGE;
             double charged = 0;
@@ -337,10 +356,8 @@ public final class AbilityService implements AbilitiesApi {
                 double times = charge.tiers().get(tier).costTimes();
                 cost = cost.map(base -> new Cost(base.resource(), base.amount() * times));
             }
-            double available =
-                    cost.map(c -> energy.available(player, c.resource())).orElse(0.0);
-            Result<AbilityUse> result =
-                    AbilityRules.use(ability, session.saved.instance(ability.id()), available, now, cost);
+            attempt = priced(ability, now, cost, charges, charged, tier);
+            Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
             if (!result.isSuccess()) {
                 // A refused press is not an input, so it cannot complete or continue a combo.
                 session.inputs = List.of();
@@ -349,36 +366,76 @@ public final class AbilityService implements AbilitiesApi {
                 }
                 return result;
             }
-            AbilityUse use = charges
-                    ? new AbilityUse(
+            if (result.value().spent().isEmpty()) {
+                return used(player, session, ability, result.value(), now);
+            }
+            due = result.value().spent().get();
+            session.paying = true;
+        }
+        // Without the lock: the charge waits for the player's world, and that world may want this session.
+        boolean paid = false;
+        try {
+            paid = energy.spend(player, due.resource(), due.amount());
+        } finally {
+            if (!paid) {
+                synchronized (session) {
+                    session.paying = false;
+                }
+            }
+        }
+        synchronized (session) {
+            if (!paid) {
+                // The charge itself decides: there is no asking first, which could be out of date.
+                session.inputs = List.of();
+                listeners.forEach(listener -> listener.accept(player));
+                return Result.failure(Error.conflict(
+                        "Ability.NotEnoughEnergy",
+                        ability.id() + " needs " + due.amount() + " " + due.resource() + "."));
+            }
+            session.paying = false;
+            // Read again: what changed meanwhile, such as the mode, is kept.
+            if (sessions.get(player) == session && session.owns(ability.id())) {
+                Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
+                if (result.isSuccess()) {
+                    return used(player, session, ability, result.value(), now);
+                }
+            }
+        }
+        boolean back = energy.spend(player, due.resource(), -due.amount());
+        log.accept(player.value() + " paid " + due.amount() + " " + due.resource() + " for " + ability.id()
+                + ", which could not be used after all; it "
+                + (back ? "was given back." : "could not be given back."));
+        return Result.failure(Error.conflict("Ability.Interrupted", ability.displayName() + " was interrupted."));
+    }
+
+    // What this press does to an instance. Energy is left to the charge.
+    private static Function<AbilityInstance, Result<AbilityUse>> priced(
+            Ability ability, Instant now, Optional<Cost> cost, boolean charges, double charged, int tier) {
+        return instance -> {
+            Result<AbilityUse> result = AbilityRules.use(ability, instance, Double.MAX_VALUE, now, cost);
+            return charges && result.isSuccess()
+                    ? Result.success(new AbilityUse(
                             result.value().instance(),
                             AbilityUse.Kind.RELEASED,
                             result.value().spent(),
                             charged,
-                            tier)
-                    : result.value();
-            // The charge itself decides: what was there a moment ago may be gone.
-            if (use.spent().isPresent()
-                    && !energy.spend(
-                            player,
-                            use.spent().get().resource(),
-                            use.spent().get().amount())) {
-                session.inputs = List.of();
-                listeners.forEach(listener -> listener.accept(player));
-                return Result.failure(
-                        Error.conflict("Ability.NotEnoughEnergy", "Not enough energy for " + ability.id() + "."));
-            }
-            change(
-                    player,
-                    session,
-                    session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)));
-            ability.onUse(player, use);
-            if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
-                signal(player, "ability:" + ability.id());
-                combo(player, session, new InputRecord(ability.id(), now));
-            }
-            return Result.success(use);
+                            tier))
+                    : result;
+        };
+    }
+
+    // With the session's lock held.
+    private Result<AbilityUse> used(PlayerId player, Session session, Ability ability, AbilityUse use, Instant now) {
+        change(
+                player,
+                session,
+                session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)));
+        ability.onUse(player, use);
+        if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
+            signal(player, "ability:" + ability.id());
+            combo(player, session, new InputRecord(ability.id(), now));
         }
+        return Result.success(use);
     }
 
     @Override

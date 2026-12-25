@@ -322,6 +322,7 @@ public final class Main extends JavaPlugin {
             }
         };
         AbilityService abilities = new AbilityService(tables, abilityStore, abilityEnergy, clock);
+        abilities.log(line -> getLogger().at(Level.WARNING).log(line));
         PowerService powers = new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref));
         HytaleCreatureMemory creatureMemory = new HytaleCreatureMemory(getEntityStoreRegistry(), errors);
         getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));

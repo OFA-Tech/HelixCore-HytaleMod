@@ -315,20 +315,141 @@ class AbilityServiceTest {
         assertThat(abilities.useSlot(ANA, 3).isSuccess()).isTrue();
     }
 
+    // A world thread that wants the player's abilities while the charge waits for it.
+    private void elsewhere(Runnable work) {
+        try {
+            java.util.concurrent.CompletableFuture.runAsync(work, task -> new Thread(task).start())
+                    .get(2, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new AssertionError("waited for, or failed, on another thread", e);
+        }
+    }
+
+    private void kickGranted() {
+        abilities.grant(ANA, "demo:kick");
+    }
+
+    @Test
+    void nothingIsLockedWhileAChargeWaitsForTheWorld() {
+        kickGranted();
+        energy.during = () -> elsewhere(() -> abilities.of(ANA));
+
+        assertThat(abilities.use(ANA, "demo:kick").isSuccess()).isTrue();
+        assertThat(energy.asked).as("the charge itself decides").isZero();
+    }
+
+    @Test
+    void aPressWhileAChargeWaitsIsNeitherChargedNorUsed() {
+        kickGranted();
+        abilities.grant(ANA, "demo:jab");
+        List<String> refused = new ArrayList<>();
+        energy.during = () -> elsewhere(() -> {
+            refused.add(abilities.use(ANA, "demo:kick").error().code());
+            refused.add(abilities.use(ANA, "demo:jab").error().code());
+        });
+
+        assertThat(abilities.use(ANA, "demo:kick").isSuccess()).isTrue();
+
+        assertThat(refused).containsExactly("Ability.Busy", "Ability.Busy");
+        assertThat(energy.amounts.get("mana")).isEqualTo(70.0);
+        assertThat(log).containsExactly("demo:kick PRESSED");
+        assertThat(abilities.use(ANA, "demo:jab").isSuccess()).isTrue();
+    }
+
+    @Test
+    void anAbilityLostWhileItsChargeWaitedGivesTheEnergyBackAndSaysSo() {
+        kickGranted();
+        List<String> told = new ArrayList<>();
+        abilities.log(told::add);
+        energy.during = () -> elsewhere(() -> abilities.revoke(ANA, "demo:kick"));
+
+        assertThat(abilities.use(ANA, "demo:kick").error().code()).isEqualTo("Ability.Interrupted");
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+        assertThat(log).isEmpty();
+        assertThat(told).singleElement().asString().contains("30.0 mana", "given back", "demo:kick");
+    }
+
+    @Test
+    void aPlayerWhoLeftWhileTheChargeWaitedIsNotGivenTheAbility() {
+        kickGranted();
+        List<String> told = new ArrayList<>();
+        abilities.log(told::add);
+        energy.during = () -> {
+            abilities.forget(ANA);
+            // Gone, so nothing can be given back.
+            energy.during = () -> energy.refuses = true;
+        };
+
+        assertThat(abilities.use(ANA, "demo:kick").error().code()).isEqualTo("Ability.Interrupted");
+
+        assertThat(log).isEmpty();
+        assertThat(store.load(ANA).instance("demo:kick").mastery()).isZero();
+        assertThat(told).singleElement().asString().contains("could not be given back");
+    }
+
+    @Test
+    void aChargeThatFailsOrIsRefusedLeavesThePlayerFreeToPressAgain() {
+        kickGranted();
+        energy.during = () -> {
+            throw new IllegalStateException("the world broke");
+        };
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> abilities.use(ANA, "demo:kick"))
+                .hasMessage("the world broke");
+        energy.refuses = true;
+        assertThat(abilities.use(ANA, "demo:kick").error().code()).isEqualTo("Ability.NotEnoughEnergy");
+        energy.refuses = false;
+
+        assertThat(abilities.use(ANA, "demo:kick").isSuccess()).isTrue();
+    }
+
+    @Test
+    void whatChangedWhileTheChargeWaitedIsKept() {
+        abilities.register(new Ability("demo:beam", Activation.PRESS) {
+            @Override
+            public Optional<Cost> cost() {
+                return Optional.of(new Cost("mana", 10));
+            }
+
+            @Override
+            public List<String> modes() {
+                return List.of("Single", "Chain");
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {}
+        });
+        abilities.grant(ANA, "demo:beam");
+        energy.during = () -> elsewhere(() -> abilities.nextMode(ANA, "demo:beam"));
+
+        assertThat(abilities.use(ANA, "demo:beam").isSuccess()).isTrue();
+
+        assertThat(abilities.mode(ANA, "demo:beam")).isEqualTo("Chain");
+    }
+
     private static final class FakeEnergy implements Energy {
 
         final Map<String, Double> amounts = new HashMap<>();
 
         @Override
         public double available(PlayerId player, String resource) {
+            asked++;
             return amounts.getOrDefault(resource, 0.0);
         }
 
         boolean refuses;
+        int asked;
+        // What happens elsewhere while the next charge waits for the player's world.
+        Runnable during;
 
         @Override
         public boolean spend(PlayerId player, String resource, double amount) {
-            if (refuses) {
+            Runnable meanwhile = during;
+            during = null;
+            if (meanwhile != null) {
+                meanwhile.run();
+            }
+            if (refuses || (amount > 0 && amounts.getOrDefault(resource, 0.0) < amount)) {
                 return false;
             }
             amounts.merge(resource, -amount, Double::sum);
