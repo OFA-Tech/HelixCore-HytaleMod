@@ -436,6 +436,12 @@ class NamedSummonTest {
         everySecond();
 
         assertThat(asked).hasSize(2);
+
+        // In the game each share runs later, on a world thread, where nothing else would catch it.
+        List<Runnable> later = new ArrayList<>();
+        summons.tick((player, work) -> later.add(work));
+        later.forEach(Runnable::run);
+        assertThat(asked).hasSize(4);
     }
 
     @Test
