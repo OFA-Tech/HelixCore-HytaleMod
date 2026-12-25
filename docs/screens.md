@@ -16,7 +16,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-adopted` | All groups | creature name cards | admin right | had |
 | `/hx-adopted-give <name> <to>` | Actions > Adopted | Choose "Adopted give", fill in, Run | admin right | built |
 | `/hx-adopted-release <name>` | All groups | Release (ownerless creature) | admin right | had |
-| `/hx-adopted-revive <name>` | All groups | Revive (dead creature) | admin right | built |
+| `/hx-adopted-revive <name or start of id>` | All groups | Revive (dead creature) | admin right | built |
 | `/hx-afflict <affliction>` | Actions > Afflict | Choose "Afflict", fill in, Run | admin right | built |
 | `/hx-age` | Actions > Age | Choose "Age", Run |  | built |
 | `/hx-age-add <age> <days>` | Actions > Age | Choose "Age add", fill in, Run | admin right | built |
@@ -120,7 +120,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-named-give <name> <player>` | Summons | Choose player, then Give |  | had |
 | `/hx-named-give-group <name> <group>` | Summons | Give to group |  | had |
 | `/hx-named-release <name>` | Summons | Release (twice) |  | had |
-| `/hx-named-revive <name>` | Summons | Revive (twice) |  | built |
+| `/hx-named-revive <name or start of id>` | Summons | Revive (twice) |  | built |
 | `/hx-named-rename <name> <new-name>` | Summons | Rename |  | had |
 | `/hx-partners <order>` | Actions > Partner | Choose "Partners", fill in, Run |  | built |
 | `/hx-places` | Travel | the tab itself |  | had |

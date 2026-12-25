@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.summon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -1690,6 +1691,7 @@ class AdoptedCreatureTest {
 
     private final Map<PlayerId, Integer> essence = new HashMap<>();
     private Runnable beforeTake = () -> {};
+    private Runnable afterTake = () -> {};
 
     private void revival() {
         summons.revival(
@@ -1702,6 +1704,9 @@ class AdoptedCreatureTest {
                         return false;
                     }
                     essence.merge(player, -cost.count(), Integer::sum);
+                    Runnable then = afterTake;
+                    afterTake = () -> {};
+                    then.run();
                     return true;
                 },
                 () -> java.time.Duration.ofMinutes(10),
@@ -1774,6 +1779,49 @@ class AdoptedCreatureTest {
         assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.NotSaved");
         assertThat(essence.get(ANA)).isEqualTo(50);
         assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void aCrashBeforeTheFirstSaveLeavesItDeadWithNothingTaken() {
+        Individual dead = dead();
+        duringSave = BROKEN_RECORD;
+
+        assertThatThrownBy(() -> summons.revive(ANA, dead.id())).hasMessage("this record cannot be written");
+        start();
+
+        assertThat(summons.find(dead.id()).orElseThrow()).isEqualTo(dead);
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void aCrashAfterPayingAndBeforeTheCallLeavesItAliveToBeCalled() {
+        Individual dead = dead();
+        afterTake = BROKEN_RECORD;
+
+        assertThatThrownBy(() -> summons.revive(ANA, dead.id())).hasMessage("this record cannot be written");
+        start();
+
+        assertThat(summons.find(dead.id()).orElseThrow().diedAt()).isNull();
+        assertThat(essence.get(ANA)).isEqualTo(30);
+        assertThat(loaded).isEmpty();
+        assertThat(code(summons.call(ANA, dead.id()))).isEmpty();
+        assertThat(loaded).hasSize(1);
+    }
+
+    @Test
+    void aRevivalWithNoWorldForItLeavesItAliveAndAway() {
+        Individual dead = dead();
+        room = false;
+
+        assertThat(code(summons.revive(ANA, dead.id()))).isEmpty();
+
+        assertThat(files.get(dead.id()).diedAt()).isNull();
+        assertThat(files.get(dead.id()).body()).isNull();
+        assertThat(loaded).isEmpty();
+        assertThat(essence.get(ANA)).isEqualTo(30);
+        room = true;
+        assertThat(code(summons.call(ANA, dead.id()))).isEmpty();
     }
 
     @Test

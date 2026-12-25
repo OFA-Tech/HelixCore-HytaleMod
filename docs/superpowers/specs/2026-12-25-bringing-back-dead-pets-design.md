@@ -1,6 +1,6 @@
 # Bringing back dead pets
 
-Design only. Approved by the owner (2026-12-25): a dead pet can come back, for a cost and after a wait, both set by admins. Everything marked **[call]** is mine and waits for the lead.
+Built. Approved by the owner (2026-12-25): a dead pet can come back, for a cost and after a wait, both set by admins. The open choices were settled by the lead the same day.
 
 ## Which creatures
 
@@ -21,14 +21,14 @@ Only adopted creatures can be dead: a death writes `diedAt` on an adopted record
 | Group's creature | A member with `CREATURES` | The member who revives it |
 | Any, by an admin | An admin, at once | Nobody, and no wait |
 
-- **Wait [call]:** 10 minutes from `diedAt`, on the clock, so time with the server off counts. Creatures that are already dead count from their recorded death.
-- **Cost [call]:** 20 Life Essence (`Ingredient_Life_Essence`, **[verify]** in the 0.8.3 assets). Admins set the item and the amount; 0 is free.
+- **Wait:** 10 minutes from `diedAt`, on the clock, so time with the server off counts. Creatures that are already dead count from their recorded death.
+- **Cost:** 20 Life Essence (`Ingredient_Life_Essence`, in the 0.8.3 assets). Admins set the item and the amount; an empty item or 0 is free.
 - Reviving takes two presses, and the first says the price.
 - A refusal says what is missing: the time left, or the items.
 
 ## What comes back
 
-The same record: id, name, level, memory, ties, fields, owner or group. `diedAt` is cleared and it gets a new body id. No copy is ever made, and what the body carried or dropped is not given back.
+The same record: id, name, level, memory, ties, fields, owner or group. `diedAt` is cleared and it gets a new body id. The record (format 4) also counts its revivals. No copy is ever made, and what the body carried or dropped is not given back.
 
 ## Limits while one is dead
 
@@ -59,16 +59,16 @@ Every gap favours the player: nothing is ever paid with nothing back, and there 
 
 ## How long dead records are kept
 
-**[call]** Until the owner releases them, with no time limit and no automatic dropping. The individuals design said that at the server limit the oldest dead entry is dropped (not built). With revival that would silently delete a pet somebody means to pay for, so I recommend removing the rule: at the limit, adopting is refused, and the refusal says so.
+Until the owner releases them, with no time limit and no automatic dropping. At the server limit adopting is refused, and the refusal says so.
 
-## Drops: a choice to make
+## Drops
 
-A revived creature that dies again drops its loot again, so revive-and-kill can farm it for the price of the revival. **[call]** An adopted creature drops nothing when it dies. That also changes what happens today, at the first death. **[game]** Whether the drops can be stopped is not yet checked.
+A first death drops as normal. A revived creature drops nothing when it dies again, so revive-and-kill cannot farm it. The revival count on the record carries this across a restart, a gift, a group ending, and a release followed by adopting again. **[game]** Not yet seen working in game.
 
 ## Screens, command, API
 
 - A Revive button on a dead creature's card (Summons tab, Group tab, and the admin's list), showing the price or the time left.
-- `/hx-named-revive <name>` and `/hx-adopted-revive <id>` (admin), with their rows in `docs/screens.md` and on the Actions tab.
+- `/hx-named-revive <name or start of id>` and `/hx-adopted-revive <name or start of id>` (admin), with their rows in `docs/screens.md` and on the Actions tab.
 - `api.individuals().revive(id)`: skips wait and cost, never the limits, like `give` skips the accept. A new change kind, `REVIVED`.
 - Other mods can read and change the wait and the cost per creature, or refuse, with their own reason.
 - en-US, pt-BR, es-ES.
