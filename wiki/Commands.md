@@ -134,6 +134,11 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 
 `<name>` is the name, or the first 8 characters of the id when two of yours share a name.
 
+The `hx-named` commands also act on a creature an admin adopted for you. Until you name it, it is called by its kind
+and the first 8 characters of its id, such as `"Boar 1a2b3c4d"`. Sending it away, or calling it from somewhere else,
+asks first: it comes back as a new body, so what the old one carried is lost. Releasing it leaves it in the world as a
+wild one if it is loaded.
+
 ### Groups
 
 With several groups, these commands act on the group you selected; that is your main group until you select another.
@@ -249,6 +254,9 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-summon-name-reset <player> <name>` | Takes a summon's name away. Use it twice within 30 seconds. The server log says who did it |
+| `/hx-adopt <owner>` | Adopts the creature you look at for a player, or `nobody`. The first use shows its kind, level and how many players it remembers; use it again within 30 seconds to adopt that one |
+| `/hx-adopted` | Lists the adopted creatures and their owners |
+| `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
 
 ## Keys

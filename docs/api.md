@@ -180,7 +180,13 @@ A named summon is a summon with a record of its own: `name` turns one unnamed su
 `Individual`, `rename`, `call`, `sendAway` and `release` act on it, and `resetName` is for admins. A name is one line
 of at most 32 characters: letters, combining marks, digits, spaces, apostrophes, full stops and hyphens, with at least
 one letter or digit. Characters that are drawn as nothing (fillers, joiners, variation selectors) are not. Nothing else is allowed, and every way in checks it the same. `listen` hears records being
-made, changed and ended.
+made, changed, died and ended.
+
+`adopt` makes a record of any loaded creature, for a player or for nobody; it is for admins and mods, not a way for
+players to tame. An adopted creature has a `role` instead of a `summonId`, may have no `owner` and may have no `name`,
+so do not assume any of the three. A summon kind's limit does not count it; the server's record limit does. It stays
+out across a restart, `sendAway` removes its body and `call` makes a new one, so what a mod put on the body is lost. A
+dead one keeps its record with `diedAt`, and `call` refuses it. `releaseUnowned` is for admins and checks nothing.
 
 The methods that change something save a file and may wait for a world, so do not call them on a world thread. They
 check that the record is the owner's you pass, not who is asking: your mod checks that. `resetName` checks nothing; the server log says which class called it.
@@ -276,6 +282,9 @@ show what would happen, ask again, and when that changed in between, show it aga
 | `groups().main` | that a hidden membership made main is shown to everybody |
 | `contracts().sign` | the terms, what each side loses if it breaks them, and that it is then binding |
 | `contracts().cancel`, `withdraw`, `cancelByAdmin`, `settle` | what returns to whom; a `cancel` the other side already asked for is final |
+| `individuals().adopt` | the creature's kind, level and how many it remembers, and whose it becomes; then adopt that same one |
+| `individuals().sendAway`, `call` of an adopted creature that has a body | that what the body carries is lost |
+| `individuals().releaseUnowned` | that the record is gone for good |
 | `individuals().release`, `rivals().end`, `forget`, `bonds().end` | that what is named is gone for good |
 | `individuals().resetName` | the name that is lost |
 | `progress().respec` | every node of the tree and what it gave; skill points come back, energy and item prices do not |

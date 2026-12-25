@@ -107,6 +107,10 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 |---|---|---|
 | A name in quotes is read without them | `/hx-summon-name <summon> "Old Rex"`, then `/hx-named-call "Old Rex"` | Make the name the command's greedy last argument |
 | A late answer arrives once | Press Call in the hub, then close it, open accessories, or change world at once | Look at what `onDismiss` saw |
+| `/hx-adopt` finds the creature you look at, and the tab lists the ones around you | Look at a boar, use it twice; press Look around with several near | `HytaleAdopted.lookedAt` and `near` |
+| The role's translated name is shown | Adopt one with the game in Portuguese | Compare the key `server.npcRoles.<role>.name` with the game's files |
+| An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
+| An adopted creature's death is recorded | Kill one, then `/hx-adopted` | the death system in `HytaleAdopted` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
 
 ## Before release
