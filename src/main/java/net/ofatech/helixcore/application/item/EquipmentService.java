@@ -114,6 +114,7 @@ public final class EquipmentService implements ItemsApi {
                 .toList();
         boolean taken = false;
         boolean raced = false;
+        boolean unsaved = false;
         boolean kept = false;
         try {
             taken = wanted.isEmpty() || items.takeAll(player, wanted);
@@ -122,8 +123,8 @@ public final class EquipmentService implements ItemsApi {
                     // Two presses at once: only the first finds the level it counted from.
                     raced = level(player, itemId) != next - 1;
                     if (!raced) {
-                        levels.save(player, levels.load(player).with(itemId, next));
-                        kept = true;
+                        kept = levels.trySave(player, levels.load(player).with(itemId, next));
+                        unsaved = !kept;
                         // What the item gives changed without the item changing: look again from nothing.
                         seen.remove(player);
                     }
@@ -139,6 +140,9 @@ public final class EquipmentService implements ItemsApi {
                     LostRefund.giveBack(items, player, wanted, paidFor, log);
                 }
             }
+        }
+        if (unsaved) {
+            return "That could not be saved, so nothing was done.";
         }
         if (!kept) {
             return raced ? itemId + " is being worked on." : "The items for level " + next + " could not be taken.";

@@ -333,8 +333,13 @@ public final class ProgressService implements ProgressApi {
             synchronized (this) {
                 bought = tree.bought(nodeId, skills(player), who);
                 if (bought.isSuccess()) {
-                    saveSkills(player, bought.value());
-                    kept = true;
+                    kept = skillStore.trySave(player, bought.value());
+                    if (kept) {
+                        skills.put(player, bought.value());
+                    } else {
+                        bought = Result.failure(
+                                Error.failure("Skills.NotSaved", "That could not be saved, so nothing was done."));
+                    }
                 }
             }
             if (kept) {
