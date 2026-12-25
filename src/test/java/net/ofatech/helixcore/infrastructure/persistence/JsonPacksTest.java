@@ -268,7 +268,7 @@ class JsonPacksTest {
                     {"id": "a", "name": "A", "ranks": ["cub", "alpha"], "permissions": {"kick": "betta"}},
                     {"id": "b", "name": "B", "ranks": ["cub", "alpha"], "permissions": {"fly": "cub"}},
                     {"id": "c", "name": "C", "ranks": ["cub", "alpha"], "war": true, "permissions": {"invite": "cub"}},
-                    {"id": "d", "name": "D", "ranks": ["alpha"]}]}""");
+                    {"id": "d", "name": "D", "ranks": ["alpha"], "friendlyFire": true}]}""");
 
         assertThat(problems).hasSize(2);
         assertThat(problems.get(0)).startsWith("types.json: groupTypes[0]").contains("betta");
@@ -278,6 +278,7 @@ class JsonPacksTest {
                 .toList();
         assertThat(types).extracting(type -> type.id()).containsExactly("c", "d");
         assertThat(types).extracting(type -> type.war()).containsExactly(true, false);
+        assertThat(types).extracting(type -> type.friendlyFire()).containsExactly(false, true);
         assertThat(types.get(0).permissions())
                 .containsExactly(Map.entry(net.ofatech.helixcore.domain.model.group.Group.Permission.INVITE, "cub"));
         assertThat(types.get(1).permissions()).isEmpty();
@@ -528,7 +529,8 @@ class JsonPacksTest {
         assertThat(packs.load("perks.json", """
                 {"groupPerks": [{"id": "demo:pack", "name": "Pack", "type": "pack", "minLevel": 3,
                   "minOnline": 2, "minNearby": 1, "radius": 12.5, "minRank": "alpha", "nearbyCap": 4,
-                  "minDays": 7}]}""")).isEmpty();
+                  "minDays": 7, "gives": [{"trait": "speed", "value": 2}],
+                  "perNearby": [{"trait": "power", "base": 1.5, "perPoint": 0.5}]}]}""")).isEmpty();
 
         var perk = only(net.ofatech.helixcore.domain.model.group.Group.Perk.class);
         assertThat(perk.id()).isEqualTo("demo:pack");
@@ -537,6 +539,11 @@ class JsonPacksTest {
                 .containsExactly(3, 2, 1, 4, 7);
         assertThat(perk.radius()).isEqualTo(12.5);
         assertThat(perk.minRank()).isEqualTo("alpha");
+        assertThat(perk.gives())
+                .containsExactly(new net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus("speed", 2));
+        assertThat(perk.perNearby())
+                .containsExactly(
+                        new net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling("power", 1.5, 0.5));
     }
 
     @Test

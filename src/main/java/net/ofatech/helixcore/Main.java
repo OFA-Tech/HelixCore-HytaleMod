@@ -2260,7 +2260,7 @@ public final class Main extends JavaPlugin {
                         getDataDirectory().resolve("homes.json"),
                         errors),
                 places,
-                rooms,
+                rooms.rooms(),
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body),

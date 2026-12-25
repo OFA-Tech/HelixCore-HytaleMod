@@ -20,8 +20,6 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -30,7 +28,7 @@ import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
-import net.ofatech.helixcore.domain.model.world.HomeRules;
+import net.ofatech.helixcore.application.world.Houses;
 import net.ofatech.helixcore.domain.ports.Rooms;
 import org.joml.Vector3d;
 import org.joml.Vector3i;
@@ -39,7 +37,7 @@ import org.joml.Vector3i;
  * Reads houses from the blocks of the world, keeps townspeople in them, and hears beds being placed, used and
  * broken.
  */
-public final class HytaleHomes implements Rooms {
+public final class HytaleHomes {
 
     /** What the three systems tell the homes. */
     public interface Listener {
@@ -63,86 +61,84 @@ public final class HytaleHomes implements Rooms {
         this.tell = tell;
     }
 
-    @Override
-    public HomeRules.Room look(String worldName, int x, int y, int z, HomeRules rules) {
-        World world = Universe.get().getWorld(worldName);
-        if (world == null) {
-            return new HomeRules.Room(new HashSet<>(), new HashMap<>(), false, 0, 0, 0);
-        }
-        return rules.walk(x, y, z, (bx, by, bz) -> {
-            int block = HytaleConstructs.block(world, bx, by, bz);
-            if (block == BlockType.EMPTY_ID) {
-                return null;
-            }
-            BlockType type = BlockType.getAssetMap().getAsset(block);
-            return type == null || type.getId() == null ? "" : type.getId();
-        });
+    /** @return the houses of this server's worlds */
+    public Rooms rooms() {
+        return new Houses<>(new Land(), errors);
     }
 
-    @Override
-    public Optional<UUID> settle(String worldName, int x, int y, int z, String role) {
-        World world = Universe.get().getWorld(worldName);
-        if (world == null) {
-            return Optional.empty();
+    private static final class Land implements Houses.Land<World> {
+
+        @Override
+        public World world(String name) {
+            return Universe.get().getWorld(name);
         }
-        try {
+
+        @Override
+        public int air() {
+            return BlockType.EMPTY_ID;
+        }
+
+        @Override
+        public int block(World world, int x, int y, int z) {
+            return HytaleConstructs.block(world, x, y, z);
+        }
+
+        @Override
+        public String id(int block) {
+            BlockType type = BlockType.getAssetMap().getAsset(block);
+            return type == null ? null : type.getId();
+        }
+
+        @Override
+        public Optional<UUID> spawn(World world, String role, double x, double y, double z) {
             Store<EntityStore> store = world.getEntityStore().getStore();
-            var spawned =
-                    NPCPlugin.get().spawnNPC(store, role, null, new Vector3d(x + 0.5, y, z + 0.5), new Rotation3f());
+            var spawned = NPCPlugin.get().spawnNPC(store, role, null, new Vector3d(x, y, z), new Rotation3f());
             if (spawned == null) {
                 return Optional.empty();
             }
             UUIDComponent id = store.getComponent(spawned.first(), UUIDComponent.getComponentType());
             return Optional.ofNullable(id).map(UUIDComponent::getUuid);
-        } catch (RuntimeException e) {
-            errors.accept("Could not move a " + role + " into a home", e);
-            return Optional.empty();
         }
-    }
 
-    @Override
-    public boolean keep(String worldName, int x, int y, int z, UUID entity, int farthest) {
-        World world = Universe.get().getWorld(worldName);
-        if (world == null) {
-            return true;
+        @Override
+        public boolean exists(World world, UUID entity) {
+            return ref(world, entity) != null;
         }
-        try {
-            Ref<EntityStore> ref = world.getEntityStore().getRefFromUUID(entity);
-            if (ref == null || !ref.isValid()) {
-                return false;
-            }
+
+        @Override
+        public Optional<double[]> at(World world, UUID entity) {
+            Ref<EntityStore> ref = ref(world, entity);
+            TransformComponent at =
+                    ref == null ? null : ref.getStore().getComponent(ref, TransformComponent.getComponentType());
+            return Optional.ofNullable(at)
+                    .map(it -> new double[] {it.getPosition().x, it.getPosition().y, it.getPosition().z});
+        }
+
+        @Override
+        public void move(World world, UUID entity, double x, double y, double z) {
+            Ref<EntityStore> ref = ref(world, entity);
             Store<EntityStore> store = ref.getStore();
             TransformComponent at = store.getComponent(ref, TransformComponent.getComponentType());
-            if (at != null && at.getPosition().distance(new Vector3d(x + 0.5, y, z + 0.5)) > farthest) {
-                store.putComponent(
-                        ref,
-                        Teleport.getComponentType(),
-                        new Teleport(new Vector3d(x + 0.5, y, z + 0.5), at.getRotation()));
-            }
-            return true;
-        } catch (RuntimeException e) {
-            // Not knowing is not the same as gone: a second townsperson must never be spawned by mistake.
-            errors.accept("Could not look for the townsperson of a home", e);
-            return true;
+            store.putComponent(ref, Teleport.getComponentType(), new Teleport(new Vector3d(x, y, z), at.getRotation()));
         }
-    }
 
-    @Override
-    public void dismiss(String worldName, UUID entity) {
-        World world = Universe.get().getWorld(worldName);
-        if (world == null) {
-            return;
+        @Override
+        public void later(World world, Runnable task) {
+            world.execute(task);
         }
-        world.execute(() -> {
-            try {
-                Ref<EntityStore> ref = world.getEntityStore().getRefFromUUID(entity);
-                if (ref != null && ref.isValid()) {
-                    ref.getStore().removeEntity(ref, RemoveReason.REMOVE);
-                }
-            } catch (RuntimeException e) {
-                errors.accept("Could not send a townsperson away", e);
+
+        @Override
+        public void remove(World world, UUID entity) {
+            Ref<EntityStore> ref = ref(world, entity);
+            if (ref != null) {
+                ref.getStore().removeEntity(ref, RemoveReason.REMOVE);
             }
-        });
+        }
+
+        private static Ref<EntityStore> ref(World world, UUID entity) {
+            Ref<EntityStore> ref = world.getEntityStore().getRefFromUUID(entity);
+            return ref != null && ref.isValid() ? ref : null;
+        }
     }
 
     /** Hears a home block being placed: the room is looked at once the block is there. */
