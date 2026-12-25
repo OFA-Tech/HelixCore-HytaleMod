@@ -27,13 +27,25 @@ final class Factions implements FactionsApi {
         this.groups = groups;
     }
 
-    /** Takes in the saved factions, without the member groups that are gone; called once the groups are read. */
-    void load(List<Faction> saved) {
+    /**
+     * Takes in the saved factions, without the member groups that are gone; called once the groups are read.
+     *
+     * @return a line for each group and faction left out
+     */
+    List<String> load(List<Faction> saved) {
+        List<String> left = new ArrayList<>();
         for (Faction faction : saved) {
-            List<String> gone = faction.joined().keySet().stream()
-                    .filter(id -> groups.find(id).isEmpty() || of(id).isPresent())
-                    .toList();
+            List<String> gone = new ArrayList<>();
+            for (String id : faction.joined().keySet()) {
+                boolean missing = groups.find(id).isEmpty();
+                if (missing || of(id).isPresent()) {
+                    gone.add(id);
+                    left.add("Left group " + id + " out of the saved faction " + faction.name() + ": it "
+                            + (missing ? "no longer exists." : "is already in another faction."));
+                }
+            }
             if (faction.joined().size() - gone.size() < 2) {
+                left.add("Left out the saved faction " + faction.name() + ": it has fewer than two groups.");
                 continue;
             }
             for (String id : gone) {
@@ -41,6 +53,7 @@ final class Factions implements FactionsApi {
             }
             all.put(faction.id(), faction);
         }
+        return left;
     }
 
     boolean named(String name) {

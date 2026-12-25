@@ -256,6 +256,80 @@ class FactionTest {
     }
 
     @Test
+    void whatIsLeftOutOfASavedFactionIsSaid() {
+        Faction pact = three();
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                store.saved.groups().stream().filter(g -> !g.id().equals(ana)).toList(),
+                List.of(),
+                Map.of(),
+                store.saved.factions());
+        List<String> said = new ArrayList<>();
+
+        start().announce(Runnable::run, (message, cause) -> said.add(message));
+
+        assertThat(said).singleElement().asString().contains(pact.name(), ana, "no longer exists");
+    }
+
+    @Test
+    void aSavedFactionWithOneGroupLeftIsSaidToBeGone() {
+        pact();
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                store.saved.groups().stream().filter(g -> !g.id().equals(bo)).toList(),
+                List.of(),
+                Map.of(),
+                store.saved.factions());
+        List<String> said = new ArrayList<>();
+
+        GroupService restarted = start();
+        restarted.announce(Runnable::run, (message, cause) -> said.add(message));
+
+        assertThat(restarted.factions().all()).isEmpty();
+        assertThat(said).hasSize(2).anyMatch(line -> line.contains("Pact") && line.contains("fewer than two"));
+    }
+
+    @Test
+    void anAdminEndingAFactionIsSavedAndTold() {
+        Faction pact = pact();
+        heard.clear();
+
+        factions.end(pact.id()).value();
+
+        assertThat(store.saved.factions()).isEmpty();
+        assertThat(heard).containsExactly("ENDED");
+    }
+
+    @Test
+    void aNewLeadIsSavedAndTold() {
+        pact();
+        heard.clear();
+
+        Faction next = factions.lead(ANA, ana, bo).value();
+
+        assertThat(store.saved.factions()).containsExactly(next);
+        assertThat(heard).containsExactly("LEAD");
+    }
+
+    @Test
+    void ofTwoGroupsThatJoinedTogetherTheSameOneAlwaysLeads() {
+        pact();
+        factions.invite(ANA, ana, cy, "").value();
+        factions.accept(CY, cy, ana).value();
+
+        // Both bo and cy joined at the same moment as each other: the clock has not moved.
+        assertThat(factions.leave(ANA, ana).value().lead()).isEqualTo(bo.compareTo(cy) < 0 ? bo : cy);
+    }
+
+    @Test
+    void offersOfAndToAGroupThatIsGoneGoWithIt() {
+        factions.invite(ANA, ana, bo, "Pact").value();
+        factions.invite(CY, cy, ana, "Coven").value();
+
+        groups.disband(ANA, ana).value();
+
+        assertThat(factions.invites(BO, bo)).isEmpty();
+    }
+
+    @Test
     void aGroupOfAFactionThatCouldNotBeReadJoinsNoOther() {
         store.heldBack.add(ana);
 

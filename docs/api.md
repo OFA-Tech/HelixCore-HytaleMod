@@ -191,6 +191,9 @@ itself whether it joins or `leave`s; only the leading group can invite, `remove`
 call the player needs the group's permission for relationships. A faction with one group left ends, and `end` ends
 one for admins. `onChange` tells what happened once it is saved.
 
+Factions have no effect on wars or other relationships yet: every group is still its own side. That comes before
+the first release with factions.
+
 ## Calendar (`api.calendar()`)
 
 `kept()` says whether a pack gave the server a calendar, `seasons()` lists its seasons with their days, and

@@ -107,6 +107,8 @@ public final class GroupService implements GroupsApi {
     }
 
     private UnaryOperator<String> sideRule = UnaryOperator.identity();
+    /** What loading left out, until there is somewhere to say it. */
+    private List<String> leftOut;
 
     /**
      * @param store where groups are kept between server runs; read once, here
@@ -126,7 +128,7 @@ public final class GroupService implements GroupsApi {
         long loaded = clock.instant().getEpochSecond();
         SavedGroups saved = store.load();
         saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
-        factions.load(saved.factions());
+        leftOut = factions.load(saved.factions());
         relations = new Relations(saved.relations().stream()
                 .filter(relation -> isSide(relation.first()) && isSide(relation.second()))
                 .toList());
@@ -1038,6 +1040,8 @@ public final class GroupService implements GroupsApi {
     public void announce(Executor executor, BiConsumer<String, Throwable> errors) {
         announcer = Guard.notNull(executor, "executor");
         listenerErrors = Guard.notNull(errors, "errors");
+        leftOut.forEach(line -> errors.accept(line, null));
+        leftOut = List.of();
     }
 
     /** Runs after a group gets a new lead, off the game's threads; contracts keep who to give its items to. */
