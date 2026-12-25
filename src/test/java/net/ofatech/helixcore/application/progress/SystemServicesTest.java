@@ -446,8 +446,8 @@ class SystemServicesTest {
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
-                    public boolean spawn(PlayerId owner, String summonId, String role) {
-                        out.merge(summonId, 1, Integer::sum);
+                    public boolean spawn(PlayerId owner, Call call) {
+                        out.merge(call.summonId(), 1, Integer::sum);
                         return true;
                     }
 
@@ -455,6 +455,15 @@ class SystemServicesTest {
                     public int active(PlayerId owner, String summonId) {
                         return out.getOrDefault(summonId, 0);
                     }
+
+                    @Override
+                    public java.util.List<Out> out(PlayerId owner, String summonId) {
+                        return java.util.Collections.nCopies(
+                                out.getOrDefault(summonId, 0), new Out(java.util.UUID.randomUUID(), null, true));
+                    }
+
+                    @Override
+                    public void dismiss(PlayerId owner, java.util.UUID body) {}
 
                     @Override
                     public void dismiss(PlayerId owner) {
@@ -539,8 +548,8 @@ class SystemServicesTest {
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
-                    public boolean spawn(PlayerId owner, String summonId, String role) {
-                        out.merge(summonId, 1, Integer::sum);
+                    public boolean spawn(PlayerId owner, Call call) {
+                        out.merge(call.summonId(), 1, Integer::sum);
                         return true;
                     }
 
@@ -548,6 +557,15 @@ class SystemServicesTest {
                     public int active(PlayerId owner, String summonId) {
                         return out.getOrDefault(summonId, 0);
                     }
+
+                    @Override
+                    public java.util.List<Out> out(PlayerId owner, String summonId) {
+                        return java.util.Collections.nCopies(
+                                out.getOrDefault(summonId, 0), new Out(java.util.UUID.randomUUID(), null, true));
+                    }
+
+                    @Override
+                    public void dismiss(PlayerId owner, java.util.UUID body) {}
 
                     @Override
                     public void dismiss(PlayerId owner) {

@@ -104,7 +104,7 @@ class AddonClashTest {
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
-                    public boolean spawn(PlayerId owner, String summonId, String role) {
+                    public boolean spawn(PlayerId owner, Call call) {
                         return false;
                     }
 
@@ -117,6 +117,14 @@ class AddonClashTest {
                     public void bind(String summonId, double leash, double sharedDamage) {
                         leashes.add(leash);
                     }
+
+                    @Override
+                    public java.util.List<Out> out(PlayerId owner, String summonId) {
+                        return java.util.List.of();
+                    }
+
+                    @Override
+                    public void dismiss(PlayerId owner, java.util.UUID body) {}
 
                     @Override
                     public void dismiss(PlayerId owner) {}

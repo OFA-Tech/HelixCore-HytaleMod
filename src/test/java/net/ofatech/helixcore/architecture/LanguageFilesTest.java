@@ -49,7 +49,8 @@ class LanguageFilesTest {
 
     @Test
     void everyGroupAndFactionRefusalHasATranslationKey() throws IOException {
-        Pattern plain = Pattern.compile("Error\\.\\w+\\(\\s*\"((?:Group|Faction)\\.\\w+)\",(?!\\s*Text\\.key)");
+        Pattern plain = Pattern.compile(
+                "Error\\.\\w+\\(\\s*\"((?:Group|Faction|Summon|Individual)\\.\\w+)\",(?!\\s*Text\\.key)");
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
                 assertThat(plain.matcher(Files.readString(file)).results().map(found -> found.group(1)))

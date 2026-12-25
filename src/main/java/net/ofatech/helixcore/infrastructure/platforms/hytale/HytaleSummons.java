@@ -1,8 +1,15 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Component;
+import com.hypixel.hytale.component.ComponentRegistryProxy;
+import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
@@ -11,6 +18,8 @@ import com.hypixel.hytale.component.dependency.Dependency;
 import com.hypixel.hytale.component.dependency.Order;
 import com.hypixel.hytale.component.dependency.SystemGroupDependency;
 import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
@@ -22,6 +31,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
+import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
 import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.util.List;
@@ -29,12 +39,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.progress.SignalService;
+import net.ofatech.helixcore.application.summon.Bodies;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.joml.Vector3d;
 
@@ -51,46 +62,64 @@ public final class HytaleSummons implements Summoner {
     // The target slot spawn beacons use to aim NPCs at a player.
     private static final String TARGET_SLOT = "LockedTarget";
 
-    private record Out(String summonId, Ref<EntityStore> entity, double leash, double sharedDamage) {}
-
-    /** Whose a summon is, for the hits it takes. */
-    private record Owned(UUID owner, Out summon) {}
-
     // Leash and shared damage of each kind of summon, as its bond says.
     private final Map<String, double[]> bonds = new ConcurrentHashMap<>();
-    private final Map<Ref<EntityStore>, Owned> owners = new ConcurrentHashMap<>();
     // Owners who told their summons to attack nothing.
     private final Set<UUID> passive = ConcurrentHashMap.newKeySet();
 
-    private final Map<UUID, List<Out>> out = new ConcurrentHashMap<>();
+    private final ComponentType<EntityStore, Mark> type;
+    private final Bodies<Ref<EntityStore>> bodies;
     private final BiConsumer<String, Throwable> errors;
     private volatile boolean assisting = true;
 
     /**
+     * @param bodies which body of each summon is the live one
      * @param errors receives what went wrong while spawning or steering a summon
      */
-    public HytaleSummons(BiConsumer<String, Throwable> errors) {
+    public HytaleSummons(
+            ComponentRegistryProxy<EntityStore> registry,
+            Bodies<Ref<EntityStore>> bodies,
+            BiConsumer<String, Throwable> errors) {
+        type = registry.registerComponent(Mark.class, "HelixCore_Summon", Mark.CODEC);
+        this.bodies = bodies;
         this.errors = errors;
     }
 
     @Override
-    public boolean spawn(PlayerId owner, String summonId, String role) {
+    public boolean spawn(PlayerId owner, Call call) {
         return HytalePlayers.ask(
                 owner,
                 (playerRef, entity, store, world) -> {
                     try {
+                        // An earlier call that was not waited for long enough may have made it already.
+                        if (call.record() != null
+                                && bodies.out(owner, call.summonId()).stream()
+                                        .anyMatch(body -> call.record().equals(body.record()) && body.present())) {
+                            return true;
+                        }
                         TransformComponent transform =
                                 store.getComponent(entity, TransformComponent.getComponentType());
-                        if (transform == null) {
+                        int role = NPCPlugin.get().getIndex(call.role());
+                        if (transform == null || role < 0) {
                             return false;
                         }
+                        Mark mark = new Mark(call.body(), call.record(), false);
                         var spawned = NPCPlugin.get()
-                                .spawnNPC(
+                                .spawnEntity(
                                         store,
                                         role,
-                                        null,
                                         new Vector3d(transform.getPosition()).add(1.5, 0, 0),
-                                        transform.getRotation());
+                                        transform.getRotation(),
+                                        null,
+                                        (npc, holder, into) -> {
+                                            holder.putComponent(
+                                                    UUIDComponent.getComponentType(), new UUIDComponent(call.body()));
+                                            holder.putComponent(type, mark);
+                                            if (call.name() != null) {
+                                                DisplayNameSupport.setDisplayName(holder, call.name());
+                                            }
+                                        },
+                                        null);
                         if (spawned == null) {
                             return false;
                         }
@@ -99,14 +128,10 @@ public final class HytaleSummons implements Summoner {
                             store.putComponent(entity, SpawnLineage.getComponentType(), new SpawnLineage(lineage));
                         }
                         store.putComponent(spawned.first(), SpawnLineage.getComponentType(), new SpawnLineage(lineage));
-                        double[] bond = bonds.getOrDefault(summonId, new double[] {0, 0});
-                        Out called = new Out(summonId, spawned.first(), bond[0], bond[1]);
-                        out.computeIfAbsent(owner.value(), id -> new CopyOnWriteArrayList<>())
-                                .add(called);
-                        owners.put(spawned.first(), new Owned(owner.value(), called));
+                        bodies.add(owner, call, world.getName(), mark.token, spawned.first());
                         return true;
                     } catch (RuntimeException e) {
-                        errors.accept("Could not call " + summonId + " for " + playerRef.getUsername(), e);
+                        errors.accept("Could not call " + call.summonId() + " for " + playerRef.getUsername(), e);
                         return false;
                     }
                 },
@@ -115,17 +140,12 @@ public final class HytaleSummons implements Summoner {
 
     @Override
     public int active(PlayerId owner, String summonId) {
-        List<Out> mine = out.getOrDefault(owner.value(), List.of());
-        mine.removeIf(summon -> {
-            if (summon.entity().isValid()) {
-                return false;
-            }
-            owners.remove(summon.entity());
-            return true;
-        });
-        return (int) mine.stream()
-                .filter(summon -> summon.summonId().equals(summonId))
-                .count();
+        return bodies.active(owner, summonId);
+    }
+
+    @Override
+    public List<Summoner.Out> out(PlayerId owner, String summonId) {
+        return bodies.out(owner, summonId);
     }
 
     @Override
@@ -149,10 +169,8 @@ public final class HytaleSummons implements Summoner {
 
     @Override
     public void tick() {
-        for (Map.Entry<UUID, List<Out>> entry : out.entrySet()) {
-            if (entry.getValue().stream().anyMatch(summon -> summon.leash() > 0)) {
-                bring(PlayerId.of(entry.getKey()), -1);
-            }
+        if (bonds.values().stream().anyMatch(bond -> bond[0] > 0)) {
+            bodies.owners().forEach(owner -> bring(owner, -1));
         }
     }
 
@@ -165,9 +183,9 @@ public final class HytaleSummons implements Summoner {
                 if (at == null) {
                     return null;
                 }
-                for (Out summon : out.getOrDefault(owner.value(), List.of())) {
-                    Ref<EntityStore> ref = summon.entity();
-                    double limit = fartherThan < 0 ? summon.leash() : fartherThan;
+                for (var summon : bodies.loaded(owner)) {
+                    Ref<EntityStore> ref = summon.ref();
+                    double limit = fartherThan < 0 ? bond(summon.summonId())[0] : fartherThan;
                     if (!ref.isValid() || ref.getStore() != store || (fartherThan < 0 && limit <= 0)) {
                         continue;
                     }
@@ -188,26 +206,145 @@ public final class HytaleSummons implements Summoner {
     }
 
     @Override
+    public void rename(PlayerId owner, UUID record, String name) {
+        bodies.rename(owner, record, name)
+                .ifPresent(entity -> later(entity, "rename a summon", store -> {
+                    DisplayNameSupport.setDisplayName(entity, name, true, store);
+                }));
+    }
+
+    @Override
+    public void dismiss(PlayerId owner, UUID body) {
+        bodies.dismiss(owner, body).ifPresent(this::remove);
+    }
+
+    @Override
     public void dismiss(PlayerId owner) {
-        List<Out> mine = out.remove(owner.value());
-        if (mine == null) {
+        bodies.dismiss(owner).forEach(this::remove);
+    }
+
+    // Not a death: no drops and no kill for anybody.
+    private void remove(Ref<EntityStore> entity) {
+        later(entity, "send a summon away", store -> store.removeEntity(entity, RemoveReason.REMOVE));
+    }
+
+    private void later(Ref<EntityStore> entity, String what, Consumer<Store<EntityStore>> work) {
+        if (!entity.isValid()) {
             return;
         }
-        for (Out summon : mine) {
-            Ref<EntityStore> entity = summon.entity();
-            owners.remove(entity);
-            if (entity.isValid()) {
-                Store<EntityStore> store = entity.getStore();
-                store.getExternalData().getWorld().execute(() -> {
-                    try {
-                        if (entity.isValid()) {
-                            store.removeEntity(entity, RemoveReason.REMOVE);
-                        }
-                    } catch (RuntimeException e) {
-                        errors.accept("Could not send " + summon.summonId() + " away", e);
+        Store<EntityStore> store = entity.getStore();
+        try {
+            store.getExternalData().getWorld().execute(() -> {
+                try {
+                    if (entity.isValid()) {
+                        work.accept(store);
                     }
-                });
+                } catch (RuntimeException e) {
+                    errors.accept("Could not " + what, e);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Its world is closing.
+            errors.accept("Could not " + what, e);
+        }
+    }
+
+    private double[] bond(String summonId) {
+        return bonds.getOrDefault(summonId, new double[] {0, 0});
+    }
+
+    /**
+     * @return the system that keeps one body per summon as bodies load and unload; register it once
+     */
+    public RefSystem<EntityStore> bodies() {
+        return new Loading();
+    }
+
+    private final class Loading extends RefSystem<EntityStore> {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return type;
+        }
+
+        @Override
+        public void onEntityAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull AddReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            // A new body is registered by the call that spawned it.
+            Mark mark = commands.getComponent(ref, type);
+            if (reason != AddReason.LOAD || mark == null) {
+                return;
             }
+            String world = store.getExternalData().getWorld().getName();
+            switch (bodies.arrived(mark.body, mark.record, mark.adopted, world, mark.token, ref)) {
+                case REMOVE -> commands.removeEntity(ref, RemoveReason.REMOVE);
+                case STRIP -> commands.removeComponent(ref, type);
+                case KEEP -> {
+                    if (mark.record != null) {
+                        DisplayNameSupport.setDisplayName(ref, bodies.name(mark.body), true, commands);
+                    }
+                }
+                case LEAVE -> {}
+            }
+        }
+
+        @Override
+        public void onEntityRemove(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull RemoveReason reason,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            Mark mark = commands.getComponent(ref, type);
+            if (mark != null) {
+                bodies.left(mark.body, mark.token, reason == RemoveReason.UNLOAD);
+            }
+        }
+    }
+
+    /** What a summon's body carries so it can be told apart when it loads. */
+    public static final class Mark implements Component<EntityStore> {
+
+        static final BuilderCodec<Mark> CODEC = BuilderCodec.builder(Mark.class, Mark::new)
+                .append(
+                        new KeyedCodec<>("Body", Codec.STRING),
+                        (mark, value) -> mark.body = UUID.fromString(value),
+                        mark -> mark.body.toString())
+                .add()
+                .append(
+                        new KeyedCodec<>("Record", Codec.STRING),
+                        (mark, value) -> mark.record = value.isEmpty() ? null : UUID.fromString(value),
+                        mark -> mark.record == null ? "" : mark.record.toString())
+                .add()
+                .append(
+                        new KeyedCodec<>("Adopted", Codec.BOOLEAN),
+                        (mark, value) -> mark.adopted = value,
+                        mark -> mark.adopted)
+                .add()
+                .build();
+
+        private UUID body = new UUID(0, 0);
+        private UUID record;
+        private boolean adopted;
+        // Not saved: a body read from disk has a new one, a body the game only moves keeps it.
+        private Object token = new Object();
+
+        private Mark() {}
+
+        private Mark(UUID body, UUID record, boolean adopted) {
+            this.body = body;
+            this.record = record;
+            this.adopted = adopted;
+        }
+
+        @Override
+        public Mark clone() {
+            Mark copy = new Mark(body, record, adopted);
+            copy.token = token;
+            return copy;
         }
     }
 
@@ -294,8 +431,7 @@ public final class HytaleSummons implements Summoner {
                 return;
             }
             NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
-            com.hypixel.hytale.server.core.entity.UUIDComponent id =
-                    store.getComponent(ref, com.hypixel.hytale.server.core.entity.UUIDComponent.getComponentType());
+            UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
             String what = npc != null && npc.getNPCTypeId() != null
                     ? npc.getNPCTypeId()
                     : store.getComponent(ref, PlayerRef.getComponentType()) != null ? "player" : "";
@@ -310,20 +446,28 @@ public final class HytaleSummons implements Summoner {
     // A summon that shares its pain: its owner takes that part of the hit in its place.
     private void share(
             Ref<EntityStore> target, Store<EntityStore> store, CommandBuffer<EntityStore> commands, Damage damage) {
-        Owned owned = owners.get(target);
-        if (owned == null || owned.summon().sharedDamage() <= 0 || damage.getAmount() <= 0 || damage.isCancelled()) {
+        var owned = bodies.of(target).orElse(null);
+        double shared = owned == null ? 0 : bond(owned.summonId())[1];
+        if (shared <= 0 || damage.getAmount() <= 0 || damage.isCancelled()) {
             return;
         }
-        PlayerRef owner = com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(owned.owner());
+        PlayerRef owner = com.hypixel.hytale.server.core.universe.Universe.get()
+                .getPlayer(owned.owner().value());
         Ref<EntityStore> body = owner == null ? null : owner.getReference();
         if (body == null || !body.isValid() || body.getStore() != store) {
             return;
         }
         float amount = damage.getAmount();
-        float passed = (float) (amount * owned.summon().sharedDamage());
+        float passed = (float) (amount * shared);
         damage.setAmount(amount - passed);
         com.hypixel.hytale.server.core.modules.entity.damage.DamageSystems.executeDamage(
                 body, commands, new Damage(damage.getSource(), damage.getDamageCauseIndex(), passed));
+    }
+
+    private static void aim(Ref<EntityStore> summon, Ref<EntityStore> target, Store<EntityStore> store) {
+        if (summon.isValid() && summon.getStore() == store && !summon.equals(target)) {
+            MarkedEntitySupport.get(summon, store).setMarkedEntity(TARGET_SLOT, target);
+        }
     }
 
     public DamageEventSystem assist() {
@@ -361,7 +505,7 @@ public final class HytaleSummons implements Summoner {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull Damage damage) {
-            if (out.isEmpty()) {
+            if (bodies.isEmpty()) {
                 return;
             }
             Ref<EntityStore> target = chunk.getReferenceTo(index);
@@ -380,23 +524,18 @@ public final class HytaleSummons implements Summoner {
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
             try {
                 // What the owner hits, their summons hit.
-                List<Out> mine =
-                        player == null || passive.contains(player.getUuid()) ? null : out.get(player.getUuid());
-                if (mine != null) {
-                    for (Out summon : mine) {
-                        if (summon.entity().isValid() && !summon.entity().equals(target)) {
-                            MarkedEntitySupport.get(summon.entity(), store).setMarkedEntity(TARGET_SLOT, target);
-                        }
+                if (player != null && !passive.contains(player.getUuid())) {
+                    for (var summon : bodies.loaded(PlayerId.of(player.getUuid()))) {
+                        aim(summon.ref(), target, store);
                     }
                 }
                 // Whoever hits the owner, their summons hit; never each other, and never their owner's own.
-                List<Out> guards = hurt == null || passive.contains(hurt.getUuid()) ? null : out.get(hurt.getUuid());
-                Owned ofAttacker = owners.get(attacker);
-                if (guards != null && (ofAttacker == null || !ofAttacker.owner().equals(hurt.getUuid()))) {
-                    for (Out summon : guards) {
-                        if (summon.entity().isValid() && !summon.entity().equals(attacker)) {
-                            MarkedEntitySupport.get(summon.entity(), store).setMarkedEntity(TARGET_SLOT, attacker);
-                        }
+                var ofAttacker = bodies.of(attacker).orElse(null);
+                if (hurt != null
+                        && !passive.contains(hurt.getUuid())
+                        && (ofAttacker == null || !ofAttacker.owner().value().equals(hurt.getUuid()))) {
+                    for (var summon : bodies.loaded(PlayerId.of(hurt.getUuid()))) {
+                        aim(summon.ref(), attacker, store);
                     }
                 }
             } catch (RuntimeException e) {

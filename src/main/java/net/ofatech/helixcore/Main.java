@@ -112,7 +112,9 @@ import net.ofatech.helixcore.application.rival.RivalService;
 import net.ofatech.helixcore.application.rival.RivalSettings;
 import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.application.runtime.Versions;
+import net.ofatech.helixcore.application.summon.Bodies;
 import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.application.summon.SummonSettings;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -150,6 +152,7 @@ import net.ofatech.helixcore.infrastructure.persistence.JsonContractStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonIndividualStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
 import net.ofatech.helixcore.infrastructure.persistence.JsonRivalStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
@@ -522,13 +525,23 @@ public final class Main extends JavaPlugin {
         HytaleActions actionWorld = new HytaleActions(errors, actors);
         getEntityStoreRegistry().registerSystem(actionWorld.system());
         AtomicReference<CreatureService> creaturesLater = new AtomicReference<>();
-        HytaleSummons summonWorld = new HytaleSummons(errors);
+        Bodies<com.hypixel.hytale.component.Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore>>
+                summonBodies = new Bodies<>(clock::millis);
+        HytaleSummons summonWorld = new HytaleSummons(getEntityStoreRegistry(), summonBodies, errors);
+        getEntityStoreRegistry().registerSystem(summonWorld.bodies());
         SummonService summons = new SummonService(
                 tables,
                 summonWorld,
                 new JsonStateStore<>(data, "summons", Summon.State.class, Summon.State.EMPTY),
                 (player, signal) -> progress.signal(player, signal, 1),
                 clock);
+        JsonIndividualStore creatureRecords = new JsonIndividualStore(
+                file -> saves.file("helixcore", file, JsonIndividualStore.FORMAT),
+                getDataDirectory().resolve("individuals"),
+                errors);
+        SummonSettings creatureLimits = new SummonSettings(controlCore.settings());
+        summons.records(creatureRecords, creatureLimits::perPlayer, creatureLimits::perServer, news, errors);
+        summonBodies.broken(creatureRecords.broken()::contains);
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
         command(
                 "hx-partners",

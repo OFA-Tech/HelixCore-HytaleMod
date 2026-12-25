@@ -1,48 +1,56 @@
 package net.ofatech.helixcore.domain.ports;
 
+import java.util.List;
+import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 
-/** Puts a player's summons in the world and takes them out. */
+/** Puts a player's summons into the world and takes them out again. */
 public interface Summoner {
 
     /**
-     * Spawns one creature next to its owner, on the owner's side.
-     *
-     * @param owner the player it belongs to
-     * @param summonId the kind of summon, to count it under
-     * @param role the game's NPC role to spawn
-     * @return whether it was spawned; {@code false} for a role the game does not have or an owner not in a world
+     * @param body the id of this one body, new on every call
+     * @param record the saved record it is the body of; null for a summon without a name
+     * @param name the name to show over it; null for none
      */
-    boolean spawn(PlayerId owner, String summonId, String role);
+    record Call(String summonId, String role, UUID body, UUID record, String name) {}
 
     /**
-     * @param owner a player
-     * @param summonId a kind of summon
-     * @return how many of that kind the player has out and alive
+     * @param record null for a summon without a name
+     * @param present whether it is in the world, or on its way to another one
+     */
+    record Out(UUID body, UUID record, boolean present) {}
+
+    /**
+     * @return false when it could not be spawned here
+     */
+    boolean spawn(PlayerId owner, Call call);
+
+    /**
+     * @return how many of this summon the player has in the world
      */
     int active(PlayerId owner, String summonId);
 
     /**
-     * Says how one kind of summon is tied to its owner in the world.
-     *
-     * @param summonId the kind of summon
-     * @param leash how far it may stray before it is brought back, in blocks; zero for no leash
-     * @param sharedDamage the part of every hit it takes that its owner takes in its place, from 0 to 1
+     * @return every body of this summon the player has out, unloaded ones included
      */
+    List<Out> out(PlayerId owner, String summonId);
+
+    /** What holds this summon near its owner, and how much of its damage the owner takes. */
     default void bind(String summonId, double leash, double sharedDamage) {}
 
-    /**
-     * @param owner a player
-     * @param passive whether their summons stop fighting what the owner fights
-     */
     default void passive(PlayerId owner, boolean passive) {}
 
-    /** Brings every summon of a player to their side at once. */
+    /** Brings the owner's summons to them. */
     default void recall(PlayerId owner) {}
 
-    /** Called every second: brings back the summons that strayed past their leash. */
+    /** Brings back summons that strayed past their leash. */
     default void tick() {}
 
-    /** Takes every summon of a player out of the world. */
+    /** Shows a new name over the body of this record. */
+    default void rename(PlayerId owner, UUID record, String name) {}
+
+    /** Takes one body out; one that is unloaded is removed when it loads. */
+    void dismiss(PlayerId owner, UUID body);
+
     void dismiss(PlayerId owner);
 }
