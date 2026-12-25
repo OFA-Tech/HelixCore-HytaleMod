@@ -47,7 +47,6 @@ public final class Builder {
         if (camp.state() != Camp.State.RUNNING
                 || design.isEmpty()
                 || camp.building().isPresent()
-                || camp.huts().size() >= Hut.PLOTS
                 || (replacing && camp.rest().isPositive())) {
             return Optional.empty();
         }
@@ -171,11 +170,8 @@ public final class Builder {
         if (!next.finished()) {
             return camp;
         }
-        // The hut stands where these were taken from: that debt is paid.
-        List<BlockSpot> covered = Hut.spots(camp.centre(), next.plot(), design);
-        return giveBack(camp.clearing(camp.cleared().stream()
-                .filter(plant -> !covered.contains(plant.at()))
-                .toList()));
+        // What was taken from under the hut finds its spot taken, so only the rest goes back.
+        return giveBack(camp);
     }
 
     /** Drops huts that are mostly gone. A hut not wholly loaded is left alone. */
