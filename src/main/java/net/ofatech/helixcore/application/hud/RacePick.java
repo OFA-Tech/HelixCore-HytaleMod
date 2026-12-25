@@ -5,10 +5,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 
 /**
  * The steps of picking a race for a new character: the race, then each gene the race lets the player choose, then
@@ -22,8 +24,14 @@ public final class RacePick {
      *
      * @param id what a click on it sends to {@link #click}
      * @param label the text on it
+     * @param colour the body part and the colour id this choice gives it, to draw as a swatch
      */
-    public record Option(String id, String label) {}
+    public record Option(String id, String label, Optional<Contribution.Look> colour) {
+
+        public Option(String id, String label) {
+            this(id, label, Optional.empty());
+        }
+    }
 
     /**
      * What the picker shows now.
@@ -92,6 +100,29 @@ public final class RacePick {
         this.most = Math.max(1, most);
     }
 
+    private BiFunction<String, String, Optional<Contribution.Look>> colours = (gene, allele) -> Optional.empty();
+
+    /** @param colours the colour an allele gives, asked by gene id and allele id */
+    public RacePick colouredBy(BiFunction<String, String, Optional<Contribution.Look>> colours) {
+        this.colours = colours;
+        return this;
+    }
+
+    /** @return the first colour among what an allele gives, as a part and a colour id; size and model have none */
+    public static Optional<Contribution.Look> colourOf(List<Contribution> gives) {
+        return gives.stream()
+                .filter(given -> given instanceof Contribution.Look look
+                        && !look.feature().equals("scale")
+                        && !look.feature().equals("model"))
+                .map(given -> (Contribution.Look) given)
+                .map(look -> {
+                    // A whole part is written asset.colour or asset.colour.variant.
+                    String[] parts = look.value().split("\\.");
+                    return new Contribution.Look(look.feature(), parts.length > 1 ? parts[1] : parts[0]);
+                })
+                .findFirst();
+    }
+
     public View view() {
         if (race == null) {
             return new View(
@@ -150,7 +181,7 @@ public final class RacePick {
                                 .with("race", race.name(), "gene", gene.substring(gene.indexOf(':') + 1))),
                 ((Race.Chosen) race.loci().get(gene))
                         .options().stream()
-                                .map(allele -> new Option(allele, allele))
+                                .map(allele -> new Option(allele, allele, colours.apply(gene, allele)))
                                 .toList());
     }
 

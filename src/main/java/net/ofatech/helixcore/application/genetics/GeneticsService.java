@@ -384,6 +384,14 @@ public final class GeneticsService implements GeneticsApi {
         }
     }
 
+    /** @return what an allele of a gene gives; empty for a gene or allele that is not registered */
+    public java.util.List<net.ofatech.helixcore.domain.model.power.Contribution> gives(String geneId, String alleleId) {
+        Gene gene = genes.get(geneId);
+        return gene == null
+                ? java.util.List.of()
+                : gene.allele(alleleId).map(Gene.Allele::gives).orElse(java.util.List.of());
+    }
+
     @Override
     public void mixing(int most) {
         mixing = Math.max(1, most);

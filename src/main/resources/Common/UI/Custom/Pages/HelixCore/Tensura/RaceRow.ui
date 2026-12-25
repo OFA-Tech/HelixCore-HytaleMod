@@ -2,12 +2,19 @@ $K = "Kit.ui";
 
 // One race, or one choice a race leaves open.
 Group {
-  LayoutMode: Top;
+  LayoutMode: Left;
   Anchor: (Height: 48);
+
+  // Shown only for a choice that gives a colour.
+  Group #Swatch {
+    Visible: false;
+    Anchor: (Width: 42, Height: 42, Right: 8);
+  }
 
   TextButton #Button {
     Text: "";
     Style: $K.@ButtonStyle;
+    FlexWeight: 1;
     Anchor: (Height: 42);
   }
 }

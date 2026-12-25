@@ -40,6 +40,7 @@ All of this is built and none of it has been seen in a game.
 | The Actions tab opens from the hub and no command has to be typed: topics, a command, Pick or a typed value, Run | Open the hub with Alt+H, press Actions, open Grant, pick an ability and Run; then use it from the Skill wheel | `CommandScreen` and the picks in `Main` |
 | The tab list scrolls when an admin has more tabs than fit, in all three looks | As an admin, scroll the rail to Actions and press it; change the look and do it again | `#Tabs` in each `Hub.ui` |
 | A command that asks twice is confirmed by pressing Run again, and a long answer shows on cards | Actions > Faction > "Faction accept" with an offer open; then Actions > Contract > "Contracts all" with several contracts | `CommandScreen` |
+| The race picker draws colour swatches | Use a pack with a race that lets eye, hair and skin colour be chosen; open the picker in each of the three looks | A square of the right colour sits beside each choice; choices without a colour have none |
 | A command that opens a page works from the Actions tab | Run "Race pick" on a character without DNA, then "Read" at a book | `HytaleHub.Page.later` |
 | A player without the admin right sees no admin command | Open Actions with a second account | `CommandScreen.may` |
 | Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |

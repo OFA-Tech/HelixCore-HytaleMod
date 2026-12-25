@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import org.junit.jupiter.api.Test;
 
 class RacePickTest {
@@ -55,6 +56,23 @@ class RacePickTest {
                 .isEqualTo("Elf: Tall and old. You chose short, silver. This cannot be changed afterwards.");
         assertThat(pick.click(RacePick.CONFIRM))
                 .contains(new RacePick.Done("demo:elf", Map.of("demo:ears", "short", "demo:eyes", "silver")));
+    }
+
+    @Test
+    void anOptionWhoseGeneColoursTheBodyCarriesThatColour() {
+        var green = new Contribution.Look("eyes", "Green");
+        var horns = new Contribution.Look("skinFeature", "Horns_Ram.Black.Small");
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(ELF))
+                .colouredBy((gene, allele) -> gene.equals("demo:ears")
+                        ? RacePick.colourOf(List.of(new Contribution.Look("scale", "1.2"), horns))
+                        : RacePick.colourOf(List.of(green)));
+        pick.click("demo:elf");
+
+        assertThat(pick.view().options().get(0).colour())
+                .as("a whole part is shown in its colour, and size is not a colour")
+                .contains(new Contribution.Look("skinFeature", "Black"));
+        pick.click("short");
+        assertThat(pick.view().options().get(0).colour()).contains(green);
     }
 
     @Test

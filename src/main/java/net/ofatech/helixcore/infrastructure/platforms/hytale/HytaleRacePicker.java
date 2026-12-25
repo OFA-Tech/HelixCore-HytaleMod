@@ -62,6 +62,15 @@ public final class HytaleRacePicker {
         this.most = most;
     }
 
+    private volatile BiFunction<String, String, Optional<net.ofatech.helixcore.domain.model.power.Contribution.Look>>
+            colours = (gene, allele) -> Optional.empty();
+
+    /** @param colours the colour an allele gives, asked by gene id and allele id */
+    public void colouredBy(
+            BiFunction<String, String, Optional<net.ofatech.helixcore.domain.model.power.Contribution.Look>> colours) {
+        this.colours = colours;
+    }
+
     public void open(PlayerId player, List<Race> races) {
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
             try {
@@ -72,7 +81,10 @@ public final class HytaleRacePicker {
                             .openCustomPage(
                                     entity,
                                     store,
-                                    new Page(playerRef, player, new RacePick(player, races, most.getAsInt())));
+                                    new Page(
+                                            playerRef,
+                                            player,
+                                            new RacePick(player, races, most.getAsInt()).colouredBy(colours)));
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not open the race picker of " + playerRef.getUsername(), e);
@@ -138,6 +150,11 @@ public final class HytaleRacePicker {
                 String button = LIST + "[" + index + "] #Button";
                 commands.append(LIST, row);
                 commands.set(button + ".Text", view.options().get(index).label());
+                String swatch = LIST + "[" + index + "] #Swatch";
+                view.options().get(index).colour().flatMap(SkinColours::hex).ifPresent(hex -> {
+                    commands.set(swatch + ".Background", hex);
+                    commands.set(swatch + ".Visible", true);
+                });
                 events.addEventBinding(
                         CustomUIEventBindingType.Activating,
                         button,
