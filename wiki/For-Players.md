@@ -78,7 +78,8 @@ wear it and back to take it off, or double-click it. An item only goes in the ki
 
 If an item has to be handed back and your inventory is full, it is kept for you, also while you are offline, and
 comes back by itself once there is room. The accessories page says how many are waiting. Like the rest of your
-saved data it reaches the disk within a few minutes, so a server crash right after can lose it.
+saved data it reaches the disk within a few minutes, and apart from your inventory, so a server crash right after can
+lose it or give it to you twice.
 
 ## Groups
 
