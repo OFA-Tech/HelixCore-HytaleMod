@@ -11,6 +11,8 @@
 
 - A rival reward is no longer lost when its player is away or leaves as the rival dies: it is kept in `rivals.json`
   and paid when they are next in a world, at most once.
+- Bonds are saved in the background, so a slow disk no longer holds a world up.
+- A bond that ended while the two were being measured could leave one of them with its powers.
 - A shop offer, ability, scroll or rite whose only result was a summon, dismissal or capture that was refused now
   gives back what was paid and says why. Where it gave something else too, the price stays and you are told.
 - A name with spaces works in commands when put in quotes; the quotes are no longer part of it.

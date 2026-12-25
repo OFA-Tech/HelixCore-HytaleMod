@@ -1,13 +1,16 @@
 package net.ofatech.helixcore.application.group;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -16,6 +19,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.BondsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
@@ -36,6 +40,7 @@ public final class BondService implements BondsApi {
     private final List<Bond> bonds = new ArrayList<>();
     private final Map<PlayerId, Offer> offers = new HashMap<>();
     private final BondStore store;
+    private final BackgroundWriter<List<Bond>> writer;
     private final PowersApi powers;
     private final BiPredicate<PlayerId, PlayerId> near;
     private final BiConsumer<PlayerId, String> signal;
@@ -69,6 +74,22 @@ public final class BondService implements BondsApi {
         this.notices = notices;
         this.clock = clock;
         bonds.addAll(store.load());
+        writer = new BackgroundWriter<>("bonds", store::save, () -> true, list -> Set.of(), List.of());
+    }
+
+    /**
+     * Until this is called, a save writes at once.
+     *
+     * @param thread where the bonds are written
+     * @param retry how long a write that failed waits for the next try
+     */
+    public void writeOn(Executor thread, Duration retry) {
+        writer.on(thread, retry);
+    }
+
+    /** @return whether everything was written within the limit */
+    public boolean flush(Duration limit) {
+        return writer.flush(limit);
     }
 
     @Override
@@ -134,7 +155,7 @@ public final class BondService implements BondsApi {
         }
         Bond bond = new Bond(offer.kind(), offer.from().value(), player.value(), now(), -1);
         bonds.add(bond);
-        store.save(List.copyOf(bonds));
+        writer.save(List.copyOf(bonds));
         for (PlayerId each : List.of(offer.from(), player)) {
             after.add(() -> notices.post(each, kind.name(), "The bond is made."));
             after.add(() -> signal.accept(each, "bond:" + kind.id()));
@@ -159,7 +180,7 @@ public final class BondService implements BondsApi {
             return false;
         }
         bonds.remove(bond.get());
-        store.save(List.copyOf(bonds));
+        writer.save(List.copyOf(bonds));
         Bond.Kind kind = kinds.get(kindId);
         // First the powers of both, so nothing said to one of them can leave the other with theirs.
         for (PlayerId each : List.of(player, other)) {
@@ -196,7 +217,7 @@ public final class BondService implements BondsApi {
             return false;
         }
         bonds.set(bonds.indexOf(bond.get()), bond.get().aged(days));
-        store.save(List.copyOf(bonds));
+        writer.save(List.copyOf(bonds));
         return true;
     }
 
@@ -217,7 +238,14 @@ public final class BondService implements BondsApi {
             }
             // -1 stands for giving nothing: they are apart, or the bond is too young to give.
             int gives = stage >= 0 && within(kind, player, other) ? stage : -1;
-            Integer before = giving.put(key(player, kind.id(), other), gives);
+            Integer before;
+            synchronized (this) {
+                // Asked again: the bond may have ended while the distance was asked, and would be given for good.
+                if (find(player, other, kind.id()).isEmpty()) {
+                    continue;
+                }
+                before = giving.put(key(player, kind.id(), other), gives);
+            }
             if (before == null || before != gives) {
                 give(player, kind.id(), other);
             }
@@ -274,7 +302,7 @@ public final class BondService implements BondsApi {
             return;
         }
         bonds.set(at, bond.reaching(stage));
-        store.save(List.copyOf(bonds));
+        writer.save(List.copyOf(bonds));
         Bond.Stage reached = kind.stages().get(stage);
         for (UUID each : List.of(bond.first(), bond.second())) {
             PlayerId one = PlayerId.of(each);

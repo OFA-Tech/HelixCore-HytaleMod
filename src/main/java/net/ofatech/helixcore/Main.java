@@ -211,6 +211,7 @@ public final class Main extends JavaPlugin {
                     Thread.ofPlatform().daemon().name("helixcore-groups-save").factory());
     private net.ofatech.helixcore.application.group.GroupService groupsAtStop;
     private RivalService rivalsAtStop;
+    private BondService bondsAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
     private Runnable stopUndo = () -> {};
@@ -2159,6 +2160,8 @@ public final class Main extends JavaPlugin {
                     ? Double.POSITIVE_INFINITY
                     : Math.sqrt(Math.pow(a.x() - b.x(), 2) + Math.pow(a.y() - b.y(), 2) + Math.pow(a.z() - b.z(), 2));
         });
+        bonds.writeOn(groupSaves, java.time.Duration.ofSeconds(5));
+        bondsAtStop = bonds;
         ticks.put(
                 "bonds",
                 () -> com.hypixel.hytale.server.core.universe.Universe.get()
@@ -2845,6 +2848,11 @@ public final class Main extends JavaPlugin {
             getLogger()
                     .at(Level.SEVERE)
                     .log("Could not save the rivals before the server stopped; their last changes are lost");
+        }
+        if (bondsAtStop != null && !bondsAtStop.flush(java.time.Duration.ofSeconds(10))) {
+            getLogger()
+                    .at(Level.SEVERE)
+                    .log("Could not save the bonds before the server stopped; their last changes are lost");
         }
         if (groupsAtStop != null && !groupsAtStop.flush(java.time.Duration.ofSeconds(10))) {
             getLogger()

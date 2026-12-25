@@ -26,12 +26,11 @@ lock is cheap. These write a server file while they hold their lock:
 |---|---|---|
 | `FlagService` | `flags.txt` | a flag changes (actions, a beaten encounter, a command) |
 | `HomeService` | `homes.json` | a home is made or removed, guests or residents change |
-| `BondService` | `bonds.json` | a bond is made, ends or reaches a stage |
 | `UniqueService` | `uniques.tsv` | a one-holder power changes hands |
 | `CreatureMemoryService` | `forgotten-by-creatures.json` | a player is forgotten by creatures |
 | `ContractService` | `contracts.json` | a contract changes; hits and kills never take this lock |
 
-Groups and rivals are written in the background. Creature records are written outside the summons' lock.
+Groups, rivals and bonds are written in the background. Creature records are written outside the summons' lock.
 
 ## The rivals' lock
 

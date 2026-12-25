@@ -74,9 +74,10 @@ class BondServiceTest {
                     }
 
                     @Override
-                    public void save(Collection<Bond> all) {
+                    public boolean save(Collection<Bond> all) {
                         saved.clear();
                         saved.addAll(all);
+                        return true;
                     }
                 },
                 powers,
@@ -115,6 +116,37 @@ class BondServiceTest {
         assertThat(carried.get("1 bond:oath:" + BO.value())).isEmpty();
         assertThat(carried.get("2 bond:oath:" + ANA.value())).isEmpty();
         assertThat(signals).containsExactly("1 bond-broken:oath", "2 bond-broken:oath");
+    }
+
+    @Test
+    void aBondThatEndsWhileTheDistanceIsAskedGivesNothing() {
+        BondService bonds = service();
+        bonds.offer(ANA, BO, "oath");
+        bonds.accept(BO);
+        now = now.plusSeconds(31L * 86_400);
+        bonds.distance((player, other) -> {
+            bonds.end(ANA, BO, "oath");
+            return 0;
+        });
+
+        bonds.tick(ANA);
+
+        assertThat(carried.getOrDefault("1 bond:oath:" + BO.value(), List.of())).isEmpty();
+    }
+
+    @Test
+    void savingABondWaitsForNoDisk() {
+        BondService bonds = service();
+        List<Runnable> disk = new ArrayList<>();
+        bonds.writeOn(disk::add, java.time.Duration.ofSeconds(5));
+        bonds.offer(ANA, BO, "oath");
+
+        assertThat(bonds.accept(BO).isSuccess()).isTrue();
+        assertThat(saved).isEmpty();
+
+        List.copyOf(disk).forEach(Runnable::run);
+        assertThat(saved).hasSize(1);
+        assertThat(bonds.flush(java.time.Duration.ofSeconds(1))).isTrue();
     }
 
     @Test

@@ -8,5 +8,5 @@ public interface BondStore {
 
     Collection<Bond> load();
 
-    void save(Collection<Bond> bonds);
+    boolean save(Collection<Bond> bonds);
 }

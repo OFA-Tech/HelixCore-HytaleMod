@@ -165,9 +165,10 @@ class ServiceCallsTest {
                     }
 
                     @Override
-                    public void save(Collection<Bond> all) {
+                    public boolean save(Collection<Bond> all) {
                         saved.clear();
                         saved.addAll(all);
+                        return true;
                     }
                 },
                 watched(PowersApi.class),

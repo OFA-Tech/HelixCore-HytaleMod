@@ -15,6 +15,7 @@ public final class JsonBondStore implements BondStore {
     private static final Gson GSON = new Gson();
 
     private final Save save;
+    private boolean failing;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
 
@@ -41,7 +42,11 @@ public final class JsonBondStore implements BondStore {
     }
 
     @Override
-    public synchronized void save(Collection<Bond> bonds) {
-        SavedJson.write(save, GSON.toJson(bonds), "the bonds", file, errors);
+    public synchronized boolean save(Collection<Bond> bonds) {
+        // Reported once per outage: a failed write is tried again every few seconds.
+        boolean done =
+                SavedJson.write(save, GSON.toJson(bonds), "the bonds", file, failing ? (message, cause) -> {} : errors);
+        failing = !done;
+        return done;
     }
 }
