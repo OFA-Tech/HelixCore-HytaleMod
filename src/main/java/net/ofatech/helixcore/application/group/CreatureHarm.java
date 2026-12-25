@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.group;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -64,6 +65,26 @@ public final class CreatureHarm<R> {
                 .map(Individual::group)
                 .map(group -> groups.protectedFromGroup(group, hurt))
                 .orElse(false);
+    }
+
+    /**
+     * Whether a hit does no harm to a player's summon or adopted creature: anybody else needs PvP on in that world and
+     * has to be one the groups let harm the owner. Creatures of a group or of nobody are not covered, and neither is
+     * a hit by a wild creature.
+     *
+     * @param pvp whether PvP is on where the creature is
+     */
+    public boolean sparedCreature(UUID player, R ref, UUID body, R victim, UUID victimBody, BooleanSupplier pvp) {
+        Optional<UUID> owner = answers(null, victim, victimBody);
+        if (owner.isEmpty()) {
+            return false;
+        }
+        Optional<UUID> one = answers(player, ref, body);
+        if (one.equals(owner)) {
+            return false;
+        }
+        boolean aPlayers = one.isPresent() || saved(body).map(Individual::group).isPresent();
+        return aPlayers && (!pvp.getAsBoolean() || spared(player, ref, body, owner.get()));
     }
 
     private Optional<Individual> saved(UUID body) {

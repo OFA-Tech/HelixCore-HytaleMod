@@ -10,6 +10,8 @@
   owner's own hit would. Summons are not pointed at a player their owner cannot harm. Duels and non-aggression
   contracts count a creature's hit and kill as its owner's. A creature remembers the owner of what hurt it, a rival and an encounter count the
   owner as a fighter, and guard, bane and weakness judge the hit with the owner's values.
+- Other players and their creatures hurt your summons and adopted creatures only where PvP is on and the group rules
+  allow the fight.
 - Mods can ask who answers for a creature, a player or a group, with `api.individuals().answererOf(entity)`.
 - Admins can list and release the named and adopted creatures of players who are not online.
 - Every command that cannot be undone (kick, exile, hand-over, skill reset, revoke, ending a war, contract or rival

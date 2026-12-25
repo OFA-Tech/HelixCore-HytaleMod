@@ -108,6 +108,7 @@ All of this is built and none of it has been seen in a game.
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
+| Another player hurts your summon or adopted creature only with PvP on and the group rules allowing it | With a second player and PvP off: hit, shoot and use an area attack on the creature, then let their summon attack it: no health is lost, and nothing else reacts to the amount. Turn PvP on: a stranger hurts it, a groupmate without friendly fire does not. Your own hits are as before in both | `HytaleActors.Protection`: the victim is a creature there; check that its reference and id are found |
 | A summon does no harm to a groupmate or an ally, and is not pointed at them | In a group without friendly fire, with a second player: call a summon, hit the groupmate, and let them hit you. The same with an ally. The summon does not turn on them; make it hit them anyway: no health is lost, shared pain and thorns give nothing | `CreatureHarm`, `HytaleActors.Protection` and `HytaleSummons.Assist` |
 | The role reads the target a summon is pointed at from its `LockedTarget` slot | Hit a creature: your summon goes for it; with passive on it does not | `HytaleSummons.TARGET_SLOT`, or the slot name the role uses |
 | A summon hurts an enemy at war as before | Declare war, wait for the warning to end, hit the enemy: the summon attacks and does damage | The same classes |

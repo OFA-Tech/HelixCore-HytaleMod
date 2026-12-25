@@ -256,7 +256,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
         @Nonnull
         @Override
         public Query<EntityStore> getQuery() {
-            return PlayerRef.getComponentType();
+            return UUIDComponent.getComponentType();
         }
 
         @Override
@@ -270,17 +270,28 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 return;
             }
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
+            UUIDComponent victim = chunk.getComponent(index, UUIDComponent.getComponentType());
             Ref<EntityStore> attacker = source.getRef();
-            if (hurt == null || attacker == null || !attacker.isValid()) {
+            if (victim == null || attacker == null || !attacker.isValid()) {
                 return;
             }
             PlayerRef hitter = store.getComponent(attacker, PlayerRef.getComponentType());
             UUIDComponent body = store.getComponent(attacker, UUIDComponent.getComponentType());
-            if (harm.spared(
-                    hitter == null ? null : hitter.getUuid(),
-                    attacker,
-                    body == null ? null : body.getUuid(),
-                    hurt.getUuid())) {
+            UUID player = hitter == null ? null : hitter.getUuid();
+            UUID id = body == null ? null : body.getUuid();
+            boolean spared = hurt != null
+                    ? harm.spared(player, attacker, id, hurt.getUuid())
+                    : harm.sparedCreature(
+                            player,
+                            attacker,
+                            id,
+                            chunk.getReferenceTo(index),
+                            victim.getUuid(),
+                            () -> store.getExternalData()
+                                    .getWorld()
+                                    .getWorldConfig()
+                                    .isPvpEnabled());
+            if (spared) {
                 damage.setAmount(0);
             }
         }

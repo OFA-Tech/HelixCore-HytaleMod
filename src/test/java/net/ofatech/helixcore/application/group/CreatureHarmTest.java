@@ -168,4 +168,64 @@ class CreatureHarmTest {
         record = creature(null).heldBy("some-group", ANA.value());
         assertThat(harm.answers(null, "other", BODY)).isEmpty();
     }
+
+    private boolean hurtsNot(PlayerId hitter, boolean pvp) {
+        return harm.sparedCreature(hitter.value(), "other", UUID.randomUUID(), "other", BODY, () -> pvp);
+    }
+
+    @Test
+    void anothersAdoptedCreatureIsHurtOnlyWithPvpOnAndByWhomTheGroupsAllow() {
+        clan = group(ANA, "clan", "Ana Clan");
+        join(ANA, clan, BO);
+        record = creature(ANA);
+
+        assertThat(hurtsNot(CY, false)).as("stranger, pvp off").isTrue();
+        assertThat(hurtsNot(CY, true)).as("stranger, pvp on").isFalse();
+        assertThat(hurtsNot(BO, true)).as("groupmate, pvp on").isTrue();
+        assertThat(hurtsNot(ANA, false)).as("the owner").isFalse();
+    }
+
+    @Test
+    void anothersSummonIsCoveredTooAndSoIsAHitByACreature() {
+        summoner = ANA;
+        record = creature(CY);
+
+        // Cy's saved creature strikes Ana's summon.
+        assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> false))
+                .isTrue();
+        assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> true))
+                .isFalse();
+        record = creature(ANA);
+        // Ana's own creature against Ana's summon.
+        assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> false))
+                .isFalse();
+    }
+
+    @Test
+    void aGroupsCreatureStrikesAnothersCreatureAsAMemberWould() {
+        clan = group(BO, "clan", "Bo Clan");
+        join(BO, clan, CY);
+        record = creature(null).heldBy(clan, BO.value());
+        summoner = ANA;
+
+        assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> false))
+                .isTrue();
+        assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> true))
+                .isFalse();
+        summoner = CY;
+        assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> true))
+                .isTrue();
+    }
+
+    @Test
+    void wildCreaturesAreNotCovered() {
+        record = null;
+        assertThat(hurtsNot(CY, false)).as("a wild victim").isFalse();
+        record = creature(null);
+        assertThat(hurtsNot(CY, false)).as("a saved creature of nobody").isFalse();
+        summoner = ANA;
+        assertThat(harm.sparedCreature(null, "other", UUID.randomUUID(), "summon", UUID.randomUUID(), () -> false))
+                .as("a wild attacker")
+                .isFalse();
+    }
 }

@@ -113,6 +113,10 @@ protects; an alliance counts between main groups only.
 A summon or an adopted creature hits as its owner would, and a group's creature as a member of that group would.
 Summons are not pointed at a player their owner cannot harm.
 
+Another player, or their creature, hurts a player's summon or adopted creature only where PvP is on in that world and
+the groups let them harm the owner; otherwise the damage is taken away. The owner's own hits, wild creatures, and
+creatures of a group or of nobody are as before.
+
 ## Partners and rivals
 
 Two groups are one thing to each other at a time: partners, allies, rivals, or neutral. A new relationship takes the

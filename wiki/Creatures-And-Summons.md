@@ -50,6 +50,8 @@ and costs nothing extra. `"memory": {}` takes these defaults:
 - Hurting it costs regard: the part of its health the hit took, at least `hurtRegard`. Killing one of its kind within
   `killRadius` blocks costs `killRegard`; with the defaults, that one kill is a grudge for a bit over a day. Staying within `nearRadius` blocks without a fight adds `nearFamiliarity` a
   minute.
+- Other players, members of your groups included, hurt your summons and adopted creatures only where PvP is on and the
+  [group rules](Groups) allow the fight. The same goes for their creatures. Wild creatures hurt them as before.
 - A hit by your summon or adopted creature counts as you hurting it. A kill your creature makes is not counted.
 - Regard halves every `regardDays` and familiarity every `familiarityDays` of real time.
 - At `hostileAt` or lower it is hostile to that player. At `friendlyAt` or higher it is friendly, only with
