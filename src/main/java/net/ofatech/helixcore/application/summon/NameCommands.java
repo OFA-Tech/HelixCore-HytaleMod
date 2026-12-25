@@ -420,6 +420,13 @@ public final class NameCommands {
                         .with("player", by, "creature", shown(leader, creature)));
     }
 
+    public String offeredNotice(PlayerId to, String by, Individual creature) {
+        return say(
+                to,
+                Text.key("helixcore.creature.offered", "{player} offers {creature}.")
+                        .with("player", by, "creature", shown(to, creature)));
+    }
+
     public String unownedWarning(PlayerId admin, Individual found) {
         return say(
                 admin,

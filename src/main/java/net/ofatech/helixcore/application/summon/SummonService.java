@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
@@ -553,6 +554,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     // A change made from an older copy keeps what the body taught and that it died.
     private static Individual since(Individual known, Individual next) {
         Individual whole = next.living(known.lived());
+        // With the same body, a world it entered while the change was written is the newer one.
+        if (whole.body() != null && whole.body().equals(known.body())) {
+            whole = whole.at(known.body(), known.world());
+        }
         return known.diedAt() == null || whole.diedAt() != null ? whole : whole.died(known.diedAt());
     }
 
@@ -1076,13 +1081,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (known.owner() != null) {
             return alone(PlayerId.of(known.owner()), take);
         }
-        // A group's creature, or nobody's: there is no player whose turn it could be.
-        Turn turn = new Turn();
-        Result<Individual> done = take.apply(turn);
-        if (turn.news != null) {
-            tell(turn.news);
-        }
-        return done;
+        return unturned(take);
     }
 
     @Override
@@ -1196,9 +1195,263 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Set<UUID> handled = new HashSet<>();
 
     /** Lets groups own creatures. */
-    public void groups(GroupService groups, Released released) {
+    public void groups(GroupService groups, IntSupplier perGroup, Released released) {
+        this.perGroup = perGroup;
         this.released = released;
         this.groups = groups;
+    }
+
+    /** Tells a player that they were offered a creature. */
+    public interface Offered {
+        void tell(PlayerId to, PlayerId giver, Individual creature);
+    }
+
+    private record Offer(UUID record, IndividualsApi.Recipient to, Instant until) {}
+
+    private static final Duration OFFERED_FOR = Duration.ofSeconds(60);
+    private final Map<PlayerId, Offer> offers = new HashMap<>();
+    // Creatures on their way into a group, so that two at once do not both take its last place.
+    private final Map<String, Integer> coming = new HashMap<>();
+    private volatile IntSupplier perGroup = () -> 200;
+    private volatile BiPredicate<PlayerId, PlayerId> ignores = (player, giver) -> false;
+    private volatile Offered offered = (to, giver, creature) -> {};
+
+    /**
+     * @param ignores whether the first player ignores the second
+     */
+    public void offers(BiPredicate<PlayerId, PlayerId> ignores, Offered offered) {
+        this.ignores = ignores;
+        this.offered = offered;
+    }
+
+    @Override
+    public Result<Individual> give(UUID id, IndividualsApi.Recipient to) {
+        Guard.notNull(to, "to");
+        Function<Turn, Result<Individual>> move = turn -> claimed(id, () -> {
+            Individual found = find(id).orElse(null);
+            if (found == null) {
+                return noRecord();
+            }
+            Result<Individual> refused = stays(found, to);
+            return refused != null ? refused : moved(turn, found, to);
+        });
+        return to.player() == null ? unturned(move) : alone(to.player(), move);
+    }
+
+    @Override
+    public Result<Individual> offer(PlayerId giver, UUID id, IndividualsApi.Recipient to) {
+        Guard.notNull(to, "to");
+        Individual found = owned(giver, id);
+        if (found == null) {
+            return noRecord();
+        }
+        if (found.group() != null) {
+            return refused(
+                    "Individual.GroupOwned",
+                    Text.key(
+                            "helixcore.refusal.creature_group_owned", "It is the group's: only an admin can move it."));
+        }
+        Result<Individual> refused = stays(found, to);
+        if (refused != null) {
+            return refused;
+        }
+        if (to.player() == null && to.groupId() == null) {
+            return noRecord();
+        }
+        GroupService asked = groups;
+        if (to.groupId() != null
+                && (asked == null
+                        || !asked.find(to.groupId())
+                                .map(group -> group.ranks().containsKey(giver.value()))
+                                .orElse(false))) {
+            return refused(
+                    "Individual.NotMember",
+                    Text.key("helixcore.refusal.creature_not_member", "You are not in that group."));
+        }
+        refused = full(to);
+        if (refused != null) {
+            return refused;
+        }
+        synchronized (this) {
+            Offer open = offers.get(giver);
+            if (open != null && stands(giver, open)) {
+                return refused(
+                        "Individual.OfferOpen",
+                        Text.key(
+                                "helixcore.refusal.creature_offer_open",
+                                "You already have an offer waiting for an answer."));
+            }
+            offers.put(giver, new Offer(id, to, clock.instant().plus(OFFERED_FOR)));
+        }
+        List<PlayerId> told = to.player() != null
+                ? List.of(to.player())
+                : asked.find(to.groupId()).orElseThrow().members().stream()
+                        .map(PlayerId::of)
+                        .filter(member -> !member.equals(giver))
+                        .filter(member -> asked.may(member, to.groupId(), Group.Permission.CREATURES))
+                        .toList();
+        told.stream()
+                .filter(player -> !ignores.test(player, giver))
+                .forEach(player -> news.execute(() -> offered.tell(player, giver, found)));
+        return Result.success(found);
+    }
+
+    @Override
+    public Result<Individual> accept(PlayerId player, PlayerId giver) {
+        Guard.notNull(player, "player");
+        Offer offer;
+        synchronized (this) {
+            offer = offers.get(giver);
+            if (offer == null || !stands(giver, offer)) {
+                return noOffer();
+            }
+        }
+        String group = offer.to().groupId();
+        if (group == null ? !player.equals(offer.to().player()) : !member(player, group)) {
+            return noOffer();
+        }
+        if (ignores.test(player, giver)) {
+            return noOffer();
+        }
+        if (group != null) {
+            Result<?> allowed = groups.allowed(player, group, Group.Permission.CREATURES);
+            if (!allowed.isSuccess()) {
+                return Result.failure(allowed.error());
+            }
+        }
+        return alone(
+                player,
+                turn -> claimed(offer.record(), () -> {
+                    Individual found;
+                    synchronized (this) {
+                        if (offers.get(giver) != offer || !stands(giver, offer)) {
+                            return noOffer();
+                        }
+                        found = records.get(offer.record());
+                    }
+                    return moved(turn, found, offer.to());
+                }));
+    }
+
+    private boolean member(PlayerId player, String groupId) {
+        GroupService asked = groups;
+        return asked != null
+                && asked.find(groupId)
+                        .map(group -> group.ranks().containsKey(player.value()))
+                        .orElse(false);
+    }
+
+    // With the monitor held: in time, and the creature is still the giver's and alive.
+    private boolean stands(PlayerId giver, Offer offer) {
+        Individual found = records.get(offer.record());
+        return clock.instant().isBefore(offer.until())
+                && found != null
+                && found.diedAt() == null
+                && giver.value().equals(found.owner());
+    }
+
+    // Why this creature cannot go there, whatever the limits; null when it can.
+    private static Result<Individual> stays(Individual found, IndividualsApi.Recipient to) {
+        if (!found.isAdopted()) {
+            return refused(
+                    "Individual.Summon",
+                    Text.key(
+                            "helixcore.refusal.creature_summon_stays",
+                            "A named summon stays yours: only an adopted creature can be given."));
+        }
+        if (found.diedAt() != null) {
+            return refused(
+                    "Individual.Dead",
+                    Text.key("helixcore.refusal.creature_dead_stays", "It died, so it cannot be given."));
+        }
+        boolean there = to.player() != null
+                ? to.player().value().equals(found.owner())
+                : to.groupId() != null ? to.groupId().equals(found.group()) : found.unowned();
+        return there
+                ? refused(
+                        "Individual.AlreadyTheirs",
+                        Text.key("helixcore.refusal.creature_already_theirs", "It is already theirs."))
+                : null;
+    }
+
+    private Result<Individual> full(IndividualsApi.Recipient to) {
+        if (to.player() != null) {
+            return of(to.player()).size() + lost(to.player(), null) < perPlayer.getAsInt()
+                    ? null
+                    : refused(
+                            "Individual.Full",
+                            Text.key("helixcore.refusal.creature_theirs_full", "They cannot take another creature."));
+        }
+        if (to.groupId() == null) {
+            return null;
+        }
+        GroupService asked = groups;
+        if (asked == null || asked.find(to.groupId()).isEmpty()) {
+            return noRecord();
+        }
+        synchronized (this) {
+            return ofGroup(to.groupId()).size() + coming.getOrDefault(to.groupId(), 0) < perGroup.getAsInt()
+                    ? null
+                    : refused(
+                            "Individual.GroupFull",
+                            Text.key(
+                                    "helixcore.refusal.creature_group_full",
+                                    "That group cannot take another creature."));
+        }
+    }
+
+    // With the record claimed, and for a player their turn held.
+    private Result<Individual> moved(Turn turn, Individual found, IndividualsApi.Recipient to) {
+        String group = to.groupId();
+        synchronized (this) {
+            Result<Individual> refused = full(to);
+            if (refused != null) {
+                return refused;
+            }
+            if (group != null) {
+                coming.merge(group, 1, Integer::sum);
+            }
+        }
+        try {
+            Individual next = group == null
+                    ? found.ownedBy(to.player() == null ? null : to.player().value())
+                    : found.heldBy(group, groups.find(group).orElseThrow().owner());
+            if (!save(next)) {
+                return notSaved();
+            }
+        } finally {
+            if (group != null) {
+                synchronized (this) {
+                    coming.merge(group, -1, Integer::sum);
+                }
+            }
+        }
+        Individual now;
+        synchronized (this) {
+            offers.values().removeIf(offer -> offer.record().equals(found.id()));
+            now = records.get(found.id());
+        }
+        turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, now);
+        return Result.success(now);
+    }
+
+    // A change to a record that is no player's: there is no turn to hold.
+    private <T> Result<T> unturned(Function<Turn, Result<T>> change) {
+        Turn turn = new Turn();
+        Result<T> done = change.apply(turn);
+        if (turn.news != null) {
+            tell(turn.news);
+        }
+        return done;
+    }
+
+    private static <T> Result<T> refused(String code, Text text) {
+        return Result.failure(Error.conflict(code, text));
+    }
+
+    private static <T> Result<T> noOffer() {
+        return refused(
+                "Individual.NoOffer", Text.key("helixcore.refusal.creature_no_offer", "There is no offer to accept."));
     }
 
     private void tellLeader(PlayerId by, Individual gone) {
@@ -1437,6 +1690,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         synchronized (this) {
             online.remove(player);
             cancel(player);
+            offers.remove(player);
+            offers.values().removeIf(offer -> player.equals(offer.to().player()));
             for (String key : List.copyOf(carrying)) {
                 if (key.startsWith(player.value() + "|") && carrying.remove(key)) {
                     gifts.add(key.substring(key.indexOf('|') + 1));

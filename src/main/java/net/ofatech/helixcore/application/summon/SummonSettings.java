@@ -11,7 +11,15 @@ public final class SummonSettings {
     private final Setting<Integer> player;
     private final Setting<Integer> server;
 
+    private final Setting<Integer> group;
+
     public SummonSettings(SettingsApi settings) {
+        group = settings.register(
+                        SettingDefinition.server("helixcore", "creatures_per_group", SettingType.integer(0, 1000), 200)
+                                .named("Creatures per group")
+                                .describedAs("How many creatures one group can own. Those it has, are kept.")
+                                .inCategory("Creatures"))
+                .value();
         player = settings.register(SettingDefinition.server(
                                 "helixcore", "creatures_per_player", SettingType.integer(0, 1000), 30)
                         .named("Named creatures per player")
@@ -28,6 +36,10 @@ public final class SummonSettings {
 
     public int perPlayer() {
         return player.get();
+    }
+
+    public int perGroup() {
+        return group.get();
     }
 
     public int perServer() {

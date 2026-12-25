@@ -2208,8 +2208,15 @@ public final class Main extends JavaPlugin {
         rivalsLater.set(rivals);
         HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors);
         summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));
+        summons.offers(
+                (player, giver) -> controlCore.messages().ignored(player).contains(giver),
+                (to, giver, creature) -> notices.post(
+                        to,
+                        HytalePlayers.words(to, Text.key("helixcore.creature.title", "Creatures")),
+                        nameCommands.offeredNotice(to, nameOrId(giver.value()), creature)));
         summons.groups(
                 groups,
+                creatureLimits::perGroup,
                 (leader, by, creature) -> notices.post(
                         leader,
                         HytalePlayers.words(leader, Text.key("helixcore.creature.title", "Creatures")),

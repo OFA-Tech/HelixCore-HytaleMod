@@ -49,7 +49,7 @@ application/rival/RivalSettings.java 4
 application/runtime/HelixCommands.java 22
 application/summon/NameCommands.java 16
 application/summon/SummonService.java 19
-application/summon/SummonSettings.java 6
+application/summon/SummonSettings.java 9
 domain/model/ability/Ability.java 1
 domain/model/ability/Charge.java 2
 domain/model/ability/Cost.java 1

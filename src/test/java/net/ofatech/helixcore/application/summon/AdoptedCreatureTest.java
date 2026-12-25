@@ -259,10 +259,6 @@ class AdoptedCreatureTest {
         return body;
     }
 
-    private static String code(Result<?> result) {
-        return result.error().code();
-    }
-
     private Individual adopted(PlayerId owner) {
         return summons.adopt(boar(), owner).value();
     }
@@ -724,6 +720,7 @@ class AdoptedCreatureTest {
         start();
         summons.groups(
                 groups,
+                () -> perGroup,
                 (leader, by, creature) -> told.add(
                         (leader.equals(ANA) ? "Ana" : "?") + " " + (by.equals(BO) ? "Bo" : "?") + " " + creature.id()));
         return held;
@@ -795,6 +792,182 @@ class AdoptedCreatureTest {
         duringSave = () -> meanwhile.add(summons.call(ANA, held.id()).error().code());
 
         assertThat(summons.rename(BO, held.id(), "Tusk").isSuccess()).isTrue();
+
+        assertThat(meanwhile).containsExactly("Summon.Busy");
+    }
+
+    private final Set<PlayerId> ignoring = new HashSet<>();
+    private final List<PlayerId> offered = new ArrayList<>();
+    private int perGroup = 200;
+
+    private void offers() {
+        summons.offers((player, giver) -> ignoring.contains(player), (to, giver, creature) -> offered.add(to));
+    }
+
+    // Ana's own boar, with offers wired.
+    private Individual mine() {
+        offers();
+        return summons.adopt(boar(), ANA).value();
+    }
+
+    private static IndividualsApi.Recipient to(PlayerId player) {
+        return IndividualsApi.Recipient.player(player);
+    }
+
+    private static String code(Result<?> result) {
+        return result.isSuccess() ? "" : result.error().code();
+    }
+
+    @Test
+    void anAcceptedOfferMovesTheCreatureOnce() {
+        Individual mine = mine();
+
+        assertThat(code(summons.offer(ANA, mine.id(), to(BO)))).isEmpty();
+        assertThat(files.get(mine.id()).owner()).isEqualTo(ANA.value());
+        assertThat(offered).containsExactly(BO);
+        assertThat(code(summons.accept(CY, ANA))).isEqualTo("Individual.NoOffer");
+        assertThat(code(summons.accept(BO, ANA))).isEmpty();
+
+        assertThat(files.get(mine.id()).owner()).isEqualTo(BO.value());
+        assertThat(files.get(mine.id()).body()).isEqualTo(mine.body());
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+    }
+
+    @Test
+    void anOfferRunsOutAfterAMinuteAndOnlyOneIsOpen() {
+        Individual mine = mine();
+        Individual other = summons.adopt(boar(), ANA).value();
+        summons.offer(ANA, mine.id(), to(BO));
+
+        assertThat(code(summons.offer(ANA, other.id(), to(CY)))).isEqualTo("Individual.OfferOpen");
+        now = now.plusSeconds(61);
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+        assertThat(code(summons.offer(ANA, other.id(), to(CY)))).isEmpty();
+        summons.release(ANA, other.id());
+        assertThat(code(summons.offer(ANA, mine.id(), to(BO)))).isEmpty();
+    }
+
+    @Test
+    void anIgnoredGiverSeesAnUnansweredOffer() {
+        Individual mine = mine();
+        ignoring.add(BO);
+
+        assertThat(code(summons.offer(ANA, mine.id(), to(BO)))).isEmpty();
+        assertThat(offered).isEmpty();
+        assertThat(code(summons.offer(ANA, mine.id(), to(CY)))).isEqualTo("Individual.OfferOpen");
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+    }
+
+    @Test
+    void leavingEndsAnOffer() {
+        Individual mine = mine();
+        for (PlayerId leaver : List.of(ANA, BO)) {
+            summons.offer(ANA, mine.id(), to(BO));
+            summons.forget(leaver);
+
+            assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+        }
+    }
+
+    @Test
+    void limitsAndDeathAreCheckedAgainAtTheAccept() {
+        Individual mine = mine();
+        summons.offer(ANA, mine.id(), to(BO));
+        perPlayer = 0;
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.Full");
+        assertThat(code(summons.give(mine.id(), to(BO)))).isEqualTo("Individual.Full");
+        perPlayer = 30;
+        summons.died(mine.body());
+
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+        assertThat(code(summons.give(mine.id(), to(BO)))).isEqualTo("Individual.Dead");
+        assertThat(files.get(mine.id()).owner()).isEqualTo(ANA.value());
+    }
+
+    @Test
+    void aNamedSummonStaysItsOwners() {
+        offers();
+        summons.give(ANA, "wolf");
+        Individual wolf = summons.name(ANA, "wolf", "Rex").value();
+
+        assertThat(code(summons.offer(ANA, wolf.id(), to(BO)))).isEqualTo("Individual.Summon");
+        assertThat(code(summons.give(wolf.id(), to(BO)))).isEqualTo("Individual.Summon");
+    }
+
+    @Test
+    void aMemberGivesToTheGroupAndOnlyAHolderAccepts() {
+        Individual held = held();
+        offers();
+        Individual cys = summons.adopt(boar(), CY).value();
+        Individual dis = summons.adopt(boar(), DI).value();
+        var group = IndividualsApi.Recipient.group(clan);
+
+        assertThat(code(summons.offer(DI, dis.id(), group))).isEqualTo("Individual.NotMember");
+        assertThat(code(summons.offer(BO, held.id(), to(CY)))).isEqualTo("Individual.GroupOwned");
+        assertThat(code(summons.offer(CY, cys.id(), group))).isEmpty();
+        assertThat(offered).containsExactlyInAnyOrder(ANA, BO);
+        assertThat(code(summons.accept(CY, CY))).isEqualTo("Group.NoPermission");
+        assertThat(code(summons.accept(DI, CY))).isEqualTo("Individual.NoOffer");
+        perGroup = 1;
+        assertThat(code(summons.accept(BO, CY))).isEqualTo("Individual.GroupFull");
+        perGroup = 2;
+        assertThat(code(summons.accept(BO, CY))).isEmpty();
+
+        assertThat(files.get(cys.id()).group()).isEqualTo(clan);
+        assertThat(files.get(cys.id()).heir()).isEqualTo(ANA.value());
+        assertThat(files.get(cys.id()).owner()).isNull();
+    }
+
+    @Test
+    void aModMovesAGroupsCreatureToAPlayerOrToNobody() {
+        Individual held = held();
+        offers();
+
+        assertThat(code(summons.give(held.id(), to(DI)))).isEmpty();
+        assertThat(files.get(held.id()).owner()).isEqualTo(DI.value());
+        assertThat(files.get(held.id()).group()).isNull();
+        assertThat(code(summons.give(held.id(), IndividualsApi.Recipient.nobody())))
+                .isEmpty();
+        assertThat(files.get(held.id()).unowned()).isTrue();
+    }
+
+    @Test
+    void aCreatureIsNotGivenWhileItIsCalledAndKeepsAWorldItEntersMeanwhile() {
+        Individual mine = mine();
+        summons.sendAway(ANA, mine.id());
+        List<String> meanwhile = new ArrayList<>();
+        duringSave = () -> meanwhile.add(code(summons.give(mine.id(), to(BO))));
+        Individual out = summons.call(ANA, mine.id()).value();
+        assertThat(meanwhile).containsExactly("Summon.Busy");
+
+        duringSave = () -> summons.adoptedMoved(out.body(), "nether");
+        assertThat(code(summons.give(mine.id(), to(BO)))).isEmpty();
+
+        assertThat(summons.find(mine.id()).orElseThrow().world()).isEqualTo("nether");
+        assertThat(summons.find(mine.id()).orElseThrow().body()).isEqualTo(out.body());
+        assertThat(removed).doesNotContain(out.body());
+    }
+
+    @Test
+    void anOfferEndsWhenTheCreatureIsGivenAnotherWay() {
+        Individual mine = mine();
+        summons.offer(ANA, mine.id(), to(BO));
+        summons.give(mine.id(), to(CY));
+        summons.give(mine.id(), to(ANA));
+
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+    }
+
+    @Test
+    void twoAcceptsAtOnceGiveOneOwner() {
+        held();
+        offers();
+        Individual cys = summons.adopt(boar(), CY).value();
+        summons.offer(CY, cys.id(), IndividualsApi.Recipient.group(clan));
+        List<String> meanwhile = new ArrayList<>();
+        duringSave = () -> meanwhile.add(code(summons.accept(ANA, CY)));
+
+        assertThat(code(summons.accept(BO, CY))).isEmpty();
 
         assertThat(meanwhile).containsExactly("Summon.Busy");
     }

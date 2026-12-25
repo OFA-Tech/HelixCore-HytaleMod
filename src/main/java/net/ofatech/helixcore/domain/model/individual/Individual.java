@@ -161,6 +161,11 @@ public record Individual(
         return owner == null && group == null;
     }
 
+    /** The same record owned by this player and by no group; by nobody with null. */
+    public Individual ownedBy(UUID next) {
+        return new Individual(id, next, summonId, name, body, lived, role, world, diedAt, null, null, ties, fields);
+    }
+
     /** The same record owned by a group, and by no player. */
     public Individual heldBy(String nextGroup, UUID nextHeir) {
         return new Individual(

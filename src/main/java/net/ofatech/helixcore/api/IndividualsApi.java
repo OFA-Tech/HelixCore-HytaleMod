@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
+import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -49,6 +50,34 @@ public interface IndividualsApi {
 
     /** For admins: releases an adopted creature that belongs to nobody. */
     Result<Individual> releaseUnowned(UUID id);
+
+    /** Who an adopted creature goes to: a player, a group, or, with both null, nobody. */
+    record Recipient(PlayerId player, String groupId) {
+
+        public static Recipient player(PlayerId player) {
+            return new Recipient(Guard.notNull(player, "player"), null);
+        }
+
+        public static Recipient group(String groupId) {
+            return new Recipient(null, Guard.notBlank(groupId, "groupId"));
+        }
+
+        public static Recipient nobody() {
+            return new Recipient(null, null);
+        }
+    }
+
+    /** Moves an adopted creature without asking anyone to accept; limits still hold. */
+    Result<Individual> give(UUID id, Recipient to);
+
+    /**
+     * Offers the giver's adopted creature. It moves only once the other side accepts, within 60 seconds; a giver has
+     * one offer open at a time.
+     */
+    Result<Individual> offer(PlayerId giver, UUID id, Recipient to);
+
+    /** Takes what the giver offers this player, or a group they may answer for. */
+    Result<Individual> accept(PlayerId player, PlayerId giver);
 
     /** Deletes the record. A summon stays owned, without a name; an adopted creature stays as a wild one. */
     Result<Individual> release(PlayerId owner, UUID id);
