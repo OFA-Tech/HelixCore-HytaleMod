@@ -25,4 +25,21 @@ class LaterTest {
 
         assertThat(ran).containsExactly("second");
     }
+
+    @Test
+    void anErrorInOneStepCostsTheOthersNothing() {
+        List<String> ran = new ArrayList<>();
+
+        assertThatThrownBy(() -> {
+                    try (var _ = Later.hold()) {
+                        Later.guarded(() -> {
+                            throw new AssertionError("broken");
+                        });
+                        Later.guarded(() -> ran.add("next"));
+                    }
+                })
+                .hasMessage("broken");
+
+        assertThat(ran).containsExactly("next");
+    }
 }
