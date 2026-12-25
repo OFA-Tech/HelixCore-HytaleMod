@@ -434,6 +434,88 @@ public final class NameCommands {
                         .with("name", shown(admin, one)));
     }
 
+    /** Revives a dead creature on the second use, if it would still cost what the first one said. */
+    public String revive(PlayerId player, String which) {
+        return with(player, which, found -> {
+            String price = reviveLine(player, found);
+            if (!revivable(found)) {
+                return price;
+            }
+            return twice(player, "revive " + found.id() + " " + price, price, () -> revived(player, found));
+        });
+    }
+
+    /** For the hub, which has asked twice. */
+    public String reviveShown(PlayerId player, String which, String shown) {
+        return with(player, which, found -> {
+            String price = reviveLine(player, found);
+            return price.equals(shown) && revivable(found) ? revived(player, found) : price;
+        });
+    }
+
+    /** Whether it is dead and its wait is over. */
+    public boolean revivable(Individual found) {
+        var terms = summons.terms(found.id());
+        return found.diedAt() != null
+                && terms.isSuccess()
+                && !clock.instant().isBefore(found.diedAt().plus(terms.value().delay()));
+    }
+
+    /** What reviving it takes now, or why it cannot be done yet. */
+    public String reviveLine(PlayerId player, Individual found) {
+        if (found.diedAt() == null) {
+            return say(player, Text.key("helixcore.refusal.creature_not_dead", "It is not dead."));
+        }
+        var terms = summons.terms(found.id());
+        if (!terms.isSuccess()) {
+            return say(player, terms.error().message());
+        }
+        var left = java.time.Duration.between(
+                clock.instant(), found.diedAt().plus(terms.value().delay()));
+        if (left.isPositive()) {
+            return say(
+                    player,
+                    Text.key("helixcore.creature.revive_wait", "{name} can be revived in {minutes} minutes.")
+                            .with("name", shown(player, found), "minutes", (left.toSeconds() + 59) / 60));
+        }
+        var cost = terms.value().cost();
+        return say(
+                player,
+                cost == null
+                        ? Text.key("helixcore.creature.revive_free", "Reviving {name} costs nothing.")
+                                .with("name", shown(player, found))
+                        : Text.key("helixcore.creature.revive_price", "Reviving {name} takes {count} {item}.")
+                                .with("name", shown(player, found), "count", cost.count(), "item", cost.itemId()));
+    }
+
+    private String revived(PlayerId player, Individual found) {
+        return answer(
+                player,
+                summons.revive(player, found.id()),
+                one -> Text.key("helixcore.creature.revived", "{name} is alive again.")
+                        .with("name", shown(player, one)));
+    }
+
+    /** Every dead creature, for admins. */
+    public List<Individual> dead() {
+        return summons.all().stream().filter(one -> one.diedAt() != null).toList();
+    }
+
+    /** For admins: revives any dead creature at once and for nothing. */
+    public String adminRevive(PlayerId admin, String which) {
+        return among(admin, dead(), which, found -> {
+            var done = summons.revive(found.id(), found.unowned() ? admin : null);
+            if (done.isSuccess()) {
+                log.accept("Admin " + admin.value() + " revived creature " + found.id());
+            }
+            return answer(
+                    admin,
+                    done,
+                    one -> Text.key("helixcore.creature.revived", "{name} is alive again.")
+                            .with("name", shown(admin, one)));
+        });
+    }
+
     /** For admins: the adopted creatures that nobody owns, which are the ones they can release. */
     public String adoptedList(PlayerId admin) {
         String all = summons.all().stream()

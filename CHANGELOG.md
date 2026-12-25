@@ -27,6 +27,8 @@
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
   tab, after seeing what it is. It keeps its level and memory, can be named, and is made to stay out across a restart (not yet seen in game). Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
+- A dead adopted creature can be revived after a wait and for a price, both set by admins (10 minutes and 20 Life
+  Essence). A revived creature drops nothing when it dies again. Admins revive for free.
 - Adopted creatures can be given to a player or to a group, who must accept: `/hx-named-give`,
   `/hx-named-give-group` and `/hx-named-accept`, or the Summons tab. A group's creatures are on the Group tab, where
   the leader and ranks with the new `CREATURES` permission act on them; if the group ends they go to its last leader.

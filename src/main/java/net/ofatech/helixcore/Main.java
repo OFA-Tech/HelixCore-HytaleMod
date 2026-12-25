@@ -2232,6 +2232,11 @@ public final class Main extends JavaPlugin {
                         to,
                         HytalePlayers.words(to, Text.key("helixcore.creature.title", "Creatures")),
                         nameCommands.offeredNotice(to, nameOrId(giver.value()), creature)));
+        summons.revival(
+                carried::count,
+                (player, cost) -> carried.take(player, cost.itemId(), cost.count()),
+                creatureLimits::reviveWait,
+                creatureLimits::reviveCost);
         summons.groups(
                 groups,
                 creatureLimits::perGroup,
@@ -3872,6 +3877,18 @@ public final class Main extends JavaPlugin {
                                     net.ofatech.helixcore.api.IndividualsApi.Recipient.player(to),
                                     nameOrId(to.value()));
                 });
+        slowCommand(
+                "hx-named-revive",
+                "Brings a dead creature back for its price; asks first",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> names.revive(player, args.get(0)));
+        slowCommand(
+                "hx-adopted-revive",
+                "Brings any dead creature back at once and for nothing",
+                HelixCommands.ADMIN,
+                java.util.List.of("name"),
+                (admin, args) -> names.adminRevive(admin, args.get(0)));
         slowCommand(
                 "hx-named-give-group",
                 "Offers an adopted creature to a group you are in; asks first",

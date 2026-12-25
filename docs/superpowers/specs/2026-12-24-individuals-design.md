@@ -46,7 +46,7 @@ Only **individuals**: named, tamed, owned on purpose, in a tribe or in a family.
 | Group owner disbands | Goes to the group's last leader, as its contracts do |
 | The mod that added its kind is gone | Kept and dormant; the owner or an admin can release it |
 
-**Limits [call]:** 30 per player, 200 per group, 5000 on the server, each a setting. At a limit, making one more is refused with the reason. Nothing is ever deleted to make room. Dead entries count only against the server limit; only when room is needed, the oldest one with no living relative is dropped.
+**Limits [call]:** 30 per player, 200 per group, 5000 on the server, each a setting. At a limit, making one more is refused with the reason. Nothing is ever deleted to make room. Dead entries count only against the server limit. They are kept until their owner releases them; at the server limit adopting is refused and the refusal says why.
 
 ## Finding the body again
 
@@ -294,7 +294,7 @@ Format 2 becomes 3: `group` and `heir` (instead of `owner`, never both), `ties`,
 
 ### Left open on purpose
 
-- Whether a dead pet is gone for good. A death still only writes `diedAt`; no dead record is deleted, and the "drop the oldest dead entry at the server limit" rule above is **not** built. A dead creature cannot be given or accepted.
+- Whether a dead pet is gone for good. A death still only writes `diedAt`; no dead record is deleted. A dead creature cannot be given or accepted.
 - Whether admins may release an absent player's named summon. No such command.
 - Addon-registered creature kinds (`mymod:dragon`) are not part of this step.
 

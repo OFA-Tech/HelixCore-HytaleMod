@@ -188,7 +188,7 @@ A named summon is a summon with a record of its own: `name` turns one unnamed su
 of at most 32 UTF-16 units (a rare letter counts as two): letters, combining marks, numbers, spaces, straight
 apostrophes, full stops and hyphens, with at least
 one letter or digit. Characters that are drawn as nothing (fillers, joiners, variation selectors) are not. Nothing else is allowed, and every way in checks it the same. `listen` hears records being
-made, changed, died and ended.
+made, changed, died, revived and ended.
 
 `adopt` makes a record of any loaded creature, for a player or for nobody; it is for admins and mods, not a way for
 players to tame. An adopted creature has a `role` instead of a `summonId`, may have no `owner` and may have no `name`,
@@ -202,6 +202,11 @@ The methods that change something save a file and may wait for a world, so do no
 check that the record is the owner's you pass, not who is asking: your mod checks that. Apart from a group's creatures (below), no call asks for a
 player's right, because your mod is trusted: that includes `all`, `adopt`, `releaseUnowned` and `resetName`, which the
 commands give to admins only. The server log says which class called `resetName`.
+
+`revive(id)` brings a dead adopted creature back at once and for nothing; limits still hold, and it is away until
+called. Players pay: `terms(id)` says the wait after death and the cost (`null` for free), and
+`reviving((dead, terms) -> ...)` lets your mod change them for one creature or refuse with its own reason. A rule that
+throws refuses the revival. `revivals()` counts how often a creature came back; one that did drops nothing.
 
 A group may own an adopted creature: `group()` is its id, `owner()` is null, and `ofGroup(groupId)` lists them.
 `rename`, `call`, `sendAway` and `release` take the acting player, who needs the group's `CREATURES` permission; a

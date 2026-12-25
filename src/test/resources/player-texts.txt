@@ -1,4 +1,4 @@
-Main.java 173
+Main.java 175
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityService.java 8
@@ -43,9 +43,9 @@ application/progress/TravelService.java 3
 application/rival/RivalService.java 2
 application/rival/RivalSettings.java 4
 application/runtime/HelixCommands.java 22
-application/summon/NameCommands.java 10
+application/summon/NameCommands.java 11
 application/summon/SummonService.java 11
-application/summon/SummonSettings.java 9
+application/summon/SummonSettings.java 18
 application/tracking/Goals.java 2
 domain/model/ability/Ability.java 1
 domain/model/ability/Charge.java 2

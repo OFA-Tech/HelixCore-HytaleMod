@@ -1370,6 +1370,7 @@ public final class HubTabs {
                         case "named-away-lost" -> () -> names.awayShown(player, asked[1], stakes);
                         case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
                         case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
+                        case "named-revive" -> () -> names.reviveShown(player, asked[1], stakes);
                         default -> null;
                     };
                     return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
@@ -1530,6 +1531,16 @@ public final class HubTabs {
                     List<Card> cards = new ArrayList<>(unsavedCreatures(player, names, summons));
                     cards.addAll(nameCards(player, names, summons, players, search[0]));
                     cards.addAll(absentCards(player, names, summons, players));
+                    for (var one : names.dead()) {
+                        cards.add(Card.press(
+                                Suit.GOLD,
+                                names.shown(player, one),
+                                "",
+                                names.kind(player, one),
+                                Mark.PLAIN,
+                                names.say(player, Text.key("helixcore.creature.button_revive", "Revive")),
+                                "admin-revive|" + one.id()));
+                    }
                     cards.addAll(adoptCards(player, names, summons, owner[0], near));
                     return cards;
                 },
@@ -1588,6 +1599,7 @@ public final class HubTabs {
                                                     "helixcore.refusal.creature_unknown",
                                                     "You have no such creature.")));
                         case "unowned-release" -> () -> names.releaseUnownedShown(player, asked[1], stakes);
+                        case "admin-revive" -> () -> names.adminRevive(player, asked[1]);
                         case "absent-release" ->
                             () -> names.releaseAbsentShown(player, UUID.fromString(asked[1]), stakes);
                         default -> null;
@@ -1882,6 +1894,7 @@ public final class HubTabs {
                 case "named-away-lost" -> () -> names.awayShown(player, asked[1], stakes);
                 case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
                 case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
+                case "named-revive" -> () -> names.reviveShown(player, asked[1], stakes);
                 default -> null;
             };
             return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
@@ -1967,6 +1980,21 @@ public final class HubTabs {
                                     ? Text.key("helixcore.creature.button_away", "Send away")
                                     : Text.key("helixcore.creature.button_call", "Call")),
                     (out ? "named-away|" : "named-call|") + one.id()));
+        } else if (names.revivable(one)) {
+            String price = names.reviveLine(player, one);
+            cards.add(new Card(
+                    Suit.GOLD,
+                    title,
+                    "",
+                    price,
+                    Mark.PLAIN,
+                    "",
+                    names.say(player, Text.key("helixcore.creature.button_revive", "Revive")),
+                    "named-revive|" + one.id(),
+                    true,
+                    price));
+        } else {
+            cards.add(Card.show(Suit.VIOLET, title, "", names.reviveLine(player, one), Mark.LOCKED, ""));
         }
         cards.add(Card.typed(
                 Suit.VIOLET,

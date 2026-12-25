@@ -78,6 +78,8 @@ All of this is built and none of it has been seen in a game.
 | Adopt finds the creature you look at, and the tab lists the ones around you | On the All groups tab press Look around next to one boar, then with several near, and press Adopt twice | `HytaleAdopted.lookedAt` and `near` |
 | The role's translated name is shown | Adopt one with the game in Portuguese | Compare the key `server.npcRoles.<role>.name` with the game's files |
 | An adopted creature's death is recorded | Kill one, then look at the creature cards on the All groups tab | the death system in `HytaleAdopted` |
+| A revived creature drops nothing when it dies, also after a restart and after a release | Adopt one, kill it (it drops as usual), revive it, kill it again; repeat after a restart and after releasing it | the death system in `HytaleAdopted`, and `Barren` on the body mark |
+| Reviving takes the Life Essence from the bag and hotbar, and the creature appears beside you | Carry 20, revive from the Summons tab, count what is left | `HytaleItems.takeAll` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
 | Ties are lines on a creature's card, and the card says when creatures are not being saved | Have a mod tie two creatures; then make the save folder read-only | `HubTabs.creatureCards` and `unsavedCreatures` |
 

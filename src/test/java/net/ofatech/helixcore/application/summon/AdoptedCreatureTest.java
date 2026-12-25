@@ -1911,6 +1911,34 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void theCommandSaysThePriceAndPaysOnlyOnTheSecondUse() {
+        Individual dead = dead();
+        NameCommands names = names();
+        String which = dead.id().toString();
+
+        assertThat(names.revive(ANA, which)).contains("20 Essence", "Use the command again");
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        assertThat(names.revive(ANA, which)).contains("is alive again");
+        assertThat(essence.get(ANA)).isEqualTo(30);
+        assertThat(names.revive(ANA, which)).contains("not dead");
+        assertThat(essence.get(ANA)).isEqualTo(30);
+    }
+
+    @Test
+    void thePressShownAnOldPriceTakesNothing() {
+        Individual dead = dead();
+        NameCommands names = names();
+        String which = dead.id().toString();
+        String shown = names.reviveLine(ANA, dead);
+        summons.reviving(
+                (one, terms) -> Result.success(new IndividualsApi.Terms(terms.delay(), new ItemCost("Essence", 40))));
+
+        assertThat(names.reviveShown(ANA, which, shown)).contains("40 Essence");
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        assertThat(files.get(dead.id())).isEqualTo(dead);
+    }
+
+    @Test
     void aModCanReadChangeOrRefuseTheTerms() {
         Individual dead = dead();
         var cheaper = summons.reviving(

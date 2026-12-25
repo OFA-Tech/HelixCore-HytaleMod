@@ -134,6 +134,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-named-call <name>` | Calls a named summon to your side |
 | `/hx-named-away <name>` | Sends a named summon away |
 | `/hx-named-rename <name> <new-name>` | Gives it another name |
+| `/hx-named-revive <name>` | Brings back a dead adopted creature for its price. The first use says the price; use it again within 30 seconds |
 | `/hx-named-release <name>` | Deletes its name and record for good; you keep the summon, without a name. Use it twice within 30 seconds |
 
 `<name>` is the name, or the first 8 characters of the id when two of yours share a name.
@@ -142,6 +143,11 @@ The `hx-named` commands also act on a creature an admin adopted for you. Until y
 and the first 8 characters of its id, such as `"Boar 1a2b3c4d"`. Sending it away, or calling it from somewhere else,
 asks first: it comes back as a new body, so what the old one carried is lost. Releasing it leaves it in the world as a
 wild one if it is loaded.
+
+A dead adopted creature can be revived 10 minutes after its death, for 20 Life Essence (admins set the wait, the item
+and the number). A group's creature is paid for by the member with `CREATURES` who revives it. It comes back as the
+same creature, and is refused while its owner is at the creature limit. From then on it drops nothing when it dies,
+also after it is released. A named summon needs no reviving: call it again.
 
 An adopted creature can change owner; a named summon cannot.
 
@@ -278,6 +284,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-absent-creatures` | Lists the creatures of players who are not online |
 | `/hx-absent-release <owner> <name>` | Releases one of them for good, by the owner's name or id. Use it twice within 30 seconds. Refused while the owner is online |
 | `/hx-adopted` | Lists the adopted creatures that nobody owns |
+| `/hx-adopted-revive <name>` | Revives any dead creature at once, for nothing. One that nobody owns appears beside you |
 | `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
 | `/hx-adopted-give <name> <to>` | Gives a creature no player owns (nobody's or a group's) to a player, a group or `nobody`, without an accept. Use it twice within 30 seconds. A name that means more than one is refused and listed with ids; `<to>` takes an id |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
