@@ -18,6 +18,7 @@ import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.application.hud.CommandText;
+import net.ofatech.helixcore.application.hud.Droppable;
 
 /** A player-only chat command with text arguments that answers with one line. */
 public final class HxCommand extends AbstractCommand {
@@ -105,6 +106,7 @@ public final class HxCommand extends AbstractCommand {
             try {
                 elsewhere.execute(answer);
             } catch (Throwable refused) {
+                Droppable.drop(run);
                 failed(context, player, refused);
             }
         }

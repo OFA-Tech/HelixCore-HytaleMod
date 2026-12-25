@@ -964,7 +964,13 @@ public final class HubTabs {
 
     private static HubSession.Slow slowly(
             PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, Supplier<String> work) {
-        return new HubSession.Slow(names.say(player, Text.key("helixcore.creature.meanwhile", "One moment.")), work);
+        try {
+            return new HubSession.Slow(
+                    names.say(player, Text.key("helixcore.creature.meanwhile", "One moment.")), work);
+        } catch (Throwable unsaid) {
+            Droppable.drop(work);
+            throw unsaid;
+        }
     }
 
     private interface Presses {

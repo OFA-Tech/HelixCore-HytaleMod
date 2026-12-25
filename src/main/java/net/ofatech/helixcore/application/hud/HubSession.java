@@ -250,7 +250,13 @@ public final class HubSession {
             Optional<Slow> slow = chosen.slow(player, action, stakes, text);
             if (slow.isPresent()) {
                 notice = slow.get().meanwhile();
-                return view("", slow.get().work());
+                Supplier<String> work = slow.get().work();
+                try {
+                    return view("", work);
+                } catch (Throwable undrawn) {
+                    Droppable.drop(work);
+                    throw undrawn;
+                }
             }
             notice = chosen.confirmed(player, action, stakes);
         }

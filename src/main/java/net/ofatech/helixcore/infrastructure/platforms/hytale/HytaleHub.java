@@ -24,6 +24,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.LateAnswer;
 import net.ofatech.helixcore.domain.model.hud.Theme;
@@ -127,12 +128,17 @@ public final class HytaleHub {
                     others.accept(next.open(), player);
                     return;
                 }
-                UICommandBuilder commands = new UICommandBuilder();
-                UIEventBuilder events = new UIEventBuilder();
-                draw(commands, events, next, look);
-                sendUpdate(commands, events, false);
-                if (next.work() != null) {
-                    later(ref, store, next.work());
+                try {
+                    UICommandBuilder commands = new UICommandBuilder();
+                    UIEventBuilder events = new UIEventBuilder();
+                    draw(commands, events, next, look);
+                    sendUpdate(commands, events, false);
+                    if (next.work() != null) {
+                        later(ref, store, next.work());
+                    }
+                } catch (Throwable unsent) {
+                    Droppable.drop(next.work());
+                    throw unsent;
                 }
             } catch (RuntimeException e) {
                 errors.accept("The hub of " + playerRef.getUsername() + " failed on " + event.action, e);

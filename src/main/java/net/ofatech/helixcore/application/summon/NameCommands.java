@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 
@@ -56,10 +57,18 @@ public final class NameCommands {
         if (running.putIfAbsent(player, mine) != null) {
             return () -> say(player, Text.key("helixcore.refusal.summon_busy", "Your summons are busy. Try again."));
         }
-        return () -> {
-            try {
-                return work.get();
-            } finally {
+        return new Droppable() {
+            @Override
+            public String get() {
+                try {
+                    return work.get();
+                } finally {
+                    dropped();
+                }
+            }
+
+            @Override
+            public void dropped() {
                 running.remove(player, mine);
             }
         };

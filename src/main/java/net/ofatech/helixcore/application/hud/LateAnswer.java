@@ -41,6 +41,7 @@ public final class LateAnswer {
                 deliver(said, world, fallback, open, page, chat, errors);
             });
         } catch (Throwable refused) {
+            Droppable.drop(work);
             errors.accept(refused);
             chat.accept(failed.get());
         }
