@@ -326,7 +326,8 @@ public final class JsonPacks implements PacksApi {
                                         (int) number(o, "absentDays", 0),
                                         (int) number(o, "perPlayer", 1),
                                         flag(o, "war"),
-                                        permissions(o))));
+                                        permissions(o),
+                                        flag(o, "secret"))));
         each(
                 pack,
                 "groupPerks",

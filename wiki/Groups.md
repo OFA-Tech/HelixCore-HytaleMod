@@ -80,6 +80,23 @@ listener runs after the change, on a thread of its own.
 Admins set the limits and the share in ControlCore's settings, under HelixCore, Groups: `helixcore:groups-per-player`,
 `helixcore:other-group-bonus` and one `helixcore:group-limit-<type>` for each type.
 
+## Secret membership
+
+Some kinds of group let members stay secret. None of the built-in ones does; a pack or another mod adds such a kind
+with `"secret": true`. A secret member:
+
+- is not named or counted to players outside the group, while members of the group see them;
+- gets no bonus from that group and counts for no bonus of the others;
+- cannot be the group's owner, whose name is public, and cannot hide their main group;
+- is shown again by choosing the group as the main one or by receiving the lead, also when the game hands the lead on
+  because the owner left or stayed away.
+
+The game never makes a hidden group someone's main group by itself. An invitation to someone who is already in too many
+groups looks like any other; only the invited player learns why joining failed.
+
+Not everything can be hidden: somebody may notice that a hit between two players does nothing. Admins and other mods on
+the server see every member.
+
 ## Alliances
 
 Two owners who both call `ally` for each other ally their main groups; with group ids, the groups named. The chat

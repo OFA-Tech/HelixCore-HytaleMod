@@ -172,6 +172,10 @@ A group has a type (its rules), a rank per member, experience from what members 
 - A `Group.Type` sets the size limit, the ranks from lowest to the owner's, whether members can hurt each other,
   whether allies are protected, and after how many days offline an owner loses the lead. `Group.Type.PARTY` is
   always there.
+- A type made with `secret` lets a member `hide` the membership from players outside the group, unless they own it or
+  it is their main group. Mods still get hidden members from every call and event: before you show who is where, ask
+  `group.shows(member, viewer)` or `visible(viewer, subject)`. Hiding is not perfect: somebody can notice that a hit
+  between two players does nothing, or that a group has a member they were never told of.
 - Members join by an invitation (it holds for a minute) or, for a group that is `open`, by asking; the owner
   answers. The owner can `kick` (with a ban, an exile: the banned are refused without being told why),
   `promote`, `transfer` the lead and `disband`. When the owner leaves, the best-ranked member takes over; among equals, the one who joined first.

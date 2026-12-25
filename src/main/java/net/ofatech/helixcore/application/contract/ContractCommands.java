@@ -125,6 +125,7 @@ public final class ContractCommands {
             String deposit,
             String named) {
         return diplomacy.withTarget(
+                player,
                 target,
                 targetName,
                 "",
@@ -151,6 +152,7 @@ public final class ContractCommands {
             return e.getMessage();
         }
         return diplomacy.withTarget(
+                player,
                 other,
                 otherName,
                 named,

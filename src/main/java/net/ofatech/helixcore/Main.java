@@ -833,6 +833,8 @@ public final class Main extends JavaPlugin {
             controlCore.notifications().toast(player, "No main group", why, ToastLevel.WARNING, 10);
             controlCore.notifications().message(player, why);
         });
+        groups.tellRefused(
+                (player, why) -> controlCore.notifications().toast(player, "Not joined", why, ToastLevel.WARNING, 10));
         RelationNews relationNews = new RelationNews(
                 groups,
                 (player, title, text) -> controlCore.notifications().toast(player, title, text, ToastLevel.INFO, 10));

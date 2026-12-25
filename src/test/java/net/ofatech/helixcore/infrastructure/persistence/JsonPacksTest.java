@@ -280,6 +280,17 @@ class JsonPacksTest {
     }
 
     @Test
+    void aGroupTypeSaysWhetherItsMembersMayHide() {
+        assertThat(packs.load("types.json", """
+                {"groupTypes": [{"id": "pack", "name": "Pack", "ranks": ["alpha"]},
+                                {"id": "coven", "name": "Coven", "ranks": ["elder"], "secret": true}]}""")).isEmpty();
+
+        assertThat(calls)
+                .extracting(call -> ((net.ofatech.helixcore.domain.model.group.Group.Type) call.getLast()).secret())
+                .containsExactly(false, true);
+    }
+
+    @Test
     void anIfActionReadsItsConditionAndBothBranches() {
         assertThat(packs.load("if.json", """
                 {"reactions": [{"when": "hit", "do": [

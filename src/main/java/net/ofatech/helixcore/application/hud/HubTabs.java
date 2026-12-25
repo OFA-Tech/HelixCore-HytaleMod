@@ -457,7 +457,8 @@ public final class HubTabs {
                             yield said(
                                     groups.answer(player, id, PlayerId.of(asked), approve),
                                     group -> names.apply(asked)
-                                            + (approve ? " joined " : " was refused by ")
+                                            // Not "joined": the same answer has to do when the player cannot.
+                                            + (approve ? " was approved for " : " was refused by ")
                                             + group.name() + ".");
                         }
                         case "group-disband" ->
@@ -665,7 +666,10 @@ public final class HubTabs {
                     Suit.VIOLET,
                     "Invitation to " + group.name(),
                     "",
-                    group.members().size() + " member(s)",
+                    group.members().stream()
+                                    .filter(member -> group.shows(member, player.value()))
+                                    .count()
+                            + " member(s)",
                     Mark.LIVE,
                     "Accept",
                     "group-accept|" + group.id()));

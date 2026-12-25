@@ -98,6 +98,7 @@ public final class GroupService implements GroupsApi {
     private volatile GroupLimits limits = GroupLimits.DEFAULT;
     private volatile WarRules warRules = WarRules.DEFAULT;
     private volatile BiConsumer<PlayerId, String> waitingTeller = (player, text) -> {};
+    private volatile BiConsumer<PlayerId, String> refusedTeller = (player, text) -> {};
     /** The wars whose fighting was told of, by id. */
     private Set<String> fighting;
     /** Players with no main group for now, and those in no group whose daily limit still runs. */
@@ -306,7 +307,8 @@ public final class GroupService implements GroupsApi {
         if (!owned.isSuccess()) {
             return owned;
         }
-        Result<Group> room = room(owned.value(), invited.value());
+        // Not the limit: it would tell the inviter of groups that are hidden from them.
+        Result<Group> room = room(owned.value(), invited.value(), false);
         if (room.isSuccess()) {
             ask(invitations, invited, groupId);
         }
@@ -325,7 +327,7 @@ public final class GroupService implements GroupsApi {
             return Result.failure(Error.notFound("Group.NoInvitation", "You have no invitation to a group."));
         }
         Group group = groups.get(groupId);
-        Result<Group> room = room(group, invited.value());
+        Result<Group> room = room(group, invited.value(), true);
         return room.isSuccess() ? Result.success(join(group, invited.value())) : room;
     }
 
@@ -351,7 +353,7 @@ public final class GroupService implements GroupsApi {
         if (!group.open()) {
             return Result.failure(Error.forbidden("Group.Closed", group.name() + " takes no requests to join."));
         }
-        Result<Group> room = room(group, player.value());
+        Result<Group> room = room(group, player.value(), true);
         if (room.isSuccess()) {
             ask(requests, player, groupId);
         }
@@ -387,8 +389,21 @@ public final class GroupService implements GroupsApi {
         if (!approve) {
             return owned;
         }
-        Result<Group> room = room(owned.value(), requester.value());
-        return room.isSuccess() ? Result.success(join(owned.value(), requester.value())) : room;
+        Result<Group> room = room(owned.value(), requester.value(), false);
+        if (!room.isSuccess()) {
+            return room;
+        }
+        Optional<Error> full = limitReached(owned.value().type(), type(owned.value()), requester.value());
+        if (full.isPresent()) {
+            String why = "You could not join " + owned.value().name() + ". "
+                    + full.get().description();
+            if (online.contains(requester.value())) {
+                news.add(() -> hear(List.of(told -> refusedTeller.accept(requester, told)), why));
+                tell();
+            }
+            return owned;
+        }
+        return Result.success(join(owned.value(), requester.value()));
     }
 
     // Opens an invitation or a request; one made again counts as the newest.
@@ -745,7 +760,9 @@ public final class GroupService implements GroupsApi {
         Set<UUID> members = new HashSet<>();
         partners(sideId(groupId), Relation.Benefit.ONLINE).stream()
                 .flatMap(partner -> groupsOf(partner).stream())
-                .forEach(partner -> members.addAll(partner.members()));
+                .forEach(partner -> partner.members().stream()
+                        .filter(member -> partner.shows(member, player.value()))
+                        .forEach(members::add));
         members.remove(player.value());
         members.retainAll(online);
         return members;
@@ -912,7 +929,7 @@ public final class GroupService implements GroupsApi {
             Waiting before = entry.getValue();
             Set<String> wars = new HashSet<>(before.wars());
             wars.retainAll(running);
-            List<Group> all = allOf(player);
+            List<Group> all = shownOf(player);
             if (mainOf(player) != null) {
                 // Only a save changed by hand has both.
                 waiting.remove(player);
@@ -946,6 +963,13 @@ public final class GroupService implements GroupsApi {
                 .collect(Collectors.toSet());
     }
 
+    // The groups that can become the main one without the player choosing it.
+    private List<Group> shownOf(UUID member) {
+        return allOf(member).stream()
+                .filter(group -> !group.hidden().contains(member))
+                .toList();
+    }
+
     private void tellWhyWaiting(UUID player) {
         PlayerId id = PlayerId.of(player);
         waitingText(id)
@@ -975,6 +999,41 @@ public final class GroupService implements GroupsApi {
      */
     public void tellWaiting(BiConsumer<PlayerId, String> teller) {
         waitingTeller = Guard.notNull(teller, "teller");
+    }
+
+    @Override
+    public synchronized Result<Group> hide(PlayerId player, String groupId, boolean hidden) {
+        if (!isIn(player, groupId)) {
+            return Result.failure(notIn());
+        }
+        Group group = groups.get(groupId);
+        if (hidden && !type(group).secret()) {
+            return Result.failure(
+                    Error.validation("Group.NotSecret", "Nobody can hide being in a group like " + group.name() + "."));
+        }
+        if (hidden && group.owner().equals(player.value())) {
+            return Result.failure(Error.conflict("Group.OwnerShows", "Who leads a group is never hidden."));
+        }
+        if (hidden && group.mains().containsKey(player.value())) {
+            return Result.failure(Error.conflict("Group.MainShows", "Your main group cannot be hidden."));
+        }
+        Group next = put(group.withHidden(player.value(), hidden));
+        sync(next);
+        return Result.success(next);
+    }
+
+    @Override
+    public synchronized List<Group> visible(PlayerId viewer, PlayerId subject) {
+        return allOf(subject.value()).stream()
+                .filter(group -> group.shows(subject.value(), viewer.value()))
+                .toList();
+    }
+
+    /**
+     * @param teller is given a player who is online and why an approval of their request did not make them a member
+     */
+    public void tellRefused(BiConsumer<PlayerId, String> teller) {
+        refusedTeller = Guard.notNull(teller, "teller");
     }
 
     @Override
@@ -1205,6 +1264,11 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Result<Group> mainByAdmin(PlayerId player, String groupId) {
+        Group group = groups.get(groupId);
+        if (group != null && group.hidden().contains(player.value())) {
+            return Result.failure(
+                    Error.conflict("Group.Hidden", "Only the player can make a group they hide their main one."));
+        }
         Group main = mainOf(player.value());
         Waiting waits = waiting.get(player.value());
         long chosenAt = main != null ? main.mains().get(player.value()) : waits != null ? waits.chosenAt() : 0;
@@ -1358,8 +1422,9 @@ public final class GroupService implements GroupsApi {
                         .mapToDouble(Group.Perk::radius)
                         .max()
                         .orElse(0);
-                List<UUID> here =
-                        group.members().stream().filter(this::isOnline).toList();
+                List<UUID> here = group.members().stream()
+                        .filter(one -> isOnline(one) && !group.hidden().contains(one))
+                        .toList();
                 for (UUID member : here) {
                     List<UUID> others =
                             here.stream().filter(other -> !other.equals(member)).toList();
@@ -1419,7 +1484,7 @@ public final class GroupService implements GroupsApi {
         }
         Group main = mainOf(member);
         if (main == null) {
-            groups.put(all.get(0).id(), all.get(0).withMain(member, 0));
+            shownOf(member).stream().findFirst().ifPresent(first -> groups.put(first.id(), first.withMain(member, 0)));
             return;
         }
         all.stream()
@@ -1492,7 +1557,7 @@ public final class GroupService implements GroupsApi {
     }
 
     // Whether a player can join a group right now.
-    private Result<Group> room(Group group, UUID player) {
+    private Result<Group> room(Group group, UUID player, boolean limited) {
         int max = type(group).maxMembers();
         if (max > 0 && group.members().size() >= max) {
             return Result.failure(Error.conflict("Group.Full", "The group already has " + max + " members."));
@@ -1500,7 +1565,7 @@ public final class GroupService implements GroupsApi {
         if (group.ranks().containsKey(player)) {
             return Result.failure(Error.conflict("Group.AlreadyMember", "Already a member of " + group.name() + "."));
         }
-        Optional<Error> full = limitReached(group.type(), type(group), player);
+        Optional<Error> full = limited ? limitReached(group.type(), type(group), player) : Optional.empty();
         if (full.isPresent()) {
             return Result.failure(full.get());
         }
@@ -1586,7 +1651,7 @@ public final class GroupService implements GroupsApi {
         Set<String> wars = locks(member);
         wars.addAll(warsOf(group.id()));
         wars.addAll(gone);
-        Optional<Group> next = allOf(member).stream().findFirst();
+        Optional<Group> next = shownOf(member).stream().findFirst();
         if (!wars.isEmpty()) {
             waiting.put(member, new Waiting(wars, chosenAt));
             tellWhyWaiting(member);
@@ -1653,7 +1718,7 @@ public final class GroupService implements GroupsApi {
         for (Group group : mainOf(member) == null ? List.<Group>of() : allOf(member)) {
             if (group.mains().containsKey(member)) {
                 gives.addAll(gives(group, member));
-            } else if (share > 0) {
+            } else if (share > 0 && !group.hidden().contains(member)) {
                 gives(group, member)
                         .forEach(contribution -> shareOf(contribution, share).ifPresent(gives::add));
             }
@@ -1677,7 +1742,9 @@ public final class GroupService implements GroupsApi {
     private List<Contribution> gives(Group group, UUID member) {
         int level = level(group);
         Group.Type rules = type(group);
-        long here = group.members().stream().filter(online::contains).count();
+        long here = group.members().stream()
+                .filter(one -> online.contains(one) && !group.hidden().contains(one))
+                .count();
         int near = nearbyCounts.getOrDefault(group.id(), Map.of()).getOrDefault(member, 0);
         int height = rules.height(group.ranks().get(member));
         List<Contribution> gives = new ArrayList<>();

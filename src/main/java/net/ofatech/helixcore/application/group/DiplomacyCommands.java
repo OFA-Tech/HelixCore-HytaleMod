@@ -54,7 +54,7 @@ public final class DiplomacyCommands {
 
     /** Declares a rivalry; the parameters of this and the next two are those of {@link #ally}. */
     public String rival(PlayerId player, PlayerId other, String otherName, String named) {
-        return withTarget(other, otherName, named, theirs -> {
+        return withTarget(player, other, otherName, named, theirs -> {
             String mine = groups.selectedId(player);
             Result<Relation> done = groups.rival(player, mine, theirs.id());
             return done.isSuccess()
@@ -65,7 +65,7 @@ public final class DiplomacyCommands {
 
     /** Ends a partnership, an alliance or the group's own rivalry, or takes back what it offered. */
     public String neutral(PlayerId player, PlayerId other, String otherName, String named) {
-        return withTarget(other, otherName, named, theirs -> {
+        return withTarget(player, other, otherName, named, theirs -> {
             String mine = groups.selectedId(player);
             String both = name(mine) + " and " + theirs.name();
             if (relation(mine, theirs.id()).isPresent()) {
@@ -84,7 +84,7 @@ public final class DiplomacyCommands {
 
     /** Says what a war would do; asked again for the same groups within 30 seconds, declares it. */
     public String war(PlayerId player, PlayerId other, String otherName, String named) {
-        return withTarget(other, otherName, named, theirs -> {
+        return withTarget(player, other, otherName, named, theirs -> {
             String mine = groups.selectedId(player);
             Asked before = asked.remove(player);
             Result<Group> may = groups.mayDeclare(player, mine, theirs.id());
@@ -208,8 +208,9 @@ public final class DiplomacyCommands {
      *
      * @param named the name of the group; blank for the player's main one
      */
-    public String withTarget(PlayerId other, String otherName, String named, Function<Group, String> then) {
-        return target(other, named).map(then).orElseGet(() -> noTarget(other, otherName, named));
+    public String withTarget(
+            PlayerId player, PlayerId other, String otherName, String named, Function<Group, String> then) {
+        return target(player, other, named).map(then).orElseGet(() -> noTarget(player, other, otherName, named));
     }
 
     private String refused(String mine, Group theirs, Error error) {
@@ -250,7 +251,7 @@ public final class DiplomacyCommands {
         List<Group> offered = groups.offers(player, mine).stream()
                 .filter(offer -> offer.kind() == kind)
                 .flatMap(offer -> groups.groupsOf(offer.from()).stream())
-                .filter(group -> group.ranks().containsKey(other.value()))
+                .filter(group -> group.ranks().containsKey(other.value()) && group.shows(other.value(), player.value()))
                 .filter(group -> named.isBlank() || group.isCalled(named))
                 .toList();
         if (named.isBlank()
@@ -263,9 +264,9 @@ public final class DiplomacyCommands {
                     + offered.stream().map(Group::name).collect(Collectors.joining(", "))
                     + ". Add --group=<name> to choose one.";
         }
-        Optional<Group> theirs = offered.isEmpty() ? target(other, named) : Optional.of(offered.getFirst());
+        Optional<Group> theirs = offered.isEmpty() ? target(player, other, named) : Optional.of(offered.getFirst());
         if (theirs.isEmpty()) {
-            return noTarget(other, otherName, named);
+            return noTarget(player, other, otherName, named);
         }
         Result<Relation.Offer> done = kind == Relation.Kind.WAR
                 ? groups.peace(player, mine, theirs.get().id())
@@ -281,9 +282,9 @@ public final class DiplomacyCommands {
 
     /** Ends an alliance or takes an offer back; the parameters are those of {@link #ally}. */
     public String unally(PlayerId player, PlayerId other, String otherName, String named) {
-        Optional<Group> theirs = target(other, named);
+        Optional<Group> theirs = target(player, other, named);
         if (theirs.isEmpty()) {
-            return noTarget(other, otherName, named);
+            return noTarget(player, other, otherName, named);
         }
         String mine = groups.selectedId(player);
         boolean allied = allied(mine, theirs.get().id());
@@ -303,12 +304,17 @@ public final class DiplomacyCommands {
                 .isPresent();
     }
 
-    private Optional<Group> target(PlayerId other, String named) {
-        return named.isBlank() ? groups.of(other) : groups.named(other, named);
+    private Optional<Group> target(PlayerId player, PlayerId other, String named) {
+        // Only what the player may see, so a hidden group answers like one that is not there.
+        return named.isBlank()
+                ? groups.of(other)
+                : groups.visible(player, other).stream()
+                        .filter(group -> group.isCalled(named))
+                        .findFirst();
     }
 
-    private String noTarget(PlayerId other, String otherName, String named) {
-        if (named.isBlank() && !groups.all(other).isEmpty()) {
+    private String noTarget(PlayerId player, PlayerId other, String otherName, String named) {
+        if (named.isBlank() && !groups.visible(player, other).isEmpty()) {
             return otherName + " has no main group now. Add --group=<name> to name one of their groups.";
         }
         return named.isBlank() ? otherName + " is in no group." : otherName + " is in no group called " + named + ".";

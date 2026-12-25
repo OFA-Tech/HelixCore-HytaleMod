@@ -231,7 +231,8 @@ class JsonGroupStoreTest {
         Group group = new Group("g1", "Night Pack", Group.Type.PARTY, ANA, 500)
                 .withMember(BO, "member", 600)
                 .withMember(CY, "member", 600)
-                .withMain(BO, 700);
+                .withMain(BO, 700)
+                .withHidden(CY, true);
         SavedGroups all = new SavedGroups(
                 List.of(group),
                 List.of(

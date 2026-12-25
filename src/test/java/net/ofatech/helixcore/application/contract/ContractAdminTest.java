@@ -62,7 +62,10 @@ class ContractAdminTest {
         assertThat(admin.settle(CY, "1", "moved")).contains("Settled");
         assertThat(world.contracts.unfinishedMoves()).isEmpty();
         assertThat(world.latest().missing(Side.PAYER, Part.PAYMENT)).isZero();
-        assertThat(world.latest().history().getLast().text()).contains("player 3", "10 Gold");
+        assertThat(world.latest().history().getLast().text())
+                .contains("player 3", "10 Gold")
+                // Both parties' mods read it, and whose items these are may be a hidden member.
+                .doesNotContain("player 1");
         assertThat(world.logged).singleElement().asString().contains("player 3", "player 1", "10 Gold");
         assertThat(admin.settle(CY, "1", "moved")).contains("over already");
     }

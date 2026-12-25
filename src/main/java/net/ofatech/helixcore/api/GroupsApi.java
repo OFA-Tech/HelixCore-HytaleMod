@@ -420,6 +420,22 @@ public interface GroupsApi {
     void onChange(Consumer<Group.Change> listener);
 
     /**
+     * Keeps a membership from players outside the group, or shows it again. Only types that are
+     * {@link Group.Type#secret} allow it, and never for the owner or for the player's main group. A hidden membership
+     * gives no bonuses and counts for nobody else's.
+     * <p>
+     * Every other call here still gives mods hidden members: {@link #all(PlayerId)}, {@link Group#members} and
+     * {@link #onChange} included. Before you show a player who is where, ask {@link Group#shows} or {@link #visible}.
+     *
+     * @return the group, or {@code Group.NotMember}, {@code Group.NotSecret}, {@code Group.OwnerShows} or
+     *     {@code Group.MainShows}
+     */
+    Result<Group> hide(PlayerId player, String groupId, boolean hidden);
+
+    /** The groups of a player that another player may know about. */
+    List<Group> visible(PlayerId viewer, PlayerId subject);
+
+    /**
      * @param groupId a group's id
      * @return the group, if there is one
      */
@@ -436,7 +452,8 @@ public interface GroupsApi {
      * Makes one of a player's groups their main one at any time, for admins and for mods acting on their own. It
      * does not count as the player's own choice.
      *
-     * @return the group, or {@code Group.NotMember}
+     * @return the group, {@code Group.NotMember}, or {@code Group.Hidden}: a hidden membership becomes the main one
+     *     only if the player chooses it
      */
     Result<Group> mainByAdmin(PlayerId player, String groupId);
 
