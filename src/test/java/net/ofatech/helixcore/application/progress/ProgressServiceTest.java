@@ -335,7 +335,7 @@ class ProgressServiceTest {
                 "Paid",
                 java.util.List.of(
                         new net.ofatech.helixcore.domain.model.progress.SkillTree.Node(
-                                        "node", "Node", 0, java.util.Set.of(), java.util.List.of())
+                                        "node", "Node", 2, java.util.Set.of(), java.util.List.of())
                                 .withPrice(new net.ofatech.helixcore.domain.model.ability.Cost("gold", 5)),
                         new net.ofatech.helixcore.domain.model.progress.SkillTree.Node(
                                         "gate", "Gate", 0, java.util.Set.of(), java.util.List.of())
@@ -354,9 +354,11 @@ class ProgressServiceTest {
                             asked.add(Thread.holdsLock(progress));
                             return 100.0;
                         }));
+        progress.addSkillPoints(ANA, 2);
         refuses[0] = true;
         assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.CannotAfford");
         assertThat(progress.skills(ANA).bought()).isEmpty();
+        assertThat(progress.skills(ANA).points()).isEqualTo(2);
         refuses[0] = false;
         progress.inventory(net.ofatech.helixcore.application.SlippedItems.bag());
         progress.price(
@@ -369,6 +371,7 @@ class ProgressServiceTest {
         assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.MissingItems");
         assertThat(gold[0]).isEqualTo(before);
         assertThat(progress.skills(ANA).bought()).noneMatch(key -> key.endsWith("node"));
+        assertThat(progress.skills(ANA).points()).isEqualTo(2);
         assertThat(asked).isNotEmpty().containsOnly(false);
         assertThat(locked).isNotEmpty().containsOnly(false);
 

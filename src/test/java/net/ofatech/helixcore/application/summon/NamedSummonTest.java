@@ -139,6 +139,7 @@ class NamedSummonTest {
 
                     @Override
                     public boolean trySave(PlayerId player, Summon.State state) {
+                        during.run();
                         if (disk) {
                             save(player, state);
                         }
@@ -467,6 +468,33 @@ class NamedSummonTest {
         disk = true;
 
         assertThat(summons.captureRecent(ANA).isSuccess()).isTrue();
+    }
+
+    @Test
+    void aFailedCaptureNeitherReplacesANewerKillNorBringsOneBackForSomebodyWhoLeft() {
+        summons.register("test", 0, new Summon("boar", "Boar", "Boar", java.util.Optional.of("Boar"), 1));
+        summons.register("test", 0, new Summon("elk", "Elk", "Elk", java.util.Optional.of("Elk"), 1));
+        summons.joined(ANA);
+        disk = false;
+        summons.onSignal(ANA, "kill:Boar");
+        during = () -> summons.onSignal(ANA, "kill:Elk");
+        summons.captureRecent(ANA);
+        during = () -> {};
+        disk = true;
+
+        assertThat(summons.captureRecent(ANA).value().id()).isEqualTo("elk");
+
+        disk = false;
+        summons.onSignal(ANA, "kill:Boar");
+        during = () -> {
+            summons.forget(ANA);
+            summons.joined(ANA);
+        };
+        summons.captureRecent(ANA);
+        during = () -> {};
+        disk = true;
+
+        assertThat(code(summons.captureRecent(ANA))).isEqualTo("Summon.NothingToCapture");
     }
 
     // A cat that gives its owner something and costs mana while it is out.
