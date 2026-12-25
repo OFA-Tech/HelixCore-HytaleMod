@@ -275,6 +275,22 @@ class RivalServiceTest {
     }
 
     @Test
+    void onlyTheLatestCreaturesAreRememberedAsTaken() {
+        RivalService rivals = started();
+        List<Killer> bodies = new java.util.ArrayList<>();
+        for (int number = 0; number <= RivalService.TAKEN_REMEMBERED; number++) {
+            Killer wolf = new Killer(new UUID(9, number), "Example_Role", 7, false, false, false, false);
+            bodies.add(wolf);
+            assertThat(rivals.killed(PlayerId.of(new UUID(8, number)), wolf).join())
+                    .isPresent();
+        }
+
+        PlayerId late = PlayerId.of(new UUID(7, 1));
+        assertThat(rivals.killed(late, bodies.getLast()).join()).isEmpty();
+        assertThat(rivals.killed(late, bodies.getFirst()).join()).isPresent();
+    }
+
+    @Test
     void aPlayerHasAtMostThreeWithDifferentNamesWhileThereAreSome() {
         RivalService rivals = started();
         // Each time another creature: one never becomes two rivals.

@@ -266,20 +266,18 @@ public final class AbilityService implements AbilitiesApi {
      * @param abilityIds the abilities the source gives now; unknown ids are kept and work once registered
      */
     public void setSource(PlayerId player, String source, Set<String> abilityIds) {
-        Session session = session(player);
-        List<Runnable> after = new ArrayList<>();
-        try {
-            synchronized (session) {
-                Set<String> before = session.owned();
-                if (abilityIds.isEmpty()) {
-                    session.sourced.remove(source);
-                } else {
-                    session.sourced.put(source, Set.copyOf(abilityIds));
-                }
-                lose(player, session, before, after);
+        var done = onSession(player, (session, after) -> {
+            Set<String> before = session.owned();
+            if (abilityIds.isEmpty()) {
+                session.sourced.remove(source);
+            } else {
+                session.sourced.put(source, Set.copyOf(abilityIds));
             }
-        } finally {
-            all(after);
+            lose(player, session, before, after);
+            return true;
+        });
+        if (done.isEmpty()) {
+            log.accept(leftMeanwhile("What " + source + " gives").description() + " " + player.value());
         }
     }
 
@@ -823,14 +821,12 @@ public final class AbilityService implements AbilitiesApi {
      * @param to the form they enter; empty for none
      */
     public void loadout(PlayerId player, String from, String to) {
-        Session session = session(player);
-        List<Runnable> after = new ArrayList<>();
-        try {
-            synchronized (session) {
-                change(player, session, session.saved.withLoadout(from, to), after);
-            }
-        } finally {
-            all(after);
+        var done = onSession(player, (session, after) -> {
+            change(player, session, session.saved.withLoadout(from, to), after);
+            return true;
+        });
+        if (done.isEmpty()) {
+            log.accept(leftMeanwhile("Changing the slots").description() + " " + player.value());
         }
     }
 

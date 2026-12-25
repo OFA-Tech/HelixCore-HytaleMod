@@ -5,8 +5,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -105,8 +107,16 @@ public final class RivalService implements RivalsApi {
     /** By the entity id of the body. */
     private final Map<UUID, Visit> visits = new ConcurrentHashMap<>();
 
-    /** Bodies of killers whose rival is being written. */
-    private final Set<UUID> becoming = new HashSet<>();
+    // Bodies that are becoming or became a rival. One stays in the world only until its removal runs, so the
+    // oldest are dropped: a server that runs for weeks would keep every one.
+    private final Set<UUID> becoming = Collections.newSetFromMap(new LinkedHashMap<UUID, Boolean>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, Boolean> eldest) {
+            return size() > TAKEN_REMEMBERED;
+        }
+    });
+
+    static final int TAKEN_REMEMBERED = 1000;
 
     /** Lower case roles that never become rivals, by who excluded them. */
     private final Map<Object, String> excluded = new ConcurrentHashMap<>();

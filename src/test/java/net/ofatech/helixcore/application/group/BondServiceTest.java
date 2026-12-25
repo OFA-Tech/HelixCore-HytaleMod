@@ -135,6 +135,31 @@ class BondServiceTest {
     }
 
     @Test
+    void stoppingWithADiskThatHangsGivesUpInTime() {
+        BondService bonds = service();
+        var hung = new java.util.concurrent.CountDownLatch(1);
+        var disk = java.util.concurrent.Executors.newSingleThreadExecutor();
+        disk.execute(() -> {
+            try {
+                hung.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        bonds.writeOn(disk, java.time.Duration.ofSeconds(5));
+        try {
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
+                bonds.offer(ANA, BO, "oath");
+                assertThat(bonds.accept(BO).isSuccess()).isTrue();
+                assertThat(bonds.flush(java.time.Duration.ofMillis(100))).isFalse();
+            });
+        } finally {
+            hung.countDown();
+            disk.shutdown();
+        }
+    }
+
+    @Test
     void savingABondWaitsForNoDisk() {
         BondService bonds = service();
         List<Runnable> disk = new ArrayList<>();

@@ -154,6 +154,17 @@ class AbilityServiceTest {
     }
 
     @Test
+    void whatASourceGivesAndAFormsSlotsAlsoReachTheNextSession() throws InterruptedException {
+        abilities.grant(ANA, "demo:kick");
+        abilities.setSlot(ANA, 1, "demo:kick");
+
+        duringALeave(() -> abilities.setSource(ANA, "genes", java.util.Set.of("demo:aura")));
+        assertThat(abilities.owns(ANA, "demo:aura")).isTrue();
+        duringALeave(() -> abilities.loadout(ANA, "", "wolf"));
+        assertThat(store.saved.get(ANA).loadouts()).containsKey("");
+    }
+
+    @Test
     void aGrantThatMeetsALeaveTwiceSaysNothingChanged() throws InterruptedException {
         List<String> answer = new ArrayList<>();
         Thread late = new Thread(
