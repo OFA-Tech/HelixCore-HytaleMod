@@ -176,6 +176,20 @@ class FormKeepTest {
     }
 
     @Test
+    void aKeptFormIsGivenBackWithNoLockHeld() {
+        List<String> held = new ArrayList<>();
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        forms.onSwitch((player, from, to) -> net.ofatech.helixcore.application.Locks.note(held, "switch"));
+
+        forms.entered(ANA);
+
+        net.ofatech.helixcore.application.Locks.assertNone(held);
+        assertThat(sources.get("form")).isNotEmpty();
+    }
+
+    @Test
     void aFormEnteredBeforeArrivingIsNotGivenTwice() {
         forms.register(wolf.keptOnLogout());
         forms.enter(ANA, "demo:wolf");

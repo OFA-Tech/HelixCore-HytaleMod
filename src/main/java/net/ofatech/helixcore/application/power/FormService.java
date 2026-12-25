@@ -294,27 +294,29 @@ public final class FormService implements FormsApi {
             errors.accept("Could not ask whether " + form.id() + " still holds", e);
             return;
         }
-        synchronized (this) {
-            if (!present.contains(player)
-                    || !arrived.contains(player)
-                    || held.containsKey(player)
-                    || !store.load(player).equals(saved)) {
-                return;
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!present.contains(player)
+                        || !arrived.contains(player)
+                        || held.containsKey(player)
+                        || !store.load(player).equals(saved)) {
+                    return;
+                }
+                if (holds.isEmpty()) {
+                    again.put(player, clock.instant().plus(ASK_AGAIN));
+                    return;
+                }
+                if (!holds.get()) {
+                    unkeep(player, form, Instant.ofEpochMilli(saved.at()));
+                    return;
+                }
+                Instant now = clock.instant();
+                Optional<Instant> until = form.lasts()
+                        .map(full -> now.plus(saved.left() == null ? full : Duration.ofMillis(saved.left())));
+                held.put(player, new Held(form, until));
+                Later.run(() -> switched.change(player, "", form.id()));
+                give(player);
             }
-            if (holds.isEmpty()) {
-                again.put(player, clock.instant().plus(ASK_AGAIN));
-                return;
-            }
-            if (!holds.get()) {
-                unkeep(player, form, Instant.ofEpochMilli(saved.at()));
-                return;
-            }
-            Instant now = clock.instant();
-            Optional<Instant> until =
-                    form.lasts().map(full -> now.plus(saved.left() == null ? full : Duration.ofMillis(saved.left())));
-            held.put(player, new Held(form, until));
-            Later.run(() -> switched.change(player, "", form.id()));
-            give(player);
         }
     }
 
