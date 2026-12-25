@@ -537,6 +537,38 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aListenerThatThrowsCostsNoOtherListenerAndNotTheAbility() {
+        List<String> heard = new ArrayList<>();
+        abilities.grant(ANA, "demo:jab");
+        abilities.onChange(player -> {
+            throw new IllegalStateException("a broken screen");
+        });
+        abilities.onChange(player -> heard.add("changed"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> abilities.use(ANA, "demo:jab"))
+                .hasMessage("a broken screen");
+
+        assertThat(heard).containsExactly("changed");
+        assertThat(log).containsExactly("demo:jab PRESSED");
+    }
+
+    @Test
+    void whatWasPaidForNothingGoesBackAlsoWhenAListenerThrows() {
+        abilities.inventory(bag(() -> false, new ArrayList<>()));
+        abilities.register(offering(() -> {}));
+        abilities.grant(ANA, "demo:offering");
+        energy.amounts.put("mana", 8.0);
+        abilities.onChange(player -> {
+            throw new IllegalStateException("a broken screen");
+        });
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> abilities.use(ANA, "demo:offering"))
+                .hasMessage("a broken screen");
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(8.0);
+    }
+
+    @Test
     void anAbilityThatThrowsKeepsItsCostAndEndsThePress() {
         List<String> told = new ArrayList<>();
         abilities.log(told::add);

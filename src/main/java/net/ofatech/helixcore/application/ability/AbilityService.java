@@ -23,6 +23,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.Ability;
@@ -231,7 +232,7 @@ public final class AbilityService implements AbilitiesApi {
                     change(player, session, session.saved.withGranted(ability.id()), after);
                 }
             } finally {
-                after.forEach(Runnable::run);
+                all(after);
             }
             return ability;
         });
@@ -251,7 +252,7 @@ public final class AbilityService implements AbilitiesApi {
                 lose(player, session, before, after);
             }
         } finally {
-            after.forEach(Runnable::run);
+            all(after);
         }
     }
 
@@ -278,7 +279,7 @@ public final class AbilityService implements AbilitiesApi {
                 lose(player, session, before, after);
             }
         } finally {
-            after.forEach(Runnable::run);
+            all(after);
         }
     }
 
@@ -453,7 +454,7 @@ public final class AbilityService implements AbilitiesApi {
                 session.paying = true;
             }
         } finally {
-            after.forEach(Runnable::run);
+            all(after);
         }
         // Without the lock: the charge waits for the player's world, and that world may want this session.
         boolean paid = false;
@@ -474,6 +475,7 @@ public final class AbilityService implements AbilitiesApi {
             }
         }
         List<Runnable> later = new ArrayList<>();
+        boolean happened = false;
         try {
             synchronized (session) {
                 session.paying = false;
@@ -493,14 +495,21 @@ public final class AbilityService implements AbilitiesApi {
                 if (taken && sessions.get(player) == session && session.owns(ability.id())) {
                     Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
                     if (result.isSuccess()) {
+                        // From here on the price stays: nobody can say how far a use that fails got.
+                        happened = true;
                         return used(player, session, ability, result.value(), now, haste, later);
                     }
                 }
             }
         } finally {
-            later.forEach(Runnable::run);
+            try {
+                all(later);
+            } finally {
+                if (paid && !happened) {
+                    giveBack(player, ability, due, taken ? items : List.of());
+                }
+            }
         }
-        giveBack(player, ability, due, taken ? items : List.of());
         if (!taken) {
             return Result.failure(
                     Error.conflict("Ability.MissingItems", rules.name() + " needs items you no longer have."));
@@ -659,7 +668,7 @@ public final class AbilityService implements AbilitiesApi {
                     return Result.success(next);
                 }
             } finally {
-                after.forEach(Runnable::run);
+                all(after);
             }
         });
     }
@@ -686,7 +695,7 @@ public final class AbilityService implements AbilitiesApi {
                     return Result.success(ability);
                 }
             } finally {
-                after.forEach(Runnable::run);
+                all(after);
             }
         });
     }
@@ -723,7 +732,9 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     private void signal(PlayerId player, String name) {
-        signals.forEach(listener -> listener.accept(player, name));
+        all(signals.stream()
+                .<Runnable>map(listener -> () -> listener.accept(player, name))
+                .toList());
     }
 
     @Override
@@ -785,7 +796,7 @@ public final class AbilityService implements AbilitiesApi {
                 change(player, session, session.saved.withLoadout(from, to), after);
             }
         } finally {
-            after.forEach(Runnable::run);
+            all(after);
         }
     }
 
@@ -823,7 +834,7 @@ public final class AbilityService implements AbilitiesApi {
                 }
             }
         } finally {
-            after.forEach(Runnable::run);
+            all(after);
         }
     }
 
@@ -844,7 +855,7 @@ public final class AbilityService implements AbilitiesApi {
                 change(player, session, next, after);
             }
         } finally {
-            after.forEach(Runnable::run);
+            all(after);
         }
     }
 
@@ -926,6 +937,15 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     private void changed(PlayerId player) {
-        listeners.forEach(listener -> listener.accept(player));
+        all(listeners.stream()
+                .<Runnable>map(listener -> () -> listener.accept(player))
+                .toList());
+    }
+
+    // One that fails costs none of the others; the first failure comes out at the end.
+    private static void all(List<Runnable> work) {
+        try (var _ = Later.hold()) {
+            work.forEach(Later::run);
+        }
     }
 }
