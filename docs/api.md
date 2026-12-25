@@ -251,6 +251,11 @@ show what would happen, ask again, and when that changed in between, show it aga
 | `contracts().sign` | the terms, what each side loses if it breaks them, and that it is then binding |
 | `contracts().cancel`, `withdraw`, `cancelByAdmin`, `settle` | what returns to whom; a `cancel` the other side already asked for is final |
 | `individuals().release`, `rivals().end`, `forget`, `bonds().end` | that what is named is gone for good |
+| `individuals().resetName` | the name that is lost |
+| `progress().respec` | every node of the tree and what it gave; skill points come back, energy prices do not |
+| `abilities().revoke` | the ability leaves the player's slots and turns off; its mastery is kept |
+| `choices().clear` | what the choice gave |
+| `uniques().release` | that anyone can claim the power next |
 
 ## Calendar (`api.calendar()`)
 
