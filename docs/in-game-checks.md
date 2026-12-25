@@ -19,7 +19,7 @@ All of this is built and none of it has been seen in a game.
 | A creature keeps its level after unloading, a restart and a role change | Note the `kill-level` or the health of a creature with a wide level range, leave until it unloads, restart, come back | `HytaleCreatureMemory`: keep it in a file by creature id. The text itself has unit tests |
 | A component HelixCore registers is saved with the creature | Hit a creature, leave until it unloads, restart, come back | Keep memory in a file by creature id, inside `HytaleCreatureMemory` |
 | Marking a creature as changed is enough for Hytale to write its memory to disk | The same check as the first of these rows, but restart without walking away | `markDirty` in `HytaleCreatureMemory` |
-| `/hx-creatures-forget` also reaches a creature that was not loaded | Anger a creature, leave until it unloads, use the command, come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
+| `/hx-creatures-forget` also reaches a creature that was not loaded | Anger a creature, leave until it unloads, on the hub's Actions tab open Creature, choose "Creatures forget", pick the player and Run; come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
 | A creature that became a rival is taken out of the world a moment after its player's death, once the rival is saved | The same check: the creature is gone, drops nothing, and the log has no error | `HytaleRivals.takeOut` |
 | A rival's body can be given its entity id before it is spawned | Let a rival arrive; it stays, and does not vanish at once | `HytaleRivals.appear`: spawn it, save its id, and remove it if the save fails |
 | A killing blow can be turned away just before the damage is done, and is worked out as Hytale rounds it | Beat a rival with escapes left: it vanishes, drops nothing and gives no kill reward | `HytaleRivals.Blows`: let it die without drops and count the death as the escape |
@@ -33,14 +33,19 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (35)
+## One person, in one go (40)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
+| The Actions tab opens from the hub and no command has to be typed: topics, a command, Pick or a typed value, Run | Open the hub with Alt+H, press Actions, open Grant, pick an ability and Run; then use it from the Skill wheel | `CommandScreen` and the picks in `Main` |
+| The tab list scrolls when an admin has more tabs than fit, in all three looks | As an admin, scroll the rail to Actions and press it; change the look and do it again | `#Tabs` in each `Hub.ui` |
+| A command that asks twice is confirmed by pressing Run again, and a long answer shows on cards | Actions > Faction > "Faction accept" with an offer open; then Actions > Contract > "Contracts all" with several contracts | `CommandScreen` |
+| A command that opens a page works from the Actions tab | Run "Race pick" on a character without DNA, then "Read" at a book | `HytaleHub.Page.later` |
+| A player without the admin right sees no admin command | Open Actions with a second account | `CommandScreen.may` |
 | Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |
-| The main world can be asked for its day every second, also while nobody is in it, and the calendar follows it | With a calendar in a pack, use `/hx-date` in the main world and in another world: the same date. Change the time in the other world: the date stays | `HytaleFacts.mainDay` |
+| The main world can be asked for its day every second, also while nobody is in it, and the calendar follows it | With a calendar in a pack, run Actions > Date in the main world and in another world: the same date. Change the time in the other world: the date stays | `HytaleFacts.mainDay` |
 | A gene's `model` look changes a player's body on the night of a full moon and gives it back at sunrise | Load a pack with the two triggers shown in the wiki page Needs, under Cycles, and set the night and the moon | `HytaleAppearance`; use a form instead |
-| The war text and `/hx-group-why` read PvP from the world the player is in | Use both in a world with PvP on and one with it off | `HytalePlayers.pvp`; without an answer it says nothing about PvP |
+| The war text and Actions > Group > "Group why" read PvP from the world the player is in | Use both in a world with PvP on and one with it off | `HytalePlayers.pvp`; without an answer it says nothing about PvP |
 | An NPC with a grudge attacks because its attitude is hostile | Hit a neutral creature, wait for calm, go back | Also set the creature's target, as summons do |
 | Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
 | Hytale knows the `HelixReward` action before it reads encounter files | Start the server with an encounter that uses it and look for an unknown action in the log | The Hytale plugins named in `manifest_dependencies`, or listen for a world event signal in `HytaleEncounters` |
@@ -55,7 +60,7 @@ All of this is built and none of it has been seen in a game.
 | The use key shows a prompt on an NPC whose role has no interaction of its own, and sends the use | Load a pack with an `npcs` entry for such a role and look at one; also read the hint shown | `HytaleNpcs.prompt`: the addon ships a role file with an `InteractionInstruction` |
 | The Summons tab's text field sends what was typed with the button beside it | Name and rename a summon from the hub, in all three looks | `HytaleHub.draw` and `HubCard.ui`: the `@Text` binding |
 | The answer to a slow press lands on the page, or in chat once the page is closed or replaced, without a client error | Call a named summon and close the hub at once; do it again and open the wheel at once | `HytaleHub.Page.later` |
-| A command answered from another thread reaches the player | Run each `/hx-named` command | `HxCommand.on` |
+| A command answered from another thread reaches the player | Run each command of Actions > Named | `HxCommand.on` |
 | A command takes a name with spaces when it is quoted | `/hx-summon-name wolf "Old Rex"`, then `/hx-named-call "Old Rex"` | Say in the wiki to use the id, or take the rest of the line as the name |
 | An owner who changes worlds with a summon out keeps one body at most | Call one, teleport to another world, call it again, go back | `Bodies` |
 | A boss keeps its health when its role changes | Watch the boss bar at a phase change | Copy the health part across in `HytaleEncounters` |
@@ -67,9 +72,9 @@ All of this is built and none of it has been seen in a game.
 | The accessories page says how many items wait, and the line fits | Move an item out with a full inventory so that it is kept, then open the page | Shorten the line, or give it its own label |
 | A name in quotes is read without them | `/hx-summon-name <summon> "Old Rex"`, then `/hx-named-call "Old Rex"` | Make the name the command's greedy last argument |
 | A late answer arrives once | Press Call in the hub, then close it, open accessories, or change world at once | Look at what `onDismiss` saw |
-| `/hx-adopt` finds the creature you look at, and the tab lists the ones around you | Look at a boar, use it twice; press Look around with several near | `HytaleAdopted.lookedAt` and `near` |
+| `/hx-adopt` finds the creature you look at, and the tab lists the ones around you | On the All groups tab press Look around next to one boar, then with several near, and press Adopt twice | `HytaleAdopted.lookedAt` and `near` |
 | The role's translated name is shown | Adopt one with the game in Portuguese | Compare the key `server.npcRoles.<role>.name` with the game's files |
-| An adopted creature's death is recorded | Kill one, then `/hx-adopted` | the death system in `HytaleAdopted` |
+| An adopted creature's death is recorded | Kill one, then look at the creature cards on the All groups tab | the death system in `HytaleAdopted` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
 | Ties are lines on a creature's card, and the card says when creatures are not being saved | Have a mod tie two creatures; then make the save folder read-only | `HubTabs.creatureCards` and `unsavedCreatures` |
 
@@ -100,7 +105,7 @@ All of this is built and none of it has been seen in a game.
 | Healing a fighter with a HelixCore ability gets the healer paid | Heal someone who fought, without hitting anything | The heal action in `HytaleActions` |
 | Everything an encounter spawns, and every summon, has a spawn lineage, so it never becomes a rival | Die to an encounter's creature and to another player's summon, with chance 1 | `HytaleRivals.killer`: ask `HytaleEncounters` and `HytaleSummons` instead |
 | A rival leaves other players alone until they hurt it | Stand near another player's rival, then hit it | `HytaleRivals.Attitudes`: answer neutral instead of ignore |
-| Giving works between two players, and the offer is told | `/hx-named-give`, then `/hx-named-accept`; again from the Summons tab | `HubTabs.giving` and the offer notice in `Main` |
+| Giving works between two players, and the offer is told | On the Summons tab type the other player, press Choose, then Give twice; the other presses Accept there | `HubTabs.giving` and the offer notice in `Main` |
 | The Group tab's creature cards fit and act | A leader and a member without `CREATURES` open the tab with several creatures | `HubTabs.groupCreatures` |
 | A given creature that is out follows its new owner | Give one during a call and during a change of world | `HytaleAdopted` |
 
@@ -108,7 +113,7 @@ All of this is built and none of it has been seen in a game.
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
-| An addon's trait effect runs when the trait changes, and again after the player changes worlds, dies or rejoins | A small test mod whose effect sends a chat line; use `/hx-trait`, change worlds, die, leave and join | `HytaleActors.inWorld`, and the call to `powers.reapply` in `Main`. We apply again on entering a world; if coming back after death does not count as that, also call `powers.reapply` on `RespawnEvent` |
+| An addon's trait effect runs when the trait changes, and again after the player changes worlds, dies or rejoins | A small test mod whose effect sends a chat line; set a trait with Actions > Trait, change worlds, die, leave and join | `HytaleActors.inWorld`, and the call to `powers.reapply` in `Main`. We apply again on entering a world; if coming back after death does not count as that, also call `powers.reapply` on `RespawnEvent` |
 | Encounter files know `HelixBeaten` and `HelixPhase`, and `setPhase` changes the state of a running encounter | A file with both actions; from a small mod call `setPhase` with a state the file has and one it lacks | `HytaleEncounters`. If setting a state from outside does nothing, remove `setPhase`; `onPhase` does not need it |
 | Two mods can call each other's classes on a server although neither lists the other in its manifest | Start with HelixCore and MultiversalTale: ControlCore's list of links shows `helixcore:multiversaltale` as running, and nothing in the log says `NoClassDefFoundError` | `MultiversalTaleLink` is the only class that names their types. Naming MultiversalTale as an optional dependency in the manifest would be the next thing to try |
 | Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |

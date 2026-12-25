@@ -17,6 +17,7 @@ import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.hud.CommandScreen;
 import net.ofatech.helixcore.application.hud.CommandText;
 import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.application.hud.LateAnswer;
@@ -27,6 +28,10 @@ public final class HxCommand extends AbstractCommand {
     private final List<RequiredArg<String>> arguments = new ArrayList<>();
     private final List<OptionalArg<String>> options = new ArrayList<>();
     private final BiFunction<PlayerId, List<String>, String> handler;
+    private final String description;
+    private final String permission;
+    private final List<String> argumentNames;
+    private final List<String> optionNames;
     private Executor elsewhere = Runnable::run;
     private BiFunction<PlayerId, Supplier<String>, Supplier<String>> gate;
 
@@ -60,6 +65,10 @@ public final class HxCommand extends AbstractCommand {
             BiFunction<PlayerId, List<String>, String> handler) {
         super(name, description);
         this.handler = handler;
+        this.description = description;
+        this.permission = permission;
+        this.argumentNames = List.copyOf(argumentNames);
+        this.optionNames = List.copyOf(optionNames);
         for (String argument : argumentNames) {
             arguments.add(withRequiredArg(argument, argument, ArgTypes.STRING));
         }
@@ -71,6 +80,11 @@ public final class HxCommand extends AbstractCommand {
         } else {
             requirePermission(permission);
         }
+    }
+
+    /** The same command for the Actions tab: it must be asked for after {@link #gated}. */
+    public CommandScreen.Command screen() {
+        return new CommandScreen.Command(getName(), description, permission, argumentNames, optionNames, handler, gate);
     }
 
     /** Wraps each run on the thread the command was typed on, such as to refuse one while another runs. */

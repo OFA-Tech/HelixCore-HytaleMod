@@ -19,6 +19,14 @@ public final class HytalePlayers {
 
     private HytalePlayers() {}
 
+    /** The names of everyone online, to pick from. */
+    public static java.util.List<String> online() {
+        return Universe.get().getPlayers().stream()
+                .map(PlayerRef::getUsername)
+                .sorted()
+                .toList();
+    }
+
     /**
      * @param name a player's name, in any letter case
      * @return the online player with that name

@@ -121,6 +121,7 @@ import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -1428,13 +1429,12 @@ public final class Main extends JavaPlugin {
                         .displayName("Skill wheel")
                         .describedAs("Opens the wheel of all your powers; /hx-wheel does the same.")
                         .onPress(wheel::open));
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-wheel", "Opens the wheel of all your powers", null, java.util.List.of(), (player, args) -> {
-                            wheel.open(player);
-                            return Refusals.said(
-                                    player, Text.key("helixcore.command.opening_wheel", "Opening the skill wheel"));
-                        }));
+        register(new HxCommand(
+                "hx-wheel", "Opens the wheel of all your powers", null, java.util.List.of(), (player, args) -> {
+                    wheel.open(player);
+                    return Refusals.said(
+                            player, Text.key("helixcore.command.opening_wheel", "Opening the skill wheel"));
+                }));
         HytaleRacePicker picker = new HytaleRacePicker(
                 (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
         picker.mixing(genetics::mixing);
@@ -1450,22 +1450,16 @@ public final class Main extends JavaPlugin {
                 picker.open(player, genetics.races());
             }
         });
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-race-pick",
-                        "Picks the race of a new character",
-                        null,
-                        java.util.List.of(),
-                        (player, args) -> {
-                            if (!genetics.of(player).genome().pairs().isEmpty()) {
-                                return Refusals.said(
-                                        player,
-                                        Text.key("helixcore.command.has_dna", "Your character already has its DNA."));
-                            }
-                            picker.open(player, genetics.races());
-                            return Refusals.said(
-                                    player, Text.key("helixcore.command.opening_races", "Opening the race picker"));
-                        }));
+        register(new HxCommand(
+                "hx-race-pick", "Picks the race of a new character", null, java.util.List.of(), (player, args) -> {
+                    if (!genetics.of(player).genome().pairs().isEmpty()) {
+                        return Refusals.said(
+                                player, Text.key("helixcore.command.has_dna", "Your character already has its DNA."));
+                    }
+                    picker.open(player, genetics.races());
+                    return Refusals.said(
+                            player, Text.key("helixcore.command.opening_races", "Opening the race picker"));
+                }));
         systemCommands(levels, choices, shop);
         command("hx-group", "Shows your groups", null, java.util.List.of(), (player, args) -> {
             String selected = groups.selectedId(player);
@@ -1774,39 +1768,35 @@ public final class Main extends JavaPlugin {
                             : Refusals.said(player, given.error());
                 });
         HytaleItems held = new HytaleItems(errors);
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-fit",
-                        "Lets the item in your hand go in a kind of accessory slot, until the server restarts",
-                        HelixCommands.ADMIN,
-                        java.util.List.of("slot"),
-                        (player, args) -> held.held(player)
-                                .map(item -> {
-                                    equipment.fit(item, args.get(0));
-                                    return Refusals.said(
-                                            player,
-                                            Text.key("helixcore.command.now_fits", "{item} now fits the slot {slot}.")
-                                                    .with("item", item, "slot", args.get(0)));
-                                })
-                                .orElseGet(() -> Refusals.said(
-                                        player, Text.key("helixcore.command.hold_first", "Hold the item first.")))));
+        register(new HxCommand(
+                "hx-fit",
+                "Lets the item in your hand go in a kind of accessory slot, until the server restarts",
+                HelixCommands.ADMIN,
+                java.util.List.of("slot"),
+                (player, args) -> held.held(player)
+                        .map(item -> {
+                            equipment.fit(item, args.get(0));
+                            return Refusals.said(
+                                    player,
+                                    Text.key("helixcore.command.now_fits", "{item} now fits the slot {slot}.")
+                                            .with("item", item, "slot", args.get(0)));
+                        })
+                        .orElseGet(() -> Refusals.said(
+                                player, Text.key("helixcore.command.hold_first", "Hold the item first.")))));
         // The same moves as the page, for when its item slots misbehave: the held item goes in or comes out.
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-equip",
-                        "Puts the item in your hand in an accessory slot, for example: ring 1",
-                        null,
-                        java.util.List.of("slot", "number"),
-                        (player, args) ->
-                                accessory(player, args, (slot, index) -> equipment.equip(player, slot, index))));
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-unequip",
-                        "Gives back the item in an accessory slot, for example: ring 1",
-                        null,
-                        java.util.List.of("slot", "number"),
-                        (player, args) -> accessory(
-                                player, args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
+        register(new HxCommand(
+                "hx-equip",
+                "Puts the item in your hand in an accessory slot, for example: ring 1",
+                null,
+                java.util.List.of("slot", "number"),
+                (player, args) -> accessory(player, args, (slot, index) -> equipment.equip(player, slot, index))));
+        register(new HxCommand(
+                "hx-unequip",
+                "Gives back the item in an accessory slot, for example: ring 1",
+                null,
+                java.util.List.of("slot", "number"),
+                (player, args) ->
+                        accessory(player, args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
         HytaleAccessories accessories = new HytaleAccessories(equipment, theme::get, errors);
         controlCore
                 .keymaps()
@@ -1814,14 +1804,12 @@ public final class Main extends JavaPlugin {
                         .displayName("Accessories")
                         .describedAs("Opens your accessory slots; /hx-accessories does the same.")
                         .onPress(accessories::open));
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-accessories", "Opens your accessory slots", null, java.util.List.of(), (player, args) -> {
-                            accessories.open(player);
-                            return Refusals.said(
-                                    player,
-                                    Text.key("helixcore.command.opening_accessories", "Opening your accessories"));
-                        }));
+        register(new HxCommand(
+                "hx-accessories", "Opens your accessory slots", null, java.util.List.of(), (player, args) -> {
+                    accessories.open(player);
+                    return Refusals.said(
+                            player, Text.key("helixcore.command.opening_accessories", "Opening your accessories"));
+                }));
         UniqueService uniques = new UniqueService(
                 tables,
                 new FileUniqueStore(
@@ -2806,6 +2794,46 @@ public final class Main extends JavaPlugin {
                                         .with("name", args.get(0))));
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
         namedSummonCommands(nameCommands, groups);
+        net.ofatech.helixcore.application.hud.CommandScreen.Choices picks =
+                (player, command, argument) -> switch (argument) {
+                    case "player", "to", "mother", "father" -> HytalePlayers.online();
+                    case "ability" ->
+                        abilities.registered().stream().map(one -> one.id()).toList();
+                    case "summon" ->
+                        summons.registered().stream().map(one -> one.id()).toList();
+                    case "tree" ->
+                        progress.trees().stream().map(one -> one.id()).toList();
+                    case "quest" ->
+                        progress.registeredQuests().stream()
+                                .map(one -> one.id())
+                                .toList();
+                    case "race" ->
+                        genetics.races().stream().map(one -> one.id()).toList();
+                    case "energy" ->
+                        energies.registered().stream().map(one -> one.id()).toList();
+                    case "standing" ->
+                        standings.registered().stream().map(one -> one.id()).toList();
+                    case "attribute" ->
+                        levels.attributes().stream().map(one -> one.id()).toList();
+                    case "form" ->
+                        forms.registered().stream().map(one -> one.id()).toList();
+                    case "encounter" -> encounters.installed();
+                    case "offer" -> shop.offers().stream().map(one -> one.id()).toList();
+                    case "drill" ->
+                        training.drills().stream().map(one -> one.id()).toList();
+                    case "place" ->
+                        travel.registered().stream().map(one -> one.id()).toList();
+                    case "weapon" ->
+                        weapons.registered().stream().map(one -> one.id()).toList();
+                    case "power" ->
+                        uniques.registered().stream().map(one -> one.id()).toList();
+                    case "kind" -> bonds.kinds().stream().map(one -> one.id()).toList();
+                    case "group" -> groups.all(player).stream().map(Group::name).toList();
+                    case "faction" ->
+                        groups.factions().all().stream().map(Faction::name).toList();
+                    case "look" -> java.util.List.of("grimoire", "bloodmoon", "tensura");
+                    default -> java.util.List.of();
+                };
         HytaleHub hub = new HytaleHub(
                 player -> {
                     java.util.function.Predicate<PlayerId> mayRun =
@@ -2838,7 +2866,11 @@ public final class Main extends JavaPlugin {
                             HubTabs.weapons(weapons, progress),
                             HubTabs.training(training),
                             HubTabs.travel(travel),
-                            HubTabs.bonds(bonds, Main::nameOf)));
+                            HubTabs.bonds(bonds, Main::nameOf),
+                            net.ofatech.helixcore.application.hud.CommandScreen.tab(
+                                    () -> screened,
+                                    (who, right) -> controlCore.permissions().has(who, right),
+                                    picks)));
                     if (mayRun.test(player)) {
                         tabs.add(HubTabs.encounters(encounters, encounterCommands, mayRun));
                     }
@@ -3092,31 +3124,27 @@ public final class Main extends JavaPlugin {
             hub.open(player);
             return Refusals.said(player, Text.key("helixcore.command.opening_character", "Opening your character"));
         });
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-form",
-                        "Puts you in a form; 'none' ends it",
-                        HelixCommands.ADMIN,
-                        java.util.List.of("form"),
-                        (player, args) -> {
-                            if (args.get(0).equals("none")) {
-                                forms.leave(player);
-                                return Refusals.said(
-                                        player, Text.key("helixcore.command.yourself", "You are yourself again."));
-                            }
-                            var entered = forms.enter(player, args.get(0));
-                            return entered.isSuccess()
-                                    ? Refusals.said(
-                                            player,
-                                            Text.key("helixcore.command.in_form", "You are now in the form {name}.")
-                                                    .with(
-                                                            "name",
-                                                            entered.value().name()))
-                                    : Refusals.said(player, entered.error());
-                        }));
+        register(new HxCommand(
+                "hx-form",
+                "Puts you in a form; 'none' ends it",
+                HelixCommands.ADMIN,
+                java.util.List.of("form"),
+                (player, args) -> {
+                    if (args.get(0).equals("none")) {
+                        forms.leave(player);
+                        return Refusals.said(player, Text.key("helixcore.command.yourself", "You are yourself again."));
+                    }
+                    var entered = forms.enter(player, args.get(0));
+                    return entered.isSuccess()
+                            ? Refusals.said(
+                                    player,
+                                    Text.key("helixcore.command.in_form", "You are now in the form {name}.")
+                                            .with("name", entered.value().name()))
+                            : Refusals.said(player, entered.error());
+                }));
         new HelixCommands(abilities, powers, energies, genetics, progress, HytalePlayers::byName)
-                .register((name, description, permission, arguments, handler) -> getCommandRegistry()
-                        .registerCommand(new HxCommand(name, description, permission, arguments, handler)));
+                .register((name, description, permission, arguments, handler) ->
+                        register(new HxCommand(name, description, permission, arguments, handler)));
 
         AtomicReference<PacksApi> packsLater = new AtomicReference<>();
         var calendar = new net.ofatech.helixcore.application.world.CalendarService();
@@ -3656,13 +3684,21 @@ public final class Main extends JavaPlugin {
         });
     }
 
+    private final java.util.List<net.ofatech.helixcore.application.hud.CommandScreen.Command> screened =
+            new java.util.ArrayList<>();
+
+    private void register(HxCommand command) {
+        getCommandRegistry().registerCommand(command);
+        screened.add(command.screen());
+    }
+
     private void command(
             String name,
             String description,
             String permission,
             java.util.List<String> arguments,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
-        getCommandRegistry().registerCommand(new HxCommand(name, description, permission, arguments, handler::apply));
+        register(new HxCommand(name, description, permission, arguments, handler::apply));
     }
 
     private static PlayerId byNameOrId(String player) {
@@ -3711,19 +3747,18 @@ public final class Main extends JavaPlugin {
 
     // Names another online player, and can name one of their groups with --group.
     private void diplomacyCommand(String name, String description, Diplomacy action) {
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        name,
-                        description,
-                        null,
-                        java.util.List.of("player"),
-                        java.util.List.of("group"),
-                        (player, args) -> HytalePlayers.byName(args.get(0))
-                                .map(other -> action.run(player, other, args.get(0), args.get(1)))
-                                .orElseGet(() -> Refusals.said(
-                                        player,
-                                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
-                                                .with("name", args.get(0))))));
+        register(new HxCommand(
+                name,
+                description,
+                null,
+                java.util.List.of("player"),
+                java.util.List.of("group"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> action.run(player, other, args.get(0), args.get(1)))
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0))))));
     }
 
     // A summon that has a name is meant by that name, or by an id when two share it.
@@ -3849,10 +3884,9 @@ public final class Main extends JavaPlugin {
             String permission,
             java.util.List<String> arguments,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
-        getCommandRegistry()
-                .registerCommand(new HxCommand(name, description, permission, arguments, handler::apply)
-                        .gated((player, work) -> nameCommands.once(player, work))
-                        .on(hubWork));
+        register(new HxCommand(name, description, permission, arguments, handler::apply)
+                .gated((player, work) -> nameCommands.once(player, work))
+                .on(hubWork));
     }
 
     private void factionCommands(FactionCommands factions) {
@@ -3862,19 +3896,18 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of(),
                 (player, args) -> factions.show(player));
-        getCommandRegistry()
-                .registerCommand(new HxCommand(
-                        "hx-faction-invite",
-                        "Asks a player's main group to join your faction, or to found one with you",
-                        null,
-                        java.util.List.of("player", "name"),
-                        java.util.List.of("group"),
-                        (player, args) -> HytalePlayers.byName(args.get(0))
-                                .map(other -> factions.invite(player, other, args.get(0), args.get(2), args.get(1)))
-                                .orElseGet(() -> Refusals.said(
-                                        player,
-                                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
-                                                .with("name", args.get(0))))));
+        register(new HxCommand(
+                "hx-faction-invite",
+                "Asks a player's main group to join your faction, or to found one with you",
+                null,
+                java.util.List.of("player", "name"),
+                java.util.List.of("group"),
+                (player, args) -> HytalePlayers.byName(args.get(0))
+                        .map(other -> factions.invite(player, other, args.get(0), args.get(2), args.get(1)))
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0))))));
         diplomacyCommand(
                 "hx-faction-accept", "Accepts the faction offer of a player's group; asks first", factions::accept);
         command(
@@ -3922,7 +3955,7 @@ public final class Main extends JavaPlugin {
             java.util.List<String> arguments,
             java.util.List<String> options,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
-        getCommandRegistry().registerCommand(new HxCommand(name, description, null, arguments, options, handler));
+        register(new HxCommand(name, description, null, arguments, options, handler));
     }
 
     private static String withPlayer(PlayerId reader, String name, java.util.function.Function<PlayerId, String> then) {

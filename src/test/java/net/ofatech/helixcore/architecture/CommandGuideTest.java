@@ -52,12 +52,28 @@ class CommandGuideTest {
     void everyCommandBuiltIsHandedToTheRegistry() throws IOException {
         String main = Files.readString(Path.of(SOURCES[0]));
         long built = Pattern.compile("new HxCommand\\(").matcher(main).results().count();
-        long handed = Pattern.compile("registerCommand\\(\\s*new HxCommand\\(")
+        long handed = Pattern.compile("(?<![\\w.])register\\(\\s*new HxCommand\\(")
                 .matcher(main)
                 .results()
                 .count();
 
         assertThat(handed).isEqualTo(built).isPositive();
+    }
+
+    @Test
+    void everyCommandHasARowNamingItsScreen() throws IOException {
+        // Only register(HxCommand) may reach the registry: it also puts the command on the Actions tab.
+        assertThat(Pattern.compile("registerCommand\\(")
+                        .matcher(Files.readString(Path.of(SOURCES[0])))
+                        .results())
+                .hasSize(1);
+        Set<String> rows = new TreeSet<>();
+        Pattern row = Pattern.compile("^\\| `/(hx-[a-z-]+)[^|]*\\|[^|]*\\S[^|]*\\|[^|]*\\S[^|]*\\|");
+        for (String line : Files.readAllLines(Path.of("docs/screens.md"))) {
+            row.matcher(line).results().forEach(result -> rows.add(result.group(1)));
+        }
+
+        assertThat(rows).containsExactlyElementsOf(registered().keySet());
     }
 
     @Test

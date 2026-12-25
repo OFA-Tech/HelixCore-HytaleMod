@@ -16,7 +16,8 @@ $C.@PageOverlay {
       LayoutMode: Top;
 
       Group #Tabs {
-        LayoutMode: Top;
+        LayoutMode: TopScrolling;
+        ScrollbarStyle: $C.@DefaultScrollbarStyle;
         FlexWeight: 1;
       }
 
