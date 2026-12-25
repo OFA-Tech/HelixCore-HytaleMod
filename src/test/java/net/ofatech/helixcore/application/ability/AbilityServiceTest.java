@@ -448,6 +448,18 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aPaidPressDoesNotPairWithARefundedOne() {
+        comboWithAPaidCall("demo:call", "demo:call");
+
+        abilities.use(ANA, "demo:call");
+        unsettled.removeLast().giveBack();
+        abilities.use(ANA, "demo:call");
+        unsettled.removeLast().stands();
+
+        assertThat(combos).isEmpty();
+    }
+
+    @Test
     void aComboWaitsForThePriceOfItsLastStepAndKeepsTheEarlierOnesWhenItIsRefunded() {
         comboWithAPaidCall("demo:jab", "demo:call");
 
