@@ -634,15 +634,11 @@ public final class ContractService implements ContractsApi {
             }
         }
         for (Contract contract : next.contracts().reversed()) {
-            try {
-                for (Party party : contract.parties().values()) {
-                    if (known.gone().contains(party.groupId())) {
-                        next = next.handedOver(
-                                SavedContracts.ofGroup(party.groupId()), SavedContracts.ofPlayer(party.owner()));
-                    }
+            for (Party party : contract.parties().values()) {
+                if (known.gone().contains(party.groupId())) {
+                    next = next.handedOver(
+                            SavedContracts.ofGroup(party.groupId()), SavedContracts.ofPlayer(party.owner()));
                 }
-            } catch (RuntimeException e) {
-                failed(contract, e);
             }
         }
         SavedContracts all = next;
@@ -781,17 +777,13 @@ public final class ContractService implements ContractsApi {
             sides.put(id, groups.sideId(id));
         }
         for (Contract contract : saved.contracts()) {
-            try {
-                for (String id : groupsOf(contract)) {
-                    sides.put(id, groups.sideId(id));
-                    groups.find(id).ifPresent(group -> loaded.put(group.id(), group));
-                    if (groups.gone(id)) {
-                        gone.add(id);
-                        groups.lastOwner(id).ifPresent(owner -> owners.put(id, owner));
-                    }
+            for (String id : groupsOf(contract)) {
+                sides.put(id, groups.sideId(id));
+                groups.find(id).ifPresent(group -> loaded.put(group.id(), group));
+                if (groups.gone(id)) {
+                    gone.add(id);
+                    groups.lastOwner(id).ifPresent(owner -> owners.put(id, owner));
                 }
-            } catch (RuntimeException e) {
-                failed(contract, e);
             }
         }
         return new Known(loaded, gone, owners, groups.wars(), sides);
