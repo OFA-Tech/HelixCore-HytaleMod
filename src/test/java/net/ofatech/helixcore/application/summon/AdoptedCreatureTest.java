@@ -46,6 +46,7 @@ class AdoptedCreatureTest {
     private final List<String> calledUnderLock = new ArrayList<>();
     private final Set<UUID> taken = new HashSet<>();
     private boolean disk = true;
+    private Runnable duringSave = () -> {};
     private boolean claims = true;
     private boolean room = true;
     private int perPlayer = 30;
@@ -132,6 +133,9 @@ class AdoptedCreatureTest {
 
         @Override
         public boolean save(Individual individual) {
+            Runnable meanwhile = duringSave;
+            duringSave = () -> {};
+            meanwhile.run();
             if (disk) {
                 files.put(individual.id(), individual);
             }
@@ -378,6 +382,21 @@ class AdoptedCreatureTest {
 
         assertThat(summons.isOut(one)).isTrue();
         assertThat(summons.name(ANA, "wolf", "Rex").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aDeathWhileAnotherChangeIsBeingSavedIsNotUndone() {
+        Individual one = adopted(ANA);
+        List<Runnable> writer = new ArrayList<>();
+        summons.keepOn(writer::add);
+        duringSave = () -> summons.died(one.body());
+
+        summons.rename(ANA, one.id(), "Tusk");
+        writer.forEach(Runnable::run);
+
+        assertThat(summons.find(one.id()).orElseThrow().diedAt()).isNotNull();
+        assertThat(files.get(one.id()).diedAt()).isNotNull();
+        assertThat(files.get(one.id()).name()).isEqualTo("Tusk");
     }
 
     @Test
