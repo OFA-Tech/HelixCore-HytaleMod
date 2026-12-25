@@ -93,19 +93,21 @@ class HousesTest {
 
     @Test
     void airIsFollowedAndABlockTheGameDoesNotNameStillStops() {
-        // A cell of air walled in on every side: five by stone, one by a block with no name, which is not counted.
-        blocks.put(Home.key(1, 0, 0), 1);
+        // Two cells of air walled in on every side: nine by stone, one by a block with no name, which is not counted.
+        for (int x = 0; x <= 1; x++) {
+            blocks.put(Home.key(x, 1, 0), 1);
+            blocks.put(Home.key(x, -1, 0), 1);
+            blocks.put(Home.key(x, 0, 1), 1);
+            blocks.put(Home.key(x, 0, -1), 1);
+        }
         blocks.put(Home.key(-1, 0, 0), 1);
-        blocks.put(Home.key(0, 1, 0), 1);
-        blocks.put(Home.key(0, -1, 0), 1);
-        blocks.put(Home.key(0, 0, 1), 1);
-        blocks.put(Home.key(0, 0, -1), 7);
+        blocks.put(Home.key(2, 0, 0), 7);
 
         HomeRules.Room room = houses.look("w", 0, 0, 0, rules);
 
         assertThat(room.closed()).isTrue();
-        assertThat(room.cells()).containsExactly(Home.key(0, 0, 0));
-        assertThat(room.blocks()).containsOnly(Map.entry("stone", 5));
+        assertThat(room.cells()).containsExactlyInAnyOrder(Home.key(0, 0, 0), Home.key(1, 0, 0));
+        assertThat(room.blocks()).containsOnly(Map.entry("stone", 9));
     }
 
     @Test
