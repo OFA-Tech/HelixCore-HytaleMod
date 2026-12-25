@@ -32,6 +32,7 @@ class DiscoveryServiceTest {
     private final PowersApi powers = (PowersApi) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
                 if (method.getName().equals("trait")) {
+                    note("trait");
                     return mage;
                 }
                 if (method.getName().equals("set")) {
@@ -41,6 +42,15 @@ class DiscoveryServiceTest {
                 }
                 return null;
             });
+
+    private List<String> held;
+    private Runnable asked = () -> {};
+
+    private void note(String what) {
+        if (held != null) {
+            net.ofatech.helixcore.application.Locks.note(held, what);
+        }
+    }
 
     private final PlayerFacts facts = new PlayerFacts() {
         @Override
@@ -73,7 +83,12 @@ class DiscoveryServiceTest {
                     }
                 },
                 powers,
-                (player, ability) -> known.contains(ability),
+                (player, ability) -> {
+                    note("knows");
+                    boolean has = known.contains(ability);
+                    asked.run();
+                    return has;
+                },
                 facts,
                 ability -> ability.toUpperCase(),
                 (player, signal) -> happened.add(signal),
@@ -92,6 +107,33 @@ class DiscoveryServiceTest {
                 });
         discoveries.register(new Discovery("grimoire", "Grimoire", List.of("ember", "ball", "wall"), 0.1, 3, 2, 2));
         return discoveries;
+    }
+
+    @Test
+    void whatThePlayerHasIsAskedWithNoLockHeld() {
+        held = new java.util.ArrayList<>();
+
+        assertThat(service(0).onSignal(ANA, "ability:ember")).contains("ball");
+
+        net.ofatech.helixcore.application.Locks.assertNone(held);
+    }
+
+    @Test
+    void whatWasLearntWhileAskingIsNotTaughtAgain() {
+        DiscoveryService discoveries = service(0);
+        // Another use of the pool teaches the same player while this one is still asking what they have.
+        Runnable[] meanwhile = new Runnable[1];
+        meanwhile[0] = () -> {
+            meanwhile[0] = null;
+            saved.put(ANA, Discovery.State.EMPTY.with("ball"));
+        };
+        asked = () -> {
+            if (meanwhile[0] != null) {
+                meanwhile[0].run();
+            }
+        };
+
+        assertThat(discoveries.onSignal(ANA, "ability:ember")).contains("wall");
     }
 
     @Test

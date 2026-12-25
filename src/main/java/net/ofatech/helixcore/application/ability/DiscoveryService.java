@@ -1,9 +1,12 @@
 package net.ofatech.helixcore.application.ability;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
@@ -82,25 +85,36 @@ public final class DiscoveryService {
                         .noneMatch(discovery -> discovery.pool().contains(name.substring(USED.length())))) {
             return Optional.empty();
         }
-        // Asked before the lock: the player's world answers.
+        // Asked before the lock: the player's world answers, and what they have takes other locks.
         double health = facts.healthFraction(player);
+        String used = name.substring(USED.length());
+        List<Discovery> theirs = new ArrayList<>();
+        Set<String> has = new HashSet<>();
+        for (Discovery discovery : new TreeMap<>(discoveries).values()) {
+            if (discovery.pool().contains(used) && powers.trait(player, discovery.id()) > 0) {
+                theirs.add(discovery);
+                discovery.pool().stream()
+                        .filter(abilityId -> knows.test(player, abilityId))
+                        .forEach(has::add);
+            }
+        }
         List<Runnable> after = new ArrayList<>();
         Optional<String> learnt;
         synchronized (this) {
-            learnt = learn(player, name.substring(USED.length()), health, after);
+            // Read again: another use may have taught them something meanwhile.
+            has.addAll(store.load(player).learnt());
+            learnt = learn(player, theirs, has, health, after);
         }
         after.forEach(Runnable::run);
         return learnt;
     }
 
-    private Optional<String> learn(PlayerId player, String used, double health, List<Runnable> after) {
-        for (Discovery discovery : new java.util.TreeMap<>(discoveries).values()) {
-            if (!discovery.pool().contains(used) || powers.trait(player, discovery.id()) <= 0) {
-                continue;
-            }
+    private Optional<String> learn(
+            PlayerId player, List<Discovery> theirs, Set<String> has, double health, List<Runnable> after) {
+        for (Discovery discovery : theirs) {
             List<String> unknown = new ArrayList<>();
             for (String abilityId : discovery.pool()) {
-                if (!knows.test(player, abilityId)) {
+                if (!has.contains(abilityId)) {
                     unknown.add(abilityId);
                 }
             }
