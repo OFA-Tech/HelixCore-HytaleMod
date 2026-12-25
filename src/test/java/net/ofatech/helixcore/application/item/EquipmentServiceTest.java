@@ -468,15 +468,33 @@ class EquipmentServiceTest {
         PlayerItems items = (PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PlayerItems.class}, (proxy, method, args) -> {
                     return switch (method.getName()) {
-                        case "give" -> canGive && given.add((Stored) args[1]);
+                        case "give" -> {
+                            if (giveThrows.equals("before")) {
+                                throw new IllegalStateException("broke");
+                            }
+                            boolean gave = canGive && given.add((Stored) args[1]);
+                            if (giveThrows.equals("after")) {
+                                throw new IllegalStateException("broke");
+                            }
+                            yield gave;
+                        }
+                        case "held" -> Optional.ofNullable(hand).map(Stored::itemId);
+                        case "takeHeld" -> Optional.of(new Stored("demo:other", "{}"));
                         case "worn" -> Set.of();
                         default -> Optional.empty();
                     };
                 });
         PowersApi powers = (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
-        return new EquipmentService(TestTables.fresh(), items, store, powers);
+        EquipmentService service = new EquipmentService(TestTables.fresh(), items, store, powers);
+        service.log(log::add);
+        service.register(new AccessorySlot("ring", "Ring", 2));
+        service.fit("demo:power_ring", "ring");
+        return service;
     }
+
+    private String giveThrows = "";
+    private final List<String> log = new ArrayList<>();
 
     private final Stored ring = new Stored("Ring_Iron", "data");
 
@@ -528,5 +546,89 @@ class EquipmentServiceTest {
         saving[0] = true;
         service.tick();
         assertThat(given).containsExactly(ring);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"before", "after"})
+    void aGiveThatThrowsCountsAsGivenAndSaysSo(String when) {
+        oneWaiting();
+        giveThrows = when;
+        EquipmentService service = again(new boolean[] {true});
+        service.refresh(ANA);
+
+        service.tick();
+        giveThrows = "";
+        service.tick();
+
+        assertThat(given).hasSize(when.equals("after") ? 1 : 0);
+        assertThat(service.waiting(ANA)).isEmpty();
+        assertThat(saved.get(ANA).waiting()).isEmpty();
+        assertThat(log)
+                .singleElement()
+                .asString()
+                .contains("Ring_Iron", ANA.value().toString());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"before", "after"})
+    void unequipWithAGiveThatThrowsEmptiesTheSlot(String when) {
+        saved.put(ANA, new AccessorySlot.State(Map.of("ring#0", ring), List.of()));
+        giveThrows = when;
+
+        again(new boolean[] {true}).unequip(ANA, "ring#0");
+
+        assertThat(saved.get(ANA).items()).isEmpty();
+        assertThat(log)
+                .singleElement()
+                .asString()
+                .contains("Ring_Iron", ANA.value().toString());
+    }
+
+    @Test
+    void nothingIsUnequippedWhileThatCannotBeSaved() {
+        saved.put(ANA, new AccessorySlot.State(Map.of("ring#0", ring), List.of()));
+
+        Result<String> result = again(new boolean[] {false}).unequip(ANA, "ring#0");
+
+        assertThat(result.error().code()).isEqualTo("Accessory.NotSaved");
+        assertThat(given).isEmpty();
+    }
+
+    private void changesInTheHandWithAFullBag(EquipmentService service, PlayerId player) {
+        hand = new Stored("demo:power_ring", "{}");
+        canGive = false;
+        service.equip(player, "ring", 0);
+    }
+
+    @Test
+    void anItemKeptInMemoryOnlyOutlivesLeavingAndIsSavedLater() {
+        boolean[] saving = {false};
+        EquipmentService service = again(saving);
+        changesInTheHandWithAFullBag(service, ANA);
+        service.forget(ANA);
+        assertThat(service.waiting(ANA)).containsExactly("demo:other");
+        service.forget(ANA);
+
+        saving[0] = true;
+        service.tick();
+
+        assertThat(saved.get(ANA).waiting()).extracting(Stored::itemId).containsExactly("demo:other");
+    }
+
+    @Test
+    void onlySoManyPlayersWhoLeftAreKeptInMemory() {
+        boolean[] saving = {false};
+        EquipmentService service = again(saving);
+        for (int number = 1; number <= 101; number++) {
+            PlayerId player = PlayerId.of(new UUID(1, number));
+            changesInTheHandWithAFullBag(service, player);
+            service.forget(player);
+        }
+
+        saving[0] = true;
+        service.tick();
+
+        assertThat(saved).hasSize(100);
+        assertThat(log).anyMatch(line -> line.contains("is lost") && line.contains("demo:other"));
     }
 }

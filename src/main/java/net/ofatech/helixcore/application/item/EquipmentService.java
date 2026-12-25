@@ -44,6 +44,10 @@ public final class EquipmentService implements ItemsApi {
     private final Map<String, Set<String>> fits = new ConcurrentHashMap<>();
     private final Set<PlayerId> moving = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<PlayerId, AccessorySlot.State> states = new ConcurrentHashMap<>();
+    // What could not be saved, kept until it can be, also for players who left: of those, only so many.
+    private final Map<PlayerId, AccessorySlot.State> unsaved = new ConcurrentHashMap<>();
+    private final Set<PlayerId> away = new java.util.LinkedHashSet<>();
+    private static final int UNSAVED_AWAY = 100;
     /** What each online player carried at the last look, so powers are only set again when it changes. */
     private final Map<PlayerId, Carried> seen = new HashMap<>();
     // Players whose powers are set again at the next look although they carry the same.
@@ -303,17 +307,13 @@ public final class EquipmentService implements ItemsApi {
         Result<AccessorySlot.State> next = slot.put(index, taken.get(), fitting, state(player));
         if (!next.isSuccess()) {
             // The item changed between the look and the take: hand it back.
-            if (items.give(player, taken.get())) {
+            if (handed(player, taken.get())) {
                 return Result.failure(next.error());
             }
             List<Stored> waiting = new ArrayList<>(state(player).waiting());
             waiting.add(taken.get());
             AccessorySlot.State kept = new AccessorySlot.State(state(player).items(), waiting);
-            states.put(player, kept);
-            if (!store.trySave(player, kept)) {
-                log.accept("The item " + taken.get().itemId() + " of " + player.value()
-                        + " waits in memory only: it could not be saved, and is lost if they leave first");
-            }
+            keep(player, kept);
             refresh(player);
             return Result.failure(Error.conflict(
                     next.error().code(),
@@ -335,13 +335,21 @@ public final class EquipmentService implements ItemsApi {
         if (item == null) {
             return Result.failure(Error.notFound("Accessory.EmptySlot", "That slot is empty."));
         }
-        // Given back before it leaves the slot, so an item is never lost when giving fails.
-        if (!items.give(player, item)) {
+        Map<String, Stored> items = new HashMap<>(state.items());
+        items.remove(slotKey);
+        AccessorySlot.State next = new AccessorySlot.State(items, state.waiting());
+        // Saved as gone before it is given: otherwise a save that fails gives a second one after a restart.
+        if (!store.trySave(player, next)) {
+            return Result.failure(
+                    Error.conflict("Accessory.NotSaved", "That could not be saved, so nothing was done."));
+        }
+        if (!handed(player, item)) {
+            keep(player, state);
             return Result.failure(Error.conflict("Accessory.CannotGive", "Make room in your inventory first."));
         }
-        Map<String, Stored> next = new HashMap<>(state.items());
-        next.remove(slotKey);
-        change(player, new AccessorySlot.State(next, state.waiting()));
+        states.put(player, next);
+        unsaved.remove(player);
+        refresh(player);
         return Result.success(item.itemId());
     }
 
@@ -364,6 +372,7 @@ public final class EquipmentService implements ItemsApi {
                 states.remove(player); // reading what they wear loaded it again
                 return;
             }
+            away.remove(player);
             boolean again = stale.remove(player);
             if (now.equals(seen.put(player, now)) && !again) {
                 return;
@@ -420,6 +429,15 @@ public final class EquipmentService implements ItemsApi {
                 handBack(player);
             }
         });
+        // Also for those who left: what only memory holds is saved as soon as it can be.
+        List.copyOf(unsaved.keySet())
+                .forEach(player -> alone(player, () -> {
+                    AccessorySlot.State left = unsaved.get(player);
+                    if (left != null && store.trySave(player, left)) {
+                        unsaved.remove(player);
+                    }
+                    return Result.success("");
+                }));
     }
 
     // Items that could not be handed back when they should have been.
@@ -439,11 +457,12 @@ public final class EquipmentService implements ItemsApi {
             if (!store.trySave(player, next)) {
                 return Result.success("");
             }
-            if (!items.give(player, back)) {
-                store.save(player, before);
+            if (!handed(player, back)) {
+                keep(player, before);
                 return Result.success("");
             }
             states.replace(player, next);
+            unsaved.remove(player);
             return Result.success(back.itemId());
         });
     }
@@ -454,15 +473,47 @@ public final class EquipmentService implements ItemsApi {
         seen.remove(player);
         stale.remove(player);
         departures.left(player);
+        if (unsaved.containsKey(player) && away.add(player) && away.size() > UNSAVED_AWAY) {
+            PlayerId oldest = away.iterator().next();
+            away.remove(oldest);
+            AccessorySlot.State lost = unsaved.remove(oldest);
+            if (lost != null) {
+                log.accept("Too many wait to be saved: what " + oldest.value() + " had is lost: worn " + lost.items()
+                        + ", waiting " + lost.waiting());
+            }
+        }
+    }
+
+    // True also when giving broke: the item may have arrived, and a second one is worse than an admin's look.
+    private boolean handed(PlayerId player, Stored item) {
+        try {
+            return items.give(player, item);
+        } catch (Throwable broken) {
+            log.accept("Giving " + item.itemId() + " to " + player.value()
+                    + " broke, so it counts as given: check whether they have it. " + broken);
+            return true;
+        }
+    }
+
+    private void keep(PlayerId player, AccessorySlot.State next) {
+        states.put(player, next);
+        if (store.trySave(player, next)) {
+            unsaved.remove(player);
+        } else if (unsaved.put(player, next) == null) {
+            log.accept("The accessories of " + player.value() + " are in memory only until they can be saved: worn "
+                    + next.items() + ", waiting " + next.waiting());
+        }
     }
 
     private AccessorySlot.State state(PlayerId player) {
-        return states.computeIfAbsent(player, store::load);
+        return states.computeIfAbsent(player, id -> {
+            AccessorySlot.State held = unsaved.get(id);
+            return held != null ? held : store.load(id);
+        });
     }
 
     private void change(PlayerId player, AccessorySlot.State next) {
-        states.put(player, next);
-        store.save(player, next);
+        keep(player, next);
         refresh(player);
     }
 }

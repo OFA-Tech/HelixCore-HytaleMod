@@ -258,17 +258,25 @@ public final class HytaleItems implements PlayerItems {
         return HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
+                    boolean adding = false;
                     try {
                         ItemStack stack = ItemStack.CODEC.decode(
                                 BsonDocument.parse(item.data()), com.hypixel.hytale.codec.ExtraInfo.THREAD_LOCAL.get());
                         ItemContainer inventory =
                                 InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                        return stack != null
-                                && inventory.canAddItemStack(stack)
-                                && inventory.addItemStack(stack).succeeded();
-                    } catch (RuntimeException e) {
-                        errors.accept("Could not give " + item.itemId() + " back to " + playerRef.getUsername(), e);
-                        return false;
+                        if (stack == null || !inventory.canAddItemStack(stack)) {
+                            return false;
+                        }
+                        adding = true;
+                        return inventory.addItemStack(stack).succeeded();
+                    } catch (Throwable e) {
+                        errors.accept(
+                                (adding ? "Check whether this arrived, it counts as given: " : "Could not give ")
+                                        + item.itemId() + " to " + playerRef.getUsername() + " (" + player.value()
+                                        + ")",
+                                e);
+                        // Once the inventory was being written to, a second one is worse than an admin's look.
+                        return adding;
                     }
                 },
                 false);
