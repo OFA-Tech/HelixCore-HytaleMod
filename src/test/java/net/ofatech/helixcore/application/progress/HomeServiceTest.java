@@ -276,4 +276,52 @@ class HomeServiceTest {
                 .as("homes off")
                 .isFalse();
     }
+
+    // Two rooms of two blocks each along x, a door at x=2 between them; anything else is rock.
+    private static String house(int x, int y, int z) {
+        if (y != 0 || z != 0 || x < 0 || x > 4) {
+            return "Rock_Stone";
+        }
+        return x == 2 ? "Furniture_Crude_Door" : null;
+    }
+
+    @Test
+    void theRoomsBehindADoorArePartOfTheHouse() {
+        var found = net.ofatech.helixcore.domain.model.world.HomeRules.DEFAULT.walk(0, 0, 0, HomeServiceTest::house);
+
+        assertThat(found.closed()).isTrue();
+        assertThat(found.rooms()).isEqualTo(2);
+        assertThat(found.cells()).hasSize(4);
+        assertThat(found.radius()).isEqualTo(4);
+        assertThat(found.beds()).isEqualTo(1);
+        assertThat(found.blocks()).containsOnly(Map.entry("Rock_Stone", 18), Map.entry("Furniture_Crude_Door", 1));
+    }
+
+    @Test
+    void aDoorToTheOpenIsTheWayOutAndNotARoom() {
+        var found = net.ofatech.helixcore.domain.model.world.HomeRules.DEFAULT.walk(
+                0,
+                0,
+                0,
+                (x, y, z) -> x == -1 && y == 0 && z == 0 ? "Furniture_Crude_Door" : x < -1 ? null : house(x, y, z));
+
+        assertThat(found.closed()).isTrue();
+        assertThat(found.rooms()).isEqualTo(2);
+        assertThat(found.cells()).hasSize(4);
+    }
+
+    @Test
+    void aBedInTheOpenIsNoHomeAndARoomMayBeExactlyTheLargest() {
+        var rules = net.ofatech.helixcore.domain.model.world.HomeRules.DEFAULT;
+        assertThat(rules.walk(0, 0, 0, (x, y, z) -> null).closed()).isFalse();
+        var two =
+                new net.ofatech.helixcore.domain.model.world.HomeRules(rules.beds(), rules.doors(), 1, 2, 1, List.of());
+        var small = two.walk(0, 0, 0, HomeServiceTest::house);
+        assertThat(small.closed()).isTrue();
+        assertThat(small.rooms()).isEqualTo(1);
+        assertThat(small.radius()).isEqualTo(1);
+        var one =
+                new net.ofatech.helixcore.domain.model.world.HomeRules(rules.beds(), rules.doors(), 1, 1, 1, List.of());
+        assertThat(one.walk(0, 0, 0, HomeServiceTest::house).closed()).isFalse();
+    }
 }

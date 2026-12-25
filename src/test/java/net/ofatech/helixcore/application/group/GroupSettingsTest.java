@@ -122,5 +122,7 @@ class GroupSettingsTest {
         assertThat(wars.allowed()).isFalse();
         assertThat(wars.warningHours()).isEqualTo(24);
         assertThat(wars.declaredAtOnce()).isEqualTo(1);
+        values.put("helixcore:wars-declared", 3);
+        assertThat(wars.declaredAtOnce()).isEqualTo(3);
     }
 }

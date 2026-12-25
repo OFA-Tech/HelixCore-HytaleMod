@@ -520,4 +520,20 @@ class JsonPacksTest {
         assertThat(only(Resource.class)).isEqualTo(new Resource("chi", "Chi", 50, 1));
         assertThat(packs.load("worse.json", "[]")).hasSize(1);
     }
+
+    @Test
+    void aGroupPerkOfAPackKeepsEveryNumberItSays() {
+        assertThat(packs.load("perks.json", """
+                {"groupPerks": [{"id": "demo:pack", "name": "Pack", "type": "pack", "minLevel": 3,
+                  "minOnline": 2, "minNearby": 1, "radius": 12.5, "minRank": "alpha", "nearbyCap": 4,
+                  "minDays": 7}]}""")).isEmpty();
+
+        var perk = only(net.ofatech.helixcore.domain.model.group.Group.Perk.class);
+        assertThat(perk.id()).isEqualTo("demo:pack");
+        assertThat(perk.type()).contains("pack");
+        assertThat(List.of(perk.minLevel(), perk.minOnline(), perk.minNearby(), perk.nearbyCap(), perk.minDays()))
+                .containsExactly(3, 2, 1, 4, 7);
+        assertThat(perk.radius()).isEqualTo(12.5);
+        assertThat(perk.minRank()).isEqualTo("alpha");
+    }
 }

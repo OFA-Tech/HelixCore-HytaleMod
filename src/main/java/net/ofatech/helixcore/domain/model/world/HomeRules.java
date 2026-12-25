@@ -1,6 +1,9 @@
 package net.ofatech.helixcore.domain.model.world;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,6 +71,108 @@ public record HomeRules(List<String> beds, List<String> doors, int smallest, int
 
     public HomeRules withBeds(List<String> words) {
         return new HomeRules(words, doors, smallest, largest, rooms, needs);
+    }
+
+    private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    /** The block at a place: null for air, else its id, which may be empty if the game has none. */
+    @FunctionalInterface
+    public interface Blocks {
+        String at(int x, int y, int z);
+    }
+
+    /** Follows the air from a bed: the room around it and every closed room behind its doors. */
+    public Room walk(int x, int y, int z, Blocks world) {
+        Set<Long> house = new HashSet<>();
+        Map<String, Integer> blocks = new HashMap<>();
+        Set<Long> counted = new HashSet<>();
+        // Air beyond a door that turned out to be the open world: not looked at twice.
+        Set<Long> open = new HashSet<>();
+        ArrayDeque<int[]> starts = new ArrayDeque<>();
+        // The bed itself is where the first room is followed from; every other block is a wall or furniture.
+        starts.add(new int[] {x, y, z});
+        int found = 0;
+        int radius = 0;
+        boolean first = true;
+        while (!starts.isEmpty() && found < this.rooms) {
+            int[] start = starts.poll();
+            long startKey = Home.key(start[0], start[1], start[2]);
+            if (house.contains(startKey) || open.contains(startKey)) {
+                continue;
+            }
+            Set<Long> room = new HashSet<>();
+            Map<Long, String> walls = new HashMap<>();
+            List<int[]> doors = new ArrayList<>();
+            ArrayDeque<int[]> air = new ArrayDeque<>();
+            room.add(startKey);
+            air.add(start);
+            boolean closed = true;
+            int reach = 0;
+            while (!air.isEmpty() && closed) {
+                int[] at = air.poll();
+                for (int[] side : SIDES) {
+                    int nx = at[0] + side[0];
+                    int ny = at[1] + side[1];
+                    int nz = at[2] + side[2];
+                    long key = Home.key(nx, ny, nz);
+                    if (room.contains(key) || house.contains(key)) {
+                        continue;
+                    }
+                    String id = world.at(nx, ny, nz);
+                    if (id == null) {
+                        if (room.size() >= largest) {
+                            closed = false;
+                            break;
+                        }
+                        room.add(key);
+                        air.add(new int[] {nx, ny, nz});
+                        reach = Math.max(
+                                reach, Math.max(Math.abs(nx - x), Math.max(Math.abs(ny - y), Math.abs(nz - z))));
+                    } else if (!walls.containsKey(key)) {
+                        walls.put(key, id);
+                        if (isDoor(id)) {
+                            doors.add(new int[] {nx, ny, nz});
+                        }
+                    }
+                }
+            }
+            if (!closed) {
+                if (first) {
+                    return new Room(room, blocks, false, 0, 0, 0);
+                }
+                // Beyond that door is the open world: it is the way out, not another room.
+                open.addAll(room);
+                continue;
+            }
+            first = false;
+            found++;
+            radius = Math.max(radius, reach);
+            house.addAll(room);
+            walls.forEach((key, id) -> {
+                if (!id.isEmpty() && counted.add(key)) {
+                    blocks.merge(id, 1, Integer::sum);
+                }
+            });
+            // What lies on the far side of each door is the next room to follow, if it is closed too.
+            for (int[] door : doors) {
+                for (int[] side : SIDES) {
+                    int nx = door[0] + side[0];
+                    int ny = door[1] + side[1];
+                    int nz = door[2] + side[2];
+                    if (!house.contains(Home.key(nx, ny, nz)) && world.at(nx, ny, nz) == null) {
+                        starts.add(new int[] {nx, ny, nz});
+                    }
+                }
+            }
+        }
+        // The bed the look began at stands where the air was followed from, so it is not among the walls.
+        int beds = 1;
+        for (Map.Entry<String, Integer> block : blocks.entrySet()) {
+            if (isBed(block.getKey())) {
+                beds += block.getValue();
+            }
+        }
+        return new Room(house, blocks, true, radius, found, beds);
     }
 
     public boolean isBed(String blockId) {

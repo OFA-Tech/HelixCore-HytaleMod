@@ -20,12 +20,9 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
@@ -33,7 +30,6 @@ import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
-import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.ports.Rooms;
 import org.joml.Vector3d;
@@ -44,8 +40,6 @@ import org.joml.Vector3i;
  * broken.
  */
 public final class HytaleHomes implements Rooms {
-
-    private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
     /** What the three systems tell the homes. */
     public interface Listener {
@@ -72,102 +66,17 @@ public final class HytaleHomes implements Rooms {
     @Override
     public HomeRules.Room look(String worldName, int x, int y, int z, HomeRules rules) {
         World world = Universe.get().getWorld(worldName);
-        Set<Long> house = new HashSet<>();
-        Map<String, Integer> blocks = new HashMap<>();
         if (world == null) {
-            return new HomeRules.Room(house, blocks, false, 0, 0, 0);
+            return new HomeRules.Room(new HashSet<>(), new HashMap<>(), false, 0, 0, 0);
         }
-        Set<Long> counted = new HashSet<>();
-        // Air beyond a door that turned out to be the open world: not looked at twice.
-        Set<Long> open = new HashSet<>();
-        ArrayDeque<int[]> starts = new ArrayDeque<>();
-        // The bed itself is where the first room is followed from; every other block is a wall or furniture.
-        starts.add(new int[] {x, y, z});
-        int rooms = 0;
-        int radius = 0;
-        boolean first = true;
-        while (!starts.isEmpty() && rooms < rules.rooms()) {
-            int[] start = starts.poll();
-            long startKey = Home.key(start[0], start[1], start[2]);
-            if (house.contains(startKey) || open.contains(startKey)) {
-                continue;
+        return rules.walk(x, y, z, (bx, by, bz) -> {
+            int block = HytaleConstructs.block(world, bx, by, bz);
+            if (block == BlockType.EMPTY_ID) {
+                return null;
             }
-            Set<Long> room = new HashSet<>();
-            Map<Long, String> walls = new HashMap<>();
-            java.util.List<int[]> doors = new java.util.ArrayList<>();
-            ArrayDeque<int[]> air = new ArrayDeque<>();
-            room.add(startKey);
-            air.add(start);
-            boolean closed = true;
-            int reach = 0;
-            while (!air.isEmpty() && closed) {
-                int[] at = air.poll();
-                for (int[] side : SIDES) {
-                    int nx = at[0] + side[0];
-                    int ny = at[1] + side[1];
-                    int nz = at[2] + side[2];
-                    long key = Home.key(nx, ny, nz);
-                    if (room.contains(key) || house.contains(key)) {
-                        continue;
-                    }
-                    int block = HytaleConstructs.block(world, nx, ny, nz);
-                    if (block == BlockType.EMPTY_ID) {
-                        if (room.size() >= rules.largest()) {
-                            closed = false;
-                            break;
-                        }
-                        room.add(key);
-                        air.add(new int[] {nx, ny, nz});
-                        reach = Math.max(
-                                reach, Math.max(Math.abs(nx - x), Math.max(Math.abs(ny - y), Math.abs(nz - z))));
-                    } else if (!walls.containsKey(key)) {
-                        BlockType type = BlockType.getAssetMap().getAsset(block);
-                        String id = type == null || type.getId() == null ? "" : type.getId();
-                        walls.put(key, id);
-                        if (rules.isDoor(id)) {
-                            doors.add(new int[] {nx, ny, nz});
-                        }
-                    }
-                }
-            }
-            if (!closed) {
-                if (first) {
-                    return new HomeRules.Room(room, blocks, false, 0, 0, 0);
-                }
-                // Beyond that door is the open world: it is the way out, not another room.
-                open.addAll(room);
-                continue;
-            }
-            first = false;
-            rooms++;
-            radius = Math.max(radius, reach);
-            house.addAll(room);
-            walls.forEach((key, id) -> {
-                if (!id.isEmpty() && counted.add(key)) {
-                    blocks.merge(id, 1, Integer::sum);
-                }
-            });
-            // What lies on the far side of each door is the next room to follow, if it is closed too.
-            for (int[] door : doors) {
-                for (int[] side : SIDES) {
-                    int nx = door[0] + side[0];
-                    int ny = door[1] + side[1];
-                    int nz = door[2] + side[2];
-                    if (!house.contains(Home.key(nx, ny, nz))
-                            && HytaleConstructs.block(world, nx, ny, nz) == BlockType.EMPTY_ID) {
-                        starts.add(new int[] {nx, ny, nz});
-                    }
-                }
-            }
-        }
-        // The bed the look began at stands where the air was followed from, so it is not among the walls.
-        int beds = 1;
-        for (Map.Entry<String, Integer> block : blocks.entrySet()) {
-            if (rules.isBed(block.getKey())) {
-                beds += block.getValue();
-            }
-        }
-        return new HomeRules.Room(house, blocks, true, radius, rooms, beds);
+            BlockType type = BlockType.getAssetMap().getAsset(block);
+            return type == null || type.getId() == null ? "" : type.getId();
+        });
     }
 
     @Override

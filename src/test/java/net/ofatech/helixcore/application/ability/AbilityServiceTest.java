@@ -1184,4 +1184,56 @@ class AbilityServiceTest {
 
         assertThat(counted).isEmpty();
     }
+
+    @Test
+    void aRefreshEndsTheCooldownAndTheDailyCount() {
+        abilities.register(new Ability("demo:once", Activation.PRESS) {
+            @Override
+            public Duration cooldown(net.ofatech.helixcore.domain.model.ability.AbilityInstance instance) {
+                return Duration.ofHours(1);
+            }
+
+            @Override
+            public int dailyUses() {
+                return 1;
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {}
+        });
+        abilities.grant(ANA, "demo:once");
+        assertThat(abilities.use(ANA, "demo:once").isSuccess()).isTrue();
+        assertThat(abilities.use(ANA, "demo:once").isSuccess()).isFalse();
+
+        abilities.refresh(ANA);
+
+        assertThat(abilities.use(ANA, "demo:once").isSuccess()).isTrue();
+        assertThat(abilities.use(ANA, "demo:once").isSuccess()).isFalse();
+    }
+
+    @Test
+    void aScrollOfALoadedPackIsReadAndUsedUp() {
+        List<String> taken = new ArrayList<>();
+        abilities.inventory((net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                AbilityServiceTest.class.getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "held" -> Optional.of("Scroll_Of_Aura");
+                    case "take" -> taken.add(args[1] + " " + args[2]);
+                    default -> method.getReturnType() == boolean.class ? false : Optional.empty();
+                }));
+        register(abilities);
+        var packs = new net.ofatech.helixcore.infrastructure.persistence.JsonPacks(
+                (net.ofatech.helixcore.api.HelixCoreApi) java.lang.reflect.Proxy.newProxyInstance(
+                        AbilityServiceTest.class.getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.HelixCoreApi.class},
+                        (proxy, method, args) -> null));
+        packs.scrolls(abilities::scroll);
+
+        assertThat(packs.load("scrolls.json", """
+                {"scrolls": [{"item": "Scroll_Of_Aura", "ability": "demo:aura"}]}""")).isEmpty();
+
+        assertThat(abilities.read(ANA).isSuccess()).isTrue();
+        assertThat(taken).containsExactly("Scroll_Of_Aura 1");
+    }
 }

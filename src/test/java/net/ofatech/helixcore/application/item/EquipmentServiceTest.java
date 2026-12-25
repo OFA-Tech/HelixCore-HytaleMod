@@ -660,4 +660,85 @@ class EquipmentServiceTest {
         assertThat(saved).hasSize(100);
         assertThat(log).anyMatch(line -> line.contains("is lost") && line.contains("demo:other"));
     }
+
+    @Test
+    void anUpgradeTakesItsItemsTimesTheLevelOrNoneOfThem() {
+        Map<PlayerId, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State> levels = new HashMap<>();
+        Map<String, Integer> carried = new HashMap<>(Map.of("ore", 7, "leather", 2));
+        EquipmentService service = new EquipmentService(
+                TestTables.fresh(),
+                (PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {PlayerItems.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "held" -> Optional.of("Sword");
+                            case "count" -> carried.getOrDefault((String) args[1], 0);
+                            case "takeAll" -> {
+                                for (Object one : (List<?>) args[1]) {
+                                    var cost = (net.ofatech.helixcore.domain.model.ability.ItemCost) one;
+                                    carried.merge(cost.itemId(), -cost.count(), Integer::sum);
+                                }
+                                yield true;
+                            }
+                            case "worn" -> Set.of();
+                            default -> method.getReturnType() == boolean.class ? false : Optional.empty();
+                        }),
+                new StateStore<>() {
+                    @Override
+                    public AccessorySlot.State load(PlayerId player) {
+                        return AccessorySlot.State.EMPTY;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, AccessorySlot.State state) {}
+                },
+                (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null));
+        service.upgrades(
+                new StateStore<>() {
+                    @Override
+                    public net.ofatech.helixcore.domain.model.item.ItemUpgrade.State load(PlayerId player) {
+                        return levels.getOrDefault(
+                                player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State state) {
+                        levels.put(player, state);
+                    }
+                },
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 0;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return false;
+                    }
+                });
+        service.register(
+                "demo",
+                0,
+                new net.ofatech.helixcore.domain.model.item.ItemUpgrade(
+                        "Sword",
+                        3,
+                        Optional.empty(),
+                        List.of(
+                                new net.ofatech.helixcore.domain.model.ability.ItemCost("ore", 2),
+                                new net.ofatech.helixcore.domain.model.ability.ItemCost("leather", 1)),
+                        List.of()));
+
+        service.upgrade(ANA);
+        assertThat(service.level(ANA, "Sword")).isEqualTo(1);
+        assertThat(carried).containsEntry("ore", 5).containsEntry("leather", 1);
+        // Level 2 takes 4 ore and 2 leather: one leather short, so nothing is taken.
+        assertThat(service.upgrade(ANA)).isEqualTo("Level 2 needs 2 leather.");
+        assertThat(carried).containsEntry("ore", 5).containsEntry("leather", 1);
+        carried.put("leather", 2);
+        service.upgrade(ANA);
+        assertThat(service.level(ANA, "Sword")).isEqualTo(2);
+        assertThat(carried).containsEntry("ore", 1).containsEntry("leather", 0);
+    }
 }
