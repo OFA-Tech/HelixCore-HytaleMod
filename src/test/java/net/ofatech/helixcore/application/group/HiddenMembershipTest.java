@@ -257,6 +257,39 @@ class HiddenMembershipTest {
         assertThat(bonus(BO)).isZero();
     }
 
+    @Test
+    void hidingAndShowingChangeTheBonusAtOnce() {
+        groups.limits(new GroupLimits() {
+            @Override
+            public int perType(Group.Type type) {
+                return type.perPlayer();
+            }
+
+            @Override
+            public int perPlayer() {
+                return 5;
+            }
+
+            @Override
+            public int otherBonusPercent() {
+                return 50;
+            }
+        });
+        // A perk that asks for nobody else, so only the hiding can take it away.
+        groups.register(new Group.Perk("always", "Always", 0, 0, List.of(new Contribution.TraitBonus("speed", 10))));
+        groups.tick();
+        groups.refresh();
+        assertThat(bonus(BO)).isEqualTo(15);
+
+        hideBo();
+        // His own clan still gives 10; only the share from the coven goes.
+        assertThat(bonus(BO)).isEqualTo(10);
+        assertThat(bonus(ANA)).isEqualTo(10);
+
+        groups.hide(BO, coven, false).value();
+        assertThat(bonus(BO)).isEqualTo(15);
+    }
+
     private double bonus(PlayerId player) {
         return given.entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(player + "|"))
