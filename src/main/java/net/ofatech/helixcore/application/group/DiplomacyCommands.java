@@ -165,7 +165,10 @@ public final class DiplomacyCommands {
             String mine = groups.selectedId(player);
             Result<Relation> done = groups.rival(player, mine, theirs.id());
             return done.isSuccess()
-                    ? theirs.name() + " is a rival of " + name(mine) + " now."
+                    ? say(
+                            player,
+                            Text.key("helixcore.command.rival_now", "{name} is a rival of {mine} now.")
+                                    .with("name", theirs.name(), "mine", name(mine)))
                     : refused(player, mine, theirs, done.error());
         });
     }
@@ -174,22 +177,35 @@ public final class DiplomacyCommands {
     public String neutral(PlayerId player, PlayerId other, String otherName, String named) {
         return withTarget(player, other, otherName, named, theirs -> {
             String mine = groups.selectedId(player);
-            String both = name(mine) + " and " + theirs.name();
+            String both = say(
+                    player,
+                    Text.key("helixcore.command.both", "{a} and {b}").with("a", name(mine), "b", theirs.name()));
             Optional<String> asks = ask(player, mine, theirs, null);
             if (asks.isPresent()) {
                 return asks.get();
             }
             if (relation(mine, theirs.id()).isPresent()) {
                 Result<Relation> ended = groups.end(player, mine, theirs.id());
-                return ended.isSuccess() ? both + " are neutral now." : refused(player, mine, theirs, ended.error());
+                return ended.isSuccess()
+                        ? say(
+                                player,
+                                Text.key("helixcore.command.neutral_now", "{both} are neutral now.")
+                                        .with("both", both))
+                        : refused(player, mine, theirs, ended.error());
             }
             Result<Boolean> offered = groups.withdraw(player, mine, theirs.id());
             if (!offered.isSuccess()) {
                 return refused(player, mine, theirs, offered.error());
             }
             return offered.value()
-                    ? "What " + name(mine) + " offered " + theirs.name() + " is taken back."
-                    : both + " are neutral already.";
+                    ? say(
+                            player,
+                            Text.key("helixcore.command.offer_back", "What {mine} offered {name} is taken back.")
+                                    .with("mine", name(mine), "name", theirs.name()))
+                    : say(
+                            player,
+                            Text.key("helixcore.command.neutral_already", "{both} are neutral already.")
+                                    .with("both", both));
         });
     }
 
@@ -205,15 +221,41 @@ public final class DiplomacyCommands {
             String ends = relation(mine, theirs.id())
                     .map(Relation::kind)
                     .map(kind -> switch (kind) {
-                        case ALLY -> " Their alliance ends at once.";
-                        case PARTNER -> " Their partnership ends at once.";
+                        case ALLY ->
+                            " "
+                                    + say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.command.alliance_ends", "Their alliance ends at once."));
+                        case PARTNER ->
+                            " "
+                                    + say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.command.partnership_ends",
+                                                    "Their partnership ends at once."));
                         case RIVAL, WAR -> "";
                     })
                     .orElse("");
-            String who = side(mine) + " against " + side(theirs.id());
+            String who = say(
+                    player,
+                    Text.key("helixcore.command.who_against", "{name} against {other}")
+                            .with("name", side(mine), "other", side(theirs.id())));
             String does = ends + warCost.apply(mine, theirs.id())
-                    + " Until the war ends, nobody in either group can change their main group."
-                    + (pvp.test(player) ? "" : " PvP is off in this world, so nobody can be hurt here even at war.");
+                    + " "
+                    + say(
+                            player,
+                            Text.key(
+                                    "helixcore.command.war_locks",
+                                    "Until the war ends, nobody in either group can change their main group."))
+                    + (pvp.test(player)
+                            ? ""
+                            : " "
+                                    + say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.command.war_no_pvp",
+                                                    "PvP is off in this world, so nobody can be hurt here even at war.")));
             // Compared without the time until the fighting, which moves by itself.
             String what = who + does;
             if (before != null
@@ -223,31 +265,71 @@ public final class DiplomacyCommands {
                     && now() <= before.until()) {
                 Result<Relation> war = groups.war(player, mine, theirs.id());
                 return war.isSuccess()
-                        ? name(mine) + " declared war on " + theirs.name() + ". The fighting starts "
-                                + when(player, war.value().fightsFrom()) + "."
+                        ? say(
+                                player,
+                                Text.key(
+                                                "helixcore.command.war_declared",
+                                                "{mine} declared war on {name}. The fighting starts {when}.")
+                                        .with(
+                                                "mine",
+                                                name(mine),
+                                                "name",
+                                                theirs.name(),
+                                                "when",
+                                                when(player, war.value().fightsFrom())))
                         : refused(player, mine, theirs, war.error());
             }
             asked.put(player, new Asked(mine, theirs.id(), what, now() + CONFIRM_SECONDS));
             long fightsFrom = now() + Duration.ofHours(groups.warningHours()).toSeconds();
-            return "War of " + who + ": the fighting starts " + when(player, fightsFrom) + "." + does
-                    + " Use the command again within " + CONFIRM_SECONDS + " seconds to declare it.";
+            return say(
+                            player,
+                            Text.key("helixcore.command.war_of", "War of {who}: the fighting starts {when}.")
+                                    .with("who", who, "when", when(player, fightsFrom)))
+                    + does + " "
+                    + say(
+                            player,
+                            Text.key(
+                                            "helixcore.command.war_again",
+                                            "Use the command again within {seconds} seconds to declare it.")
+                                    .with("seconds", CONFIRM_SECONDS));
         });
     }
 
     /** Tells which rule decides whether the two players can hurt each other. */
     public String why(PlayerId player, PlayerId other, String otherName) {
-        return "You against " + otherName + ": " + said(groups.harm(player, other)) + " " + otherName
-                + " against you: " + said(groups.harm(other, player))
-                + (pvp.test(player) ? "" : " PvP is off in this world.");
+        return say(
+                        player,
+                        Text.key("helixcore.command.you_against", "You against {name}: {rule}")
+                                .with("name", otherName, "rule", said(player, groups.harm(player, other))))
+                + " "
+                + say(
+                        player,
+                        Text.key("helixcore.command.against_you", "{name} against you: {rule}")
+                                .with("name", otherName, "rule", said(player, groups.harm(other, player))))
+                + (pvp.test(player)
+                        ? ""
+                        : " " + say(player, Text.key("helixcore.command.no_pvp", "PvP is off in this world.")));
     }
 
-    private static String said(HarmRule rule) {
+    private String said(PlayerId player, HarmRule rule) {
         return switch (rule) {
-            case WAR -> "your main groups are at war, so no group protects anyone.";
-            case SHARED_GROUP -> "no harm, you share a group.";
-            case SHARED_FACTION -> "no harm, your groups are in the same faction.";
-            case ALLIED -> "no harm, your main groups are allied.";
-            case SERVER_RULES -> "groups have no say, the server's rules decide.";
+            case WAR ->
+                say(
+                        player,
+                        Text.key(
+                                "helixcore.command.harm_war",
+                                "your main groups are at war, so no group protects anyone."));
+            case SHARED_GROUP -> say(player, Text.key("helixcore.command.harm_group", "no harm, you share a group."));
+            case SHARED_FACTION ->
+                say(
+                        player,
+                        Text.key("helixcore.command.harm_faction", "no harm, your groups are in the same faction."));
+            case ALLIED ->
+                say(player, Text.key("helixcore.command.harm_allied", "no harm, your main groups are allied."));
+            case SERVER_RULES ->
+                say(
+                        player,
+                        Text.key("helixcore.command.harm_server", "groups have no say, the server's rules decide."));
         };
     }
 
@@ -264,7 +346,9 @@ public final class DiplomacyCommands {
                     .append(", ")
                     .append(state(admin, war));
         }
-        return wars.isEmpty() ? "There are no wars." : list.toString();
+        return wars.isEmpty()
+                ? say(admin, Text.key("helixcore.command.no_wars", "There are no wars."))
+                : list.toString();
     }
 
     /**
@@ -279,7 +363,12 @@ public final class DiplomacyCommands {
             index = -1;
         }
         if (index < 0 || index >= wars.size()) {
-            return "There is no war " + number + " in the list you were shown. Use /hx-wars.";
+            return say(
+                    admin,
+                    Text.key(
+                                    "helixcore.command.no_war",
+                                    "There is no war {number} in the list you were shown. Use /hx-wars.")
+                            .with("number", number));
         }
         return endWar(admin, wars.get(index));
     }
@@ -288,8 +377,11 @@ public final class DiplomacyCommands {
     public String endWar(PlayerId admin, Relation war) {
         String sides = sides(admin, war);
         return groups.endWarByAdmin(war.id()).isSuccess()
-                ? "The war of " + sides + " is over."
-                : "That war is over already.";
+                ? say(
+                        admin,
+                        Text.key("helixcore.command.war_over", "The war of {sides} is over.")
+                                .with("sides", sides))
+                : say(admin, Text.key("helixcore.command.war_over_already", "That war is over already."));
     }
 
     /** Such as "fighting" or "in 5 hours". */
@@ -343,7 +435,13 @@ public final class DiplomacyCommands {
 
     private String refused(PlayerId player, String mine, Group theirs, Error error) {
         String why = words.apply(player, error.message());
-        return name(mine).isEmpty() ? why : name(mine) + " and " + theirs.name() + ": " + why;
+        return name(mine).isEmpty()
+                ? why
+                : say(
+                                player,
+                                Text.key("helixcore.command.both", "{a} and {b}")
+                                        .with("a", name(mine), "b", theirs.name()))
+                        + ": " + why;
     }
     /**
      * Accepts the offer the selected group has from a group of the other player; without one, makes an offer.
@@ -353,27 +451,48 @@ public final class DiplomacyCommands {
      * @return what to tell the player
      */
     public String ally(PlayerId player, PlayerId other, String otherName, String named) {
-        return offer(player, other, otherName, named, Relation.Kind.ALLY, "an alliance", "allies");
+        return offer(player, other, otherName, named, Relation.Kind.ALLY);
     }
 
     /** {@link #ally} for a partnership. */
     public String partner(PlayerId player, PlayerId other, String otherName, String named) {
-        return offer(player, other, otherName, named, Relation.Kind.PARTNER, "a partnership", "partners");
+        return offer(player, other, otherName, named, Relation.Kind.PARTNER);
     }
 
     /** {@link #ally} for peace. */
     public String peace(PlayerId player, PlayerId other, String otherName, String named) {
-        return offer(player, other, otherName, named, Relation.Kind.WAR, "peace", "at peace");
+        return offer(player, other, otherName, named, Relation.Kind.WAR);
     }
 
-    private String offer(
-            PlayerId player,
-            PlayerId other,
-            String otherName,
-            String named,
-            Relation.Kind kind,
-            String what,
-            String theyAre) {
+    private String offered(PlayerId player, Relation.Kind kind) {
+        return switch (kind) {
+            case ALLY -> say(player, Text.key("helixcore.command.an_alliance", "an alliance"));
+            case PARTNER -> say(player, Text.key("helixcore.command.a_partnership", "a partnership"));
+            case RIVAL, WAR -> say(player, Text.key("helixcore.command.peace", "peace"));
+        };
+    }
+
+    private String together(PlayerId player, Relation.Kind kind, String both) {
+        return switch (kind) {
+            case ALLY ->
+                say(
+                        player,
+                        Text.key("helixcore.command.allies_now", "{both} are allies now.")
+                                .with("both", both));
+            case PARTNER ->
+                say(
+                        player,
+                        Text.key("helixcore.command.partners_now", "{both} are partners now.")
+                                .with("both", both));
+            case RIVAL, WAR ->
+                say(
+                        player,
+                        Text.key("helixcore.command.at_peace_now", "{both} are at peace now.")
+                                .with("both", both));
+        };
+    }
+
+    private String offer(PlayerId player, PlayerId other, String otherName, String named, Relation.Kind kind) {
         String mine = groups.selectedId(player);
         List<Group> offered = groups.offers(player, mine).stream()
                 .filter(offer -> offer.kind() == kind)
@@ -387,9 +506,20 @@ public final class DiplomacyCommands {
                                 .distinct()
                                 .count()
                         > 1) {
-            return otherName + " offers " + name(mine) + " " + what + " from several groups: "
-                    + offered.stream().map(Group::name).collect(Collectors.joining(", "))
-                    + ". Add --group=<name> to choose one.";
+            return say(
+                    player,
+                    Text.key(
+                                    "helixcore.command.offers_several",
+                                    "{name} offers {mine} {what} from several groups: {groups}. Add --group=<name> to choose one.")
+                            .with(
+                                    "name",
+                                    otherName,
+                                    "mine",
+                                    name(mine),
+                                    "what",
+                                    offered(player, kind),
+                                    "groups",
+                                    offered.stream().map(Group::name).collect(Collectors.joining(", "))));
         }
         Optional<Group> theirs = offered.isEmpty() ? target(player, other, named) : Optional.of(offered.getFirst());
         if (theirs.isEmpty()) {
@@ -405,8 +535,19 @@ public final class DiplomacyCommands {
         }
         String theirName = theirs.get().name();
         return done.value().accepted()
-                ? name(mine) + " and " + theirName + " are " + theyAre + " now."
-                : "Offered " + what + " from " + name(mine) + " to " + theirName + ". Its owner has to accept.";
+                ? together(
+                        player,
+                        kind,
+                        say(
+                                player,
+                                Text.key("helixcore.command.both", "{a} and {b}")
+                                        .with("a", name(mine), "b", theirName)))
+                : say(
+                        player,
+                        Text.key(
+                                        "helixcore.command.offered",
+                                        "Offered {what} from {mine} to {name}. Its owner has to accept.")
+                                .with("what", offered(player, kind), "mine", name(mine), "name", theirName));
     }
 
     /** Ends an alliance or takes an offer back; the parameters are those of {@link #ally}. */
@@ -425,10 +566,21 @@ public final class DiplomacyCommands {
         if (!done.isSuccess()) {
             return words.apply(player, done.error().message());
         }
-        String both = name(mine) + " and " + done.value().name();
+        String both = say(
+                player,
+                Text.key("helixcore.command.both", "{a} and {b}")
+                        .with("a", name(mine), "b", done.value().name()));
         return allied
-                ? both + " are no longer allies."
-                : both + " were not allies. An offer from " + name(mine) + " is taken back.";
+                ? say(
+                        player,
+                        Text.key("helixcore.command.no_longer_allies", "{both} are no longer allies.")
+                                .with("both", both))
+                : say(
+                        player,
+                        Text.key(
+                                        "helixcore.command.were_not_allies",
+                                        "{both} were not allies. An offer from {mine} is taken back.")
+                                .with("both", both, "mine", name(mine)));
     }
 
     private boolean allied(String groupId, String other) {
@@ -448,9 +600,22 @@ public final class DiplomacyCommands {
 
     private String noTarget(PlayerId player, PlayerId other, String otherName, String named) {
         if (named.isBlank() && !groups.visible(player, other).isEmpty()) {
-            return otherName + " has no main group now. Add --group=<name> to name one of their groups.";
+            return say(
+                    player,
+                    Text.key(
+                                    "helixcore.command.no_main_group",
+                                    "{name} has no main group now. Add --group=<name> to name one of their groups.")
+                            .with("name", otherName));
         }
-        return named.isBlank() ? otherName + " is in no group." : otherName + " is in no group called " + named + ".";
+        return named.isBlank()
+                ? say(
+                        player,
+                        Text.key("helixcore.command.in_no_group", "{name} is in no group.")
+                                .with("name", otherName))
+                : say(
+                        player,
+                        Text.key("helixcore.command.no_group_called", "{name} is in no group called {group}.")
+                                .with("name", otherName, "group", named));
     }
 
     // A faction is named with its groups, so that one more of them is seen.
