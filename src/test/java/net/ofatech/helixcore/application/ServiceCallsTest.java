@@ -89,6 +89,9 @@ class ServiceCallsTest {
                 return 1.0;
             }
             Locks.note(broken, method.getName());
+            if (gives == java.util.Set.class) {
+                return java.util.Set.of("rage");
+            }
             if (gives == List.class) {
                 return List.of();
             }
@@ -305,7 +308,8 @@ class ServiceCallsTest {
                 new Affliction(
                         "venom",
                         "Venom",
-                        List.of(new Affliction.Stage("Sick", Duration.ZERO, "Sick.", List.of(), List.of(), false))));
+                        List.of(new Affliction.Stage(
+                                "Sick", Duration.ZERO, "Sick.", List.of(), List.of(new Action.Xp(1)), false))));
         afflictions.load(ANA);
         afflictions.afflict(ANA, "venom");
         afflictions.tick();
@@ -328,7 +332,7 @@ class ServiceCallsTest {
                         "Age",
                         Optional.empty(),
                         true,
-                        List.of(new Aging.Stage("Young", 0, "Young.", List.of(), List.of())),
+                        List.of(new Aging.Stage("Young", 0, "Young.", List.of(), List.of(new Action.Xp(1)))),
                         List.of()));
         ages.tick(ANA);
 
@@ -358,10 +362,11 @@ class ServiceCallsTest {
                 0,
                 new Meter(
                         "rage",
-                        Map.of(),
+                        Map.of("hit", 1.0),
                         0,
                         Duration.ZERO,
-                        List.of(new Meter.Threshold(0, "Full.", List.of(), List.of()))));
+                        List.of(new Meter.Threshold(0, "Full.", List.of(new Action.Xp(1)), List.of()))));
+        meters.onSignal(ANA, "hit", 1);
         meters.load(ANA);
         meters.forget(ANA);
         meters.load(ANA);

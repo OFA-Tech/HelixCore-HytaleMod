@@ -889,7 +889,8 @@ class RivalVisitTest {
     @Test
     void savingDoesNotWaitForTheDiskAndARivalsEndIsPaidOnceItIsThere() {
         List<Runnable> disk = new ArrayList<>();
-        rivals.writeOn(disk::add, Duration.ofHours(1), Runnable::run);
+        List<Runnable> then = new ArrayList<>();
+        rivals.writeOn(disk::add, Duration.ofHours(1), then::add);
 
         assertThat(rivals.end(GRAK)).isTrue();
 
@@ -897,16 +898,20 @@ class RivalVisitTest {
         assertThat(changes).isEmpty();
         disk.removeFirst().run();
         assertThat(file).isEmpty();
+        assertThat(changes).isEmpty();
+        then.removeFirst().run();
         assertThat(changes).containsExactly(What.ENDED);
     }
 
     @Test
     void whileTheDiskRefusesNothingElseIsEnded() {
         List<Runnable> disk = new ArrayList<>();
-        rivals.writeOn(disk::add, Duration.ofHours(1), Runnable::run);
+        List<Runnable> then = new ArrayList<>();
+        rivals.writeOn(disk::add, Duration.ofHours(1), then::add);
         saving = false;
         rivals.killed(BO, killer(UUID.randomUUID()));
         disk.removeFirst().run();
+        then.forEach(Runnable::run);
 
         assertThat(rivals.end(GRAK)).isFalse();
         assertThat(rivals.all()).extracting(Rival::id).contains(GRAK);
