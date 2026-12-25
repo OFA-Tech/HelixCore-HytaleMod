@@ -77,6 +77,7 @@ import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
+import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.group.DiplomacyCommands;
 import net.ofatech.helixcore.application.group.FactionCommands;
 import net.ofatech.helixcore.application.group.GroupService;
@@ -650,39 +651,38 @@ public final class Main extends JavaPlugin {
                 });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
         AtomicReference<ContractService> contractsLater = new AtomicReference<>();
-        getEntityStoreRegistry()
-                .registerSystem(new HytaleSummons.Kills(
-                        (killer, victim, what, details) -> {
-                            PlayerId player = PlayerId.of(killer);
-                            if (victim != null && uniquesLater.get() != null) {
-                                uniquesLater.get().onKill(player, PlayerId.of(victim));
-                            }
-                            if (victim != null && what.equals("player") && contractsLater.get() != null) {
-                                contractsLater.get().killed(player, PlayerId.of(victim));
-                            }
-                            progress.signal(player, "kill", 1, details);
-                            if (!what.isEmpty()) {
-                                progress.signal(player, "kill:" + what, 1, details);
-                            }
-                            // Worth experience by the level of what died, for creatures that have one.
-                            if (victim != null) {
-                                memories.killed(player, PlayerId.of(victim));
-                                bestiary.defeated(player, what);
-                                creaturesLater
-                                        .get()
-                                        .level(PlayerId.of(victim))
-                                        .ifPresent(level -> progress.signal(player, "kill-level", level, details));
-                            }
-                        },
-                        (dead, details) -> {
-                            NeedService needs = needsLater.get();
-                            if (needs != null) {
-                                needs.endExposure(PlayerId.of(dead));
-                            }
-                            progress.signal(PlayerId.of(dead), "death", 1, details);
-                        },
-                        errors));
-        getEntityStoreRegistry().registerSystem(summonWorld.assist());
+        HytaleSummons.Kills kills = new HytaleSummons.Kills(
+                (killer, victim, what, details) -> {
+                    PlayerId player = PlayerId.of(killer);
+                    if (victim != null && uniquesLater.get() != null) {
+                        uniquesLater.get().onKill(player, PlayerId.of(victim));
+                    }
+                    if (victim != null && what.equals("player") && contractsLater.get() != null) {
+                        contractsLater.get().killed(player, PlayerId.of(victim));
+                    }
+                    progress.signal(player, "kill", 1, details);
+                    if (!what.isEmpty()) {
+                        progress.signal(player, "kill:" + what, 1, details);
+                    }
+                    // Worth experience by the level of what died, for creatures that have one.
+                    if (victim != null) {
+                        memories.killed(player, PlayerId.of(victim));
+                        bestiary.defeated(player, what);
+                        creaturesLater
+                                .get()
+                                .level(PlayerId.of(victim))
+                                .ifPresent(level -> progress.signal(player, "kill-level", level, details));
+                    }
+                },
+                (dead, details) -> {
+                    NeedService needs = needsLater.get();
+                    if (needs != null) {
+                        needs.endExposure(PlayerId.of(dead));
+                    }
+                    progress.signal(PlayerId.of(dead), "death", 1, details);
+                },
+                errors);
+        getEntityStoreRegistry().registerSystem(kills);
         ActionService actions = new ActionService(
                 actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
@@ -1102,9 +1102,34 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of("player"),
                 (player, args) -> infoCard.apply(player, args.get(0)));
+        CreatureHarm<
+                        com.hypixel.hytale.component.Ref<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>>
+                creatureHarm = new CreatureHarm<>(
+                        ref -> summonBodies.of(ref).map(Bodies.Live::owner), summons::findByBody, groups);
+        getEntityStoreRegistry().registerSystem(actors.protection(creatureHarm));
         getEntityStoreRegistry()
-                .registerSystem(actors.protection(
-                        (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));
+                .registerSystem(summonWorld.assist(
+                        (owner, other) -> groups.protectedFrom(PlayerId.of(owner), PlayerId.of(other))));
+        java.util.function.BiFunction<
+                        com.hypixel.hytale.component.Ref<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>,
+                        com.hypixel.hytale.component.Store<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>,
+                        UUID>
+                striker = (body, store) -> {
+                    var id = store.getComponent(
+                            body, com.hypixel.hytale.server.core.entity.UUIDComponent.getComponentType());
+                    return creatureHarm
+                            .answers(null, body, id == null ? null : id.getUuid())
+                            .orElse(null);
+                };
+        kills.byCreature((body, victim) -> {
+            UUID owner = striker.apply(body, body.getStore());
+            if (owner != null && !owner.equals(victim) && contractsLater.get() != null) {
+                contractsLater.get().killed(PlayerId.of(owner), PlayerId.of(victim));
+            }
+        });
         controlCore.scheduler().every(Duration.ofSeconds(5), groups::tick);
         // Telekinesis does not lift those a hit would not hurt: members of the holder's own group and its allies.
         movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
@@ -2176,13 +2201,15 @@ public final class Main extends JavaPlugin {
                 .events()
                 .subscribe(
                         PlayerLeft.class, left -> transfers.left(left.player().id()));
-        taken.blows((victim, attacker, amount, health) -> {
-            // Before the duel hears of it: the blow that ends a duel is still part of it.
-            if (amount > 0) {
-                contracts.struck(PlayerId.of(attacker), PlayerId.of(victim));
-            }
-            return duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health);
-        });
+        taken.blows(
+                (victim, attacker, amount, health) -> {
+                    // Before the duel hears of it: the blow that ends a duel is still part of it.
+                    if (amount > 0) {
+                        contracts.struck(PlayerId.of(attacker), PlayerId.of(victim));
+                    }
+                    return duels.onHit(PlayerId.of(victim), PlayerId.of(attacker), amount, health);
+                },
+                striker);
         ticks.put("duels", duels::tick);
         controlCore
                 .events()

@@ -384,6 +384,13 @@ public final class HytaleSummons implements Summoner {
          * @param listener hears kills made by players
          * @param deaths hears every player who died, whatever killed them
          */
+        private volatile java.util.function.BiConsumer<Ref<EntityStore>, UUID> byCreature = (killer, victim) -> {};
+
+        /** @param listener hears of a player something other than a player killed: the killer's body and the victim */
+        public void byCreature(java.util.function.BiConsumer<Ref<EntityStore>, UUID> listener) {
+            byCreature = listener;
+        }
+
         public Kills(
                 Listener listener,
                 BiConsumer<UUID, SignalService.Details> deaths,
@@ -443,6 +450,10 @@ public final class HytaleSummons implements Summoner {
                     ? null
                     : store.getComponent(killer, PlayerRef.getComponentType());
             if (player == null || killer.equals(ref)) {
+                PlayerRef victim = store.getComponent(ref, PlayerRef.getComponentType());
+                if (player == null && victim != null && killer != null && killer.isValid()) {
+                    byCreature.accept(killer, victim.getUuid());
+                }
                 return;
             }
             NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
@@ -485,11 +496,18 @@ public final class HytaleSummons implements Summoner {
         }
     }
 
-    public DamageEventSystem assist() {
-        return new Assist();
+    /** @param spared whether the first may not hurt the second; summons are not pointed at such a player */
+    public DamageEventSystem assist(java.util.function.BiPredicate<UUID, UUID> spared) {
+        return new Assist(spared);
     }
 
     private final class Assist extends DamageEventSystem {
+
+        private final java.util.function.BiPredicate<UUID, UUID> spared;
+
+        Assist(java.util.function.BiPredicate<UUID, UUID> spared) {
+            this.spared = spared;
+        }
 
         @Nullable
         @Override
@@ -539,7 +557,9 @@ public final class HytaleSummons implements Summoner {
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
             try {
                 // What the owner hits, their summons hit.
-                if (player != null && !passive.contains(player.getUuid())) {
+                if (player != null
+                        && !passive.contains(player.getUuid())
+                        && (hurt == null || !spared.test(player.getUuid(), hurt.getUuid()))) {
                     for (var summon : bodies.loaded(PlayerId.of(player.getUuid()))) {
                         aim(summon.ref(), target, store);
                     }
@@ -548,7 +568,8 @@ public final class HytaleSummons implements Summoner {
                 var ofAttacker = bodies.of(attacker).orElse(null);
                 if (hurt != null
                         && !passive.contains(hurt.getUuid())
-                        && (ofAttacker == null || !ofAttacker.owner().value().equals(hurt.getUuid()))) {
+                        && (ofAttacker == null || !ofAttacker.owner().value().equals(hurt.getUuid()))
+                        && (player == null || !spared.test(hurt.getUuid(), player.getUuid()))) {
                     for (var summon : bodies.loaded(PlayerId.of(hurt.getUuid()))) {
                         aim(summon.ref(), attacker, store);
                     }

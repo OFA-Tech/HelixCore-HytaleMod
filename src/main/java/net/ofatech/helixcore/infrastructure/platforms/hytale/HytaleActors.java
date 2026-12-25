@@ -8,6 +8,9 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.SystemGroup;
+import com.hypixel.hytale.component.dependency.Dependency;
+import com.hypixel.hytale.component.dependency.Order;
+import com.hypixel.hytale.component.dependency.SystemGroupDependency;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
@@ -39,6 +42,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 import net.ofatech.helixcore.domain.ports.Nearby;
@@ -221,19 +225,31 @@ public final class HytaleActors implements ActorFacts, Nearby {
     }
 
     /**
-     * @param spared whether the first may not hurt the second, as members of one group or of allied groups
-     * @return the system that takes away such damage; register it once
+     * @param harm whether a hit does no harm, as the groups of whoever answers for it say
+     * @return the system that takes away such damage, before anything reads how much it is; register it once
      */
-    public DamageEventSystem protection(java.util.function.BiPredicate<UUID, UUID> spared) {
-        return new Protection(spared);
+    public DamageEventSystem protection(CreatureHarm<Ref<EntityStore>> harm) {
+        return new Protection(harm);
     }
 
     private final class Protection extends DamageEventSystem {
 
-        private final java.util.function.BiPredicate<UUID, UUID> spared;
+        private final CreatureHarm<Ref<EntityStore>> harm;
 
-        Protection(java.util.function.BiPredicate<UUID, UUID> spared) {
-            this.spared = spared;
+        Protection(CreatureHarm<Ref<EntityStore>> harm) {
+            this.harm = harm;
+        }
+
+        // Not in the filter group but before all of it, so shared pain, traits and thorns see a hit of nothing.
+        @Nonnull
+        @Override
+        public Set<Dependency<EntityStore>> getDependencies() {
+            DamageModule damage = DamageModule.get();
+            return damage == null || damage.getGatherDamageGroup() == null || damage.getFilterDamageGroup() == null
+                    ? Set.of()
+                    : Set.of(
+                            new SystemGroupDependency<>(Order.AFTER, damage.getGatherDamageGroup()),
+                            new SystemGroupDependency<>(Order.BEFORE, damage.getFilterDamageGroup()));
         }
 
         @Nonnull
@@ -254,10 +270,16 @@ public final class HytaleActors implements ActorFacts, Nearby {
             }
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
             Ref<EntityStore> attacker = source.getRef();
-            PlayerRef hitter = attacker == null || !attacker.isValid()
-                    ? null
-                    : store.getComponent(attacker, PlayerRef.getComponentType());
-            if (hurt != null && hitter != null && spared.test(hitter.getUuid(), hurt.getUuid())) {
+            if (hurt == null || attacker == null || !attacker.isValid()) {
+                return;
+            }
+            PlayerRef hitter = store.getComponent(attacker, PlayerRef.getComponentType());
+            UUIDComponent body = store.getComponent(attacker, UUIDComponent.getComponentType());
+            if (harm.spared(
+                    hitter == null ? null : hitter.getUuid(),
+                    attacker,
+                    body == null ? null : body.getUuid(),
+                    hurt.getUuid())) {
                 damage.setAmount(0);
             }
         }

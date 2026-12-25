@@ -1,0 +1,60 @@
+package net.ofatech.helixcore.application.group;
+
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.individual.Individual;
+
+/**
+ * Who answers for a hit: the player who struck, or a creature's owner or group. A creature is found as a summon by
+ * its live body, or as a saved creature by that body's id.
+ *
+ * @param <R> what the game calls a live body
+ */
+public final class CreatureHarm<R> {
+
+    private final Function<R, Optional<PlayerId>> summoner;
+    private final Function<UUID, Optional<Individual>> record;
+    private final GroupService groups;
+
+    public CreatureHarm(
+            Function<R, Optional<PlayerId>> summoner,
+            Function<UUID, Optional<Individual>> record,
+            GroupService groups) {
+        this.summoner = summoner;
+        this.record = record;
+        this.groups = groups;
+    }
+
+    /**
+     * @param player the player who struck, or {@code null} when a creature did
+     * @param ref the live body that struck, or {@code null}
+     * @param body its id, or {@code null}
+     * @return the player who answers for the hit; empty for a group's creature and a creature of nobody
+     */
+    public Optional<UUID> answers(UUID player, R ref, UUID body) {
+        if (player != null) {
+            return Optional.of(player);
+        }
+        Optional<PlayerId> owner = ref == null ? Optional.empty() : summoner.apply(ref);
+        return owner.map(PlayerId::value).or(() -> saved(body).map(Individual::owner));
+    }
+
+    /** Whether the hit does no harm to this player, as the groups say; the arguments are those of {@link #answers}. */
+    public boolean spared(UUID player, R ref, UUID body, UUID target) {
+        PlayerId hurt = PlayerId.of(target);
+        Optional<UUID> one = answers(player, ref, body);
+        if (one.isPresent()) {
+            return groups.protectedFrom(PlayerId.of(one.get()), hurt);
+        }
+        return saved(body)
+                .map(Individual::group)
+                .map(group -> groups.protectedFromGroup(group, hurt))
+                .orElse(false);
+    }
+
+    private Optional<Individual> saved(UUID body) {
+        return body == null ? Optional.empty() : record.apply(body);
+    }
+}

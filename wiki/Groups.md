@@ -110,6 +110,9 @@ that offer instead, whichever group it came from; with several offers it lists t
 whether one may not hurt the other; HelixCore takes that damage away itself. Sharing any group without friendly fire
 protects; an alliance counts between main groups only.
 
+A summon or an adopted creature hits as its owner would, and a group's creature as a member of that group would.
+Summons are not pointed at a player their owner cannot harm.
+
 ## Partners and rivals
 
 Two groups are one thing to each other at a time: partners, allies, rivals, or neutral. A new relationship takes the

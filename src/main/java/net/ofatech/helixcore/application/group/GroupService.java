@@ -1310,13 +1310,17 @@ public final class GroupService implements GroupsApi {
         if (attacker.equals(target)) {
             return HarmRule.SERVER_RULES;
         }
-        Group mine = mainOf(attacker.value());
+        return harm(mainOf(attacker.value()), allOf(attacker.value()), target);
+    }
+
+    // The attacker is a player's groups, or the one group a creature belongs to.
+    private HarmRule harm(Group mine, Collection<Group> all, PlayerId target) {
         Group theirs = mainOf(target.value());
         Optional<Relation> sides = mine == null || theirs == null ? Optional.empty() : between(mine.id(), theirs.id());
         if (sides.isPresent() && sides.get().fighting(now())) {
             return HarmRule.WAR;
         }
-        if (allOf(attacker.value()).stream()
+        if (all.stream()
                 .anyMatch(group -> group.ranks().containsKey(target.value())
                         && !type(group).friendlyFire())) {
             return HarmRule.SHARED_GROUP;
@@ -1340,7 +1344,16 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public boolean protectedFrom(PlayerId attacker, PlayerId target) {
-        HarmRule rule = harm(attacker, target);
+        return spares(harm(attacker, target));
+    }
+
+    /** Whether a creature of this group does no harm to this player, as a member of the group would. */
+    synchronized boolean protectedFromGroup(String groupId, PlayerId target) {
+        Group group = groups.get(groupId);
+        return group != null && spares(harm(group, List.of(group), target));
+    }
+
+    private static boolean spares(HarmRule rule) {
         return rule == HarmRule.SHARED_GROUP || rule == HarmRule.SHARED_FACTION || rule == HarmRule.ALLIED;
     }
 

@@ -219,11 +219,14 @@ public final class HytaleTraitSystems {
         }
 
         private volatile Blows blows = (victim, attacker, amount, health) -> amount;
+        // The player who answers for a creature's hit; null when none does.
+        private volatile BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> striker = (from, store) -> null;
 
         /**
          * @param blows asked about every hit one player lands on another
          */
-        public void blows(Blows blows) {
+        public void blows(Blows blows, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> striker) {
+            this.striker = striker;
             this.blows = blows;
         }
 
@@ -233,10 +236,13 @@ public final class HytaleTraitSystems {
                 return;
             }
             Ref<EntityStore> from = source.getRef();
-            PlayerRef attacker =
-                    from == null || !from.isValid() ? null : store.getComponent(from, PlayerRef.getComponentType());
-            if (attacker != null && !attacker.getUuid().equals(victim)) {
-                damage.setAmount(blows.allowed(victim, attacker.getUuid(), damage.getAmount(), health.get()));
+            if (from == null || !from.isValid()) {
+                return;
+            }
+            PlayerRef player = store.getComponent(from, PlayerRef.getComponentType());
+            UUID attacker = player != null ? player.getUuid() : striker.apply(from, store);
+            if (attacker != null && !attacker.equals(victim)) {
+                damage.setAmount(blows.allowed(victim, attacker, damage.getAmount(), health.get()));
             }
         }
 
