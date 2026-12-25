@@ -171,6 +171,8 @@ of the existing API are unchanged.
 The signals `buy:<offer>`, `rite:<id>`, `ability:<id>` and `scroll:<id>` of such a purchase fire only once the price
 stands, on the thread that settled it, and never for a price that was given back. They fire even if the player has
 left by then, so a listener must not assume the player is online. A purchase with no summon action fires them at once.
+A combo counts a refunded press as never made: it pays `combo:<id>` and runs its result only once the price of every
+press in it stands, so it too can arrive after the player left.
 
 ## Named summons (`api.individuals()`)
 

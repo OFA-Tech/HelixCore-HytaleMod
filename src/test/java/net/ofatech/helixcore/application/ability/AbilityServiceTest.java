@@ -400,6 +400,84 @@ class AbilityServiceTest {
                         "demo:kick PRESSED");
     }
 
+    private final List<net.ofatech.helixcore.application.Purchase.Paid> unsettled = new ArrayList<>();
+    private final List<String> combos = new ArrayList<>();
+
+    // demo:call is paid and its price settled later by the test; the combo is first, then second.
+    private void comboWithAPaidCall(String first, String second) {
+        abilities.register(new net.ofatech.helixcore.api.kit.ScriptedAbility(
+                (net.ofatech.helixcore.api.ActionsApi) java.lang.reflect.Proxy.newProxyInstance(
+                        AbilityServiceTest.class.getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.ActionsApi.class},
+                        (proxy, method, args) -> {
+                            var paid = net.ofatech.helixcore.application.Purchase.take();
+                            if (paid != null) {
+                                paid.defer();
+                                unsettled.add(paid);
+                            }
+                            return null;
+                        }),
+                new net.ofatech.helixcore.api.kit.ScriptedAbility.Spec("demo:call", Activation.PRESS)
+                        .cost(new Cost("mana", 1))));
+        abilities.register(
+                new Combo("demo:pair", List.of(ComboStep.of(first, GAP), ComboStep.of(second, GAP)), "demo:uppercut"));
+        abilities.grant(ANA, "demo:call");
+        abilities.grant(ANA, "demo:jab");
+        abilities.onSignal((player, signal) -> {
+            if (signal.startsWith("combo:")) {
+                combos.add(signal);
+            }
+        });
+    }
+
+    @Test
+    void aRefundedPressDoesNotCountTowardsAComboHoweverOftenItIsRepeated() {
+        comboWithAPaidCall("demo:call", "demo:call");
+
+        for (int press = 0; press < 5; press++) {
+            abilities.use(ANA, "demo:call");
+            unsettled.removeLast().giveBack();
+            clock.advance(100);
+        }
+        abilities.use(ANA, "demo:call");
+        abilities.use(ANA, "demo:call");
+        unsettled.removeFirst().giveBack();
+        unsettled.removeFirst().stands();
+
+        assertThat(combos).isEmpty();
+    }
+
+    @Test
+    void aComboWaitsForThePriceOfItsLastStepAndKeepsTheEarlierOnesWhenItIsRefunded() {
+        comboWithAPaidCall("demo:jab", "demo:call");
+
+        abilities.use(ANA, "demo:jab");
+        abilities.use(ANA, "demo:call");
+        assertThat(combos).as("not settled").isEmpty();
+        unsettled.removeLast().giveBack();
+        abilities.use(ANA, "demo:call");
+        unsettled.removeLast().stands();
+
+        assertThat(combos).containsExactly("combo:demo:pair");
+    }
+
+    @Test
+    void aComboWaitsForAnEarlierStepsPriceToo() {
+        comboWithAPaidCall("demo:call", "demo:jab");
+
+        abilities.use(ANA, "demo:call");
+        abilities.use(ANA, "demo:jab");
+        assertThat(combos).as("not settled").isEmpty();
+        clock.advance(60_000);
+        unsettled.removeLast().stands();
+        assertThat(combos).as("a late answer costs the player no time").containsExactly("combo:demo:pair");
+
+        abilities.use(ANA, "demo:call");
+        abilities.use(ANA, "demo:jab");
+        unsettled.removeLast().giveBack();
+        assertThat(combos).hasSize(1);
+    }
+
     @Test
     void aRefusedStepDoesNotCompleteACombo() {
         abilities.grant(ANA, "demo:jab");

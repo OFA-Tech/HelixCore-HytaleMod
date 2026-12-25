@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -98,6 +100,9 @@ public final class AbilityService implements AbilitiesApi {
     private final List<BiConsumer<PlayerId, String>> signals = new CopyOnWriteArrayList<>();
     private final List<BiFunction<PlayerId, Ability, Optional<String>>> checks = new CopyOnWriteArrayList<>();
 
+    // used: the inputs a match used up, to give back if a price in it is refunded; empty when it used none.
+    private record Waiting(ComboMatch match, List<InputRecord> steps, List<InputRecord> used, int broken) {}
+
     /** One online player's abilities and recent inputs; every change happens while holding its lock. */
     private static final class Session {
         /** What is saved; its grants are the ones given directly (commands, the API). */
@@ -108,6 +113,16 @@ public final class AbilityService implements AbilitiesApi {
         final Map<String, Set<String>> sourced = new HashMap<>();
 
         List<InputRecord> inputs = List.of();
+        // Presses whose price is not settled yet, told apart by identity, and the combos that wait for them.
+        final Set<InputRecord> unsettled = Collections.newSetFromMap(new IdentityHashMap<>());
+        final List<Waiting> waiting = new ArrayList<>();
+        // How often the inputs were thrown away; what was used up before that does not come back.
+        int broken;
+
+        void breakCombo() {
+            inputs = List.of();
+            broken++;
+        }
 
         // A charge is on its way to the player's world, and no other press counts until it is back.
         boolean paying;
@@ -304,7 +319,7 @@ public final class AbilityService implements AbilitiesApi {
                 if (inventory.count(player, item.itemId()) < item.count()) {
                     Session session = session(player);
                     synchronized (session) {
-                        session.inputs = List.of();
+                        session.breakCombo();
                         session.charging.remove(priced.id());
                     }
                     listeners.forEach(listener -> listener.accept(player));
@@ -366,7 +381,7 @@ public final class AbilityService implements AbilitiesApi {
                 Optional<String> reason = check.apply(player, ability);
                 if (reason.isPresent()) {
                     synchronized (session) {
-                        session.inputs = List.of();
+                        session.breakCombo();
                         session.charging.remove(ability.id());
                     }
                     return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
@@ -411,7 +426,7 @@ public final class AbilityService implements AbilitiesApi {
                     Instant since = session.charging.remove(ability.id());
                     if (since == null) {
                         if (now.isBefore(before.cooldownUntil())) {
-                            session.inputs = List.of();
+                            session.breakCombo();
                             return Result.failure(
                                     Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
                         }
@@ -428,7 +443,7 @@ public final class AbilityService implements AbilitiesApi {
                             ? "Ability.ChargeLost"
                             : charged < charge.fizzleBefore() ? "Ability.ChargeTooShort" : null;
                     if (failed != null) {
-                        session.inputs = List.of();
+                        session.breakCombo();
                         after.add(() -> changed(player));
                         return Result.failure(Error.conflict(
                                 failed,
@@ -443,7 +458,7 @@ public final class AbilityService implements AbilitiesApi {
                 Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
                 if (!result.isSuccess()) {
                     // A refused press is not an input, so it cannot complete or continue a combo.
-                    session.inputs = List.of();
+                    session.breakCombo();
                     if (charges) {
                         after.add(() -> changed(player));
                     }
@@ -484,14 +499,14 @@ public final class AbilityService implements AbilitiesApi {
                 session.paying = false;
                 if (!paid) {
                     // The charge itself decides: there is no asking first, which could be out of date.
-                    session.inputs = List.of();
+                    session.breakCombo();
                     later.add(() -> changed(player));
                     return Result.failure(Error.conflict(
                             "Ability.NotEnoughEnergy",
                             ability.id() + " needs " + due.amount() + " " + due.resource() + "."));
                 }
                 if (!taken) {
-                    session.inputs = List.of();
+                    session.breakCombo();
                     later.add(() -> changed(player));
                 }
                 // Read again: what changed meanwhile, such as the mode, is kept.
@@ -589,6 +604,7 @@ public final class AbilityService implements AbilitiesApi {
         AbilityInstance before = session.saved.instance(ability.id());
         AbilityInstance written = hastened(use.instance(), now, haste);
         change(player, session, session.saved.withInstance(ability.id(), written), after);
+        InputRecord input = new InputRecord(ability.id(), now);
         Runnable onUse = () -> {
             try {
                 ability.onUse(player, use);
@@ -603,15 +619,25 @@ public final class AbilityService implements AbilitiesApi {
             Runnable counted = () -> signal(player, "ability:" + ability.id());
             // Only a scripted ability is known to give nothing but its actions, so only its price can come back.
             if (ability instanceof ScriptedAbility) {
+                session.unsettled.add(input);
                 after.add(() -> Purchase.during(
-                        () -> refund(player, session, ability, use.spent().orElse(null), items, before, written),
-                        counted,
+                        () -> {
+                            takeBack(session, input);
+                            refund(player, session, ability, use.spent().orElse(null), items, before, written);
+                        },
+                        () -> {
+                            counted.run();
+                            synchronized (session) {
+                                session.unsettled.remove(input);
+                            }
+                            payCombos(player, session);
+                        },
                         onUse));
             } else {
                 after.add(onUse);
                 after.add(counted);
             }
-            combo(player, session, new InputRecord(ability.id(), now), after);
+            combo(player, session, input, after);
         }
         return Result.success(use);
     }
@@ -940,13 +966,59 @@ public final class AbilityService implements AbilitiesApi {
         if (match.isEmpty()) {
             return;
         }
+        List<InputRecord> all = session.inputs;
+        List<InputRecord> steps =
+                List.copyOf(all.subList(all.size() - match.get().combo().steps().size(), all.size()));
+        List<InputRecord> used = new ArrayList<>();
         if (!ComboMatcher.extendable(match.get().combo(), possible)) {
+            used.addAll(all);
             session.inputs = List.of();
         }
-        after.add(() -> signal(player, "combo:" + match.get().combo().id()));
-        Ability result = abilities.get(match.get().combo().result());
-        if (result != null) {
-            after.add(() -> result.onCombo(player, match.get()));
+        session.waiting.add(new Waiting(match.get(), steps, used, session.broken));
+        after.add(() -> payCombos(player, session));
+    }
+
+    // Without the session's lock. Pays each completed combo whose presses all have their price standing.
+    private void payCombos(PlayerId player, Session session) {
+        List<Runnable> due = new ArrayList<>();
+        synchronized (session) {
+            for (var left = session.waiting.iterator(); left.hasNext(); ) {
+                Waiting one = left.next();
+                if (one.steps().stream().noneMatch(session.unsettled::contains)) {
+                    left.remove();
+                    ComboMatch match = one.match();
+                    due.add(() -> signal(player, "combo:" + match.combo().id()));
+                    Ability result = abilities.get(match.combo().result());
+                    if (result != null) {
+                        due.add(() -> result.onCombo(player, match));
+                    }
+                }
+            }
+        }
+        all(due);
+    }
+
+    // A refunded press was never a step: it leaves the inputs, and a combo that counted on it is not paid.
+    private void takeBack(Session session, InputRecord input) {
+        synchronized (session) {
+            session.unsettled.remove(input);
+            List<InputRecord> inputs = new ArrayList<>(session.inputs);
+            inputs.removeIf(other -> other == input);
+            session.waiting.forEach(one -> one.used().removeIf(other -> other == input));
+            for (var left = session.waiting.iterator(); left.hasNext(); ) {
+                Waiting one = left.next();
+                if (one.steps().stream().anyMatch(other -> other == input)) {
+                    left.remove();
+                    if (one.broken() == session.broken) {
+                        inputs.addAll(
+                                0,
+                                one.used().stream()
+                                        .filter(other -> other != input)
+                                        .toList());
+                    }
+                }
+            }
+            session.inputs = List.copyOf(inputs.subList(Math.max(0, inputs.size() - REMEMBERED_INPUTS), inputs.size()));
         }
     }
 
