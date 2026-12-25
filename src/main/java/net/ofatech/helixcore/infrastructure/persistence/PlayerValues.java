@@ -53,7 +53,8 @@ public final class PlayerValues {
 
     /** Keeps JSON that does not hold what it should, under a name of its own, before anything is saved over it. */
     void keepBroken(PlayerId player, String key, String json) {
-        for (int number = 1; ; number++) {
+        // Bounded, so names that all refuse to open cannot hold the thread.
+        for (int number = 1; number <= 100; number++) {
             String name = key + ".broken" + (number == 1 ? "" : "-" + number);
             Save copy = saves.open(player, name);
             Optional<String> there = copy.read();
@@ -72,5 +73,6 @@ public final class PlayerValues {
             }
             return;
         }
+        uncopied.add(player.value() + "|" + key);
     }
 }

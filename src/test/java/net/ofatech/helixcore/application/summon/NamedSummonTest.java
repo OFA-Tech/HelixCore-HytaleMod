@@ -450,6 +450,18 @@ class NamedSummonTest {
         assertThat(settled).containsExactly(ANA);
     }
 
+    @Test
+    void aKillWhoseCaptureFailsCanStillBeUsed() {
+        summons.register("test", 0, new Summon("boar", "Boar", "Boar", java.util.Optional.of("Boar"), 1));
+        summons.onSignal(ANA, "kill:Boar");
+        disk = false;
+        assertThat(code(summons.captureRecent(ANA))).isEqualTo("Summon.NotSaved");
+
+        disk = true;
+
+        assertThat(summons.captureRecent(ANA).isSuccess()).isTrue();
+    }
+
     // A cat that gives its owner something and costs mana while it is out.
     private void partnerOut() {
         summons.bonds(
