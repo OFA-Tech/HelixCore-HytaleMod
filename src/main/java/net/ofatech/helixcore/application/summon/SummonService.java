@@ -807,6 +807,41 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                         .toList();
     }
 
+    /** The player's own and those of every group they are in: what they may see. */
+    public List<Individual> reachable(PlayerId player) {
+        List<Individual> all = new ArrayList<>(of(player));
+        GroupService asked = groups;
+        if (asked != null) {
+            asked.all(player).forEach(group -> all.addAll(ofGroup(group.id())));
+        }
+        return all;
+    }
+
+    public record Offering(PlayerId giver, Individual creature, String groupId) {}
+
+    /** The offers this player can accept now. */
+    public List<Offering> offersTo(PlayerId player) {
+        List<Offering> open = new ArrayList<>();
+        synchronized (this) {
+            offers.forEach((giver, offer) -> {
+                if (stands(giver, offer)
+                        && (offer.to().groupId() != null
+                                || player.equals(offer.to().player()))) {
+                    open.add(new Offering(
+                            giver, records.get(offer.record()), offer.to().groupId()));
+                }
+            });
+        }
+        GroupService asked = groups;
+        // Outside the monitor: the groups and the ignore list are asked.
+        open.removeIf(one -> ignores.test(player, one.giver())
+                || one.groupId() != null
+                        && (player.equals(one.giver())
+                                || asked == null
+                                || !asked.may(player, one.groupId(), Group.Permission.CREATURES)));
+        return open;
+    }
+
     @Override
     public synchronized List<Individual> ofGroup(String groupId) {
         return records.values().stream()

@@ -1324,6 +1324,174 @@ public final class HubTabs {
         return cards;
     }
 
+    /** The selected group's creatures on the Group tab. Holders act on them; other members see them. */
+    public static Tab groupCreatures(
+            Tab group,
+            SummonService summons,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            GroupService groups) {
+        return new Slowly(
+                group,
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    groups.selected(player).ifPresent(mine -> {
+                        boolean holder = groups.may(player, mine.id(), Group.Permission.CREATURES);
+                        for (var one : summons.ofGroup(mine.id())) {
+                            if (holder) {
+                                creatureCards(player, names, summons, one, cards);
+                            } else {
+                                cards.add(Card.show(
+                                        Suit.VIOLET,
+                                        names.shown(player, one),
+                                        "",
+                                        names.kind(player, one),
+                                        summons.isOut(one) ? Mark.LIVE : Mark.PLAIN,
+                                        ""));
+                            }
+                        }
+                    });
+                    return cards;
+                },
+                (player, action, stakes, text) -> {
+                    String[] asked = action.split("\\|", 2);
+                    Supplier<String> work = switch (asked[0]) {
+                        case "named-rename" -> () -> names.rename(player, asked[1], text);
+                        case "named-call" -> () -> names.call(player, asked[1]);
+                        case "named-away" -> () -> names.away(player, asked[1]);
+                        case "named-away-lost" -> () -> names.awayShown(player, asked[1], stakes);
+                        case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
+                        case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
+                        default -> null;
+                    };
+                    return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
+                });
+    }
+
+    /** Giving an adopted creature away, and accepting one, on the Summons tab. */
+    public static Tab giving(
+            Tab summonsTab,
+            SummonService summons,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            GroupService groups,
+            Function<UUID, String> players,
+            Function<String, PlayerId> byName) {
+        String[] to = {""}; // of this hub page: whom the next gift is for
+        return new Slowly(
+                summonsTab,
+                player -> giftCards(player, summons, names, groups, players, byName, to[0]),
+                (player, action, stakes, text) -> {
+                    String[] asked = action.split("\\|", 2);
+                    Supplier<String> work = switch (asked[0]) {
+                        case "give-to" ->
+                            () -> {
+                                String typed = text.strip();
+                                if (!typed.isEmpty() && byName.apply(typed) == null) {
+                                    return names.say(
+                                            player,
+                                            Text.key("helixcore.creature.adopt_no_player", "There is no player {name}.")
+                                                    .with("name", typed));
+                                }
+                                to[0] = typed;
+                                return "";
+                            };
+                        case "give" ->
+                            () -> {
+                                PlayerId whom = byName.apply(to[0]);
+                                return whom == null
+                                        ? names.say(
+                                                player,
+                                                Text.key(
+                                                                "helixcore.creature.adopt_no_player",
+                                                                "There is no player {name}.")
+                                                        .with("name", to[0]))
+                                        : names.giveShown(
+                                                player,
+                                                asked[1],
+                                                net.ofatech.helixcore.api.IndividualsApi.Recipient.player(whom),
+                                                to[0],
+                                                stakes);
+                            };
+                        case "give-group" ->
+                            () -> groups.selected(player)
+                                    .map(mine -> names.giveShown(
+                                            player,
+                                            asked[1],
+                                            net.ofatech.helixcore.api.IndividualsApi.Recipient.group(mine.id()),
+                                            mine.name(),
+                                            stakes))
+                                    .orElse("");
+                        case "gift-accept" -> () -> names.accept(player, PlayerId.of(UUID.fromString(asked[1])));
+                        default -> null;
+                    };
+                    return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
+                });
+    }
+
+    private static List<Card> giftCards(
+            PlayerId player,
+            SummonService summons,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            GroupService groups,
+            Function<UUID, String> players,
+            Function<String, PlayerId> byName,
+            String to) {
+        List<Card> cards = new ArrayList<>();
+        summons.offersTo(player)
+                .forEach(offer -> cards.add(Card.press(
+                        Suit.GOLD,
+                        names.shown(player, offer.creature()),
+                        "",
+                        names.offeredNotice(player, players.apply(offer.giver().value()), offer.creature()),
+                        Mark.LIVE,
+                        names.say(player, Text.key("helixcore.creature.button_accept", "Accept")),
+                        "gift-accept|" + offer.giver().value())));
+        var mine = summons.of(player).stream()
+                .filter(one -> one.isAdopted() && one.diedAt() == null)
+                .toList();
+        if (mine.isEmpty()) {
+            return cards;
+        }
+        cards.add(Card.typed(
+                Suit.GOLD,
+                names.say(player, Text.key("helixcore.creature.give_title", "Give a creature away")),
+                "",
+                to.isEmpty()
+                        ? names.say(player, Text.key("helixcore.creature.give_choose", "Type the player it is for."))
+                        : names.say(
+                                player,
+                                Text.key("helixcore.creature.adopt_for_name", "For {owner}.")
+                                        .with("owner", to)),
+                Mark.PLAIN,
+                names.say(player, Text.key("helixcore.creature.button_choose", "Choose")),
+                "give-to"));
+        PlayerId whom = to.isEmpty() ? null : byName.apply(to);
+        var group = groups.selected(player);
+        for (var one : mine) {
+            if (whom != null) {
+                cards.add(gift(
+                        names.shown(player, one),
+                        names.giftWarning(
+                                player, one, net.ofatech.helixcore.api.IndividualsApi.Recipient.player(whom), to),
+                        names.say(player, Text.key("helixcore.creature.button_give", "Give")),
+                        "give|" + one.id()));
+            }
+            group.ifPresent(into -> cards.add(gift(
+                    names.shown(player, one),
+                    names.giftWarning(
+                            player,
+                            one,
+                            net.ofatech.helixcore.api.IndividualsApi.Recipient.group(into.id()),
+                            into.name()),
+                    names.say(player, Text.key("helixcore.creature.button_give_group", "Give to group")),
+                    "give-group|" + one.id())));
+        }
+        return cards;
+    }
+
+    private static Card gift(String title, String warning, String button, String action) {
+        return new Card(Suit.RED, title, "", warning, Mark.PLAIN, "", button, action, true, warning);
+    }
+
     /** The names on top of the admin tab, each to take away. */
     public static Tab namedAdmin(
             Tab admin,
@@ -1678,61 +1846,7 @@ public final class HubTabs {
             PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, SummonService summons) {
         List<Card> cards = new ArrayList<>();
         List<net.ofatech.helixcore.domain.model.individual.Individual> mine = summons.of(player);
-        for (var one : mine) {
-            boolean out = summons.isOut(one);
-            String title = names.shown(player, one);
-            String lost = names.lossWarning(player, one);
-            if (!lost.isEmpty()) {
-                cards.add(new Card(
-                        Suit.VIOLET,
-                        title,
-                        "",
-                        lost,
-                        out ? Mark.LIVE : Mark.PLAIN,
-                        "",
-                        names.say(
-                                player,
-                                out
-                                        ? Text.key("helixcore.creature.button_away", "Send away")
-                                        : Text.key("helixcore.creature.button_call", "Call")),
-                        (out ? "named-away-lost|" : "named-call-lost|") + one.id(),
-                        true,
-                        lost));
-            } else if (one.diedAt() == null) {
-                cards.add(Card.press(
-                        Suit.VIOLET,
-                        title,
-                        "",
-                        names.kind(player, one),
-                        out ? Mark.LIVE : Mark.PLAIN,
-                        names.say(
-                                player,
-                                out
-                                        ? Text.key("helixcore.creature.button_away", "Send away")
-                                        : Text.key("helixcore.creature.button_call", "Call")),
-                        (out ? "named-away|" : "named-call|") + one.id()));
-            }
-            cards.add(Card.typed(
-                    Suit.VIOLET,
-                    title,
-                    "",
-                    "",
-                    Mark.PLAIN,
-                    names.say(player, Text.key("helixcore.creature.button_rename", "Rename")),
-                    "named-rename|" + one.id()));
-            String warning = names.warning(player, one);
-            cards.add(new Card(
-                    Suit.RED,
-                    title,
-                    "",
-                    warning,
-                    Mark.PLAIN,
-                    "",
-                    names.say(player, Text.key("helixcore.creature.button_release", "Release")),
-                    "named-release|" + one.id(),
-                    true,
-                    warning));
-        }
+        mine.forEach(one -> creatureCards(player, names, summons, one, cards));
         Map<String, Integer> owned = summons.owned(player);
         summons.registered().stream()
                 .filter(summon -> owned.getOrDefault(summon.id(), 0)
@@ -1748,6 +1862,68 @@ public final class HubTabs {
                         names.say(player, Text.key("helixcore.creature.button_name", "Name")),
                         "named-name|" + summon.id())));
         return cards;
+    }
+
+    // What can be done with one creature: call or send it away, rename and release.
+    private static void creatureCards(
+            PlayerId player,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            SummonService summons,
+            net.ofatech.helixcore.domain.model.individual.Individual one,
+            List<Card> cards) {
+        boolean out = summons.isOut(one);
+        String title = names.shown(player, one);
+        String lost = names.lossWarning(player, one);
+        if (!lost.isEmpty()) {
+            cards.add(new Card(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    lost,
+                    out ? Mark.LIVE : Mark.PLAIN,
+                    "",
+                    names.say(
+                            player,
+                            out
+                                    ? Text.key("helixcore.creature.button_away", "Send away")
+                                    : Text.key("helixcore.creature.button_call", "Call")),
+                    (out ? "named-away-lost|" : "named-call-lost|") + one.id(),
+                    true,
+                    lost));
+        } else if (one.diedAt() == null) {
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    names.kind(player, one),
+                    out ? Mark.LIVE : Mark.PLAIN,
+                    names.say(
+                            player,
+                            out
+                                    ? Text.key("helixcore.creature.button_away", "Send away")
+                                    : Text.key("helixcore.creature.button_call", "Call")),
+                    (out ? "named-away|" : "named-call|") + one.id()));
+        }
+        cards.add(Card.typed(
+                Suit.VIOLET,
+                title,
+                "",
+                "",
+                Mark.PLAIN,
+                names.say(player, Text.key("helixcore.creature.button_rename", "Rename")),
+                "named-rename|" + one.id()));
+        String warning = names.warning(player, one);
+        cards.add(new Card(
+                Suit.RED,
+                title,
+                "",
+                warning,
+                Mark.PLAIN,
+                "",
+                names.say(player, Text.key("helixcore.creature.button_release", "Release")),
+                "named-release|" + one.id(),
+                true,
+                warning));
     }
 
     /**

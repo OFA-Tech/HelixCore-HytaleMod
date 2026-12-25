@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
@@ -88,7 +89,7 @@ public final class NameCommands {
     }
 
     public String list(PlayerId player) {
-        List<Individual> mine = summons.of(player);
+        List<Individual> mine = summons.reachable(player);
         List<String> parts = new ArrayList<>();
         mine.forEach(one -> parts.add(listed(player, one)));
         Map<String, Integer> owned = summons.owned(player);
@@ -419,10 +420,89 @@ public final class NameCommands {
                         .with("player", by, "creature", shown(leader, creature)));
     }
 
+    /** The first use says what giving does, the second offers it. */
+    public String give(PlayerId giver, String which, IndividualsApi.Recipient to, String toName) {
+        return with(giver, which, found -> {
+            // These are refused whatever is pressed, so say so at once.
+            if (!found.isAdopted() || found.diedAt() != null || found.group() != null) {
+                return offered(giver, found, to, toName);
+            }
+            String warning = giftWarning(giver, found, to, toName);
+            return twice(
+                    giver,
+                    "give " + found.id() + " " + to + " " + warning,
+                    warning,
+                    () -> offered(giver, found, to, toName));
+        });
+    }
+
+    /** For the hub, which has asked twice. */
+    public String giveShown(PlayerId giver, String which, IndividualsApi.Recipient to, String toName, String shown) {
+        return with(giver, which, found -> {
+            String warning = giftWarning(giver, found, to, toName);
+            return warning.equals(shown) ? offered(giver, found, to, toName) : warning;
+        });
+    }
+
+    /** What giving it does, to be read before doing it. */
+    public String giftWarning(PlayerId giver, Individual found, IndividualsApi.Recipient to, String toName) {
+        Text said = to.groupId() == null
+                ? Text.key("helixcore.creature.give_warning", "Give {name} to {to}?")
+                : Text.key(
+                        "helixcore.creature.give_group_warning",
+                        "Give {name} to the group {to}? It cannot be taken back: the group keeps it, even if you leave.");
+        return say(giver, said.with("name", shown(giver, found), "to", toName));
+    }
+
+    private String offered(PlayerId giver, Individual found, IndividualsApi.Recipient to, String toName) {
+        return answer(
+                giver,
+                summons.offer(giver, found.id(), to),
+                one -> Text.key("helixcore.creature.offer_made", "You offered {name} to {to}. It waits 60 seconds.")
+                        .with("name", shown(giver, one), "to", toName));
+    }
+
+    public String accept(PlayerId player, PlayerId giver) {
+        return answer(
+                player,
+                summons.accept(player, giver),
+                one -> one.group() == null
+                        ? Text.key("helixcore.creature.accepted", "{name} is yours now.")
+                                .with("name", shown(player, one))
+                        : Text.key("helixcore.creature.accepted_group", "{name} belongs to your group now.")
+                                .with("name", shown(player, one)));
+    }
+
+    /** For admins: hands over a creature that no player owns, on the second use. */
+    public String handOver(PlayerId admin, String which, IndividualsApi.Recipient to, String toName) {
+        List<Individual> movable = summons.all().stream()
+                .filter(one -> one.isAdopted() && one.owner() == null)
+                .toList();
+        return among(admin, movable, which, found -> {
+            String warning = say(
+                    admin,
+                    Text.key("helixcore.creature.give_warning", "Give {name} to {to}?")
+                            .with("name", shown(admin, found), "to", toName));
+            return twice(admin, "hand " + found.id() + " " + to, warning, () -> {
+                Result<Individual> done = summons.give(found.id(), to);
+                if (done.isSuccess()) {
+                    log.accept("Admin " + admin.value() + " gave creature " + found.id() + " to " + toName);
+                }
+                return answer(
+                        admin,
+                        done,
+                        one -> Text.key("helixcore.creature.handed", "{name} was given to {to}.")
+                                .with("name", shown(admin, one), "to", toName));
+            });
+        });
+    }
+
     public String offeredNotice(PlayerId to, String by, Individual creature) {
         return say(
                 to,
-                Text.key("helixcore.creature.offered", "{player} offers {creature}.")
+                Text.key(
+                                "helixcore.creature.offered",
+                                "{player} offers {creature}. Accept with /hx-named-accept {player}, or on the Summons tab.")
                         .with("player", by, "creature", shown(to, creature)));
     }
 
@@ -482,17 +562,25 @@ public final class NameCommands {
         return then.get();
     }
 
+    // Their own, and those of their groups.
     private String with(PlayerId player, String which, Function<Individual, String> then) {
-        return with(player, player, which, then);
+        return among(player, summons.reachable(player), which, then);
     }
 
     // The one creature of the owner that is meant, by name, id or the start of its id.
     private String with(PlayerId asking, PlayerId owner, String which, Function<Individual, String> then) {
+        List<Individual> theirs = owner != null
+                ? summons.of(owner)
+                : summons.all().stream().filter(Individual::unowned).toList();
+        return among(asking, theirs, which, then);
+    }
+
+    private String among(PlayerId asking, List<Individual> theirs, String which, Function<Individual, String> then) {
         String wanted = which.strip();
-        List<Individual> found = meant(owner, wanted);
+        List<Individual> found = meant(theirs, wanted);
         // As typed first: only when nothing is called that are single quotes taken as quoting.
         if (found.isEmpty() && wanted.length() > 2 && wanted.startsWith("'") && wanted.endsWith("'")) {
-            found = meant(owner, wanted.substring(1, wanted.length() - 1));
+            found = meant(theirs, wanted.substring(1, wanted.length() - 1));
         }
         if (found.size() == 1) {
             return then.apply(found.get(0));
@@ -512,10 +600,7 @@ public final class NameCommands {
                                         .collect(Collectors.joining(", "))));
     }
 
-    private List<Individual> meant(PlayerId owner, String wanted) {
-        List<Individual> theirs = owner != null
-                ? summons.of(owner)
-                : summons.all().stream().filter(Individual::unowned).toList();
+    private static List<Individual> meant(List<Individual> theirs, String wanted) {
         return theirs.stream()
                 .filter(one -> wanted.equalsIgnoreCase(one.name())
                         // The label of one without a name ends in the start of its id.

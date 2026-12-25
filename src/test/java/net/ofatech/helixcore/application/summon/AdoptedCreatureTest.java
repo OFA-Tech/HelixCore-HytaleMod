@@ -1255,4 +1255,155 @@ class AdoptedCreatureTest {
         now = now.plusSeconds(31);
         assertThat(summons.flush(java.time.Duration.ofSeconds(5))).isFalse();
     }
+
+    private List<String> buttons(net.ofatech.helixcore.application.hud.HubSession.Tab tab, PlayerId player) {
+        return tab.page(player).cards().stream()
+                .map(card -> card.button())
+                .filter(button -> !button.isEmpty())
+                .toList();
+    }
+
+    private String press(net.ofatech.helixcore.application.hud.HubSession.Tab tab, PlayerId player, String button) {
+        var card = tab.page(player).cards().stream()
+                .filter(one -> one.button().equals(button))
+                .findFirst()
+                .orElseThrow();
+        return tab.slow(player, card.action(), card.stakes(), "")
+                .orElseThrow()
+                .work()
+                .get();
+    }
+
+    private net.ofatech.helixcore.application.hud.HubSession.Tab bare(String id) {
+        return new net.ofatech.helixcore.application.hud.HubSession.Tab() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return id;
+            }
+
+            @Override
+            public net.ofatech.helixcore.application.hud.HubSession.Page page(PlayerId player) {
+                return new net.ofatech.helixcore.application.hud.HubSession.Page("", "", "", "", List.of(), List.of());
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return "";
+            }
+        };
+    }
+
+    @Test
+    void aGiftToAPlayerIsAskedTwiceAndThenAccepted() {
+        Individual one = adopted(ANA);
+        NameCommands names = names();
+        String id = one.id().toString();
+
+        assertThat(names.give(ANA, id, to(BO), "Bo")).contains("to Bo", "within 30 seconds");
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.NoOffer");
+        assertThat(names.give(ANA, id, to(BO), "Bo")).contains("60 seconds");
+        assertThat(names.accept(BO, ANA)).contains("yours now");
+
+        assertThat(files.get(one.id()).owner()).isEqualTo(BO.value());
+    }
+
+    @Test
+    void aGiftToAGroupSaysFirstThatItCannotBeTakenBack() {
+        held();
+        Individual mine = adopted(ANA);
+        NameCommands names = names();
+
+        String first = names.give(ANA, mine.id().toString(), IndividualsApi.Recipient.group(clan), "Red Clan");
+
+        assertThat(first).contains("Red Clan", "cannot be taken back", "within 30 seconds");
+    }
+
+    @Test
+    void aHolderReachesTheGroupsCreatureByCommand() {
+        Individual held = held();
+        NameCommands names = names();
+
+        assertThat(names.list(BO)).contains(held.id().toString().substring(0, 8));
+        assertThat(names.rename(BO, held.id().toString(), "Max")).contains("Max");
+        assertThat(names.rename(DI, held.id().toString(), "Rex")).contains("no such creature");
+    }
+
+    @Test
+    void onlyOffersThatCanBeAcceptedAreShown() {
+        held();
+        Individual mine = adopted(ANA);
+        summons.offers((player, giver) -> ignoring.contains(player), (to, giver, creature) -> offered.add(to));
+        summons.offer(ANA, mine.id(), to(DI));
+        assertThat(summons.offersTo(DI)).hasSize(1);
+        assertThat(summons.offersTo(CY)).isEmpty();
+        ignoring.add(DI);
+        assertThat(summons.offersTo(DI)).isEmpty();
+
+        now = now.plusSeconds(61);
+        summons.offer(ANA, mine.id(), IndividualsApi.Recipient.group(clan));
+
+        assertThat(summons.offersTo(BO)).hasSize(1);
+        assertThat(summons.offersTo(CY)).isEmpty();
+        assertThat(summons.offersTo(ANA)).isEmpty();
+    }
+
+    @Test
+    void aGiftThatCanNeverBeMadeIsRefusedAtOnce() {
+        Individual held = held();
+
+        assertThat(names().give(BO, held.id().toString(), to(CY), "Cy")).contains("only an admin can move it");
+    }
+
+    @Test
+    void anAdminHandsOverOnlyWhatNoPlayerOwns() {
+        Individual held = held();
+        Individual mine = adopted(ANA);
+        NameCommands names = names();
+
+        assertThat(names.handOver(DI, mine.id().toString(), to(BO), "Bo")).contains("no such creature");
+        assertThat(names.handOver(DI, held.id().toString(), to(CY), "Cy")).contains("to Cy", "within 30 seconds");
+        assertThat(files.get(held.id()).owner()).isNull();
+        names.handOver(DI, held.id().toString(), to(CY), "Cy");
+
+        assertThat(files.get(held.id()).owner()).isEqualTo(CY.value());
+        assertThat(logged).anyMatch(line -> line.contains(held.id().toString()));
+    }
+
+    @Test
+    void theGroupTabLetsAHolderActAndAMemberOnlyLook() {
+        Individual held = held();
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.groupCreatures(bare("group"), summons, names(), groups);
+
+        assertThat(buttons(tab, BO)).contains("Send away", "Rename", "Release");
+        assertThat(tab.page(CY).cards()).hasSize(1);
+        assertThat(buttons(tab, CY)).isEmpty();
+        press(tab, BO, "Release");
+
+        assertThat(files).doesNotContainKey(held.id());
+    }
+
+    @Test
+    void theSummonsTabGivesToATypedPlayerAndShowsThemTheOffer() {
+        held();
+        Individual mine = adopted(ANA);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.giving(
+                bare("summons"),
+                summons,
+                names(),
+                groups,
+                id -> id.equals(BO.value()) ? "Bo" : "Ana",
+                name -> name.equals("Bo") ? BO : null);
+        assertThat(buttons(tab, ANA)).containsExactly("Choose", "Give to group");
+
+        tab.slow(ANA, "give-to", "", "Bo").orElseThrow().work().get();
+        assertThat(press(tab, ANA, "Give")).contains("60 seconds");
+        press(tab, BO, "Accept");
+
+        assertThat(files.get(mine.id()).owner()).isEqualTo(BO.value());
+    }
 }

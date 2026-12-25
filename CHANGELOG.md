@@ -13,6 +13,11 @@
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
   tab, after seeing what it is. It keeps its level and memory, can be named, and stays out across a restart. Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
+- Adopted creatures can be given to a player or to a group, who must accept: `/hx-named-give`,
+  `/hx-named-give-group` and `/hx-named-accept`, or the Summons tab. A group's creatures are on the Group tab, where
+  the leader and ranks with the new `CREATURES` permission act on them; if the group ends they go to its last leader.
+  Admins move a creature no player owns with `/hx-adopted-give`.
+- Mods can give, group and tie creatures and keep their own fields on them through `api.individuals()`.
 - Named summons: name one on the Summons tab or with `/hx-summon-name`, then call, send away, rename or release it.
   A name stays across calls and restarts. Admins can take a name away. Mods use `api.individuals()`.
 

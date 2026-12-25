@@ -2802,7 +2802,7 @@ public final class Main extends JavaPlugin {
                                 Text.key("helixcore.command.no_drill", "There is no drill {name}.")
                                         .with("name", args.get(0))));
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
-        namedSummonCommands(nameCommands);
+        namedSummonCommands(nameCommands, groups);
         HytaleHub hub = new HytaleHub(
                 player -> {
                     java.util.function.Predicate<PlayerId> mayRun =
@@ -2818,8 +2818,19 @@ public final class Main extends JavaPlugin {
                                             .orElse(id)),
                             HubTabs.quests(progress),
                             HubTabs.shop(shop, energies),
-                            HubTabs.group(groups, contracts, contractWords, contractCommands, factions, Main::nameOf),
-                            HubTabs.summons(summons, nameCommands),
+                            HubTabs.groupCreatures(
+                                    HubTabs.group(
+                                            groups, contracts, contractWords, contractCommands, factions, Main::nameOf),
+                                    summons,
+                                    nameCommands,
+                                    groups),
+                            HubTabs.giving(
+                                    HubTabs.summons(summons, nameCommands),
+                                    summons,
+                                    nameCommands,
+                                    groups,
+                                    Main::nameOf,
+                                    Main::byNameOrId),
                             HubTabs.constructs(designs),
                             HubTabs.weapons(weapons, progress),
                             HubTabs.training(training),
@@ -3713,7 +3724,7 @@ public final class Main extends JavaPlugin {
     }
 
     // A summon that has a name is meant by that name, or by an id when two share it.
-    private void namedSummonCommands(net.ofatech.helixcore.application.summon.NameCommands names) {
+    private void namedSummonCommands(net.ofatech.helixcore.application.summon.NameCommands names, GroupService groups) {
         slowCommand(
                 "hx-named",
                 "Lists your named summons",
@@ -3750,6 +3761,73 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of("name"),
                 (player, args) -> names.release(player, args.get(0)));
+        slowCommand(
+                "hx-named-give",
+                "Offers an adopted creature to a player; asks first",
+                null,
+                java.util.List.of("name", "player"),
+                (player, args) -> {
+                    PlayerId to = byNameOrId(args.get(1));
+                    return to == null
+                            ? nobody(player, args.get(1))
+                            : names.give(
+                                    player,
+                                    args.get(0),
+                                    net.ofatech.helixcore.api.IndividualsApi.Recipient.player(to),
+                                    nameOrId(to.value()));
+                });
+        slowCommand(
+                "hx-named-give-group",
+                "Offers an adopted creature to a group you are in; asks first",
+                null,
+                java.util.List.of("name", "group"),
+                (player, args) -> groups.named(player, args.get(1))
+                        .map(group -> names.give(
+                                player,
+                                args.get(0),
+                                net.ofatech.helixcore.api.IndividualsApi.Recipient.group(group.id()),
+                                group.name()))
+                        .orElseGet(() -> HytalePlayers.words(
+                                player,
+                                Text.key("helixcore.refusal.creature_not_member", "You are not in that group."))));
+        slowCommand(
+                "hx-named-accept",
+                "Accepts the creature a player offers",
+                null,
+                java.util.List.of("player"),
+                (player, args) -> {
+                    PlayerId giver = byNameOrId(args.get(0));
+                    return giver == null ? nobody(player, args.get(0)) : names.accept(player, giver);
+                });
+        slowCommand(
+                "hx-adopted-give",
+                "Gives a creature no player owns to a player, a group or nobody; asks first",
+                HelixCommands.ADMIN,
+                java.util.List.of("name", "to"),
+                (admin, args) -> {
+                    String typed = args.get(1);
+                    if (typed.equalsIgnoreCase("nobody")) {
+                        return names.handOver(
+                                admin, args.get(0), net.ofatech.helixcore.api.IndividualsApi.Recipient.nobody(), typed);
+                    }
+                    PlayerId to = byNameOrId(typed);
+                    if (to != null) {
+                        return names.handOver(
+                                admin,
+                                args.get(0),
+                                net.ofatech.helixcore.api.IndividualsApi.Recipient.player(to),
+                                nameOrId(to.value()));
+                    }
+                    return groups.all().stream()
+                            .filter(group -> group.isCalled(typed))
+                            .findFirst()
+                            .map(group -> names.handOver(
+                                    admin,
+                                    args.get(0),
+                                    net.ofatech.helixcore.api.IndividualsApi.Recipient.group(group.id()),
+                                    group.name()))
+                            .orElseGet(() -> nobody(admin, typed));
+                });
         slowCommand(
                 "hx-summon-name-reset",
                 "Takes a summon's name away",
