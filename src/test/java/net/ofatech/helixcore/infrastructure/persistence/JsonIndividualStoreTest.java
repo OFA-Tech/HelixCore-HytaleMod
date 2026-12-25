@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import net.ofatech.controlcore.api.SaveFormat;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import org.junit.jupiter.api.Test;
@@ -29,6 +33,23 @@ class JsonIndividualStoreTest {
 
     private Path file(Individual individual) {
         return folder.resolve(individual.id() + ".json");
+    }
+
+    @Test
+    void levelAndMemoryComeBackAndAFileOfTheFirstVersionHasNone() throws IOException {
+        var memory = new CreatureMemory(
+                Map.of(UUID.randomUUID(), new CreatureMemory.Row(0.5, -0.25, Instant.parse("2026-12-25T10:00:00Z"))));
+        Individual kept = some("Rex").living(new Individual.Lived(3, memory));
+        Individual old = some("Bo");
+        JsonIndividualStore store = store();
+        store.load();
+        store.save(kept);
+        saves.file(file(old), SaveFormat.version(1))
+                .write("{\"id\":\"" + old.id() + "\",\"owner\":\"" + old.owner()
+                        + "\",\"summonId\":\"wolf\",\"name\":\"Bo\"}");
+        saves.restart();
+
+        assertThat(store().load()).containsExactlyInAnyOrder(kept, old);
     }
 
     @Test

@@ -1,6 +1,8 @@
 package net.ofatech.helixcore.infrastructure.persistence;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +28,7 @@ import net.ofatech.helixcore.domain.ports.IndividualStore;
 /** One file per creature, {@code individuals/<id>.json}, so one damaged file cannot stop the others. */
 public final class JsonIndividualStore implements IndividualStore {
 
-    public static final SaveFormat FORMAT = SaveFormat.version(1);
+    public static final SaveFormat FORMAT = SaveFormat.version(2).upgrade(1, old -> old);
 
     private static final Gson GSON = new Gson();
     private static final String JSON = ".json";
@@ -103,13 +105,41 @@ public final class JsonIndividualStore implements IndividualStore {
     private Optional<Individual> read(UUID id) {
         try {
             return save(id).read().map(json -> {
-                Individual found = GSON.fromJson(json, Individual.class);
+                Individual found = parse(json);
                 return found.id().equals(id) ? found : null;
             });
         } catch (RuntimeException e) {
             errors.accept("Could not read " + file(id) + "; it is left as it is", e);
             return Optional.empty();
         }
+    }
+
+    // Level and memory are written as on a body, by the same code.
+    private static Individual parse(String json) {
+        JsonObject saved = JsonParser.parseString(json).getAsJsonObject();
+        var lived = saved.remove("lived");
+        Individual found = GSON.fromJson(saved, Individual.class);
+        if (lived == null) {
+            return found;
+        }
+        CreatureSave read = CreatureSave.read(lived.toString(), (message, error) -> {});
+        if (!read.readable()) {
+            throw new IllegalArgumentException("Level and memory cannot be read");
+        }
+        return found.living(new Individual.Lived(read.level(), read.memory()));
+    }
+
+    private static String text(Individual individual) {
+        JsonObject next = GSON.toJsonTree(individual.living(null)).getAsJsonObject();
+        Individual.Lived lived = individual.lived();
+        if (lived != null) {
+            next.add(
+                    "lived",
+                    JsonParser.parseString(CreatureSave.read("", (message, error) -> {})
+                            .with(lived.level(), lived.memory())
+                            .text()));
+        }
+        return next.toString();
     }
 
     private static Optional<UUID> id(String name) {
@@ -137,7 +167,7 @@ public final class JsonIndividualStore implements IndividualStore {
     public synchronized boolean save(Individual individual) {
         return !broken.containsKey(individual.id())
                 && SavedJson.write(
-                        save(individual.id()), GSON.toJson(individual), "a creature", file(individual.id()), errors);
+                        save(individual.id()), text(individual), "a creature", file(individual.id()), errors);
     }
 
     @Override

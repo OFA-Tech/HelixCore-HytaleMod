@@ -4,13 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,6 +31,7 @@ import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.summon.Summon;
@@ -32,6 +39,7 @@ import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +70,195 @@ class NamedSummonTest {
     private final Map<String, List<Contribution>> carried = new LinkedHashMap<>();
 
     private final List<String> underLock = new ArrayList<>();
+
+    private final Clock clock = new Clock() {
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.parse("2026-12-25T00:00:00Z").plusMillis(millis.get());
+        }
+    };
+
+    private final UUID friend = UUID.randomUUID();
+
+    private CreatureMemory knows(double regard) {
+        return new CreatureMemory(Map.of(friend, new CreatureMemory.Row(0.5, regard, clock.instant())));
+    }
+
+    private Individual.Lived saved(Individual one) {
+        return files.get(one.id()).lived();
+    }
+
+    private UUID out(Individual one) {
+        summons.call(ANA, one.id());
+        return spawned.getLast().body();
+    }
+
+    @Test
+    void aNewBodyIsGivenWhatTheRecordKeptAndAnOldOneTeachesNothing() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID first = out(rex);
+        assertThat(summons.lived(first)).isNull();
+        summons.lives(first, new Individual.Lived(4, knows(-0.5)));
+        summons.sendAway(ANA, rex.id());
+        UUID second = out(rex);
+
+        assertThat(summons.lived(second)).isEqualTo(new Individual.Lived(4, knows(-0.5)));
+        assertThat(summons.lived(first)).isNull();
+        summons.remembers(first, knows(0.9));
+        assertThat(summons.lived(second).memory()).isEqualTo(knows(-0.5));
+    }
+
+    @Test
+    void whatIsLearntIsWrittenAtMostEveryThirtySeconds() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        summons.keep();
+        assertThat(saved(rex).memory()).isEqualTo(knows(0.1));
+        CreatureMemory later = knows(0.2);
+        summons.remembers(body, later);
+        millis.addAndGet(29_999);
+        summons.keep();
+        assertThat(saved(rex).memory()).isNotEqualTo(later);
+        millis.addAndGet(1);
+        summons.keep();
+
+        assertThat(saved(rex)).isEqualTo(new Individual.Lived(4, later));
+    }
+
+    @Test
+    void aBodyThatLeavesIsWrittenAtTheNextRoundAndAFailedWriteIsTriedAgain() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        summons.keep();
+        CreatureMemory later = knows(0.2);
+        summons.remembers(body, later);
+        disk = false;
+        summons.bodyLeft(body);
+        summons.keep();
+        disk = true;
+        millis.addAndGet(30_000);
+        summons.keep();
+
+        assertThat(saved(rex).memory()).isEqualTo(later);
+    }
+
+    @Test
+    void aReleasedRecordIsNotWrittenBack() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        summons.release(ANA, rex.id());
+        summons.remembers(body, knows(0.2));
+        summons.keep();
+
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void whatIsLearntWhileANameIsSavedIsNotLost() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        CreatureMemory later = knows(0.2);
+        duringSave = () -> summons.remembers(body, later);
+        summons.rename(ANA, rex.id(), "Max");
+
+        assertThat(summons.find(rex.id()).orElseThrow().lived().memory()).isEqualTo(later);
+    }
+
+    @Test
+    void aPlayerToldToBeForgottenIsForgottenByRecordsWithoutABody() {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        summons.sendAway(ANA, rex.id());
+        millis.addAndGet(1000);
+        summons.forgotten(friend, clock.instant());
+        summons.keep();
+
+        assertThat(saved(rex).memory().rows()).isEmpty();
+    }
+
+    @Test
+    void stoppingWritesEverythingAndGivesUpOnADiskThatHangs() throws InterruptedException {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        summons.keep();
+        CreatureMemory later = knows(0.2);
+        summons.remembers(body, later);
+        assertThat(summons.flush(Duration.ofSeconds(5))).isTrue();
+        assertThat(saved(rex).memory()).isEqualTo(later);
+
+        var hung = new CountDownLatch(1);
+        var disk = Executors.newSingleThreadExecutor();
+        summons.keepOn(disk);
+        duringSave = () -> waitFor(hung);
+        summons.remembers(body, knows(0.3));
+        try {
+            Assertions.assertTimeoutPreemptively(
+                    Duration.ofSeconds(10),
+                    () -> assertThat(summons.flush(Duration.ofMillis(100))).isFalse());
+        } finally {
+            hung.countDown();
+            disk.shutdown();
+            disk.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void aWriteUnderWayDoesNotBringAReleasedRecordBack() throws InterruptedException {
+        own(1);
+        Individual rex = named("Rex");
+        UUID body = out(rex);
+        summons.lives(body, new Individual.Lived(4, knows(0.1)));
+        var writing = new CountDownLatch(1);
+        var go = new CountDownLatch(1);
+        var disk = Executors.newSingleThreadExecutor();
+        summons.keepOn(disk);
+        duringSave = () -> {
+            writing.countDown();
+            waitFor(go);
+        };
+        summons.keep();
+        waitFor(writing);
+        Thread release = new Thread(() -> summons.release(ANA, rex.id()));
+        release.start();
+        release.join(200);
+        go.countDown();
+        release.join();
+        disk.shutdown();
+        disk.awaitTermination(5, TimeUnit.SECONDS);
+
+        assertThat(files).isEmpty();
+    }
+
+    private static void waitFor(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private final class World implements Summoner {
         @Override
@@ -155,7 +352,7 @@ class NamedSummonTest {
                     }
                 },
                 (player, signal) -> {},
-                Clock.systemUTC());
+                clock);
         summons.records(store, () -> perPlayer, () -> server, task -> news.execute(task), (message, error) -> {});
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", java.util.Optional.empty(), 3));
         summons.listen(changes::add);

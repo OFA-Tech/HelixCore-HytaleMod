@@ -83,6 +83,13 @@ public final class CreatureMemoryService implements MemoryApi {
         forgotten = new ConcurrentHashMap<>(store.load());
     }
 
+    private volatile BiConsumer<UUID, Instant> forgetting = (player, at) -> {};
+
+    /** Told, with the time, of a player to be forgotten, for memory kept elsewhere than here. */
+    public void onForget(BiConsumer<UUID, Instant> also) {
+        forgetting = Guard.notNull(also, "also");
+    }
+
     /** A creature whose kind remembers players entered the world, with what was saved on it. */
     public void appeared(PlayerId creature, String role, Rules rules, CreatureMemory memory) {
         CreatureMemory kept = memory.forgetting(forgotten);
@@ -200,6 +207,7 @@ public final class CreatureMemoryService implements MemoryApi {
             forgotten.put(player.value(), now);
             store.save(Map.copyOf(forgotten));
         }
+        forgetting.accept(player.value(), now);
         for (PlayerId creature : known.keySet()) {
             alter(
                     creature,

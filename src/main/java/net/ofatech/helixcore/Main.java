@@ -122,6 +122,7 @@ import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.hud.Theme;
+import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
@@ -212,6 +213,7 @@ public final class Main extends JavaPlugin {
     private net.ofatech.helixcore.application.group.GroupService groupsAtStop;
     private RivalService rivalsAtStop;
     private BondService bondsAtStop;
+    private SummonService summonsAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
     private Runnable stopUndo = () -> {};
@@ -341,6 +343,8 @@ public final class Main extends JavaPlugin {
         HytaleCreatureMemory creatureMemory = new HytaleCreatureMemory(getEntityStoreRegistry(), errors);
         getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));
         getEntityStoreRegistry().registerSystem(actors.fights());
+        // Named summons are made further down; what their bodies learn goes to their records too.
+        AtomicReference<SummonService> recordsLater = new AtomicReference<>();
         CreatureMemoryService memories = new CreatureMemoryService(
                 clock,
                 actors,
@@ -349,7 +353,12 @@ public final class Main extends JavaPlugin {
                         saved(saves, "forgotten-by-creatures.json", SavedJson.FORMAT),
                         getDataDirectory().resolve("forgotten-by-creatures.json"),
                         errors),
-                (creature, memory) -> creatureMemory.save(actors.ref(creature.value()), memory));
+                (creature, memory) -> {
+                    creatureMemory.save(actors.ref(creature.value()), memory);
+                    if (recordsLater.get() != null) {
+                        recordsLater.get().remembers(creature.value(), memory);
+                    }
+                });
         getEntityStoreRegistry()
                 .registerSystem(actors.hits(
                         (creature, player, part) -> memories.hurt(PlayerId.of(creature), PlayerId.of(player), part),
@@ -585,6 +594,10 @@ public final class Main extends JavaPlugin {
                                 summonBodies.closed(event.getWorld().getName());
                             }
                         });
+        summons.keepOn(groupSaves);
+        summonsAtStop = summons;
+        recordsLater.set(summons);
+        memories.onForget(summons::forgotten);
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
         command(
                 "hx-partners",
@@ -884,10 +897,18 @@ public final class Main extends JavaPlugin {
         actors.bind(
                 creatures::known,
                 (id, role, level, memory) -> {
-                    creatures.memory(role).ifPresent(rules -> memories.appeared(PlayerId.of(id), role, rules, memory));
-                    return creatures.appeared(PlayerId.of(id), role, level);
+                    // A record that already keeps them is the truth; otherwise it takes what its body has.
+                    Individual.Lived kept = recordsLater.get().lived(id);
+                    var remembered = kept == null ? memory : kept.memory();
+                    int given = creatures.appeared(PlayerId.of(id), role, kept == null ? level : kept.level());
+                    recordsLater.get().lives(id, new Individual.Lived(given, remembered));
+                    creatures
+                            .memory(role)
+                            .ifPresent(rules -> memories.appeared(PlayerId.of(id), role, rules, remembered));
+                    return given;
                 },
                 id -> {
+                    recordsLater.get().bodyLeft(id);
                     memories.left(PlayerId.of(id));
                     creatures.left(PlayerId.of(id));
                 });
@@ -1125,6 +1146,7 @@ public final class Main extends JavaPlugin {
                         .map(online -> PlayerId.of(online.getUuid()))
                         .toList()));
         ticks.put("partners", () -> summons.tick(onWorld));
+        ticks.put("creature records", summons::keep);
         ticks.put("equipment", equipment::tick);
         // The game says when an inventory changes, so a ring put on works at once; the tick above stays until
         // that has been seen in a running game.
@@ -2853,6 +2875,11 @@ public final class Main extends JavaPlugin {
             getLogger()
                     .at(Level.SEVERE)
                     .log("Could not save the bonds before the server stopped; their last changes are lost");
+        }
+        if (summonsAtStop != null && !summonsAtStop.flush(java.time.Duration.ofSeconds(10))) {
+            getLogger()
+                    .at(Level.SEVERE)
+                    .log("Could not save the named creatures before the server stopped; their last changes are lost");
         }
         if (groupsAtStop != null && !groupsAtStop.flush(java.time.Duration.ofSeconds(10))) {
             getLogger()

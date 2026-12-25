@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 
 /**
  * The saved record of one creature. The record is the creature; a body is only its picture and can be made again.
@@ -12,7 +13,24 @@ import net.ofatech.controlcore.domain.guard.Guard;
  * @param body the id of the last body made for it, null if it could not be spawned; it does not say whether one is
  *     out now
  */
-public record Individual(UUID id, UUID owner, String summonId, String name, UUID body) {
+public record Individual(UUID id, UUID owner, String summonId, String name, UUID body, Lived lived) {
+
+    /**
+     * The level and memory the record keeps for its creature. Null until a body first had them; from then on the
+     * record is the truth and a body is given them.
+     *
+     * @param level 0 for none
+     */
+    public record Lived(int level, CreatureMemory memory) {
+
+        public Lived {
+            Guard.notNull(memory, "memory");
+        }
+    }
+
+    public Individual(UUID id, UUID owner, String summonId, String name, UUID body) {
+        this(id, owner, summonId, name, body, null);
+    }
 
     public static final int LONGEST_NAME = 32;
 
@@ -45,10 +63,14 @@ public record Individual(UUID id, UUID owner, String summonId, String name, UUID
     }
 
     public Individual named(String next) {
-        return new Individual(id, owner, summonId, next, body);
+        return new Individual(id, owner, summonId, next, body, lived);
     }
 
     public Individual calling(UUID next) {
-        return new Individual(id, owner, summonId, name, next);
+        return new Individual(id, owner, summonId, name, next, lived);
+    }
+
+    public Individual living(Lived next) {
+        return new Individual(id, owner, summonId, name, body, next);
     }
 }

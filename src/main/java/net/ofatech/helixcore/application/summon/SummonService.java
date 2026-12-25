@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.summon;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -12,9 +13,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -32,6 +38,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -64,6 +71,16 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Map<UUID, Individual> records = new LinkedHashMap<>();
     private final List<Consumer<IndividualsApi.Change>> listeners = new CopyOnWriteArrayList<>();
     private IndividualStore individuals;
+    // Held while a record's file is written or deleted, so that an older state cannot follow a newer one or a
+    // release. Taken before this monitor, never with it held.
+    private final Object files = new Object();
+    private final Map<UUID, UUID> bodyRecords = new HashMap<>();
+    // Records that learnt something their file does not have, and when each was last written for that.
+    private final java.util.Set<UUID> unwritten = new java.util.LinkedHashSet<>();
+    private final Map<UUID, Instant> written = new HashMap<>();
+    private Executor writer = Runnable::run;
+    private boolean writing;
+    private static final Duration KEPT_EVERY = Duration.ofSeconds(30);
     // Nothing waits for a world thread and nothing is written while this monitor is held, as world threads take it.
     // A change to what a player owns holds their turn instead, and a second one is refused meanwhile.
     private final Map<PlayerId, Turn> turns = new HashMap<>();
@@ -351,12 +368,170 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         this.errors = errors;
         // A name from disk is checked like a new one; one that fails is not shown.
         store.load()
-                .forEach(individual -> records.put(
-                        individual.id(),
+                .forEach(individual -> put(
                         individual.name() == null
                                 ? individual
                                 : individual.named(
                                         Individual.clean(individual.name()).orElse(null))));
+    }
+
+    /**
+     * @return what the record of this body keeps; null when the body has no record, or the record nothing yet
+     */
+    public synchronized Individual.Lived lived(UUID body) {
+        Individual found = records.get(bodyRecords.get(body));
+        return found == null ? null : found.lived();
+    }
+
+    /** What the record's body has now. Only the last body made for a record teaches it. */
+    public synchronized void lives(UUID body, Individual.Lived now) {
+        learnt(records.get(bodyRecords.get(body)), now);
+    }
+
+    public synchronized void remembers(UUID body, CreatureMemory memory) {
+        Individual found = records.get(bodyRecords.get(body));
+        if (found != null && found.lived() != null) {
+            learnt(found, new Individual.Lived(found.lived().level(), memory));
+        }
+    }
+
+    public synchronized void forgotten(UUID player, Instant at) {
+        for (Individual found : List.copyOf(records.values())) {
+            if (found.lived() != null) {
+                CreatureMemory left = found.lived().memory().forgetting(Map.of(player, at));
+                learnt(found, new Individual.Lived(found.lived().level(), left));
+            }
+        }
+    }
+
+    // With the monitor held.
+    private void learnt(Individual found, Individual.Lived now) {
+        if (found != null && !now.equals(found.lived())) {
+            records.put(found.id(), found.living(now));
+            unwritten.add(found.id());
+        }
+    }
+
+    /** The body left the world: what its record learnt is written at the next round. */
+    public synchronized void bodyLeft(UUID body) {
+        written.remove(bodyRecords.get(body));
+    }
+
+    public synchronized void keepOn(Executor thread) {
+        writer = thread;
+    }
+
+    /** Writes, off the caller's thread, what records learnt; each at most once in 30 seconds. Called every second. */
+    public void keep() {
+        Executor on;
+        List<UUID> due;
+        synchronized (this) {
+            Instant now = clock.instant();
+            due = unwritten.stream()
+                    .filter(id -> !written.containsKey(id)
+                            || !now.isBefore(written.get(id).plus(KEPT_EVERY)))
+                    .toList();
+            if (writing || due.isEmpty()) {
+                return;
+            }
+            writing = true;
+            on = writer;
+        }
+        try {
+            on.execute(() -> {
+                try {
+                    due.forEach(this::write);
+                } finally {
+                    synchronized (this) {
+                        writing = false;
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // The server is stopping, and flush writes what is left.
+            synchronized (this) {
+                writing = false;
+            }
+        }
+    }
+
+    /**
+     * Writes all that is unwritten, for the stop of the server.
+     *
+     * @return false when that did not happen within the limit
+     */
+    public boolean flush(Duration limit) {
+        List<UUID> all;
+        Executor on;
+        synchronized (this) {
+            all = List.copyOf(unwritten);
+            on = writer;
+        }
+        try {
+            CompletableFuture.runAsync(() -> all.forEach(this::write), on).get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException | RejectedExecutionException e) {
+            errors.accept("Not all creatures could be saved in time", e);
+            return false;
+        }
+        synchronized (this) {
+            return unwritten.isEmpty();
+        }
+    }
+
+    private void write(UUID id) {
+        synchronized (files) {
+            Individual now;
+            synchronized (this) {
+                now = records.get(id);
+                if (now == null || !unwritten.remove(id)) {
+                    return;
+                }
+                written.put(id, clock.instant());
+            }
+            boolean saved = false;
+            try {
+                saved = individuals.save(now);
+            } finally {
+                if (!saved) {
+                    synchronized (this) {
+                        unwritten.add(id);
+                    }
+                }
+            }
+        }
+    }
+
+    // A change made by a player or admin: written at once, with what was learnt up to now, and then kept.
+    private boolean save(Individual next) {
+        synchronized (files) {
+            Individual whole;
+            synchronized (this) {
+                Individual known = records.get(next.id());
+                whole = known == null ? next : next.living(known.lived());
+            }
+            if (!individuals.save(whole)) {
+                return false;
+            }
+            synchronized (this) {
+                put(whole);
+            }
+            return true;
+        }
+    }
+
+    // With the monitor held. What was learnt meanwhile is newer than what the change carries.
+    private void put(Individual next) {
+        Individual old = records.get(next.id());
+        if (old != null) {
+            bodyRecords.remove(old.body());
+            next = next.living(old.lived());
+        }
+        records.put(next.id(), next);
+        if (next.body() != null) {
+            bodyRecords.put(next.body(), next.id());
+        }
     }
 
     // Records that cannot be read but say they are this player's; with a summon, only those of that kind.
@@ -451,13 +626,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             }
             boolean saved = false;
             try {
-                saved = individuals.save(made);
+                saved = save(made);
             } finally {
                 synchronized (this) {
                     naming--;
-                    if (saved) {
-                        records.put(made.id(), made);
-                    }
                 }
             }
             if (!saved) {
@@ -572,11 +744,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             }
             next = found.calling(UUID.randomUUID());
         }
-        if (!individuals.save(next)) {
+        if (!save(next)) {
             return notSaved();
-        }
-        synchronized (this) {
-            records.put(id, next);
         }
         mine.forEach(body -> summoner.dismiss(owner, body.body()));
         if (replaced != null) {
@@ -584,9 +753,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
         if (!spawn(turn, owner, summon, next.body(), id, next.name())) {
             Individual away = next.calling(null);
-            individuals.save(away);
-            synchronized (this) {
-                records.put(id, away);
+            if (!save(away)) {
+                // The record on disk keeps the body that never was, which nothing reads.
+                synchronized (this) {
+                    put(away);
+                }
             }
             return Result.failure(cannotSpawn(summon.name()).error());
         }
@@ -628,11 +799,18 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (!asWarned.test(found)) {
                 return changed();
             }
-            if (!individuals.delete(id)) {
-                return notSaved();
-            }
-            synchronized (this) {
-                records.remove(id);
+            synchronized (files) {
+                if (!individuals.delete(id)) {
+                    return notSaved();
+                }
+                synchronized (this) {
+                    Individual gone = records.remove(id);
+                    if (gone != null) {
+                        bodyRecords.remove(gone.body());
+                    }
+                    unwritten.remove(id);
+                    written.remove(id);
+                }
             }
             dismissBodies(found);
             turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, found);
@@ -715,11 +893,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (Objects.equals(found, next)) {
             return Result.success(found);
         }
-        if (!individuals.save(next)) {
+        if (!save(next)) {
             return notSaved();
-        }
-        synchronized (this) {
-            records.put(next.id(), next);
         }
         summoner.rename(PlayerId.of(next.owner()), next.id(), name);
         turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
