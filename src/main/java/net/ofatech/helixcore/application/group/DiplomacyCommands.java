@@ -130,6 +130,7 @@ public final class DiplomacyCommands {
         return switch (rule) {
             case WAR -> "your main groups are at war, so no group protects anyone.";
             case SHARED_GROUP -> "no harm, you share a group.";
+            case SHARED_FACTION -> "no harm, your groups are in the same faction.";
             case ALLIED -> "no harm, your main groups are allied.";
             case SERVER_RULES -> "groups have no say, the server's rules decide.";
         };

@@ -67,7 +67,6 @@ class SideRuleTest {
         service.register(
                 new Group.Type("clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 2, true, Map.of()));
         List.of(ANA, BO, CY, DEE).forEach(service::load);
-        Sides.byFaction(service);
         return service;
     }
 
@@ -103,7 +102,7 @@ class SideRuleTest {
         war();
 
         assertThat(groups.between(ana, bo)).isEmpty();
-        assertThat(groups.harm(ANA, BO)).isEqualTo(HarmRule.SERVER_RULES);
+        assertThat(groups.harm(ANA, BO)).isEqualTo(HarmRule.SHARED_FACTION);
     }
 
     @Test
@@ -119,7 +118,7 @@ class SideRuleTest {
     void endingAnAllianceTakesTheSidesOfferBack() {
         groups.offer(ANA, ana, dee, Relation.Kind.ALLY);
 
-        groups.unally(BO, bo, dee);
+        groups.unally(ANA, ana, dee);
 
         assertThat(groups.offer(DEE, dee, ana, Relation.Kind.ALLY).value().accepted())
                 .isFalse();
@@ -141,8 +140,8 @@ class SideRuleTest {
     void partnersSeeEveryGroupOnTheSide() {
         groups.offer(ANA, ana, dee, Relation.Kind.PARTNER);
         groups.offer(DEE, dee, ana, Relation.Kind.PARTNER);
-        groups.benefits(BO, bo, dee, Set.of(Relation.Benefit.ONLINE));
-        groups.benefits(DEE, dee, bo, Set.of(Relation.Benefit.ONLINE));
+        groups.benefits(ANA, ana, dee, Set.of(Relation.Benefit.ONLINE));
+        groups.benefits(DEE, dee, ana, Set.of(Relation.Benefit.ONLINE));
 
         assertThat(groups.partnersOnline(DEE, dee)).containsExactlyInAnyOrder(ANA.value(), BO.value());
     }

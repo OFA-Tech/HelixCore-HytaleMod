@@ -113,8 +113,14 @@ joins the server during a war of their main group is told who the enemy is.
 The commands reach only groups with a member online, because they name a player. Offers, peace included, are lost when
 the server restarts.
 
-## War
+## Factions
 
+Groups that can go to war can join into a faction. It acts as one side in wars and relationships, and only the members
+of its leading group decide those. Members of its groups cannot hurt each other, unless a type has friendly fire. A
+group cannot join or leave during a war. When only one group is left, the faction ends and that group takes over its
+wars and relationships.
+
+## War
 `war(player, groupId, otherGroupId)` declares war, in place of what the groups were to each other. Both types must
 allow war. The fighting starts after a warning, 24 hours unless an admin changed it, and `onRelation` tells of
 `FIGHTING` then. Two groups at war can become nothing else until there is peace (`Group.AtWar`).
@@ -125,6 +131,7 @@ allow war. The fighting starts after a warning, 24 hours unless an admin changed
 |---|---|---|
 | `WAR` | their main groups are at war and the warning is over | as the server's rules say, even when they share a group |
 | `SHARED_GROUP` | they share a group without friendly fire | no |
+| `SHARED_FACTION` | their main groups are in one faction and neither type has friendly fire | no |
 | `ALLIED` | their main groups are allied and both types protect allies | no |
 | `SERVER_RULES` | anything else | as the server's rules say |
 

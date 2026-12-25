@@ -154,7 +154,6 @@ class ContractServiceTest {
     }
 
     private void pact(String owner) {
-        net.ofatech.helixcore.application.group.Sides.byFaction(groups);
         groups.factions().invite(ANA, ana, bo, owner);
         assertThat(groups.factions().accept(BO, bo, ana).isSuccess()).isTrue();
     }

@@ -180,7 +180,7 @@ A group has a type (its rules), a rank per member, experience from what members 
   with the members nearby up to a cap. `loners` is what players in no group have.
 - `reward` makes a member's signal worth group experience; `share` also fires it for the members near them.
 - The action target `GROUP` reaches the other members in range: a roar that strengthens the pack.
-- A `Relation` names two sides. `sideId(groupId)` is the side of a group, today always the group's own id.
+- A `Relation` names two sides. `sideId(groupId)` is the side of a group: its faction's id when it is in one, otherwise its own.
   Compare with it instead of the group id.
 
 ## Factions (`api.factions()`)
@@ -191,8 +191,17 @@ itself whether it joins or `leave`s; only the leading group can invite, `remove`
 call the player needs the group's permission for relationships. A faction with one group left ends, and `end` ends
 one for admins. `onChange` tells what happened once it is saved.
 
-Factions have no effect on wars or other relationships yet: every group is still its own side. That comes before
-the first release with factions.
+A faction is one side: wars and relationships are between sides, and only the leading group's members decide them
+(`Faction.NotLead`). A group's own partnership, alliance or rivalry and its open offers end when it joins. While a war
+is declared, nobody joins, leaves, is removed or takes the lead (`Faction.AtWar`); a group can still disband, and its
+members wait for the war like the others. A faction cannot declare war on a side that a member group other than the
+leading one has a non-aggression contract with (`Faction.NonAggression`). Groups that a hired-fighters contract sets
+apart cannot come together (`Faction.HiredFighters`), and such a contract cannot be offered within one faction
+(`Contract.SameFaction`). `warBar` and `joinBar` on `GroupService` belong to contracts and are not for mods.
+
+When one group is left, it takes over the faction's wars, relationships and offers. `onRelation` says nothing about
+that move; listen to the faction's `ENDED`. When an admin ends a faction with several groups, its wars and
+relationships end.
 
 ## Calendar (`api.calendar()`)
 

@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -138,6 +139,14 @@ final class Factions implements FactionsApi {
             if (of(groupId).isPresent()) {
                 return Result.failure(alreadyIn());
             }
+            if (groups.atWar(groupId) || groups.atWar(fromGroupId)) {
+                return Result.failure(atWar());
+            }
+            Set<String> there = theirs.map(faction -> faction.joined().keySet()).orElse(Set.of(fromGroupId));
+            Optional<Error> together = groups.joinBarred(there, Set.of(groupId));
+            if (together.isPresent()) {
+                return Result.failure(together.get());
+            }
             if (theirs.isEmpty() && groups.nameTaken(offer.name())) {
                 return Result.failure(nameTaken());
             }
@@ -148,6 +157,10 @@ final class Factions implements FactionsApi {
                             offer.name(),
                             fromGroupId,
                             Map.of(fromGroupId, now, groupId, now)));
+            groups.endOwnRelations(groupId);
+            if (theirs.isEmpty()) {
+                groups.endOwnRelations(fromGroupId);
+            }
             all.put(next.id(), next);
             // What either offered or was offered before no longer fits.
             offers.removeIf(old -> old.from().equals(groupId)
@@ -174,6 +187,9 @@ final class Factions implements FactionsApi {
     public Result<Faction> leave(PlayerId player, String groupId) {
         synchronized (groups) {
             Result<Faction> mine = member(player, groupId);
+            if (mine.isSuccess() && groups.atWar(groupId)) {
+                return Result.failure(atWar());
+            }
             return mine.isSuccess() ? without(mine.value(), groupId) : mine;
         }
     }
@@ -224,7 +240,7 @@ final class Factions implements FactionsApi {
             if (faction == null) {
                 return Result.failure(Error.notFound("Faction.NotFound", "There is no such faction."));
             }
-            ended(faction, "");
+            ended(faction, "", "");
             groups.changedFactions();
             return Result.success(faction);
         }
@@ -245,7 +261,11 @@ final class Factions implements FactionsApi {
     private void take(Faction faction, String groupId) {
         if (faction.joined().size() <= 2) {
             changed(Faction.Change.Step.LEFT, faction, groupId);
-            ended(faction, groupId);
+            String heir = faction.joined().keySet().stream()
+                    .filter(id -> !id.equals(groupId))
+                    .findFirst()
+                    .orElse("");
+            ended(faction, groupId, heir);
             return;
         }
         Faction next = faction.without(groupId);
@@ -253,8 +273,9 @@ final class Factions implements FactionsApi {
         changed(Faction.Change.Step.LEFT, next, groupId);
     }
 
-    private void ended(Faction faction, String groupId) {
+    private void ended(Faction faction, String groupId, String heir) {
         all.remove(faction.id());
+        groups.factionEnded(faction.id(), heir);
         offers.removeIf(offer -> offer.factionId().equals(faction.id()));
         changed(Faction.Change.Step.ENDED, faction, groupId);
     }
@@ -286,6 +307,9 @@ final class Factions implements FactionsApi {
         if (groupId.equals(otherGroupId) || !mine.value().joined().containsKey(otherGroupId)) {
             return Result.failure(Error.notFound("Faction.NotMember", "That group is not another of the faction's."));
         }
+        if (groups.atWar(groupId)) {
+            return Result.failure(atWar());
+        }
         return mine;
     }
 
@@ -306,8 +330,12 @@ final class Factions implements FactionsApi {
         return Error.conflict("Faction.AlreadyIn", "That group is already in a faction.");
     }
 
-    private static Error notLead() {
+    static Error notLead() {
         return Error.conflict("Faction.NotLead", "Only the faction's leading group can do this.");
+    }
+
+    private static Error atWar() {
+        return Error.conflict("Faction.AtWar", "This cannot be done during a war.");
     }
 
     private static Error noInvite() {

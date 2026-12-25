@@ -1,8 +1,10 @@
 package net.ofatech.helixcore.application.group;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -69,6 +71,40 @@ final class Relations {
      */
     List<Relation.Offer> offersTo(String side) {
         return offers.stream().filter(offer -> offer.to().equals(side)).toList();
+    }
+
+    /**
+     * Gives one side's relationships and offers to another, which has none of its own.
+     *
+     * @return the new id of each relationship, by its old one
+     */
+    Map<String, String> rename(String side, String heir) {
+        Map<String, String> ids = new HashMap<>();
+        for (Relation old : of(side)) {
+            Map<String, Set<Relation.Benefit>> benefits = new HashMap<>();
+            old.benefits().forEach((of, ticked) -> benefits.put(of.equals(side) ? heir : of, ticked));
+            Relation next = new Relation(
+                    heir,
+                    old.other(side),
+                    old.kind(),
+                    old.since(),
+                    old.by().equals(side) ? heir : old.by(),
+                    old.fightsFrom(),
+                    benefits);
+            all.remove(old);
+            all.add(next);
+            ids.put(old.id(), next.id());
+        }
+        List<Relation.Offer> open = List.copyOf(offers);
+        offers.clear();
+        for (Relation.Offer offer : open) {
+            offers.add(new Relation.Offer(
+                    offer.from().equals(side) ? heir : offer.from(),
+                    offer.to().equals(side) ? heir : offer.to(),
+                    offer.kind(),
+                    offer.accepted()));
+        }
+        return ids;
     }
 
     /** A side is no more: nothing points to it afterwards. */

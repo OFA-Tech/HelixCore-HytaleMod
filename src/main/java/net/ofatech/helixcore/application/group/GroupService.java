@@ -19,7 +19,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -107,7 +109,9 @@ public final class GroupService implements GroupsApi {
     }
 
     private final Map<String, UUID> lastOwners = new HashMap<>();
-    private UnaryOperator<String> sideRule = UnaryOperator.identity();
+    private UnaryOperator<String> sideRule = this::factionSide;
+    private BiFunction<String, String, Optional<Error>> warBar = (groupId, otherGroupId) -> Optional.empty();
+    private Function<List<Set<String>>, Optional<Error>> joinBar = together -> Optional.empty();
     /** What loading left out, until there is somewhere to say it. */
     private List<String> leftOut;
 
@@ -490,8 +494,8 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized Result<Group> disband(PlayerId owner, String groupId) {
         return owned(owner, groupId).map(group -> {
-            end(group);
-            group.members().forEach(member -> left(group, member));
+            Set<String> wars = end(group);
+            group.members().forEach(member -> left(group, member, wars));
             settleWaiting();
             save();
             group.members().forEach(this::refresh);
@@ -506,13 +510,20 @@ public final class GroupService implements GroupsApi {
     }
 
     // A group is no more: nothing points to it afterwards.
-    private void end(Group group) {
+    // Returns the wars its members still wait for: those of its faction, which go on without it.
+    private Set<String> end(Group group) {
         lastOwners.put(group.id(), group.owner());
+        Optional<Faction> faction = factions.of(group.id());
         groups.remove(group.id());
         nearbyCounts.remove(group.id());
         factions.dropped(group.id());
         relations.of(group.id()).forEach(relation -> changed(Relation.Step.ENDED, relation));
         relations.drop(group.id());
+        return faction.flatMap(before -> before.joined().keySet().stream()
+                        .filter(id -> !id.equals(group.id()))
+                        .findFirst())
+                .map(this::warsOf)
+                .orElseGet(Set::of);
     }
 
     @Override
@@ -530,6 +541,52 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized List<Relation> relations(String groupId) {
         return relations.of(sideId(groupId));
+    }
+
+    /**
+     * @param bar why a group's side may not declare war on another group's side, asked under this service's lock
+     */
+    public synchronized void warBar(BiFunction<String, String, Optional<Error>> bar) {
+        warBar = Guard.notNull(bar, "bar");
+    }
+
+    /**
+     * @param bar why groups may not end up in one faction, given the two parts that would come together: the groups
+     *     already in it, and the ones joining; asked under this service's lock
+     */
+    public synchronized void joinBar(Function<List<Set<String>>, Optional<Error>> bar) {
+        joinBar = Guard.notNull(bar, "bar");
+    }
+
+    Optional<Error> joinBarred(Set<String> there, Set<String> coming) {
+        return joinBar.apply(List.of(there, coming));
+    }
+
+    synchronized boolean atWar(String groupId) {
+        return !warsOf(groupId).isEmpty();
+    }
+
+    /** A group's own relationships and offers end as it joins a faction. The caller saves and tells. */
+    void endOwnRelations(String groupId) {
+        relations.of(groupId).forEach(relation -> changed(Relation.Step.ENDED, relation));
+        relations.drop(groupId);
+    }
+
+    /**
+     * A faction is over: its last group takes over its wars and relationships, and without one they end. The caller
+     * saves and tells.
+     */
+    void factionEnded(String factionId, String heir) {
+        if (heir.isEmpty()) {
+            relations.of(factionId).forEach(relation -> changed(Relation.Step.ENDED, relation));
+            relations.drop(factionId);
+            return;
+        }
+        Map<String, String> renamed = relations.rename(factionId, heir);
+        waiting.replaceAll((player, waits) -> new Waiting(
+                waits.wars().stream().map(war -> renamed.getOrDefault(war, war)).collect(Collectors.toSet()),
+                waits.chosenAt()));
+        fighting = fighting.stream().map(war -> renamed.getOrDefault(war, war)).collect(Collectors.toSet());
     }
 
     public net.ofatech.helixcore.api.FactionsApi factions() {
@@ -562,7 +619,11 @@ public final class GroupService implements GroupsApi {
         return sideRule.apply(groupId);
     }
 
-    // Until factions act, a group is its own side; tests put groups on one side.
+    private String factionSide(String groupId) {
+        return factions.of(groupId).map(Faction::id).orElse(groupId);
+    }
+
+    // Tests put groups on one side without a faction.
     synchronized void sideRule(UnaryOperator<String> rule) {
         sideRule = rule;
     }
@@ -717,6 +778,10 @@ public final class GroupService implements GroupsApi {
         }
         if (between(groupId, otherGroupId, Relation.Kind.WAR).isPresent()) {
             return Result.failure(atWar());
+        }
+        Optional<Error> barred = warBar.apply(groupId, otherGroupId);
+        if (barred.isPresent()) {
+            return Result.failure(barred.get());
         }
         int most = warRules.declaredAtOnce();
         long declared =
@@ -928,6 +993,15 @@ public final class GroupService implements GroupsApi {
                         && !type(group).friendlyFire())) {
             return HarmRule.SHARED_GROUP;
         }
+        if (mine != null
+                && theirs != null
+                && factions.of(mine.id())
+                        .filter(faction -> faction.joined().containsKey(theirs.id()))
+                        .isPresent()
+                && !type(mine).friendlyFire()
+                && !type(theirs).friendlyFire()) {
+            return HarmRule.SHARED_FACTION;
+        }
         return sides.isPresent()
                         && sides.get().kind() == Relation.Kind.ALLY
                         && type(mine).alliesProtected()
@@ -939,7 +1013,7 @@ public final class GroupService implements GroupsApi {
     @Override
     public boolean protectedFrom(PlayerId attacker, PlayerId target) {
         HarmRule rule = harm(attacker, target);
-        return rule == HarmRule.SHARED_GROUP || rule == HarmRule.ALLIED;
+        return rule == HarmRule.SHARED_GROUP || rule == HarmRule.SHARED_FACTION || rule == HarmRule.ALLIED;
     }
 
     // The other group, if the player may manage what theirs is to it.
@@ -950,6 +1024,11 @@ public final class GroupService implements GroupsApi {
         }
         if (groupId.equals(otherGroupId)) {
             return Result.failure(notOwner());
+        }
+        if (factions.of(groupId)
+                .filter(faction -> !faction.lead().equals(groupId))
+                .isPresent()) {
+            return Result.failure(Factions.notLead());
         }
         Group theirs = groups.get(otherGroupId);
         if (theirs == null) {
@@ -1478,15 +1557,16 @@ public final class GroupService implements GroupsApi {
 
     private Group remove(Group group, UUID member) {
         Group next = group.withoutMember(member);
+        Set<String> gone = Set.of();
         if (next.members().isEmpty()) {
-            end(group);
+            gone = end(group);
         } else {
             if (next.owner().equals(member)) {
                 next = next.withOwner(heir(next).orElseThrow(), type(next), now());
             }
             groups.put(next.id(), next);
         }
-        left(group, member);
+        left(group, member, gone);
         settleWaiting();
         save();
         sync(next);
@@ -1497,7 +1577,7 @@ public final class GroupService implements GroupsApi {
 
     // A member is out of a group: if it was their main one, the one they are in longest takes its place, but only
     // once no group of theirs, this one included, is at war.
-    private void left(Group group, UUID member) {
+    private void left(Group group, UUID member, Set<String> gone) {
         changed(Group.Change.Kind.LEFT, member, group.id());
         Long chosenAt = group.mains().get(member);
         if (chosenAt == null) {
@@ -1505,6 +1585,7 @@ public final class GroupService implements GroupsApi {
         }
         Set<String> wars = locks(member);
         wars.addAll(warsOf(group.id()));
+        wars.addAll(gone);
         Optional<Group> next = allOf(member).stream().findFirst();
         if (!wars.isEmpty()) {
             waiting.put(member, new Waiting(wars, chosenAt));

@@ -6,6 +6,8 @@ public enum HarmRule {
     WAR,
     /** They share a group whose type has no friendly fire, so they cannot. */
     SHARED_GROUP,
+    /** Their main groups are in one faction and neither type has friendly fire. */
+    SHARED_FACTION,
     /** Their main groups are allied and both types protect allies, so they cannot. */
     ALLIED,
     /** Groups have no say: the server and the world decide. */

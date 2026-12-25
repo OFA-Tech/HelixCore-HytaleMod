@@ -22,6 +22,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -147,6 +148,44 @@ public final class ContractService implements ContractsApi {
         this.clock = clock;
         this.duelling = duelling;
         this.saved = store.load();
+        groups.warBar(this::warBarred);
+        groups.joinBar(this::joinBarred);
+    }
+
+    // A faction's war may not break the deal of a member group that did not decide it. Reads without this lock:
+    // the group service asks under its own.
+    private Optional<Error> warBarred(String groupId, String otherGroupId) {
+        Set<String> ours = idsOf(groups.sideId(groupId));
+        ours.remove(groupId);
+        Set<String> theirs = idsOf(groups.sideId(otherGroupId));
+        boolean bound = saved.contracts().stream()
+                .filter(contract -> contract.state() == State.SIGNED
+                        && contract.offer().term().equals(Contract.NON_AGGRESSION))
+                .map(ContractService::groupsOf)
+                .anyMatch(ids ->
+                        ids.stream().anyMatch(ours::contains) && ids.stream().anyMatch(theirs::contains));
+        return bound
+                ? Optional.of(Error.conflict(
+                        "Faction.NonAggression", "A group of your faction has a non-aggression contract with them."))
+                : Optional.empty();
+    }
+
+    private Set<String> idsOf(String side) {
+        return groups.groupsOf(side).stream().map(Group::id).collect(Collectors.toSet());
+    }
+
+    // Hired fighters need their two groups and their target on different sides.
+    private Optional<Error> joinBarred(List<Set<String>> parts) {
+        boolean meet = saved.contracts().stream()
+                .filter(contract -> contract.open() && contract.offer().term().equals(Contract.HIRED_FIGHTERS))
+                .map(ContractService::groupsOf)
+                .anyMatch(ids -> ids.stream().anyMatch(parts.get(0)::contains)
+                        && ids.stream().anyMatch(parts.get(1)::contains));
+        return meet
+                ? Optional.of(Error.conflict(
+                        "Faction.HiredFighters",
+                        "A contract for hired fighters stands between these groups; it must end first."))
+                : Optional.empty();
     }
 
     public void rules(ContractRules next) {
@@ -195,6 +234,15 @@ public final class ContractService implements ContractsApi {
         if (offer.term().equals(Contract.HIRED_FIGHTERS)
                 && groups.find(offer.targetGroupId()).isEmpty()) {
             return Result.failure(Error.notFound("Group.NotFound", "There is no such group to fight."));
+        }
+        if (offer.term().equals(Contract.HIRED_FIGHTERS)
+                && Stream.of(groupId, otherGroupId, offer.targetGroupId())
+                                .map(groups::sideId)
+                                .distinct()
+                                .count()
+                        < 3) {
+            return Result.failure(
+                    Error.validation("Contract.SameFaction", "Hired fighters cannot be hired within one faction."));
         }
         if (!offer.owed().isEmpty() && !rules.items()) {
             return Result.failure(itemsOff());

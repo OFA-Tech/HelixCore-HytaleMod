@@ -85,7 +85,6 @@ class HubGroupTabTest {
         String ana = groups.create(ANA, "clan", "Ana Clan").value().id();
         String bo = groups.create(BO, "clan", "Bo Clan").value().id();
         String other = groups.create(cy, "clan", "Cy Clan").value().id();
-        net.ofatech.helixcore.application.group.Sides.byFaction(groups);
         groups.factions().invite(ANA, ana, bo, "Pact");
         groups.factions().accept(BO, bo, ana);
         assertThat(groups.war(cy, other, ana).isSuccess()).isTrue();
