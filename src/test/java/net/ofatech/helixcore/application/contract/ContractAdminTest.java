@@ -93,6 +93,17 @@ class ContractAdminTest {
     }
 
     @Test
+    void anAnswerThatArrivedInBetweenIsShownBeforeSettling() {
+        world.unknownPayment();
+        admin.moves(CY);
+        admin.settle(CY, "1", "moved");
+        world.joinsWithNumber(Long.MAX_VALUE);
+
+        assertThat(admin.settle(CY, "1", "moved")).contains("shows that the items left the bag", "within 30 seconds");
+        assertThat(world.contracts.unfinishedMoves()).hasSize(1);
+    }
+
+    @Test
     void aMoveTheServerStillWorksOnCannotBeSettled() {
         world.offerDelivery();
         world.answer = new CompletableFuture<>();

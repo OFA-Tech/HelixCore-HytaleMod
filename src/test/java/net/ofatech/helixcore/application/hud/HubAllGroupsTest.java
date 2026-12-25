@@ -84,6 +84,19 @@ class HubAllGroupsTest {
     }
 
     @Test
+    void whatTheAdminsSecondPressConfirmsIsWhatItWouldDoNow() {
+        world.peace("", "");
+        String offered = card("Non-aggression").stakes();
+        world.contracts.sign(ANA, world.ana, world.latest().id()).value();
+        assertThat(card("Non-aggression").stakes()).isNotEqualTo(offered);
+
+        world.unknownPayment();
+        String unknown = card("It moved: 10 Gold of player 1").stakes();
+        world.joinsWithNumber(Long.MAX_VALUE);
+        assertThat(card("It moved: 10 Gold of player 1").stakes()).isNotEqualTo(unknown);
+    }
+
+    @Test
     void damagedEntriesHaveACard() {
         assertThat(cards(CY)).noneMatch(shown -> shown.title().equals("Damaged entries"));
         world.store.damaged = 2;

@@ -214,4 +214,21 @@ class RivalCommandsTest {
         assertThat(admin.act(ANA, "end|" + new UUID(1, 1))).isEqualTo("You may not do that.");
         assertThat(rivals.known).hasSize(2);
     }
+
+    @Test
+    void forgettingAsksAgainWhenThePlayerHasAnotherRivalByNow() {
+        String shown = forgetStakes();
+        rivals.known.add(Rival.made(new UUID(1, 3), ANA, "Example_Role", "Zul", 3, NOW));
+
+        assertThat(forgetStakes()).isNotEqualTo(shown);
+    }
+
+    // The stakes of the card that forgets Ana's rivals.
+    private String forgetStakes() {
+        return admin.page(BO).cards().stream()
+                .filter(card -> card.action().equals("forget|" + ANA.value()))
+                .findFirst()
+                .orElseThrow()
+                .stakes();
+    }
 }

@@ -77,6 +77,19 @@ class ConstructServiceTest {
     }
 
     @Test
+    void deletingAsksAgainWhenTheShapeWasSavedAgain() {
+        standing = List.of(new Blueprint.Cell(2, 0, 0));
+        designs.save(ANA, "Hammer", 1);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.constructs(designs);
+        String shown = tab.page(ANA).cards().getFirst().stakes();
+
+        standing = List.of(new Blueprint.Cell(3, 0, 0));
+        designs.save(ANA, "Hammer", 3);
+
+        assertThat(tab.page(ANA).cards().getFirst().stakes()).isNotEqualTo(shown);
+    }
+
+    @Test
     void aPlayerKeepsOnlySoManyAndAShapeTurnsWithThem() {
         standing = List.of(new Blueprint.Cell(2, 0, 0));
         for (int number = 1; number <= Blueprint.MOST_SAVED; number++) {
