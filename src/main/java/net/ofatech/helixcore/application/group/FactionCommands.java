@@ -14,6 +14,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FactionsApi;
 import net.ofatech.helixcore.application.Confirmations;
 import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -50,7 +51,7 @@ public final class FactionCommands {
         String mine = groups.selectedId(player);
         Optional<Faction> faction = factions.of(mine);
         if (faction.isPresent()) {
-            return faction.get().name() + ", " + about(faction.get()) + ".";
+            return faction.get().name() + ", " + about(player, faction.get()) + ".";
         }
         String offered = factions.invites(player, mine).stream()
                 .map(invite -> invite.name() + " from " + name(invite.from()))
@@ -59,9 +60,18 @@ public final class FactionCommands {
     }
 
     /** Such as "led by Ana Clan: Ana Clan, Bo Clan". */
-    public String about(Faction faction) {
-        return "led by " + name(faction.lead()) + ": "
-                + faction.joined().keySet().stream().map(this::name).sorted().collect(Collectors.joining(", "));
+    public String about(PlayerId reader, Faction faction) {
+        return Refusals.said(
+                reader,
+                Text.key("helixcore.diplomacy.about", "led by {name}: {list}")
+                        .with(
+                                "name",
+                                name(faction.lead()),
+                                "list",
+                                faction.joined().keySet().stream()
+                                        .map(this::name)
+                                        .sorted()
+                                        .collect(Collectors.joining(", "))));
     }
 
     /**
@@ -116,32 +126,71 @@ public final class FactionCommands {
     }
 
     /** What taking that offer does, for before it is taken. */
-    public String joining(PlayerId player, String groupId, String fromGroupId) {
+    public String joining(PlayerId reader, String groupId, String fromGroupId) {
         boolean founding = factions.of(fromGroupId).isEmpty();
         String name = factions.of(fromGroupId)
                 .map(Faction::name)
-                .orElseGet(() -> factions.invites(player, groupId).stream()
+                .orElseGet(() -> factions.invites(reader, groupId).stream()
                         .filter(invite -> invite.from().equals(fromGroupId))
                         .map(Faction.Invite::name)
                         .findFirst()
-                        .orElse("a faction"));
+                        .orElseGet(
+                                () -> Refusals.said(reader, Text.key("helixcore.diplomacy.a_faction", "a faction"))));
         String ends = (founding ? Stream.of(groupId, fromGroupId) : Stream.of(groupId))
-                .flatMap(id -> groups.relations(id).stream().map(relation -> ended(id, relation)))
+                .flatMap(id -> groups.relations(id).stream().map(relation -> ended(reader, id, relation)))
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.joining(", "));
-        String takes = founding ? "" : with(fromGroupId);
-        return (founding ? "Founding " : "Joining ") + name + ": wars and relationships are the faction's from then on."
-                + (ends.isEmpty() ? "" : " This ends " + ends + ".")
-                + (takes.isEmpty() ? "" : " You take on its " + takes + ".");
+        String takes = founding ? "" : with(reader, fromGroupId);
+        String what = founding
+                ? Refusals.said(
+                        reader,
+                        Text.key(
+                                        "helixcore.diplomacy.founding",
+                                        "Founding {name}: wars and relationships are the faction's from then on.")
+                                .with("name", name))
+                : Refusals.said(
+                        reader,
+                        Text.key(
+                                        "helixcore.diplomacy.joining",
+                                        "Joining {name}: wars and relationships are the faction's from then on.")
+                                .with("name", name));
+        return what
+                + (ends.isEmpty()
+                        ? ""
+                        : " "
+                                + Refusals.said(
+                                        reader,
+                                        Text.key("helixcore.diplomacy.this_ends", "This ends {list}.")
+                                                .with("list", ends)))
+                + (takes.isEmpty()
+                        ? ""
+                        : " "
+                                + Refusals.said(
+                                        reader,
+                                        Text.key("helixcore.diplomacy.takes_on", "You take on its {list}.")
+                                                .with("list", takes)));
     }
 
-    private String ended(String groupId, Relation relation) {
+    private String ended(PlayerId reader, String groupId, Relation relation) {
+        String mine = name(groupId);
         String other = groups.sideName(relation.other(groupId));
         return switch (relation.kind()) {
-            case ALLY -> name(groupId) + "'s alliance with " + other;
-            case PARTNER -> name(groupId) + "'s partnership with " + other;
-            case RIVAL -> name(groupId) + "'s rivalry with " + other;
+            case ALLY ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.ends_alliance", "{name}'s alliance with {other}")
+                                .with("name", mine, "other", other));
+            case PARTNER ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.ends_partnership", "{name}'s partnership with {other}")
+                                .with("name", mine, "other", other));
+            case RIVAL ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.ends_rivalry", "{name}'s rivalry with {other}")
+                                .with("name", mine, "other", other));
             case WAR -> null;
         };
     }
@@ -184,7 +233,7 @@ public final class FactionCommands {
             // Says why, and changes nothing.
             return quit(player, mine);
         }
-        String what = leaving(mine);
+        String what = leaving(player, mine);
         return confirmations.confirmed(player, "leave " + mine + " " + what) ? quit(player, mine) : what + AGAIN;
     }
 
@@ -196,34 +245,68 @@ public final class FactionCommands {
     }
 
     /** What leaving would do, to be read before doing it. */
-    public String leaving(String groupId) {
-        String loses = with(groupId);
+    public String leaving(PlayerId reader, String groupId) {
+        String loses = with(reader, groupId);
         return factions.of(groupId)
-                .map(faction -> "Leaving " + faction.name() + ": " + name(groupId)
-                        + " stands alone again, and the faction's wars and relationships stay behind."
-                        + (loses.isEmpty() ? "" : " Those are its " + loses + ".")
-                        + (faction.joined().size() > 2
-                                ? ""
-                                : " With one group left the faction ends, and that group takes them over."))
+                .map(
+                        faction -> Refusals.said(
+                                        reader,
+                                        Text.key(
+                                                        "helixcore.diplomacy.leaving",
+                                                        "Leaving {faction}: {name} stands alone again, and the faction's wars and relationships stay behind.")
+                                                .with("faction", faction.name(), "name", name(groupId)))
+                                + (loses.isEmpty()
+                                        ? ""
+                                        : " "
+                                                + Refusals.said(
+                                                        reader,
+                                                        Text.key(
+                                                                        "helixcore.diplomacy.those_are",
+                                                                        "Those are its {list}.")
+                                                                .with("list", loses)))
+                                + (faction.joined().size() > 2
+                                        ? ""
+                                        : " "
+                                                + Refusals.said(
+                                                        reader,
+                                                        Text.key(
+                                                                "helixcore.diplomacy.one_left",
+                                                                "With one group left the faction ends, and that group takes them over."))))
                 .orElse("");
     }
 
     // The relationships of the group's side other than wars, such as "alliance with Cy Clan".
-    private String with(String groupId) {
+    private String with(PlayerId reader, String groupId) {
         String side = groups.sideId(groupId);
         return groups.relations(groupId).stream()
                 .filter(relation -> relation.kind() != Relation.Kind.WAR)
-                .map(relation -> kind(relation) + " with " + groups.sideName(relation.other(side)))
+                .map(relation -> with(reader, relation.kind(), groups.sideName(relation.other(side))))
                 .sorted()
                 .collect(Collectors.joining(", "));
     }
 
-    private static String kind(Relation relation) {
-        return switch (relation.kind()) {
-            case ALLY -> "alliance";
-            case PARTNER -> "partnership";
-            case RIVAL -> "rivalry";
-            case WAR -> "war";
+    private static String with(PlayerId reader, Relation.Kind kind, String name) {
+        return switch (kind) {
+            case ALLY ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.alliance_with", "alliance with {name}")
+                                .with("name", name));
+            case PARTNER ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.partnership_with", "partnership with {name}")
+                                .with("name", name));
+            case RIVAL ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.rivalry_with", "rivalry with {name}")
+                                .with("name", name));
+            case WAR ->
+                Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.war_with", "war with {name}")
+                                .with("name", name));
         };
     }
 
@@ -267,21 +350,36 @@ public final class FactionCommands {
         if (faction.isEmpty()) {
             return refused(admin, Factions.noSuchFaction());
         }
-        String what = ending(faction.get());
+        String what = ending(admin, faction.get());
         return confirmations.confirmed(admin, "end " + faction.get().id() + " " + what)
                 ? end(admin, faction.get())
                 : "Ending " + faction.get().name() + ": " + what + AGAIN;
     }
 
     /** What an admin ending it does, for before it is done. */
-    public String ending(Faction faction) {
+    public String ending(PlayerId reader, Faction faction) {
         String wars = groups.wars().stream()
                 .filter(war -> war.has(faction.id()))
-                .map(war -> "its war with " + groups.sideName(war.other(faction.id())))
+                .map(war -> Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.its_war_with", "its war with {name}")
+                                .with("name", groups.sideName(war.other(faction.id())))))
                 .collect(Collectors.joining(", "));
-        String others = with(faction.lead());
-        return (wars.isEmpty() ? "It has no wars. " : "This ends " + wars + ". ")
-                + (others.isEmpty() ? "Its other relationships end too." : "Its " + others + " ends too.");
+        String others = with(reader, faction.lead());
+        String first = wars.isEmpty()
+                ? Refusals.said(reader, Text.key("helixcore.diplomacy.no_wars", "It has no wars."))
+                : Refusals.said(
+                        reader,
+                        Text.key("helixcore.diplomacy.this_ends", "This ends {list}.")
+                                .with("list", wars));
+        return first + " "
+                + (others.isEmpty()
+                        ? Refusals.said(
+                                reader, Text.key("helixcore.diplomacy.others_end", "Its other relationships end too."))
+                        : Refusals.said(
+                                reader,
+                                Text.key("helixcore.diplomacy.these_end", "These end too: {list}.")
+                                        .with("list", others)));
     }
 
     public String end(PlayerId admin, Faction faction) {
@@ -323,15 +421,20 @@ public final class FactionCommands {
         }
         if (group.get().hidden().contains(player.value())
                 && !confirmations.confirmed(player, "main " + group.get().id())) {
-            return showing(group.get()) + AGAIN;
+            return showing(player, group.get()) + AGAIN;
         }
         Result<Group> done = groups.main(player, group.get().id());
         return done.isSuccess() ? done.value().name() + " is your main group now." : refused(player, done.error());
     }
 
     /** The warning before a hidden group becomes the main one. */
-    public static String showing(Group group) {
-        return "A main group is never hidden: everybody will see that you are in " + group.name() + ".";
+    public static String showing(PlayerId reader, Group group) {
+        return Refusals.said(
+                reader,
+                Text.key(
+                                "helixcore.diplomacy.showing",
+                                "A main group is never hidden: everybody will see that you are in {name}.")
+                        .with("name", group.name()));
     }
 
     private static String notIn(String groupName) {

@@ -22,10 +22,10 @@ application/creature/EncounterService.java 4
 application/creature/NpcService.java 2
 application/genetics/GeneticsService.java 8
 application/group/BondService.java 6
-application/group/DiplomacyCommands.java 57
-application/group/FactionCommands.java 50
+application/group/DiplomacyCommands.java 56
+application/group/FactionCommands.java 29
 application/group/Factions.java 10
-application/group/GroupService.java 9
+application/group/GroupService.java 3
 application/group/GroupSettings.java 7
 application/group/RelationNews.java 15
 application/group/WarSettings.java 7

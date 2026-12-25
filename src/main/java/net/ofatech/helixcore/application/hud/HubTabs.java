@@ -1189,7 +1189,7 @@ public final class HubTabs {
                     say(
                             player,
                             Text.key("helixcore.hub.perk_level", "Lv {level}").with("level", groups.level(group))),
-                    shows ? FactionCommands.showing(group) : "",
+                    shows ? FactionCommands.showing(player, group) : "",
                     shown ? Mark.LIVE : Mark.PLAIN,
                     main
                             ? shown
@@ -1297,14 +1297,14 @@ public final class HubTabs {
                         say(
                                         player,
                                         Text.key("helixcore.hub.it_is", "It is {about}.")
-                                                .with("about", factions.about(faction)))
-                                + (decides ? " " + factions.leaving(groupId) : ""),
+                                                .with("about", factions.about(player, faction)))
+                                + (decides ? " " + factions.leaving(player, groupId) : ""),
                         Mark.LIVE,
                         "",
                         decides ? say(player, Text.key("helixcore.hub.leave_faction", "Leave faction")) : "",
                         decides ? "faction-leave|" + groupId : "",
                         leaves,
-                        factions.leaving(groupId))));
+                        factions.leaving(player, groupId))));
         for (Faction.Invite invite : groups.factions().invites(player, groupId)) {
             cards.add(new Card(
                     Suit.VIOLET,
@@ -2120,17 +2120,17 @@ public final class HubTabs {
                     }
                     for (Relation war : groups.wars()) {
                         cards.add(adminCard(
-                                diplomacy.sides(war),
+                                diplomacy.sides(player, war),
                                 say(player, Text.key("helixcore.hub.war", "War")),
                                 say(
                                         player,
                                         Text.key(
                                                         "helixcore.hub.the_war",
                                                         "The war, {state}. Ending it makes them neutral.")
-                                                .with("state", diplomacy.state(war))),
+                                                .with("state", diplomacy.state(player, war))),
                                 say(player, Text.key("helixcore.hub.end", "End")),
                                 "war|" + war.id(),
-                                diplomacy.sides(war)));
+                                diplomacy.sides(player, war)));
                     }
                     contracts.all().stream()
                             .filter(Contract::open)
@@ -2150,12 +2150,12 @@ public final class HubTabs {
                                         Text.key("helixcore.hub.faction_about", "It is {about}. Ending it: {ending}")
                                                 .with(
                                                         "about",
-                                                        factions.about(faction),
+                                                        factions.about(player, faction),
                                                         "ending",
-                                                        factions.ending(faction))),
+                                                        factions.ending(player, faction))),
                                 say(player, Text.key("helixcore.hub.end", "End")),
                                 "faction|" + faction.id(),
-                                factions.ending(faction)));
+                                factions.ending(player, faction)));
                     }
                     for (Group group : groups.all()) {
                         int size = group.members().size();
@@ -2197,7 +2197,7 @@ public final class HubTabs {
                             groups.wars().stream()
                                     .filter(war -> war.id().equals(asked[1]))
                                     .findFirst()
-                                    .map(diplomacy::endWar)
+                                    .map(war -> diplomacy.endWar(player, war))
                                     .orElse(say(
                                             player, Text.key("helixcore.hub.war_over", "That war is over already.")));
                         case "contract" -> admin.cancel(player, asked[1]);

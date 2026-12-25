@@ -16,6 +16,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Confirmations;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -223,12 +224,12 @@ public final class DiplomacyCommands {
                 Result<Relation> war = groups.war(player, mine, theirs.id());
                 return war.isSuccess()
                         ? name(mine) + " declared war on " + theirs.name() + ". The fighting starts "
-                                + when(war.value().fightsFrom()) + "."
+                                + when(player, war.value().fightsFrom()) + "."
                         : refused(player, mine, theirs, war.error());
             }
             asked.put(player, new Asked(mine, theirs.id(), what, now() + CONFIRM_SECONDS));
             long fightsFrom = now() + Duration.ofHours(groups.warningHours()).toSeconds();
-            return "War of " + who + ": the fighting starts " + when(fightsFrom) + "." + does
+            return "War of " + who + ": the fighting starts " + when(player, fightsFrom) + "." + does
                     + " Use the command again within " + CONFIRM_SECONDS + " seconds to declare it.";
         });
     }
@@ -259,9 +260,9 @@ public final class DiplomacyCommands {
             list.append(list.isEmpty() ? "" : "\n")
                     .append(wars.indexOf(war) + 1)
                     .append(". ")
-                    .append(sides(war))
+                    .append(sides(admin, war))
                     .append(", ")
-                    .append(state(war));
+                    .append(state(admin, war));
         }
         return wars.isEmpty() ? "There are no wars." : list.toString();
     }
@@ -280,29 +281,42 @@ public final class DiplomacyCommands {
         if (index < 0 || index >= wars.size()) {
             return "There is no war " + number + " in the list you were shown. Use /hx-wars.";
         }
-        return endWar(wars.get(index));
+        return endWar(admin, wars.get(index));
     }
 
     /** Ends that war at once. */
-    public String endWar(Relation war) {
-        String sides = sides(war);
+    public String endWar(PlayerId admin, Relation war) {
+        String sides = sides(admin, war);
         return groups.endWarByAdmin(war.id()).isSuccess()
                 ? "The war of " + sides + " is over."
                 : "That war is over already.";
     }
 
     /** Such as "fighting" or "in 5 hours". */
-    public String state(Relation war) {
-        return war.fighting(now()) ? "fighting" : when(war.fightsFrom());
+    public String state(PlayerId reader, Relation war) {
+        return war.fighting(now())
+                ? Refusals.said(reader, Text.key("helixcore.diplomacy.fighting", "fighting"))
+                : when(reader, war.fightsFrom());
     }
 
     /** Such as "Ana Clan against Bo Clan". */
-    public String sides(Relation war) {
-        return groups.sideName(war.by()) + " against " + groups.sideName(war.other(war.by()));
+    public String sides(PlayerId reader, Relation war) {
+        return Refusals.said(
+                reader,
+                Text.key("helixcore.diplomacy.against", "{name} against {other}")
+                        .with("name", groups.sideName(war.by()), "other", groups.sideName(war.other(war.by()))));
     }
 
-    private String when(long second) {
-        return starting(groups.hoursUntil(second));
+    private String when(PlayerId reader, long second) {
+        long hours = groups.hoursUntil(second);
+        return hours < 1
+                ? Refusals.said(reader, Text.key("helixcore.diplomacy.at_once", "at once"))
+                : hours == 1
+                        ? Refusals.said(reader, Text.key("helixcore.diplomacy.in_hour", "in 1 hour"))
+                        : Refusals.said(
+                                reader,
+                                Text.key("helixcore.diplomacy.in_hours", "in {number} hours")
+                                        .with("number", hours));
     }
 
     static String starting(long hours) {

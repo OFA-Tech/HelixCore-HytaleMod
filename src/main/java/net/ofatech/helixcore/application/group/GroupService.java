@@ -37,6 +37,7 @@ import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -1198,18 +1199,35 @@ public final class GroupService implements GroupsApi {
      * @return why a player has no main group, which wars they wait for and what that costs them; empty for who does
      *     not wait for a war
      */
-    public synchronized Optional<String> waitingText(PlayerId player) {
-        return waiting(player).map(waits -> {
+    public synchronized Optional<String> waitingText(PlayerId reader) {
+        return waiting(reader).map(waits -> {
             List<String> wars = wars().stream()
                     .filter(war -> waits.wars().contains(war.id()))
-                    .map(war -> sideName(war.by()) + " against " + sideName(war.other(war.by())))
+                    .map(war -> Refusals.said(
+                            reader,
+                            Text.key("helixcore.diplomacy.against", "{name} against {other}")
+                                    .with("name", sideName(war.by()), "other", sideName(war.other(war.by())))))
                     .collect(Collectors.toCollection(ArrayList::new));
             if (wars.size() < waits.wars().size()) {
-                wars.add("one that cannot be read until an admin repairs the groups");
+                wars.add(Refusals.said(
+                        reader,
+                        Text.key(
+                                "helixcore.diplomacy.unreadable_war",
+                                "one that cannot be read until an admin repairs the groups")));
             }
-            return "You lost your main group during a war. You get a new one when "
-                    + (wars.size() == 1 ? "this war ends: " : "these wars end: ") + String.join(", ", wars)
-                    + ". Until then your group bonuses are paused.";
+            return wars.size() == 1
+                    ? Refusals.said(
+                            reader,
+                            Text.key(
+                                            "helixcore.diplomacy.lost_main_one",
+                                            "You lost your main group during a war. You get a new one when this war ends: {list}. Until then your group bonuses are paused.")
+                                    .with("list", String.join(", ", wars)))
+                    : Refusals.said(
+                            reader,
+                            Text.key(
+                                            "helixcore.diplomacy.lost_main_many",
+                                            "You lost your main group during a war. You get a new one when these wars end: {list}. Until then your group bonuses are paused.")
+                                    .with("list", String.join(", ", wars)));
         });
     }
 
