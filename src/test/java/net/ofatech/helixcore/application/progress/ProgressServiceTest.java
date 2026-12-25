@@ -183,6 +183,21 @@ class ProgressServiceTest {
     }
 
     @Test
+    void theNeedOfAnAddonIsAskedWithoutTheLock() {
+        List<Boolean> locked = new java.util.ArrayList<>();
+        gateWhile(() -> {
+            locked.add(Thread.holdsLock(progress));
+            return true;
+        });
+        progress.addSkillPoints(ANA, 2);
+        locked.clear();
+
+        progress.buy(ANA, "demo:hunter", "tough");
+
+        assertThat(locked).isNotEmpty().containsOnly(false);
+    }
+
+    @Test
     void theCodeOfOtherModsIsToldAfterEverythingHasCountedAndNotOfWhatIsOnlyCounted() {
         List<String> order = new java.util.ArrayList<>();
         progress.start(ANA, "demo:first-hunt");

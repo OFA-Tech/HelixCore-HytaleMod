@@ -116,6 +116,15 @@ class FactionSidesTest {
     }
 
     @Test
+    void aFactionsWarKeepsTheMainGroupOfEveryMemberGroup() {
+        String spare = groups.create(BO, "clan", "Spare Clan").value().id();
+        pact();
+        groups.war(CY, cy, ana).value();
+
+        assertThat(groups.main(BO, spare).error().code()).isEqualTo("Group.MainLocked");
+    }
+
+    @Test
     void onlyTheLeadingGroupDecidesForTheFaction() {
         pact();
 
