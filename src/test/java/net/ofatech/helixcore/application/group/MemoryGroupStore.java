@@ -13,6 +13,9 @@ public final class MemoryGroupStore implements GroupStore {
     public SavedGroups saved = SavedGroups.EMPTY;
     public boolean kept = true;
 
+    /** Runs while the groups are being written. */
+    public Runnable saving = () -> {};
+
     /** The groups that are damaged in the save, by id. */
     public final Set<String> unread = new HashSet<>();
 
@@ -30,6 +33,7 @@ public final class MemoryGroupStore implements GroupStore {
 
     @Override
     public void save(SavedGroups groups) {
+        saving.run();
         saved = groups;
     }
 

@@ -89,6 +89,8 @@ public final class GroupService implements GroupsApi {
 
     private volatile Executor announcer = Runnable::run;
     private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
+    private static final long SLOW_SAVE_MILLIS = 50;
+    private long nextSlowSaveLog;
 
     private final Set<UUID> online = new HashSet<>();
     /** The group each player's commands and Group tab act on, by id, where they chose one. */
@@ -1818,12 +1820,19 @@ public final class GroupService implements GroupsApi {
     }
 
     private void save() {
+        long started = clock.millis();
         store.save(new SavedGroups(
                 List.copyOf(groups.values()),
                 Stream.concat(relations.all().stream(), strandedRelations.stream())
                         .toList(),
                 waiting,
                 Stream.concat(factions.all().stream(), stranded.stream()).toList()));
+        // Every group question and every hit waits on the lock meanwhile; logged so a real server shows it.
+        long ended = clock.millis();
+        if (ended - started > SLOW_SAVE_MILLIS && ended >= nextSlowSaveLog) {
+            nextSlowSaveLog = ended + 60_000;
+            listenerErrors.accept("Saving the groups held their lock for " + (ended - started) + " ms", null);
+        }
     }
 
     private boolean fits(Group.Perk perk, Group group) {
