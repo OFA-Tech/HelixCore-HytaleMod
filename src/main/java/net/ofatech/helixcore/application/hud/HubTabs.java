@@ -412,16 +412,19 @@ public final class HubTabs {
                                 reached ? Mark.DONE : Mark.LOCKED,
                                 reached ? "Unlocked" : "Group level " + perk.minLevel()));
                     }
+                    String going =
+                            owner ? disbanding(groups, contracts, words, group.id()) : leaving(groups, player, group);
                     cards.add(new Card(
                             Suit.RED,
                             owner ? "Disband " + group.name() : "Leave " + group.name(),
                             "",
-                            owner ? "Ends the group for every member." : "",
+                            (owner ? "Ends the group for every member." : "") + going,
                             Mark.PLAIN,
                             "",
                             owner ? "Disband" : "Leave",
                             (owner ? "group-disband|" : "group-leave|") + group.id(),
-                            true));
+                            true,
+                            going));
                     return new Page(
                             group.name(),
                             group.ranks().size() + " member(s) - " + (group.open() ? "open to join" : "by invitation"),
@@ -512,7 +515,8 @@ public final class HubTabs {
                     words.status(contract),
                     owes ? "Hand in" : signable ? "Sign" : "",
                     owes ? "contract-handin" + target : signable ? "contract-sign" + target : "",
-                    signable));
+                    signable,
+                    ContractWords.stakes(contract)));
             if (!signs || !contract.open() || contract.cancelAgreed().contains(side)) {
                 continue;
             }
@@ -524,14 +528,46 @@ public final class HubTabs {
                             ? "Cancel the contract with " + other
                             : ours ? "Take back the offer to " + other : "Turn down the offer of " + other,
                     "",
-                    offered ? "What was handed in goes back." : "It ends once both groups want that.",
+                    offered
+                            ? "What was handed in goes back."
+                            : contract.cancelAgreed().contains(side.other())
+                                    ? other + " wants that already: this ends it now."
+                                    : "It ends once both groups want that.",
                     Mark.PLAIN,
                     "",
                     !offered ? "Cancel" : ours ? "Take back" : "Turn down",
                     (offered ? "contract-withdraw" : "contract-cancel") + target,
-                    true));
+                    true,
+                    ContractWords.stakes(contract)));
         }
         return cards;
+    }
+
+    // What ends with the group, so that a second press confirms only what was shown.
+    private static String disbanding(
+            GroupService groups, ContractService contracts, ContractWords words, String groupId) {
+        String side = groups.sideId(groupId);
+        List<String> ends = new ArrayList<>();
+        groups.factions()
+                .of(groupId)
+                .ifPresentOrElse(
+                        faction -> ends.add("its place in " + faction.name()),
+                        () -> groups.relations(groupId)
+                                .forEach(relation ->
+                                        ends.add(relation.kind().name().toLowerCase(java.util.Locale.ROOT) + " with "
+                                                + groups.sideName(relation.other(side)))));
+        contracts.all().stream()
+                .filter(contract -> contract.open() && contract.sideOf(groupId).isPresent())
+                .forEach(contract -> ends.add(words.title(contract, groupId)
+                        + (contract.state() == Contract.State.SIGNED ? " (signed)" : " (offered)")));
+        return ends.isEmpty() ? "" : " Also ends: " + ends.stream().sorted().collect(Collectors.joining(", ")) + ".";
+    }
+
+    private static String leaving(GroupService groups, PlayerId player, Group group) {
+        boolean waits = group.mains().containsKey(player.value())
+                && groups.all(player).stream()
+                        .anyMatch(one -> groups.wars().stream().anyMatch(war -> war.has(groups.sideId(one.id()))));
+        return waits ? "You get no other main group until the war is over." : "";
     }
 
     // What the group is to others, the offers it has, and what it shares with partners.
@@ -990,7 +1026,11 @@ public final class HubTabs {
                             "",
                             "Forget",
                             "forget|" + who.value(),
-                            true)));
+                            true,
+                            cards.stream()
+                                    .filter(card -> card.body().startsWith("Hunts " + name))
+                                    .map(HubSession.Card::action)
+                                    .collect(Collectors.joining(" ")))));
                     return new Page(
                             "All rivals", cards.isEmpty() ? "There are no rivals." : "", "", "", List.of(), cards);
                 },
@@ -1042,11 +1082,22 @@ public final class HubTabs {
                         boolean unknown = one.seen() == ItemMove.Seen.UNKNOWN;
                         String body = admin.what(one) + (unknown ? " " + ContractAdmin.WARNING : "");
                         if (unknown || one.seen() == ItemMove.Seen.MOVED) {
-                            cards.add(adminCard("It moved: " + items, "", body, "Settle", "moved|" + number));
+                            cards.add(adminCard(
+                                    "It moved: " + items,
+                                    "",
+                                    body,
+                                    "Settle",
+                                    "moved|" + number,
+                                    one.seen().name()));
                         }
                         if (unknown || one.seen() == ItemMove.Seen.NOT_MOVED) {
-                            cards.add(
-                                    adminCard("It did not move: " + items, "", body, "Settle", "not-moved|" + number));
+                            cards.add(adminCard(
+                                    "It did not move: " + items,
+                                    "",
+                                    body,
+                                    "Settle",
+                                    "not-moved|" + number,
+                                    one.seen().name()));
                         }
                         if (one.seen() == ItemMove.Seen.RUNNING || one.seen() == ItemMove.Seen.UNSAVED) {
                             cards.add(Card.show(
@@ -1069,7 +1120,8 @@ public final class HubTabs {
                                     "Contract",
                                     admin.about(contract),
                                     "Cancel",
-                                    "contract|" + contract.id())));
+                                    "contract|" + contract.id(),
+                                    ContractWords.stakes(contract))));
                     for (Faction faction : groups.factions().all()) {
                         cards.add(adminCard(
                                 faction.name(),
@@ -1336,7 +1388,8 @@ public final class HubTabs {
                                     "",
                                     "Delete",
                                     "construct-delete|" + blueprint.name(),
-                                    true));
+                                    true,
+                                    blueprint.cells().toString()));
                         } else {
                             cards.add(Card.press(
                                     Suit.GREEN,

@@ -31,7 +31,7 @@ public final class ContractAdmin {
 
     private static final long CONFIRM_SECONDS = 30;
 
-    private record Asked(long move, boolean moved, long until) {}
+    private record Asked(long move, boolean moved, Seen seen, long until) {}
 
     private final ContractService contracts;
     private final ContractWords words;
@@ -123,10 +123,14 @@ public final class ContractAdmin {
         if (!may.isSuccess()) {
             return may.error().description();
         }
-        if (before != null && before.move() == move && before.moved() == moved && now() <= before.until()) {
+        if (before != null
+                && before.move() == move
+                && before.moved() == moved
+                && before.seen() == may.value().seen()
+                && now() <= before.until()) {
             return settle(admin, move, moved);
         }
-        asked.put(admin, new Asked(move, moved, now() + CONFIRM_SECONDS));
+        asked.put(admin, new Asked(move, moved, may.value().seen(), now() + CONFIRM_SECONDS));
         return items(may.value().move()) + ". " + what(may.value())
                 + (may.value().seen() == Seen.UNKNOWN ? " " + WARNING : "") + " Use the command again within "
                 + CONFIRM_SECONDS + " seconds to settle it as " + answer + ".";

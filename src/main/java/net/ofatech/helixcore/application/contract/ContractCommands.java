@@ -37,7 +37,7 @@ public final class ContractCommands {
     private record Shown(String groupId, List<String> contractIds) {}
 
     /** A contract somebody read and has not signed yet, and until which second they can. */
-    private record Asked(String contractId, long until) {}
+    private record Asked(String stakes, long until) {}
 
     private final ContractService contracts;
     private final GroupService groups;
@@ -237,10 +237,12 @@ public final class ContractCommands {
                 return words.terms(read) + " " + words.status(read);
             }
             if (read.state() != State.OFFERED
-                    || before != null && before.contractId().equals(id) && now() <= before.until()) {
+                    || before != null
+                            && before.stakes().equals(ContractWords.stakes(read))
+                            && now() <= before.until()) {
                 return sign(player, groupId, id);
             }
-            asked.put(player, new Asked(id, now() + CONFIRM_SECONDS));
+            asked.put(player, new Asked(ContractWords.stakes(read), now() + CONFIRM_SECONDS));
             return words.terms(read) + ContractWords.risks(read) + " Use the command again within " + CONFIRM_SECONDS
                     + " seconds to sign it.";
         });

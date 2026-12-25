@@ -27,6 +27,15 @@ class HubGroupTabTest {
 
     private final MemoryGroupStore store = new MemoryGroupStore();
     private GroupService groups;
+    private net.ofatech.helixcore.application.contract.ContractService contracts;
+    private static final net.ofatech.helixcore.domain.model.contract.Contract.Offer PEACE =
+            new net.ofatech.helixcore.domain.model.contract.Contract.Offer(
+                    net.ofatech.helixcore.domain.model.contract.Contract.NON_AGGRESSION,
+                    net.ofatech.helixcore.domain.model.contract.Contract.Side.PAYER,
+                    List.of(),
+                    "",
+                    0,
+                    7);
     private Tab tab;
     private String party;
     private String pack;
@@ -37,7 +46,7 @@ class HubGroupTabTest {
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         groups = new GroupService(TestTables.fresh(), store, powers);
         groups.register(new Group.Type("pack", "Pack", 0, List.of("beta", "alpha"), true, true, 0));
-        var contracts = new net.ofatech.helixcore.application.contract.ContractService(
+        contracts = new net.ofatech.helixcore.application.contract.ContractService(
                 TestTables.fresh(),
                 new net.ofatech.helixcore.application.contract.MemoryContractStore(),
                 groups,
@@ -64,6 +73,52 @@ class HubGroupTabTest {
                 .filter(shown -> shown.title().equals(title))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no card " + title));
+    }
+
+    @Test
+    void whatASecondPressConfirmsIsWhatLeavingAndCancellingWouldDoNow() {
+        String cy = groups.create(CY, "pack", "Cy Pack").value().id();
+        groups.load(CY);
+        String offered = contracts.offer(CY, cy, party, PEACE).value().id();
+        Card cancel = card(ANA, "Turn down the offer of Cy Pack");
+        Card disband = card(ANA, "Disband Day Party");
+        assertThat(disband.body()).contains("Cy Pack");
+
+        contracts.sign(CY, cy, offered);
+        contracts.sign(ANA, party, offered).value();
+        assertThat(card(ANA, "Disband Day Party").stakes()).isNotEqualTo(disband.stakes());
+
+        Card open = card(ANA, "Cancel the contract with Cy Pack");
+        assertThat(open.stakes()).isNotEqualTo(cancel.stakes());
+        contracts.cancel(CY, cy, offered).value();
+        Card agreed = card(ANA, "Cancel the contract with Cy Pack");
+        assertThat(agreed.stakes()).isNotEqualTo(open.stakes());
+        assertThat(agreed.body()).contains("ends it now");
+    }
+
+    @Test
+    void aWarThatStartedInBetweenIsShownBeforeLeavingIsConfirmed() {
+        groups.load(BO);
+        groups.load(CY);
+        groups.register(new Group.Type(
+                "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, java.util.Map.of()));
+        String mine = groups.create(ANA, "clan", "Ana Clan").value().id();
+        groups.invite(ANA, mine, BO);
+        groups.accept(BO, mine).value();
+        Card leave = leaveCard(BO, mine);
+        String cy = groups.create(CY, "clan", "Cy Clan").value().id();
+
+        groups.war(CY, cy, mine).value();
+
+        Card later = leaveCard(BO, mine);
+        assertThat(later.stakes()).isNotEqualTo(leave.stakes());
+        assertThat(later.body()).contains("war");
+    }
+
+    // The tab shows the selected group.
+    private Card leaveCard(PlayerId player, String groupId) {
+        groups.select(player, groupId);
+        return card(player, "Leave Ana Clan");
     }
 
     private String press(PlayerId player, String title) {

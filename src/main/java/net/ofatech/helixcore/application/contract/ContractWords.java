@@ -47,6 +47,18 @@ public final class ContractWords {
         return kind(contract) + " with " + other(contract, groupId);
     }
 
+    /** What a confirmation is about: when this differs, it is shown and asked again. No clocks in it. */
+    public static String stakes(Contract contract) {
+        StringBuilder stakes = new StringBuilder(contract.id()).append(' ').append(contract.state());
+        for (Side side : Side.values()) {
+            stakes.append(' ')
+                    .append(contract.parties().get(side).signed())
+                    .append(' ')
+                    .append(contract.cancelAgreed().contains(side));
+        }
+        return stakes.append(' ').append(contract.held()).toString();
+    }
+
     /** Such as "Delivery". */
     public String kind(Contract contract) {
         return term(contract).map(Term::name).orElse(contract.offer().term());

@@ -42,6 +42,20 @@ class ContractCommandsTest {
     }
 
     @Test
+    void aSignatureOfTheOtherGroupInBetweenIsShownBeforeSigning() {
+        world.peace("", "");
+        commands.list(ANA);
+        commands.sign(ANA, "1");
+        world.contracts.sign(BO, world.bo, world.latest().id()).value();
+
+        assertThat(commands.sign(ANA, "1"))
+                .as("signing now makes it count at once")
+                .contains("within 30 seconds");
+        assertThat(world.latest().state()).isEqualTo(State.OFFERED);
+        assertThat(commands.sign(ANA, "1")).contains("Both groups signed");
+    }
+
+    @Test
     void aNumberMeansTheContractThatWasShown() {
         world.peace("", "");
         String first = world.latest().id();
