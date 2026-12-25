@@ -1206,6 +1206,9 @@ public final class HubTabs {
             String contracts,
             net.ofatech.helixcore.api.IndividualsApi.Damaged creatures) {
         List<String> lines = new ArrayList<>();
+        if (!groups.setAside().isEmpty()) {
+            lines.add(groups.setAside());
+        }
         if (groups.groups() > 0) {
             lines.add("In groups.json, groups that could not be read: " + groups.groups() + ".");
         }

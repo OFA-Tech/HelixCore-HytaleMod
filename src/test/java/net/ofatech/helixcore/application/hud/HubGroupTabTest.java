@@ -492,4 +492,19 @@ class HubGroupTabTest {
 
         assertThat(card(BO, "Offer: Pact").danger()).isFalse();
     }
+
+    @Test
+    void theHubDoesNotJoinAtOnceWhenAWarEndsAsTheButtonIsPressed() {
+        String[] ids = factionPair();
+        var session = new HubSession(BO, List.of(tab));
+        store.heldWars.put(ids[1], java.util.Set.of("war"));
+        Card offer = card(BO, "Offer: Pact");
+        assertThat(offer.danger()).isFalse();
+        // The war is over after the page was worked out for the press.
+        store.afterHeldWars = () -> store.heldWars.clear();
+
+        session.act(offer.action());
+
+        assertThat(groups.factions().all()).isEmpty();
+    }
 }

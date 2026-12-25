@@ -49,6 +49,11 @@ public interface GroupStore {
         return 0;
     }
 
+    /** @return a line for admins when the file could not be read and was replaced; empty otherwise */
+    default String setAside() {
+        return "";
+    }
+
     /** @return how many saved groups cannot be read */
     default int damagedGroups() {
         return 0;

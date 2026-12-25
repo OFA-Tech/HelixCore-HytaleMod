@@ -1095,8 +1095,14 @@ public final class GroupService implements GroupsApi {
     }
 
     @Override
-    public synchronized Damaged damaged() {
-        return new Damaged(store.damagedGroups(), store.heldFactions(), store.namelessWaiting(), store.nameless());
+    public Damaged damaged() {
+        // No lock: the store works these out as it loads, and answers while it writes.
+        return new Damaged(
+                store.damagedGroups(),
+                store.heldFactions(),
+                store.namelessWaiting(),
+                store.nameless(),
+                store.setAside());
     }
 
     @Override

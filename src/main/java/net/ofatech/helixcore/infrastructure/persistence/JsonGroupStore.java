@@ -65,6 +65,7 @@ public final class JsonGroupStore implements GroupStore {
     private volatile Held held = new Held(Set.of(), Set.of(), Map.of(), Set.of(), 0, 0, 0, false);
     // Whether the file could be neither read nor copied, so that writing over it would lose it.
     private boolean uncopied;
+    private volatile String setAside = "";
     private boolean failureTold;
     private volatile boolean kept = true;
 
@@ -84,6 +85,7 @@ public final class JsonGroupStore implements GroupStore {
         damagedGroups.clear();
         keptWaiting.clear();
         uncopied = false;
+        setAside = "";
         keptRelations.clear();
         keptFactions.clear();
         heldBack.clear();
@@ -94,8 +96,13 @@ public final class JsonGroupStore implements GroupStore {
             default -> true;
         };
         anyUnread = !kept || save.state() == Save.State.DAMAGED;
+        if (save.state() == Save.State.DAMAGED) {
+            // ControlCore names the copy it made itself; a mod is not told it.
+            setAside = file.getFileName()
+                    + " could not be read; ControlCore moved it aside and lists the copy with its damaged saves.";
+        }
         if (json.isEmpty()) {
-            publish(Set.of());
+            publish();
             return SavedGroups.EMPTY;
         }
         JsonArray groups;
@@ -108,18 +115,23 @@ public final class JsonGroupStore implements GroupStore {
                 throw new JsonParseException("It has no list of groups");
             }
             groups = saved.getAsJsonArray("groups");
-            JsonElement listed = saved.get("relations");
-            relations = listed == null || listed.isJsonNull() ? new JsonArray() : listed.getAsJsonArray();
+            relations = listed(saved, "relations", keptRelations);
             JsonElement waits = saved.get("waiting");
-            waiting = waits == null || waits.isJsonNull() ? new JsonObject() : waits.getAsJsonObject();
-            JsonElement joined = saved.get("factions");
-            factions = joined == null || joined.isJsonNull() ? new JsonArray() : joined.getAsJsonArray();
+            if (waits != null && !waits.isJsonNull() && !waits.isJsonObject()) {
+                // Under a key that names no player, so it is counted and written back.
+                keptWaiting.put("unreadable", waits);
+                wrongShape("waiting");
+            }
+            waiting = waits != null && waits.isJsonObject() ? waits.getAsJsonObject() : new JsonObject();
+            factions = listed(saved, "factions", keptFactions);
         } catch (RuntimeException e) {
-            uncopied = !SafeFile.keepBroken(file, e);
+            Optional<Path> copy = SafeFile.keepBroken(file, e);
+            uncopied = copy.isEmpty();
+            setAside = SafeFile.said(file, copy);
             kept &= !uncopied;
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
             anyUnread = true;
-            publish(Set.of());
+            publish();
             return SavedGroups.EMPTY;
         }
         List<Group> read = JsonEntries.each(
@@ -176,8 +188,28 @@ public final class JsonGroupStore implements GroupStore {
             return waits;
         });
         Map<UUID, Waiting> waits = waiting(waiting);
-        publish(damaged);
+        publish();
         return new SavedGroups(read, between, waits, joined);
+    }
+
+    // A part that is no list costs only itself: it is kept like a damaged entry of that list.
+    private JsonArray listed(JsonObject saved, String part, List<JsonElement> kept) {
+        JsonElement value = saved.get(part);
+        if (value == null || value.isJsonNull()) {
+            return new JsonArray();
+        }
+        if (value.isJsonArray()) {
+            return value.getAsJsonArray();
+        }
+        kept.add(value);
+        wrongShape(part);
+        return new JsonArray();
+    }
+
+    private void wrongShape(String part) {
+        errors.accept(
+                "Could not read the " + part + " in " + file + "; kept as they are",
+                new JsonParseException("Wrong shape"));
     }
 
     // One that cannot be read is kept as it is.
@@ -187,7 +219,8 @@ public final class JsonGroupStore implements GroupStore {
             try {
                 waiting.put(UUID.fromString(entry.getKey()), GSON.fromJson(entry.getValue(), Waiting.class));
             } catch (RuntimeException e) {
-                keptWaiting.put(entry.getKey(), entry.getValue());
+                // In the spelling a save uses, or the player would end up in the file twice.
+                keptWaiting.put(uuid(entry.getKey()).map(UUID::toString).orElse(entry.getKey()), entry.getValue());
                 errors.accept("Could not read who waits for a main group in " + file + ": " + entry.getKey(), e);
             }
         }
@@ -249,7 +282,7 @@ public final class JsonGroupStore implements GroupStore {
             boolean nameless) {}
 
     // What the load left out, for the questions that must not wait for a write.
-    private void publish(Set<String> sides) {
+    private void publish() {
         Map<String, Set<String>> wars = new HashMap<>();
         Set<String> ids = damagedIds();
         for (JsonElement entry : keptRelations) {
@@ -321,6 +354,11 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public int namelessWaiting() {
         return held.namelessWaiting();
+    }
+
+    @Override
+    public String setAside() {
+        return setAside;
     }
 
     @Override

@@ -28,6 +28,7 @@ class FactionCommandsTest {
     private Instant now = Instant.parse("2026-12-24T12:00:00Z");
     private GroupService groups;
     private FactionCommands commands;
+    private final MemoryGroupStore store = new MemoryGroupStore();
     private DiplomacyCommands diplomacy;
     private String anas;
     private String bos;
@@ -58,11 +59,7 @@ class FactionCommandsTest {
             }
         };
         groups = new GroupService(
-                TestTables.fresh(),
-                new MemoryGroupStore(),
-                powers,
-                (center, others, radius) -> java.util.Set.of(),
-                clock);
+                TestTables.fresh(), store, powers, (center, others, radius) -> java.util.Set.of(), clock);
         groups.register(
                 new Group.Type("clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, Map.of()));
         groups.register(new Group.Type(
@@ -296,5 +293,23 @@ class FactionCommandsTest {
         groups.war(ANA, anas, cys);
 
         assertThat(commands.accept(BO, ANA, "Ana", "")).startsWith("[helixcore.refusal.faction_at_war]");
+    }
+
+    @Test
+    void aWarThatEndsBetweenTheQuestionAndTheJoinDoesNotJoin() {
+        commands.invite(ANA, BO, "Bo", "", "Pact");
+        store.heldWars.put(bos, java.util.Set.of("war"));
+        store.afterHeldWars = () -> store.heldWars.clear();
+
+        assertThat(commands.accept(BO, ANA, "Ana", "")).contains("again");
+        assertThat(groups.factions().all()).isEmpty();
+    }
+
+    @Test
+    void theDamagedCountsWaitForNoSave() throws Exception {
+        synchronized (groups) {
+            java.util.concurrent.CompletableFuture.supplyAsync(groups::damaged)
+                    .get(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
     }
 }

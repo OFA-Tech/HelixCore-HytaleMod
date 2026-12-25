@@ -113,4 +113,19 @@ class ConstructServiceTest {
         assertThat(cell.placed(0, -1)).containsExactly(2, 1, -3);
         assertThat(cell.placed(-1, 0)).containsExactly(-3, 1, -2);
     }
+
+    @Test
+    void theSecondPressDoesNotDeleteAShapeThatWasSavedAgain() {
+        standing = List.of(new Blueprint.Cell(2, 0, 0));
+        designs.save(ANA, "Hammer", 1);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.constructs(designs);
+        var session = new net.ofatech.helixcore.application.hud.HubSession(ANA, List.of(tab));
+        String delete = tab.page(ANA).cards().getFirst().action();
+        session.act(delete);
+        standing = List.of(new Blueprint.Cell(3, 0, 0));
+        designs.save(ANA, "Hammer", 3);
+
+        assertThat(session.act(delete).notice()).contains("again");
+        assertThat(saved.get(ANA).saved()).hasSize(1);
+    }
 }

@@ -6,6 +6,13 @@ import net.ofatech.helixcore.domain.ports.ContractStore;
 /** Keeps the contracts in memory, so a second service made with it is a server restart. */
 public final class MemoryContractStore implements ContractStore {
 
+    public String setAside = "";
+
+    @Override
+    public String setAside() {
+        return setAside;
+    }
+
     SavedContracts saved = SavedContracts.EMPTY;
     public boolean refuses;
     /** How many of the next writes fail, with the store otherwise working. */

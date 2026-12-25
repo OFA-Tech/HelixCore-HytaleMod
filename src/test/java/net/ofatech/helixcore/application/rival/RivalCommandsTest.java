@@ -231,4 +231,17 @@ class RivalCommandsTest {
                 .orElseThrow()
                 .stakes();
     }
+
+    @Test
+    void theSecondPressDoesNotForgetARivalThatWasNotShown() {
+        allowed = true;
+        forgetStakes();
+        var session = new HubSession(BO, List.of(admin));
+        String forget = "forget|" + ANA.value();
+        session.act(forget);
+        rivals.known.add(Rival.made(new UUID(1, 3), ANA, "Example_Role", "Zul", 3, NOW));
+
+        assertThat(session.act(forget).notice()).contains("again");
+        assertThat(rivals.known).hasSize(3);
+    }
 }

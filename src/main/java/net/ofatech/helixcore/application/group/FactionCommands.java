@@ -105,7 +105,7 @@ public final class FactionCommands {
         String from = open.get().from();
         if (!mayJoin(mine, from)) {
             // Says why, and changes nothing.
-            return join(player, mine, from);
+            return join(player, mine, from, "");
         }
         String what = joining(player, mine, from);
         return confirmed(player, "join " + mine + " " + from + " " + what)

@@ -205,7 +205,7 @@ public final class HubSession {
             notice = "Press " + card.button() + " again to confirm.";
         } else {
             armed = "";
-            notice = chosen.confirmed(player, action, card.stakes());
+            notice = chosen.confirmed(player, action, card.danger() ? card.stakes() : "");
         }
         return view("");
     }

@@ -920,6 +920,11 @@ public final class ContractService implements ContractsApi {
     }
 
     @Override
+    public String setAside() {
+        return store.setAside();
+    }
+
+    @Override
     public int damaged() {
         return store.damaged();
     }

@@ -26,6 +26,11 @@ public interface ContractStore {
      */
     int damaged();
 
+    /** @return a line for admins when the file could not be read and was replaced; empty otherwise */
+    default String setAside() {
+        return "";
+    }
+
     /**
      * @return whether what was saved could not be read at all, so contracts may be missing
      */

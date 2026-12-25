@@ -647,4 +647,16 @@ class HiddenMembershipTest {
 
         assertThat(groups.waiting(BO)).isPresent();
     }
+
+    @Test
+    void aSecretGroupFilledByMembersAnOutsiderSeesStillAnswersFull() {
+        groups.register(new Group.Type(
+                "lodge", "Lodge", 2, List.of("member", "chief"), false, true, 0, 0, true, Map.of(), true));
+        String lodge = groups.create(ANA, "lodge", "Lodge").value().id();
+        groups.invite(ANA, lodge, BO).value();
+        groups.accept(BO, lodge).value();
+        groups.open(ANA, lodge, true).value();
+
+        assertThat(groups.request(CY, lodge).error().code()).isEqualTo("Group.Full");
+    }
 }

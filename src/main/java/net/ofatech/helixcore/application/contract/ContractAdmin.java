@@ -181,11 +181,14 @@ public final class ContractAdmin {
     /** A line about saved entries that could not be read; empty when there are none. */
     public String damaged() {
         int count = contracts.damaged();
-        return count == 0
-                ? ""
-                : "Entries in contracts.json that could not be read: " + count
-                        + ". They stay in the file and nothing uses them until someone repairs them."
-                        + " A deal that should stop a faction's war or a group joining one may be among them.";
+        String lost = contracts.setAside();
+        if (count == 0) {
+            return lost;
+        }
+        return (lost.isEmpty() ? "" : lost + " ")
+                + "Entries in contracts.json that could not be read: " + count
+                + ". They stay in the file and nothing uses them until someone repairs them."
+                + " A deal that should stop a faction's war or a group joining one may be among them.";
     }
 
     /** Whether a move has waited too long for the server's answer or for its player to be saved. */

@@ -24,6 +24,9 @@ public interface ContractsApi {
     /** @return how many entries in the saved contracts cannot be read, for admins */
     int damaged();
 
+    /** @return a line saying contracts.json could not be read and what its copy is called; empty otherwise */
+    String setAside();
+
     /**
      * Proposes a contract. Both groups still have to sign it, the offering one too.
      *

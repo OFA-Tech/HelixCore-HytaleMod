@@ -309,7 +309,9 @@ class JsonGroupStoreTest {
             saves.restart();
             saves.file(file, JsonGroupStore.FORMAT).write(broken);
             open().load();
-            open().load();
+            var again = open();
+            again.load();
+            again.save(SavedGroups.EMPTY);
         }
 
         try (var files = Files.list(folder)) {
@@ -321,14 +323,15 @@ class JsonGroupStoreTest {
         }
     }
 
-    @Test
-    void aFileWithNoCopyMadeOfItIsNotSavedOver() {
+    @ParameterizedTest
+    @ValueSource(strings = {"{ broken", "[1]"})
+    void aFileWithNoCopyMadeOfItIsNotSavedOver(String broken) {
         List<String> written = new ArrayList<>();
         Save save = (Save) Proxy.newProxyInstance(
                 getClass().getClassLoader(),
                 new Class<?>[] {Save.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "read" -> Optional.of("{ broken");
+                    case "read" -> Optional.of(broken);
                     case "state" -> Save.State.CURRENT;
                     default -> {
                         written.add(method.getName());
@@ -577,5 +580,78 @@ class JsonGroupStoreTest {
         older.save(SavedGroups.EMPTY);
 
         assertThat(file).hasContent(newer);
+    }
+
+    @Test
+    void aDamagedWaitingEntryInCapitalsIsNotWrittenTwice() throws IOException {
+        UUID dee = UUID.fromString("abcdefab-0000-0000-0000-00000000000d");
+        saves.file(file, JsonGroupStore.FORMAT)
+                .write("{\"groups\":[],\"waiting\":{\"%s\":7}}"
+                        .formatted(dee.toString().toUpperCase()));
+        store.load();
+
+        store.save(new SavedGroups(List.of(), List.of(), Map.of(dee, new Waiting(Set.of("war"), 0))));
+
+        assertThat(Files.readString(file).toLowerCase()).containsOnlyOnce(dee.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"\"relations\":{\"odd\":\"by hand\"}", "\"waiting\":[\"by hand\"]", "\"factions\":\"by hand\""})
+    void aPartOfTheWrongShapeIsKeptAndDoesNotCostTheGroups(String part) throws IOException {
+        written(part);
+
+        SavedGroups loaded = store.load();
+        assertThat(loaded.groups()).extracting(Group::id).containsExactly("g1", "g2");
+        store.save(loaded);
+
+        assertThat(file).content().contains("by hand");
+        assertThat(restarted().load().groups()).hasSize(2);
+        assertThat(file).content().contains("by hand");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{ broken", "[1]"})
+    void theAdminsAreToldTheNameOfTheCopyUntilTheRestart(String broken) throws IOException {
+        Path other = folder.resolve("contracts.json");
+        for (Path each : new Path[] {file, other}) {
+            // A save takes only JSON; what is not is put there by hand.
+            if (broken.startsWith("[")) {
+                saves.file(each, each == file ? JsonGroupStore.FORMAT : JsonContractStore.FORMAT)
+                        .write(broken);
+            } else {
+                Files.writeString(each, broken);
+            }
+        }
+        var contracts =
+                new JsonContractStore(saves.file(other, JsonContractStore.FORMAT), other, (message, cause) -> {});
+
+        store.load();
+        contracts.load();
+
+        String copy = broken.startsWith("[") ? ".broken" : "damaged saves";
+        assertThat(store.setAside()).contains("groups.json could not be read", copy);
+        assertThat(contracts.setAside()).contains("contracts.json could not be read", copy);
+        store.save(SavedGroups.EMPTY);
+        contracts.save(SavedContracts.EMPTY);
+        var next = restarted();
+        next.load();
+        assertThat(next.setAside()).isEmpty();
+    }
+
+    @Test
+    void theGroupServiceAnswersWhileTheFileIsBeingWritten() throws Exception {
+        written("\"relations\":[]");
+        GroupService groups = service();
+
+        synchronized (store) {
+            CompletableFuture.runAsync(() -> {
+                        groups.damaged();
+                        groups.waiting(PlayerId.of(BO));
+                        groups.wars();
+                        groups.of(PlayerId.of(BO));
+                    })
+                    .get(5, TimeUnit.SECONDS);
+        }
     }
 }

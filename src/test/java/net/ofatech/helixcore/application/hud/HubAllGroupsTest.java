@@ -97,6 +97,14 @@ class HubAllGroupsTest {
     }
 
     @Test
+    void theDamagedCardNamesTheCopiesOfFilesThatCouldNotBeRead() {
+        world.groupStore.setAside = "groups.json is in groups.json.broken.";
+        world.store.setAside = "contracts.json is in contracts.json.broken-2.";
+
+        assertThat(card("Damaged entries").body()).contains("groups.json.broken", "contracts.json.broken-2");
+    }
+
+    @Test
     void damagedEntriesHaveACard() {
         assertThat(cards(CY)).noneMatch(shown -> shown.title().equals("Damaged entries"));
         world.store.damaged = 2;
@@ -209,5 +217,17 @@ class HubAllGroupsTest {
                 .doesNotContain("ended groups");
         world.groupStore.nameless = true;
         assertThat(card("Damaged entries").body()).contains("Contracts of ended groups wait");
+    }
+
+    @Test
+    void theAdminsSecondPressAsksAgainAfterTheDealWasSigned() {
+        world.peace("", "");
+        var session = new HubSession(CY, List.of(tab));
+        String end = card("Non-aggression").action();
+        session.act(end);
+        world.contracts.sign(ANA, world.ana, world.latest().id()).value();
+
+        assertThat(session.act(end).notice()).contains("again");
+        assertThat(world.latest().state()).isNotEqualTo(State.CANCELLED);
     }
 }

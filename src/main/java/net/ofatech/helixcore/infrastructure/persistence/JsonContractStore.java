@@ -36,6 +36,7 @@ public final class JsonContractStore implements ContractStore {
 
     private volatile int left;
     private boolean uncopied;
+    private volatile String setAside = "";
     private boolean failureTold;
     private volatile boolean kept = true;
     private volatile boolean unread;
@@ -59,6 +60,7 @@ public final class JsonContractStore implements ContractStore {
         deals = List.of();
         left = 0;
         uncopied = false;
+        setAside = "";
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         kept = switch (save.state()) {
@@ -66,6 +68,11 @@ public final class JsonContractStore implements ContractStore {
             default -> true;
         };
         unread = !kept || save.state() == Save.State.DAMAGED;
+        if (save.state() == Save.State.DAMAGED) {
+            // ControlCore names the copy it made itself; a mod is not told it.
+            setAside = file.getFileName()
+                    + " could not be read; ControlCore moved it aside and lists the copy with its damaged saves.";
+        }
         if (json.isEmpty()) {
             return SavedContracts.EMPTY;
         }
@@ -84,7 +91,9 @@ public final class JsonContractStore implements ContractStore {
             lastMove = all.has("lastMove") ? all.get("lastMove").getAsLong() : 0;
         } catch (RuntimeException e) {
             unread = true;
-            uncopied = !SafeFile.keepBroken(file, e);
+            Optional<Path> copy = SafeFile.keepBroken(file, e);
+            uncopied = copy.isEmpty();
+            setAside = SafeFile.said(file, copy);
             kept &= !uncopied;
             errors.accept("Could not read the contracts in " + file + "; starting with none", e);
             return SavedContracts.EMPTY;
@@ -137,6 +146,11 @@ public final class JsonContractStore implements ContractStore {
         }
         failureTold = !kept;
         return kept;
+    }
+
+    @Override
+    public String setAside() {
+        return setAside;
     }
 
     @Override

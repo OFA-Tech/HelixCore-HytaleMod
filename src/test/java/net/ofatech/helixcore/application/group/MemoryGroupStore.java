@@ -57,9 +57,19 @@ public final class MemoryGroupStore implements GroupStore {
     public int heldFactions;
     public boolean nameless;
 
+    public String setAside = "";
+    public Runnable afterHeldWars = () -> {};
+
+    @Override
+    public String setAside() {
+        return setAside;
+    }
+
     @Override
     public java.util.Map<String, Set<String>> heldWars() {
-        return heldWars;
+        var now = java.util.Map.copyOf(heldWars);
+        afterHeldWars.run();
+        return now;
     }
 
     @Override

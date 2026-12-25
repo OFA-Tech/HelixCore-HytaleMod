@@ -43,10 +43,11 @@ public interface GroupsApi {
      *
      * @param groups saved groups that cannot be read
      * @param factions saved factions that are damaged or wait for a damaged group
+     * @param setAside a line saying groups.json could not be read and what its copy is called; empty otherwise
      * @param endedGroupsWait whether any group may be among the unread ones, so none is taken to be gone and
      *     contracts of ended groups wait
      */
-    record Damaged(int groups, int factions, int waiting, boolean endedGroupsWait) {}
+    record Damaged(int groups, int factions, int waiting, boolean endedGroupsWait, String setAside) {}
 
     Damaged damaged();
 
