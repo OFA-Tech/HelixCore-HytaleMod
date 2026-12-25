@@ -188,7 +188,8 @@ class ContractServiceTest {
         contracts.sign(BO, bo, id);
         pact("Pact");
 
-        assertThat(new ContractWords(contracts, groups).brokenByWar(dee, ana)).contains("Bo Clan");
+        assertThat(new ContractWords(contracts, groups).brokenByWar(PlayerId.of(java.util.UUID.randomUUID()), dee, ana))
+                .contains("Bo Clan");
     }
 
     @Test

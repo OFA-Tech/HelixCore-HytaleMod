@@ -244,25 +244,37 @@ public final class ContractWords {
     }
 
     /** What a war between two groups would break. */
-    public String brokenByWar(String mine, String theirs) {
+    public String brokenByWar(PlayerId reader, String mine, String theirs) {
         List<Group> enemies = groups.groupsOf(groups.sideId(theirs));
         return contracts.of(mine).stream()
                 .filter(contract -> contract.state() == State.SIGNED
                         && contract.offer().term().equals(Contract.NON_AGGRESSION)
                         && enemies.stream()
                                 .anyMatch(enemy -> contract.sideOf(enemy.id()).isPresent()))
-                .map(contract -> " It breaks your non-aggression contract with " + other(contract, mine)
-                        + contract.offer().owed().stream()
-                                .filter(owed -> contract.sideOf(mine)
-                                        .filter(side -> side == owed.side())
-                                        .isPresent())
-                                .map(owed -> ", and your deposit of " + items(owed.count(), owed) + " goes to them")
-                                .collect(Collectors.joining())
-                        + ".")
+                .map(contract -> " "
+                        + Refusals.said(
+                                reader,
+                                Text.key(
+                                                "helixcore.news.breaks",
+                                                "It breaks your non-aggression contract with {name}{deposit}.")
+                                        .with(
+                                                "name",
+                                                other(contract, mine),
+                                                "deposit",
+                                                contract.offer().owed().stream()
+                                                        .filter(owed -> contract.sideOf(mine)
+                                                                .filter(side -> side == owed.side())
+                                                                .isPresent())
+                                                        .map(owed -> Refusals.said(
+                                                                reader,
+                                                                Text.key(
+                                                                                "helixcore.news.lose_deposit",
+                                                                                ", and your deposit of {items} goes to them")
+                                                                        .with("items", items(owed.count(), owed))))
+                                                        .collect(Collectors.joining()))))
                 .collect(Collectors.joining());
     }
 
-    /** How many stacks a player can collect now: for that group if they may, and their own. */
     public int waiting(PlayerId player, String groupId) {
         int own = waitingIn(SavedContracts.ofPlayer(player.value()));
         return groups.may(player, groupId, Group.Permission.CONTRACTS) ? own + waitingFor(groupId) : own;

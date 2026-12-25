@@ -9,10 +9,8 @@ application/ability/DiscoveryService.java 3
 application/action/ActionService.java 4
 application/action/RiteService.java 10
 application/contract/ContractAdmin.java 19
-application/contract/ContractNews.java 8
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9
-application/contract/ContractWords.java 3
 application/contract/ItemTransfers.java 5
 application/creature/CreatureMemoryService.java 1
 application/creature/CreatureService.java 1
@@ -20,12 +18,10 @@ application/creature/EncounterService.java 4
 application/creature/NpcService.java 2
 application/genetics/GeneticsService.java 8
 application/group/BondService.java 6
-application/group/DiplomacyCommands.java 3
 application/group/FactionCommands.java 5
 application/group/Factions.java 10
 application/group/GroupService.java 3
 application/group/GroupSettings.java 7
-application/group/RelationNews.java 15
 application/group/WarSettings.java 7
 application/hud/WheelSession.java 14
 application/item/EquipmentService.java 27

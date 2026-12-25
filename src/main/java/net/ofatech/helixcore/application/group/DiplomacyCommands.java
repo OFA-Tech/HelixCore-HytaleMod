@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
-import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -36,7 +35,7 @@ public final class DiplomacyCommands {
     private final Predicate<PlayerId> pvp;
     private final Clock clock;
     private volatile BiFunction<PlayerId, Text, String> words = (player, text) -> text.fallbackText();
-    private volatile BinaryOperator<String> warCost = (mine, theirs) -> "";
+    private volatile WarCost warCost = (reader, mine, theirs) -> "";
     private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
     private final Confirmations confirmations;
     private volatile BiFunction<PlayerId, String, String> disbanding = (player, groupId) -> "";
@@ -61,10 +60,13 @@ public final class DiplomacyCommands {
         words = translator;
     }
 
-    /**
-     * @param cost tells what else a war of the first group against the second would break, by their ids
-     */
-    public void warCost(BinaryOperator<String> cost) {
+    /** What a war would break, in the reader's words; empty if nothing. */
+    @FunctionalInterface
+    public interface WarCost {
+        String of(PlayerId reader, String mine, String theirs);
+    }
+
+    public void warCost(WarCost cost) {
         warCost = cost;
     }
 
@@ -241,7 +243,7 @@ public final class DiplomacyCommands {
                     player,
                     Text.key("helixcore.command.who_against", "{name} against {other}")
                             .with("name", side(mine), "other", side(theirs.id())));
-            String does = ends + warCost.apply(mine, theirs.id())
+            String does = ends + warCost.of(player, mine, theirs.id())
                     + " "
                     + say(
                             player,
@@ -409,10 +411,6 @@ public final class DiplomacyCommands {
                                 reader,
                                 Text.key("helixcore.diplomacy.in_hours", "in {number} hours")
                                         .with("number", hours));
-    }
-
-    static String starting(long hours) {
-        return hours < 1 ? "at once" : hours == 1 ? "in 1 hour" : "in " + hours + " hours";
     }
 
     private long now() {

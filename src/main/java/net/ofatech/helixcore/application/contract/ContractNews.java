@@ -3,7 +3,9 @@ package net.ofatech.helixcore.application.contract;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.ContractsApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.RelationNews;
 import net.ofatech.helixcore.domain.model.contract.Contract;
@@ -13,8 +15,6 @@ import net.ofatech.helixcore.domain.model.group.Group;
 
 /** Tells the members who may sign contracts, and are online, what happens to those of their group. */
 public final class ContractNews {
-
-    private static final String COLLECT = "Items are waiting: use /hx-contract-collect.";
 
     private final ContractService contracts;
     private final GroupService groups;
@@ -41,7 +41,14 @@ public final class ContractNews {
                 Side by = contract.offer().offeredBy();
                 tell(
                         contract.parties().get(by.other()),
-                        (member, group) -> words.other(contract, group) + " offers: " + words.terms(member, contract));
+                        (member, group) -> Refusals.said(
+                                member,
+                                Text.key("helixcore.news.offers", "{name} offers: {terms}")
+                                        .with(
+                                                "name",
+                                                words.other(contract, group),
+                                                "terms",
+                                                words.terms(member, contract))));
             }
             // Handing something in is not in the history.
             case CHANGED -> {
@@ -50,7 +57,14 @@ public final class ContractNews {
                     both(contract, member -> contract.history().size() == 1 ? words.status(member, contract) : last);
                 }
             }
-            case SIGNED -> both(contract, member -> "Both groups signed it. It counts from now on.");
+            case SIGNED ->
+                both(
+                        contract,
+                        member -> Refusals.said(
+                                member,
+                                Text.key(
+                                        "helixcore.news.both_signed",
+                                        "Both groups signed it. It counts from now on.")));
             case PROGRESS -> {
                 // Too often for a toast; the Group tab shows it.
             }
@@ -59,11 +73,13 @@ public final class ContractNews {
                     boolean waits = words.waitingFor(party.groupId()) > 0;
                     tell(
                             party,
-                            (member, group) ->
-                                    words.title(member, contract, group) + ": " + last + (waits ? " " + COLLECT : ""));
+                            (member, group) -> words.title(member, contract, group)
+                                    + ": "
+                                    + last
+                                    + (waits ? " " + collect(member) : ""));
                     PlayerId owner = PlayerId.of(party.owner());
                     if (groups.gone(party.groupId()) && words.waiting(owner, "") > 0) {
-                        teller.tell(owner, "Contract", COLLECT);
+                        teller.tell(owner, title(owner), collect(owner));
                     }
                 }
             }
@@ -81,18 +97,33 @@ public final class ContractNews {
         groups.onlineIn(party.groupId()).stream()
                 .map(PlayerId::of)
                 .filter(member -> groups.may(member, party.groupId(), Group.Permission.CONTRACTS))
-                .forEach(member -> teller.tell(member, "Contract", text.apply(member, party.groupId())));
+                .forEach(member -> teller.tell(member, title(member), text.apply(member, party.groupId())));
     }
 
     /** Tells a player who joined the server where items wait for them. */
     public void joined(PlayerId player) {
         for (Group group : groups.all(player)) {
             if (groups.may(player, group.id(), Group.Permission.CONTRACTS) && words.waitingFor(group.id()) > 0) {
-                teller.tell(player, "Contract", "For " + group.name() + ": " + COLLECT);
+                teller.tell(
+                        player,
+                        title(player),
+                        Refusals.said(
+                                player,
+                                Text.key("helixcore.news.for_group", "For {name}: {news}")
+                                        .with("name", group.name(), "news", collect(player))));
             }
         }
         if (words.waiting(player, "") > 0) {
-            teller.tell(player, "Contract", COLLECT);
+            teller.tell(player, title(player), collect(player));
         }
+    }
+
+    private static String title(PlayerId reader) {
+        return Refusals.said(reader, Text.key("helixcore.news.contract", "Contract"));
+    }
+
+    private static String collect(PlayerId reader) {
+        return Refusals.said(
+                reader, Text.key("helixcore.news.collect", "Items are waiting: use /hx-contract-collect."));
     }
 }
