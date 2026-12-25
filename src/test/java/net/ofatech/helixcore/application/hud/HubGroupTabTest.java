@@ -96,6 +96,11 @@ class HubGroupTabTest {
         press(ANA, "Ana Clan");
         assertThat(press(ANA, "Peace offered by Cy Clan")).contains("Cy Clan");
         assertThat(groups.wars()).isEmpty();
+
+        groups.offer(ANA, ana, other, net.ofatech.helixcore.domain.model.group.Relation.Kind.ALLY);
+        press(cy, "Alliance offered by Pact");
+
+        assertThat(groups.between(other, ana)).isPresent();
     }
 
     @Test
