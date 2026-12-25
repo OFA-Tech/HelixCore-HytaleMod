@@ -553,6 +553,9 @@ class HiddenMembershipTest {
         groups.invite(ANA, lodge, CY).value();
         groups.open(ANA, lodge, true).value();
         groups.accept(BO, lodge).value();
+        assertThat(groups.request(CY, lodge).error().code())
+                .as("full to be seen")
+                .isEqualTo("Group.Full");
         groups.hide(BO, lodge, true).value();
 
         assertThat(groups.accept(CY, lodge).error().code()).isEqualTo("Group.Refused");
@@ -627,5 +630,21 @@ class HiddenMembershipTest {
         assertThat(group("g1").mains()).doesNotContainKey(BO.value());
         assertThat(groups.waiting(BO)).isPresent();
         assertThat(groups.waitingText(BO).orElseThrow()).contains("cannot be read");
+    }
+
+    @Test
+    void theWarOfAFactionWithNoGroupLeftStillKeepsItsWaiterWaiting() {
+        String war = "faction:gone|g2|5";
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                List.of(),
+                List.of(new Relation("faction:gone", "g2", Relation.Kind.WAR, 5, "g2", 90, Map.of())),
+                Map.of(BO.value(), new net.ofatech.helixcore.domain.model.group.Waiting(Set.of(war), 1)),
+                List.of(new net.ofatech.helixcore.domain.model.group.Faction(
+                        "faction:gone", "Gone", "nobody", Map.of("nobody", 1L, "nobody-else", 2L))));
+
+        groups = service();
+        groups.tick();
+
+        assertThat(groups.waiting(BO)).isPresent();
     }
 }

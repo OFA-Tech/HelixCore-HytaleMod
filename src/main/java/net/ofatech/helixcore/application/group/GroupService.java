@@ -1049,7 +1049,6 @@ public final class GroupService implements GroupsApi {
                 .map(Relation::id)
                 .collect(Collectors.toCollection(HashSet::new));
         // Those against a side that cannot be read count too.
-        wars.addAll(store.heldWars().getOrDefault(groupId, Set.of()));
         wars.addAll(store.heldWars().getOrDefault(sideId(groupId), Set.of()));
         return wars;
     }

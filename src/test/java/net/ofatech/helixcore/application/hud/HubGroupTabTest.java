@@ -133,6 +133,7 @@ class HubGroupTabTest {
         var session = new HubSession(ANA, List.of(tab));
         String join = card(ANA, "Offer: Pact").action();
 
+        assertThat(tab.confirmed(ANA, join, "what was shown before")).contains("again");
         session.act(join);
         assertThat(groups.factions().all()).isEmpty();
         session.act(join);
