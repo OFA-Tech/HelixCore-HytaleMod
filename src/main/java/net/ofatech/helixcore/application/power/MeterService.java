@@ -68,21 +68,29 @@ public final class MeterService implements MetersApi {
 
     /** Called for every signal fired. */
     public void onSignal(PlayerId player, String signal, int amount) {
+        List<Runnable> steps = new java.util.ArrayList<>();
         for (Meter meter : meters.values()) {
             Double gain = meter.gains().get(signal);
-            if (gain != null && amount > 0 && powers.energies(player).contains(meter.energy())) {
-                energies.add(player, meter.energy(), gain * amount);
-                gained.put(key(player, meter), clock.millis());
-                check(player, meter, false);
+            if (gain != null && amount > 0) {
+                steps.add(() -> {
+                    if (powers.energies(player).contains(meter.energy())) {
+                        energies.add(player, meter.energy(), gain * amount);
+                        gained.put(key(player, meter), clock.millis());
+                        check(player, meter, false);
+                    }
+                });
             }
         }
+        Later.all(steps);
     }
 
     /** Starts watching a player who joined. */
     public void load(PlayerId player) {
         online.add(player);
         // The bar was saved: what it already reached gives again, without its notice and actions.
-        meters.values().forEach(meter -> check(player, meter, true));
+        Later.all(meters.values().stream()
+                .<Runnable>map(meter -> () -> check(player, meter, true))
+                .toList());
     }
 
     /** Drops what is kept for a player who left; their bars stay where they were. */
@@ -95,19 +103,22 @@ public final class MeterService implements MetersApi {
     /** Called every second: drains the bars of idle players. */
     public void tick() {
         long now = clock.millis();
+        List<Runnable> steps = new java.util.ArrayList<>();
         for (PlayerId player : online) {
-            Set<String> has = powers.energies(player);
             for (Meter meter : meters.values()) {
-                if (!has.contains(meter.energy())) {
-                    continue;
-                }
-                long idle = now - gained.getOrDefault(key(player, meter), 0L);
-                if (meter.decayPerSecond() > 0 && idle >= meter.decayAfter().toMillis()) {
-                    energies.add(player, meter.energy(), -meter.decayPerSecond());
-                }
-                check(player, meter, false);
+                steps.add(() -> {
+                    if (!powers.energies(player).contains(meter.energy())) {
+                        return;
+                    }
+                    long idle = now - gained.getOrDefault(key(player, meter), 0L);
+                    if (meter.decayPerSecond() > 0 && idle >= meter.decayAfter().toMillis()) {
+                        energies.add(player, meter.energy(), -meter.decayPerSecond());
+                    }
+                    check(player, meter, false);
+                });
             }
         }
+        Later.all(steps);
     }
 
     // Does what the thresholds say for the ones the bar just rose to or fell under.
@@ -116,10 +127,10 @@ public final class MeterService implements MetersApi {
         List<Runnable> later = new java.util.ArrayList<>();
         try (var _ = Later.hold()) {
             synchronized (above) {
-                mark(player, meter, quiet, later);
+                Later.guarded(() -> mark(player, meter, quiet, later));
             }
+            later.forEach(Later::run);
         }
-        later.forEach(Runnable::run);
     }
 
     private void mark(PlayerId player, Meter meter, boolean quiet, List<Runnable> later) {

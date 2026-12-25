@@ -85,8 +85,8 @@ public final class AfflictionService implements AfflictionsApi {
                 save(player, state(player).with(afflictionId, clock.millis()));
                 step(player, afflictions.get(afflictionId), false);
             }
+            drain();
         }
-        drain();
         return true;
     }
 
@@ -130,10 +130,10 @@ public final class AfflictionService implements AfflictionsApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 online.add(player);
-                afflictions.values().forEach(affliction -> step(player, affliction, true));
+                afflictions.values().forEach(affliction -> Later.guarded(() -> step(player, affliction, true)));
             }
+            drain();
         }
-        drain();
     }
 
     /**
@@ -159,11 +159,11 @@ public final class AfflictionService implements AfflictionsApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 for (PlayerId player : online) {
-                    afflictions.values().forEach(affliction -> step(player, affliction, false));
+                    afflictions.values().forEach(affliction -> Later.guarded(() -> step(player, affliction, false)));
                 }
             }
+            drain();
         }
-        drain();
     }
 
     // Runs what the stages entered asked for, outside the lock: an action may fire a signal, and whoever
@@ -174,7 +174,7 @@ public final class AfflictionService implements AfflictionsApi {
             run = List.copyOf(later);
             later.clear();
         }
-        run.forEach(Runnable::run);
+        run.forEach(Later::run);
     }
 
     private void step(PlayerId player, Affliction affliction, boolean quiet) {

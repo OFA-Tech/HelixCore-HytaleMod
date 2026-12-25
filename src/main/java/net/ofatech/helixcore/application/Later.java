@@ -38,6 +38,17 @@ public final class Later implements AutoCloseable {
         }
     }
 
+    /** Runs a step of a round now. What it throws is thrown once everything held has run; only with a hold. */
+    public static void guarded(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException | LinkageError e) {
+            run(() -> {
+                throw e;
+            });
+        }
+    }
+
     /** Runs every step, also after one failed. What failed is thrown once they all ran. */
     public static void all(List<Runnable> steps) {
         try (var _ = hold()) {

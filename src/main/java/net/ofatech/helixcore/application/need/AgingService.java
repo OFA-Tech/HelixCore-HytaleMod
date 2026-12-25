@@ -118,14 +118,14 @@ public final class AgingService implements AgingApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 for (Aging aging : agings.values()) {
-                    step(player, aging, today, later);
+                    Later.guarded(() -> step(player, aging, today, later));
                 }
             }
-        }
-        // Outside the lock: an action may fire a signal that comes back here.
-        later.forEach(Runnable::run);
-        if (!items.isEmpty() && seconds.merge(player, 1, Integer::sum) % ITEMS_EVERY_SECONDS == 0) {
-            inventory.age(player, items.all(), today);
+            // Outside the lock: an action may fire a signal that comes back here.
+            later.forEach(Later::run);
+            if (!items.isEmpty() && seconds.merge(player, 1, Integer::sum) % ITEMS_EVERY_SECONDS == 0) {
+                Later.run(() -> inventory.age(player, items.all(), today));
+            }
         }
     }
 
@@ -156,12 +156,10 @@ public final class AgingService implements AgingApi {
             if (!reached.notice().isEmpty()) {
                 Later.run(() -> notices.post(player, aging.name(), reached.notice()));
             }
-            later.add(() -> {
-                signal.accept(player, "aged:" + aging.id() + ":" + reached.name());
-                if (!reached.onEnter().isEmpty()) {
-                    actions.accept(player, reached.onEnter());
-                }
-            });
+            later.add(() -> signal.accept(player, "aged:" + aging.id() + ":" + reached.name()));
+            if (!reached.onEnter().isEmpty()) {
+                later.add(() -> actions.accept(player, reached.onEnter()));
+            }
         }
         Long before = given.put(key, age);
         if (before == null || before != age) {
