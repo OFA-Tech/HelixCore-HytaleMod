@@ -276,7 +276,8 @@ public final class FactionCommands {
         return "You are in no group called " + groupName + ".";
     }
 
-    private String refused(PlayerId player, Error error) {
+    /** Why the player was refused, in their language. */
+    public String refused(PlayerId player, Error error) {
         return words.apply(player, error.message());
     }
 

@@ -326,4 +326,30 @@ class HubGroupTabTest {
         assertThat(card(BO, "Night Coven").body()).contains("everybody will see");
         assertThat(titles(ANA)).doesNotContain("Membership of Night Coven");
     }
+
+    @Test
+    void aRefusedButtonAnswersInThePlayersLanguage() {
+        var marked = new net.ofatech.helixcore.application.group.FactionCommands(
+                groups,
+                new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                        groups, p -> true, java.time.Clock.systemUTC()),
+                (p, words) -> "[" + words.key().orElse("") + "]",
+                java.time.Clock.systemUTC());
+        var contracts = new net.ofatech.helixcore.application.contract.ContractService(
+                TestTables.fresh(),
+                new net.ofatech.helixcore.application.contract.MemoryContractStore(),
+                groups,
+                java.time.Clock.systemUTC(),
+                (one, other) -> false);
+        var tab = HubTabs.group(
+                groups,
+                contracts,
+                new net.ofatech.helixcore.application.contract.ContractWords(contracts, groups),
+                null,
+                marked,
+                id -> "x");
+
+        assertThat(tab.act(BO, "group-disband|" + party)).isEqualTo("[helixcore.refusal.group_not_owner]");
+        assertThat(tab.act(BO, "relation-end|" + party + "|" + pack)).startsWith("[helixcore.refusal.");
+    }
 }

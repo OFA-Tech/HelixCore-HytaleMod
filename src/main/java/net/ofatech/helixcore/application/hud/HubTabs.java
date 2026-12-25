@@ -434,7 +434,7 @@ public final class HubTabs {
                     String[] parts = action.split("\\|");
                     String id = parts[1];
                     if (parts[0].startsWith("relation-")) {
-                        return relationAct(groups, player, parts);
+                        return relationAct(groups, factions, player, parts);
                     }
                     switch (parts[0]) {
                         case "contract-collect":
@@ -457,15 +457,26 @@ public final class HubTabs {
                             groups.find(id)
                                     .map(one -> factions.hide(player, one, parts[0].equals("group-hide")))
                                     .orElse("");
-                        case "group-select" -> said(groups.select(player, id), group -> group.name() + " is selected.");
+                        case "group-select" ->
+                            told(factions, player, groups.select(player, id), group -> group.name() + " is selected.");
                         case "group-main" ->
-                            said(groups.main(player, id), group -> group.name() + " is your main group now.");
+                            told(
+                                    factions,
+                                    player,
+                                    groups.main(player, id),
+                                    group -> group.name() + " is your main group now.");
                         case "group-accept" ->
-                            said(groups.accept(player, id), group -> "You joined " + group.name() + ".");
+                            told(
+                                    factions,
+                                    player,
+                                    groups.accept(player, id),
+                                    group -> "You joined " + group.name() + ".");
                         case "group-approve", "group-refuse" -> {
                             UUID asked = UUID.fromString(parts[2]);
                             boolean approve = parts[0].equals("group-approve");
-                            yield said(
+                            yield told(
+                                    factions,
+                                    player,
                                     groups.answer(player, id, PlayerId.of(asked), approve),
                                     group -> names.apply(asked)
                                             // Not "joined": the same answer has to do when the player cannot.
@@ -473,8 +484,9 @@ public final class HubTabs {
                                             + group.name() + ".");
                         }
                         case "group-disband" ->
-                            said(groups.disband(player, id), group -> group.name() + " is no more.");
-                        default -> said(groups.leave(player, id), group -> "You left " + group.name() + ".");
+                            told(factions, player, groups.disband(player, id), group -> group.name() + " is no more.");
+                        default ->
+                            told(factions, player, groups.leave(player, id), group -> "You left " + group.name() + ".");
                     };
                 });
     }
@@ -608,12 +620,13 @@ public final class HubTabs {
         return cards;
     }
 
-    private static String relationAct(GroupService groups, PlayerId player, String[] parts) {
+    private static String relationAct(GroupService groups, FactionCommands factions, PlayerId player, String[] parts) {
         String mine = parts[1];
         String other = parts[2];
         String name = groups.sideName(groups.sideId(other));
         return switch (parts[0]) {
-            case "relation-end" -> said(groups.end(player, mine, other), ended -> name + " and you are neutral now.");
+            case "relation-end" ->
+                told(factions, player, groups.end(player, mine, other), ended -> name + " and you are neutral now.");
             case "relation-share" -> {
                 Relation.Benefit benefit = Relation.Benefit.valueOf(parts[3]);
                 Set<Relation.Benefit> ticked = new HashSet<>();
@@ -624,7 +637,9 @@ public final class HubTabs {
                 if (!stops) {
                     ticked.add(benefit);
                 }
-                yield said(
+                yield told(
+                        factions,
+                        player,
                         groups.benefits(player, mine, other, ticked),
                         shared -> stops ? "No longer shared with " + name + "." : "Shared with " + name + ".");
             }
@@ -636,7 +651,9 @@ public final class HubTabs {
                     case ALLY -> "allies";
                     case RIVAL, WAR -> "at peace";
                 };
-                yield said(
+                yield told(
+                        factions,
+                        player,
                         kind == Relation.Kind.WAR
                                 ? groups.peace(player, mine, other)
                                 : groups.offer(player, mine, other, kind),
@@ -1310,6 +1327,12 @@ public final class HubTabs {
                                     designs.choose(player, parts[1]),
                                     now -> "Your construct is now " + now.name() + ".");
                 });
+    }
+
+    // A group's refusal, in the player's language.
+    private static <T> String told(
+            FactionCommands factions, PlayerId player, Result<T> result, Function<T, String> success) {
+        return result.isSuccess() ? success.apply(result.value()) : factions.refused(player, result.error());
     }
 
     private static <T> String said(Result<T> result, Function<T, String> success) {

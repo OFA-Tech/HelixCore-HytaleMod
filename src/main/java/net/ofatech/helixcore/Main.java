@@ -834,6 +834,7 @@ public final class Main extends JavaPlugin {
             controlCore.notifications().toast(player, "No main group", why, ToastLevel.WARNING, 10);
             controlCore.notifications().message(player, why);
         });
+        groups.words(HytalePlayers::words);
         groups.tellRefused(
                 (player, why) -> controlCore.notifications().toast(player, "Not joined", why, ToastLevel.WARNING, 10));
         RelationNews relationNews = new RelationNews(
@@ -1226,7 +1227,7 @@ public final class Main extends JavaPlugin {
                         .map(group -> groups.select(player, group.id()))
                         .map(done -> done.isSuccess()
                                 ? done.value().name() + " is selected."
-                                : done.error().description())
+                                : HytalePlayers.words(player, done.error().message()))
                         .orElse("You are in no group called " + args.get(0) + "."));
         DiplomacyCommands diplomacy = new DiplomacyCommands(groups, HytalePlayers::pvp, clock);
         diplomacy.words(HytalePlayers::words);
@@ -1248,14 +1249,15 @@ public final class Main extends JavaPlugin {
                                 .map(group -> groups.mainByAdmin(player, group.id()))
                                 .map(done -> done.isSuccess()
                                         ? done.value().name() + " is the main group of " + args.get(0) + " now."
-                                        : done.error().description())
+                                        : HytalePlayers.words(
+                                                admin, done.error().message()))
                                 .orElse(args.get(0) + " is in no group called " + args.get(1) + "."))
                         .orElse("There is no player " + args.get(0) + " online."));
         command("hx-group-create", "Founds a group", null, java.util.List.of("name"), (player, args) -> {
             var made = groups.create(player, args.get(0));
             return made.isSuccess()
                     ? "You founded " + made.value().name() + "."
-                    : made.error().description();
+                    : HytalePlayers.words(player, made.error().message());
         });
         command(
                 "hx-group-invite",
@@ -1278,20 +1280,20 @@ public final class Main extends JavaPlugin {
                             }
                             return sent.isSuccess()
                                     ? "Invited " + args.get(0) + "."
-                                    : sent.error().description();
+                                    : HytalePlayers.words(player, sent.error().message());
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
         command("hx-group-accept", "Joins the group you were invited to", null, java.util.List.of(), (player, args) -> {
             var joined = groups.accept(player);
             return joined.isSuccess()
                     ? "You joined " + joined.value().name() + "."
-                    : joined.error().description();
+                    : HytalePlayers.words(player, joined.error().message());
         });
         command("hx-group-leave", "Leaves your group", null, java.util.List.of(), (player, args) -> {
             var left = groups.leave(player, groups.selectedId(player));
             return left.isSuccess()
                     ? "You left " + left.value().name() + "."
-                    : left.error().description();
+                    : HytalePlayers.words(player, left.error().message());
         });
         groupCommand(
                 "hx-group-kick",
@@ -1364,13 +1366,13 @@ public final class Main extends JavaPlugin {
                     return changed.isSuccess()
                             ? changed.value().name()
                                     + (changed.value().open() ? " takes requests." : " takes no requests.")
-                            : changed.error().description();
+                            : HytalePlayers.words(player, changed.error().message());
                 });
         command("hx-group-disband", "Ends your group", null, java.util.List.of(), (player, args) -> {
             var ended = groups.disband(player, groups.selectedId(player));
             return ended.isSuccess()
                     ? ended.value().name() + " is no more."
-                    : ended.error().description();
+                    : HytalePlayers.words(player, ended.error().message());
         });
         command("hx-summons", "Shows the summons you own", null, java.util.List.of(), (player, args) -> {
             Map<String, Integer> owned = summons.owned(player);
@@ -2921,7 +2923,7 @@ public final class Main extends JavaPlugin {
                             var done = action.apply(player, other);
                             return done.isSuccess()
                                     ? "Done: " + done.value().name() + "."
-                                    : done.error().description();
+                                    : HytalePlayers.words(player, done.error().message());
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
     }

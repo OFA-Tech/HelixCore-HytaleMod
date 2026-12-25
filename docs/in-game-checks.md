@@ -81,3 +81,8 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 | Stopping removes the encounter and what it spawned | Stop the sample in each phase and see the skeleton go | `HytaleEncounters.stop` and `removeSpawned` |
 | The sample's file loads, changes phase at 20% health and pays once at the end | Look for errors about it in the log at start, then fight it to the end | `HelixCore_Sample_Skeleton.json`: compare it with Hytale's `Encounter_Skeleton_Elite` |
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
+
+## Before release
+
+- A native speaker checks the Portuguese and Spanish texts in `Server/Languages/*/helixcore.lang`; the builder wrote
+  them and nobody who speaks them has read them.

@@ -104,6 +104,7 @@ public final class GroupService implements GroupsApi {
     private volatile WarRules warRules = WarRules.DEFAULT;
     private volatile BiConsumer<PlayerId, String> waitingTeller = (player, text) -> {};
     private volatile BiConsumer<PlayerId, String> refusedTeller = (player, text) -> {};
+    private volatile BiFunction<PlayerId, Text, String> words = (player, text) -> text.fallbackText();
     /** The wars whose fighting was told of, by id. */
     private Set<String> fighting;
     /** Players with no main group for now, and those in no group whose daily limit still runs. */
@@ -297,7 +298,10 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Group> create(PlayerId owner, String typeId, String name) {
         Group.Type type = typeId == null ? null : types.get(typeId);
         if (type == null) {
-            return Result.failure(Error.notFound("Group.UnknownType", "There is no kind of group " + typeId + "."));
+            return Result.failure(Error.notFound(
+                    "Group.UnknownType",
+                    Text.key("helixcore.refusal.group_unknown_type", "There is no kind of group {kind}.")
+                            .with("kind", typeId)));
         }
         Optional<Error> full = limitReached(typeId, type, owner.value());
         if (full.isPresent()) {
@@ -305,10 +309,14 @@ public final class GroupService implements GroupsApi {
         }
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.length() < 2 || trimmed.length() > 24) {
-            return Result.failure(Error.validation("Group.BadName", "A group's name has 2 to 24 characters."));
+            return Result.failure(Error.validation(
+                    "Group.BadName",
+                    Text.key("helixcore.refusal.group_bad_name", "A group's name has 2 to 24 characters.")));
         }
         if (factions.named(trimmed)) {
-            return Result.failure(Error.conflict("Group.NameTaken", "A faction is already called that."));
+            return Result.failure(Error.conflict(
+                    "Group.NameTaken",
+                    Text.key("helixcore.refusal.group_name_taken", "A faction is already called that.")));
         }
         Group group = new Group(UUID.randomUUID().toString(), trimmed, type, owner.value(), now());
         entered(group, owner.value());
@@ -343,7 +351,9 @@ public final class GroupService implements GroupsApi {
     @Override
     public synchronized Result<Group> accept(PlayerId invited, String groupId) {
         if (!open(invitations, invited).contains(groupId)) {
-            return Result.failure(Error.notFound("Group.NoInvitation", "You have no invitation to a group."));
+            return Result.failure(Error.notFound(
+                    "Group.NoInvitation",
+                    Text.key("helixcore.refusal.group_no_invitation", "You have no invitation to a group.")));
         }
         Group group = groups.get(groupId);
         Result<Group> room = room(group, invited.value(), true);
@@ -359,7 +369,9 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Group> request(PlayerId player, PlayerId member) {
         Group group = mainOf(member.value());
         return group == null
-                ? Result.failure(Error.notFound("Group.NotInOne", "That player has no main group."))
+                ? Result.failure(Error.notFound(
+                        "Group.NotInOne",
+                        Text.key("helixcore.refusal.group_not_in_one", "That player has no main group.")))
                 : request(player, group.id());
     }
 
@@ -370,7 +382,10 @@ public final class GroupService implements GroupsApi {
             return Result.failure(noSuchGroup());
         }
         if (!group.open()) {
-            return Result.failure(Error.forbidden("Group.Closed", group.name() + " takes no requests to join."));
+            return Result.failure(Error.forbidden(
+                    "Group.Closed",
+                    Text.key("helixcore.refusal.group_closed", "{group} takes no requests to join.")
+                            .with("group", group.name())));
         }
         Result<Group> room = room(group, player.value(), true);
         if (room.isSuccess()) {
@@ -402,7 +417,9 @@ public final class GroupService implements GroupsApi {
             return owned;
         }
         if (!open(requests, requester).contains(groupId)) {
-            return Result.failure(Error.notFound("Group.NoInvitation", "That player has not asked to join."));
+            return Result.failure(Error.notFound(
+                    "Group.NoInvitation",
+                    Text.key("helixcore.refusal.group_no_request", "That player has not asked to join.")));
         }
         requests.get(requester.value()).remove(groupId);
         if (!approve) {
@@ -414,8 +431,11 @@ public final class GroupService implements GroupsApi {
         }
         Optional<Error> full = limitReached(owned.value().type(), type(owned.value()), requester.value());
         if (full.isPresent()) {
-            String why = "You could not join " + owned.value().name() + ". "
-                    + full.get().description();
+            String why = words.apply(
+                            requester,
+                            Text.key("helixcore.refusal.group_join_failed", "You could not join {group}.")
+                                    .with("group", owned.value().name()))
+                    + " " + words.apply(requester, full.get().message());
             if (online.contains(requester.value())) {
                 news.add(() -> hear(List.of(told -> refusedTeller.accept(requester, told)), why));
                 tell();
@@ -513,7 +533,9 @@ public final class GroupService implements GroupsApi {
         int height = rules.height(owned.value().ranks().get(member.value())) + (up ? 1 : -1);
         // The top rank is the owner's alone, and nobody else gives a rank as high as their own.
         if (height < 0 || height >= height(owned.value(), owner)) {
-            return Result.failure(Error.conflict("Group.NoSuchRank", "There is no rank to move them to."));
+            return Result.failure(Error.conflict(
+                    "Group.NoSuchRank",
+                    Text.key("helixcore.refusal.group_no_such_rank", "There is no rank to move them to.")));
         }
         Group next = put(owned.value().withRank(member.value(), rules.ranks().get(height)));
         sync(next);
@@ -705,8 +727,11 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Relation.Offer> offer(
             PlayerId player, String groupId, String otherGroupId, Relation.Kind kind) {
         if (kind != Relation.Kind.PARTNER && kind != Relation.Kind.ALLY) {
-            return Result.failure(
-                    Error.validation("Group.NotOffered", "Only a partnership or an alliance can be offered."));
+            return Result.failure(Error.validation(
+                    "Group.NotOffered",
+                    Text.key(
+                            "helixcore.refusal.group_not_offered",
+                            "Only a partnership or an alliance can be offered.")));
         }
         Result<Group> theirs = other(player, groupId, otherGroupId);
         if (!theirs.isSuccess()) {
@@ -762,8 +787,11 @@ public final class GroupService implements GroupsApi {
             return Result.failure(atWar());
         }
         if (now.get().kind() == Relation.Kind.RIVAL && !now.get().by().equals(sideId(groupId))) {
-            return Result.failure(
-                    Error.forbidden("Group.NotYours", "Only the group that declared the rivalry can end it."));
+            return Result.failure(Error.forbidden(
+                    "Group.NotYours",
+                    Text.key(
+                            "helixcore.refusal.group_not_yours",
+                            "Only the group that declared the rivalry can end it.")));
         }
         unmake(now.get());
         return Result.success(now.get());
@@ -825,7 +853,8 @@ public final class GroupService implements GroupsApi {
         if (!warRules.allowed()
                 || !type(groups.get(groupId)).war()
                 || !type(theirs.value()).war()) {
-            return Result.failure(Error.validation("Group.NoWar", "These groups cannot go to war."));
+            return Result.failure(Error.validation(
+                    "Group.NoWar", Text.key("helixcore.refusal.group_no_war", "These groups cannot go to war.")));
         }
         if (between(groupId, otherGroupId, Relation.Kind.WAR).isPresent()) {
             return Result.failure(atWar());
@@ -838,8 +867,11 @@ public final class GroupService implements GroupsApi {
         long declared =
                 wars().stream().filter(war -> war.by().equals(sideId(groupId))).count();
         if (most > 0 && declared >= most) {
-            return Result.failure(
-                    Error.validation("Group.TooManyWars", "Your group cannot declare another war at the same time."));
+            return Result.failure(Error.validation(
+                    "Group.TooManyWars",
+                    Text.key(
+                            "helixcore.refusal.group_too_many_wars",
+                            "Your group cannot declare another war at the same time.")));
         }
         return theirs;
     }
@@ -1067,6 +1099,13 @@ public final class GroupService implements GroupsApi {
         return allOf(subject.value()).stream()
                 .filter(group -> group.shows(subject.value(), viewer.value()))
                 .toList();
+    }
+
+    /**
+     * @param translator says a refusal in a player's language
+     */
+    public void words(BiFunction<PlayerId, Text, String> translator) {
+        words = Guard.notNull(translator, "translator");
     }
 
     /**
@@ -1328,8 +1367,11 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Group> mainByAdmin(PlayerId player, String groupId) {
         Group group = groups.get(groupId);
         if (group != null && group.hidden().contains(player.value())) {
-            return Result.failure(
-                    Error.conflict("Group.Hidden", "Only the player can make a group they hide their main one."));
+            return Result.failure(Error.conflict(
+                    "Group.Hidden",
+                    Text.key(
+                            "helixcore.refusal.group_hidden",
+                            "Only the player can make a group they hide their main one.")));
         }
         Group main = mainOf(player.value());
         Waiting waits = waiting.get(player.value());
@@ -1626,10 +1668,16 @@ public final class GroupService implements GroupsApi {
     private Result<Group> room(Group group, UUID player, boolean limited) {
         int max = type(group).maxMembers();
         if (max > 0 && group.members().size() >= max) {
-            return Result.failure(Error.conflict("Group.Full", "The group already has " + max + " members."));
+            return Result.failure(Error.conflict(
+                    "Group.Full",
+                    Text.key("helixcore.refusal.group_full", "The group already has {number} members.")
+                            .with("number", max)));
         }
         if (group.ranks().containsKey(player)) {
-            return Result.failure(Error.conflict("Group.AlreadyMember", "Already a member of " + group.name() + "."));
+            return Result.failure(Error.conflict(
+                    "Group.AlreadyMember",
+                    Text.key("helixcore.refusal.group_already_member", "Already a member of {group}.")
+                            .with("group", group.name())));
         }
         Optional<Error> full = limited ? limitReached(group.type(), type(group), player) : Optional.empty();
         if (full.isPresent()) {
@@ -1637,7 +1685,10 @@ public final class GroupService implements GroupsApi {
         }
         // A ban is never explained: the banned must not learn it from a refusal.
         if (group.banned().getOrDefault(player, 0L) > now()) {
-            return Result.failure(Error.forbidden("Group.Refused", "You cannot join " + group.name() + " now."));
+            return Result.failure(Error.forbidden(
+                    "Group.Refused",
+                    Text.key("helixcore.refusal.group_refused", "You cannot join {group} now.")
+                            .with("group", group.name())));
         }
         return Result.success(group);
     }
@@ -1650,13 +1701,19 @@ public final class GroupService implements GroupsApi {
                 && all.stream().filter(group -> group.type().equals(typeId)).count() >= perType) {
             return Optional.of(Error.conflict(
                     "Group.AlreadyInOne",
-                    "Already in " + perType + " of the kind " + type.name() + ", the most there can be; one must be"
-                            + " left first."));
+                    Text.key(
+                                    "helixcore.refusal.group_already_in_one",
+                                    "Already in {number} of the kind {kind}, the most there can be; one must be left first.")
+                            .with("number", perType, "kind", type.name())));
         }
         int perPlayer = limits.perPlayer();
         return perPlayer > 0 && all.size() >= perPlayer
                 ? Optional.of(Error.conflict(
-                        "Group.TooMany", "Already in " + all.size() + " groups; one must be left first."))
+                        "Group.TooMany",
+                        Text.key(
+                                        "helixcore.refusal.group_too_many",
+                                        "Already in {number} groups; one must be left first.")
+                                .with("number", all.size())))
                 : Optional.empty();
     }
 
@@ -1850,11 +1907,15 @@ public final class GroupService implements GroupsApi {
     }
 
     private static Error atWar() {
-        return Error.validation("Group.AtWar", "The groups are at war. Only peace changes that.");
+        return Error.validation(
+                "Group.AtWar",
+                Text.key("helixcore.refusal.group_at_war", "The groups are at war. Only peace changes that."));
     }
 
     private static Error noRelation() {
-        return Error.notFound("Group.NoRelation", "The groups have no such relationship.");
+        return Error.notFound(
+                "Group.NoRelation",
+                Text.key("helixcore.refusal.group_no_relation", "The groups have no such relationship."));
     }
 
     static Error noPermission() {
@@ -1866,7 +1927,8 @@ public final class GroupService implements GroupsApi {
     }
 
     private static Error notOwner() {
-        return Error.forbidden("Group.NotOwner", "Only a group's owner can do that.");
+        return Error.forbidden(
+                "Group.NotOwner", Text.key("helixcore.refusal.group_not_owner", "Only a group's owner can do that."));
     }
 
     // The limit's setting is named after the type in use, which need not be the one just registered.

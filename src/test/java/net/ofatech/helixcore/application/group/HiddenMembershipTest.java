@@ -317,6 +317,8 @@ class HiddenMembershipTest {
     void anApprovalAtTheLimitAnswersTheSameAndOnlyTheAskerIsTold() {
         List<String> told = new ArrayList<>();
         groups.tellRefused((player, why) -> told.add(player.equals(CY) ? why : "somebody else"));
+        // Said in the asker's language.
+        groups.words((player, text) -> player.equals(CY) ? "[" + text.key().orElse("") + "]" : "");
         String mine = groups.create(ANA, "solo", "Ana Solo").value().id();
         groups.open(ANA, mine, true);
         groups.request(CY, mine).value();
@@ -326,7 +328,10 @@ class HiddenMembershipTest {
 
         assertThat(answered.isSuccess()).isTrue();
         assertThat(ids(groups.all(CY))).doesNotContain(mine);
-        assertThat(told).singleElement().asString().contains("Already in 1");
+        assertThat(told)
+                .singleElement()
+                .asString()
+                .isEqualTo("[helixcore.refusal.group_join_failed] [helixcore.refusal.group_already_in_one]");
         assertThat(groups.requests(ANA, mine)).isEmpty();
     }
 

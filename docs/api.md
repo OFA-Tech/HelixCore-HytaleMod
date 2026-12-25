@@ -193,7 +193,7 @@ Groups joined into one. Only group types that can go to war take part. `invite` 
 found a faction with a new name; `accept` takes the offer. Offers are not kept through a restart. A group decides
 itself whether it joins or `leave`s; only the leading group can invite, `remove` and hand over the `lead`. In every
 call the player needs the group's permission for relationships. A faction with one group left ends, and `end` ends
-one for admins. `onChange` tells what happened once it is saved. The faction refusals' `Error.message()` carries a translation
+one for admins. `onChange` tells what happened once it is saved. Group and faction refusals' `Error.message()` carries a translation
 key (`helixcore.refusal.*`, in en-US, pt-BR and es-ES); `description()` stays English.
 
 A faction is one side: wars and relationships are between sides, and only the leading group's members decide them
