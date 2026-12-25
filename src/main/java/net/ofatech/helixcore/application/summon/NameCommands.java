@@ -393,20 +393,14 @@ public final class NameCommands {
                         .with("name", shown(admin, one)));
     }
 
-    /** For admins: every adopted creature and whose it is. */
-    public String adoptedList(PlayerId admin, Function<UUID, String> players) {
+    /** For admins: the adopted creatures that nobody owns, which are the ones they can release. */
+    public String adoptedList(PlayerId admin) {
         String all = summons.all().stream()
-                .filter(Individual::isAdopted)
-                .map(one -> listed(admin, one) + " "
-                        + (one.owner() == null
-                                ? say(admin, Text.key("helixcore.creature.owner_nobody", "Owner: nobody."))
-                                : say(
-                                        admin,
-                                        Text.key("helixcore.creature.owner_is", "Owner: {owner}.")
-                                                .with("owner", players.apply(one.owner())))))
+                .filter(one -> one.isAdopted() && one.owner() == null)
+                .map(one -> listed(admin, one))
                 .collect(Collectors.joining(" "));
         return all.isEmpty()
-                ? say(admin, Text.key("helixcore.creature.adopted_none", "There are no adopted creatures."))
+                ? say(admin, Text.key("helixcore.creature.adopted_none", "No adopted creature is without an owner."))
                 : all;
     }
 

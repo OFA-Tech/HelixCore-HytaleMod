@@ -11,7 +11,17 @@ import net.ofatech.helixcore.domain.model.individual.Individual;
 /** The game's side of adopted creatures. None of it may be called with a lock held: it waits for world threads. */
 public interface WildCreatures {
 
-    record Wild(UUID body, String role, String world, Individual.Lived lived) {}
+    /** @param record what our mark on the body names; null when it has none */
+    record Wild(UUID body, String role, String world, Individual.Lived lived, UUID record) {
+
+        public Wild(UUID body, String role, String world, Individual.Lived lived) {
+            this(body, role, world, lived, null);
+        }
+
+        public Wild marked(UUID mark) {
+            return new Wild(body, role, world, lived, mark);
+        }
+    }
 
     /** The creature with this entity id, or why it cannot be adopted: gone, dead, a player, a summon. */
     Result<Wild> look(UUID body);

@@ -3198,7 +3198,7 @@ public final class Main extends JavaPlugin {
                 "Lists the adopted creatures that nobody owns",
                 HelixCommands.ADMIN,
                 java.util.List.of(),
-                (admin, args) -> names.adoptedList(admin, Main::nameOrId));
+                (admin, args) -> names.adoptedList(admin));
         slowCommand(
                 "hx-adopted-release",
                 "Releases an adopted creature that nobody owns; asks first",

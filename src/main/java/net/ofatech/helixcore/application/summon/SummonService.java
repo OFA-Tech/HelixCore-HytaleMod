@@ -709,6 +709,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private volatile Predicate<UUID> taken = body -> false;
     // Bodies being adopted right now, so that two calls do not make two records of one.
     private final Set<UUID> adopting = new HashSet<>();
+    // Of those, the ones that died before their record was there to hear of it.
+    private final Set<UUID> fallen = new HashSet<>();
 
     /**
      * @param wild the game's side of adopted creatures
@@ -765,12 +767,21 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
     }
 
+    /** A live body arrived from another world, and may be one the record has since replaced. */
+    public synchronized Fate adoptedChangedWorld(UUID body, UUID record, String world) {
+        adoptedMoved(body, world);
+        return adoptedArrived(body, record, world);
+    }
+
     /** A body died. Only an adopted creature remembers it: what that means for it is not decided here. */
     public void died(UUID body) {
         Individual dead;
         Executor on;
         synchronized (this) {
             Individual found = records.get(bodyRecords.get(body));
+            if (found == null && adopting.contains(body)) {
+                fallen.add(body);
+            }
             if (found == null || !found.isAdopted() || found.diedAt() != null) {
                 return;
             }
@@ -800,7 +811,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                     "Individual.Taken", Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
         }
         synchronized (this) {
-            if (bodyRecords.containsKey(body)) {
+            // A mark names a record: ours, a damaged one, or one that is gone. None of them gets a second.
+            if (bodyRecords.containsKey(body) || seen.value().record() != null) {
                 return alreadyOne();
             }
         }
@@ -823,6 +835,23 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public Result<Individual> adopt(UUID body, PlayerId owner) {
+        synchronized (this) {
+            // Before the look, so that no death falls between it and the record.
+            if (!adopting.add(Guard.notNull(body, "body"))) {
+                return alreadyOne();
+            }
+        }
+        try {
+            return adoptOne(body, owner);
+        } finally {
+            synchronized (this) {
+                adopting.remove(body);
+                fallen.remove(body);
+            }
+        }
+    }
+
+    private Result<Individual> adoptOne(UUID body, PlayerId owner) {
         Result<WildCreatures.Wild> seen = preview(body);
         if (!seen.isSuccess()) {
             return Result.failure(seen.error());
@@ -833,8 +862,17 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 : alone(owner, turn -> adopt(seen.value(), owner, full));
         sayFull(full[0]);
         if (answer.isSuccess()) {
-            wild.claim(body, answer.value().id());
+            UUID id = answer.value().id();
+            wild.claim(body, id);
             tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, answer.value()));
+            boolean died;
+            synchronized (this) {
+                died = fallen.remove(body);
+            }
+            if (died) {
+                died(body);
+            }
+            answer = find(id).map(Result::success).orElse(answer);
         }
         return answer;
     }
@@ -842,7 +880,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private Result<Individual> adopt(WildCreatures.Wild seen, PlayerId owner, int[] full) {
         Individual made;
         synchronized (this) {
-            if (bodyRecords.containsKey(seen.body()) || adopting.contains(seen.body())) {
+            if (bodyRecords.containsKey(seen.body())) {
                 return alreadyOne();
             }
             if (owner != null && of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()) {
@@ -861,14 +899,12 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                     seen.lived(),
                     seen.body(),
                     seen.world());
-            adopting.add(seen.body());
             naming++;
         }
         try {
             return save(made) ? Result.success(made) : notSaved();
         } finally {
             synchronized (this) {
-                adopting.remove(seen.body());
                 naming--;
             }
         }
@@ -936,13 +972,17 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
     }
 
+    private static <T> Result<T> isDead() {
+        return Result.failure(Error.conflict(
+                "Individual.Dead",
+                Text.key(
+                        "helixcore.refusal.creature_dead",
+                        "It died, so it cannot be called. Nothing is lost: its record is kept.")));
+    }
+
     private Result<Individual> callAdopted(Turn turn, PlayerId owner, Individual found) {
         if (found.diedAt() != null) {
-            return Result.failure(Error.conflict(
-                    "Individual.Dead",
-                    Text.key(
-                            "helixcore.refusal.creature_dead",
-                            "It died, so it cannot be called. Nothing is lost: its record is kept.")));
+            return isDead();
         }
         if (wild.loaded(found.body())) {
             return Result.failure(Error.conflict(
@@ -952,6 +992,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         Individual next = found.at(UUID.randomUUID(), null);
         if (!save(next)) {
             return notSaved();
+        }
+        // The old body may have died while that was written.
+        if (find(next.id()).map(Individual::diedAt).isPresent()) {
+            return isDead();
         }
         Optional<String> world =
                 wild.spawn(owner, next.body(), next.id(), next.role(), next.name(), () -> !cancelled(turn));

@@ -45,6 +45,7 @@ class AdoptedCreatureTest {
     private final List<IndividualsApi.Change> changes = new ArrayList<>();
     private final List<String> calledUnderLock = new ArrayList<>();
     private final Set<UUID> taken = new HashSet<>();
+    private final Map<UUID, IndividualStore.Owner> damaged = new HashMap<>();
     private boolean disk = true;
     private Runnable duringSave = () -> {};
     private boolean claims = true;
@@ -89,7 +90,7 @@ class AdoptedCreatureTest {
                             "Individual.NotThere",
                             net.ofatech.controlcore.domain.model.text.Text.key(
                                     "helixcore.refusal.creature_not_there", "")))
-                    : Result.success(found);
+                    : Result.success(found.marked(marks.get(body)));
         }
 
         @Override
@@ -164,7 +165,7 @@ class AdoptedCreatureTest {
 
         @Override
         public Map<UUID, IndividualStore.Owner> broken() {
-            return Map.of();
+            return Map.copyOf(damaged);
         }
 
         @Override
@@ -525,13 +526,16 @@ class AdoptedCreatureTest {
     void anAdminListsAndReleasesTheOwnerlessAskingTwice() {
         NameCommands names = names();
         Individual one = adopted(null);
+        Individual owned = adopted(ANA);
         String id = one.id().toString().substring(0, 8);
 
-        assertThat(names.adoptedList(BO, player -> "Ana")).contains("Boar " + id, "nobody");
+        assertThat(names.adoptedList(BO))
+                .contains("Boar " + id)
+                .doesNotContain(owned.id().toString().substring(0, 8));
         assertThat(names.releaseUnowned(BO, id)).contains("wild", "within 30 seconds");
         assertThat(files).isNotEmpty();
         names.releaseUnowned(BO, id);
-        assertThat(files).isEmpty();
+        assertThat(files).containsOnlyKeys(owned.id());
         assertThat(logged).anyMatch(line -> line.contains(one.id().toString()));
     }
 
@@ -562,6 +566,72 @@ class AdoptedCreatureTest {
 
         assertThat(card.body()).contains("carries is lost").doesNotContain("command");
         assertThat(names.callShown(ANA, one.id().toString(), card.stakes())).contains("at your side");
+    }
+
+    @Test
+    void aBodyWhoseRecordIsDamagedOrNotOursIsNotAdoptedAgain() {
+        Individual one = adopted(ANA);
+        damaged.put(one.id(), new IndividualStore.Owner(ANA.value(), null));
+        files.clear();
+        start();
+
+        assertThat(code(summons.adopt(one.body(), ANA))).isEqualTo("Individual.AlreadyOne");
+        damaged.clear();
+        assertThat(code(summons.adopt(one.body(), ANA))).isEqualTo("Individual.AlreadyOne");
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void anOldBodyThatArrivesInAnotherWorldGoesAndTheRecordsOwnStays() {
+        Individual one = adopted(ANA);
+        loaded.remove(one.body());
+        Individual again = summons.call(ANA, one.id()).value();
+
+        assertThat(summons.adoptedChangedWorld(one.body(), one.id(), "caves")).isEqualTo(SummonService.Fate.REMOVE);
+        assertThat(summons.adoptedChangedWorld(again.body(), one.id(), "caves")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(summons.find(one.id()).orElseThrow().world()).isEqualTo("caves");
+    }
+
+    @Test
+    void oneThatDiesWhileItIsAdoptedIsRecordedAsDead() {
+        UUID body = boar();
+        duringSave = () -> summons.died(body);
+
+        Individual one = summons.adopt(body, ANA).value();
+
+        assertThat(one.diedAt()).isNotNull();
+        assertThat(files.get(one.id()).diedAt()).isNotNull();
+    }
+
+    @Test
+    void oneThatDiesWhileItIsCalledDoesNotAppearAgain() {
+        Individual one = adopted(ANA);
+        loaded.remove(one.body());
+        List<Runnable> writer = new ArrayList<>();
+        summons.keepOn(writer::add);
+        duringSave = () -> summons.died(one.body());
+
+        assertThat(code(summons.call(ANA, one.id()))).isEqualTo("Individual.Dead");
+        writer.forEach(Runnable::run);
+        assertThat(loaded).isEmpty();
+        assertThat(files.get(one.id()).diedAt()).isNotNull();
+    }
+
+    @Test
+    void twoAdoptionsOrTwoCallsAtTheSameMomentMakeOneRecordAndOneBody() {
+        UUID body = boar();
+        List<String> second = new ArrayList<>();
+        duringSave = () -> second.add(code(summons.adopt(body, BO)));
+        Individual one = summons.adopt(body, ANA).value();
+        assertThat(second).containsExactly("Individual.AlreadyOne");
+        assertThat(files).hasSize(1);
+
+        summons.sendAway(ANA, one.id());
+        second.clear();
+        duringSave = () -> second.add(code(summons.call(ANA, one.id())));
+        assertThat(summons.call(ANA, one.id()).isSuccess()).isTrue();
+        assertThat(second).hasSize(1);
+        assertThat(loaded).hasSize(1);
     }
 
     @Test

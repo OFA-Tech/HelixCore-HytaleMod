@@ -95,7 +95,12 @@ public final class HytaleAdopted implements WildCreatures {
                         "Individual.Taken",
                         Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
             }
-            return Result.success(new Wild(body, npc.getNPCTypeId(), world.getName(), memory.read(body, ref, store)));
+            return Result.success(new Wild(
+                    body,
+                    npc.getNPCTypeId(),
+                    world.getName(),
+                    memory.read(body, ref, store),
+                    mark == null ? null : mark.record));
         };
         return world.isInThread() ? read.get() : Waited.on(world, read, notThere(), PATIENCE);
     }
@@ -324,14 +329,14 @@ public final class HytaleAdopted implements WildCreatures {
             if (mark != null) {
                 tokens.put(body, mark.token);
             }
-            if (moved) {
-                summons.adoptedMoved(body, world);
-            }
-            if (moved || reason != AddReason.LOAD) {
+            if (!moved && reason != AddReason.LOAD) {
                 return;
             }
             UUID record = mark == null ? null : mark.record;
-            switch (summons.adoptedArrived(body, record, world)) {
+            SummonService.Fate fate = moved
+                    ? summons.adoptedChangedWorld(body, record, world)
+                    : summons.adoptedArrived(body, record, world);
+            switch (fate) {
                 case REMOVE -> commands.removeEntity(ref, RemoveReason.REMOVE);
                 case FREE ->
                     later(ref, "free a creature", into -> {
