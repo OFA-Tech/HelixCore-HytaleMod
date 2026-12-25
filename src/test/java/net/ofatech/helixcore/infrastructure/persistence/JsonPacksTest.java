@@ -543,7 +543,7 @@ class JsonPacksTest {
     void aCycleOfAPackMakesAPhaseConditionThatHoldsOnItsDaysOnly() {
         assertThat(packs.load("moon.json", """
                 {"cycles": [{"id": "my:moon", "name": "Moon", "days": 16,
-                   "phases": [{"name": "Full", "from": 8, "to": 9}]}],
+                   "phases": [{"name": "Full", "from": 8, "to": 9}, {"name": "New", "from": 10, "to": 11}]}],
                  "needs": [{"energy": "blood", "drain": 1, "refill": 1, "when": "phase:my:moon,Full"}]}""")).isEmpty();
         GeneTrigger.Condition full =
                 only(net.ofatech.helixcore.domain.model.need.Need.class).met();
