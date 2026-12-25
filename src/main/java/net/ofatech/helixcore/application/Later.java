@@ -42,7 +42,7 @@ public final class Later implements AutoCloseable {
     public static void guarded(Runnable step) {
         try {
             step.run();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
             run(() -> {
                 throw e;
             });

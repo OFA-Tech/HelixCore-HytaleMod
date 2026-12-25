@@ -21,8 +21,13 @@ public final class LateAnswer {
             errors.accept(broken);
             said = null;
         }
+        tell(chat, said != null ? said : failed.get(), errors);
+    }
+
+    // A chat that fails is only logged: it says nothing about the work.
+    private static void tell(Consumer<String> chat, String said, Consumer<Throwable> errors) {
         try {
-            chat.accept(said != null ? said : failed.get());
+            chat.accept(said);
         } catch (Throwable unsent) {
             errors.accept(unsent);
         }
@@ -52,7 +57,7 @@ public final class LateAnswer {
                     said = work.get();
                 } catch (Throwable broken) {
                     errors.accept(broken);
-                    chat.accept(failed.get());
+                    tell(chat, failed.get(), errors);
                     return;
                 }
                 deliver(said, world, fallback, open, page, chat, errors);
@@ -60,7 +65,7 @@ public final class LateAnswer {
         } catch (Throwable refused) {
             Droppable.drop(work);
             errors.accept(refused);
-            chat.accept(failed.get());
+            tell(chat, failed.get(), errors);
         }
     }
 
@@ -75,7 +80,7 @@ public final class LateAnswer {
         AtomicBoolean given = new AtomicBoolean();
         Runnable inChat = () -> {
             if (given.compareAndSet(false, true)) {
-                chat.accept(said);
+                tell(chat, said, errors);
             }
         };
         try {
@@ -95,7 +100,7 @@ public final class LateAnswer {
                 } catch (Throwable broken) {
                     errors.accept(broken);
                 }
-                chat.accept(said);
+                tell(chat, said, errors);
             });
             fallback.execute(inChat);
         } catch (Throwable refused) {

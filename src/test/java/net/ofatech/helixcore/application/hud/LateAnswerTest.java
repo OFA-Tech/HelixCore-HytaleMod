@@ -16,12 +16,20 @@ class LateAnswerTest {
     private final List<Throwable> errors = new ArrayList<>();
     private final List<Runnable> fallbacks = new ArrayList<>();
     private boolean open = true;
+    private boolean chatFails;
     private Executor slow = Runnable::run;
     private Executor world = Runnable::run;
 
     private void answer(Supplier<String> work) {
         LateAnswer.give(
-                work, slow, world, fallbacks::add, () -> open, page::add, chat::add, () -> "failed", errors::add);
+                work, slow, world, fallbacks::add, () -> open, page::add, this::say, () -> "failed", errors::add);
+    }
+
+    private void say(String said) {
+        if (chatFails) {
+            throw new IllegalStateException("gone");
+        }
+        chat.add(said);
     }
 
     private void timeRunsOut() {
@@ -111,5 +119,41 @@ class LateAnswerTest {
 
         assertThat(chat).containsExactly("failed", "failed");
         assertThat(errors).hasSize(2);
+    }
+
+    @Test
+    void aChatThatFailsIsLoggedAndNothingElse() {
+        Runnable[] answers = {
+            () -> answer(() -> {
+                throw new IllegalStateException("broken work");
+            }),
+            () -> {
+                slow = task -> {
+                    throw new RejectedExecutionException("stopping");
+                };
+                answer(() -> "never");
+            },
+            () -> {
+                slow = Runnable::run;
+                open = false;
+                answer(() -> "closed page");
+            },
+            () -> {
+                List<Runnable> queued = new ArrayList<>();
+                world = queued::add;
+                answer(() -> "dropped");
+                timeRunsOut();
+            }
+        };
+        for (Runnable one : answers) {
+            errors.clear();
+            fallbacks.clear();
+            LateAnswerTest.this.chatFails = true;
+            one.run();
+            assertThat(errors)
+                    .extracting(Throwable::getMessage)
+                    .filteredOn("gone"::equals)
+                    .hasSize(1);
+        }
     }
 }
