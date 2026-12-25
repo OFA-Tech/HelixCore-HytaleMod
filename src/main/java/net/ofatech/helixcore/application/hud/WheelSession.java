@@ -11,6 +11,7 @@ import java.util.TreeMap;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
@@ -165,7 +166,7 @@ public final class WheelSession {
             Result<String> mode = abilities.nextMode(player, value);
             info = mode.isSuccess()
                     ? name(value) + " is now in the mode " + mode.value() + "."
-                    : mode.error().description();
+                    : Refusals.said(player, mode.error());
         } else if (action.startsWith("page:")) {
             page += Integer.parseInt(value);
         } else if (action.startsWith("pick:")) {
@@ -174,9 +175,7 @@ public final class WheelSession {
         } else if (action.startsWith("put:") && picking != null) {
             int slot = Integer.parseInt(value);
             Result<Ability> put = abilities.setSlot(player, slot, picking);
-            info = put.isSuccess()
-                    ? name(picking) + " is in slot " + slot + "."
-                    : put.error().description();
+            info = put.isSuccess() ? name(picking) + " is in slot " + slot + "." : Refusals.said(player, put.error());
             picking = null;
         } else if (action.equals("cancel")) {
             picking = null;
@@ -194,7 +193,7 @@ public final class WheelSession {
                                         ? " is charging; use it again to let it go."
                                         : " used.");
             } else {
-                info = use.error().description();
+                info = Refusals.said(player, use.error());
             }
         }
         return view(close);

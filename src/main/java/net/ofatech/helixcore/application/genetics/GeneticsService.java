@@ -23,6 +23,7 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
@@ -148,7 +149,7 @@ public final class GeneticsService implements GeneticsApi {
                 Result<Genome> assigned = assign(player, raceId, choices);
                 return assigned.isSuccess()
                         ? "You are now of the race " + races.get(raceId).name() + "."
-                        : assigned.error().description();
+                        : Refusals.said(player, assigned.error());
             }
         }
     }
@@ -354,7 +355,7 @@ public final class GeneticsService implements GeneticsApi {
                                         raceIds.stream()
                                                 .map(id -> races.get(id).name())
                                                 .toList()) + "."
-                        : assigned.error().description();
+                        : Refusals.said(player, assigned.error());
             }
         }
     }

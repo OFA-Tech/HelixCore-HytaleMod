@@ -15,6 +15,7 @@ import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.group.DiplomacyCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.contract.Contract;
@@ -157,6 +158,7 @@ public final class ContractCommands {
                 otherName,
                 named,
                 theirs -> said(
+                        player,
                         contracts.offer(player, groups.selectedId(player), theirs.id(), offer),
                         made -> "Offered: " + words.terms(made) + " " + words.status(made)
                                 + " Go on with /hx-contracts or the Group tab."));
@@ -251,6 +253,7 @@ public final class ContractCommands {
     /** Signs at once, for a button that showed the contract and asked twice. */
     public String sign(PlayerId player, String groupId, String contractId) {
         return said(
+                player,
                 contracts.sign(player, groupId, contractId),
                 signed -> (signed.state() == State.SIGNED ? "Both groups signed: it counts from now on. " : "Signed. ")
                         + words.status(signed));
@@ -262,7 +265,7 @@ public final class ContractCommands {
     }
 
     public String withdraw(PlayerId player, String groupId, String contractId) {
-        return said(contracts.withdraw(player, groupId, contractId), words::status);
+        return said(player, contracts.withdraw(player, groupId, contractId), words::status);
     }
 
     /** Asks to cancel a signed contract, or agrees to it. */
@@ -272,6 +275,7 @@ public final class ContractCommands {
 
     public String cancel(PlayerId player, String groupId, String contractId) {
         return said(
+                player,
                 contracts.cancel(player, groupId, contractId),
                 contract -> contract.open()
                         ? "It is cancelled once " + words.other(contract, groupId) + " wants that too."
@@ -288,7 +292,7 @@ public final class ContractCommands {
                 player,
                 contracts
                         .handIn(player, groupId, contractId)
-                        .thenApply(result -> said(result, contract -> "Handed in. " + words.status(contract))));
+                        .thenApply(result -> said(player, result, contract -> "Handed in. " + words.status(contract))));
     }
 
     /** Collects for the selected group, then what was left for the player. */
@@ -349,10 +353,8 @@ public final class ContractCommands {
                 : does.apply(list.groupId(), list.contractIds().get(index));
     }
 
-    private static String said(Result<Contract> result, Function<Contract, String> success) {
-        return result.isSuccess()
-                ? success.apply(result.value())
-                : result.error().description();
+    private static String said(PlayerId player, Result<Contract> result, Function<Contract, String> success) {
+        return result.isSuccess() ? success.apply(result.value()) : Refusals.said(player, result.error());
     }
 
     private long now() {

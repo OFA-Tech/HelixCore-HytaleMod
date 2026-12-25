@@ -23,6 +23,7 @@ import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.item.EquipmentService;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 
@@ -131,9 +132,7 @@ public final class HytaleAccessories {
                         commands,
                         ref,
                         store,
-                        moved == null || moved.isSuccess()
-                                ? HELP
-                                : moved.error().description());
+                        moved == null || moved.isSuccess() ? HELP : Refusals.said(player, moved.error()));
                 sendUpdate(commands, new UIEventBuilder(), false);
             } catch (RuntimeException e) {
                 errors.accept("The accessories of " + playerRef.getUsername() + " failed", e);

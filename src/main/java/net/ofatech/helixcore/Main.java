@@ -54,6 +54,7 @@ import net.ofatech.helixcore.api.StandingsApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.ability.DiscoveryService;
@@ -720,7 +721,7 @@ public final class Main extends JavaPlugin {
                                     ? "Your " + gene + " is now "
                                             + rolled.value().pairs().get(gene).first() + " / "
                                             + rolled.value().pairs().get(gene).second() + "."
-                                    : rolled.error().description());
+                                    : Refusals.said(player, rolled.error()));
         });
         controlCore
                 .events()
@@ -756,7 +757,7 @@ public final class Main extends JavaPlugin {
             var read = abilities.read(player);
             return read.isSuccess()
                     ? "You read " + read.value().displayName() + "."
-                    : read.error().description();
+                    : Refusals.said(player, read.error());
         });
         controlCore
                 .keymaps()
@@ -867,7 +868,12 @@ public final class Main extends JavaPlugin {
                     if (!built.isSuccess()) {
                         controlCore
                                 .notifications()
-                                .toast(player, "Construct", built.error().description(), ToastLevel.WARNING, 3);
+                                .toast(
+                                        player,
+                                        "Construct",
+                                        Refusals.said(player, built.error()),
+                                        ToastLevel.WARNING,
+                                        3);
                     }
                 }
             } else if (action instanceof Action.Grab grab) {
@@ -1090,7 +1096,7 @@ public final class Main extends JavaPlugin {
                 if (!out.isSuccess()) {
                     controlCore
                             .notifications()
-                            .toast(player, "Weapon", out.error().description(), ToastLevel.WARNING, 3);
+                            .toast(player, "Weapon", Refusals.said(player, out.error()), ToastLevel.WARNING, 3);
                 }
             } else if (action instanceof Action.Seal seal) {
                 weapons.seal(player, seal.weaponId());
@@ -1366,9 +1372,10 @@ public final class Main extends JavaPlugin {
                         .map(group -> groups.select(player, group.id()))
                         .map(done -> done.isSuccess()
                                 ? done.value().name() + " is selected."
-                                : HytalePlayers.words(player, done.error().message()))
+                                : Refusals.said(player, done.error()))
                         .orElse("You are in no group called " + args.get(0) + "."));
         DiplomacyCommands diplomacy = new DiplomacyCommands(groups, HytalePlayers::pvp, clock);
+        Refusals.words(HytalePlayers::words);
         diplomacy.words(HytalePlayers::words);
         FactionCommands factions = new FactionCommands(groups, diplomacy, HytalePlayers::words, clock);
         factionCommands(factions);
@@ -1388,15 +1395,12 @@ public final class Main extends JavaPlugin {
                                 .map(group -> groups.mainByAdmin(player, group.id()))
                                 .map(done -> done.isSuccess()
                                         ? done.value().name() + " is the main group of " + args.get(0) + " now."
-                                        : HytalePlayers.words(
-                                                admin, done.error().message()))
+                                        : Refusals.said(admin, done.error()))
                                 .orElse(args.get(0) + " is in no group called " + args.get(1) + "."))
                         .orElse("There is no player " + args.get(0) + " online."));
         command("hx-group-create", "Founds a group", null, java.util.List.of("name"), (player, args) -> {
             var made = groups.create(player, args.get(0));
-            return made.isSuccess()
-                    ? "You founded " + made.value().name() + "."
-                    : HytalePlayers.words(player, made.error().message());
+            return made.isSuccess() ? "You founded " + made.value().name() + "." : Refusals.said(player, made.error());
         });
         command(
                 "hx-group-invite",
@@ -1419,14 +1423,14 @@ public final class Main extends JavaPlugin {
                             }
                             return sent.isSuccess()
                                     ? "Invited " + args.get(0) + "."
-                                    : HytalePlayers.words(player, sent.error().message());
+                                    : Refusals.said(player, sent.error());
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
         command("hx-group-accept", "Joins the group you were invited to", null, java.util.List.of(), (player, args) -> {
             var joined = groups.accept(player);
             return joined.isSuccess()
                     ? "You joined " + joined.value().name() + "."
-                    : HytalePlayers.words(player, joined.error().message());
+                    : Refusals.said(player, joined.error());
         });
         command(
                 "hx-group-leave",
@@ -1506,7 +1510,7 @@ public final class Main extends JavaPlugin {
                     return changed.isSuccess()
                             ? changed.value().name()
                                     + (changed.value().open() ? " takes requests." : " takes no requests.")
-                            : HytalePlayers.words(player, changed.error().message());
+                            : Refusals.said(player, changed.error());
                 });
         command(
                 "hx-group-disband",
@@ -1531,7 +1535,7 @@ public final class Main extends JavaPlugin {
                     var called = summons.call(player, args.get(0));
                     return called.isSuccess()
                             ? called.value().name() + " is at your side."
-                            : called.error().description();
+                            : Refusals.said(player, called.error());
                 });
         slowCommand(
                 "hx-capture",
@@ -1542,7 +1546,7 @@ public final class Main extends JavaPlugin {
                     var captured = summons.captureRecent(player);
                     return captured.isSuccess()
                             ? "Arise: " + captured.value().name() + "."
-                            : captured.error().description();
+                            : Refusals.said(player, captured.error());
                 });
         slowCommand(
                 "hx-summon-give",
@@ -1553,7 +1557,7 @@ public final class Main extends JavaPlugin {
                     var given = summons.give(player, args.get(0));
                     return given.isSuccess()
                             ? "You now own a " + given.value().name() + "."
-                            : given.error().description();
+                            : Refusals.said(player, given.error());
                 });
         HytaleItems held = new HytaleItems(errors);
         getCommandRegistry()
@@ -1575,15 +1579,16 @@ public final class Main extends JavaPlugin {
                         "Puts the item in your hand in an accessory slot, for example: ring 1",
                         null,
                         java.util.List.of("slot", "number"),
-                        (player, args) -> accessory(args, (slot, index) -> equipment.equip(player, slot, index))));
+                        (player, args) ->
+                                accessory(player, args, (slot, index) -> equipment.equip(player, slot, index))));
         getCommandRegistry()
                 .registerCommand(new HxCommand(
                         "hx-unequip",
                         "Gives back the item in an accessory slot, for example: ring 1",
                         null,
                         java.util.List.of("slot", "number"),
-                        (player, args) ->
-                                accessory(args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
+                        (player, args) -> accessory(
+                                player, args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
         HytaleAccessories accessories = new HytaleAccessories(equipment, theme::get, errors);
         controlCore
                 .keymaps()
@@ -1613,7 +1618,7 @@ public final class Main extends JavaPlugin {
                 if (!claimed.isSuccess()) {
                     controlCore
                             .notifications()
-                            .toast(player, "Power", claimed.error().description(), ToastLevel.WARNING, 3);
+                            .toast(player, "Power", Refusals.said(player, claimed.error()), ToastLevel.WARNING, 3);
                 }
             } else if (action instanceof Action.Renounce renounce
                     && uniques.holder(renounce.uniqueId())
@@ -1649,7 +1654,7 @@ public final class Main extends JavaPlugin {
                     var claimed = uniques.claim(player, args.get(0));
                     return claimed.isSuccess()
                             ? claimed.value().name() + " is yours."
-                            : claimed.error().description();
+                            : Refusals.said(player, claimed.error());
                 });
         command(
                 "hx-unique-release",
@@ -1860,9 +1865,7 @@ public final class Main extends JavaPlugin {
                 (player, args) -> HytalePlayers.byName(args.get(0))
                         .map(other -> {
                             var sent = duels.challenge(player, other);
-                            return sent.isSuccess()
-                                    ? "Challenge sent."
-                                    : sent.error().description();
+                            return sent.isSuccess() ? "Challenge sent." : Refusals.said(player, sent.error());
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
         command(
@@ -1872,9 +1875,7 @@ public final class Main extends JavaPlugin {
                 java.util.List.of(),
                 (player, args) -> {
                     var begun = duels.accept(player);
-                    return begun.isSuccess()
-                            ? "The duel begins."
-                            : begun.error().description();
+                    return begun.isSuccess() ? "The duel begins." : Refusals.said(player, begun.error());
                 });
         command(
                 "hx-duel-yield",
@@ -2020,7 +2021,7 @@ public final class Main extends JavaPlugin {
                         ? "This house is your home: " + made.value().rooms() + " room(s), "
                                 + made.value().beds() + " bed(s), "
                                 + made.value().cells().size() + " blocks of space."
-                        : made.error().description();
+                        : Refusals.said(player, made.error());
                 String before = told.put(player.value() + "|" + world + "|" + x + "|" + y + "|" + z, line);
                 return line.equals(before) ? "" : line;
             }
@@ -2139,7 +2140,7 @@ public final class Main extends JavaPlugin {
                 if (!went.isSuccess()) {
                     controlCore
                             .notifications()
-                            .toast(player, "Travel", went.error().description(), ToastLevel.WARNING, 3);
+                            .toast(player, "Travel", Refusals.said(player, went.error()), ToastLevel.WARNING, 3);
                 }
             }
         });
@@ -2147,7 +2148,7 @@ public final class Main extends JavaPlugin {
             var went = travel.travel(player, args.get(0));
             return went.isSuccess()
                     ? "On your way to " + went.value().name() + "."
-                    : went.error().description();
+                    : Refusals.said(player, went.error());
         });
         command("hx-places", "Lists the places you can travel to", null, java.util.List.of(), (player, args) -> {
             String found = travel.registered().stream()
@@ -2239,14 +2240,12 @@ public final class Main extends JavaPlugin {
                 (player, args) -> HytalePlayers.byName(args.get(0))
                         .map(other -> {
                             var offered = bonds.offer(player, other, args.get(1));
-                            return offered.isSuccess()
-                                    ? "Offered."
-                                    : offered.error().description();
+                            return offered.isSuccess() ? "Offered." : Refusals.said(player, offered.error());
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
         command("hx-bond-accept", "Accepts the bond you were offered", null, java.util.List.of(), (player, args) -> {
             var made = bonds.accept(player);
-            return made.isSuccess() ? "The bond is made." : made.error().description();
+            return made.isSuccess() ? "The bond is made." : Refusals.said(player, made.error());
         });
         command(
                 "hx-bond-break",
@@ -2504,7 +2503,7 @@ public final class Main extends JavaPlugin {
                     return saved.isSuccess()
                             ? "Saved " + saved.value().name() + ": "
                                     + saved.value().cells().size() + " blocks. It is your chosen construct."
-                            : saved.error().description();
+                            : Refusals.said(player, saved.error());
                 });
         command(
                 "hx-construct-choose",
@@ -2515,7 +2514,7 @@ public final class Main extends JavaPlugin {
                     var chosen = designs.choose(player, args.get(0));
                     return chosen.isSuccess()
                             ? "Your construct is now " + chosen.value().name() + "."
-                            : chosen.error().description();
+                            : Refusals.said(player, chosen.error());
                 });
         command(
                 "hx-construct-delete",
@@ -2526,7 +2525,7 @@ public final class Main extends JavaPlugin {
                     var deleted = designs.delete(player, args.get(0));
                     return deleted.isSuccess()
                             ? "Deleted " + deleted.value().name() + "."
-                            : deleted.error().description();
+                            : Refusals.said(player, deleted.error());
                 });
         // Commands for trying things out: each sets something that play would otherwise have to earn.
         String admin = HelixCommands.ADMIN;
@@ -2640,7 +2639,7 @@ public final class Main extends JavaPlugin {
                             return entered.isSuccess()
                                     ? "You are now in the form "
                                             + entered.value().name() + "."
-                                    : entered.error().description();
+                                    : Refusals.said(player, entered.error());
                         }));
         new HelixCommands(abilities, powers, energies, genetics, progress, HytalePlayers::byName)
                 .register((name, description, permission, arguments, handler) -> getCommandRegistry()
@@ -3056,7 +3055,7 @@ public final class Main extends JavaPlugin {
                             ? args.get(0) + " is now "
                                     + spent.value().attributes().get(args.get(0)) + "; "
                                     + spent.value().points() + " points left."
-                            : spent.error().description();
+                            : Refusals.said(player, spent.error());
                 });
         command("hx-xp", "Gives you experience", HelixCommands.ADMIN, java.util.List.of("amount"), (player, args) -> {
             try {
@@ -3086,7 +3085,7 @@ public final class Main extends JavaPlugin {
                     var chosen = choices.choose(player, args.get(0));
                     return chosen.isSuccess()
                             ? "You are now " + chosen.value().name() + "."
-                            : chosen.error().description();
+                            : Refusals.said(player, chosen.error());
                 });
         command(
                 "hx-unlock",
@@ -3097,7 +3096,7 @@ public final class Main extends JavaPlugin {
                     var unlocked = choices.unlock(player, args.get(0));
                     return unlocked.isSuccess()
                             ? "Unlocked " + unlocked.value().name() + "."
-                            : unlocked.error().description();
+                            : Refusals.said(player, unlocked.error());
                 });
         command("hx-shop", "Shows what the shop sells", null, none, (player, args) -> {
             java.util.List<String> lines = new java.util.ArrayList<>();
@@ -3109,9 +3108,7 @@ public final class Main extends JavaPlugin {
         });
         command("hx-shop-buy", "Buys something from the shop", null, java.util.List.of("offer"), (player, args) -> {
             var bought = shop.buy(player, args.get(0));
-            return bought.isSuccess()
-                    ? "Bought " + bought.value().name() + "."
-                    : bought.error().description();
+            return bought.isSuccess() ? "Bought " + bought.value().name() + "." : Refusals.said(player, bought.error());
         });
     }
 
@@ -3152,7 +3149,7 @@ public final class Main extends JavaPlugin {
                             var done = action.apply(player, other);
                             return done.isSuccess()
                                     ? "Done: " + done.value().name() + "."
-                                    : HytalePlayers.words(player, done.error().message());
+                                    : Refusals.said(player, done.error());
                         })
                         .orElse("There is no player " + args.get(0) + " online."));
     }
@@ -3334,6 +3331,7 @@ public final class Main extends JavaPlugin {
     }
 
     private static String accessory(
+            PlayerId player,
             java.util.List<String> args,
             java.util.function.BiFunction<String, Integer, net.ofatech.controlcore.domain.result.Result<String>> move) {
         int number;
@@ -3343,9 +3341,7 @@ public final class Main extends JavaPlugin {
             return "The slot number must be a whole number, starting at 1.";
         }
         var moved = move.apply(args.get(0), number - 1);
-        return moved.isSuccess()
-                ? "Moved " + moved.value() + "."
-                : moved.error().description();
+        return moved.isSuccess() ? "Moved " + moved.value() + "." : Refusals.said(player, moved.error());
     }
 
     private static String slotKeys(ControlCoreApi controlCore, PlayerId player, int slot) {

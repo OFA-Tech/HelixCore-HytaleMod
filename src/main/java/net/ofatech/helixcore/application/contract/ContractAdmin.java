@@ -12,6 +12,7 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.ItemMove.Seen;
@@ -82,14 +83,14 @@ public final class ContractAdmin {
 
     public String end(PlayerId admin, String number) {
         return numbered(shownContracts.get(admin), number)
-                .map(this::end)
+                .map(id -> cancel(admin, id))
                 .orElse("There is no contract " + number + " in the list you were shown. Use /hx-contracts-all.");
     }
 
     /** Cancels a contract by its id. */
-    public String end(String contractId) {
+    public String cancel(PlayerId admin, String contractId) {
         Result<Contract> ended = contracts.cancelByAdmin(contractId);
-        return ended.isSuccess() ? words.status(ended.value()) : ended.error().description();
+        return ended.isSuccess() ? words.status(ended.value()) : Refusals.said(admin, ended.error());
     }
 
     /** Lists every unfinished item move with a number, for {@link #settle(PlayerId, String, String)}. */
@@ -121,7 +122,7 @@ public final class ContractAdmin {
         long move = found.get();
         Result<UnfinishedMove> may = contracts.maySettle(move, moved);
         if (!may.isSuccess()) {
-            return may.error().description();
+            return Refusals.said(admin, may.error());
         }
         if (before != null
                 && before.move() == move
@@ -141,7 +142,7 @@ public final class ContractAdmin {
         String by = names.apply(admin.value());
         Result<ItemMove> settled = contracts.settle(move, moved, by);
         if (!settled.isSuccess()) {
-            return settled.error().description();
+            return Refusals.said(admin, settled.error());
         }
         String answer = moved ? "moved" : "not moved";
         log.accept(by + " settled item move " + move + " as " + answer + ": " + items(settled.value()));

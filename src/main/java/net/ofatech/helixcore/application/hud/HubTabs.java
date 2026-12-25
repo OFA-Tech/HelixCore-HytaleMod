@@ -16,6 +16,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
 import net.ofatech.helixcore.api.GeneticsApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.contract.ContractAdmin;
 import net.ofatech.helixcore.application.contract.ContractCommands;
@@ -201,9 +202,10 @@ public final class HubTabs {
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
                     if (parts[0].equals("attr")) {
-                        return said(levels.spend(player, parts[1], 1), state -> "One point spent.");
+                        return said(player, levels.spend(player, parts[1], 1), state -> "One point spent.");
                     }
-                    return said(choices.choose(player, parts[1]), choice -> "You are now " + choice.name() + ".");
+                    return said(
+                            player, choices.choose(player, parts[1]), choice -> "You are now " + choice.name() + ".");
                 });
     }
 
@@ -302,8 +304,8 @@ public final class HubTabs {
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
                     return parts[0].equals("quest-start")
-                            ? said(progress.start(player, parts[1]), quest -> "Started " + quest.name() + ".")
-                            : said(progress.claim(player, parts[1]), quest -> "Claimed " + quest.name() + ".");
+                            ? said(player, progress.start(player, parts[1]), quest -> "Started " + quest.name() + ".")
+                            : said(player, progress.claim(player, parts[1]), quest -> "Claimed " + quest.name() + ".");
                 });
     }
 
@@ -339,8 +341,8 @@ public final class HubTabs {
                             energies.bars(player),
                             cards);
                 },
-                (player, action) ->
-                        said(shop.buy(player, action.split("\\|", 2)[1]), offer -> "Bought " + offer.name() + "."));
+                (player, action) -> said(
+                        player, shop.buy(player, action.split("\\|", 2)[1]), offer -> "Bought " + offer.name() + "."));
     }
 
     /**
@@ -1173,6 +1175,7 @@ public final class HubTabs {
                         return "Your summons are gone.";
                     }
                     return said(
+                            player,
                             summons.call(player, action.split("\\|", 2)[1]),
                             summon -> summon.name() + " is at your side.");
                 });
@@ -1573,7 +1576,7 @@ public final class HubTabs {
                                     .findFirst()
                                     .map(diplomacy::endWar)
                                     .orElse("That war is over already.");
-                        case "contract" -> admin.end(asked[1]);
+                        case "contract" -> admin.cancel(player, asked[1]);
                         case "faction" ->
                             groups.factions().all().stream()
                                     .filter(faction -> faction.id().equals(asked[1]))
@@ -1661,7 +1664,7 @@ public final class HubTabs {
                     var went = travel.travel(player, action.substring(3));
                     return went.isSuccess()
                             ? "On your way to " + went.value().name() + "."
-                            : went.error().description();
+                            : Refusals.said(player, went.error());
                 });
     }
 
@@ -1788,7 +1791,9 @@ public final class HubTabs {
                             cards);
                 },
                 (player, action) -> said(
-                        weapons.evolve(player, action.split("\\|", 2)[1]), stage -> "Unlocked " + stage.name() + "."));
+                        player,
+                        weapons.evolve(player, action.split("\\|", 2)[1]),
+                        stage -> "Unlocked " + stage.name() + "."));
     }
 
     /** The constructs the player designed, to choose the one their construct power builds or to delete it. */
@@ -1836,8 +1841,9 @@ public final class HubTabs {
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
                     return parts[0].equals("construct-delete")
-                            ? said(designs.delete(player, parts[1]), gone -> "Deleted " + gone.name() + ".")
+                            ? said(player, designs.delete(player, parts[1]), gone -> "Deleted " + gone.name() + ".")
                             : said(
+                                    player,
                                     designs.choose(player, parts[1]),
                                     now -> "Your construct is now " + now.name() + ".");
                 });
@@ -1849,10 +1855,8 @@ public final class HubTabs {
         return result.isSuccess() ? success.apply(result.value()) : factions.refused(player, result.error());
     }
 
-    private static <T> String said(Result<T> result, Function<T, String> success) {
-        return result.isSuccess()
-                ? success.apply(result.value())
-                : result.error().description();
+    private static <T> String said(PlayerId player, Result<T> result, Function<T, String> success) {
+        return result.isSuccess() ? success.apply(result.value()) : Refusals.said(player, result.error());
     }
 
     // "demo:lycanthropy" and "night-vision" read better as "Lycanthropy" and "Night vision".

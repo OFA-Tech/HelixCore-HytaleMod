@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
@@ -161,7 +162,7 @@ public final class TreeSession {
             Result<SkillTree.State> bought = progress.buy(player, tree.id(), chosen);
             notice = bought.isSuccess()
                     ? "Bought " + tree.node(chosen).map(SkillTree.Node::name).orElse(chosen) + "."
-                    : bought.error().description();
+                    : Refusals.said(player, bought.error());
         }
         return draw();
     }

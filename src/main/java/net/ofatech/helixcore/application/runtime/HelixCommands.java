@@ -9,6 +9,7 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.power.EnergyService;
@@ -84,7 +85,7 @@ public final class HelixCommands {
             } catch (NumberFormatException e) {
                 return "The slot must be a number from 1 to " + AbilitiesApi.SLOTS + ".";
             }
-            return answer(abilities.setSlot(p, slot, args.get(1)), "Slot " + slot + " now holds " + args.get(1));
+            return answer(p, abilities.setSlot(p, slot, args.get(1)), "Slot " + slot + " now holds " + args.get(1));
         });
         commands.add(
                 "hx-mode",
@@ -95,14 +96,14 @@ public final class HelixCommands {
                     var mode = abilities.nextMode(player, args.get(0));
                     return mode.isSuccess()
                             ? args.get(0) + " is now in the mode " + mode.value()
-                            : mode.error().description();
+                            : Refusals.said(player, mode.error());
                 });
         commands.add(
                 "hx-grant",
                 "Gives you an ability",
                 ADMIN,
                 List.of("ability"),
-                (player, args) -> answer(abilities.grant(player, args.get(0)), "You now have " + args.get(0)));
+                (player, args) -> answer(player, abilities.grant(player, args.get(0)), "You now have " + args.get(0)));
         commands.add("hx-revoke", "Takes an ability you were granted", ADMIN, List.of("ability"), (player, args) -> {
             abilities.revoke(player, args.get(0));
             return "The grant of " + args.get(0) + " is gone";
@@ -112,7 +113,7 @@ public final class HelixCommands {
                 "Uses one of your abilities",
                 ADMIN,
                 List.of("ability"),
-                (player, args) -> answer(abilities.use(player, args.get(0)), "Used " + args.get(0)));
+                (player, args) -> answer(player, abilities.use(player, args.get(0)), "Used " + args.get(0)));
 
         commands.add("hx-status", "Shows your species, traits and energies", null, List.of(), (player, args) -> {
             List<String> energy = new ArrayList<>();
@@ -139,7 +140,9 @@ public final class HelixCommands {
                 ADMIN,
                 List.of("race"),
                 (player, args) -> answer(
-                        genetics.assign(player, args.get(0), Map.of()), "You are now of the race " + args.get(0)));
+                        player,
+                        genetics.assign(player, args.get(0), Map.of()),
+                        "You are now of the race " + args.get(0)));
         commands.add("hx-genome", "Shows the genes you know you carry", null, List.of(), (player, args) -> {
             GeneticState state = genetics.of(player);
             List<String> lines = new ArrayList<>();
@@ -162,7 +165,8 @@ public final class HelixCommands {
                     } catch (IllegalArgumentException e) {
                         return "The state must be active, dormant or suppressed.";
                     }
-                    return answer(genetics.express(player, args.get(0), state), args.get(0) + " is now " + state);
+                    return answer(
+                            player, genetics.express(player, args.get(0), state), args.get(0) + " is now " + state);
                 });
         commands.add("hx-gene-reveal", "Reveals a dormant gene you carry", ADMIN, List.of("gene"), (player, args) -> {
             genetics.reveal(player, args.get(0));
@@ -176,6 +180,7 @@ public final class HelixCommands {
                 ADMIN,
                 List.of("gene", "first", "second"),
                 (player, args) -> answer(
+                        player,
                         genetics.mutate(player, args.get(0), args.get(1), args.get(2)),
                         args.get(0) + " is now " + args.get(1) + "/" + args.get(2)));
 
@@ -226,7 +231,8 @@ public final class HelixCommands {
                 "Buys a node of a skill tree",
                 null,
                 List.of("tree", "node"),
-                (player, args) -> answer(progress.buy(player, args.get(0), args.get(1)), "Bought " + args.get(1)));
+                (player, args) ->
+                        answer(player, progress.buy(player, args.get(0), args.get(1)), "Bought " + args.get(1)));
         commands.add(
                 "hx-trait",
                 "Gives you a trait bonus until you leave; 0 takes it away",
@@ -283,16 +289,16 @@ public final class HelixCommands {
                 "Starts a quest",
                 null,
                 List.of("quest"),
-                (player, args) -> answer(progress.start(player, args.get(0)), "Started " + args.get(0)));
+                (player, args) -> answer(player, progress.start(player, args.get(0)), "Started " + args.get(0)));
         commands.add(
                 "hx-quest-claim",
                 "Claims a finished quest",
                 null,
                 List.of("quest"),
-                (player, args) -> answer(progress.claim(player, args.get(0)), "Claimed " + args.get(0)));
+                (player, args) -> answer(player, progress.claim(player, args.get(0)), "Claimed " + args.get(0)));
     }
 
-    private static String answer(Result<?> result, String success) {
-        return result.isSuccess() ? success : result.error().description();
+    private static String answer(PlayerId player, Result<?> result, String success) {
+        return result.isSuccess() ? success : Refusals.said(player, result.error());
     }
 }
