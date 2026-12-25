@@ -854,7 +854,7 @@ class RivalVisitTest {
     @Test
     void onePlayerIsOwedOnceForAKind() {
         debts = List.of(new Owed(new UUID(5, 5), ANA, "Example_Role", "Old"));
-        rivals = service();
+        gone = true;
         UUID body = lastVisit();
         offline.add(ANA);
 
