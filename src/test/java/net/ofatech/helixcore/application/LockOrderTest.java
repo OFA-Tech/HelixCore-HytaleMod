@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
 import net.ofatech.helixcore.domain.model.progress.Quest;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -175,6 +177,111 @@ class LockOrderTest {
         buying.join(10_000);
 
         assertThat(List.of(using.isAlive(), buying.isAlive())).containsExactly(false, false);
+    }
+
+    @Test
+    void aCheckThatAsksProgressWhileANodeNeedingMasteryIsBoughtFreezesNeither() throws Exception {
+        abilities.register(ability("demo:jab", Activation.PRESS));
+        abilities.grant(ANA, "demo:jab");
+        CountDownLatch checking = new CountDownLatch(1);
+        CountDownLatch buying = new CountDownLatch(1);
+        abilities.beforeUse((player, ability) -> {
+            checking.countDown();
+            await(buying);
+            progress.addSkillPoints(player, 1);
+            return Optional.empty();
+        });
+        progress.requirements(player -> facts(() -> {
+            buying.countDown();
+            await(checking);
+            abilities.of(player);
+        }));
+        progress.register(new SkillTree(
+                "demo:tree",
+                "Tree",
+                List.of(new SkillTree.Node("root", "Root", 0, Set.of(), List.of())
+                        .withNeeds(List.of(new Requirement.Mastery("demo:jab", 0, "Jab mastery"))))));
+
+        Thread using = daemon(() -> abilities.use(ANA, "demo:jab"));
+        Thread bought = daemon(() -> progress.buy(ANA, "demo:tree", "root"));
+        using.join(15_000);
+        bought.join(15_000);
+
+        assertThat(List.of(using.isAlive(), bought.isAlive())).containsExactly(false, false);
+    }
+
+    @Test
+    void factsChecksAndTraitsAreAskedWithNoLock() {
+        abilities.register(ability("demo:jab", Activation.PRESS));
+        abilities.grant(ANA, "demo:jab");
+        abilities.beforeUse((player, ability) -> {
+            Locks.note(broken, "check");
+            return Optional.empty();
+        });
+        abilities.traits((player, trait) -> {
+            Locks.note(broken, "trait " + trait);
+            return 0;
+        });
+        progress.requirements(player -> facts(() -> Locks.note(broken, "fact")));
+        progress.register(new SkillTree(
+                "demo:tree",
+                "Tree",
+                List.of(
+                        new SkillTree.Node("root", "Root", 0, Set.of(), List.of()),
+                        new SkillTree.Node("asks", "Asks", 0, Set.of(), List.of())
+                                .withNeeds(List.of(
+                                        new Requirement.Level(1),
+                                        new Requirement.InStanding("karma", -1, 1, "Karma"),
+                                        new Requirement.HasTrait("t", 1, "T"),
+                                        new Requirement.Chosen("c", "C"),
+                                        new Requirement.Mastery("demo:jab", 1, "Jab"),
+                                        new Requirement.OwnsNode("demo:tree", "root", "Root"),
+                                        new Requirement.WorldFlag("f", "F"),
+                                        new Requirement.Aged("a", 1, "A"))))));
+
+        abilities.use(ANA, "demo:jab");
+        progress.buy(ANA, "demo:tree", "root");
+        var bought = progress.buy(ANA, "demo:tree", "asks");
+
+        Locks.assertNone(broken);
+        assertThat(bought.isSuccess()).as("%s", bought).isTrue();
+    }
+
+    @Test
+    void aPressSeenAsSwitchingOffNeverSwitchesOnUnchecked() {
+        abilities.register(ability("demo:aura", Activation.TOGGLE));
+        abilities.grant(ANA, "demo:aura");
+        abilities.use(ANA, "demo:aura");
+        abilities.beforeUse((player, ability) -> Optional.of("Silenced."));
+        boolean[] once = {true};
+        abilities.traits((player, trait) -> {
+            if (once[0]) {
+                once[0] = false;
+                abilities.use(ANA, "demo:aura");
+            }
+            return 0;
+        });
+
+        var late = abilities.use(ANA, "demo:aura");
+
+        assertThat(late.isSuccess()).isFalse();
+        assertThat(abilities.of(ANA).instance("demo:aura").toggled()).isFalse();
+    }
+
+    // Answers that meet every need, telling the test each time one is asked.
+    private static Requirement.Facts facts(Runnable asked) {
+        return (Requirement.Facts) Proxy.newProxyInstance(
+                LockOrderTest.class.getClassLoader(),
+                new Class<?>[] {Requirement.Facts.class},
+                (proxy, method, args) -> {
+                    asked.run();
+                    Class<?> type = method.getReturnType();
+                    return type == int.class
+                            ? 5
+                            : type == long.class
+                                    ? 5L
+                                    : type == double.class ? 1.0 : type == boolean.class ? true : Optional.empty();
+                });
     }
 
     private static Thread daemon(Runnable work) {

@@ -316,6 +316,30 @@ public final class AbilityService implements AbilitiesApi {
         }
         Ability ability = known.value();
         Session session = session(player);
+        boolean on;
+        synchronized (session) {
+            if (!session.owns(ability.id())) {
+                return Result.failure(notOwned(ability));
+            }
+            if (session.paying) {
+                return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
+            }
+            on = session.saved.instance(ability.id()).toggled();
+        }
+        // Other mods' checks and the traits are asked with no lock held: they may want another service's lock.
+        double haste = haste(player, ability);
+        if (!on) {
+            for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
+                Optional<String> reason = check.apply(player, ability);
+                if (reason.isPresent()) {
+                    synchronized (session) {
+                        session.inputs = List.of();
+                        session.charging.remove(ability.id());
+                    }
+                    return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
+                }
+            }
+        }
         Instant now;
         Function<AbilityInstance, Result<AbilityUse>> attempt;
         Cost due;
@@ -329,15 +353,10 @@ public final class AbilityService implements AbilitiesApi {
                 if (session.paying) {
                     return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
                 }
-                if (!session.saved.instance(ability.id()).toggled()) {
-                    for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
-                        Optional<String> reason = check.apply(player, ability);
-                        if (reason.isPresent()) {
-                            session.inputs = List.of();
-                            session.charging.remove(ability.id());
-                            return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
-                        }
-                    }
+                // Seen as switching off, so nothing was checked: it must not switch on instead.
+                if (on && !session.saved.instance(ability.id()).toggled()) {
+                    return Result.failure(
+                            Error.conflict("Ability.Interrupted", ability.displayName() + " was interrupted."));
                 }
                 now = clock.instant();
                 Optional<Cost> cost = ability.cost();
@@ -389,7 +408,7 @@ public final class AbilityService implements AbilitiesApi {
                 }
                 items = session.saved.instance(ability.id()).toggled() ? List.of() : ability.items();
                 if (result.value().spent().isEmpty() && items.isEmpty()) {
-                    return used(player, session, ability, result.value(), now, after);
+                    return used(player, session, ability, result.value(), now, haste, after);
                 }
                 due = result.value().spent().orElse(null);
                 session.paying = true;
@@ -435,7 +454,7 @@ public final class AbilityService implements AbilitiesApi {
                 if (taken && sessions.get(player) == session && session.owns(ability.id())) {
                     Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
                     if (result.isSuccess()) {
-                        return used(player, session, ability, result.value(), now, later);
+                        return used(player, session, ability, result.value(), now, haste, later);
                     }
                 }
             }
@@ -477,12 +496,14 @@ public final class AbilityService implements AbilitiesApi {
 
     // With the session's lock held.
     private Result<AbilityUse> used(
-            PlayerId player, Session session, Ability ability, AbilityUse use, Instant now, List<Runnable> after) {
-        change(
-                player,
-                session,
-                session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)),
-                after);
+            PlayerId player,
+            Session session,
+            Ability ability,
+            AbilityUse use,
+            Instant now,
+            double haste,
+            List<Runnable> after) {
+        change(player, session, session.saved.withInstance(ability.id(), hastened(use.instance(), now, haste)), after);
         after.add(() -> {
             try {
                 ability.onUse(player, use);
@@ -673,13 +694,13 @@ public final class AbilityService implements AbilitiesApi {
         this.traits = traits;
     }
 
-    // The instance with its cooldown shortened by the player's haste in the ability's category.
-    private AbilityInstance hastened(PlayerId player, Ability ability, AbilityInstance instance, Instant now) {
-        double haste = Math.max(
-                0,
-                Math.min(
-                        0.9,
-                        traits.applyAsDouble(player, HASTE + ability.category().toLowerCase(java.util.Locale.ROOT))));
+    // How much the player's haste shortens cooldowns in the ability's category.
+    private double haste(PlayerId player, Ability ability) {
+        String trait = HASTE + ability.category().toLowerCase(java.util.Locale.ROOT);
+        return Math.max(0, Math.min(0.9, traits.applyAsDouble(player, trait)));
+    }
+
+    private static AbilityInstance hastened(AbilityInstance instance, Instant now, double haste) {
         if (haste == 0 || !instance.cooldownUntil().isAfter(now)) {
             return instance;
         }

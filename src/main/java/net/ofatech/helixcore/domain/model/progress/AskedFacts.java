@@ -1,81 +1,102 @@
 package net.ofatech.helixcore.domain.model.progress;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import net.ofatech.helixcore.domain.model.progress.Requirement.Custom;
 import net.ofatech.helixcore.domain.model.progress.Requirement.Facts;
 
 /**
- * A player whose addon requirements were asked beforehand. Addon code may wait for a thread that wants a lock of
- * HelixCore, so it is asked before the lock is taken and the answers are used inside.
+ * A player as requirements ask about them, with everything asked beforehand. Facts are answered by other services and
+ * by addons, which may wait for a thread that wants a lock of HelixCore, so they are asked before the lock is taken
+ * and only those answers are used inside. One nobody asked for is not met: its need came in after the question.
  */
-public record AskedFacts(Facts facts, Map<Custom, Optional<String>> answers) implements Facts {
+public final class AskedFacts implements Facts {
 
-    /**
-     * @param needs what will be asked; only the ones of addons are asked now
-     */
-    public static Facts of(Facts facts, Stream<Requirement> needs) {
-        List<Custom> custom =
-                needs.filter(Custom.class::isInstance).map(Custom.class::cast).toList();
-        if (custom.isEmpty()) {
-            return facts;
+    private final Map<String, Object> answers;
+    private final BiPredicate<String, String> owned;
+    private Facts asking;
+
+    private AskedFacts(Facts asking, Map<String, Object> answers, BiPredicate<String, String> owned) {
+        this.asking = asking;
+        this.answers = answers;
+        this.owned = owned;
+    }
+
+    /** @param needs what will be asked */
+    public static AskedFacts of(Facts facts, Stream<Requirement> needs) {
+        AskedFacts asked = new AskedFacts(facts, new HashMap<>(), null);
+        needs.forEach(need -> need.unmet(asked));
+        asked.asking = null;
+        return asked;
+    }
+
+    /** The same answers, with the nodes the player owns read from the caller's own state. */
+    public AskedFacts owning(BiPredicate<String, String> nodes) {
+        return new AskedFacts(null, answers, nodes);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T answer(String question, Function<Facts, T> ask, T unasked) {
+        if (asking != null) {
+            return (T) answers.computeIfAbsent(question, key -> ask.apply(asking));
         }
-        Map<Custom, Optional<String>> answers = new HashMap<>();
-        custom.forEach(need -> answers.computeIfAbsent(need, facts::unmet));
-        return new AskedFacts(facts, answers);
+        return (T) answers.getOrDefault(question, unasked);
     }
 
     @Override
     public Optional<String> unmet(Custom need) {
-        // One nobody asked about is not met: it came in after the question.
-        return answers.getOrDefault(need, Optional.of(need.text()));
+        return answer("custom " + need, facts -> facts.unmet(need), Optional.of(need.text()));
     }
 
     @Override
     public int level() {
-        return facts.level();
+        return answer("level", Facts::level, Integer.MIN_VALUE);
     }
 
     @Override
     public double standing(String standingId) {
-        return facts.standing(standingId);
+        return answer("standing " + standingId, facts -> facts.standing(standingId), Double.NaN);
     }
 
     @Override
     public double trait(String traitId) {
-        return facts.trait(traitId);
+        return answer("trait " + traitId, facts -> facts.trait(traitId), Double.NaN);
     }
 
     @Override
     public boolean chosen(String choiceId) {
-        return facts.chosen(choiceId);
+        return answer("chosen " + choiceId, facts -> facts.chosen(choiceId), false);
     }
 
     @Override
     public double mastery(String abilityId) {
-        return facts.mastery(abilityId);
+        return answer("mastery " + abilityId, facts -> facts.mastery(abilityId), Double.NaN);
     }
 
     @Override
     public double energy(String energyId) {
-        return facts.energy(energyId);
+        return answer("energy " + energyId, facts -> facts.energy(energyId), Double.NEGATIVE_INFINITY);
     }
 
     @Override
     public boolean owns(String treeId, String nodeId) {
-        return facts.owns(treeId, nodeId);
+        if (owned != null) {
+            return owned.test(treeId, nodeId);
+        }
+        return answer("owns " + treeId + " " + nodeId, facts -> facts.owns(treeId, nodeId), false);
     }
 
     @Override
     public long age(String agingId) {
-        return facts.age(agingId);
+        return answer("age " + agingId, facts -> facts.age(agingId), Long.MIN_VALUE);
     }
 
     @Override
     public boolean flag(String name) {
-        return facts.flag(name);
+        return answer("flag " + name, facts -> facts.flag(name), false);
     }
 }

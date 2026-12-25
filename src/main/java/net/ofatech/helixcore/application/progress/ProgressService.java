@@ -255,7 +255,8 @@ public final class ProgressService implements ProgressApi {
         if (tree == null) {
             return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
         }
-        Result<SkillTree.State> bought = pay(player, tree, nodeId, asked(player), bag == null ? List.of() : items);
+        Result<SkillTree.State> bought =
+                pay(player, tree, nodeId, asked(player, List.of(tree)), bag == null ? List.of() : items);
         if (!bought.isSuccess() || !skills.containsKey(player)) {
             return bought;
         }
@@ -281,11 +282,17 @@ public final class ProgressService implements ProgressApi {
         }
     }
 
-    // The player as nodes ask about them, with the needs of addons already asked: call it without the lock.
-    private Requirement.Facts asked(PlayerId player) {
+    // The player as the needs of these trees ask about them: call it without the lock.
+    private AskedFacts asked(PlayerId player, Collection<SkillTree> asking) {
         return AskedFacts.of(
                 facts(player),
-                trees().stream().flatMap(tree -> tree.nodes().stream()).flatMap(node -> node.needs().stream()));
+                asking.stream().flatMap(tree -> tree.nodes().stream()).flatMap(node -> node.needs().stream()));
+    }
+
+    // With the lock held. What the player owns is our own to say, and may have changed since the facts were asked.
+    private Requirement.Facts now(AskedFacts who, PlayerId player, SkillTree.State state) {
+        return who.owning((treeId, nodeId) ->
+                tree(treeId).map(tree -> tree.rank(state, nodeId) > 0).orElse(false));
     }
 
     /**
@@ -297,11 +304,12 @@ public final class ProgressService implements ProgressApi {
             PlayerId player,
             SkillTree tree,
             String nodeId,
-            Requirement.Facts who,
+            AskedFacts who,
             List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
         synchronized (this) {
             // Everything but the energy: asking for it waits for the player's world.
-            Result<SkillTree.State> possible = tree.bought(nodeId, skills(player), who);
+            SkillTree.State current = skills(player);
+            Result<SkillTree.State> possible = tree.bought(nodeId, current, now(who, player, current));
             if (!possible.isSuccess()) {
                 return possible;
             }
@@ -314,7 +322,8 @@ public final class ProgressService implements ProgressApi {
         boolean taken = false;
         boolean kept = false;
         try {
-            if (price != null && who.energy(price.resource()) < price.amount()) {
+            // Asked here, without the lock, and only for the node being bought.
+            if (price != null && facts(player).energy(price.resource()) < price.amount()) {
                 return Result.failure(Error.conflict(
                         "Skills.NotEnoughEnergy",
                         tree.node(nodeId).orElseThrow().name() + " costs " + (long) price.amount() + " "
@@ -332,7 +341,8 @@ public final class ProgressService implements ProgressApi {
             Result<SkillTree.State> bought;
             synchronized (this) {
                 SkillTree.State known = skills.get(player);
-                bought = tree.bought(nodeId, known != null ? known : skillStore.load(player), who);
+                SkillTree.State current = known != null ? known : skillStore.load(player);
+                bought = tree.bought(nodeId, current, now(who, player, current));
                 if (bought.isSuccess()) {
                     kept = skillStore.trySave(player, bought.value());
                     if (kept) {
@@ -371,12 +381,12 @@ public final class ProgressService implements ProgressApi {
      * the change that led here, and again while gates open: what they say may depend on what the player owns.
      */
     public void settle(PlayerId player) {
-        while (settle(player, asked(player))) {
+        while (settle(player, asked(player, trees()))) {
             // Every round buys a gate, so this ends.
         }
     }
 
-    private boolean settle(PlayerId player, Requirement.Facts who) {
+    private boolean settle(PlayerId player, AskedFacts who) {
         boolean bought = false;
         // A gate can open another; the number of nodes bounds the rounds.
         for (int round = 0; round < 64; round++) {
