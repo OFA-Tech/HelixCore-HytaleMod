@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -449,25 +450,34 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
     private Result<State> buy(String nodeId, State state, Requirement.Facts facts, boolean paid) {
         Optional<Node> found = node(nodeId).filter(node -> shown(state, node));
         if (found.isEmpty()) {
-            return Result.failure(Error.notFound("Skills.UnknownNode", "Tree " + id + " has no node " + nodeId + "."));
+            return Result.failure(Error.notFound(
+                    "Skills.UnknownNode",
+                    Text.key("helixcore.refusal.skills_unknown_node", "Tree {tree} has no node {node}.")
+                            .with("tree", id, "node", nodeId)));
         }
         Node node = found.get();
         int rank = rank(state, node.id());
         if (rank >= node.ranks()) {
-            return Result.failure(Error.conflict("Skills.AlreadyBought", "You already have " + node.name() + "."));
+            return Result.failure(Error.conflict(
+                    "Skills.AlreadyBought",
+                    Text.key("helixcore.refusal.skills_already_bought", "You already have {name}.")
+                            .with("name", node.name())));
         }
         for (String required : node.requires()) {
             if (rank(state, required) == 0) {
                 String name = node(required).map(Node::name).orElse(required);
-                return Result.failure(
-                        Error.conflict("Skills.MissingRequirement", node.name() + " needs " + name + " first."));
+                return Result.failure(Error.conflict(
+                        "Skills.MissingRequirement",
+                        Text.key("helixcore.refusal.skills_missing_requirement", "{name} needs {needed} first.")
+                                .with("name", node.name(), "needed", name)));
             }
         }
         Optional<Node> fork = excludedBy(node.id(), state);
         if (fork.isPresent()) {
             return Result.failure(Error.conflict(
                     "Skills.Excluded",
-                    node.name() + " cannot be taken with " + fork.get().name() + "."));
+                    Text.key("helixcore.refusal.skills_excluded", "{name} cannot be taken with {other}.")
+                            .with("name", node.name(), "other", fork.get().name())));
         }
         for (Requirement need : node.needs()) {
             Optional<String> unmet = need.unmet(facts);
@@ -478,7 +488,10 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
         if (state.points() < node.cost()) {
             return Result.failure(Error.conflict(
                     "Skills.NotEnoughPoints",
-                    node.name() + " costs " + node.cost() + " skill points; you have " + state.points() + "."));
+                    Text.key(
+                                    "helixcore.refusal.skills_not_enough_points",
+                                    "{name} costs {cost} skill points; you have {have}.")
+                            .with("name", node.name(), "cost", node.cost(), "have", state.points())));
         }
         if (!paid
                 && node.price().isPresent()
@@ -487,7 +500,8 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
             Cost price = node.price().get();
             return Result.failure(Error.conflict(
                     "Skills.NotEnoughEnergy",
-                    node.name() + " costs " + (long) price.amount() + " " + price.resource() + "."));
+                    Text.key("helixcore.refusal.skills_not_enough_energy_other", "{name} costs {amount} {resource}.")
+                            .with("name", node.name(), "amount", (long) price.amount(), "resource", price.resource())));
         }
         Set<String> bought = new HashSet<>(state.bought());
         bought.add(rank == 0 ? key(id, node.id()) : key(id, node.id()) + "#" + (rank + 1));

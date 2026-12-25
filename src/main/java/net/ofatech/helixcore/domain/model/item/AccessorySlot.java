@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 
@@ -81,14 +82,24 @@ public record AccessorySlot(String id, String name, int count) {
      */
     public Result<State> put(int index, Stored item, Set<String> fits, State state) {
         if (index < 0 || index >= count) {
-            return Result.failure(Error.validation("Accessory.NoSuchSlot", "There is no " + name + " slot there."));
+            return Result.failure(Error.validation(
+                    "Accessory.NoSuchSlot",
+                    Text.key("helixcore.refusal.accessory_no_such_slot_other", "There is no {name} slot there.")
+                            .with("name", name)));
         }
         if (!fits.contains(item.itemId())) {
-            return Result.failure(
-                    Error.validation("Accessory.DoesNotFit", "That item does not go in a " + name + " slot."));
+            return Result.failure(Error.validation(
+                    "Accessory.DoesNotFit",
+                    Text.key(
+                                    "helixcore.refusal.accessory_does_not_fit_other",
+                                    "That item does not go in a {name} slot.")
+                            .with("name", name)));
         }
         if (state.items().containsKey(key(index))) {
-            return Result.failure(Error.conflict("Accessory.SlotTaken", "That " + name + " slot is taken."));
+            return Result.failure(Error.conflict(
+                    "Accessory.SlotTaken",
+                    Text.key("helixcore.refusal.accessory_slot_taken", "That {name} slot is taken.")
+                            .with("name", name)));
         }
         Map<String, Stored> next = new HashMap<>(state.items());
         next.put(key(index), item);

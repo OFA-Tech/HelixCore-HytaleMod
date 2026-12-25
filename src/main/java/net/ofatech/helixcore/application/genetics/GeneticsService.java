@@ -16,6 +16,7 @@ import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GeneticsApi;
@@ -160,7 +161,10 @@ public final class GeneticsService implements GeneticsApi {
             synchronized (this) {
                 Race race = raceId == null ? null : races.get(raceId);
                 if (race == null) {
-                    return Result.failure(Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+                    return Result.failure(Error.notFound(
+                            "Genetics.UnknownRace",
+                            Text.key("helixcore.refusal.genetics_unknown_race", "There is no race {race}.")
+                                    .with("race", raceId)));
                 }
                 return Genomes.roll(race, choices, random).onSuccess(genome -> {
                     temporary.remove(player);
@@ -222,7 +226,11 @@ public final class GeneticsService implements GeneticsApi {
                 Optional<Genome.Pair> pair = race == null ? Optional.empty() : Genomes.reroll(race, geneId, random);
                 if (pair.isEmpty()) {
                     return Result.failure(Error.conflict(
-                            "Genetics.NotRolled", "The gene " + geneId + " is not one your race rolls."));
+                            "Genetics.NotRolled",
+                            Text.key(
+                                            "helixcore.refusal.genetics_not_rolled",
+                                            "The gene {gene} is not one your race rolls.")
+                                    .with("gene", geneId)));
                 }
                 Genome next = of(player).genome().with(geneId, pair.get());
                 change(player, of(player).withGenome(next));
@@ -237,12 +245,19 @@ public final class GeneticsService implements GeneticsApi {
             synchronized (this) {
                 Gene gene = geneId == null ? null : genes.get(geneId);
                 if (gene == null) {
-                    return Result.failure(Error.notFound("Genetics.UnknownGene", "There is no gene " + geneId + "."));
+                    return Result.failure(Error.notFound(
+                            "Genetics.UnknownGene",
+                            Text.key("helixcore.refusal.genetics_unknown_gene", "There is no gene {gene}.")
+                                    .with("gene", geneId)));
                 }
                 for (String allele : new String[] {first, second}) {
                     if (allele == null || gene.allele(allele).isEmpty()) {
                         return Result.failure(Error.notFound(
-                                "Genetics.UnknownAllele", "Gene " + geneId + " has no allele " + allele + "."));
+                                "Genetics.UnknownAllele",
+                                Text.key(
+                                                "helixcore.refusal.genetics_unknown_allele",
+                                                "Gene {gene} has no allele {allele}.")
+                                        .with("gene", geneId, "allele", allele)));
                     }
                 }
                 Genome next = of(player).genome().with(geneId, new Genome.Pair(first, second));
@@ -312,8 +327,10 @@ public final class GeneticsService implements GeneticsApi {
                 for (String raceId : raceIds) {
                     Race race = raceId == null ? null : races.get(raceId);
                     if (race == null) {
-                        return Result.failure(
-                                Error.notFound("Genetics.UnknownRace", "There is no race " + raceId + "."));
+                        return Result.failure(Error.notFound(
+                                "Genetics.UnknownRace",
+                                Text.key("helixcore.refusal.genetics_unknown_race", "There is no race {race}.")
+                                        .with("race", raceId)));
                     }
                     parents.add(race);
                 }
@@ -474,7 +491,11 @@ public final class GeneticsService implements GeneticsApi {
         return gene != null && of(player).genome().pairs().containsKey(geneId)
                 ? Result.success(gene)
                 : Result.failure(Error.notFound(
-                        "Genetics.NotCarried", "This character does not carry the gene " + geneId + "."));
+                        "Genetics.NotCarried",
+                        Text.key(
+                                        "helixcore.refusal.genetics_not_carried",
+                                        "This character does not carry the gene {gene}.")
+                                .with("gene", geneId)));
     }
 
     private Map<String, Expression> current(PlayerId player) {

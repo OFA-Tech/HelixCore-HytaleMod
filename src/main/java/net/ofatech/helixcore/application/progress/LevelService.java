@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.LevelsApi;
@@ -153,8 +154,10 @@ public final class LevelService implements LevelsApi {
             synchronized (this) {
                 Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
                 if (attribute == null) {
-                    return Result.failure(
-                            Error.notFound("Levels.UnknownAttribute", "There is no attribute " + attributeId + "."));
+                    return Result.failure(Error.notFound(
+                            "Levels.UnknownAttribute",
+                            Text.key("helixcore.refusal.levels_unknown_attribute", "There is no attribute {name}.")
+                                    .with("name", attributeId)));
                 }
                 return Leveling.spend(of(player), attribute, points).onSuccess(next -> {
                     save(player, next);

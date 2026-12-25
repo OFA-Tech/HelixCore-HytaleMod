@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.random.RandomGenerator;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.genetics.Genome.Pair;
@@ -50,7 +51,10 @@ public final class Genomes {
                     if (!chosen.options().contains(picked)) {
                         return Result.failure(Error.validation(
                                 "Genetics.NotAnOption",
-                                picked + " is not an option for " + gene + "; pick one of " + chosen.options() + "."));
+                                Text.key(
+                                                "helixcore.refusal.genetics_not_an_option",
+                                                "{picked} is not an option for {gene}; pick one of {options}.")
+                                        .with("picked", picked, "gene", gene, "options", chosen.options())));
                     }
                     pairs.put(gene, new Pair(picked, picked));
                 }
@@ -80,7 +84,9 @@ public final class Genomes {
             child = child == null ? rolled.value() : heir(child, rolled.value(), random);
         }
         return child == null
-                ? Result.failure(Error.validation("Genetics.NoRace", "A character needs at least one race."))
+                ? Result.failure(Error.validation(
+                        "Genetics.NoRace",
+                        Text.key("helixcore.refusal.genetics_no_race", "A character needs at least one race.")))
                 : Result.success(child);
     }
 

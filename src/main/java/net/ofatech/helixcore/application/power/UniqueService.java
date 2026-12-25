@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
@@ -58,11 +59,17 @@ public final class UniqueService implements UniquesApi {
             synchronized (this) {
                 Unique unique = uniques.get(uniqueId);
                 if (unique == null) {
-                    return Result.failure(Error.notFound("Uniques.Unknown", "There is no power " + uniqueId + "."));
+                    return Result.failure(Error.notFound(
+                            "Uniques.Unknown",
+                            Text.key("helixcore.refusal.uniques_unknown", "There is no power {name}.")
+                                    .with("name", uniqueId)));
                 }
                 UUID holder = holders.get(uniqueId);
                 if (holder != null && !holder.equals(player.value())) {
-                    return Result.failure(Error.conflict("Uniques.Held", unique.name() + " already has a holder."));
+                    return Result.failure(Error.conflict(
+                            "Uniques.Held",
+                            Text.key("helixcore.refusal.uniques_held", "{name} already has a holder.")
+                                    .with("name", unique.name())));
                 }
                 if (holder == null) {
                     give(player, unique);

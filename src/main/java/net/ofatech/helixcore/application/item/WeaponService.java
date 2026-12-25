@@ -10,6 +10,7 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
@@ -143,8 +144,10 @@ public final class WeaponService implements WeaponsApi {
         Weapon.State state = of(player);
         int next = state.unlocked(weaponId) + 1;
         if (next >= weapon.stages().size()) {
-            return Result.failure(
-                    Error.conflict("Weapons.Complete", weapon.name() + " has nothing further to unlock."));
+            return Result.failure(Error.conflict(
+                    "Weapons.Complete",
+                    Text.key("helixcore.refusal.weapons_complete", "{name} has nothing further to unlock.")
+                            .with("name", weapon.name())));
         }
         Optional<String> blocked = weapon.blocked(state, who);
         if (blocked.isPresent()) {
@@ -178,16 +181,20 @@ public final class WeaponService implements WeaponsApi {
             return Result.failure(unknown(weaponId));
         }
         if (!wields(weapon, inHand)) {
-            return Result.failure(Error.conflict("Weapons.NotWielded", "You are not holding " + weapon.name() + "."));
+            return Result.failure(Error.conflict(
+                    "Weapons.NotWielded",
+                    Text.key("helixcore.refusal.weapons_not_wielded", "You are not holding {name}.")
+                            .with("name", weapon.name())));
         }
         int next = released(player, weaponId) + 1;
         if (next > of(player).unlocked(weaponId)) {
             return Result.failure(Error.conflict(
                     "Weapons.NotUnlocked",
                     next >= weapon.stages().size()
-                            ? weapon.name() + " is fully released."
-                            : "You have not unlocked "
-                                    + weapon.stages().get(next).name() + "."));
+                            ? Text.key("helixcore.refusal.weapons_not_unlocked_full", "{name} is fully released.")
+                                    .with("name", weapon.name())
+                            : Text.key("helixcore.refusal.weapons_not_unlocked_stage", "You have not unlocked {name}.")
+                                    .with("name", weapon.stages().get(next).name())));
         }
         released.put(key(player, weaponId), next);
         apply(player, weapon, next, after);
@@ -381,6 +388,9 @@ public final class WeaponService implements WeaponsApi {
     }
 
     private static Error unknown(String weaponId) {
-        return Error.notFound("Weapons.Unknown", "There is no weapon " + weaponId + ".");
+        return Error.notFound(
+                "Weapons.Unknown",
+                Text.key("helixcore.refusal.weapons_unknown", "There is no weapon {name}.")
+                        .with("name", weaponId));
     }
 }

@@ -14,6 +14,7 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
@@ -247,13 +248,18 @@ public final class ProgressService implements ProgressApi {
             for (var item : items) {
                 if (bag.count(player, item.itemId()) < item.count()) {
                     return Result.failure(Error.conflict(
-                            "Skills.MissingItems", "That needs " + item.count() + " " + item.itemId() + "."));
+                            "Skills.MissingItems",
+                            Text.key("helixcore.refusal.skills_missing_items", "That needs {count} {item}.")
+                                    .with("count", item.count(), "item", item.itemId())));
                 }
             }
         }
         SkillTree tree = treeId == null ? null : trees.get(treeId);
         if (tree == null) {
-            return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
+            return Result.failure(Error.notFound(
+                    "Skills.UnknownTree",
+                    Text.key("helixcore.refusal.skills_unknown_tree", "There is no skill tree {tree}.")
+                            .with("tree", treeId)));
         }
         Result<SkillTree.State> bought =
                 pay(player, tree, nodeId, asked(player, List.of(tree)), bag == null ? List.of() : items);
@@ -314,7 +320,9 @@ public final class ProgressService implements ProgressApi {
                 return possible;
             }
             if (!buyers.add(player)) {
-                return Result.failure(Error.conflict("Skills.Busy", "Your last purchase is still being made."));
+                return Result.failure(Error.conflict(
+                        "Skills.Busy",
+                        Text.key("helixcore.refusal.skills_busy", "Your last purchase is still being made.")));
             }
         }
         var price = tree.node(nodeId).flatMap(SkillTree.Node::price).orElse(null);
@@ -326,17 +334,29 @@ public final class ProgressService implements ProgressApi {
             if (price != null && facts(player).energy(price.resource()) < price.amount()) {
                 return Result.failure(Error.conflict(
                         "Skills.NotEnoughEnergy",
-                        tree.node(nodeId).orElseThrow().name() + " costs " + (long) price.amount() + " "
-                                + price.resource() + "."));
+                        Text.key("helixcore.refusal.skills_not_enough_energy", "{name} costs {amount} {resource}.")
+                                .with(
+                                        "name",
+                                        tree.node(nodeId).orElseThrow().name(),
+                                        "amount",
+                                        (long) price.amount(),
+                                        "resource",
+                                        price.resource())));
             }
             paid = price == null || wallet.spend(player, price.resource(), price.amount());
             if (!paid) {
                 return Result.failure(Error.conflict(
-                        "Skills.CannotAfford", "That costs " + (long) price.amount() + " " + price.resource() + "."));
+                        "Skills.CannotAfford",
+                        Text.key("helixcore.refusal.skills_cannot_afford", "That costs {amount} {resource}.")
+                                .with("amount", (long) price.amount(), "resource", price.resource())));
             }
             taken = items.isEmpty() || inventory.takeAll(player, items);
             if (!taken) {
-                return Result.failure(Error.conflict("Skills.MissingItems", "That needs items you no longer have."));
+                return Result.failure(Error.conflict(
+                        "Skills.MissingItems",
+                        Text.key(
+                                "helixcore.refusal.skills_missing_items_other",
+                                "That needs items you no longer have.")));
             }
             Result<SkillTree.State> bought;
             synchronized (this) {
@@ -349,8 +369,11 @@ public final class ProgressService implements ProgressApi {
                         // Someone who left meanwhile is not brought back into memory.
                         skills.replace(player, bought.value());
                     } else {
-                        bought = Result.failure(
-                                Error.failure("Skills.NotSaved", "That could not be saved, so nothing was done."));
+                        bought = Result.failure(Error.failure(
+                                "Skills.NotSaved",
+                                Text.key(
+                                        "helixcore.refusal.skills_not_saved",
+                                        "That could not be saved, so nothing was done.")));
                     }
                 }
             }
@@ -497,11 +520,16 @@ public final class ProgressService implements ProgressApi {
         return known(questId).flatMap(quest -> {
             Quest.State state = quests(player);
             if (state.claimed().contains(quest.id())) {
-                return Result.failure(
-                        Error.conflict("Quests.AlreadyClaimed", "You already claimed " + quest.name() + "."));
+                return Result.failure(Error.conflict(
+                        "Quests.AlreadyClaimed",
+                        Text.key("helixcore.refusal.quests_already_claimed", "You already claimed {name}.")
+                                .with("name", quest.name())));
             }
             if (!quest.done(state)) {
-                return Result.failure(Error.conflict("Quests.NotDone", quest.name() + " is not finished yet."));
+                return Result.failure(Error.conflict(
+                        "Quests.NotDone",
+                        Text.key("helixcore.refusal.quests_not_done", "{name} is not finished yet.")
+                                .with("name", quest.name())));
             }
             saveQuests(player, quest.claimed(state));
             addSkillPoints(player, quest.skillPoints());
@@ -539,7 +567,10 @@ public final class ProgressService implements ProgressApi {
         Quest quest = questId == null ? null : quests.get(questId);
         return quest != null
                 ? Result.success(quest)
-                : Result.failure(Error.notFound("Quests.Unknown", "There is no quest " + questId + "."));
+                : Result.failure(Error.notFound(
+                        "Quests.Unknown",
+                        Text.key("helixcore.refusal.quests_unknown", "There is no quest {name}.")
+                                .with("name", questId)));
     }
 
     private void saveSkills(PlayerId player, SkillTree.State next) {

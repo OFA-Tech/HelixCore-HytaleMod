@@ -13,6 +13,7 @@ import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FormsApi;
@@ -104,7 +105,10 @@ public final class FormService implements FormsApi {
             synchronized (this) {
                 Form form = formId == null ? null : forms.get(formId);
                 if (form == null) {
-                    return Result.failure(Error.notFound("Form.Unknown", "There is no form " + formId + "."));
+                    return Result.failure(Error.notFound(
+                            "Form.Unknown",
+                            Text.key("helixcore.refusal.form_unknown", "There is no form {name}.")
+                                    .with("name", formId)));
                 }
                 Instant now = clock.instant();
                 Instant readyAt = ready.getOrDefault(player, Map.of()).get(form.id());
@@ -115,8 +119,10 @@ public final class FormService implements FormsApi {
                 }
                 if (readyAt != null && now.isBefore(readyAt)) {
                     long seconds = Math.max(1, Duration.between(now, readyAt).toSeconds());
-                    return Result.failure(
-                            Error.conflict("Form.OnCooldown", form.name() + " is ready in " + seconds + " s."));
+                    return Result.failure(Error.conflict(
+                            "Form.OnCooldown",
+                            Text.key("helixcore.refusal.form_on_cooldown", "{name} is ready in {seconds} s.")
+                                    .with("name", form.name(), "seconds", seconds)));
                 }
                 leave(player);
                 Held next = new Held(form, form.lasts().map(now::plus));

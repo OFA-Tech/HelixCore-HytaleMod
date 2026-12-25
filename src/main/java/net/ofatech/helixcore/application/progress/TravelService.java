@@ -5,6 +5,7 @@ import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.TravelApi;
@@ -138,17 +139,23 @@ public final class TravelService implements TravelApi {
     public Result<Waypoint> travel(PlayerId player, String waypointId) {
         Waypoint waypoint = waypointId == null ? null : find(waypointId);
         if (waypoint == null) {
-            return Result.failure(Error.notFound("Travel.Unknown", "There is no place " + waypointId + "."));
+            return Result.failure(Error.notFound(
+                    "Travel.Unknown",
+                    Text.key("helixcore.refusal.travel_unknown", "There is no place {name}.")
+                            .with("name", waypointId)));
         }
         if (!found(player, waypoint)) {
-            return Result.failure(
-                    Error.forbidden("Travel.NotFound", "You have not found " + waypoint.name() + " yet."));
+            return Result.failure(Error.forbidden(
+                    "Travel.NotFound",
+                    Text.key("helixcore.refusal.travel_not_found", "You have not found {name} yet.")
+                            .with("name", waypoint.name())));
         }
         Cost fee = waypoint.fee().orElse(null);
         if (fee != null && !energy.spend(player, fee.resource(), fee.amount())) {
             return Result.failure(Error.conflict(
                     "Travel.Fee",
-                    "The way to " + waypoint.name() + " costs " + (long) fee.amount() + " " + fee.resource() + "."));
+                    Text.key("helixcore.refusal.travel_fee", "The way to {name} costs {amount} {resource}.")
+                            .with("name", waypoint.name(), "amount", (long) fee.amount(), "resource", fee.resource())));
         }
         boolean welcomed = false;
         boolean sent = false;
@@ -163,11 +170,16 @@ public final class TravelService implements TravelApi {
             }
         }
         if (!welcomed) {
-            return Result.failure(
-                    Error.forbidden("Travel.NotFound", "You have not found " + waypoint.name() + " yet."));
+            return Result.failure(Error.forbidden(
+                    "Travel.NotFound",
+                    Text.key("helixcore.refusal.travel_not_found", "You have not found {name} yet.")
+                            .with("name", waypoint.name())));
         }
         if (!sent) {
-            return Result.failure(Error.conflict("Travel.Failed", "The way to " + waypoint.name() + " is closed."));
+            return Result.failure(Error.conflict(
+                    "Travel.Failed",
+                    Text.key("helixcore.refusal.travel_failed", "The way to {name} is closed.")
+                            .with("name", waypoint.name())));
         }
         return Result.success(waypoint);
     }

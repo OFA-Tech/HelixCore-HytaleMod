@@ -8,6 +8,7 @@ import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ChoicesApi;
@@ -80,8 +81,10 @@ public final class ChoiceService implements ChoicesApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 if (!choice.open() && !of(player).unlocked().contains(choice.id())) {
-                    return Result.failure(
-                            Error.forbidden("Choice.Locked", "You have not unlocked " + choice.name() + " yet."));
+                    return Result.failure(Error.forbidden(
+                            "Choice.Locked",
+                            Text.key("helixcore.refusal.choice_locked", "You have not unlocked {name} yet.")
+                                    .with("name", choice.name())));
                 }
                 save(player, of(player).withActive(choice.group(), choice.id()));
                 give(player, choice.group());
@@ -129,7 +132,10 @@ public final class ChoiceService implements ChoicesApi {
         Choice choice = choiceId == null ? null : choices.get(choiceId);
         return choice != null
                 ? Result.success(choice)
-                : Result.failure(Error.notFound("Choice.Unknown", "There is no option " + choiceId + "."));
+                : Result.failure(Error.notFound(
+                        "Choice.Unknown",
+                        Text.key("helixcore.refusal.choice_unknown", "There is no option {name}.")
+                                .with("name", choiceId)));
     }
 
     private void save(PlayerId player, Choice.State next) {

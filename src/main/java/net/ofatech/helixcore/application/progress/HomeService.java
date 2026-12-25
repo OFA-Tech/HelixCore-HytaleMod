@@ -11,6 +11,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.HomesApi;
@@ -104,8 +105,10 @@ public final class HomeService implements HomesApi {
         HomeRules.Room room = rooms.look(world, x, y, z, now);
         List<String> missing = now.missing(room);
         if (!missing.isEmpty()) {
-            return Result.failure(
-                    Error.conflict("Homes.Lacking", "This room still needs " + String.join(", ", missing) + "."));
+            return Result.failure(Error.conflict(
+                    "Homes.Lacking",
+                    Text.key("helixcore.refusal.homes_lacking", "This room still needs {missing}.")
+                            .with("missing", String.join(", ", missing))));
         }
         Home made;
         boolean isNew;
@@ -120,7 +123,9 @@ public final class HomeService implements HomesApi {
                         .orElse(null);
             }
             if (before != null && !before.owner().equals(player.value())) {
-                return Result.failure(Error.conflict("Homes.Taken", "This house is someone else's home."));
+                return Result.failure(Error.conflict(
+                        "Homes.Taken",
+                        Text.key("helixcore.refusal.homes_taken", "This house is someone else's home.")));
             }
             made = before != null
                     ? before.rebuilt(room)
@@ -138,8 +143,11 @@ public final class HomeService implements HomesApi {
                             Map.of());
             for (Home other : homes.values()) {
                 if (!other.id().equals(made.id()) && other.overlaps(made)) {
-                    return Result.failure(
-                            Error.conflict("Homes.Taken", "A door of this house opens into someone else's home."));
+                    return Result.failure(Error.conflict(
+                            "Homes.Taken",
+                            Text.key(
+                                    "helixcore.refusal.homes_taken_other",
+                                    "A door of this house opens into someone else's home.")));
                 }
             }
             homes.put(made.id(), made);

@@ -5,6 +5,7 @@ import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ShopApi;
@@ -60,11 +61,15 @@ public final class ShopService implements ShopApi {
     public Result<Offer> buy(PlayerId player, String offerId) {
         Offer offer = offerId == null ? null : offers.get(offerId);
         if (offer == null) {
-            return Result.failure(Error.notFound("Shop.Unknown", "The shop does not sell " + offerId + "."));
+            return Result.failure(Error.notFound(
+                    "Shop.Unknown",
+                    Text.key("helixcore.refusal.shop_unknown", "The shop does not sell {name}.")
+                            .with("name", offerId)));
         }
         // One purchase per player at a time; no lock is held, as charging waits for the buyer's world.
         if (!buyers.add(player)) {
-            return Result.failure(Error.conflict("Shop.Busy", "Your last purchase is still being made."));
+            return Result.failure(Error.conflict(
+                    "Shop.Busy", Text.key("helixcore.refusal.shop_busy", "Your last purchase is still being made.")));
         }
         try {
             return sell(player, offer);
@@ -81,7 +86,14 @@ public final class ShopService implements ShopApi {
             double has = energy.available(player, offer.price().resource());
             return Result.failure(Error.conflict(
                     "Shop.CannotAfford",
-                    offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
+                    Text.key("helixcore.refusal.shop_cannot_afford", "{name} costs {amount}; you have {have}.")
+                            .with(
+                                    "name",
+                                    offer.name(),
+                                    "amount",
+                                    (long) offer.price().amount(),
+                                    "have",
+                                    (long) has)));
         }
         try {
             Purchase.during(
@@ -93,8 +105,10 @@ public final class ShopService implements ShopApi {
             log.accept(player.value() + " paid " + offer.price().amount() + " "
                     + offer.price().resource() + " for " + offer.id() + " and it failed while being given ("
                     + e.getMessage() + ").");
-            return Result.failure(
-                    Error.failure("Shop.Failed", offer.name() + " may not have arrived in full; tell an admin."));
+            return Result.failure(Error.failure(
+                    "Shop.Failed",
+                    Text.key("helixcore.refusal.shop_failed", "{name} may not have arrived in full; tell an admin.")
+                            .with("name", offer.name())));
         }
         return Result.success(offer);
     }

@@ -385,7 +385,7 @@ class FormKeepTest {
 
         assertThat(forms.current(ANA)).isEmpty();
         assertThat(switches).isEmpty();
-        assertThat(forms.enter(ANA, "demo:wolf").error().toString()).contains("40 s");
+        assertThat(forms.enter(ANA, "demo:wolf").error().toString()).contains("seconds=40");
         night = true;
         logOut();
         forms.entered(ANA);
@@ -403,7 +403,7 @@ class FormKeepTest {
         restart(wolf.keptOnLogout());
 
         now = now.plusSeconds(10);
-        assertThat(forms.enter(ANA, "demo:wolf").error().toString()).contains("50 s");
+        assertThat(forms.enter(ANA, "demo:wolf").error().toString()).contains("seconds=50");
         forms.entered(ANA);
         assertThat(forms.current(ANA)).isEmpty();
     }

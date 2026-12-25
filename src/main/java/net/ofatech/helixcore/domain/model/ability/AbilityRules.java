@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.model.ability;
 
 import java.time.Instant;
 import java.util.Optional;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 
@@ -65,17 +66,29 @@ public final class AbilityRules {
             return Result.success(new AbilityUse(off, AbilityUse.Kind.TOGGLED_OFF, Optional.empty()));
         }
         if (now.isBefore(instance.cooldownUntil())) {
-            return Result.failure(Error.conflict("Ability.OnCooldown", id + " is on cooldown."));
+            return Result.failure(Error.conflict(
+                    "Ability.OnCooldown",
+                    Text.key("helixcore.refusal.ability_on_cooldown", "{name} is on cooldown.")
+                            .with("name", id)));
         }
         long day = Math.floorDiv(now.getEpochSecond(), 86_400L);
         if (limit > 0 && instance.usesOn(day) >= limit) {
-            return Result.failure(
-                    Error.conflict("Ability.DailyLimit", id + " can be used " + limit + " time(s) a day."));
+            return Result.failure(Error.conflict(
+                    "Ability.DailyLimit",
+                    Text.key("helixcore.refusal.ability_daily_limit", "{name} can be used {limit} time(s) a day.")
+                            .with("name", id, "limit", limit)));
         }
         if (cost.isPresent() && energy < cost.get().amount()) {
             return Result.failure(Error.conflict(
                     "Ability.NotEnoughEnergy",
-                    id + " needs " + cost.get().amount() + " " + cost.get().resource() + "."));
+                    Text.key("helixcore.refusal.ability_not_enough_energy", "{name} needs {amount} {resource}.")
+                            .with(
+                                    "name",
+                                    id,
+                                    "amount",
+                                    cost.get().amount(),
+                                    "resource",
+                                    cost.get().resource())));
         }
         double mastery = Math.min(maxMastery, instance.mastery() + 1);
         boolean toggle = activation == Activation.TOGGLE;

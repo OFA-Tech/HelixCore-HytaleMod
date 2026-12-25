@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
@@ -40,21 +41,33 @@ public final class ConstructService {
     public Result<Blueprint> save(PlayerId player, String name, int size) {
         if (name == null || !NAME.matcher(name).matches()) {
             return Result.failure(Error.validation(
-                    "Constructs.BadName", "A construct's name is 1 to 32 letters, digits, spaces, - or _."));
+                    "Constructs.BadName",
+                    Text.key(
+                            "helixcore.refusal.constructs_bad_name",
+                            "A construct's name is 1 to 32 letters, digits, spaces, - or _.")));
         }
         if (size < 1 || size > Blueprint.LARGEST) {
-            return Result.failure(
-                    Error.validation("Constructs.BadSize", "The size goes from 1 to " + Blueprint.LARGEST + "."));
+            return Result.failure(Error.validation(
+                    "Constructs.BadSize",
+                    Text.key("helixcore.refusal.constructs_bad_size", "The size goes from 1 to {largest}.")
+                            .with("largest", Blueprint.LARGEST)));
         }
         List<Blueprint.Cell> cells = world.scan(player, size);
         if (cells.isEmpty()) {
             return Result.failure(Error.conflict(
-                    "Constructs.Empty", "There is nothing built in the " + size + " blocks in front of you."));
+                    "Constructs.Empty",
+                    Text.key(
+                                    "helixcore.refusal.constructs_empty",
+                                    "There is nothing built in the {size} blocks in front of you.")
+                            .with("size", size)));
         }
         if (cells.size() > Blueprint.MOST_CELLS) {
             return Result.failure(Error.conflict(
                     "Constructs.TooLarge",
-                    "That is " + cells.size() + " blocks; a construct has " + Blueprint.MOST_CELLS + " at most."));
+                    Text.key(
+                                    "helixcore.refusal.constructs_too_large",
+                                    "That is {blocks} blocks; a construct has {most} at most.")
+                            .with("blocks", cells.size(), "most", Blueprint.MOST_CELLS)));
         }
         return keep(player, name, cells);
     }
@@ -63,7 +76,11 @@ public final class ConstructService {
         Blueprint.State state = of(player);
         if (state.find(name).isEmpty() && state.saved().size() >= Blueprint.MOST_SAVED) {
             return Result.failure(Error.conflict(
-                    "Constructs.Full", "You keep " + Blueprint.MOST_SAVED + " constructs at most; delete one first."));
+                    "Constructs.Full",
+                    Text.key(
+                                    "helixcore.refusal.constructs_full",
+                                    "You keep {most} constructs at most; delete one first.")
+                            .with("most", Blueprint.MOST_SAVED)));
         }
         Blueprint blueprint = new Blueprint(name, cells);
         put(player, state.with(blueprint).choosing(name));
@@ -112,7 +129,10 @@ public final class ConstructService {
                     return Result.success(blueprint);
                 })
                 .orElseGet(() -> Result.failure(Error.conflict(
-                        "Constructs.NoneChosen", "You have not chosen a construct; save or choose one first.")));
+                        "Constructs.NoneChosen",
+                        Text.key(
+                                "helixcore.refusal.constructs_none_chosen",
+                                "You have not chosen a construct; save or choose one first."))));
     }
 
     public Blueprint.State of(PlayerId player) {
@@ -130,6 +150,9 @@ public final class ConstructService {
     }
 
     private static Error unknown(String name) {
-        return Error.notFound("Constructs.Unknown", "You have no construct called " + name + ".");
+        return Error.notFound(
+                "Constructs.Unknown",
+                Text.key("helixcore.refusal.constructs_unknown", "You have no construct called {name}.")
+                        .with("name", name));
     }
 }

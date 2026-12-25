@@ -15,6 +15,7 @@ import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ItemsApi;
@@ -243,7 +244,9 @@ public final class EquipmentService implements ItemsApi {
     public Result<String> equipFromBag(PlayerId player, int bagSlot) {
         Optional<String> item = items.bag(player, bagSlot);
         if (item.isEmpty()) {
-            return Result.failure(Error.validation("Accessory.EmptyHand", "There is no item there."));
+            return Result.failure(Error.validation(
+                    "Accessory.EmptyHand",
+                    Text.key("helixcore.refusal.accessory_empty_hand", "There is no item there.")));
         }
         Stored probe = new Stored(item.get(), "");
         for (AccessorySlot slot : slots()) {
@@ -254,14 +257,18 @@ public final class EquipmentService implements ItemsApi {
                 }
             }
         }
-        return Result.failure(Error.validation("Accessory.DoesNotFit", "That item goes in no free accessory slot."));
+        return Result.failure(Error.validation(
+                "Accessory.DoesNotFit",
+                Text.key("helixcore.refusal.accessory_does_not_fit", "That item goes in no free accessory slot.")));
     }
 
     // One move of a player at a time, by a mark and not a lock: the game is asked on the way, which waits for
     // the player's world thread.
     private Result<String> alone(PlayerId player, Supplier<Result<String>> move) {
         if (!moving.add(player)) {
-            return Result.failure(Error.conflict("Accessory.Busy", "Your last accessory is still on its way."));
+            return Result.failure(Error.conflict(
+                    "Accessory.Busy",
+                    Text.key("helixcore.refusal.accessory_busy", "Your last accessory is still on its way.")));
         }
         try {
             return move.get();
@@ -287,11 +294,16 @@ public final class EquipmentService implements ItemsApi {
             Supplier<Optional<Stored>> take) {
         AccessorySlot slot = slotId == null ? null : slots.get(slotId);
         if (slot == null) {
-            return Result.failure(Error.notFound("Accessory.NoSuchSlot", "There is no slot " + slotId + "."));
+            return Result.failure(Error.notFound(
+                    "Accessory.NoSuchSlot",
+                    Text.key("helixcore.refusal.accessory_no_such_slot", "There is no slot {slot}.")
+                            .with("slot", slotId)));
         }
         Optional<String> held = look.get();
         if (held.isEmpty()) {
-            return Result.failure(Error.validation("Accessory.EmptyHand", "Hold the item you want to put on."));
+            return Result.failure(Error.validation(
+                    "Accessory.EmptyHand",
+                    Text.key("helixcore.refusal.accessory_empty_hand_other", "Hold the item you want to put on.")));
         }
         // Checked on the id first, so an item that will be refused never leaves where it is.
         Stored probe = new Stored(held.get(), "");
@@ -302,7 +314,9 @@ public final class EquipmentService implements ItemsApi {
         }
         Optional<Stored> taken = take.get();
         if (taken.isEmpty()) {
-            return Result.failure(Error.validation("Accessory.EmptyHand", "Hold the item you want to put on."));
+            return Result.failure(Error.validation(
+                    "Accessory.EmptyHand",
+                    Text.key("helixcore.refusal.accessory_empty_hand_other", "Hold the item you want to put on.")));
         }
         Result<AccessorySlot.State> next = slot.put(index, taken.get(), fitting, state(player));
         if (!next.isSuccess()) {
@@ -333,19 +347,24 @@ public final class EquipmentService implements ItemsApi {
         AccessorySlot.State state = state(player);
         Stored item = slotKey == null ? null : state.items().get(slotKey);
         if (item == null) {
-            return Result.failure(Error.notFound("Accessory.EmptySlot", "That slot is empty."));
+            return Result.failure(Error.notFound(
+                    "Accessory.EmptySlot", Text.key("helixcore.refusal.accessory_empty_slot", "That slot is empty.")));
         }
         Map<String, Stored> items = new HashMap<>(state.items());
         items.remove(slotKey);
         AccessorySlot.State next = new AccessorySlot.State(items, state.waiting());
         // Saved as gone before it is given: otherwise a save that fails gives a second one after a restart.
         if (!store.trySave(player, next)) {
-            return Result.failure(
-                    Error.conflict("Accessory.NotSaved", "That could not be saved, so nothing was done."));
+            return Result.failure(Error.conflict(
+                    "Accessory.NotSaved",
+                    Text.key(
+                            "helixcore.refusal.accessory_not_saved", "That could not be saved, so nothing was done.")));
         }
         if (!handed(player, item)) {
             keep(player, state);
-            return Result.failure(Error.conflict("Accessory.CannotGive", "Make room in your inventory first."));
+            return Result.failure(Error.conflict(
+                    "Accessory.CannotGive",
+                    Text.key("helixcore.refusal.accessory_cannot_give", "Make room in your inventory first.")));
         }
         states.put(player, next);
         savedNow(player);

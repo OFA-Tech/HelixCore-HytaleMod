@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -168,11 +169,16 @@ public record Leveling(int maxLevel, long baseXp, double growth, int attributePo
         if (points < 1 || points > state.points()) {
             return Result.failure(Error.conflict(
                     "Levels.NotEnoughPoints",
-                    "You have " + state.points() + " attribute points; that needs " + Math.max(1, points) + "."));
+                    Text.key(
+                                    "helixcore.refusal.levels_not_enough_points",
+                                    "You have {have} attribute points; that needs {need}.")
+                            .with("have", state.points(), "need", Math.max(1, points))));
         }
         if (spent + points > attribute.max()) {
             return Result.failure(Error.conflict(
-                    "Levels.AttributeFull", attribute.name() + " cannot go above " + attribute.max() + "."));
+                    "Levels.AttributeFull",
+                    Text.key("helixcore.refusal.levels_attribute_full", "{name} cannot go above {max}.")
+                            .with("name", attribute.name(), "max", attribute.max())));
         }
         Map<String, Integer> next = new HashMap<>(state.attributes());
         next.put(attribute.id(), spent + points);
