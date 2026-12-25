@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -2634,6 +2635,90 @@ public final class HubTabs {
                     }
                     return "";
                 });
+    }
+
+    /** A spell of one's own: an element, a shape and a strength, picked from what the player has learnt. */
+    public static Tab spell(net.ofatech.helixcore.api.SpellsApi spells) {
+        AtomicReference<String> element = new AtomicReference<>("");
+        AtomicReference<String> shape = new AtomicReference<>("");
+        AtomicInteger strength = new AtomicInteger(1);
+        return new Simple(
+                "spell",
+                Text.key("helixcore.hub.tab_spell", "Spell"),
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    for (var part : spells.elements(player)) {
+                        cards.add(part(
+                                player,
+                                part.name(),
+                                "element|" + part.id(),
+                                part.id().equals(element.get())));
+                    }
+                    for (var part : spells.shapes(player)) {
+                        cards.add(part(
+                                player,
+                                part.name(),
+                                "shape|" + part.id(),
+                                part.id().equals(shape.get())));
+                    }
+                    if (!cards.isEmpty()) {
+                        String strengthLine = say(
+                                player,
+                                Text.key("helixcore.hub.spell_strength", "Strength {strength} of {most}")
+                                        .with("strength", strength.get(), "most", spells.strongest(player)));
+                        cards.add(press(player, strengthLine, Text.key("helixcore.hub.weaker", "Weaker"), "weaker"));
+                        cards.add(press(
+                                player, strengthLine, Text.key("helixcore.hub.stronger", "Stronger"), "stronger"));
+                        cards.add(press(player, strengthLine, Text.key("helixcore.hub.compose", "Compose"), "compose"));
+                    }
+                    return new Page(
+                            say(player, Text.key("helixcore.hub.tab_spell", "Spell")),
+                            cards.isEmpty()
+                                    ? say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.command.no_spell_parts",
+                                                    "You have learnt no spell parts."))
+                                    : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> {
+                    if (action.startsWith("element|")) {
+                        element.set(action.substring(8));
+                    } else if (action.startsWith("shape|")) {
+                        shape.set(action.substring(6));
+                    } else if (action.equals("stronger")) {
+                        strength.set(Math.min(strength.get() + 1, spells.strongest(player)));
+                    } else if (action.equals("weaker")) {
+                        strength.set(Math.max(strength.get() - 1, 1));
+                    } else if (action.equals("compose")) {
+                        if (element.get().isEmpty() || shape.get().isEmpty()) {
+                            return say(
+                                    player,
+                                    Text.key("helixcore.hub.spell_pick_first", "Choose an element and a shape first."));
+                        }
+                        return spells.compose(player, element.get(), shape.get(), strength.get());
+                    }
+                    return "";
+                });
+    }
+
+    private static Card part(PlayerId player, String name, String action, boolean chosen) {
+        return Card.press(
+                Suit.VIOLET,
+                name,
+                "",
+                "",
+                chosen ? Mark.LIVE : Mark.PLAIN,
+                say(player, Text.key("helixcore.screen.choose", "Choose")),
+                action);
+    }
+
+    private static Card press(PlayerId player, String title, Text button, String action) {
+        return Card.press(Suit.GOLD, title, "", "", Mark.PLAIN, say(player, button), action);
     }
 
     /** The training drills there are, each to play. */

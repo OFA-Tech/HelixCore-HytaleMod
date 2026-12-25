@@ -14,6 +14,8 @@ import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.hud.HubSession;
+import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.domain.model.ability.CustomSpell;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Action.Target;
@@ -102,8 +104,28 @@ class CustomSpellServiceTest {
                         new Action.Mark(Target.AROUND, 5, "burning", 3, 5, Duration.ofSeconds(10)));
         assertThat(spells.cast(ANA)).as("the shape's cooldown").isEqualTo("Your spell is not ready.");
 
+        composedOnTheSpellTab(spells);
+
         spells.forget(ANA);
         traits.put("fire", 0.0);
         assertThat(spells.cast(ANA)).isEqualTo("You no longer know the parts of your spell.");
+    }
+
+    private void composedOnTheSpellTab(CustomSpellService spells) {
+        HubSession.Tab tab = HubTabs.spell(spells);
+        assertThat(tab.page(ANA).cards())
+                .extracting(HubSession.Card::action)
+                .contains("element|fire", "shape|burst", "stronger", "weaker", "compose");
+
+        tab.act(ANA, "element|fire");
+        tab.act(ANA, "shape|burst");
+        tab.act(ANA, "stronger");
+        for (int press = 0; press < 5; press++) {
+            tab.act(ANA, "stronger");
+        }
+        tab.act(ANA, "weaker");
+
+        assertThat(tab.act(ANA, "compose")).isEqualTo("Your spell is Fire Burst of strength 2: 20 mana a cast.");
+        assertThat(spells.of(ANA)).contains(new CustomSpell("fire", "burst", 2));
     }
 }

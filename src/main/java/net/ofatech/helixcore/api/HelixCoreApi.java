@@ -110,6 +110,9 @@ public interface HelixCoreApi {
      */
     IndividualsApi individuals();
 
+    /** @return the spells players compose for themselves */
+    SpellsApi spells();
+
     /**
      * @return a shop paid with an energy used as a currency
      */

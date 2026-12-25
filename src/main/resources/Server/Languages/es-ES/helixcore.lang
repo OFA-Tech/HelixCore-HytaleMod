@@ -1086,3 +1086,9 @@ screen.missing = Rellena {name} primero.
 
 hub.tab_info = Ficha
 hub.look = Ver
+hub.tab_spell = Hechizo
+hub.spell_strength = Fuerza {strength} de {most}
+hub.weaker = Más débil
+hub.stronger = Más fuerte
+hub.compose = Componer
+hub.spell_pick_first = Elige primero un elemento y una forma.

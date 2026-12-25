@@ -2865,6 +2865,7 @@ public final class Main extends JavaPlugin {
                             HubTabs.training(training),
                             HubTabs.travel(travel),
                             HubTabs.bonds(bonds, Main::nameOf),
+                            HubTabs.spell(spells),
                             HubTabs.info(
                                     HytalePlayers::online,
                                     who -> movement.lookedAt(who, 16).map(other -> nameOf(other.value())),
@@ -3209,6 +3210,11 @@ public final class Main extends JavaPlugin {
             @Override
             public SummonsApi summons() {
                 return summons;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.SpellsApi spells() {
+                return spellsLater.get();
             }
 
             @Override

@@ -9,6 +9,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.api.SpellsApi;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.CustomSpell;
@@ -17,7 +18,7 @@ import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 /** The spells players compose from the parts they have learnt, and casting them. */
-public final class CustomSpellService {
+public final class CustomSpellService implements SpellsApi {
 
     private static final String SOURCE = "custom-spell";
 
@@ -47,27 +48,43 @@ public final class CustomSpellService {
         shapes.put(shape.id(), shape);
     }
 
+    @Override
+    public List<CustomSpell.Element> elements(PlayerId player) {
+        return new java.util.TreeMap<>(elements)
+                .values().stream()
+                        .filter(element -> powers.trait(player, element.id()) > 0)
+                        .toList();
+    }
+
+    @Override
+    public List<CustomSpell.Shape> shapes(PlayerId player) {
+        return new java.util.TreeMap<>(shapes)
+                .values().stream()
+                        .filter(shape -> powers.trait(player, shape.id()) > 0)
+                        .toList();
+    }
+
+    @Override
+    public int strongest(PlayerId player) {
+        return (int) Math.max(1, powers.trait(player, CustomSpell.STRENGTH));
+    }
+
+    @Override
+    public java.util.Optional<CustomSpell> of(PlayerId player) {
+        return java.util.Optional.ofNullable(store.load(player).spell());
+    }
+
     /**
      * @return the parts a player has learnt, elements first, as "id (name)" for a list
      */
     public List<String> known(PlayerId player) {
         List<String> known = new java.util.ArrayList<>();
-        new java.util.TreeMap<>(elements)
-                .values().stream()
-                        .filter(element -> powers.trait(player, element.id()) > 0)
-                        .forEach(element -> known.add("element " + element.id() + " (" + element.name() + ")"));
-        new java.util.TreeMap<>(shapes)
-                .values().stream()
-                        .filter(shape -> powers.trait(player, shape.id()) > 0)
-                        .forEach(shape -> known.add("shape " + shape.id() + " (" + shape.name() + ")"));
+        elements(player).forEach(element -> known.add("element " + element.id() + " (" + element.name() + ")"));
+        shapes(player).forEach(shape -> known.add("shape " + shape.id() + " (" + shape.name() + ")"));
         return known;
     }
 
-    /**
-     * Makes a spell the player's own, in place of the one they had.
-     *
-     * @return one line to tell the player
-     */
+    @Override
     public String compose(PlayerId player, String elementId, String shapeId, int strength) {
         CustomSpell.Element element = elements.get(elementId);
         CustomSpell.Shape shape = shapes.get(shapeId);
@@ -83,7 +100,7 @@ public final class CustomSpellService {
                     Text.key("helixcore.answer.no_shape", "You have not learnt the shape {shape}.")
                             .with("shape", shapeId));
         }
-        int most = (int) Math.max(1, powers.trait(player, CustomSpell.STRENGTH));
+        int most = strongest(player);
         if (strength < 1 || strength > most) {
             return Refusals.said(
                     player,

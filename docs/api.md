@@ -219,6 +219,12 @@ marked `unknown`. `untie` removes a built-in tie from either side, and a mod's k
 `setField(id, "mymod:name", value)` keeps your text on the record: at most 16 keys of 256 characters per mod, kept
 also while your mod is not loaded. No effect comes with any of these, and no right is asked.
 
+## Spells of one's own (`api.spells()`)
+
+`elements(player)` and `shapes(player)` are the parts the player has learnt, `strongest(player)` how strong a spell they can
+compose, and `of(player)` the spell they have. `compose(player, element, shape, strength)` checks what `/hx-spell` checks
+and returns the same line. New parts are registered through the content API.
+
 ## Instances
 
 The `EnterInstance` action sends a player into a new copy of one of the game's instance worlds (a folder under

@@ -1086,3 +1086,9 @@ screen.missing = Fill in {name} first.
 
 hub.tab_info = Info card
 hub.look = Look
+hub.tab_spell = Spell
+hub.spell_strength = Strength {strength} of {most}
+hub.weaker = Weaker
+hub.stronger = Stronger
+hub.compose = Compose
+hub.spell_pick_first = Choose an element and a shape first.
