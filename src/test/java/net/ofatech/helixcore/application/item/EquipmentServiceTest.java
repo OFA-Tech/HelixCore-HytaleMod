@@ -443,4 +443,90 @@ class EquipmentServiceTest {
         assertThat(second).extracting(result -> result.error().code()).containsExactly("Accessory.Busy");
         assertThat(locked).isEmpty();
     }
+
+    // A service of its own over a store whose saves can fail, as after a restart.
+    private EquipmentService again(boolean[] saving) {
+        StateStore<AccessorySlot.State> store = new StateStore<>() {
+            @Override
+            public AccessorySlot.State load(PlayerId player) {
+                return saved.getOrDefault(player, AccessorySlot.State.EMPTY);
+            }
+
+            @Override
+            public void save(PlayerId player, AccessorySlot.State state) {
+                trySave(player, state);
+            }
+
+            @Override
+            public boolean trySave(PlayerId player, AccessorySlot.State state) {
+                if (saving[0]) {
+                    saved.put(player, state);
+                }
+                return saving[0];
+            }
+        };
+        PlayerItems items = (PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PlayerItems.class}, (proxy, method, args) -> {
+                    return switch (method.getName()) {
+                        case "give" -> canGive && given.add((Stored) args[1]);
+                        case "worn" -> Set.of();
+                        default -> Optional.empty();
+                    };
+                });
+        PowersApi powers = (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
+        return new EquipmentService(TestTables.fresh(), items, store, powers);
+    }
+
+    private final Stored ring = new Stored("Ring_Iron", "data");
+
+    private void oneWaiting() {
+        saved.put(ANA, new AccessorySlot.State(Map.of(), List.of(ring)));
+    }
+
+    @Test
+    void aWaitingItemSurvivesARestartAndComesBackOnce() {
+        oneWaiting();
+        EquipmentService restarted = again(new boolean[] {true});
+        assertThat(restarted.waiting(ANA)).containsExactly("Ring_Iron");
+
+        restarted.refresh(ANA);
+        restarted.tick();
+        restarted.tick();
+
+        assertThat(given).containsExactly(ring);
+        assertThat(saved.get(ANA).waiting()).isEmpty();
+    }
+
+    @Test
+    void aPlayerWhoLeavesKeepsWhatWaitsForThem() {
+        oneWaiting();
+        canGive = false;
+        EquipmentService service = again(new boolean[] {true});
+        service.refresh(ANA);
+        service.tick();
+        service.forget(ANA);
+        canGive = true;
+        service.tick();
+        assertThat(given).isEmpty();
+        assertThat(saved.get(ANA).waiting()).containsExactly(ring);
+
+        service.refresh(ANA);
+        service.tick();
+        assertThat(given).containsExactly(ring);
+    }
+
+    @Test
+    void aWaitingItemIsNotHandedBackWhileThatCannotBeSaved() {
+        oneWaiting();
+        boolean[] saving = {false};
+        EquipmentService service = again(saving);
+        service.refresh(ANA);
+        service.tick();
+        assertThat(given).as("it would come back a second time after rejoining").isEmpty();
+
+        saving[0] = true;
+        service.tick();
+        assertThat(given).containsExactly(ring);
+    }
 }

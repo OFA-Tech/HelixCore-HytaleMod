@@ -76,6 +76,10 @@ need none of this.
 `/hx-accessories` (or its key) opens your extra equipment slots above your own items. Drag an item onto a slot to
 wear it and back to take it off, or double-click it. An item only goes in the kind of slot it fits.
 
+If an item has to be handed back and your inventory is full, it is kept for you, also while you are offline, and
+comes back by itself once there is room. The accessories page says how many are waiting. Like the rest of your
+saved data it reaches the disk within a few minutes, so a server crash right after can lose it.
+
 ## Groups
 
 `/hx-group-create <name>` founds a party; `/hx-group-invite <player>` invites, and they have a minute to

@@ -195,6 +195,11 @@ public final class EquipmentService implements ItemsApi {
     }
 
     @Override
+    public List<String> waiting(PlayerId player) {
+        return state(player).waiting().stream().map(Stored::itemId).toList();
+    }
+
+    @Override
     public Map<String, String> accessories(PlayerId player) {
         Map<String, String> ids = new TreeMap<>();
         state(player).items().forEach((key, item) -> ids.put(key, item.itemId()));
@@ -303,7 +308,13 @@ public final class EquipmentService implements ItemsApi {
             }
             List<Stored> waiting = new ArrayList<>(state(player).waiting());
             waiting.add(taken.get());
-            change(player, new AccessorySlot.State(state(player).items(), waiting));
+            AccessorySlot.State kept = new AccessorySlot.State(state(player).items(), waiting);
+            states.put(player, kept);
+            if (!store.trySave(player, kept)) {
+                log.accept("The item " + taken.get().itemId() + " of " + player.value()
+                        + " waits in memory only: it could not be saved, and is lost if they leave first");
+            }
+            refresh(player);
             return Result.failure(Error.conflict(
                     next.error().code(),
                     next.error().description()
@@ -404,7 +415,11 @@ public final class EquipmentService implements ItemsApi {
             seen.keySet().forEach(player -> online.put(player, departures.stillHere(player)));
         }
         online.forEach(this::refresh);
-        online.keySet().forEach(this::handBack);
+        online.forEach((player, here) -> {
+            if (here.getAsBoolean()) {
+                handBack(player);
+            }
+        });
     }
 
     // Items that could not be handed back when they should have been.
@@ -413,13 +428,23 @@ public final class EquipmentService implements ItemsApi {
             return;
         }
         alone(player, () -> {
-            List<Stored> waiting = new ArrayList<>(state(player).waiting());
-            if (!waiting.isEmpty() && items.give(player, waiting.getFirst())) {
-                Stored back = waiting.removeFirst();
-                change(player, new AccessorySlot.State(state(player).items(), waiting));
-                return Result.success(back.itemId());
+            AccessorySlot.State before = state(player);
+            if (before.waiting().isEmpty()) {
+                return Result.success("");
             }
-            return Result.success("");
+            List<Stored> waiting = new ArrayList<>(before.waiting());
+            Stored back = waiting.removeFirst();
+            AccessorySlot.State next = new AccessorySlot.State(before.items(), waiting);
+            // Saved as gone before it is given: otherwise a save that fails gives it a second time.
+            if (!store.trySave(player, next)) {
+                return Result.success("");
+            }
+            if (!items.give(player, back)) {
+                store.save(player, before);
+                return Result.success("");
+            }
+            states.replace(player, next);
+            return Result.success(back.itemId());
         });
     }
 

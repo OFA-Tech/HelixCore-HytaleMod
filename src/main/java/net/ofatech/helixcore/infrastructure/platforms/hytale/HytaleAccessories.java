@@ -178,7 +178,9 @@ public final class HytaleAccessories {
                     names.add(slot.count() == 1 ? slot.name() : slot.name() + " " + (index + 1));
                 }
             }
-            commands.set("#Info.Text", slots.isEmpty() ? "This server has no accessory slots." : info);
+            int waiting = equipment.waiting(player).size();
+            String kept = waiting == 0 ? "" : " Waiting for room in your inventory: " + waiting + ".";
+            commands.set("#Info.Text", (slots.isEmpty() ? "This server has no accessory slots." : info) + kept);
             commands.set("#Names.Text", String.join("  |  ", names));
 
             List<String> keys = keys(slots);

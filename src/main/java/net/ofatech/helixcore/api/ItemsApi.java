@@ -69,6 +69,15 @@ public interface ItemsApi {
     Map<String, String> accessories(PlayerId player);
 
     /**
+     * @param player the player
+     * @return the ids of the items kept for them because their inventory had no room; each is handed back once there
+     *     is room
+     */
+    default List<String> waiting(PlayerId player) {
+        return List.of();
+    }
+
+    /**
      * Moves the item in the player's hand into an accessory slot.
      *
      * @param player the player

@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- An item kept for a full inventory is no longer given twice when saving fails; the accessories page says how many are waiting, and `ItemsApi.waiting` lists them.
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.

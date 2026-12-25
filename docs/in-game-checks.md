@@ -95,6 +95,12 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 | A summon in a world that closes is not lost | Call a summon in an instance or a second world, close that world, then call it again elsewhere; one body comes | `Bodies` and the world-removed handler in `Main` |
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 
+## Accessories
+
+| Check | How | If it fails |
+|---|---|---|
+| The accessories page says how many items wait, and the line fits | Move an item out with a full inventory so that it is kept, then open the page | Shorten the line, or give it its own label |
+
 ## Before release
 
 - A native speaker checks the Portuguese and Spanish texts in `Server/Languages/*/helixcore.lang`; the builder wrote
