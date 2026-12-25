@@ -54,10 +54,12 @@ public final class DuelService implements DuelsApi {
 
     private Result<PlayerId> challengeLocked(PlayerId challenger, PlayerId challenged, List<Runnable> after) {
         if (challenger.equals(challenged)) {
-            return Result.failure(Error.conflict("Duels.Self", "You cannot duel yourself."));
+            return Result.failure(
+                    Error.conflict("Duels.Self", Text.key("helixcore.refusal.duel_self", "You cannot duel yourself.")));
         }
         if (duels.containsKey(challenger) || duels.containsKey(challenged)) {
-            return Result.failure(Error.conflict("Duels.Busy", "One of you is already in a duel."));
+            return Result.failure(Error.conflict(
+                    "Duels.Busy", Text.key("helixcore.refusal.duel_busy", "One of you is already in a duel.")));
         }
         challenges.put(challenged, new Challenge(challenger, clock.millis() + CHALLENGE_MILLIS));
         after.add(() -> notices.accept(
@@ -85,7 +87,9 @@ public final class DuelService implements DuelsApi {
                 || challenge.until() < clock.millis()
                 || duels.containsKey(challenge.from())
                 || duels.containsKey(challenged)) {
-            return Result.failure(Error.notFound("Duels.NoChallenge", "Nobody is waiting on your answer."));
+            return Result.failure(Error.notFound(
+                    "Duels.NoChallenge",
+                    Text.key("helixcore.refusal.duel_no_challenge", "Nobody is waiting on your answer.")));
         }
         long until = clock.millis() + LONGEST_MILLIS;
         duels.put(challenged, new Duel(challenge.from(), until));

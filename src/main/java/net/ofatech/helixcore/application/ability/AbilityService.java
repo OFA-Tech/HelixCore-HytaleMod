@@ -21,6 +21,7 @@ import java.util.function.Function;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
@@ -188,7 +189,8 @@ public final class AbilityService implements AbilitiesApi {
         String abilityId = scrolls.get(held.toLowerCase(java.util.Locale.ROOT));
         Ability ability = abilityId == null ? null : abilities.get(abilityId);
         if (ability == null || !inventory.take(player, held, 1)) {
-            return Result.failure(Error.notFound("Scrolls.None", "You are holding no scroll."));
+            return Result.failure(Error.notFound(
+                    "Scrolls.None", Text.key("helixcore.refusal.scroll_none", "You are holding no scroll.")));
         }
         AbilityUse use =
                 new AbilityUse(of(player).instance(ability.id()), AbilityUse.Kind.PRESSED, Optional.empty(), 0, 0);
@@ -311,7 +313,10 @@ public final class AbilityService implements AbilitiesApi {
             rules = rules(priced, of(player).instance(priced.id()));
         } catch (RuntimeException | LinkageError e) {
             log.accept(priced.id() + " could not be read while " + player.value() + " used it: " + e.getMessage());
-            return Result.failure(Error.conflict("Ability.Failed", priced.id() + " failed."));
+            return Result.failure(Error.conflict(
+                    "Ability.Failed",
+                    Text.key("helixcore.refusal.ability_failed", "{name} failed.")
+                            .with("name", priced.id())));
         }
         // Only to say early what is missing; whether this press pays is decided under the session's lock.
         if (!rules.items().isEmpty() && !rules.seen().toggled()) {
@@ -325,7 +330,8 @@ public final class AbilityService implements AbilitiesApi {
                     listeners.forEach(listener -> listener.accept(player));
                     return Result.failure(Error.conflict(
                             "Ability.MissingItems",
-                            rules.name() + " needs " + item.count() + " " + item.itemId() + "."));
+                            Text.key("helixcore.refusal.ability_needs_items", "{name} needs {count} {item}.")
+                                    .with("name", rules.name(), "count", item.count(), "item", item.itemId())));
                 }
             }
         }
@@ -370,7 +376,9 @@ public final class AbilityService implements AbilitiesApi {
                 return Result.failure(notOwned(ability));
             }
             if (session.paying) {
-                return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
+                return Result.failure(Error.conflict(
+                        "Ability.Busy",
+                        Text.key("helixcore.refusal.ability_busy", "Your last ability is still being used.")));
             }
             on = session.saved.instance(ability.id()).toggled();
         }
@@ -397,24 +405,35 @@ public final class AbilityService implements AbilitiesApi {
             synchronized (session) {
                 // Left while the checks ran: what this session holds is old and must not be saved.
                 if (sessions.get(player) != session) {
-                    return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
+                    return Result.failure(Error.conflict(
+                            "Ability.Interrupted",
+                            Text.key("helixcore.refusal.ability_interrupted", "{name} was interrupted.")
+                                    .with("name", rules.name())));
                 }
                 if (!session.owns(ability.id())) {
                     return Result.failure(notOwned(ability));
                 }
                 if (session.paying) {
-                    return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
+                    return Result.failure(Error.conflict(
+                            "Ability.Busy",
+                            Text.key("helixcore.refusal.ability_busy", "Your last ability is still being used.")));
                 }
                 // Seen as switching off, so nothing was checked: it must not switch on instead.
                 if (on && !session.saved.instance(ability.id()).toggled()) {
-                    return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
+                    return Result.failure(Error.conflict(
+                            "Ability.Interrupted",
+                            Text.key("helixcore.refusal.ability_interrupted", "{name} was interrupted.")
+                                    .with("name", rules.name())));
                 }
                 AbilityInstance current = session.saved.instance(ability.id());
                 // The cooldown was asked for another mode or mastery.
                 if (current.mastery() != rules.seen().mastery()
                         || !java.util.Objects.equals(
                                 current.mode(), rules.seen().mode())) {
-                    return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
+                    return Result.failure(Error.conflict(
+                            "Ability.Interrupted",
+                            Text.key("helixcore.refusal.ability_interrupted", "{name} was interrupted.")
+                                    .with("name", rules.name())));
                 }
                 now = clock.instant();
                 Optional<Cost> cost = rules.cost();
@@ -427,8 +446,10 @@ public final class AbilityService implements AbilitiesApi {
                     if (since == null) {
                         if (now.isBefore(before.cooldownUntil())) {
                             session.breakCombo();
-                            return Result.failure(
-                                    Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+                            return Result.failure(Error.conflict(
+                                    "Ability.OnCooldown",
+                                    Text.key("helixcore.refusal.ability_cooldown", "{name} is on cooldown.")
+                                            .with("name", ability.id())));
                         }
                         // The first press only starts the charge: nothing is spent and nothing counts as used yet.
                         session.charging.put(ability.id(), now);
@@ -503,7 +524,8 @@ public final class AbilityService implements AbilitiesApi {
                     later.add(() -> changed(player));
                     return Result.failure(Error.conflict(
                             "Ability.NotEnoughEnergy",
-                            ability.id() + " needs " + due.amount() + " " + due.resource() + "."));
+                            Text.key("helixcore.refusal.ability_needs_energy", "{name} needs {amount} {resource}.")
+                                    .with("name", ability.id(), "amount", due.amount(), "resource", due.resource())));
                 }
                 if (!taken) {
                     session.breakCombo();
@@ -529,10 +551,15 @@ public final class AbilityService implements AbilitiesApi {
             }
         }
         if (!taken) {
-            return Result.failure(
-                    Error.conflict("Ability.MissingItems", rules.name() + " needs items you no longer have."));
+            return Result.failure(Error.conflict(
+                    "Ability.MissingItems",
+                    Text.key("helixcore.refusal.ability_items_gone", "{name} needs items you no longer have.")
+                            .with("name", rules.name())));
         }
-        return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
+        return Result.failure(Error.conflict(
+                "Ability.Interrupted",
+                Text.key("helixcore.refusal.ability_interrupted", "{name} was interrupted.")
+                        .with("name", rules.name())));
     }
 
     // For a use that was paid and did not happen.
@@ -715,20 +742,29 @@ public final class AbilityService implements AbilitiesApi {
                 name = ability.displayName();
             } catch (RuntimeException | LinkageError e) {
                 log.accept(ability.id() + " could not be read: " + e.getMessage());
-                return Result.failure(Error.conflict("Ability.Failed", ability.id() + " failed."));
+                return Result.failure(Error.conflict(
+                        "Ability.Failed",
+                        Text.key("helixcore.refusal.ability_failed", "{name} failed.")
+                                .with("name", ability.id())));
             }
             List<Runnable> after = new ArrayList<>();
             try {
                 synchronized (session) {
                     // Left while the ability was asked: what this session holds is old and must not be saved.
                     if (sessions.get(player) != session) {
-                        return Result.failure(Error.conflict("Ability.Interrupted", name + " was interrupted."));
+                        return Result.failure(Error.conflict(
+                                "Ability.Interrupted",
+                                Text.key("helixcore.refusal.ability_interrupted", "{name} was interrupted.")
+                                        .with("name", name)));
                     }
                     if (!session.owns(ability.id())) {
                         return Result.failure(notOwned(ability));
                     }
                     if (modes.isEmpty()) {
-                        return Result.failure(Error.conflict("Ability.NoModes", name + " has only one mode."));
+                        return Result.failure(Error.conflict(
+                                "Ability.NoModes",
+                                Text.key("helixcore.refusal.ability_one_mode", "{name} has only one mode.")
+                                        .with("name", name)));
                     }
                     AbilityInstance instance = session.saved.instance(ability.id());
                     // A mode the ability no longer has counts as its first.
@@ -751,7 +787,10 @@ public final class AbilityService implements AbilitiesApi {
     @Override
     public Result<Ability> setSlot(PlayerId player, int slot, String abilityId) {
         if (slot < 1 || slot > SLOTS) {
-            return Result.failure(Error.validation("Ability.NoSuchSlot", "Slots go from 1 to " + SLOTS + "."));
+            return Result.failure(Error.validation(
+                    "Ability.NoSuchSlot",
+                    Text.key("helixcore.refusal.ability_slots", "Slots go from 1 to {slots}.")
+                            .with("slots", SLOTS)));
         }
         return known(abilityId)
                 .flatMap(ability -> onSession(player, (session, after) -> {
@@ -768,7 +807,10 @@ public final class AbilityService implements AbilitiesApi {
     public Result<AbilityUse> useSlot(PlayerId player, int slot) {
         String abilityId = of(player).slots().get(slot);
         return abilityId == null
-                ? Result.failure(Error.notFound("Ability.EmptySlot", "Slot " + slot + " is empty."))
+                ? Result.failure(Error.notFound(
+                        "Ability.EmptySlot",
+                        Text.key("helixcore.refusal.ability_slot_empty", "Slot {slot} is empty.")
+                                .with("slot", slot)))
                 : use(player, abilityId);
     }
 
@@ -1023,14 +1065,20 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     private static Error notOwned(Ability ability) {
-        return Error.forbidden("Ability.NotOwned", "You do not have the ability " + ability.id() + ".");
+        return Error.forbidden(
+                "Ability.NotOwned",
+                Text.key("helixcore.refusal.ability_not_owned", "You do not have the ability {name}.")
+                        .with("name", ability.id()));
     }
 
     private Result<Ability> known(String abilityId) {
         Ability ability = abilityId == null ? null : abilities.get(abilityId);
         return ability != null
                 ? Result.success(ability)
-                : Result.failure(Error.notFound("Ability.Unknown", "There is no ability " + abilityId + "."));
+                : Result.failure(Error.notFound(
+                        "Ability.Unknown",
+                        Text.key("helixcore.refusal.ability_unknown", "There is no ability {name}.")
+                                .with("name", abilityId)));
     }
 
     private Session session(PlayerId player) {
@@ -1056,7 +1104,10 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     private static Error leftMeanwhile(String what) {
-        return Error.conflict("Ability.Interrupted", what + " changed nothing: the player left meanwhile.");
+        return Error.conflict(
+                "Ability.Interrupted",
+                Text.key("helixcore.refusal.ability_left", "{name} changed nothing: the player left meanwhile.")
+                        .with("name", what));
     }
 
     // With the session's lock held. What is queued in `after` runs once it is let go: listeners, abilities and
