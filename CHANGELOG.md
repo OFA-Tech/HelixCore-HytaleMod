@@ -41,6 +41,31 @@
 - Mods can give, group and tie creatures and keep their own fields on them through `api.individuals()`.
 - Named summons: name one on the Summons tab or with `/hx-summon-name`, then call, send away, rename or release it.
   A name stays across calls and restarts. A creature's card shows its ties, and says when creatures are not being saved. Admins can take a name away. Mods use `api.individuals()`.
+- Factions: groups that can go to war join into one side for wars and relationships.
+- Wars: a group whose type allows it declares war, fighting starts after a warning, and it ends when both sides
+  offer peace.
+- Duels: two players agree to a fight nobody dies of.
+- Homes: a closed room with a bed is your home, a house can ask for an invitation, and packs can have
+  townspeople move into empty homes.
+- Abilities and packs can add their own energies, shown as bars above six ability slots, each with its icon, key
+  and cooldown.
+- A skill wheel to read about your powers and use them.
+- Combos: abilities used in the right order, in time, add a finisher.
+- Discovery: a server can offer pools of abilities that a character comes to know.
+- Forms: another shape you take for a while, with its own powers and ability slots.
+- Evolving weapons: a weapon gains experience and unlocks stronger states you release for a while.
+- Ability kits: a grapple to pull or swing with, powered flight with hard landings, and lifting and throwing what
+  you look at.
+- One-holder powers: only one player holds each at a time.
+- Skill trees: a map of nodes bought with skill points.
+- Standings such as karma, which deeds move up and down and which can open or close skill nodes.
+- Quests and daily quests, with rewards, and a penalty for a daily one left unfinished.
+- Training drills: small games on a page that pay an energy.
+- Travel to places you have found.
+- Encounters: admins start and stop the game's encounters, and packs can reward those who fight and make their
+  creatures grow with the number of players.
+- Rites: draw a pattern of blocks and use its centre to work it.
+- Constructs: powers build blocks that vanish again, and players can save shapes of their own.
 
 ### Fixed
 
