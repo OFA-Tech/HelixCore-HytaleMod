@@ -266,7 +266,8 @@ class JsonContractStoreTest {
         none.load();
         org.assertj.core.api.Assertions.assertThat(none.unread()).isFalse();
 
-        java.nio.file.Files.writeString(file, "{\"contracts\": 5}");
+        java.nio.file.Files.writeString(file, "{\"saveVersion\": 1, \"data\": {\"contracts\": 5}}");
+        saves.restart();
         JsonContractStore broken = open();
         broken.load();
         org.assertj.core.api.Assertions.assertThat(broken.unread()).isTrue();
