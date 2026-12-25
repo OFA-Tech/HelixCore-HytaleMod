@@ -461,6 +461,36 @@ class JsonGroupStoreTest {
         assertThat(restarted().load().groups()).extracting(Group::id).containsExactly("g1", "g2");
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "\"relations\":{\"odd\":1}",
+                "\"relations\":\"by hand\"",
+                "\"factions\":\"by hand\"",
+                "\"relations\":[\"by hand\"]",
+                "\"relations\":[{\"first\":\"g1\",\"second\":\"g2\"}]",
+                "\"factions\":[7]"
+            })
+    void whatMayHideAWarStillDoesAfterASaveAndARestart(String part) {
+        written(part);
+        store.save(store.load());
+        GroupService groups = new GroupService(TestTables.fresh(), store = restarted(), noPowers());
+
+        assertThat(groups.damaged().warsUnread()).isTrue();
+        assertThat(groups.war(PlayerId.of(CY), "g2", "g1").error().code()).isEqualTo("Group.WarsUnread");
+    }
+
+    @Test
+    void aWarOfAFactionThatCannotBeToldApartSurvivesARestart() {
+        written("\"factions\":\"by hand\",\"relations\":"
+                + "[{\"first\":\"f1\",\"second\":\"g2\",\"kind\":\"WAR\",\"since\":8,\"by\":\"f1\"}]");
+        store.save(store.load());
+        store = restarted();
+        store.save(store.load());
+
+        assertThat(file).content().contains("\"f1\"");
+    }
+
     // Ana leads g1 with Bo, whose main group it is not; g9 cannot be read.
     private void written(String more) {
         saves.file(file, JsonGroupStore.FORMAT).write("""
@@ -473,9 +503,12 @@ class JsonGroupStoreTest {
     }
 
     private GroupService service() {
-        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+        return new GroupService(TestTables.fresh(), store = open(), noPowers());
+    }
+
+    private PowersApi noPowers() {
+        return (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
-        return new GroupService(TestTables.fresh(), store = open(), powers);
     }
 
     private static String read(Path path) {

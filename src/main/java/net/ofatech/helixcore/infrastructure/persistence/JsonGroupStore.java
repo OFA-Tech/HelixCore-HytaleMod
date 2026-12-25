@@ -164,6 +164,13 @@ public final class JsonGroupStore implements GroupStore {
                 entry -> GSON.fromJson(entry, Faction.class),
                 errors,
                 (entry, cause) -> keptFactions.add(entry)));
+        // Also what an earlier save wrote back from a part of the wrong shape: no id can be read in there, so no
+        // group is taken to be free of a war or a faction.
+        if (!keptRelations.stream().allMatch(JsonGroupStore::toldRelation)
+                || !keptFactions.stream().allMatch(JsonGroupStore::toldFaction)) {
+            anyUnread = true;
+            partUnread = true;
+        }
         Set<String> groupIds = read.stream().map(Group::id).collect(Collectors.toSet());
         // A faction with a group that cannot be read waits whole, or it would end over a mistake in the file.
         joined.removeIf(faction -> {
@@ -197,6 +204,20 @@ public final class JsonGroupStore implements GroupStore {
         Map<UUID, Waiting> waits = waiting(waiting);
         publish();
         return new SavedGroups(read, between, waits, joined);
+    }
+
+    private static boolean toldRelation(JsonElement entry) {
+        return entry instanceof JsonObject relation
+                && text(relation, "kind")
+                        .filter(kind -> Stream.of(Relation.Kind.values())
+                                .anyMatch(known -> known.name().equals(kind)))
+                        .isPresent();
+    }
+
+    private static boolean toldFaction(JsonElement entry) {
+        return entry instanceof JsonObject faction
+                && text(faction, "id").isPresent()
+                && faction.get("joined") instanceof JsonObject;
     }
 
     // A part that is no list costs only itself: it is kept like a damaged entry of that list.
