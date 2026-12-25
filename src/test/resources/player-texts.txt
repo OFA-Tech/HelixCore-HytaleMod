@@ -9,7 +9,6 @@ application/ability/DiscoveryService.java 3
 application/action/ActionService.java 4
 application/action/RiteService.java 10
 application/contract/ContractAdmin.java 19
-application/contract/ContractCommands.java 29
 application/contract/ContractNews.java 8
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9

@@ -14,6 +14,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.group.DiplomacyCommands;
@@ -34,6 +35,22 @@ import net.ofatech.helixcore.domain.model.group.Group;
 public final class ContractCommands {
 
     private static final long CONFIRM_SECONDS = 30;
+
+    private static final Text DAYS = Text.key("helixcore.command.contract_days", "The days must be a whole number.");
+    private static final Text COUNT =
+            Text.key("helixcore.command.contract_members", "The members to defeat must be a whole number.");
+
+    private static final class Badly extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final transient Text said;
+
+        private Badly(Text said) {
+            super(said.fallbackText());
+            this.said = said;
+        }
+    }
 
     private record Shown(String groupId, List<String> contractIds) {}
 
@@ -90,7 +107,7 @@ public final class ContractCommands {
             List<Owed> owed = new ArrayList<>();
             owe(owed, Side.PAYER, Part.DEPOSIT, deposit);
             owe(owed, Side.DOER, Part.DEPOSIT, theirs);
-            return new Contract.Offer(Contract.NON_AGGRESSION, Side.PAYER, owed, "", 0, whole(days, "days"));
+            return new Contract.Offer(Contract.NON_AGGRESSION, Side.PAYER, owed, "", 0, whole(days, DAYS));
         });
     }
 
@@ -109,7 +126,7 @@ public final class ContractCommands {
             owe(owed, Side.PAYER, Part.PAYMENT, payment);
             owe(owed, Side.DOER, Part.DEPOSIT, deposit);
             owe(owed, Side.DOER, Part.GOODS, goods);
-            return new Contract.Offer(Contract.DELIVERY, Side.PAYER, owed, "", 0, whole(days, "days"));
+            return new Contract.Offer(Contract.DELIVERY, Side.PAYER, owed, "", 0, whole(days, DAYS));
         });
     }
 
@@ -139,8 +156,8 @@ public final class ContractCommands {
                             Side.PAYER,
                             owed,
                             foes.id(),
-                            whole(count, "members to defeat"),
-                            whole(days, "days"));
+                            whole(count, COUNT),
+                            whole(days, DAYS));
                 }));
     }
 
@@ -149,6 +166,8 @@ public final class ContractCommands {
         Contract.Offer offer;
         try {
             offer = written.get();
+        } catch (Badly e) {
+            return Refusals.said(player, e.said);
         } catch (DomainException e) {
             return e.getMessage();
         }
@@ -160,8 +179,16 @@ public final class ContractCommands {
                 theirs -> said(
                         player,
                         contracts.offer(player, groups.selectedId(player), theirs.id(), offer),
-                        made -> "Offered: " + words.terms(player, made) + " " + words.status(player, made)
-                                + " Go on with /hx-contracts or the Group tab."));
+                        made -> Refusals.said(
+                                player,
+                                Text.key(
+                                                "helixcore.command.contract_offered",
+                                                "Offered: {terms} {status} Go on with /hx-contracts or the Group tab.")
+                                        .with(
+                                                "terms",
+                                                words.terms(player, made),
+                                                "status",
+                                                words.status(player, made)))));
     }
 
     // A deposit may be left out; the terms refuse a missing payment or goods themselves.
@@ -171,7 +198,9 @@ public final class ContractCommands {
         }
         int colon = text.lastIndexOf(':');
         if (colon < 1) {
-            throw new DomainException("Write the item and how many, such as " + text + ":1.");
+            throw new Badly(
+                    Text.key("helixcore.command.contract_how_many", "Write the item and how many, such as {item}:1.")
+                            .with("item", text));
         }
         String item = text.substring(0, colon);
         int count;
@@ -181,19 +210,23 @@ public final class ContractCommands {
             count = 0;
         }
         if (count < 1) {
-            throw new DomainException(text + " needs a whole number of at least 1 after the colon.");
+            throw new Badly(Text.key(
+                            "helixcore.command.contract_count",
+                            "{item} needs a whole number of at least 1 after the colon.")
+                    .with("item", text));
         }
         if (!isItem.test(item)) {
-            throw new DomainException("The game has no item " + item + ".");
+            throw new Badly(Text.key("helixcore.command.contract_no_item", "The game has no item {item}.")
+                    .with("item", item));
         }
         owed.add(new Owed(side, part, item, count));
     }
 
-    private static int whole(String text, String what) {
+    private static int whole(String text, Text what) {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
-            throw new DomainException("The " + what + " must be a whole number.");
+            throw new Badly(what);
         }
     }
 
@@ -202,7 +235,7 @@ public final class ContractCommands {
         Optional<Group> group = groups.selected(player);
         if (group.isEmpty()) {
             shown.remove(player);
-            return "You are in no group.";
+            return Refusals.said(player, Text.key("helixcore.command.no_group", "You are in no group."));
         }
         String mine = group.get().id();
         List<Contract> all = words.shown(mine);
@@ -213,11 +246,17 @@ public final class ContractCommands {
                     + words.terms(player, contract) + " " + words.status(player, contract));
         }
         if (lines.isEmpty()) {
-            lines.add(group.get().name() + " has no contracts.");
+            lines.add(Refusals.said(
+                    player,
+                    Text.key("helixcore.command.no_contracts", "{name} has no contracts.")
+                            .with("name", group.get().name())));
         }
         int waiting = words.waiting(player, mine);
         if (waiting > 0) {
-            lines.add(stacks(waiting) + " to collect: /hx-contract-collect");
+            lines.add(Refusals.said(
+                    player,
+                    Text.key("helixcore.command.contract_waiting", "{stacks} to collect: /hx-contract-collect")
+                            .with("stacks", stacks(player, waiting))));
         }
         return String.join("\n", lines);
     }
@@ -233,7 +272,9 @@ public final class ContractCommands {
             }
             Contract read = contract.get();
             if (read.state() == State.OFFERED && read.parties().get(side.get()).signed()) {
-                return "Your group signed it already. " + words.status(player, read);
+                return Refusals.said(
+                                player, Text.key("helixcore.command.signed_already", "Your group signed it already."))
+                        + " " + words.status(player, read);
             }
             if (read.state() == State.OFFERED && !ContractWords.signable(read, side.get())) {
                 return words.terms(player, read) + " " + words.status(player, read);
@@ -245,8 +286,13 @@ public final class ContractCommands {
                 return sign(player, groupId, id);
             }
             asked.put(player, new Asked(ContractWords.stakes(read), now() + CONFIRM_SECONDS));
-            return words.terms(player, read) + ContractWords.risks(player, read) + " Use the command again within "
-                    + CONFIRM_SECONDS + " seconds to sign it.";
+            return words.terms(player, read) + ContractWords.risks(player, read) + " "
+                    + Refusals.said(
+                            player,
+                            Text.key(
+                                            "helixcore.command.sign_again",
+                                            "Use the command again within {seconds} seconds to sign it.")
+                                    .with("seconds", CONFIRM_SECONDS));
         });
     }
 
@@ -255,8 +301,14 @@ public final class ContractCommands {
         return said(
                 player,
                 contracts.sign(player, groupId, contractId),
-                signed -> (signed.state() == State.SIGNED ? "Both groups signed: it counts from now on. " : "Signed. ")
-                        + words.status(player, signed));
+                signed -> (signed.state() == State.SIGNED
+                                ? Refusals.said(
+                                        player,
+                                        Text.key(
+                                                "helixcore.command.both_signed",
+                                                "Both groups signed: it counts from now on."))
+                                : Refusals.said(player, Text.key("helixcore.command.signed", "Signed.")))
+                        + " " + words.status(player, signed));
     }
 
     /** Takes back or turns down an offer. */
@@ -279,7 +331,10 @@ public final class ContractCommands {
                 player,
                 contracts.cancel(player, groupId, contractId),
                 contract -> contract.open()
-                        ? "It is cancelled once " + words.other(contract, groupId) + " wants that too."
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.command.cancel_once", "It is cancelled once {name} wants that too.")
+                                        .with("name", words.other(contract, groupId)))
                         : words.status(player, contract));
     }
 
@@ -293,8 +348,11 @@ public final class ContractCommands {
                 player,
                 contracts
                         .handIn(player, groupId, contractId)
-                        .thenApply(result ->
-                                said(player, result, contract -> "Handed in. " + words.status(player, contract))));
+                        .thenApply(result -> said(
+                                player,
+                                result,
+                                contract -> Refusals.said(player, Text.key("helixcore.command.handed_in", "Handed in."))
+                                        + " " + words.status(player, contract))));
     }
 
     /** Collects for the selected group, then what was left for the player. */
@@ -303,8 +361,14 @@ public final class ContractCommands {
         boolean may = groups.may(player, groupId, Group.Permission.CONTRACTS);
         if (words.waiting(player, groupId) == 0) {
             return !may && words.waitingFor(groupId) > 0
-                    ? "You may not collect what waits for your group."
-                    : "Nothing is waiting to be collected.";
+                    ? Refusals.said(
+                            player,
+                            Text.key(
+                                    "helixcore.command.may_not_collect",
+                                    "You may not collect what waits for your group."))
+                    : Refusals.said(
+                            player,
+                            Text.key("helixcore.command.nothing_waiting", "Nothing is waiting to be collected."));
         }
         CompletableFuture<Integer> forGroup = may && words.waitingFor(groupId) > 0
                 ? collected(player, groupId)
@@ -312,33 +376,55 @@ public final class ContractCommands {
         return soon(
                 player,
                 forGroup.thenCompose(first -> collected(player, "").thenApply(own -> first + own))
-                        .thenApply(got -> collectedText(got, words.waiting(player, groupId))));
+                        .thenApply(got -> collectedText(player, got, words.waiting(player, groupId))));
     }
 
     private CompletableFuture<Integer> collected(PlayerId player, String groupId) {
         return contracts.collect(player, groupId).thenApply(got -> got.isSuccess() ? got.value() : 0);
     }
 
-    private static String collectedText(int got, int left) {
+    private static String collectedText(PlayerId player, int got, int left) {
         if (got == 0) {
-            return "You got nothing: your bag is full, or an earlier move of yours is not finished.";
+            return Refusals.said(
+                    player,
+                    Text.key(
+                            "helixcore.command.got_nothing",
+                            "You got nothing: your bag is full, or an earlier move of yours is not finished."));
         }
-        return "You got " + stacks(got) + "." + (left == 0 ? "" : " " + left + " more: make room in your bag first.");
+        return Refusals.said(
+                        player,
+                        Text.key("helixcore.command.got", "You got {stacks}.").with("stacks", stacks(player, got)))
+                + (left == 0
+                        ? ""
+                        : " "
+                                + Refusals.said(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.command.more_waiting",
+                                                        "{count} more: make room in your bag first.")
+                                                .with("count", left)));
     }
 
-    private static String stacks(int count) {
-        return count == 1 ? "1 stack" : count + " stacks";
+    private static String stacks(PlayerId player, int count) {
+        return count == 1
+                ? Refusals.said(player, Text.key("helixcore.command.one_stack", "1 stack"))
+                : Refusals.said(
+                        player,
+                        Text.key("helixcore.command.stacks", "{count} stacks").with("count", count));
     }
 
-    // Answers at once if it is over already, and otherwise in chat: no world may wait for a move.
     private String soon(PlayerId player, CompletableFuture<String> answer) {
-        CompletableFuture<String> safe =
-                answer.exceptionally(problem -> "That did not work. Look at /hx-contracts before you try it again.");
+        CompletableFuture<String> safe = answer.exceptionally(problem -> Refusals.said(
+                player,
+                Text.key(
+                        "helixcore.command.contract_failed",
+                        "That did not work. Look at /hx-contracts before you try it again.")));
         if (safe.isDone()) {
             return safe.join();
         }
         safe.thenAccept(text -> later.accept(player, text));
-        return "It is on its way. The answer follows in chat.";
+        return Refusals.said(
+                player, Text.key("helixcore.command.on_its_way", "It is on its way. The answer follows in chat."));
     }
 
     // Does it with the group and the contract the player was shown under that number.
@@ -351,7 +437,12 @@ public final class ContractCommands {
             index = -1;
         }
         return index < 0 || index >= list.contractIds().size()
-                ? "There is no contract " + number + " in the list you were shown. Use /hx-contracts."
+                ? Refusals.said(
+                        player,
+                        Text.key(
+                                        "helixcore.command.no_contract",
+                                        "There is no contract {number} in the list you were shown. Use /hx-contracts.")
+                                .with("number", number))
                 : does.apply(list.groupId(), list.contractIds().get(index));
     }
 
