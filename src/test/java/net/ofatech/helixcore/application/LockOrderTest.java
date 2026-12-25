@@ -34,6 +34,34 @@ import org.junit.jupiter.api.Test;
 
 class LockOrderTest {
 
+    // The order of docs/locks.md: homes ask flags under their lock, so flags may call nobody under theirs.
+    @Test
+    void theFlagsLockIsTheInnermostSoItTellsAndAsksWithNoLock() {
+        net.ofatech.helixcore.application.progress.FlagService flags =
+                new net.ofatech.helixcore.application.progress.FlagService(
+                        new net.ofatech.helixcore.domain.ports.FlagStore() {
+                            @Override
+                            public Set<String> load() {
+                                return Set.of();
+                            }
+
+                            @Override
+                            public void save(Set<String> set) {}
+                        });
+        flags.game(
+                name -> {
+                    Locks.note(broken, "game has");
+                    return false;
+                },
+                (name, on) -> Locks.note(broken, "game set"));
+        flags.onRaised(name -> Locks.note(broken, "raised"));
+
+        flags.has("met_the_king");
+        flags.set("met_the_king", true);
+
+        Locks.assertNone(broken);
+    }
+
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     private final List<String> broken = new ArrayList<>();
