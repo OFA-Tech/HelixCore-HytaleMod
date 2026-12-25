@@ -959,10 +959,10 @@ class AbilityServiceTest {
                 AbilityServiceTest.class.getClassLoader(),
                 new Class<?>[] {net.ofatech.helixcore.api.ActionsApi.class},
                 (proxy, method, args) -> {
-                    Runnable giveBack = net.ofatech.helixcore.application.Purchase.take();
-                    if (giveBack != null) {
+                    var paid = net.ofatech.helixcore.application.Purchase.take();
+                    if (paid != null) {
                         first.run();
-                        giveBack.run();
+                        paid.giveBack();
                     }
                     return null;
                 });
@@ -1071,5 +1071,27 @@ class AbilityServiceTest {
         assertThat(abilities.read(ANA).isSuccess()).isTrue();
 
         assertThat(given).singleElement().asString().contains("scroll_of_call", "1");
+    }
+
+    @Test
+    void aRefundedUseAndScrollAreNeverCounted() {
+        List<String> counted = new ArrayList<>();
+        abilities.onSignal((player, signal) -> counted.add(signal));
+        abilities.inventory((net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                AbilityServiceTest.class.getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "held" -> Optional.of("scroll_of_call");
+                    case "take" -> true;
+                    case "giveAll" -> List.of();
+                    default -> method.getReturnType() == boolean.class ? false : Optional.empty();
+                }));
+        summoner("demo:call", Activation.PRESS, () -> {});
+        abilities.scroll("Scroll_Of_Call", "demo:call");
+
+        abilities.use(ANA, "demo:call");
+        abilities.read(ANA);
+
+        assertThat(counted).isEmpty();
     }
 }

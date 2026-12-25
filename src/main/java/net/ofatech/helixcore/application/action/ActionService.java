@@ -246,20 +246,19 @@ public final class ActionService implements ActionsApi {
     private final class Bought {
 
         private final PlayerId player;
-        private final Runnable giveBack;
+        private final Purchase.Paid paid;
         private int left;
         private boolean happened;
         private boolean nothing;
         private Error why;
 
-        Bought(PlayerId player, List<Action> actions, Runnable giveBack) {
+        Bought(PlayerId player, List<Action> actions, Purchase.Paid paid) {
             this.player = player;
-            this.giveBack = giveBack;
-            left = (int) actions.stream()
-                    .filter(action -> action instanceof Action.Summon
-                            || action instanceof Action.Dismiss
-                            || action instanceof Action.Capture)
-                    .count();
+            this.paid = paid;
+            left = (int) actions.stream().filter(ActionService::summons).count();
+            if (left > 0) {
+                paid.defer();
+            }
             happened = actions.size() > left;
         }
 
@@ -275,14 +274,24 @@ public final class ActionService implements ActionsApi {
         }
 
         private void settle() {
-            if (--left != 0 || !nothing) {
+            if (--left != 0) {
                 return;
             }
-            if (!happened) {
-                giveBack.run();
+            if (!nothing) {
+                paid.stands();
+                return;
+            }
+            if (happened) {
+                paid.stands();
+            } else {
+                paid.giveBack();
             }
             refused.tell(player, why, !happened);
         }
+    }
+
+    private static boolean summons(Action action) {
+        return action instanceof Action.Summon || action instanceof Action.Dismiss || action instanceof Action.Capture;
     }
 
     private void summon(PlayerId player, Bought bought, Supplier<Result<?>> work) {
@@ -347,17 +356,11 @@ public final class ActionService implements ActionsApi {
 
     @Override
     public void run(PlayerId player, List<Action> actions) {
-        Runnable giveBack = Purchase.take();
-        Bought bought = giveBack == null ? null : new Bought(player, actions, giveBack);
+        Purchase.Paid paid = Purchase.take();
+        Bought bought = paid == null ? null : new Bought(player, actions, paid);
         if (!present.test(player)) {
             if (bought != null) {
-                actions.forEach(action -> {
-                    if (action instanceof Action.Summon
-                            || action instanceof Action.Dismiss
-                            || action instanceof Action.Capture) {
-                        bought.didNot(null);
-                    }
-                });
+                actions.stream().filter(ActionService::summons).forEach(action -> bought.didNot(null));
             }
             return;
         }
@@ -494,7 +497,7 @@ public final class ActionService implements ActionsApi {
 
     @Override
     public void cast(PlayerId player, String school, java.time.Duration windUp, List<Action> actions) {
-        Runnable giveBack = Purchase.take();
+        Purchase.Paid paid = Purchase.take();
         double power = 1 + powers.trait(player, POWER + school.toLowerCase(java.util.Locale.ROOT));
         List<Action> scaled = power == 1
                 ? actions
@@ -502,16 +505,24 @@ public final class ActionService implements ActionsApi {
         double faster = Math.max(0, Math.min(0.9, powers.trait(player, CAST_SPEED)));
         java.time.Duration wait = java.time.Duration.ofMillis((long) (windUp.toMillis() * (1 - faster)));
         if (wait.isZero() || wait.isNegative()) {
-            Purchase.during(giveBack, () -> run(player, scaled));
+            Purchase.resume(paid, () -> run(player, scaled));
             return;
+        }
+        // A summon at the end of the wind-up settles the purchase then.
+        boolean unsettled = paid != null && scaled.stream().anyMatch(ActionService::summons);
+        if (unsettled) {
+            paid.defer();
         }
         Instant began = clock.instant();
         later.accept(wait, () -> {
             Instant hit = lastHurt.get(player);
             if (hit != null && hit.isAfter(began) && powers.trait(player, STEADY) <= 0) {
                 castBroken.accept(player);
+                if (unsettled) {
+                    paid.stands();
+                }
             } else {
-                Purchase.during(giveBack, () -> run(player, scaled));
+                Purchase.resume(paid, () -> run(player, scaled));
             }
         });
     }

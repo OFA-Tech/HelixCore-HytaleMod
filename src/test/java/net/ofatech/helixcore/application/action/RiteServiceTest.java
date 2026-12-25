@@ -221,7 +221,7 @@ class RiteServiceTest {
                 offered,
                 facts,
                 (player, actions) ->
-                        net.ofatech.helixcore.application.Purchase.take().run(),
+                        net.ofatech.helixcore.application.Purchase.take().giveBack(),
                 (player, signal) -> {},
                 clock);
         rites.register(new Rite(
@@ -239,5 +239,31 @@ class RiteServiceTest {
         rites.use(ANA, "Deco_Chalk_White", this::at);
 
         assertThat(given).hasSize(2).first().asString().contains("stone", "2");
+    }
+
+    @Test
+    void aRefundedRiteIsNeverCounted() {
+        RiteService rites = new RiteService(
+                TestTables.fresh(),
+                items,
+                facts,
+                (player, actions) ->
+                        net.ofatech.helixcore.application.Purchase.take().giveBack(),
+                (player, signal) -> happened.add(signal),
+                clock);
+        rites.register(new Rite(
+                "pillar",
+                "Stone Pillar",
+                "Chalk",
+                List.of(),
+                List.of(),
+                List.of(),
+                Optional.empty(),
+                Duration.ofSeconds(30),
+                List.of(new Action.Dismiss())));
+
+        rites.use(ANA, "Chalk", this::at);
+
+        assertThat(happened).isEmpty();
     }
 }

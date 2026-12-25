@@ -181,11 +181,12 @@ public final class AbilityService implements AbilitiesApi {
             Purchase.during(
                     () -> LostRefund.giveBack(
                             inventory, player, List.of(new ItemCost(held, 1)), "the scroll of " + ability.id(), log),
+                    () -> signal(player, "scroll:" + ability.id()),
                     () -> ability.onUse(player, use));
         } else {
             ability.onUse(player, use);
+            signal(player, "scroll:" + ability.id());
         }
-        signal(player, "scroll:" + ability.id());
         return Result.success(ability);
     }
 
@@ -588,23 +589,28 @@ public final class AbilityService implements AbilitiesApi {
         AbilityInstance before = session.saved.instance(ability.id());
         AbilityInstance written = hastened(use.instance(), now, haste);
         change(player, session, session.saved.withInstance(ability.id(), written), after);
-        after.add(() -> {
+        Runnable onUse = () -> {
             try {
-                // Only a scripted ability is known to give nothing but its actions.
-                if (ability instanceof ScriptedAbility && use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
-                    Purchase.during(
-                            () -> refund(player, session, ability, use.spent().orElse(null), items, before, written),
-                            () -> ability.onUse(player, use));
-                } else {
-                    ability.onUse(player, use);
-                }
+                ability.onUse(player, use);
             } catch (RuntimeException | LinkageError e) {
                 // Its cost stays paid: part of the effect may already have happened.
                 log.accept(ability.id() + " failed while " + player.value() + " used it: " + e.getMessage());
             }
-        });
-        if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
-            after.add(() -> signal(player, "ability:" + ability.id()));
+        };
+        if (use.kind() == AbilityUse.Kind.TOGGLED_OFF) {
+            after.add(onUse);
+        } else {
+            Runnable counted = () -> signal(player, "ability:" + ability.id());
+            // Only a scripted ability is known to give nothing but its actions, so only its price can come back.
+            if (ability instanceof ScriptedAbility) {
+                after.add(() -> Purchase.during(
+                        () -> refund(player, session, ability, use.spent().orElse(null), items, before, written),
+                        counted,
+                        onUse));
+            } else {
+                after.add(onUse);
+                after.add(counted);
+            }
             combo(player, session, new InputRecord(ability.id(), now), after);
         }
         return Result.success(use);

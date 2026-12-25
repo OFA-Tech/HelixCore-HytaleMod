@@ -193,7 +193,8 @@ class ActionServiceTest {
 
     private int bought(ActionService service, Action... list) {
         int[] given = {0};
-        net.ofatech.helixcore.application.Purchase.during(() -> given[0]++, () -> service.run(ANA, List.of(list)));
+        net.ofatech.helixcore.application.Purchase.during(
+                () -> given[0]++, () -> {}, () -> service.run(ANA, List.of(list)));
         return given[0];
     }
 
@@ -245,7 +246,7 @@ class ActionServiceTest {
         service.summoning(elsewhere::add);
         int[] given = {0};
         net.ofatech.helixcore.application.Purchase.during(
-                () -> given[0]++, () -> service.run(ANA, List.of(new Action.Summon("good"))));
+                () -> given[0]++, () -> {}, () -> service.run(ANA, List.of(new Action.Summon("good"))));
 
         here[0] = false;
         elsewhere.forEach(Runnable::run);
@@ -262,10 +263,71 @@ class ActionServiceTest {
         int[] given = {0};
         net.ofatech.helixcore.application.Purchase.during(
                 () -> given[0]++,
+                () -> {},
                 () -> service.cast(ANA, "demo", Duration.ofSeconds(1), List.of(new Action.Summon("wolf"))));
 
         waiting.forEach(Runnable::run);
 
         assertThat(given[0]).isEqualTo(1);
+    }
+
+    @Test
+    void aPurchaseIsCountedOnlyOnceItsPriceStands() {
+        ActionService service = paying(NO, null);
+        List<Runnable> elsewhere = new ArrayList<>();
+        service.summoning(elsewhere::add);
+        List<String> counted = new ArrayList<>();
+        var shop = new net.ofatech.helixcore.application.progress.ShopService(
+                net.ofatech.helixcore.application.TestTables.fresh(),
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return true;
+                    }
+                },
+                service::run,
+                (player, signal) -> counted.add(signal));
+        offer(shop, "demo:away", new Action.Dismiss());
+        offer(shop, "demo:wolf", new Action.Summon("good"));
+        offer(shop, "demo:xp", new Action.Xp(5));
+
+        shop.buy(ANA, "demo:xp");
+        assertThat(counted).as("nothing to wait for").containsExactly("buy:demo:xp");
+        counted.clear();
+        shop.buy(ANA, "demo:away");
+        shop.buy(ANA, "demo:wolf");
+        assertThat(counted).as("not settled yet").isEmpty();
+        while (!elsewhere.isEmpty()) {
+            elsewhere.removeFirst().run();
+        }
+
+        assertThat(counted).as("the refunded one never counts").containsExactly("buy:demo:wolf");
+    }
+
+    private static void offer(net.ofatech.helixcore.application.progress.ShopService shop, String id, Action gives) {
+        shop.register(new net.ofatech.helixcore.domain.model.progress.Offer(
+                id, id, new net.ofatech.helixcore.domain.model.ability.Cost("gold", 1), List.of(gives)));
+    }
+
+    @Test
+    void aWoundUpCastIsCountedWhenItsSummonIsSettled() {
+        ActionService service = paying(NO, null);
+        List<Runnable> waiting = new ArrayList<>();
+        service.later((delay, work) -> waiting.add(work));
+        int[] counted = {0};
+        net.ofatech.helixcore.application.Purchase.during(
+                () -> {},
+                () -> counted[0]++,
+                () -> service.cast(ANA, "demo", Duration.ofSeconds(1), List.of(new Action.Summon("good"))));
+        assertThat(counted[0]).isZero();
+
+        waiting.forEach(Runnable::run);
+
+        assertThat(counted[0]).isEqualTo(1);
     }
 }

@@ -747,7 +747,7 @@ class SystemServicesTest {
                     }
                 },
                 (player, actions) ->
-                        net.ofatech.helixcore.application.Purchase.take().run(),
+                        net.ofatech.helixcore.application.Purchase.take().giveBack(),
                 (player, signal) -> {});
         shop.register(new Offer("demo:wolf", "Wolf", new Cost("gold", 50), List.of(new Action.Summon("wolf"))));
 

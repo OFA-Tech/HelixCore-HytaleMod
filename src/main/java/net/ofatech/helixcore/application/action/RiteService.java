@@ -128,8 +128,8 @@ public final class RiteService implements RitesApi {
                     }
                     LostRefund.giveBack(items, player, rite.offerings(), "the rite " + rite.id(), log);
                 },
+                () -> signal.accept(player, "rite:" + rite.id()),
                 () -> actions.accept(player, rite.actions()));
-        signal.accept(player, "rite:" + rite.id());
         return "You work " + rite.name() + ".";
     }
 }

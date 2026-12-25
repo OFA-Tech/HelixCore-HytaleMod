@@ -84,7 +84,10 @@ public final class ShopService implements ShopApi {
                     offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
         }
         try {
-            Purchase.during(() -> refund(player, offer), () -> actions.accept(player, offer.gives()));
+            Purchase.during(
+                    () -> refund(player, offer),
+                    () -> signal.accept(player, "buy:" + offer.id()),
+                    () -> actions.accept(player, offer.gives()));
         } catch (RuntimeException | LinkageError e) {
             // Part of it may have arrived, so the price stays paid and an admin settles it.
             log.accept(player.value() + " paid " + offer.price().amount() + " "
@@ -93,7 +96,6 @@ public final class ShopService implements ShopApi {
             return Result.failure(
                     Error.failure("Shop.Failed", offer.name() + " may not have arrived in full; tell an admin."));
         }
-        signal.accept(player, "buy:" + offer.id());
         return Result.success(offer);
     }
 

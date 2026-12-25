@@ -168,6 +168,10 @@ shop offer, a rite, a `ScriptedAbility` and a scroll that holds one give the pri
 `Ability` a mod wrote itself keeps its price: HelixCore cannot know what else its `onUse` gave. Calls and results
 of the existing API are unchanged.
 
+The signals `buy:<offer>`, `rite:<id>`, `ability:<id>` and `scroll:<id>` of such a purchase fire only once the price
+stands, on the thread that settled it, and never for a price that was given back. They fire even if the player has
+left by then, so a listener must not assume the player is online. A purchase with no summon action fires them at once.
+
 ## Named summons (`api.individuals()`)
 
 A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an
