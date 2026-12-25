@@ -42,6 +42,12 @@ final class GroupWriter {
     private boolean busy;
     private boolean stopping;
     private boolean overflowed;
+    private boolean gaveUp;
+    private boolean waiting;
+    // A flush came while a write was running: if that one fails, try again at once.
+    private boolean hurry;
+    // Only the retry planned last runs; anything that writes or plans since has taken its place.
+    private long retry;
     private Set<String> onDisk;
     private Set<String> writing = Set.of();
     private final Deque<Held> held = new ArrayDeque<>();
@@ -62,12 +68,14 @@ final class GroupWriter {
         synchronized (this) {
             pending = state;
             asked++;
-            start = !busy;
+            // After a stop there may be no time left to sit out a pause.
+            start = !busy || stopping && waiting;
             busy = true;
-            last = stopping;
+            waiting &= !start;
+            last = stopping && !gaveUp;
         }
         if (start) {
-            executor.execute(this::write);
+            start();
         }
         // Nothing comes after a stop to write this later.
         if (last) {
@@ -99,14 +107,21 @@ final class GroupWriter {
 
     /** @return whether everything was written within the limit */
     boolean flush(Duration limit) {
+        boolean start;
         synchronized (this) {
             stopping = true;
             if (written >= asked) {
                 return true;
             }
+            // Does not wait out the pause before a retry.
+            start = !busy || waiting;
+            hurry = !start;
+            busy = true;
+            waiting = false;
         }
-        // Does not wait out the pause before a retry.
-        executor.execute(this::write);
+        if (start) {
+            start();
+        }
         return await(limit);
     }
 
@@ -115,6 +130,11 @@ final class GroupWriter {
         while (written < asked && store.writable()) {
             long left = TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime());
             if (left <= 0) {
+                // A change after the stop waits holding the groups' lock; with a disk that fails that adds up.
+                if (!gaveUp) {
+                    gaveUp = true;
+                    errors.accept("The groups could not be written in time; the stop no longer waits for them", null);
+                }
                 break;
             }
             try {
@@ -125,6 +145,43 @@ final class GroupWriter {
             }
         }
         return written >= asked;
+    }
+
+    private void start() {
+        try {
+            executor.execute(this::write);
+        } catch (Throwable refused) {
+            synchronized (this) {
+                planRetry();
+            }
+            report(refused);
+        }
+    }
+
+    // With the monitor held.
+    private void planRetry() {
+        if (pause == null) {
+            busy = false;
+        } else {
+            waiting = true;
+            long planned = ++retry;
+            CompletableFuture.delayedExecutor(pause.toMillis(), TimeUnit.MILLISECONDS)
+                    .execute(() -> retry(planned));
+        }
+    }
+
+    private void retry(long planned) {
+        synchronized (this) {
+            if (planned != retry || !waiting) {
+                return;
+            }
+            waiting = false;
+        }
+        start();
+    }
+
+    private void report(Throwable cause) {
+        errors.accept("Could not save the groups", cause);
     }
 
     private void write() {
@@ -140,13 +197,17 @@ final class GroupWriter {
                 }
                 pending = null;
                 writing = ids(next);
+                retry++;
             }
             boolean done = false;
+            boolean again = false;
+            Throwable failed = null;
             try {
                 store.save(next);
                 done = store.kept();
-            } catch (RuntimeException | LinkageError e) {
-                errors.accept("Could not save the groups", e);
+            } catch (Throwable e) {
+                // Whatever it is: a write that ended here would be the last one ever.
+                failed = e;
             }
             synchronized (this) {
                 writing = Set.of();
@@ -159,17 +220,21 @@ final class GroupWriter {
                 if (!store.writable()) {
                     release(asked);
                     busy = false;
-                    return;
-                }
-                if (pending == null) {
-                    pending = next;
-                }
-                if (pause == null) {
-                    busy = false;
                 } else {
-                    CompletableFuture.delayedExecutor(pause.toMillis(), TimeUnit.MILLISECONDS, executor)
-                            .execute(this::write);
+                    if (pending == null) {
+                        pending = next;
+                    }
+                    again = hurry;
+                    hurry = false;
+                    if (!again) {
+                        planRetry();
+                    }
                 }
+            }
+            if (failed != null) {
+                report(failed);
+            }
+            if (!again) {
                 return;
             }
         }
@@ -178,6 +243,9 @@ final class GroupWriter {
     private void release(long upTo) {
         while (!held.isEmpty() && held.peek().after() <= upTo) {
             announce(held.remove().event());
+        }
+        if (held.isEmpty()) {
+            overflowed = false;
         }
         notifyAll();
     }

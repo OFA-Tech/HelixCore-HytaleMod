@@ -31,6 +31,7 @@ class GroupWriterTest {
     private final List<List<String>> writes = new CopyOnWriteArrayList<>();
     private final List<String> logged = new CopyOnWriteArrayList<>();
     private volatile CountDownLatch gate = new CountDownLatch(0);
+    private volatile Error broken;
     private final GroupService groups = service();
 
     @AfterEach
@@ -46,6 +47,11 @@ class GroupWriterTest {
         store.saving = () -> {
             await(gate);
             writes.add(List.of());
+            Error error = broken;
+            if (error != null) {
+                broken = null;
+                throw error;
+            }
         };
         GroupService made = new GroupService(TestTables.fresh(), store, powers);
         made.announce(news, (message, cause) -> logged.add(message));
@@ -240,5 +246,113 @@ class GroupWriterTest {
         assertThat(groups.flush(Duration.ofMillis(100))).isFalse();
         late.join(10_000);
         assertThat(made).hasSize(1);
+    }
+
+    @Test
+    void anErrorFromTheStoreIsReportedAndTriedAgain() throws Exception {
+        broken = new StackOverflowError();
+
+        create(1);
+
+        eventually(() -> saved().size() == 1);
+        assertThat(logged).containsExactly("Could not save the groups");
+        create(2);
+        eventually(() -> saved().size() == 2);
+    }
+
+    @Test
+    void aRefusingThreadDoesNotStopLaterWrites() throws Exception {
+        boolean[] refuse = {true};
+        groups.writeOn(
+                task -> {
+                    if (refuse[0]) {
+                        refuse[0] = false;
+                        throw new java.util.concurrent.RejectedExecutionException("full");
+                    }
+                    writer.execute(task);
+                },
+                Duration.ofMillis(20));
+
+        create(1);
+
+        eventually(() -> saved().size() == 1);
+        assertThat(logged).containsExactly("Could not save the groups");
+    }
+
+    @Test
+    void aSecondOutageIsReportedAgain() throws Exception {
+        for (int outage = 0; outage < 2; outage++) {
+            hold();
+            for (int i = 1; i <= GroupWriter.HELD_EVENTS / 2 + 2; i++) {
+                create(outage * 1000 + i);
+            }
+            gate.countDown();
+            int all = (outage + 1) * (GroupWriter.HELD_EVENTS / 2 + 2);
+            eventually(() -> events.size() == all);
+        }
+
+        assertThat(logged).hasSize(2);
+    }
+
+    @Test
+    void aFlushDuringAPauseWritesAtOnceAndStartsNoSecondRoundOfRetries() throws Exception {
+        groups.writeOn(writer, Duration.ofSeconds(30));
+        store.kept = false;
+        create(1);
+        eventually(() -> writes.size() == 1);
+
+        groups.flush(Duration.ofMillis(50));
+        assertThat(writes).as("not waiting out the pause").hasSize(2);
+
+        groups.writeOn(writer, Duration.ofMillis(200));
+        for (int i = 0; i < 3; i++) {
+            groups.flush(Duration.ofMillis(20));
+        }
+        int before = writes.size();
+        Thread.sleep(1000);
+        assertThat(writes.size() - before).isBetween(1, 7);
+    }
+
+    @Test
+    void afterAStopOneWaitThatRanOutIsTheLast() throws Exception {
+        store.kept = false;
+        create(1);
+        assertThat(groups.flush(Duration.ofMillis(50))).isFalse();
+
+        long start = System.nanoTime();
+        create(2);
+        create(3);
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
+        assertThat(logged).filteredOn(line -> line.contains("no longer waits")).hasSize(1);
+    }
+
+    @Test
+    void whatChangesWhileAWriteIsFailingIsWhatGetsSaved() throws Exception {
+        store.kept = false;
+        create(1);
+        eventually(() -> writes.size() >= 2);
+        create(2);
+        groups.disband(player(1)).value();
+
+        store.kept = true;
+
+        eventually(() -> saved().equals(List.of("Group 2")));
+        settled();
+        assertThat(saved()).containsExactly("Group 2");
+    }
+
+    @Test
+    void changesDuringAPauseDoNotWriteEarly() throws Exception {
+        groups.writeOn(writer, Duration.ofSeconds(30));
+        store.kept = false;
+        create(1);
+        eventually(() -> writes.size() == 1);
+
+        create(2);
+        create(3);
+        settled();
+
+        assertThat(writes).hasSize(1);
     }
 }
