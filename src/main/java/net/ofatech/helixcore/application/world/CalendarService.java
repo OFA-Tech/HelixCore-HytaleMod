@@ -27,6 +27,18 @@ public final class CalendarService implements CalendarApi {
         this.day = OptionalLong.of(day);
     }
 
+    /**
+     * @param other asked only when this server keeps no calendar
+     * @return the season in this world; empty where there is none
+     */
+    public String season(java.util.UUID world, java.util.function.Supplier<String> other) {
+        return kept()
+                ? date(world)
+                        .map(net.ofatech.helixcore.api.CalendarApi.Date::season)
+                        .orElse("")
+                : other.get();
+    }
+
     @Override
     public boolean kept() {
         return calendar.yearDays() > 0;

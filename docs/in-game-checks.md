@@ -117,3 +117,11 @@ From the [creature memory and encounters design](superpowers/specs/2026-12-24-cr
 
 - A native speaker checks the Portuguese and Spanish texts in `Server/Languages/*/helixcore.lang`; the builder wrote
   them and nobody who speaks them has read them.
+
+## Dangers and seasons (MultiversalTale)
+
+| Check | How | If it fails |
+|---|---|---|
+| A stronger race gains its bonuses in a danger and loses them on leaving it | Stand in the danger with and without the trait | `NeedService.exposed` and the link |
+| `season:` follows MultiversalTale with no calendar pack | A gene on `season:<id>`, then change the season | `MultiversalTaleSeasonLink` |
+| An older MultiversalTale starts with one warning each | Start with a build without dangers and sky | the two link classes |

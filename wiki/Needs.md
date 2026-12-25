@@ -148,6 +148,36 @@ kryptonite above is two entries there. In a pack:
                 "gives": [{"trait": "helixcore:strength", "value": -0.5}]}]
 ```
 
+## Dangers of places (with MultiversalTale)
+
+MultiversalTale has dangers, such as cold or radiation, and asks HelixCore how each player stands up to one. A
+trait with a value above zero answers, where `<danger>` is the danger's id, such as `multiversaltale:cold`:
+
+| Trait | The player is |
+|---|---|
+| `helixcore:danger-immune-<danger>` | immune |
+| `helixcore:danger-resistant-<danger>` | resistant |
+| `helixcore:danger-weak-<danger>` | weak |
+
+A `stronger` entry goes further: whoever has its trait is stronger there, and gets its bonuses while the danger
+reaches them. "Stronger" wins over the rest, then immune; resistant and weak together make normal. With none of them
+HelixCore says nothing. A race that a yellow sun makes stronger:
+
+```json
+"genes": [{"id": "mypack:kryptonian", "alleles": [{"id": "born",
+    "gives": [{"trait": "mypack:sun-blood", "value": 1}]}]}],
+"stronger": [{"trait": "mypack:sun-blood", "danger": "mypack:yellow_sun",
+    "gives": [{"trait": "helixcore:strength", "value": 1.0}, {"trait": "helixcore:max-health", "value": 20}]}]
+```
+
+- `gives` takes trait bonuses only, with no abilities and no actions. They go through the same limits as every other
+  bonus.
+- The values are those at full strength. A weaker danger gives part of them, in four steps.
+- Two dangers that give the same trait do not add up: the larger one counts.
+- The bonuses end about two seconds after the danger stops reaching the player, when the player loses the trait, on
+  death, on leaving, on a change of world and when packs are loaded again. They are never saved.
+- A danger id that nobody has registered is a warning in the log, since another mod may add it later.
+
 ## Afflictions
 
 An `Affliction` gets worse with time until it is cured: a venom, a curse, an infection. `api.afflictions()`.
@@ -345,6 +375,9 @@ A pack can give the server a calendar on top of the game's days:
   server, and cleared after; quests, conditions and the game's own creatures can read the flag. A date whose
   last day is before its first runs over the new year.
 - `/hx-date` tells a player the year, the day and the season.
+- With no calendar of its own, the server takes MultiversalTale's season of the world, where that mod is installed and
+  has seasons. `season:` then asks for the season's id, such as `season:summer`. `/hx-date` and the calendar API still say
+  there is no calendar.
 
 Every world has the date of the main world, however long its own days are. Other mods read it with
 `HelixCoreApi.get().calendar()`: whether there is a calendar, its seasons with their days, and the date in a world.

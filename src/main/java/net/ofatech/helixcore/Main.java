@@ -1050,6 +1050,13 @@ public final class Main extends JavaPlugin {
                         java.util.List.of(new Link.Needs("OFATech:MultiversalTale", "")),
                         link -> {
                             MultiversalTaleLink.start(link, groups::companions, flightPowers::canFly);
+                            MultiversalTaleLink.seasons(
+                                    link,
+                                    season -> skySeason = season,
+                                    () -> getLogger()
+                                            .at(Level.WARNING)
+                                            .log(
+                                                    "This MultiversalTale has no seasons to tell. Update MultiversalTale."));
                             MultiversalTaleLink.dangers(
                                     link,
                                     needs,
@@ -2825,9 +2832,10 @@ public final class Main extends JavaPlugin {
         packs.scrolls(abilities::scroll);
         packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
         packs.calendars(calendar::use);
-        facts.seasons(world -> calendar.date(world)
-                .map(net.ofatech.helixcore.api.CalendarApi.Date::season)
-                .orElse(""));
+        facts.seasons(world -> calendar.season(world, () -> {
+            var there = com.hypixel.hytale.server.core.universe.Universe.get().getWorld(world);
+            return there == null ? "" : skySeason.apply(there.getName());
+        }));
         // A date of the calendar holds its flag while it lasts.
         ticks.put("calendar", () -> {
             if (!calendar.kept()) {
@@ -2879,6 +2887,9 @@ public final class Main extends JavaPlugin {
     }
 
     private java.util.function.Supplier<java.util.List<String>> checkPacks = java.util.List::of;
+
+    // MultiversalTale's season of a world, by name; for a server with no calendar of its own.
+    private volatile java.util.function.Function<String, String> skySeason = world -> "";
 
     @Override
     protected void shutdown() {

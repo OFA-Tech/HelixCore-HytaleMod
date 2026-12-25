@@ -51,6 +51,64 @@ class MultiversalTaleLinkTest {
                 return null;
             });
 
+    private static <T> T fake(Class<T> type, java.util.function.BiFunction<String, Object[], Object> answer) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(
+                type.getClassLoader(),
+                new Class<?>[] {type},
+                (proxy, method, args) -> answer.apply(method.getName(), args)));
+    }
+
+    @Test
+    void theSeasonIsMultiversalTalesWhileTheLinkIsOnAndTheModIsThere() {
+        var summer = new net.ofatech.multiversaltale.domain.model.sky.SeasonNow(
+                "set", new net.ofatech.multiversaltale.domain.model.sky.Season("summer", "High Summer", 1, 1), 1, 2);
+        var sky = fake(
+                net.ofatech.multiversaltale.api.SkyApi.class,
+                (name, args) -> args[0].equals("orbis") ? java.util.Optional.of(summer) : java.util.Optional.empty());
+        var mod = fake(net.ofatech.multiversaltale.api.MultiversalTaleApi.class, (name, args) -> sky);
+        java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
+        Runnable[] stop = {null};
+        var stoppable = fake(LinkContext.class, (name, args) -> {
+            if (name.equals("onStop")) {
+                stop[0] = (Runnable) args[0];
+            }
+            return null;
+        });
+
+        MultiversalTaleLink.seasons(stoppable, found -> season[0] = found, () -> {});
+
+        assertThat(season[0].apply("orbis")).as("the mod is not loaded").isEmpty();
+        net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
+        try {
+            assertThat(season[0].apply("orbis")).isEqualTo("summer");
+            assertThat(season[0].apply("a world without seasons")).isEmpty();
+            stop[0].run();
+            assertThat(season[0].apply("orbis")).isEmpty();
+        } finally {
+            net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
+        }
+    }
+
+    @Test
+    void anOlderMultiversalTaleWithoutASkyIsToldOnceAndAnswersNoSeason() {
+        var mod = fake(net.ofatech.multiversaltale.api.MultiversalTaleApi.class, (name, args) -> {
+            throw new NoSuchMethodError("sky");
+        });
+        java.util.function.Function<String, String>[] season = new java.util.function.Function[1];
+        int[] told = {0};
+
+        MultiversalTaleLink.seasons(context, found -> season[0] = found, () -> told[0]++);
+        var asked = season[0];
+        net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
+        try {
+            assertThat(asked.apply("orbis")).isEmpty();
+            assertThat(asked.apply("orbis")).isEmpty();
+        } finally {
+            net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
+        }
+        assertThat(told[0]).isEqualTo(1);
+    }
+
     @Test
     void theDangerRatingsAnswerInMultiversalTalesOwnTypes() {
         int[] older = {0};

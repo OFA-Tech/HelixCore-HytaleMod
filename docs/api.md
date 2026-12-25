@@ -3,6 +3,12 @@
 HelixCore is a framework: it ships no content. Your mod registers abilities, genes, races, trees and quests in
 code, and HelixCore runs them.
 
+## Dangers
+
+`api.needs().register(modId, priority, new Stronger(trait, danger, gives))` adds a `stronger` entry;
+`rating(player, danger)` answers from memory on any thread, and `exposed(player, danger, strength)` is called each
+second by the mod that owns the danger. MultiversalTale does that itself.
+
 ## Setup
 
 `build.gradle.kts` (the same pattern as ControlCore):
@@ -300,6 +306,8 @@ offer of the shop that fails while being given stays paid (`Shop.Failed`), becau
 
 `kept()` says whether a pack gave the server a calendar, `seasons()` lists its seasons with their days, and
 `date(worldId)` gives the year, the day of the year and the season there. Every world follows the main world's day.
+Without a calendar this API says there is none, while the condition `season:` follows the id of MultiversalTale's season
+of the world, if that mod has one there.
 The date is empty with no calendar, and for a moment after a start. It never waits and can be asked from any thread.
 
 ## Contracts (`api.contracts()`)

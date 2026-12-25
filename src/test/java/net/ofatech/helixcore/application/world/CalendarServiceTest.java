@@ -63,4 +63,19 @@ class CalendarServiceTest {
         assertThat(service.date(MAIN)).isEmpty();
         assertThat(service.flags()).isEmpty();
     }
+
+    @Test
+    void anotherModsSeasonCountsOnlyWhereThisServerKeepsNoCalendar() {
+        var calendar = new CalendarService();
+        var world = java.util.UUID.randomUUID();
+        assertThat(calendar.season(world, () -> "theirs")).isEqualTo("theirs");
+
+        calendar.use(new net.ofatech.helixcore.domain.model.world.Calendar(
+                java.util.List.of(new net.ofatech.helixcore.domain.model.world.Calendar.Season("ours", 10)),
+                java.util.List.of()));
+
+        assertThat(calendar.season(world, () -> "theirs"))
+                .as("before the day is known")
+                .isEmpty();
+    }
 }

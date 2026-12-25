@@ -4,6 +4,9 @@
 
 ### Added
 
+- Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,
+  resistant, weak or stronger against a danger of a place, and `stronger` gives passive bonuses while exposed.
+- A server with no calendar of its own takes MultiversalTale's season of each world for `season:`.
 - A named summon keeps its level and what it remembers of players in its record, so a new body has them.
   They are saved in the background; a crash can lose up to 30 seconds of them.
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
