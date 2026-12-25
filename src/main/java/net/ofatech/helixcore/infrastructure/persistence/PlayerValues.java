@@ -73,6 +73,17 @@ public final class PlayerValues {
             }
             return;
         }
-        uncopied.add(player.value() + "|" + key);
+        if (uncopied.add(player.value() + "|" + key)) {
+            unread.accept(
+                    player, key + " could not be read and has too many copies; it is left as it is and not saved");
+        }
+    }
+
+    /**
+     * A player who left is told again next time. What has no copy stays blocked: a save that was still on its way
+     * would destroy the only one there is.
+     */
+    public void forget(PlayerId player) {
+        told.remove(player);
     }
 }

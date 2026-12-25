@@ -1171,7 +1171,8 @@ public final class Main extends JavaPlugin {
                             () -> needs.forget(player),
                             () -> afflictions.forget(player),
                             () -> meters.forget(player),
-                            () -> weapons.forget(player))
+                            () -> weapons.forget(player),
+                            () -> data.forget(player))
                     .forEach(step ->
                             guarded("leaving of " + player.value(), step).run());
         });

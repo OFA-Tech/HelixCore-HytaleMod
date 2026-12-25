@@ -81,4 +81,34 @@ class PlayerValuesTest {
         data.keepBroken(ANA, "skills", "original");
         assertThat(data.put(ANA, "skills", "new")).isTrue();
     }
+
+    @Test
+    void whenEveryCopyNameIsTakenTheyAreToldAndTheValueIsKept() {
+        data.onUnread((player, what) -> unread.add(player));
+        saved.put("skills", "original");
+        for (int number = 1; number <= 100; number++) {
+            saved.put("skills.broken" + (number == 1 ? "" : "-" + number), "old " + number);
+        }
+
+        data.keepBroken(ANA, "skills", "original");
+        data.keepBroken(ANA, "skills", "original");
+
+        assertThat(unread).containsExactly(ANA);
+        assertThat(data.put(ANA, "skills", "new")).isFalse();
+        assertThat(saved.get("skills")).isEqualTo("original");
+    }
+
+    @Test
+    void afterLeavingAndComingBackTheyAreToldAgainAndTheValueIsStillKept() {
+        saved.put("skills", "original");
+        copiesFail = true;
+        data.keepBroken(ANA, "skills", "original");
+        data.put(ANA, "skills", "new");
+
+        data.forget(ANA);
+
+        assertThat(data.put(ANA, "skills", "a save that was still on its way")).isFalse();
+        assertThat(saved.get("skills")).isEqualTo("original");
+        assertThat(refused).containsExactly(ANA, ANA);
+    }
 }
