@@ -14,7 +14,12 @@ public interface IndividualStore {
     List<Individual> load();
 
     /** Who a record that cannot be read belongs to, as far as it can be told; either may be null. */
-    record Owner(UUID player, String summonId) {}
+    record Owner(UUID player, String summonId, String role) {
+
+        public Owner(UUID player, String summonId) {
+            this(player, summonId, null);
+        }
+    }
 
     /**
      * @return the records that are there but cannot be read, by id, as found by {@link #load}

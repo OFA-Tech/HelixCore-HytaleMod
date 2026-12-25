@@ -53,6 +53,38 @@ class JsonIndividualStoreTest {
     }
 
     @Test
+    void anAdoptedCreatureComesBackWithItsRoleWorldAndDeathAndMayHaveNoOwner() {
+        Individual wild = Individual.adopted(
+                UUID.randomUUID(),
+                null,
+                "Wolf_Black",
+                new Individual.Lived(2, CreatureMemory.EMPTY),
+                UUID.randomUUID(),
+                "default");
+        Individual dead = Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Boar", null, null, "default")
+                .died(Instant.parse("2026-12-25T10:00:00Z"));
+        JsonIndividualStore store = store();
+        store.load();
+        assertThat(store.save(wild)).isTrue();
+        assertThat(store.save(dead)).isTrue();
+        saves.restart();
+
+        assertThat(store().load()).containsExactlyInAnyOrder(wild, dead);
+    }
+
+    @Test
+    void aDamagedAdoptedRecordSaysItsRole() throws IOException {
+        Individual wild = Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Boar", null, null, "default");
+        store().save(wild);
+        Files.writeString(file(wild), "{\"owner\":\"" + wild.owner() + "\",\"role\":\"Boar\",");
+        saves.restart();
+        JsonIndividualStore store = store();
+        store.load();
+
+        assertThat(store.broken().get(wild.id())).isEqualTo(new IndividualStore.Owner(wild.owner(), null, "Boar"));
+    }
+
+    @Test
     void whatIsSavedComesBackAfterARestartAndADeletedOneDoesNot() {
         Individual kept = some("Rex");
         Individual gone = some(null);

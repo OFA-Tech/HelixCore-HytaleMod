@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -73,7 +74,11 @@ public final class JsonIndividualStore implements IndividualStore {
             errors.accept("Could not list the creatures in " + folder, e);
         }
         for (UUID id : present) {
-            read(id).ifPresentOrElse(read::add, () -> broken.put(id, owner(file(id), aside.get(id))));
+            read(id).ifPresentOrElse(read::add, () -> {
+                // Reading may just now have moved the file aside, after the folder was listed.
+                Path moved = Files.exists(file(id)) ? aside.get(id) : movedAside(id);
+                broken.put(id, owner(file(id), moved));
+            });
         }
         aside.forEach((id, file) -> {
             if (!present.contains(id)) {
@@ -84,8 +89,21 @@ public final class JsonIndividualStore implements IndividualStore {
         return read;
     }
 
+    private Path movedAside(UUID id) {
+        try (Stream<Path> found = Files.list(folder)) {
+            return found.filter(file -> file.getFileName().toString().startsWith(id + JSON + ".broken-"))
+                    .max(Path::compareTo)
+                    .orElse(null);
+        } catch (IOException e) {
+            errors.accept("Could not list the creatures in " + folder, e);
+            return null;
+        }
+    }
+
     private static final Pattern PLAYER = Pattern.compile("\\\\?\"owner\\\\?\"\\s*:\\s*\\\\?\"([0-9a-fA-F-]{36})");
     private static final Pattern SUMMON = Pattern.compile("\\\\?\"summonId\\\\?\"\\s*:\\s*\\\\?\"([^\"\\\\]+)");
+
+    private static final Pattern ROLE = Pattern.compile("\\\\?\"role\\\\?\"\\s*:\\s*\\\\?\"([^\"\\\\]+)");
 
     // Read from the text itself, so that a file that is cut off or newer can still say it. Reading a damaged file may
     // have moved it aside by now.
@@ -95,8 +113,11 @@ public final class JsonIndividualStore implements IndividualStore {
             String text = Files.readString(from);
             Matcher player = PLAYER.matcher(text);
             Matcher summon = SUMMON.matcher(text);
+            Matcher role = ROLE.matcher(text);
             return new Owner(
-                    player.find() ? UUID.fromString(player.group(1)) : null, summon.find() ? summon.group(1) : null);
+                    player.find() ? UUID.fromString(player.group(1)) : null,
+                    summon.find() ? summon.group(1) : null,
+                    role.find() ? role.group(1) : null);
         } catch (IOException | IllegalArgumentException e) {
             return new Owner(null, null);
         }
@@ -118,7 +139,11 @@ public final class JsonIndividualStore implements IndividualStore {
     private static Individual parse(String json) {
         JsonObject saved = JsonParser.parseString(json).getAsJsonObject();
         var lived = saved.remove("lived");
+        var diedAt = saved.remove("diedAt");
         Individual found = GSON.fromJson(saved, Individual.class);
+        if (diedAt != null) {
+            found = found.died(Instant.parse(diedAt.getAsString()));
+        }
         if (lived == null) {
             return found;
         }
@@ -130,7 +155,11 @@ public final class JsonIndividualStore implements IndividualStore {
     }
 
     private static String text(Individual individual) {
-        JsonObject next = GSON.toJsonTree(individual.living(null)).getAsJsonObject();
+        // Gson cannot write an Instant by itself.
+        JsonObject next = GSON.toJsonTree(individual.living(null).died(null)).getAsJsonObject();
+        if (individual.diedAt() != null) {
+            next.addProperty("diedAt", individual.diedAt().toString());
+        }
         Individual.Lived lived = individual.lived();
         if (lived != null) {
             next.add(

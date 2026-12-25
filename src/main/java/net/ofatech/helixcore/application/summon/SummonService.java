@@ -541,7 +541,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 : (int) individuals.broken().values().stream()
                         .filter(one -> owner.value().equals(one.player()))
                         // A record whose kind cannot be read counts for every kind: rather one too few out.
-                        .filter(one -> summonId == null || one.summonId() == null || summonId.equals(one.summonId()))
+                        .filter(one -> summonId == null
+                                || one.role() == null && (one.summonId() == null || summonId.equals(one.summonId())))
                         .count();
     }
 
