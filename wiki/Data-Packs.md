@@ -98,7 +98,8 @@ list of action lists, one for each tier). A meter is `{"energy": id, "gains": {"
 A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` and `name` are needed: `cost` is 1,
 `ranks` 1, and a node with no `x` and `y` is placed after the nodes it requires. A `needs` entry is one of
 `{"level": n}`, `{"standing": id, "min": a, "max": b, "label": text}`, `{"trait": id, "min": n, "label": text}`,
-`{"choice": id, "label": text}` or `{"mastery": abilityId, "min": n, "label": text}`. The action
+`{"choice": id, "label": text}`, `{"mastery": abilityId, "min": n, "label": text}`, `{"aged": id, "days": n,
+"label": text}` or `{"flag": name, "label": text}` (a flag of the server). The action
 `{"do": "standing", "id": "mypack:karma", "amount": -10}` moves a standing.
 
 ## What `gives` can hold
@@ -110,6 +111,7 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 | `{"species": "tag"}` | a tag species are matched on |
 | `{"energy": "id"}` / `{"denyEnergy": "id"}` | an energy, or the loss of one |
 | `{"look": "eyes", "value": "Red"}` | a part of the player's appearance; `model` changes the whole body |
+| `{"trail": "id"}` | a trail effect while the source holds |
 
 ## Actions
 

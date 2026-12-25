@@ -247,8 +247,8 @@ wherever a condition is taken: gene triggers and needs.
   {"name": "Dying", "after": 600, "ends": true, "onEnter": [{"do": "damage", "target": "self", "amount": 999}]}]}]
 ```
 
-A `when` can also be `moon:<phases>` (the game's moon) or `phase:<cycle>,<name>` (a cycle of a pack loaded
-before).
+A `when` can also be `moon:<phases>` (the game's moon) or, in triggers, needs, weaknesses and rites,
+`phase:<cycle>,<name>` (a cycle of a pack loaded before). The `if` action and `keepOnLogout` do not take `phase:`.
 
 A need with a `when` (the same conditions as a gene trigger) fills by `refill` while it holds; without one, only
 consuming fills it. `gives` is what the player carries while the meter is empty, and `whileEmpty` a list of
@@ -337,7 +337,7 @@ passes stages, and each stage gives both of them something while they are near e
 
 `most` is how many bonds of the kind one player can have; `radius` is how near the two must be for the bond to
 give anything, with 0 meaning anywhere as long as both are in the game. Players use `/hx-bond <player> <kind>`,
-`/hx-bond-accept`, `/hx-bond-break` and `/hx-bonds`. The signals are `bond:<kind>`, `bond-stage:<kind>:<stage>`
+`/hx-bond-accept`, `/hx-bond-break <player> <kind>` and `/hx-bonds`. The signals are `bond:<kind>`, `bond-stage:<kind>:<stage>`
 and `bond-broken:<kind>`. A bond's days are days of the clock on the wall, since the two may be in different
 worlds; it grows whether or not they are in the game.
 

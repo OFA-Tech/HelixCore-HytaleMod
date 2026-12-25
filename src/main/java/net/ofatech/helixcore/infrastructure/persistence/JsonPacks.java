@@ -1146,7 +1146,8 @@ public final class JsonPacks implements PacksApi {
             } else if (n.has("mastery")) {
                 needs.add(new Requirement.Mastery(text(n, "mastery"), number(n, "min", 1), text(n, "label")));
             } else {
-                throw new DomainException("a need must have level, standing, trait, choice, mastery, flag or node");
+                throw new DomainException(
+                        "a need must have level, standing, trait, choice, mastery, aged, flag or node");
             }
         }
         return needs;

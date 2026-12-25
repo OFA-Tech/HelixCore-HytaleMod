@@ -19,6 +19,7 @@ powers.set(playerId, "mymod:crown", List.of());   // the crown came off
 | `SpeciesTag(tag)` | a tag species are matched on |
 | `EnergyAccess(resource)` / `EnergyDenied(resource)` | an energy, or the loss of one (Mana included) |
 | `Look(feature, value)` | a part of the appearance |
+| `Trail(effectId)` | a trail effect while the source holds |
 
 What your own source gives is not stored: set it again when the player joins. HelixCore does this itself for its
 own sources (genes, skill nodes, quests, forms, items, levels, classes, groups).

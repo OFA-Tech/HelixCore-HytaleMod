@@ -5,7 +5,8 @@
 ## Forms
 
 A form is another shape a holder takes for a while: a wolf, an alien, a suit powering up. While in it they have
-what it gives. A holder is in one form at a time, and forms are not saved.
+what it gives. A holder is in one form at a time. A form ends when its holder leaves, unless it is made `keptOnLogout()` (pack:
+`keepOnLogout`): then the form, its time left and its cooldown are saved and given back on joining.
 
 ```java
 forms.register(Form.of("mymod:wolf", "Wolf", List.of(

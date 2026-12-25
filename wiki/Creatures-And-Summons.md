@@ -71,6 +71,20 @@ memory.forget(playerId);                        // every creature, also those no
 Only creatures in the world can be read or changed; for others there is nothing to read and a change does nothing.
 `/hx-creatures-forget <player>` does the same as `forget`.
 
+## Rivals
+
+A creature of a pack with a `rival` entry can become the rival of the player it beats and come back for them.
+
+| Key of `rival` | What it is | Without it |
+|---|---|---|
+| `chance` | the chance it becomes a rival, 0 to 1 | 0.25 |
+| `escapes` | how many killing blows it survives | 2 |
+| `names` | the names one is picked from | required, at least one |
+| `scars` | by the game's kind of damage (`Fire`): a `title` it adds to the name, and a `slot` with an `attachment` to show on the body | the usual titles, no change to the body |
+| `actions` | [actions](Data-Packs#actions) run for everyone paid when it is beaten for good | none |
+
+The top-level list `neverRivals` names roles that never become rivals.
+
 ## Encounter rewards
 
 Hytale runs its own encounters, from files in `Server/EncounterManager`. HelixCore adds one action to them, which pays

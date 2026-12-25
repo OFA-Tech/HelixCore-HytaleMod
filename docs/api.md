@@ -47,7 +47,8 @@ abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
 
 - `PRESS` uses the ability once per press. `TOGGLE` turns it on and off; turning off is always allowed and its
   cooldown starts then. There is no "held": no report of a key being released was found in Hytale's server code (not confirmed in game).
-- Hooks run on a background thread. Touch the world only on the world's thread.
+- Hooks run on the thread that asked for the use, which may be a world thread or a background thread. Move world work
+  to the world's thread.
 - `instance.mastery()` grows by one per use up to `maxMastery()`; read it in `cooldown` or in your effect.
 - `abilities.beforeUse((player, ability) -> Optional.of("You are silenced."))` refuses uses (the use fails with
   `Ability.Refused` and the player sees the reason); answer `Optional.empty()` to let one go on. Turning a toggle
@@ -133,7 +134,7 @@ Signals are worth experience; a full bar is a level; a level pays attribute poin
 a level on and is never stored.
 
 ```java
-levels.configure(new Leveling(100, 100, 1.1, 3, 1));   // max level, first level's xp, growth, points per level
+levels.configure(new Leveling(100, 100, 1.1, 3, 1));   // max level, first level's xp, growth, attribute and skill points per level
 levels.reward("kill", 20);                             // HelixCore fires kill and kill:<NPC role> or kill:player
 levels.register(new Leveling.Attribute("mymod:strength", "Strength", 99,
         List.of(new Leveling.Attribute.Scaling("helixcore:strength", 0, 0.02))));
@@ -184,7 +185,8 @@ press in it stands, so it too can arrive after the player left.
 
 A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an
 `Individual`, `rename`, `call`, `sendAway` and `release` act on it, and `resetName` is for admins. A name is one line
-of at most 32 characters: letters, combining marks, digits, spaces, apostrophes, full stops and hyphens, with at least
+of at most 32 UTF-16 units (a rare letter counts as two): letters, combining marks, numbers, spaces, straight
+apostrophes, full stops and hyphens, with at least
 one letter or digit. Characters that are drawn as nothing (fillers, joiners, variation selectors) are not. Nothing else is allowed, and every way in checks it the same. `listen` hears records being
 made, changed, died and ended.
 
@@ -192,7 +194,8 @@ made, changed, died and ended.
 players to tame. An adopted creature has a `role` instead of a `summonId`, may have no `owner` and may have no `name`,
 so do not assume any of the three. A summon kind's limit does not count it; the server's record limit does. It stays
 out across a restart, `sendAway` removes its body and `call` makes a new one, so what a mod put on the body is lost. A
-dead one keeps its record with `diedAt`, and `call` refuses it. `releaseUnowned` is for admins and checks nothing.
+dead one keeps its record with `diedAt`, and `call` refuses it. `releaseUnowned` is for admins: it refuses a record that has an
+owner, and does not ask who calls.
 
 The methods that change something save a file and may wait for a world, so do not call them on a world thread. They
 check that the record is the owner's you pass, not who is asking: your mod checks that. No call asks for a player's
@@ -277,7 +280,8 @@ relationships end.
 
 ## Asking before a step that cannot be taken back
 
-The API does at once what it is asked. The screens and commands ask twice, and a screen of yours must do the same:
+The API does at once what it is asked. Some of HelixCore's screens and commands ask twice and others act at once. A
+screen of yours must ask twice:
 show what would happen, ask again, and when that changed in between, show it again instead of acting.
 
 | Call | Show first |
@@ -325,7 +329,7 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
 - Both groups `sign`, the offering one too, and it counts from then on. The player needs the group's `CONTRACTS`
   permission.
 - `handIn` takes the stack the player holds: the payment or deposit before the signing, the goods after it. Both groups
-  must have handed in what they owe before either can sign, and every hand-in clears the signatures.
+  must have handed in what they owe before either can sign, and a hand-in while the contract is still an offer clears the signatures.
 - `collect` gives a player what waits for their group after a contract ended; a blank group is their own list.
   `collections()` shows what waits for whom. `handIn` and `collect` answer later, so never wait for them on a world's
   thread.
@@ -413,15 +417,16 @@ items.register(new ItemPower("Some_Armor_Id", ItemPower.Where.WORN,
 
 Players open their slots with `/hx-accessories` or the "Accessories" key: a page with the accessory slots above
 their own items, as real item slots. Dragging an item onto a slot puts it on, dragging it back takes it off, and a
-double click does either. `/hx-equip <slot> <number>` and `/hx-unequip <slot> <number>` do the same with the item
-in hand. The item is kept whole (durability and other data) and is
+double click does either. `/hx-equip <slot> <number>` puts the item in hand into that slot, and
+`/hx-unequip <slot> <number>` takes the item out of it. The item is kept whole (durability and other data) and is
 never dropped: it stays in its slot when the inventory is full. What a player carries is checked once a second.
 
 ## Actions and scripted abilities (`api.actions()`)
 
 An `Action` is one thing an ability does, as data: `Damage`, `Heal`, `Effect`, `Launch`, `Push`, `Projectile`,
-`Particles`, `Sound`, `Animation`, `AddEnergy`, `Bonus`, `EnterForm`, `LeaveForm`, `Signal`. Those with a target
-reach `SELF`, the living thing `LOOKED_AT`, or every living thing `AROUND` the player. `ScriptedAbility` is an
+`Particles`, `Sound`, `Animation`, `AddEnergy`, `Bonus`, `EnterForm`, `LeaveForm`, `Signal` and others (see `Action`). Those with a target
+reach `SELF`, the living thing `LOOKED_AT`, every living thing `AROUND` the player, the other members of their `GROUP` in
+range, or those `LINKED` to them. `ScriptedAbility` is an
 ability made only of actions:
 
 ```java
@@ -464,7 +469,7 @@ Subscription kills = api.signals().listen("mymod", "kill", event ->
   priorities. `use.take(count)` takes from the hand, all or nothing; ask `use.plain()` first unless named and
   empowered items may go too.
 - `talked(player, npc)`: call it from your dialogue, for the `talk` signals.
-- Signals: `use`, `give`, `talk`, each also with `:<role>` (`give:<item>`).
+- Signals: `use` and `talk`, each also as `use:<role>` and `talk:<role>`; `give`, and `give:<item>`.
 
 ## Your own kinds (`api.kinds()`)
 
@@ -478,7 +483,7 @@ kinds.requirement("mymod", 0, "mymod:bloodline-age", (player, values) -> age(pla
 kinds.condition("mymod", 0, "mymod:full-moon", (player, values) -> moon.full());
 ```
 
-`contribution(...)` takes an `apply` and an `undo`. Actions and contributions run on the thread of the holder's world;
+`contribution(...)` takes a `ContributionKind` with `apply` and `undo`. Actions and contributions run on the thread of the holder's world;
 requirements and conditions must answer at once and must not call HelixCore. The needs of nodes that buy themselves are
 asked again after every purchase and reset, so a node whose need the purchase meets opens with it. Override
 `check(values)` to tell the admin what is wrong with a pack when the server starts. In code, use the `Custom` record of
@@ -490,7 +495,7 @@ asked again after every purchase and reset, so a node whose need the purchase me
 
 The same content as JSON instead of Java: see [Data packs](../wiki/Data-Packs.md).
 
-## Kits (`api.kit`, built on `api.movement()`)
+## Kits (package `net.ofatech.helixcore.api.kit`, built on `api.movement()`)
 
 Ready-made abilities you configure with numbers; subclass them to add a cost, a cooldown or effects.
 
