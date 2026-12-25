@@ -228,6 +228,23 @@ When one group is left, it takes over the faction's wars, relationships and offe
 that move; listen to the faction's `ENDED`. When an admin ends a faction with several groups, its wars and
 relationships end.
 
+## Asking before a step that cannot be taken back
+
+The API does at once what it is asked. The screens and commands ask twice, and a screen of yours must do the same:
+show what would happen, ask again, and when that changed in between, show it again instead of acting.
+
+| Call | Show first |
+| --- | --- |
+| `factions().accept` | the faction's wars, relationships and contracts that become the group's; its own partnership, alliance, rivalry and offers end |
+| `factions().leave`, `remove`, `lead`, `end` | what the group or faction loses; with one group left, that group takes over the wars and relationships; an admin's `end` of several groups ends them |
+| `groups().war` | that the alliance or partnership ends at once, the warning time, the side's groups, and that nobody in them can change their main group until it ends; a non-aggression contract it breaks and what that costs |
+| `groups().end` (a relationship) | what is no longer shared or protected |
+| `groups().disband`, `leave`, `kick`, `transfer` | who loses the group, its level and perks, and who leads it afterwards |
+| `groups().main` | that a hidden membership made main is shown to everybody |
+| `contracts().sign` | the terms, what each side loses if it breaks them, and that it is then binding |
+| `contracts().cancel`, `withdraw`, `cancelByAdmin`, `settle` | what returns to whom; a `cancel` the other side already asked for is final |
+| `individuals().release`, `rivals().end`, `forget`, `bonds().end` | that what is named is gone for good |
+
 ## Calendar (`api.calendar()`)
 
 `kept()` says whether a pack gave the server a calendar, `seasons()` lists its seasons with their days, and
