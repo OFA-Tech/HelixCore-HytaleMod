@@ -263,6 +263,41 @@ class GroupWriterTest {
     }
 
     @Test
+    void anOutageIsReportedOnceAndTheNextOneAgain() throws Exception {
+        for (int outage = 1; outage <= 2; outage++) {
+            java.util.concurrent.atomic.AtomicInteger tries = new java.util.concurrent.atomic.AtomicInteger();
+            int failing = outage;
+            store.saving = () -> {
+                if (tries.incrementAndGet() <= 3) {
+                    throw new IllegalStateException("outage " + failing);
+                }
+            };
+            create(outage);
+            int all = outage;
+            eventually(() -> saved().size() == all);
+        }
+
+        assertThat(logged).containsExactly("Could not save the groups", "Could not save the groups");
+    }
+
+    @Test
+    void anEventThatCannotBeHandedOnStopsNoLaterWrite() throws Exception {
+        groups.announce(
+                event -> {
+                    throw new AssertionError("no thread for it");
+                },
+                (message, cause) -> {
+                    throw new AssertionError("and no log either");
+                });
+
+        create(1);
+        eventually(() -> saved().size() == 1);
+        create(2);
+
+        eventually(() -> saved().size() == 2);
+    }
+
+    @Test
     void aRefusingThreadDoesNotStopLaterWrites() throws Exception {
         boolean[] refuse = {true};
         groups.writeOn(

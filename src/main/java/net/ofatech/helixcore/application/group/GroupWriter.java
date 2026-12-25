@@ -43,6 +43,8 @@ final class GroupWriter {
     private boolean stopping;
     private boolean overflowed;
     private boolean gaveUp;
+    // The last try failed and was reported.
+    private boolean failing;
     private boolean waiting;
     // A flush came while a write was running: if that one fails, try again at once.
     private boolean hurry;
@@ -99,7 +101,7 @@ final class GroupWriter {
         if (held.size() > HELD_EVENTS) {
             if (!overflowed) {
                 overflowed = true;
-                errors.accept("The groups are not being saved; group events now go out unsaved", null);
+                log("The groups are not being saved; group events now go out unsaved", null);
             }
             announce(held.remove().event());
         }
@@ -133,7 +135,7 @@ final class GroupWriter {
                 // A change after the stop waits holding the groups' lock; with a disk that fails that adds up.
                 if (!gaveUp) {
                     gaveUp = true;
-                    errors.accept("The groups could not be written in time; the stop no longer waits for them", null);
+                    log("The groups could not be written in time; the stop no longer waits for them", null);
                 }
                 break;
             }
@@ -180,8 +182,24 @@ final class GroupWriter {
         start();
     }
 
+    // Once per outage: again only after a write worked.
     private void report(Throwable cause) {
-        errors.accept("Could not save the groups", cause);
+        synchronized (this) {
+            if (failing) {
+                return;
+            }
+            failing = true;
+        }
+        log("Could not save the groups", cause);
+    }
+
+    // A log that fails must not end the writing.
+    private void log(String message, Throwable cause) {
+        try {
+            errors.accept(message, cause);
+        } catch (Throwable ignored) {
+            // Nobody left to tell.
+        }
     }
 
     private void write() {
@@ -214,6 +232,7 @@ final class GroupWriter {
                 if (done) {
                     onDisk = ids(next);
                     written = upTo;
+                    failing = false;
                     release(upTo);
                     continue;
                 }
@@ -256,6 +275,8 @@ final class GroupWriter {
             announcer.execute(event);
         } catch (RejectedExecutionException e) {
             // The server is stopping: nobody is left to tell.
+        } catch (Throwable e) {
+            log("A group event could not be sent", e);
         }
     }
 
