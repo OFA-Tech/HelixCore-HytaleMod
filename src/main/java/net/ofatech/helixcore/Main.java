@@ -1035,6 +1035,7 @@ public final class Main extends JavaPlugin {
         ticks.put("weapons", () -> weapons.tick(onWorld));
         ticks.put("genetics", genetics::tick);
         ticks.put("forms", forms::tick);
+        ticks.put("kept forms", () -> forms.askAgain(onWorld));
         ticks.put("form upkeep", forms::pay);
         ticks.put("actions", actions::tick);
         ticks.put("progress", progress::tick);
@@ -1071,6 +1072,7 @@ public final class Main extends JavaPlugin {
 
         // Sources keep their own state and give it again when the player comes back.
         controlCore.events().subscribe(PlayerJoined.class, joined -> {
+            forms.joined(joined.player().id());
             genetics.load(joined.player().id());
             progress.load(joined.player().id());
             equipment.refresh(joined.player().id());

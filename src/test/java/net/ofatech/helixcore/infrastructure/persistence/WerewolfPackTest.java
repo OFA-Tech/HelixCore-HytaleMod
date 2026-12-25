@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -26,6 +27,7 @@ class WerewolfPackTest {
 
     private int moon;
     private boolean night;
+    private boolean unread;
 
     private final PlayerFacts facts = new PlayerFacts() {
         @Override
@@ -40,7 +42,12 @@ class WerewolfPackTest {
 
         @Override
         public boolean night(PlayerId player) {
-            return night;
+            return !unread && night;
+        }
+
+        @Override
+        public java.util.Optional<Boolean> knownNight(PlayerId player) {
+            return unread ? java.util.Optional.empty() : java.util.Optional.of(night);
         }
 
         @Override
@@ -152,6 +159,46 @@ class WerewolfPackTest {
         assertThat(kept).containsOnlyKeys("my:d", "my:e");
         // Before the main world's day is known there is no season to go by.
         assertThat(kept.get("my:d").orElseThrow().ask(ANA, facts)).isEmpty();
+    }
+
+    @Test
+    void aSkyThatCannotBeReadIsNoAnswerForAKeptForm() {
+        var forms = new net.ofatech.helixcore.application.power.FormService(
+                TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
+        var withForms = (HelixCoreApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {HelixCoreApi.class}, (proxy, method, args) -> forms);
+        new JsonPacks(withForms).load("forms.json", """
+                {"forms": [{"id": "my:night", "name": "N", "gives": [], "keepOnLogout": "night"},
+                           {"id": "my:day", "name": "D", "gives": [], "keepOnLogout": "day"},
+                           {"id": "my:moon", "name": "M", "gives": [], "keepOnLogout": "moon:2"},
+                           {"id": "my:not", "name": "X", "gives": [], "keepOnLogout": "not:moon:2"}]}""");
+        unread = true;
+        moon = -1;
+
+        assertThat(forms.registered())
+                .hasSize(4)
+                .allSatisfy(form -> assertThat(form.kept().orElseThrow().ask(ANA, facts))
+                        .as(form.id())
+                        .isEmpty());
+    }
+
+    @Test
+    void aKeptConditionWithoutItsValueSaysWhatIsMissing() {
+        var forms = new net.ofatech.helixcore.application.power.FormService(
+                TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
+        var withForms = (HelixCoreApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {HelixCoreApi.class}, (proxy, method, args) -> forms);
+
+        for (String when : List.of("season", "moon", "flag", "is", "season:", "not:moon")) {
+            assertThat(new JsonPacks(withForms)
+                            .load("forms.json", """
+                    {"forms": [{"id": "my:a", "name": "A", "gives": [], "keepOnLogout": "%s"}]}""".formatted(when))
+                            .toString())
+                    .as(when)
+                    .contains("needs a value");
+        }
+        assertThat(new JsonPacks(withForms).load("forms.json", """
+                {"forms": [{"id": "my:b", "name": "B", "gives": [], "keepOnLogout": "moon:abc"}]}""").toString()).contains("moon: takes phase numbers");
     }
 
     private Map<String, String> shape(int phase, boolean atNight) {

@@ -25,6 +25,14 @@ public interface PlayerFacts {
 
     /**
      * @param player the player
+     * @return like {@link #night}, but empty while the world cannot tell
+     */
+    default java.util.Optional<Boolean> knownNight(PlayerId player) {
+        return java.util.Optional.of(night(player));
+    }
+
+    /**
+     * @param player the player
      * @param state one of {@code airborne}, {@code sneaking}, {@code sprinting}, {@code swimming},
      *     {@code flying}, {@code gliding}, {@code climbing}, {@code sliding} or {@code falling}
      * @return whether they are moving that way now; {@code false} if unknown
@@ -107,7 +115,7 @@ public interface PlayerFacts {
 
     /**
      * @param player the player
-     * @return the phase of the game's own moon where they are, as the game numbers it; 0 if unknown
+     * @return the phase of the game's own moon where they are, as the game numbers it; -1 if unknown
      */
     default int moonPhase(PlayerId player) {
         return 0;

@@ -129,6 +129,11 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
             });
         }
 
+        /** {@link #atNight}, without an answer while the world cannot tell. */
+        static Condition knownNight() {
+            return asking((player, facts) -> facts.knownNight(player));
+        }
+
         static Condition atNight() {
             return (player, facts) -> facts.night(player);
         }
@@ -171,6 +176,14 @@ public record GeneTrigger(String geneId, Expression state, Condition condition) 
          */
         static Condition nearItem(String itemId, double radius) {
             return (player, facts) -> facts.itemNear(player, itemId, radius);
+        }
+
+        /** {@link #moonPhase}, without an answer while the world cannot tell. */
+        static Condition knownMoonPhase(int... phases) {
+            Condition known = moonPhase(phases);
+            return asking((player, facts) -> facts.moonPhase(player) < 0
+                    ? java.util.Optional.empty()
+                    : java.util.Optional.of(known.holds(player, facts)));
         }
 
         /** Holds while the game's own moon is in one of these phases, as the game numbers them. */

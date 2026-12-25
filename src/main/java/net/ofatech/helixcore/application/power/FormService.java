@@ -33,6 +33,8 @@ public final class FormService implements FormsApi {
 
     private final PowersApi powers;
     private final BiConsumer<PlayerId, String> signal;
+    private static final Duration ASK_AGAIN = Duration.ofSeconds(5);
+
     private final Clock clock;
     private final Entries<Form> forms;
     private volatile Energy energy;
@@ -41,8 +43,10 @@ public final class FormService implements FormsApi {
     private final Map<PlayerId, Map<String, Instant>> ready = new HashMap<>();
     // Who has been in a world since they joined, and was given their kept form if there was one.
     private final Set<PlayerId> arrived = new HashSet<>();
-    // Who started leaving and is not forgotten yet.
-    private final Set<PlayerId> leaving = new HashSet<>();
+    // Who is connected and has not started leaving: work queued for a player can still run after they left.
+    private final Set<PlayerId> present = new HashSet<>();
+    // When to ask again about a kept form whose condition had no answer.
+    private final Map<PlayerId, Instant> again = new HashMap<>();
     private final Set<String> missing = new HashSet<>();
     private Instant write = Instant.MIN;
     private volatile PlayerFacts facts;
@@ -185,9 +189,29 @@ public final class FormService implements FormsApi {
         this.errors = errors;
     }
 
+    /** A player connected. Only such a player is given a kept form. */
+    public synchronized void joined(PlayerId player) {
+        present.add(player);
+    }
+
+    /** Asks again about kept forms whose condition had no answer; called every second. */
+    public void askAgain(BiConsumer<PlayerId, Runnable> onWorld) {
+        List<PlayerId> due;
+        synchronized (this) {
+            Instant now = clock.instant();
+            due = again.entrySet().stream()
+                    .filter(entry -> !now.isBefore(entry.getValue()))
+                    .map(Map.Entry::getKey)
+                    .toList();
+            due.forEach(again::remove);
+        }
+        due.forEach(player -> onWorld.accept(player, () -> restore(player)));
+    }
+
     /** A player is leaving the server: a kept form is saved as it is, and any other one ends. */
     public synchronized void suspend(PlayerId player) {
-        leaving.add(player);
+        present.remove(player);
+        again.remove(player);
         Held was = held.get(player);
         if (was == null) {
             return;
@@ -208,10 +232,19 @@ public final class FormService implements FormsApi {
      * holds; called on that world's thread.
      */
     public void entered(PlayerId player) {
+        synchronized (this) {
+            if (!present.contains(player) || !arrived.add(player)) {
+                return;
+            }
+        }
+        restore(player);
+    }
+
+    private void restore(PlayerId player) {
         FormSave saved;
         Form form;
         synchronized (this) {
-            if (!arrived.add(player)) {
+            if (!present.contains(player) || !arrived.contains(player) || held.containsKey(player)) {
                 return;
             }
             saved = store.load(player);
@@ -240,14 +273,15 @@ public final class FormService implements FormsApi {
             errors.accept("Could not ask whether " + form.id() + " still holds", e);
             return;
         }
-        if (holds.isEmpty()) {
-            return;
-        }
         synchronized (this) {
-            if (leaving.contains(player)
+            if (!present.contains(player)
                     || !arrived.contains(player)
                     || held.containsKey(player)
                     || !store.load(player).equals(saved)) {
+                return;
+            }
+            if (holds.isEmpty()) {
+                again.put(player, clock.instant().plus(ASK_AGAIN));
                 return;
             }
             if (!holds.get()) {
@@ -356,6 +390,6 @@ public final class FormService implements FormsApi {
         held.remove(player);
         ready.remove(player);
         arrived.remove(player);
-        leaving.remove(player);
+        again.remove(player);
     }
 }

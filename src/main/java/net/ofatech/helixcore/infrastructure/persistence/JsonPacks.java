@@ -1253,13 +1253,29 @@ public final class JsonPacks implements PacksApi {
             return whenJoining(when.substring(4)).not();
         }
         String[] parts = when.split(":", 2);
+        if (List.of("season", "moon", "flag", "is").contains(parts[0]) && (parts.length < 2 || parts[1].isBlank())) {
+            throw new DomainException("keepOnLogout: " + parts[0] + " needs a value, as in " + parts[0] + ":<value>");
+        }
         return switch (parts[0]) {
             case "season" -> GeneTrigger.Condition.knownSeason(parts[1].trim());
-            case "moon", "night", "day", "flag", "is" -> plain(when);
+            case "night" -> GeneTrigger.Condition.knownNight();
+            case "day" -> GeneTrigger.Condition.knownNight().not();
+            case "moon" -> GeneTrigger.Condition.knownMoonPhase(phases(parts[1]));
+            case "flag", "is" -> plain(when);
             default ->
                 throw new DomainException("keepOnLogout cannot ask " + when
                         + ": it takes only moon:, night, day, season:, flag: and is:");
         };
+    }
+
+    private static int[] phases(String text) {
+        try {
+            return Arrays.stream(text.split(","))
+                    .mapToInt(phase -> Integer.parseInt(phase.trim()))
+                    .toArray();
+        } catch (NumberFormatException e) {
+            throw new DomainException("moon: takes phase numbers, such as moon:0,4, not " + text);
+        }
     }
 
     // Every condition that needs nothing of this pack; the phases of its cycles are in condition().
@@ -1305,10 +1321,7 @@ public final class JsonPacks implements PacksApi {
                 String[] of = parts[1].split(",", 2);
                 yield GeneTrigger.Condition.nearItem(of[0].trim(), Double.parseDouble(of[1].trim()));
             }
-            case "moon" ->
-                GeneTrigger.Condition.moonPhase(Arrays.stream(parts[1].split(","))
-                        .mapToInt(phase -> Integer.parseInt(phase.trim()))
-                        .toArray());
+            case "moon" -> GeneTrigger.Condition.moonPhase(phases(parts[1]));
             case "zone" ->
                 GeneTrigger.Condition.inZone(Arrays.stream(parts[1].split(","))
                         .mapToInt(id -> Integer.parseInt(id.trim()))

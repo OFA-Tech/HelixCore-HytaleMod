@@ -80,7 +80,7 @@ Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
 ```
 
 A form ends when its player leaves the server. With `"keepOnLogout": true` they are in it again on joining, with the
-time that was left; with a condition, as in `"when"`, only if it holds then: `"keepOnLogout": ["moon:2", "night"]`. Only `moon:`, `night`, `day`, `season:`, `flag:` and `is:` work here (also with `not:`), because what is around the player may not be loaded when they join; a pack with another condition is refused.
+time that was left; with a condition, as in `"when"`, only if it holds then: `"keepOnLogout": ["moon:2", "night"]`. Only `moon:`, `night`, `day`, `season:`, `flag:` and `is:` work here (also with `not:`), because what is around the player may not be loaded when they join; a pack with another condition is refused. While the game cannot yet say whether it is night or what the moon is, the form stays saved and is asked for again every few seconds.
 
 An ability also takes `"modes": ["Single", "Chain"]` and `"dailyUses": 3`. A node also takes
 `"price": {"energy": "mypack:gold", "amount": 5}`, `"auto": true` (a gate that buys itself), `"hidden": true` and

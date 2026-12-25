@@ -401,19 +401,24 @@ public final class HytaleFacts implements PlayerFacts {
                 player,
                 (playerRef, entity, store, world) -> {
                     WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
-                    return time == null ? 0 : time.getMoonPhase();
+                    return time == null ? -1 : time.getMoonPhase();
                 },
-                0);
+                -1);
     }
 
     @Override
     public boolean night(PlayerId player) {
+        return knownNight(player).orElse(false);
+    }
+
+    @Override
+    public java.util.Optional<Boolean> knownNight(PlayerId player) {
         return HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
                     WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
-                    return time != null && time.getSunlightFactor() < DAYLIGHT;
+                    return java.util.Optional.ofNullable(time).map(sky -> sky.getSunlightFactor() < DAYLIGHT);
                 },
-                false);
+                java.util.Optional.empty());
     }
 }

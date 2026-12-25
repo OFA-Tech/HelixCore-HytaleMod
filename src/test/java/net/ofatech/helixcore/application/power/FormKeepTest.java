@@ -15,9 +15,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger.Condition;
 import net.ofatech.helixcore.domain.model.kind.Values;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -42,6 +44,7 @@ class FormKeepTest {
     private final List<String> errors = new ArrayList<>();
     private Instant now = Instant.parse("2026-11-29T12:00:00Z");
     private boolean night = true;
+    private boolean unread;
     private FormService forms;
 
     private final PlayerFacts facts = new PlayerFacts() {
@@ -57,7 +60,12 @@ class FormKeepTest {
 
         @Override
         public boolean night(PlayerId player) {
-            return night;
+            return !unread && night;
+        }
+
+        @Override
+        public java.util.Optional<Boolean> knownNight(PlayerId player) {
+            return unread ? java.util.Optional.empty() : java.util.Optional.of(night);
         }
     };
 
@@ -101,6 +109,7 @@ class FormKeepTest {
                 });
         service.keeping(store(), facts, (message, error) -> errors.add(message));
         service.onSwitch((player, from, to) -> switches.add(from + ">" + to));
+        service.joined(ANA);
         return service;
     }
 
@@ -111,6 +120,7 @@ class FormKeepTest {
     private void logOut() {
         forms.suspend(ANA);
         forms.forget(ANA);
+        forms.joined(ANA);
         signals.clear();
         switches.clear();
     }
@@ -217,6 +227,7 @@ class FormKeepTest {
                 .isEmpty();
 
         forms.forget(ANA);
+        forms.joined(ANA);
         meanwhile[0] = () -> {};
         forms.entered(ANA);
         forms.suspend(ANA);
@@ -224,9 +235,73 @@ class FormKeepTest {
         assertThat(forms.current(ANA)).as("arriving after leaving").isEmpty();
 
         forms.forget(ANA);
+        forms.joined(ANA);
         forms.suspend(ANA);
         forms.entered(ANA);
         assertThat(forms.current(ANA)).as("first arrival after leaving").isEmpty();
+    }
+
+    // The leave handler runs suspend and then forget; the world may run the queued arrival only afterwards.
+    @Test
+    void anArrivalThatRunsAfterTheLeaveHandlerGivesNothing() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        forms.suspend(ANA);
+        forms.forget(ANA);
+        switches.clear();
+
+        forms.entered(ANA);
+
+        assertThat(forms.current(ANA)).isEmpty();
+        assertThat(switches).isEmpty();
+        forms.joined(ANA);
+        forms.entered(ANA);
+        assertThat(forms.current(ANA)).as("the next visit").isPresent();
+    }
+
+    @Test
+    void anAnswerNotKnownIsAskedAgainInTheSameVisit() {
+        forms.register(wolf.keptOnLogout(GeneTrigger.Condition.knownNight()));
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        unread = true;
+        forms.entered(ANA);
+        List<PlayerId> asked = new ArrayList<>();
+        BiConsumer<PlayerId, Runnable> onWorld = (player, work) -> {
+            asked.add(player);
+            work.run();
+        };
+        forms.askAgain(onWorld);
+        assertThat(asked).as("not at once").isEmpty();
+
+        now = now.plusSeconds(5);
+        forms.askAgain(onWorld);
+        assertThat(forms.current(ANA)).as("still not known").isEmpty();
+        unread = false;
+        now = now.plusSeconds(5);
+        forms.askAgain(onWorld);
+        assertThat(forms.current(ANA)).isPresent();
+
+        now = now.plusSeconds(5);
+        forms.askAgain(onWorld);
+        assertThat(asked).as("answered").hasSize(2);
+    }
+
+    @Test
+    void nothingIsAskedAgainAfterThePlayerLeft() {
+        forms.register(wolf.keptOnLogout(GeneTrigger.Condition.knownNight()));
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        unread = true;
+        forms.entered(ANA);
+        forms.suspend(ANA);
+        forms.forget(ANA);
+
+        now = now.plusSeconds(5);
+        List<PlayerId> asked = new ArrayList<>();
+        forms.askAgain((player, work) -> asked.add(player));
+
+        assertThat(asked).isEmpty();
     }
 
     @Test

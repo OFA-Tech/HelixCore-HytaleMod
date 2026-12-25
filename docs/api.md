@@ -249,7 +249,7 @@ what it gives; a player is in one form at a time. A form ends when its player le
 otherwise:
 
 ```java
-forms.register(werewolf.keptOnLogout((player, facts) -> facts.night(player)));
+forms.register(werewolf.keptOnLogout(GeneTrigger.Condition.knownNight()));
 ```
 
 On joining, the player is in it again with the time that was left and no second `form:<id>` signal, if the condition
@@ -257,8 +257,8 @@ holds then (`keptOnLogout()` always holds). If it does not, the cooldown counts 
 say, because the mod that answers or the form's own mod is missing, the save waits.
 
 The condition is asked as the player enters the world, when blocks, items and places around them may not be loaded.
-If yours cannot tell yet, answer empty (`GeneTrigger.Condition.asking`), never `false`: empty keeps the save,
-`false` drops it.
+If yours cannot tell yet, answer empty (`Condition.ask`), never `false`: empty keeps the save and asks again every 5
+seconds of that visit, `false` drops it.
 
 ```java
 forms.register(Form.of("mymod:wolf", "Wolf", List.of(
