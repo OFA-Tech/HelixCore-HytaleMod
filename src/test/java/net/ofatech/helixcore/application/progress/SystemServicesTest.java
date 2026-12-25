@@ -448,6 +448,7 @@ class SystemServicesTest {
         assertThat(broken.buy(ANA, "demo:potion").error().code()).isEqualTo("Shop.Failed");
         assertThat(purse).as("part may have been given, so nothing goes back").containsEntry("paid", 50.0);
         assertThat(log).singleElement().asString().contains(ANA.value().toString(), "demo:potion", "50.0", "gold");
+        assertThat(underLock).isEmpty();
     }
 
     @Test
