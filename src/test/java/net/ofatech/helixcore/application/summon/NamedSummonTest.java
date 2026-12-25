@@ -911,6 +911,18 @@ class NamedSummonTest {
     }
 
     @Test
+    void oneAdminCannotConfirmWhatAnotherAsked() {
+        own(1);
+        named("Rex");
+        NameCommands commands = commands();
+
+        commands.reset(PlayerId.of(UUID.randomUUID()), ANA, "Rex");
+
+        assertThat(commands.reset(PlayerId.of(UUID.randomUUID()), ANA, "Rex")).contains("again");
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Rex");
+    }
+
+    @Test
     void aNameNeedsALetterOrADigit() {
         own(1);
         for (String bad : new String[] {"\u0301\u0301", "...", "- '"}) {

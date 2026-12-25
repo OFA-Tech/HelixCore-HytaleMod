@@ -64,9 +64,12 @@ class LateAnswerTest {
 
     @Test
     void workThatFailsInAnyWayOrNeverStartsIsSaidInChat() {
+        List<Runnable> queued = new ArrayList<>();
+        slow = queued::add;
         answer(() -> {
             throw new AssertionError("broken");
         });
+        queued.forEach(Runnable::run);
         slow = task -> {
             throw new RejectedExecutionException("stopping");
         };
