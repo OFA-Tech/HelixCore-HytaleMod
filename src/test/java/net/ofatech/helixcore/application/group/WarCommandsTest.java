@@ -28,6 +28,8 @@ class WarCommandsTest {
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
     private static final PlayerId CY = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
 
+    private static final PlayerId DI = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000004"));
+
     private Instant now = Instant.parse("2026-12-24T12:00:00Z");
     private boolean pvp = true;
     private GroupService groups;
@@ -79,16 +81,102 @@ class WarCommandsTest {
         now = now.plusSeconds(seconds);
     }
 
+    private static final String AGAIN = "Use the command again within 30 seconds to do it.";
+
+    private void asksTwice(java.util.function.Supplier<String> use, java.util.function.BooleanSupplier done) {
+        assertThat(use.get()).endsWith(AGAIN);
+        assertThat(done.getAsBoolean()).isFalse();
+        after(31);
+        assertThat(use.get()).endsWith(AGAIN);
+        assertThat(done.getAsBoolean()).isFalse();
+        after(30);
+        assertThat(use.get()).doesNotEndWith(AGAIN);
+        assertThat(done.getAsBoolean()).isTrue();
+    }
+
+    @Test
+    void neutralAsksFirstAndForTheSameGroup() {
+        commands.rival(ANA, BO, "Bo", "");
+        commands.rival(ANA, CY, "Cy", "");
+
+        assertThat(commands.neutral(ANA, BO, "Bo", "")).isEqualTo("Your rivalry with Bo Clan ends. " + AGAIN);
+        assertThat(commands.neutral(ANA, CY, "Cy", "")).endsWith(AGAIN);
+        assertThat(groups.relations(ana)).hasSize(2);
+
+        asksTwice(
+                () -> commands.neutral(ANA, BO, "Bo", ""),
+                () -> groups.relations(ana).size() == 1);
+    }
+
+    @Test
+    void takingAnOfferBackAsksFirst() {
+        commands.partner(ANA, BO, "Bo", "");
+
+        asksTwice(
+                () -> commands.neutral(ANA, BO, "Bo", ""),
+                () -> groups.offers(BO, bo).isEmpty());
+    }
+
+    @Test
+    void unallyAsksFirstAndAgainWhenWhatItEndsChanged() {
+        groups.offer(ANA, ana, bo, Kind.ALLY);
+        assertThat(commands.unally(ANA, BO, "Bo", "")).endsWith(AGAIN);
+        groups.offer(BO, bo, ana, Kind.ALLY);
+
+        asksTwice(
+                () -> commands.unally(ANA, BO, "Bo", ""),
+                () -> groups.relations(ana).isEmpty());
+    }
+
+    @Test
+    void leavingAsksFirstAndForTheSameGroup() {
+        groups.invite(ANA, ana, DI);
+        groups.accept(DI, ana);
+        groups.invite(BO, bo, DI);
+        groups.accept(DI, bo);
+        groups.select(DI, ana);
+        assertThat(commands.leave(DI)).isEqualTo("You leave Ana Clan. " + AGAIN);
+        groups.select(DI, bo);
+        assertThat(commands.leave(DI)).isEqualTo("You leave Bo Clan. " + AGAIN);
+
+        after(31);
+        asksTwice(
+                () -> commands.leave(DI),
+                () -> !groups.find(bo).orElseThrow().ranks().containsKey(DI.value()));
+        assertThat(groups.find(ana).orElseThrow().ranks()).containsKey(DI.value());
+    }
+
+    @Test
+    void disbandingAsksFirstAndTellsWhatElseEnds() {
+        commands.stakes(group -> " Also ends: this.", (player, group) -> "");
+        assertThat(commands.disband(ANA))
+                .isEqualTo("Disbanding Ana Clan ends it for every member. Also ends: this. " + AGAIN);
+        commands.stakes(group -> "", (player, group) -> "");
+
+        asksTwice(() -> commands.disband(ANA), () -> groups.find(ana).isEmpty());
+    }
+
+    @Test
+    void whoMayNotIsRefusedAtOnce() {
+        groups.invite(ANA, ana, DI);
+        groups.accept(DI, ana);
+
+        assertThat(commands.disband(DI)).doesNotContain(AGAIN);
+        assertThat(commands.neutral(DI, BO, "Bo", "")).doesNotContain(AGAIN);
+    }
+
     @Test
     void everyAnswerNamesBothGroups() {
         assertThat(commands.neutral(ANA, BO, "Bo", "")).isEqualTo("Ana Clan and Bo Clan are neutral already.");
         commands.partner(ANA, BO, "Bo", "");
+        commands.neutral(ANA, BO, "Bo", "");
         assertThat(commands.neutral(ANA, BO, "Bo", "")).isEqualTo("What Ana Clan offered Bo Clan is taken back.");
         assertThat(groups.offers(BO, bo)).isEmpty();
 
         assertThat(commands.rival(ANA, BO, "Bo", "")).isEqualTo("Bo Clan is a rival of Ana Clan now.");
         assertThat(commands.neutral(BO, ANA, "Ana", ""))
                 .isEqualTo("Bo Clan and Ana Clan: Only the group that declared the rivalry can end it.");
+        commands.neutral(ANA, BO, "Bo", "");
         assertThat(commands.neutral(ANA, BO, "Bo", "")).isEqualTo("Ana Clan and Bo Clan are neutral now.");
 
         assertThat(commands.peace(ANA, BO, "Bo", "")).startsWith("Ana Clan and Bo Clan: ");

@@ -581,7 +581,7 @@ public final class HubTabs {
     }
 
     // What ends with the group, so that a second press confirms only what was shown.
-    private static String disbanding(
+    public static String disbanding(
             GroupService groups, ContractService contracts, ContractWords words, String groupId) {
         String side = groups.sideId(groupId);
         List<String> ends = new ArrayList<>();
@@ -600,7 +600,7 @@ public final class HubTabs {
         return ends.isEmpty() ? "" : " Also ends: " + ends.stream().sorted().collect(Collectors.joining(", ")) + ".";
     }
 
-    private static String leaving(GroupService groups, PlayerId player, Group group) {
+    public static String leaving(GroupService groups, PlayerId player, Group group) {
         boolean waits = group.mains().containsKey(player.value())
                 && groups.all(player).stream()
                         .anyMatch(one -> groups.wars().stream().anyMatch(war -> war.has(groups.sideId(one.id()))));

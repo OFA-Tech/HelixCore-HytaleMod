@@ -1428,12 +1428,12 @@ public final class Main extends JavaPlugin {
                     ? "You joined " + joined.value().name() + "."
                     : HytalePlayers.words(player, joined.error().message());
         });
-        command("hx-group-leave", "Leaves your group", null, java.util.List.of(), (player, args) -> {
-            var left = groups.leave(player, groups.selectedId(player));
-            return left.isSuccess()
-                    ? "You left " + left.value().name() + "."
-                    : HytalePlayers.words(player, left.error().message());
-        });
+        command(
+                "hx-group-leave",
+                "Leaves your group; asks first",
+                null,
+                java.util.List.of(),
+                (player, args) -> diplomacy.leave(player));
         groupCommand(
                 "hx-group-kick",
                 "Removes a member from your group",
@@ -1461,7 +1461,8 @@ public final class Main extends JavaPlugin {
                 (owner, other) -> groups.answer(owner, groups.selectedId(owner), other, true));
         diplomacyCommand(
                 "hx-group-ally", "Offers an alliance to a player's main group, or accepts theirs", diplomacy::ally);
-        diplomacyCommand("hx-group-unally", "Ends an alliance with a player's main group", diplomacy::unally);
+        diplomacyCommand(
+                "hx-group-unally", "Ends an alliance with a player's main group; asks first", diplomacy::unally);
         diplomacyCommand(
                 "hx-group-partner",
                 "Offers a partnership to a player's main group, or accepts theirs",
@@ -1469,7 +1470,7 @@ public final class Main extends JavaPlugin {
         diplomacyCommand("hx-group-rival", "Declares a player's main group a rival", diplomacy::rival);
         diplomacyCommand(
                 "hx-group-neutral",
-                "Ends what your group is to a player's main group, or takes an offer back",
+                "Ends what your group is to a player's main group, or takes an offer back; asks first",
                 diplomacy::neutral);
         diplomacyCommand("hx-group-war", "Declares war on a player's main group; asks first", diplomacy::war);
         diplomacyCommand(
@@ -1507,12 +1508,12 @@ public final class Main extends JavaPlugin {
                                     + (changed.value().open() ? " takes requests." : " takes no requests.")
                             : HytalePlayers.words(player, changed.error().message());
                 });
-        command("hx-group-disband", "Ends your group", null, java.util.List.of(), (player, args) -> {
-            var ended = groups.disband(player, groups.selectedId(player));
-            return ended.isSuccess()
-                    ? ended.value().name() + " is no more."
-                    : HytalePlayers.words(player, ended.error().message());
-        });
+        command(
+                "hx-group-disband",
+                "Ends your group; asks first",
+                null,
+                java.util.List.of(),
+                (player, args) -> diplomacy.disband(player));
         command("hx-summons", "Shows the summons you own", null, java.util.List.of(), (player, args) -> {
             Map<String, Integer> owned = summons.owned(player);
             return owned.isEmpty() ? "You own no summons." : "Your summons: " + owned;
@@ -1680,6 +1681,10 @@ public final class Main extends JavaPlugin {
         contractsLater.set(contracts);
         ContractWords contractWords = new ContractWords(contracts, groups);
         diplomacy.warCost(contractWords::brokenByWar);
+        diplomacy.stakes(groupId -> HubTabs.disbanding(groups, contracts, contractWords, groupId), (player, group) -> {
+            String costs = HubTabs.leaving(groups, player, group);
+            return costs.isEmpty() ? "" : " " + costs;
+        });
         ContractCommands contractCommands = new ContractCommands(
                 contracts,
                 groups,

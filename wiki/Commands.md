@@ -161,7 +161,7 @@ With several groups, these commands act on the group you selected; that is your 
 | `/hx-faction-remove <group>` | Removes a group, for the leading group |
 | `/hx-faction-lead <group>` | Hands the lead to another group |
 | `/hx-faction-end <faction>` | Admins: ends a faction; says which wars end and asks again |
-| `/hx-group-leave` | Leaves the selected group |
+| `/hx-group-leave` | Leaves the selected group; use it again within 30 seconds to do it |
 | `/hx-group-why <player>` | Tells which rule decides whether you and that player can hurt each other |
 
 For the group's owner, and for ranks the group's type trusts with it (see [Groups](Groups#what-ranks-may-do)). Handing over and disbanding are always the owner's:
@@ -176,13 +176,13 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 | `/hx-group-demote <player>` | Moves a member one rank down |
 | `/hx-group-transfer <player>` | Hands the group to a member |
 | `/hx-group-ally <player>` | Accepts the alliance one of that player's groups offered yours; without an offer, offers one to their main group. Add `--group=<name>` for another of their groups, or to choose between several offers |
-| `/hx-group-unally <player>` | Ends an alliance with that player's main group, or takes your offer back; also takes `--group=<name>` |
+| `/hx-group-unally <player>` | Ends an alliance with that player's main group, or takes your offer back; use it again within 30 seconds to do it; also takes `--group=<name>` |
 | `/hx-group-partner <player>` | Accepts the partnership one of that player's groups offered yours, or offers one. This and the next four take `--group=<name>` too |
 | `/hx-group-rival <player>` | Declares that player's main group a rival |
-| `/hx-group-neutral <player>` | Ends a partnership, an alliance or your own rivalry with that group, or takes your offer back |
+| `/hx-group-neutral <player>` | Ends a partnership, an alliance or your own rivalry with that group, or takes your offer back; use it again within 30 seconds to do it |
 | `/hx-group-war <player>` | Says what a war would do; the same command again within 30 seconds declares it |
 | `/hx-group-peace <player>` | Offers peace, or accepts theirs |
-| `/hx-group-disband` | Ends the group |
+| `/hx-group-disband` | Ends the group; use it again within 30 seconds to do it |
 
 [Contracts](Groups#contracts) with another group. Everyone in the group can list them; the rest is for the owner and ranks trusted with contracts. Items are written `ITEM:COUNT`, such as `Gold:10`, and need the server setting for contracts with items, which is off by default. Offers go to that player's main group; add `--group=<name>` for another of theirs:
 

@@ -122,10 +122,13 @@ class DiplomacyCommandsTest {
         groups.ally(BO, boPack, anaParty);
         groups.select(BO, boPack);
 
+        commands.unally(ANA, BO, "Bo", "");
         assertThat(commands.unally(ANA, BO, "Bo", "")).isEqualTo("Ana Party and Bo Party are no longer allies.");
         assertThat(allies(anaParty)).containsExactly(boPack);
+        commands.unally(ANA, BO, "Bo", "");
         assertThat(commands.unally(ANA, BO, "Bo", ""))
                 .isEqualTo("Ana Party and Bo Party were not allies. An offer from Ana Party is taken back.");
+        commands.unally(ANA, BO, "Bo", "Bo Pack");
         assertThat(commands.unally(ANA, BO, "Bo", "Bo Pack")).isEqualTo("Ana Party and Bo Pack are no longer allies.");
     }
 

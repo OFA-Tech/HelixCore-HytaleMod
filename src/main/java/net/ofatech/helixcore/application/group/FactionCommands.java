@@ -2,10 +2,8 @@ package net.ofatech.helixcore.application.group;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -14,6 +12,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FactionsApi;
+import net.ofatech.helixcore.application.Confirmations;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -29,14 +28,11 @@ public final class FactionCommands {
     public static final long CONFIRM_SECONDS = 30;
     private static final String AGAIN = " Use the command again within " + CONFIRM_SECONDS + " seconds to do it.";
 
-    private record Asked(String what, long until) {}
-
     private final GroupService groups;
     private final FactionsApi factions;
     private final DiplomacyCommands diplomacy;
     private final BiFunction<PlayerId, Text, String> words;
-    private final Clock clock;
-    private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
+    private final Confirmations confirmations;
 
     /**
      * @param words says a text in a player's language
@@ -47,7 +43,7 @@ public final class FactionCommands {
         this.factions = groups.factions();
         this.diplomacy = diplomacy;
         this.words = words;
-        this.clock = clock;
+        this.confirmations = new Confirmations(clock);
     }
 
     public String show(PlayerId player) {
@@ -109,7 +105,7 @@ public final class FactionCommands {
             return join(player, mine, from, "");
         }
         String what = joining(player, mine, from);
-        return confirmed(player, "join " + mine + " " + from + " " + what)
+        return confirmations.confirmed(player, "join " + mine + " " + from + " " + what)
                 ? join(player, mine, from, what)
                 : what + AGAIN;
     }
@@ -161,7 +157,7 @@ public final class FactionCommands {
             synchronized (groups) {
                 String now = joining(player, groupId, fromGroupId);
                 if (mayJoin(groupId, fromGroupId) && !now.equals(shown)) {
-                    confirmed(player, "join " + groupId + " " + fromGroupId + " " + now);
+                    confirmations.confirmed(player, "join " + groupId + " " + fromGroupId + " " + now);
                     return now + again;
                 }
                 return join(player, groupId, fromGroupId);
@@ -189,7 +185,7 @@ public final class FactionCommands {
             return quit(player, mine);
         }
         String what = leaving(mine);
-        return confirmed(player, "leave " + mine + " " + what) ? quit(player, mine) : what + AGAIN;
+        return confirmations.confirmed(player, "leave " + mine + " " + what) ? quit(player, mine) : what + AGAIN;
     }
 
     /** Whether the player could take this group out of its faction now. */
@@ -272,7 +268,7 @@ public final class FactionCommands {
             return refused(admin, Factions.noSuchFaction());
         }
         String what = ending(faction.get());
-        return confirmed(admin, "end " + faction.get().id() + " " + what)
+        return confirmations.confirmed(admin, "end " + faction.get().id() + " " + what)
                 ? end(admin, faction.get())
                 : "Ending " + faction.get().name() + ": " + what + AGAIN;
     }
@@ -326,7 +322,7 @@ public final class FactionCommands {
             return notIn(groupName);
         }
         if (group.get().hidden().contains(player.value())
-                && !confirmed(player, "main " + group.get().id())) {
+                && !confirmations.confirmed(player, "main " + group.get().id())) {
             return showing(group.get()) + AGAIN;
         }
         Result<Group> done = groups.main(player, group.get().id());
@@ -345,17 +341,6 @@ public final class FactionCommands {
     /** Why the player was refused, in their language. */
     public String refused(PlayerId player, Error error) {
         return words.apply(player, error.message());
-    }
-
-    // Whether this was asked for a moment ago already; otherwise remembers that it was.
-    private boolean confirmed(PlayerId player, String what) {
-        long now = clock.instant().getEpochSecond();
-        Asked before = asked.remove(player);
-        if (before != null && before.what().equals(what) && now <= before.until()) {
-            return true;
-        }
-        asked.put(player, new Asked(what, now + CONFIRM_SECONDS));
-        return false;
     }
 
     private String name(String groupId) {

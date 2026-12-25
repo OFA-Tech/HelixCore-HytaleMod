@@ -1044,6 +1044,27 @@ public final class GroupService implements GroupsApi {
      *
      * @return whether there was an offer
      */
+    synchronized Result<String> ending(PlayerId player, String groupId, String otherGroupId, Relation.Kind only) {
+        Result<Group> theirs = other(player, groupId, otherGroupId);
+        if (!theirs.isSuccess()) {
+            return Result.failure(theirs.error());
+        }
+        Optional<Relation> now = only == null ? between(groupId, otherGroupId) : between(groupId, otherGroupId, only);
+        if (now.isPresent()) {
+            boolean cannot = now.get().kind() == Relation.Kind.WAR
+                    || now.get().kind() == Relation.Kind.RIVAL
+                            && !now.get().by().equals(sideId(groupId));
+            return Result.success(
+                    cannot ? "" : now.get().kind() + " " + now.get().id());
+        }
+        String offered = relations.offersTo(sideId(otherGroupId)).stream()
+                .filter(offer -> offer.from().equals(sideId(groupId)) && (only == null || offer.kind() == only))
+                .map(offer -> offer.kind().name())
+                .sorted()
+                .collect(Collectors.joining(","));
+        return Result.success(offered.isEmpty() ? "" : "OFFER " + offered);
+    }
+
     synchronized Result<Boolean> withdraw(PlayerId player, String groupId, String otherGroupId) {
         Result<Group> theirs = other(player, groupId, otherGroupId);
         if (!theirs.isSuccess()) {

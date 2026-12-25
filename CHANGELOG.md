@@ -18,6 +18,9 @@
 
 ### Fixed
 
+- `/hx-group-leave`, `/hx-group-disband`, `/hx-group-neutral` and `/hx-group-unally` ask before they act, as the
+  Group tab does.
+
 - A rival reward is no longer lost when its player is away or leaves as the rival dies: it is kept in `rivals.json`
   and paid when they are next in a world, at most once.
 - Bonds are saved in the background, so a slow disk no longer holds a world up.

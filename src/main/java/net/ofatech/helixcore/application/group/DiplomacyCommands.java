@@ -15,6 +15,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.Confirmations;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -36,6 +37,9 @@ public final class DiplomacyCommands {
     private volatile BiFunction<PlayerId, Text, String> words = (player, text) -> text.fallbackText();
     private volatile BinaryOperator<String> warCost = (mine, theirs) -> "";
     private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
+    private final Confirmations confirmations;
+    private volatile Function<String, String> disbanding = groupId -> "";
+    private volatile BiFunction<PlayerId, Group, String> leaving = (player, group) -> "";
     /** The wars each admin was last shown, in the order of their numbers. */
     private final Map<PlayerId, List<Relation>> shown = new ConcurrentHashMap<>();
 
@@ -46,6 +50,7 @@ public final class DiplomacyCommands {
         this.groups = groups;
         this.pvp = pvp;
         this.clock = clock;
+        confirmations = new Confirmations(clock);
     }
 
     /**
@@ -60,6 +65,97 @@ public final class DiplomacyCommands {
      */
     public void warCost(BinaryOperator<String> cost) {
         warCost = cost;
+    }
+
+    /**
+     * @param ends tells what else disbanding a group ends, by its id
+     * @param costs tells what a player loses by leaving a group
+     */
+    public void stakes(Function<String, String> ends, BiFunction<PlayerId, Group, String> costs) {
+        disbanding = ends;
+        leaving = costs;
+    }
+
+    /** Leaves the selected group; asks first. */
+    public String leave(PlayerId player) {
+        Optional<Group> mine = groups.selected(player);
+        String id = mine.map(Group::id).orElse("");
+        if (mine.isPresent()) {
+            String warning = say(
+                            player,
+                            Text.key("helixcore.group.ask_leave", "You leave {group}.")
+                                    .with("group", mine.get().name()))
+                    + leaving.apply(player, mine.get());
+            if (!confirmations.confirmed(player, "leave|" + id + "|" + warning)) {
+                return warning + " " + again(player);
+            }
+        }
+        Result<Group> left = groups.leave(player, id);
+        return left.isSuccess()
+                ? say(
+                        player,
+                        Text.key("helixcore.group.left", "You left {group}.")
+                                .with("group", left.value().name()))
+                : say(player, left.error().message());
+    }
+
+    /** Ends the selected group; asks first. */
+    public String disband(PlayerId player) {
+        Optional<Group> mine = groups.selected(player);
+        String id = mine.map(Group::id).orElse("");
+        if (mine.filter(group -> group.owner().equals(player.value())).isPresent()) {
+            String warning = say(
+                            player,
+                            Text.key("helixcore.group.ask_disband", "Disbanding {group} ends it for every member.")
+                                    .with("group", mine.get().name()))
+                    + disbanding.apply(id);
+            if (!confirmations.confirmed(player, "disband|" + id + "|" + warning)) {
+                return warning + " " + again(player);
+            }
+        }
+        Result<Group> ended = groups.disband(player, id);
+        return ended.isSuccess()
+                ? say(
+                        player,
+                        Text.key("helixcore.group.disbanded", "{group} is no more.")
+                                .with("group", ended.value().name()))
+                : say(player, ended.error().message());
+    }
+
+    private String say(PlayerId player, Text text) {
+        return words.apply(player, text);
+    }
+
+    private String again(PlayerId player) {
+        return say(
+                player,
+                Text.key("helixcore.creature.again", "Use the command again within {seconds} seconds to do it.")
+                        .with("seconds", Confirmations.SECONDS));
+    }
+
+    // What to say before ending something with another group; empty when it goes on at once.
+    private Optional<String> ask(PlayerId player, String mine, Group theirs, Relation.Kind only) {
+        Result<String> ends = groups.ending(player, mine, theirs.id(), only);
+        // Nothing to lose, or a refusal: the command itself says it.
+        if (!ends.isSuccess() || ends.value().isEmpty()) {
+            return Optional.empty();
+        }
+        Text text = switch (ends.value().split(" ", 2)[0]) {
+            case "PARTNER" ->
+                Text.key(
+                        "helixcore.group.ask_partner",
+                        "Ending your partnership with {name} stops everything you share with each other.");
+            case "ALLY" ->
+                Text.key(
+                        "helixcore.group.ask_ally",
+                        "Ending your alliance with {name} takes away the protection allies give each other.");
+            case "RIVAL" -> Text.key("helixcore.group.ask_rival", "Your rivalry with {name} ends.");
+            default -> Text.key("helixcore.group.ask_offer", "What you offered {name} is taken back.");
+        };
+        String warning = say(player, text.with("name", theirs.name()));
+        return confirmations.confirmed(player, mine + " " + theirs.id() + " " + ends.value())
+                ? Optional.empty()
+                : Optional.of(warning + " " + again(player));
     }
 
     /** Declares a rivalry; the parameters of this and the next two are those of {@link #ally}. */
@@ -78,6 +174,10 @@ public final class DiplomacyCommands {
         return withTarget(player, other, otherName, named, theirs -> {
             String mine = groups.selectedId(player);
             String both = name(mine) + " and " + theirs.name();
+            Optional<String> asks = ask(player, mine, theirs, null);
+            if (asks.isPresent()) {
+                return asks.get();
+            }
             if (relation(mine, theirs.id()).isPresent()) {
                 Result<Relation> ended = groups.end(player, mine, theirs.id());
                 return ended.isSuccess() ? both + " are neutral now." : refused(player, mine, theirs, ended.error());
@@ -302,6 +402,10 @@ public final class DiplomacyCommands {
             return noTarget(player, other, otherName, named);
         }
         String mine = groups.selectedId(player);
+        Optional<String> asks = ask(player, mine, theirs.get(), Relation.Kind.ALLY);
+        if (asks.isPresent()) {
+            return asks.get();
+        }
         boolean allied = allied(mine, theirs.get().id());
         Result<Group> done = groups.unally(player, mine, theirs.get().id());
         if (!done.isSuccess()) {
