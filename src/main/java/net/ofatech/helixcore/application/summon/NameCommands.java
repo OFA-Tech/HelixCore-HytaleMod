@@ -153,13 +153,42 @@ public final class NameCommands {
                 : warning;
     }
 
-    /** Releases at once; for the hub, which has asked already. */
-    public String released(PlayerId player, java.util.UUID id) {
+    /** For the hub, which has asked twice: releases if it would still do what was shown. */
+    public String releaseShown(PlayerId player, String which, String shown) {
+        return with(player, which, found -> {
+            String warning = warning(player, found);
+            return warning.equals(shown) ? released(player, found.id()) : warning;
+        });
+    }
+
+    /** Whose it is and what it is called, such as "Ana's Wolf: Rex". */
+    public String whose(PlayerId asking, String owner, Individual found) {
+        return say(
+                asking,
+                Text.key("helixcore.creature.whose", "{owner}'s {kind}: {name}")
+                        .with("owner", owner, "kind", kind(found), "name", shown(found)));
+    }
+
+    private String released(PlayerId player, java.util.UUID id) {
         return answer(
                 player,
                 summons.release(player, id),
                 one -> Text.key("helixcore.creature.released", "{name} is released.")
                         .with("name", shown(one)));
+    }
+
+    /** As {@link #reset}, if the name is still the one the admin saw. */
+    public String reset(PlayerId admin, PlayerId owner, String which, String shown) {
+        return with(
+                admin,
+                owner,
+                which,
+                found -> shown.endsWith(": " + found.name())
+                        ? reset(admin, owner, which)
+                        : say(
+                                admin,
+                                Text.key(
+                                        "helixcore.creature.name_changed", "The name changed meanwhile. Look again.")));
     }
 
     /** For admins: takes a name away. The caller checks that {@code admin} is one. */
@@ -214,16 +243,17 @@ public final class NameCommands {
                 done.isSuccess() ? said.apply(done.value()) : done.error().message());
     }
 
-    private String say(PlayerId player, Text text) {
+    /** A text in the player's language. */
+    public String say(PlayerId player, Text text) {
         return words.apply(player, text);
     }
 
     // What to call it: its name, or its kind once an admin has taken the name.
-    private String shown(Individual one) {
+    public String shown(Individual one) {
         return one.name() == null ? kind(one) : one.name();
     }
 
-    private String kind(Individual one) {
+    public String kind(Individual one) {
         return summons.registered().stream()
                 .filter(summon -> summon.id().equals(one.summonId()))
                 .map(Summon::name)

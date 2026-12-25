@@ -7,6 +7,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
 import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
+import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
 import com.hypixel.hytale.server.core.ui.builder.EventData;
@@ -14,6 +15,7 @@ import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
 import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -36,22 +38,26 @@ public final class HytaleHub {
     private final Supplier<Theme> theme;
     private final BiConsumer<String, PlayerId> others;
     private final BiConsumer<String, Throwable> errors;
+    private final java.util.concurrent.Executor slow;
 
     /**
      * @param sessions makes the hub of a player who opens it
      * @param theme the look to draw with, asked when the page opens
      * @param others opens another page by name ({@code accessories} or {@code wheel}) in place of the hub
      * @param errors receives what went wrong while opening or drawing
+     * @param slow runs the presses that save a file or wait for a world
      */
     public HytaleHub(
             Function<PlayerId, HubSession> sessions,
             Supplier<Theme> theme,
             BiConsumer<String, PlayerId> others,
-            BiConsumer<String, Throwable> errors) {
+            BiConsumer<String, Throwable> errors,
+            java.util.concurrent.Executor slow) {
         this.sessions = sessions;
         this.theme = theme;
         this.others = others;
         this.errors = errors;
+        this.slow = slow;
     }
 
     public void open(PlayerId player) {
@@ -79,6 +85,7 @@ public final class HytaleHub {
 
         private final PlayerId player;
         private final HubSession session;
+        private boolean dismissed;
         // Kept for the life of the page: a look changed while it is open would mix two sets of layouts.
         private final Theme look = theme.get();
 
@@ -109,7 +116,7 @@ public final class HytaleHub {
                     close();
                     return;
                 }
-                HubSession.View next = session.act(event.action);
+                HubSession.View next = session.act(event.action, event.text == null ? "" : event.text);
                 if (!next.open().isEmpty()) {
                     // Opening the other page replaces this one.
                     others.accept(next.open(), player);
@@ -119,10 +126,41 @@ public final class HytaleHub {
                 UIEventBuilder events = new UIEventBuilder();
                 draw(commands, events, next, look);
                 sendUpdate(commands, events, false);
+                if (next.work() != null) {
+                    later(ref, store, next.work());
+                }
             } catch (RuntimeException e) {
                 errors.accept("The hub of " + playerRef.getUsername() + " failed on " + event.action, e);
                 close();
             }
+        }
+
+        @Override
+        public void onDismiss(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store) {
+            dismissed = true;
+        }
+
+        // Saves and waits for worlds off this thread, then says what happened: on the page if it is still open, and
+        // in chat if not, as drawing on a closed page is an error for the client.
+        private void later(Ref<EntityStore> ref, Store<EntityStore> store, Supplier<String> work) {
+            World world = store.getExternalData().getWorld();
+            slow.execute(() -> {
+                try {
+                    String said = work.get();
+                    world.execute(() -> {
+                        if (dismissed) {
+                            playerRef.sendMessage(Message.raw(said));
+                            return;
+                        }
+                        UICommandBuilder commands = new UICommandBuilder();
+                        UIEventBuilder events = new UIEventBuilder();
+                        draw(commands, events, session.told(said), look);
+                        sendUpdate(commands, events, false);
+                    });
+                } catch (RuntimeException e) {
+                    errors.accept("A press in the hub of " + playerRef.getUsername() + " failed", e);
+                }
+            });
         }
 
         private static void draw(UICommandBuilder commands, UIEventBuilder events, HubSession.View view, Theme look) {
@@ -157,7 +195,15 @@ public final class HytaleHub {
                 commands.set(row + " #Act.Visible", !card.button().isEmpty());
                 if (!card.button().isEmpty()) {
                     commands.set(row + " #Act.Text", card.button());
-                    click(events, row + " #Act", card.action());
+                    if (card.asksText()) {
+                        commands.set(row + " #Typing.Visible", true);
+                        events.addEventBinding(
+                                CustomUIEventBindingType.Activating,
+                                row + " #Act",
+                                EventData.of(Event.ACTION, card.action()).append(Event.TEXT, row + " #Input.Value"));
+                    } else {
+                        click(events, row + " #Act", card.action());
+                    }
                 }
             }
         }
@@ -188,12 +234,16 @@ public final class HytaleHub {
     public static final class Event {
 
         static final String ACTION = "Action";
+        static final String TEXT = "@Text";
         static final BuilderCodec<Event> CODEC = BuilderCodec.builder(Event.class, Event::new)
                 .append(new KeyedCodec<>(ACTION, Codec.STRING), (event, value) -> event.action = value, e -> e.action)
+                .add()
+                .append(new KeyedCodec<>(TEXT, Codec.STRING), (event, value) -> event.text = value, e -> e.text)
                 .add()
                 .build();
 
         private String action;
+        private String text;
 
         String action() {
             return action;

@@ -3,6 +3,8 @@ package net.ofatech.helixcore.application.hud;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 
@@ -58,7 +60,28 @@ public final class HubSession {
             String button,
             String action,
             boolean danger,
-            String stakes) {
+            String stakes,
+            boolean asksText) {
+
+        public Card(
+                Suit suit,
+                String title,
+                String corner,
+                String body,
+                Mark mark,
+                String note,
+                String button,
+                String action,
+                boolean danger,
+                String stakes) {
+            this(suit, title, corner, body, mark, note, button, action, danger, stakes, false);
+        }
+
+        /** A card with a text field beside its button, for a name. */
+        public static Card typed(
+                Suit suit, String title, String corner, String body, Mark mark, String button, String action) {
+            return new Card(suit, title, corner, body, mark, "", button, action, false, "", true);
+        }
 
         /** A card whose button does the same thing whenever it is pressed. */
         public Card(
@@ -105,6 +128,14 @@ public final class HubSession {
         }
     }
 
+    /**
+     * A press whose work saves a file or waits for a world, so it must not run on the thread of the page.
+     *
+     * @param meanwhile what to tell the player until it is done
+     * @param work does it and says what happened; asked once, on any other thread
+     */
+    public record Slow(String meanwhile, Supplier<String> work) {}
+
     /** One tab of the hub. A content mod's own tab would implement this too. */
     public interface Tab {
 
@@ -125,6 +156,11 @@ public final class HubSession {
         default String confirmed(PlayerId player, String action, String stakes) {
             return act(player, action);
         }
+
+        /** For a press that is slow, or comes with what was typed on the card; empty for any other. */
+        default Optional<Slow> slow(PlayerId player, String action, String stakes, String text) {
+            return Optional.empty();
+        }
     }
 
     /** A tab as drawn in the rail. */
@@ -138,7 +174,7 @@ public final class HubSession {
      * @param notice the answer to the last click; may be empty
      * @param open another page to open in place of the hub: {@code accessories}, {@code wheel} or empty
      */
-    public record View(List<TabView> tabs, Page page, String notice, String open) {}
+    public record View(List<TabView> tabs, Page page, String notice, String open, Supplier<String> work) {}
 
     private static final long CONFIRM_SECONDS = 30;
 
@@ -178,6 +214,11 @@ public final class HubSession {
      * @param action {@code tab|<id>}, {@link #OPEN_ACCESSORIES}, {@link #OPEN_WHEEL} or the action of a card
      */
     public View act(String action) {
+        return act(action, "");
+    }
+
+    /** As {@link #act(String)}, with what was typed on the pressed card. */
+    public View act(String action, String text) {
         if (action.startsWith("open|")) {
             return view(action.substring(5));
         }
@@ -205,8 +246,21 @@ public final class HubSession {
             notice = "Press " + card.button() + " again to confirm.";
         } else {
             armed = "";
-            notice = chosen.confirmed(player, action, card.danger() ? card.stakes() : "");
+            String stakes = card.danger() ? card.stakes() : "";
+            Optional<Slow> slow = chosen.slow(player, action, stakes, text);
+            if (slow.isPresent()) {
+                notice = slow.get().meanwhile();
+                return view("", slow.get().work());
+            }
+            notice = chosen.confirmed(player, action, stakes);
         }
+        return view("");
+    }
+
+    /** What became of a slow press, once it is done. */
+    public View told(String said) {
+        notice = said;
+        armed = "";
         return view("");
     }
 
@@ -216,8 +270,12 @@ public final class HubSession {
     }
 
     private View view(String open) {
+        return view(open, null);
+    }
+
+    private View view(String open, Supplier<String> work) {
         List<TabView> rail = new ArrayList<>();
         tabs.forEach(tab -> rail.add(new TabView(tab.id(), tab.name(), tab == chosen)));
-        return new View(rail, chosen.page(player), notice, open);
+        return new View(rail, chosen.page(player), notice, open, work);
     }
 }

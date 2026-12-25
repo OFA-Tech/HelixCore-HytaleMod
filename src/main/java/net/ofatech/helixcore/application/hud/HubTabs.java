@@ -9,8 +9,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
 import net.ofatech.helixcore.api.GeneticsApi;
@@ -855,9 +857,111 @@ public final class HubTabs {
         return cards;
     }
 
-    /** The summons the player owns, to call or send away. */
-    public static Tab summons(SummonService summons) {
-        return new Simple(
+    /** The names on top of the admin tab, each to take away. */
+    public static Tab namedAdmin(
+            Tab admin,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            SummonService summons,
+            Function<UUID, String> players,
+            java.util.function.Predicate<PlayerId> allowed) {
+        return new Slowly(
+                admin,
+                player -> allowed.test(player) ? nameCards(player, names, summons, players) : List.of(),
+                (player, action, stakes, text) -> {
+                    if (!action.startsWith("named-reset|")) {
+                        return Optional.empty();
+                    }
+                    String id = action.substring(action.indexOf('|') + 1);
+                    return Optional.of(slowly(player, names, () -> {
+                        // Asked again where the work runs: rights and name may have changed since the press.
+                        if (!allowed.test(player)) {
+                            return "You may not do that.";
+                        }
+                        return summons.all().stream()
+                                .filter(one -> one.id().toString().equals(id))
+                                .findFirst()
+                                .map(found -> names.reset(player, PlayerId.of(found.owner()), id, stakes))
+                                .orElseGet(() -> names.say(
+                                        player,
+                                        Text.key("helixcore.refusal.creature_unknown", "You have no such creature.")));
+                    }));
+                });
+    }
+
+    private static List<Card> nameCards(
+            PlayerId admin,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            SummonService summons,
+            Function<UUID, String> players) {
+        return summons.all().stream()
+                .filter(one -> one.name() != null)
+                .map(one -> {
+                    String body = names.whose(admin, players.apply(one.owner()), one);
+                    return new Card(
+                            Suit.VIOLET,
+                            one.name(),
+                            "",
+                            body,
+                            Mark.PLAIN,
+                            "",
+                            names.say(admin, Text.key("helixcore.creature.button_reset", "Reset name")),
+                            "named-reset|" + one.id(),
+                            true,
+                            body);
+                })
+                .toList();
+    }
+
+    private static HubSession.Slow slowly(
+            PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, Supplier<String> work) {
+        return new HubSession.Slow(names.say(player, Text.key("helixcore.creature.meanwhile", "One moment.")), work);
+    }
+
+    private interface Presses {
+        Optional<HubSession.Slow> of(PlayerId player, String action, String stakes, String text);
+    }
+
+    // A tab with more cards on top, whose presses run off the page's thread.
+    private record Slowly(Tab tab, Function<PlayerId, List<Card>> more, Presses presses) implements Tab {
+
+        @Override
+        public String id() {
+            return tab.id();
+        }
+
+        @Override
+        public String name() {
+            return tab.name();
+        }
+
+        @Override
+        public Page page(PlayerId player) {
+            Page page = tab.page(player);
+            List<Card> cards = new ArrayList<>(more.apply(player));
+            cards.addAll(page.cards());
+            return new Page(page.title(), page.subtitle(), page.numeral(), page.numeralLabel(), page.bars(), cards);
+        }
+
+        @Override
+        public String act(PlayerId player, String action) {
+            return tab.act(player, action);
+        }
+
+        @Override
+        public String confirmed(PlayerId player, String action, String stakes) {
+            return tab.confirmed(player, action, stakes);
+        }
+
+        @Override
+        public Optional<HubSession.Slow> slow(PlayerId player, String action, String stakes, String text) {
+            Optional<HubSession.Slow> mine = presses.of(player, action, stakes, text);
+            return mine.isPresent() ? mine : tab.slow(player, action, stakes, text);
+        }
+    }
+
+    /** The summons the player owns, to call, name or send away. */
+    public static Tab summons(SummonService summons, net.ofatech.helixcore.application.summon.NameCommands names) {
+        Tab kinds = new Simple(
                 "summons",
                 "Summons",
                 player -> {
@@ -899,6 +1003,76 @@ public final class HubTabs {
                             summons.call(player, action.split("\\|", 2)[1]),
                             summon -> summon.name() + " is at your side.");
                 });
+        return new Slowly(kinds, player -> ownCards(player, names, summons), (player, action, stakes, text) -> {
+            String[] asked = action.split("\\|", 2);
+            Supplier<String> work = switch (asked[0]) {
+                case "named-name" -> () -> names.name(player, asked[1], text);
+                case "named-rename" -> () -> names.rename(player, asked[1], text);
+                case "named-call" -> () -> names.call(player, asked[1]);
+                case "named-away" -> () -> names.away(player, asked[1]);
+                case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
+                default -> null;
+            };
+            return Optional.ofNullable(work).map(found -> slowly(player, names, found));
+        });
+    }
+
+    // Each named summon to call or send away, rename and release, and one card to name an unnamed one of each kind.
+    private static List<Card> ownCards(
+            PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, SummonService summons) {
+        List<Card> cards = new ArrayList<>();
+        List<net.ofatech.helixcore.domain.model.individual.Individual> mine = summons.of(player);
+        for (var one : mine) {
+            boolean out = summons.isOut(one);
+            String title = names.shown(one);
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    names.kind(one),
+                    out ? Mark.LIVE : Mark.PLAIN,
+                    names.say(
+                            player,
+                            out
+                                    ? Text.key("helixcore.creature.button_away", "Send away")
+                                    : Text.key("helixcore.creature.button_call", "Call")),
+                    (out ? "named-away|" : "named-call|") + one.id()));
+            cards.add(Card.typed(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    "",
+                    Mark.PLAIN,
+                    names.say(player, Text.key("helixcore.creature.button_rename", "Rename")),
+                    "named-rename|" + one.id()));
+            String warning = names.warning(player, one);
+            cards.add(new Card(
+                    Suit.RED,
+                    title,
+                    "",
+                    warning,
+                    Mark.PLAIN,
+                    "",
+                    names.say(player, Text.key("helixcore.creature.button_release", "Release")),
+                    "named-release|" + one.id(),
+                    true,
+                    warning));
+        }
+        Map<String, Integer> owned = summons.owned(player);
+        summons.registered().stream()
+                .filter(summon -> owned.getOrDefault(summon.id(), 0)
+                        > mine.stream()
+                                .filter(one -> one.summonId().equals(summon.id()))
+                                .count())
+                .forEach(summon -> cards.add(Card.typed(
+                        Suit.GOLD,
+                        summon.name(),
+                        "",
+                        "",
+                        Mark.PLAIN,
+                        names.say(player, Text.key("helixcore.creature.button_name", "Name")),
+                        "named-name|" + summon.id())));
+        return cards;
     }
 
     /**

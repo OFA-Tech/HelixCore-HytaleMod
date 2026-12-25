@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -21,6 +22,8 @@ import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.hud.HubSession;
+import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -873,5 +876,143 @@ class NamedSummonTest {
 
         assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly((String) null);
         assertThat(logged).singleElement().asString().contains("Rex", rex.id().toString(), admin.toString());
+    }
+
+    private HubSession hub(PlayerId player) {
+        return new HubSession(player, List.of(HubTabs.summons(summons, commands())));
+    }
+
+    private static HubSession.Card card(HubSession.View view, String action) {
+        return view.page().cards().stream()
+                .filter(card -> card.action().startsWith(action))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "no card " + action + " in " + view.page().cards()));
+    }
+
+    @Test
+    void theHubNamesFromATextFieldOffThePageThread() {
+        own(1);
+        HubSession hub = hub(ANA);
+        assertThat(card(hub.view(), "named-name|wolf").asksText()).isTrue();
+
+        HubSession.View pressed = hub.act("named-name|wolf", "Rex");
+
+        assertThat(pressed.notice()).isEqualTo("One moment.");
+        assertThat(files).isEmpty();
+        String said = pressed.work().get();
+        assertThat(hub.told(said).notice()).isEqualTo("Your Wolf is called Rex now.");
+        assertThat(files.values()).extracting(Individual::name).containsExactly("Rex");
+        Locks.assertNone(underLock);
+    }
+
+    @Test
+    void theHubCallsRenamesAndSendsAway() {
+        own(1);
+        Individual rex = named("Rex");
+        HubSession hub = hub(ANA);
+
+        assertThat(hub.act("named-call|" + rex.id()).work().get()).isEqualTo("Rex is at your side.");
+        assertThat(hub.act("named-away|" + rex.id()).work().get()).isEqualTo("Rex is sent away.");
+        assertThat(hub.act("named-rename|" + rex.id(), "<b>").work().get()).startsWith("A name has");
+        assertThat(hub.act("named-rename|" + rex.id(), "Bruno").work().get()).isEqualTo("Rex is called Bruno now.");
+        Locks.assertNone(underLock);
+    }
+
+    @Test
+    void theHubReleasesOnTheSecondPressAndAsksAgainWhenTheConsequencesChanged() {
+        own(1);
+        Individual rex = named("Rex");
+        HubSession hub = hub(ANA);
+        String release = "named-release|" + rex.id();
+
+        assertThat(hub.act(release).work()).isNull();
+        summons.call(ANA, rex.id());
+        HubSession.View again = hub.act(release);
+
+        assertThat(again.work()).isNull();
+        assertThat(card(again, release).body()).endsWith("Its body goes.");
+        assertThat(hub.act(release).work().get()).isEqualTo("Rex is released.");
+        assertThat(summons.of(ANA)).isEmpty();
+    }
+
+    @Test
+    void aReleaseThatWouldDoMoreByTheTimeItRunsIsNotDone() {
+        own(1);
+        Individual rex = named("Rex");
+        HubSession hub = hub(ANA);
+        String release = "named-release|" + rex.id();
+        hub.act(release);
+        var work = hub.act(release).work();
+
+        summons.call(ANA, rex.id());
+
+        assertThat(work.get()).endsWith("Its body goes.");
+        assertThat(summons.of(ANA)).hasSize(1);
+    }
+
+    @Test
+    void theHubShowsAndChangesOnlyYourOwn() {
+        own(1);
+        Individual rex = named("Rex");
+
+        HubSession.View pressed = hub(BO).act("named-release|" + rex.id());
+
+        assertThat(pressed.page().cards()).isEmpty();
+        assertThat(pressed.notice()).isEqualTo("That is no longer available.");
+        assertThat(pressed.work()).isNull();
+    }
+
+    private HubSession adminHub(PlayerId admin, BooleanSupplier allowed) {
+        HubSession.Tab plain = new HubSession.Tab() {
+            @Override
+            public String id() {
+                return "admin";
+            }
+
+            @Override
+            public String name() {
+                return "Admin";
+            }
+
+            @Override
+            public HubSession.Page page(PlayerId player) {
+                return new HubSession.Page("Admin", "", "", "", List.of(), List.of());
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return "";
+            }
+        };
+        return new HubSession(
+                admin,
+                List.of(HubTabs.namedAdmin(plain, commands(), summons, id -> "Ana", player -> allowed.getAsBoolean())));
+    }
+
+    @Test
+    void anAdminTakesANameInTheHubWithTwoPresses() {
+        own(1);
+        Individual rex = named("Rex");
+        AtomicBoolean allowed = new AtomicBoolean(true);
+        HubSession hub = adminHub(BO, allowed::get);
+        String reset = "named-reset|" + rex.id();
+
+        assertThat(card(hub.view(), reset).body()).isEqualTo("Ana's Wolf: Rex");
+        assertThat(hub.act(reset).work()).isNull();
+        var work = hub.act(reset).work();
+        allowed.set(false);
+        assertThat(work.get()).isEqualTo("You may not do that.");
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Rex");
+
+        allowed.set(true);
+        hub.act(reset);
+        var late = hub.act(reset).work();
+        summons.rename(ANA, rex.id(), "Bruno");
+        assertThat(late.get()).isEqualTo("The name changed meanwhile. Look again.");
+        hub.act(reset);
+        assertThat(hub.act(reset).work().get()).isEqualTo("The name Bruno is taken away.");
+        assertThat(logged).hasSize(1);
+        Locks.assertNone(underLock);
     }
 }

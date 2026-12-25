@@ -214,6 +214,10 @@ public final class Main extends JavaPlugin {
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
     private Runnable stopUndo = () -> {};
 
+    // Hub presses that save a file or wait for a world, one thread each, so no player waits for another.
+    private final java.util.concurrent.ExecutorService hubWork =
+            java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+
     // Tells the listeners of other mods of signals. Apart from the news, which our own work also runs on.
     private final java.util.concurrent.ExecutorService listeners =
             java.util.concurrent.Executors.newSingleThreadExecutor(
@@ -2299,6 +2303,11 @@ public final class Main extends JavaPlugin {
                         ? "Opening " + args.get(0)
                         : "There is no drill " + args.get(0) + ".");
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
+        var names = new net.ofatech.helixcore.application.summon.NameCommands(
+                summons,
+                HytalePlayers::words,
+                line -> getLogger().at(Level.INFO).log("%s", line),
+                Clock.systemUTC());
         HytaleHub hub = new HytaleHub(
                 player -> {
                     java.util.function.Predicate<PlayerId> mayRun =
@@ -2315,7 +2324,7 @@ public final class Main extends JavaPlugin {
                             HubTabs.quests(progress),
                             HubTabs.shop(shop, energies),
                             HubTabs.group(groups, contracts, contractWords, contractCommands, factions, Main::nameOf),
-                            HubTabs.summons(summons),
+                            HubTabs.summons(summons, names),
                             HubTabs.constructs(designs),
                             HubTabs.weapons(weapons, progress),
                             HubTabs.training(training),
@@ -2335,13 +2344,18 @@ public final class Main extends JavaPlugin {
                     java.util.function.Predicate<PlayerId> isAdmin =
                             admin -> controlCore.permissions().has(admin, HelixCommands.ADMIN);
                     if (isAdmin.test(player)) {
-                        tabs.add(HubTabs.groupAdmin(
-                                groups,
-                                diplomacy,
-                                contracts,
-                                contractAdmin,
+                        tabs.add(HubTabs.namedAdmin(
+                                HubTabs.groupAdmin(
+                                        groups,
+                                        diplomacy,
+                                        contracts,
+                                        contractAdmin,
+                                        summons,
+                                        factions,
+                                        Main::nameOrId,
+                                        isAdmin),
+                                names,
                                 summons,
-                                factions,
                                 Main::nameOrId,
                                 isAdmin));
                     }
@@ -2359,7 +2373,8 @@ public final class Main extends JavaPlugin {
                         accessories.open(player);
                     }
                 },
-                errors);
+                errors,
+                hubWork);
         treeLater.set(new HytaleTree(
                 (player, treeId) -> progress.tree(treeId).map(tree -> new TreeSession(player, tree, progress)),
                 theme::get,
@@ -2784,6 +2799,13 @@ public final class Main extends JavaPlugin {
     @Override
     protected void shutdown() {
         fast.shutdownNow();
+        // Presses already being saved are finished while the saves still work.
+        hubWork.shutdown();
+        try {
+            hubWork.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         // Before the news stops, and while ControlCore's saves still work.
         if (groupsAtStop != null && !groupsAtStop.flush(java.time.Duration.ofSeconds(10))) {
             getLogger()

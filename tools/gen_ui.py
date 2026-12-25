@@ -282,7 +282,8 @@ MARKS = "".join(
     ]
 )
 
-LAYOUTS["HubCard.ui"] = """$K = "Kit.ui";
+LAYOUTS["HubCard.ui"] = """$C = "../../../Common.ui";
+$K = "Kit.ui";
 
 // One card. The mark top left is its kind (a gem), or that it is done, or that it is locked.
 Group {
@@ -320,6 +321,16 @@ MARKS      }
       Text: "";
       FlexWeight: 1;
       Style: (FontSize: 13, TextColor: $K.@InkInset, Wrap: true);
+    }
+
+    Group #Typing {
+      LayoutMode: Left;
+      Anchor: (Height: 32);
+      Visible: false;
+
+      $C.@TextField #Input {
+        FlexWeight: 1;
+      }
     }
 
     Group {
