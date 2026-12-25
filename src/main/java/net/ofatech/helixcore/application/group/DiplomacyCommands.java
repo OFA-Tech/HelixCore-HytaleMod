@@ -248,11 +248,16 @@ public final class DiplomacyCommands {
         String mine = groups.selectedId(player);
         List<Group> offered = groups.offers(player, mine).stream()
                 .filter(offer -> offer.kind() == kind)
-                .flatMap(offer -> groups.find(offer.from()).stream())
+                .flatMap(offer -> groups.groupsOf(offer.from()).stream())
                 .filter(group -> group.ranks().containsKey(other.value()))
                 .filter(group -> named.isBlank() || group.isCalled(named))
                 .toList();
-        if (offered.size() > 1 && named.isBlank()) {
+        if (named.isBlank()
+                && offered.stream()
+                                .map(group -> groups.sideId(group.id()))
+                                .distinct()
+                                .count()
+                        > 1) {
             return otherName + " offers " + name(mine) + " " + what + " from several groups: "
                     + offered.stream().map(Group::name).collect(Collectors.joining(", "))
                     + ". Add --group=<name> to choose one.";

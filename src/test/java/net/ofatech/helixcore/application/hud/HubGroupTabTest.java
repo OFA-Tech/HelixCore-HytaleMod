@@ -77,6 +77,28 @@ class HubGroupTabTest {
     }
 
     @Test
+    void aWarWithASideOfSeveralGroupsIsAnsweredFromTheTab() {
+        groups.register(new Group.Type(
+                "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, java.util.Map.of()));
+        PlayerId cy = PlayerId.of(new UUID(0, 3));
+        List.of(ANA, BO, cy).forEach(groups::load);
+        String ana = groups.create(ANA, "clan", "Ana Clan").value().id();
+        String bo = groups.create(BO, "clan", "Bo Clan").value().id();
+        String other = groups.create(cy, "clan", "Cy Clan").value().id();
+        net.ofatech.helixcore.application.group.Sides.byFaction(groups);
+        groups.factions().invite(ANA, ana, bo, "Pact");
+        groups.factions().accept(BO, bo, ana);
+        assertThat(groups.war(cy, other, ana).isSuccess()).isTrue();
+
+        assertThat(press(cy, "Pact")).contains("Pact");
+
+        assertThat(groups.offers(ANA, ana)).hasSize(1);
+        press(ANA, "Ana Clan");
+        assertThat(press(ANA, "Peace offered by Cy Clan")).contains("Cy Clan");
+        assertThat(groups.wars()).isEmpty();
+    }
+
+    @Test
     void makeMainAcceptAndApproveWorkFromTheTab() {
         press(ANA, "Night Pack");
         assertThat(card(ANA, "Night Pack").button()).isEqualTo("Make main");

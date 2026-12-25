@@ -153,6 +153,45 @@ class ContractServiceTest {
         assertThat(contracts.of(bo)).containsExactly(signed);
     }
 
+    private void pact(String owner) {
+        net.ofatech.helixcore.application.group.Sides.byFaction(groups);
+        groups.factions().invite(ANA, ana, bo, owner);
+        assertThat(groups.factions().accept(BO, bo, ana).isSuccess()).isTrue();
+    }
+
+    @Test
+    void groupsThatComeToShareASideKeepTheirContract() {
+        Contract contract = signed();
+        pact("Pact");
+        String dee = groups.create(DEE, "clan", "Dee Clan").value().id();
+        assertThat(groups.war(ANA, ana, dee).isSuccess()).isTrue();
+
+        contracts.tick();
+
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void aWarOfTheSideCountsForEveryGroupOnIt() {
+        String dee = groups.create(DEE, "clan", "Dee Clan").value().id();
+        pact("Pact");
+        assertThat(groups.war(ANA, ana, dee).isSuccess()).isTrue();
+
+        assertThat(contracts.offer(BO, bo, dee, peace(7)).error().code()).isEqualTo("Contract.AtWar");
+    }
+
+    @Test
+    void theWarWarningCountsContractsWithAnyGroupOfTheEnemysSide() {
+        String dee = groups.create(DEE, "clan", "Dee Clan").value().id();
+        String id = contracts.offer(DEE, dee, bo, peace(7)).value().id();
+        contracts.sign(DEE, dee, id);
+        contracts.sign(BO, bo, id);
+        pact("Pact");
+
+        assertThat(new ContractWords(contracts, groups).brokenByWar(dee, ana)).contains("Bo Clan");
+    }
+
     @Test
     void onlyWhoMaySignActsForAGroup() {
         join(BO, bo, CY);

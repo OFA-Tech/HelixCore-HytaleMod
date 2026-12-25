@@ -101,8 +101,10 @@ public final class ContractService implements ContractsApi {
         }
 
         Optional<Relation> war(String groupId, String otherGroupId) {
+            String one = side(groupId);
+            String two = side(otherGroupId);
             return wars.stream()
-                    .filter(war -> Set.of(war.first(), war.second()).equals(Set.of(side(groupId), side(otherGroupId))))
+                    .filter(war -> !one.equals(two) && war.has(one) && war.has(two))
                     .findFirst();
         }
     }
@@ -182,7 +184,7 @@ public final class ContractService implements ContractsApi {
             return Result.failure(itemsOff());
         }
         if (offer.term().equals(Contract.NON_AGGRESSION)
-                && known().war(groupId, otherGroupId).isPresent()) {
+                && known(groupId, otherGroupId).war(groupId, otherGroupId).isPresent()) {
             return Result.failure(atWar());
         }
         long now = now();
@@ -696,10 +698,14 @@ public final class ContractService implements ContractsApi {
         }
     }
 
-    private Known known() {
+    // Also tells the sides of groups no contract names yet.
+    private Known known(String... asked) {
         Map<String, Group> loaded = new HashMap<>();
         Set<String> gone = new HashSet<>();
         Map<String, String> sides = new HashMap<>();
+        for (String id : asked) {
+            sides.put(id, groups.sideId(id));
+        }
         for (Contract contract : saved.contracts()) {
             for (String id : groupsOf(contract)) {
                 sides.put(id, groups.sideId(id));

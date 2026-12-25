@@ -229,6 +229,12 @@ public interface GroupsApi {
     List<Relation> relations(String groupId);
 
     /**
+     * @return whose side a group is on in relationships, which is what {@link Relation} names; its own id, unless it
+     *     shares a side with other groups
+     */
+    String sideId(String groupId);
+
+    /**
      * Offers a partnership or an alliance to a group, or accepts the same offer from it. Once both agreed it takes
      * the place of what they were to each other.
      *

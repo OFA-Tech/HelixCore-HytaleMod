@@ -515,9 +515,14 @@ public final class HubTabs {
         List<Card> cards = new ArrayList<>();
         boolean manages = groups.may(player, mine, Group.Permission.RELATIONS);
         for (Relation relation : groups.relations(mine)) {
-            String other = relation.other(groups.sideId(mine));
-            String name = groups.sideName(other);
-            String target = "|" + mine + "|" + other;
+            String side = relation.other(groups.sideId(mine));
+            // Buttons name a group; any group of the other side stands for it.
+            Optional<Group> other = groups.groupsOf(side).stream().findFirst();
+            if (other.isEmpty()) {
+                continue;
+            }
+            String name = groups.sideName(side);
+            String target = "|" + mine + "|" + other.get().id();
             boolean war = relation.kind() == Relation.Kind.WAR;
             long hours = groups.hoursUntil(relation.fightsFrom());
             String state = switch (relation.kind()) {
@@ -570,6 +575,10 @@ public final class HubTabs {
                     ""));
         }
         for (Relation.Offer offer : groups.offers(player, mine)) {
+            Optional<Group> from = groups.groupsOf(offer.from()).stream().findFirst();
+            if (from.isEmpty()) {
+                continue;
+            }
             String what = switch (offer.kind()) {
                 case PARTNER -> "Partnership";
                 case ALLY -> "Alliance";
@@ -582,7 +591,7 @@ public final class HubTabs {
                     "",
                     Mark.LIVE,
                     "Accept",
-                    "relation-accept|" + mine + "|" + offer.from() + "|" + offer.kind()));
+                    "relation-accept|" + mine + "|" + from.get().id() + "|" + offer.kind()));
         }
         return cards;
     }

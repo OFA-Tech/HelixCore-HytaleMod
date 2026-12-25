@@ -180,6 +180,8 @@ A group has a type (its rules), a rank per member, experience from what members 
   with the members nearby up to a cap. `loners` is what players in no group have.
 - `reward` makes a member's signal worth group experience; `share` also fires it for the members near them.
 - The action target `GROUP` reaches the other members in range: a roar that strengthens the pack.
+- A `Relation` names two sides. `sideId(groupId)` is the side of a group, today always the group's own id.
+  Compare with it instead of the group id.
 
 ## Factions (`api.factions()`)
 

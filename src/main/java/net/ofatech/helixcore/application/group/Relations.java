@@ -26,8 +26,9 @@ final class Relations {
     }
 
     Optional<Relation> between(String side, String other) {
+        // A side is nothing to itself; without this, any of its relationships would match.
         return all.stream()
-                .filter(relation -> relation.has(side) && relation.has(other))
+                .filter(relation -> !side.equals(other) && relation.has(side) && relation.has(other))
                 .findFirst();
     }
 

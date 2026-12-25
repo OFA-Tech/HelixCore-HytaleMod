@@ -161,10 +161,12 @@ public final class ContractWords {
 
     /** What a war between two groups would break. */
     public String brokenByWar(String mine, String theirs) {
+        List<Group> enemies = groups.groupsOf(groups.sideId(theirs));
         return contracts.of(mine).stream()
                 .filter(contract -> contract.state() == State.SIGNED
                         && contract.offer().term().equals(Contract.NON_AGGRESSION)
-                        && contract.sideOf(theirs).isPresent())
+                        && enemies.stream()
+                                .anyMatch(enemy -> contract.sideOf(enemy.id()).isPresent()))
                 .map(contract -> " It breaks your non-aggression contract with " + other(contract, mine)
                         + contract.offer().owed().stream()
                                 .filter(owed -> contract.sideOf(mine)

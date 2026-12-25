@@ -20,6 +20,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -30,6 +31,7 @@ import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -104,6 +106,8 @@ public final class GroupService implements GroupsApi {
         this(tables, store, powers, (center, others, radius) -> Set.of(), Clock.systemUTC());
     }
 
+    private UnaryOperator<String> sideRule = UnaryOperator.identity();
+
     /**
      * @param store where groups are kept between server runs; read once, here
      * @param powers where perks give what they give
@@ -124,7 +128,7 @@ public final class GroupService implements GroupsApi {
         saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
         factions.load(saved.factions());
         relations = new Relations(saved.relations().stream()
-                .filter(relation -> groups.containsKey(relation.first()) && groups.containsKey(relation.second()))
+                .filter(relation -> isSide(relation.first()) && isSide(relation.second()))
                 .toList());
         // A war whose warning ended while the server was off is not news.
         fighting = wars().stream()
@@ -493,6 +497,11 @@ public final class GroupService implements GroupsApi {
         });
     }
 
+    private boolean isSide(String id) {
+        return groups.containsKey(id)
+                || factions.all().stream().anyMatch(faction -> faction.id().equals(id));
+    }
+
     // A group is no more: nothing points to it afterwards.
     private void end(Group group) {
         groups.remove(group.id());
@@ -544,21 +553,33 @@ public final class GroupService implements GroupsApi {
         news.add(change);
     }
 
-    /** Whose side a group is on in relationships: itself. */
+    @Override
     public String sideId(String groupId) {
-        return groupId;
+        return sideRule.apply(groupId);
+    }
+
+    // Until factions act, a group is its own side; tests put groups on one side.
+    synchronized void sideRule(UnaryOperator<String> rule) {
+        sideRule = rule;
     }
 
     /** What that side is called; empty when there is none. */
     public synchronized String sideName(String sideId) {
         Group group = groups.get(sideId);
-        return group == null ? "" : group.name();
+        return group != null
+                ? group.name()
+                : factions.all().stream()
+                        .filter(faction -> faction.id().equals(sideId))
+                        .map(Faction::name)
+                        .findFirst()
+                        .orElse("");
     }
 
     /** The groups on a side. */
     public synchronized List<Group> groupsOf(String sideId) {
-        Group group = groups.get(sideId);
-        return group == null ? List.of() : List.of(group);
+        return groups.values().stream()
+                .filter(group -> sideId(group.id()).equals(sideId))
+                .toList();
     }
 
     /** The relationship between the sides of two groups. */
@@ -927,7 +948,12 @@ public final class GroupService implements GroupsApi {
             return Result.failure(notOwner());
         }
         Group theirs = groups.get(otherGroupId);
-        return theirs == null ? Result.failure(noSuchGroup()) : Result.success(theirs);
+        if (theirs == null) {
+            return Result.failure(noSuchGroup());
+        }
+        return sideId(groupId).equals(sideId(otherGroupId))
+                ? Result.failure(Error.validation("Group.SameSide", "Your groups are on the same side."))
+                : Result.success(theirs);
     }
 
     private Optional<Relation> between(String groupId, String otherGroupId, Relation.Kind kind) {
@@ -991,7 +1017,7 @@ public final class GroupService implements GroupsApi {
     public synchronized Result<Group> unally(PlayerId owner, String groupId, String otherGroupId) {
         Result<Group> theirs = other(owner, groupId, otherGroupId);
         if (theirs.isSuccess()) {
-            relations.takeBack(groupId, otherGroupId, Relation.Kind.ALLY);
+            relations.takeBack(sideId(groupId), sideId(otherGroupId), Relation.Kind.ALLY);
             between(groupId, otherGroupId, Relation.Kind.ALLY).ifPresent(this::unmake);
         }
         return theirs;
