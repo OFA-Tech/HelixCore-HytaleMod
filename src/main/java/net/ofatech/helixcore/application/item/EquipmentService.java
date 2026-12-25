@@ -111,27 +111,35 @@ public final class EquipmentService implements ItemsApi {
                 .map(cost ->
                         new net.ofatech.helixcore.domain.model.ability.ItemCost(cost.itemId(), cost.count() * next))
                 .toList();
-        boolean taken = wanted.isEmpty() || items.takeAll(player, wanted);
+        boolean taken = false;
         boolean raced = false;
-        if (taken) {
-            synchronized (this) {
-                // Two presses at once: only the first finds the level it counted from.
-                raced = level(player, itemId) != next - 1;
-                if (!raced) {
-                    levels.save(player, levels.load(player).with(itemId, next));
-                    // What the item gives changed without the item changing: look again from nothing.
-                    seen.remove(player);
+        boolean kept = false;
+        try {
+            taken = wanted.isEmpty() || items.takeAll(player, wanted);
+            if (taken) {
+                synchronized (this) {
+                    // Two presses at once: only the first finds the level it counted from.
+                    raced = level(player, itemId) != next - 1;
+                    if (!raced) {
+                        levels.save(player, levels.load(player).with(itemId, next));
+                        kept = true;
+                        // What the item gives changed without the item changing: look again from nothing.
+                        seen.remove(player);
+                    }
+                }
+            }
+        } finally {
+            if (!kept) {
+                String paidFor = "level " + next + " of " + itemId;
+                if (price != null) {
+                    LostRefund.giveBack(energy, player, price.resource(), due, paidFor, log);
+                }
+                if (taken) {
+                    LostRefund.giveBack(items, player, wanted, paidFor, log);
                 }
             }
         }
-        if (!taken || raced) {
-            if (price != null) {
-                LostRefund.giveBack(energy, player, price.resource(), due, "level " + next + " of " + itemId, log);
-            }
-            if (raced && !wanted.isEmpty() && !items.giveAll(player, wanted)) {
-                log.accept(player.value() + " lost " + wanted + ", taken for level " + next + " of " + itemId
-                        + ", which was not given.");
-            }
+        if (!kept) {
             return raced ? itemId + " is being worked on." : "The items for level " + next + " could not be taken.";
         }
         refresh(player);

@@ -22,6 +22,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
@@ -369,17 +370,23 @@ public final class AbilityService implements AbilitiesApi {
         // Without the lock: the charge waits for the player's world, and that world may want this session.
         boolean paid = false;
         boolean taken = false;
+        boolean answered = false;
         try {
             paid = due == null || energy.spend(player, due.resource(), due.amount());
             taken = paid && (items.isEmpty() || inventory.takeAll(player, items));
+            answered = true;
         } finally {
-            if (!taken) {
+            if (!answered) {
                 synchronized (session) {
                     session.paying = false;
+                }
+                if (paid) {
+                    giveBack(player, ability, due, List.of());
                 }
             }
         }
         synchronized (session) {
+            session.paying = false;
             if (!paid) {
                 // The charge itself decides: there is no asking first, which could be out of date.
                 session.inputs = List.of();
@@ -392,7 +399,6 @@ public final class AbilityService implements AbilitiesApi {
                 session.inputs = List.of();
                 listeners.forEach(listener -> listener.accept(player));
             }
-            session.paying = false;
             // Read again: what changed meanwhile, such as the mode, is kept.
             if (taken && sessions.get(player) == session && session.owns(ability.id())) {
                 Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
@@ -411,16 +417,11 @@ public final class AbilityService implements AbilitiesApi {
 
     // For a use that was paid and did not happen.
     private void giveBack(PlayerId player, Ability ability, Cost due, List<ItemCost> items) {
-        if (due != null) {
-            boolean back = energy.spend(player, due.resource(), -due.amount());
+        if (due != null && LostRefund.giveBack(energy, player, due.resource(), due.amount(), ability.id(), log)) {
             log.accept(player.value() + " paid " + due.amount() + " " + due.resource() + " for " + ability.id()
-                    + ", which could not be used after all; it "
-                    + (back ? "was given back." : "could not be given back."));
+                    + ", which could not be used after all; it was given back.");
         }
-        if (!items.isEmpty() && !inventory.giveAll(player, items)) {
-            log.accept(player.value() + " lost " + items + ", taken for " + ability.id()
-                    + ", which could not be used after all.");
-        }
+        LostRefund.giveBack(inventory, player, items, ability.id(), log);
     }
 
     // What this press does to an instance. Energy is left to the charge.
@@ -445,7 +446,12 @@ public final class AbilityService implements AbilitiesApi {
                 player,
                 session,
                 session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)));
-        ability.onUse(player, use);
+        try {
+            ability.onUse(player, use);
+        } catch (RuntimeException | LinkageError e) {
+            // Its cost stays paid: part of the effect may already have happened.
+            log.accept(ability.id() + " failed while " + player.value() + " used it: " + e.getMessage());
+        }
         if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
             signal(player, "ability:" + ability.id());
             combo(player, session, new InputRecord(ability.id(), now));

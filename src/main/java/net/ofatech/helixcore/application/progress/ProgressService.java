@@ -340,9 +340,8 @@ public final class ProgressService implements ProgressApi {
                 if (paid && price != null) {
                     LostRefund.giveBack(wallet, player, price.resource(), price.amount(), "the node " + nodeId, log);
                 }
-                if (taken && !items.isEmpty() && !inventory.giveAll(player, items)) {
-                    log.accept(player.value() + " lost " + items + ", taken for the node " + nodeId
-                            + ", which was not bought.");
+                if (taken) {
+                    LostRefund.giveBack(inventory, player, items, "the node " + nodeId, log);
                 }
             }
             synchronized (this) {

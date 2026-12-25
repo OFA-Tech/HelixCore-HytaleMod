@@ -143,11 +143,16 @@ public final class TravelService implements TravelApi {
                     "Travel.Fee",
                     "The way to " + waypoint.name() + " costs " + (long) fee.amount() + " " + fee.resource() + "."));
         }
-        if (!traveller.send(player, waypoint)) {
+        boolean sent = false;
+        try {
+            sent = traveller.send(player, waypoint);
+        } finally {
             // Paid only for a journey that began.
-            if (fee != null) {
+            if (!sent && fee != null) {
                 LostRefund.giveBack(energy, player, fee.resource(), fee.amount(), "a journey to " + waypointId, log);
             }
+        }
+        if (!sent) {
             return Result.failure(Error.conflict("Travel.Failed", "The way to " + waypoint.name() + " is closed."));
         }
         return Result.success(waypoint);

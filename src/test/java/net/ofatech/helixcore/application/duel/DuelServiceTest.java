@@ -91,6 +91,7 @@ class DuelServiceTest {
         Map<PlayerId, Waypoint.State> saved = new HashMap<>();
         double[] coin = {60, 0};
         boolean[] open = {true};
+        boolean[] breaks = {false};
         List<String> sent = new ArrayList<>();
         TravelService travel = new TravelService(
                 TestTables.fresh(),
@@ -106,6 +107,9 @@ class DuelServiceTest {
                     }
                 },
                 (player, to) -> {
+                    if (breaks[0]) {
+                        throw new IllegalStateException("no world");
+                    }
                     if (open[0]) {
                         sent.add(to.id());
                     }
@@ -144,6 +148,11 @@ class DuelServiceTest {
         assertThat(travel.travel(ANA, "town").error().code()).isEqualTo("Travel.Failed");
         assertThat(coin[0]).as("a journey that did not begin costs nothing").isEqualTo(60);
         open[0] = true;
+        breaks[0] = true;
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> travel.travel(ANA, "town"))
+                .hasMessage("no world");
+        assertThat(coin[0]).as("nor does one that broke").isEqualTo(60);
+        breaks[0] = false;
         assertThat(travel.travel(ANA, "town").isSuccess()).isTrue();
         assertThat(coin[0]).isEqualTo(10);
         assertThat(travel.travel(ANA, "town").error().code()).isEqualTo("Travel.Fee");

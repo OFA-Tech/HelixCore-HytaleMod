@@ -249,6 +249,7 @@ class EquipmentServiceTest {
         boolean[] stalled = {false};
         boolean[] raced = {false};
         List<Integer> savedWhenCharged = new ArrayList<>();
+        boolean[] unsavable = {false};
         List<String> log = new ArrayList<>();
         equipment.upgrades(
                 new StateStore<>() {
@@ -260,6 +261,9 @@ class EquipmentServiceTest {
 
                     @Override
                     public void save(PlayerId player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State state) {
+                        if (unsavable[0]) {
+                            throw new IllegalStateException("the disk broke");
+                        }
                         levels.put(player, state);
                     }
                 },
@@ -299,6 +303,12 @@ class EquipmentServiceTest {
                         List.of(),
                         List.of()));
         hand = new Stored("Sword", "{}");
+        unsavable[0] = true;
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> equipment.upgrade(ANA))
+                .hasMessage("the disk broke");
+        assertThat(coin[0]).as("paid for nothing").isEqualTo(100);
+        unsavable[0] = false;
+        savedWhenCharged.clear();
         raced[0] = true;
 
         assertThat(equipment.upgrade(ANA)).isEqualTo("Sword is being worked on.");

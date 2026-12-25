@@ -455,6 +455,101 @@ class AbilityServiceTest {
         assertThat(ran).isEmpty();
     }
 
+    private Ability offering(Runnable onUse) {
+        return new Ability("demo:offering", Activation.PRESS) {
+            @Override
+            public Optional<net.ofatech.helixcore.domain.model.ability.Cost> cost() {
+                return Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("mana", 5));
+            }
+
+            @Override
+            public List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+                return List.of(new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 1));
+            }
+
+            @Override
+            public void onUse(PlayerId player, net.ofatech.helixcore.domain.model.ability.AbilityUse use) {
+                onUse.run();
+            }
+        };
+    }
+
+    /** A bag whose takes and gives are what the test says. */
+    private static net.ofatech.helixcore.domain.ports.PlayerItems bag(
+            java.util.function.BooleanSupplier take, List<String> given) {
+        return (net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                AbilityServiceTest.class.getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "takeAll" -> take.getAsBoolean();
+                    case "giveAll" -> given.add(args[1].toString());
+                    case "count" -> 99;
+                    default -> method.getReturnType() == boolean.class ? false : Optional.empty();
+                });
+    }
+
+    @Test
+    void energyGoesBackWhenTheItemsCannotEvenBeAskedFor() {
+        abilities.inventory(bag(
+                () -> {
+                    throw new IllegalStateException("the bag broke");
+                },
+                new ArrayList<>()));
+        abilities.register(offering(() -> {}));
+        abilities.grant(ANA, "demo:offering");
+        energy.amounts.put("mana", 8.0);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> abilities.use(ANA, "demo:offering"))
+                .hasMessage("the bag broke");
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(8.0);
+    }
+
+    @Test
+    void itemsGoBackAndTheLossIsLoggedWhenTheRefundThrows() {
+        List<String> given = new ArrayList<>();
+        List<String> told = new ArrayList<>();
+        abilities.log(told::add);
+        abilities.inventory(bag(() -> true, given));
+        abilities.register(offering(() -> {}));
+        abilities.grant(ANA, "demo:offering");
+        energy.amounts.put("mana", 8.0);
+        energy.during = () -> {
+            abilities.revoke(ANA, "demo:offering");
+            energy.during = () -> {
+                throw new IllegalStateException("the world broke");
+            };
+        };
+
+        assertThat(abilities.use(ANA, "demo:offering").error().code()).isEqualTo("Ability.Interrupted");
+
+        assertThat(given).singleElement().asString().contains("bone");
+        assertThat(told).singleElement().asString().contains("could not be given back", "the world broke");
+
+        abilities.grant(ANA, "demo:offering");
+        energy.amounts.put("mana", 8.0);
+        assertThat(abilities.use(ANA, "demo:offering").isSuccess())
+                .as("a press after an interrupted one")
+                .isTrue();
+    }
+
+    @Test
+    void anAbilityThatThrowsKeepsItsCostAndEndsThePress() {
+        List<String> told = new ArrayList<>();
+        abilities.log(told::add);
+        abilities.inventory(bag(() -> true, new ArrayList<>()));
+        abilities.register(offering(() -> {
+            throw new IllegalStateException("the addon broke");
+        }));
+        abilities.grant(ANA, "demo:offering");
+        energy.amounts.put("mana", 20.0);
+
+        assertThat(abilities.use(ANA, "demo:offering").isSuccess()).isTrue();
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(15.0);
+        assertThat(told).singleElement().asString().contains("demo:offering", "the addon broke");
+    }
+
     private static final class FakeEnergy implements Energy {
 
         final Map<String, Double> amounts = new HashMap<>();
