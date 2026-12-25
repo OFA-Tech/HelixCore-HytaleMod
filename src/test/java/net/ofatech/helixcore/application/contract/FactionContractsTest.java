@@ -86,4 +86,146 @@ class FactionContractsTest {
                         .code())
                 .isEqualTo("Contract.SameFaction");
     }
+
+    private static final net.ofatech.controlcore.domain.model.PlayerId EVE =
+            net.ofatech.controlcore.domain.model.PlayerId.of(new java.util.UUID(0, 5));
+
+    private String eves() {
+        world.groups.load(EVE);
+        return world.groups.create(EVE, "clan", "Eve Clan").value().id();
+    }
+
+    private void peace(
+            net.ofatech.controlcore.domain.model.PlayerId one,
+            String ones,
+            net.ofatech.controlcore.domain.model.PlayerId other,
+            String others) {
+        Contract.Offer offer =
+                new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, java.util.List.of(), "", 0, 7);
+        world.contracts.offer(one, ones, others, offer).value();
+        world.contracts.sign(one, ones, world.latest().id()).value();
+        world.contracts.sign(other, others, world.latest().id()).value();
+    }
+
+    @Test
+    void contractsThatCannotBeReadStopJoining() {
+        factions.invite(ANA, world.ana, world.bo, "Pact").value();
+        world.store.unread = true;
+
+        assertThat(factions.accept(BO, world.bo, world.ana).error().code()).isEqualTo("Faction.ContractsUnread");
+    }
+
+    @Test
+    void contractsThatCannotBeReadStopAFactionsWarButNotALoneGroups() {
+        String eve = eves();
+        pact(world.bo, BO);
+        world.store.unread = true;
+
+        assertThat(world.groups.war(ANA, world.ana, world.cy).error().code()).isEqualTo("Faction.ContractsUnread");
+        assertThat(world.groups.war(CY, world.cy, eve).isSuccess()).isTrue();
+    }
+
+    @Test
+    void theAdminIsToldADamagedEntryMayBeAMissingDeal() {
+        world.store.damaged = 1;
+
+        assertThat(world.admin.damaged()).contains("faction");
+    }
+
+    @Test
+    void aGroupWhoseFactionCannotBeReadGetsNoContract() {
+        world.groupStore.heldBack.add(world.bo);
+
+        assertThat(world.contracts
+                        .offer(ANA, world.ana, world.bo, hired(world.cy))
+                        .error()
+                        .code())
+                .isEqualTo("Faction.Damaged");
+        assertThat(world.contracts
+                        .offer(BO, world.bo, world.ana, hired(world.cy))
+                        .error()
+                        .code())
+                .isEqualTo("Faction.Damaged");
+        assertThat(world.contracts
+                        .offer(ANA, world.ana, world.cy, hired(world.bo))
+                        .error()
+                        .code())
+                .isEqualTo("Faction.Damaged");
+    }
+
+    @Test
+    void anOfferMadeBeforeTheFactionBrokeCannotBeSigned() {
+        world.peace("", "");
+        world.groupStore.heldBack.add(world.bo);
+
+        assertThat(world.contracts
+                        .sign(BO, world.bo, world.latest().id())
+                        .error()
+                        .code())
+                .isEqualTo("Faction.Damaged");
+    }
+
+    @Test
+    void theRulesContractsSetCannotBeReplaced() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> world.groups.warBar((one, other) -> java.util.Optional.empty()))
+                .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> world.groups.joinBar(parts -> java.util.Optional.empty()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aWarIsRefusedOverTheDealOfATargetsMemberThatDoesNotLead() {
+        String eve = eves();
+        factions.invite(ANA, world.ana, world.cy, "Pact").value();
+        factions.accept(CY, world.cy, world.ana).value();
+        factions.invite(BO, world.bo, eve, "Coven").value();
+        factions.accept(EVE, eve, world.bo).value();
+        peace(CY, world.cy, EVE, eve);
+
+        assertThat(world.groups.war(ANA, world.ana, world.bo).error().code()).isEqualTo("Faction.NonAggression");
+    }
+
+    @Test
+    void theLeadingGroupPaysWhenTheFactionBreaksItsOwnDeal() {
+        world.signedPeace();
+        pact(world.cy, CY);
+
+        world.groups.war(ANA, world.ana, world.bo).value();
+        world.contracts.tick();
+
+        assertThat(world.latest().history().getLast().text()).startsWith("Ana Clan broke it by declaring war");
+    }
+
+    @Test
+    void aThirdGroupCannotJoinOverAContractWithAMemberThatDoesNotLead() {
+        String eve = eves();
+        pact(world.bo, BO);
+        world.contracts.offer(BO, world.bo, eve, hired(world.cy)).value();
+        factions.invite(ANA, world.ana, eve, "").value();
+
+        assertThat(factions.accept(EVE, eve, world.ana).error().code()).isEqualTo("Faction.HiredFighters");
+    }
+
+    @Test
+    void aSignedContractForHiredFightersKeepsItsSidesApartToo() {
+        world.contracts.offer(ANA, world.ana, world.bo, hired(world.cy)).value();
+        world.holds(ANA, "Gold", 10);
+        world.contracts.handIn(ANA, world.ana, world.latest().id()).join().value();
+        world.contracts.sign(ANA, world.ana, world.latest().id()).value();
+        world.contracts.sign(BO, world.bo, world.latest().id()).value();
+        assertThat(world.latest().state()).isEqualTo(Contract.State.SIGNED);
+        factions.invite(ANA, world.ana, world.bo, "Pact").value();
+
+        assertThat(factions.accept(BO, world.bo, world.ana).error().code()).isEqualTo("Faction.HiredFighters");
+    }
+
+    @Test
+    void theFightersAndTheirTargetCannotComeTogether() {
+        world.contracts.offer(ANA, world.ana, world.bo, hired(world.cy)).value();
+        factions.invite(BO, world.bo, world.cy, "Pact").value();
+
+        assertThat(factions.accept(CY, world.cy, world.bo).error().code()).isEqualTo("Faction.HiredFighters");
+    }
 }

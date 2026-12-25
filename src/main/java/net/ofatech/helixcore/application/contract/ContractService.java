@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -89,6 +90,7 @@ public final class ContractService implements ContractsApi {
     private final AtomicBoolean full = new AtomicBoolean();
     private final Set<String> failed = ConcurrentHashMap.newKeySet();
     private volatile Executor counter = Runnable::run;
+    private volatile SavedContracts writing;
     private final List<Consumer<Change>> listeners = new CopyOnWriteArrayList<>();
     private volatile ContractRules rules = ContractRules.DEFAULT;
     private volatile Executor announcer = Runnable::run;
@@ -148,14 +150,15 @@ public final class ContractService implements ContractsApi {
         this.clock = clock;
         this.duelling = duelling;
         this.saved = store.load();
-        groups.warBar(this::warBarred);
-        groups.joinBar(this::joinBarred);
     }
 
     // A faction's war may not break the deal of a member group that did not decide it. Reads without this lock:
     // the group service asks under its own.
-    private Optional<Error> warBarred(String groupId, String otherGroupId) {
+    public Optional<Error> warBarred(String groupId, String otherGroupId) {
         Set<String> ours = idsOf(groups.sideId(groupId));
+        if (store.unread() && ours.size() > 1) {
+            return Optional.of(unreadContracts());
+        }
         ours.remove(groupId);
         Set<String> theirs = idsOf(groups.sideId(otherGroupId));
         boolean bound = saved.contracts().stream()
@@ -175,7 +178,10 @@ public final class ContractService implements ContractsApi {
     }
 
     // Hired fighters need their two groups and their target on different sides.
-    private Optional<Error> joinBarred(List<Set<String>> parts) {
+    public Optional<Error> joinBarred(List<Set<String>> parts) {
+        if (store.unread()) {
+            return Optional.of(unreadContracts());
+        }
         boolean meet = saved.contracts().stream()
                 .filter(contract -> contract.open() && contract.offer().term().equals(Contract.HIRED_FIGHTERS))
                 .map(ContractService::groupsOf)
@@ -235,6 +241,10 @@ public final class ContractService implements ContractsApi {
                 && groups.find(offer.targetGroupId()).isEmpty()) {
             return Result.failure(Error.notFound("Group.NotFound", "There is no such group to fight."));
         }
+        Optional<Error> damaged = groups.damaged(groupId, otherGroupId, offer.targetGroupId());
+        if (damaged.isPresent()) {
+            return Result.failure(damaged.get());
+        }
         if (offer.term().equals(Contract.HIRED_FIGHTERS)
                 && Stream.of(groupId, otherGroupId, offer.targetGroupId())
                                 .map(groups::sideId)
@@ -293,7 +303,11 @@ public final class ContractService implements ContractsApi {
 
     @Override
     public Result<Contract> sign(PlayerId player, String groupId, String contractId) {
-        return asMember(player, groupId, known -> sign(known, groupId, contractId));
+        Optional<Error> damaged = find(contractId)
+                .flatMap(contract -> groups.damaged(groupsOf(contract).toArray(String[]::new)));
+        return damaged.isPresent()
+                ? Result.failure(damaged.get())
+                : asMember(player, groupId, known -> sign(known, groupId, contractId));
     }
 
     private Result<Contract> sign(Known known, String groupId, String contractId) {
@@ -566,7 +580,11 @@ public final class ContractService implements ContractsApi {
 
     // Read without the lock: the thread that reports a kill never waits for a save.
     private boolean underContract(String groupId) {
-        return saved.contracts().stream()
+        // What is being written is read first: it is cleared only after saved holds it.
+        SavedContracts next = writing;
+        return Stream.of(next, saved)
+                .filter(Objects::nonNull)
+                .flatMap(all -> all.contracts().stream())
                 .anyMatch(contract -> contract.state() == State.SIGNED
                         && contract.sideOf(groupId).isPresent());
     }
@@ -660,12 +678,17 @@ public final class ContractService implements ContractsApi {
     /** Called every few seconds: ends what is over. What cannot be saved is tried again the next time. */
     public void tick() {
         fights.tidy(now());
-        judge(known());
+        // Read first: a group that ends after this may not be among what is judged.
+        Set<String> ended = groups.ended();
+        if (judge(known())) {
+            groups.forgetOwners(ended);
+        }
     }
 
-    private synchronized void judge(Known known) {
+    /** @return whether what was found out about the groups is now saved */
+    private synchronized boolean judge(Known known) {
         if (!countKills()) {
-            return;
+            return false;
         }
         long now = now();
         SavedContracts next = saved;
@@ -708,9 +731,7 @@ public final class ContractService implements ContractsApi {
                     }
                 })
                 .toList());
-        if (!next.equals(saved)) {
-            commit(next, news);
-        }
+        return next.equals(saved) || commit(next, news);
     }
 
     // How the contract is over at that second; empty while it is not.
@@ -925,10 +946,15 @@ public final class ContractService implements ContractsApi {
 
     // Nothing counts before it is on disk.
     private boolean commit(SavedContracts next, List<Change> news) {
-        if (!store.save(next)) {
-            return false;
+        writing = next;
+        try {
+            if (!store.save(next)) {
+                return false;
+            }
+            saved = next;
+        } finally {
+            writing = null;
         }
-        saved = next;
         for (Change change : news) {
             try {
                 announcer.execute(() -> hear(change));
@@ -993,6 +1019,12 @@ public final class ContractService implements ContractsApi {
 
     private static Error atWar() {
         return Error.validation("Contract.AtWar", "The groups are at war. They need peace first.");
+    }
+
+    private static Error unreadContracts() {
+        return Error.conflict(
+                "Faction.ContractsUnread",
+                "The server cannot read its contracts, so a faction cannot do this until an admin repairs them.");
     }
 
     private static Error tooMany() {

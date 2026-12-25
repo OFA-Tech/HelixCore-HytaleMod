@@ -145,4 +145,33 @@ class ContractLimitsTest {
         assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(DEE.value())))
                 .hasSize(1);
     }
+
+    @Test
+    void whoLedAGroupThatEndedIsForgottenOnceTheContractsKnow() {
+        world.signedPeace();
+        world.groups.disband(ANA, world.ana).value();
+        world.groups.disband(ContractWorld.CY, world.cy).value();
+        world.contracts.tick();
+
+        assertThat(world.groups.lastOwner(world.ana)).isEmpty();
+        assertThat(world.groups.lastOwner(world.cy)).as("no contract at all").isEmpty();
+        assertThat(world.latest().history().getLast().text()).contains("disbanding");
+    }
+
+    @Test
+    void aKillWhileTheSigningIsBeingWrittenIsCounted() {
+        List<Runnable> counting = new java.util.ArrayList<>();
+        world.contracts.countsOn(counting::add);
+        anaOffersBo();
+        world.contracts.sign(ANA, world.ana, world.latest().id()).value();
+        world.store.whileSaving = () -> {
+            world.store.whileSaving = () -> {};
+            world.contracts.killed(ANA, BO);
+        };
+
+        world.contracts.sign(BO, world.bo, world.latest().id()).value();
+        List.copyOf(counting).forEach(Runnable::run);
+
+        assertThat(world.latest().history().getLast().text()).contains("killing a member of Bo Clan");
+    }
 }

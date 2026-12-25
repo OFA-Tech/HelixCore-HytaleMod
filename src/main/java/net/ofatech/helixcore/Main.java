@@ -1529,6 +1529,8 @@ public final class Main extends JavaPlugin {
                 groups,
                 clock,
                 (one, other) -> duels.opponent(one).filter(other::equals).isPresent());
+        groups.warBar(contracts::warBarred);
+        groups.joinBar(contracts::joinBarred);
         contracts.announce(news, errors);
         contracts.countsOn(Thread::startVirtualThread);
         contracts.rules(new ContractSettings(controlCore.settings()));

@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.group;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +34,10 @@ final class Factions implements FactionsApi {
      *
      * @return a line for each group and faction left out
      */
-    List<String> load(List<Faction> saved) {
+    Loaded load(List<Faction> saved) {
         List<String> left = new ArrayList<>();
+        Map<String, String> heirs = new HashMap<>();
+        List<Faction> stranded = new ArrayList<>();
         for (Faction faction : saved) {
             List<String> gone = new ArrayList<>();
             for (String id : faction.joined().keySet()) {
@@ -45,8 +48,18 @@ final class Factions implements FactionsApi {
                             + (missing ? "no longer exists." : "is already in another faction."));
                 }
             }
+            Optional<String> heir = faction.joined().keySet().stream()
+                    .filter(id -> !gone.contains(id))
+                    .findFirst();
+            if (heir.isEmpty()) {
+                left.add("Set aside the saved faction " + faction.name()
+                        + ": no group of it is left; it stays in the file.");
+                stranded.add(faction);
+                continue;
+            }
             if (faction.joined().size() - gone.size() < 2) {
                 left.add("Left out the saved faction " + faction.name() + ": it has fewer than two groups.");
+                heirs.put(faction.id(), heir.get());
                 continue;
             }
             for (String id : gone) {
@@ -54,8 +67,13 @@ final class Factions implements FactionsApi {
             }
             all.put(faction.id(), faction);
         }
-        return left;
+        return new Loaded(left, heirs, stranded);
     }
+
+    /**
+     * @param heirs the group that takes over, by the id of a faction that has only it left
+     */
+    record Loaded(List<String> said, Map<String, String> heirs, List<Faction> stranded) {}
 
     boolean named(String name) {
         return all.values().stream().anyMatch(faction -> faction.name().equalsIgnoreCase(name));
@@ -241,6 +259,7 @@ final class Factions implements FactionsApi {
                 return Result.failure(Error.notFound("Faction.NotFound", "There is no such faction."));
             }
             ended(faction, "", "");
+            groups.settleWaiting();
             groups.changedFactions();
             return Result.success(faction);
         }
@@ -319,11 +338,7 @@ final class Factions implements FactionsApi {
             return Optional.of(
                     Error.validation("Faction.TypeCannotJoin", "Only groups that can go to war can be in a faction."));
         }
-        if (groups.heldBack(one.id()) || groups.heldBack(other.id())) {
-            return Optional.of(Error.conflict(
-                    "Faction.Damaged", "A group's saved faction cannot be read; an admin must repair it first."));
-        }
-        return Optional.empty();
+        return groups.damaged(one.id(), other.id());
     }
 
     private static Error alreadyIn() {

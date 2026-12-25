@@ -110,6 +110,7 @@ public final class ContractWorld {
     /** The toasts, written the same way. */
     public final List<String> toasts = new ArrayList<>();
 
+    public final MemoryGroupStore groupStore = new MemoryGroupStore();
     public final GroupService groups;
     public final ContractService contracts;
     public final ContractWords words;
@@ -129,8 +130,7 @@ public final class ContractWorld {
     public ContractWorld() {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
-        groups = new GroupService(
-                TestTables.fresh(), new MemoryGroupStore(), powers, (center, others, radius) -> Set.of(), clock);
+        groups = new GroupService(TestTables.fresh(), groupStore, powers, (center, others, radius) -> Set.of(), clock);
         groups.register(
                 new Group.Type("clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, Map.of()));
         List.of(ANA, BO, CY, DEE).forEach(groups::load);
@@ -140,6 +140,8 @@ public final class ContractWorld {
         groups.invite(ANA, ana, DEE);
         groups.accept(DEE, ana);
         contracts = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
+        groups.warBar(contracts::warBarred);
+        groups.joinBar(contracts::joinBarred);
         contracts.rules(new ContractRules() {
             @Override
             public int offerDays() {

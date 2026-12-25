@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.group;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -24,6 +25,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -116,6 +118,12 @@ public final class GroupService implements GroupsApi {
     /** What loading left out, until there is somewhere to say it. */
     private List<String> leftOut;
 
+    private boolean warBarSet;
+    private boolean joinBarSet;
+    // Factions of which no group is left, and their relationships: kept in the file for a repair.
+    private final List<Faction> stranded = new ArrayList<>();
+    private final List<Relation> strandedRelations = new ArrayList<>();
+
     /**
      * @param store where groups are kept between server runs; read once, here
      * @param powers where perks give what they give
@@ -134,16 +142,24 @@ public final class GroupService implements GroupsApi {
         long loaded = clock.instant().getEpochSecond();
         SavedGroups saved = store.load();
         saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
-        leftOut = factions.load(saved.factions());
+        Factions.Loaded factionsLoaded = factions.load(saved.factions());
+        leftOut = factionsLoaded.said();
+        Map<String, String> heirs = factionsLoaded.heirs();
+        stranded.addAll(factionsLoaded.stranded());
+        stranded.forEach(faction -> saved.relations().stream()
+                .filter(relation -> relation.has(faction.id()))
+                .forEach(strandedRelations::add));
         relations = new Relations(saved.relations().stream()
-                .filter(relation -> isSide(relation.first()) && isSide(relation.second()))
+                .filter(relation -> (isSide(relation.first()) || heirs.containsKey(relation.first()))
+                        && (isSide(relation.second()) || heirs.containsKey(relation.second())))
                 .toList());
         // A war whose warning ended while the server was off is not news.
+        waiting.putAll(saved.waiting());
         fighting = wars().stream()
                 .filter(war -> war.fighting(loaded))
                 .map(Relation::id)
                 .collect(Collectors.toSet());
-        waiting.putAll(saved.waiting());
+        heirs.forEach(this::factionEnded);
         settleWaiting();
         // Nobody is listening yet.
         news.clear();
@@ -562,6 +578,10 @@ public final class GroupService implements GroupsApi {
      * @param bar why a group's side may not declare war on another group's side, asked under this service's lock
      */
     public synchronized void warBar(BiFunction<String, String, Optional<Error>> bar) {
+        if (warBarSet) {
+            throw new IllegalStateException("The contracts set this rule already");
+        }
+        warBarSet = true;
         warBar = Guard.notNull(bar, "bar");
     }
 
@@ -570,6 +590,10 @@ public final class GroupService implements GroupsApi {
      *     already in it, and the ones joining; asked under this service's lock
      */
     public synchronized void joinBar(Function<List<Set<String>>, Optional<Error>> bar) {
+        if (joinBarSet) {
+            throw new IllegalStateException("The contracts set this rule already");
+        }
+        joinBarSet = true;
         joinBar = Guard.notNull(bar, "bar");
     }
 
@@ -614,8 +638,12 @@ public final class GroupService implements GroupsApi {
                 || groups.values().stream().anyMatch(group -> group.name().equalsIgnoreCase(name));
     }
 
-    boolean heldBack(String groupId) {
-        return store.heldBack(groupId);
+    /** @return why nothing new can be started with these, when one's saved faction cannot be read */
+    public Optional<Error> damaged(String... groupIds) {
+        return Arrays.stream(groupIds).anyMatch(store::heldBack)
+                ? Optional.of(Error.conflict(
+                        "Faction.Damaged", "A group's saved faction cannot be read; an admin must repair it first."))
+                : Optional.empty();
     }
 
     /** Saves a change to the factions and then tells of it. */
@@ -921,7 +949,7 @@ public final class GroupService implements GroupsApi {
     }
 
     // Gives a main group to everyone whose wars have all ended, and forgets what no longer matters.
-    private boolean settleWaiting() {
+    boolean settleWaiting() {
         Set<String> running = wars().stream().map(Relation::id).collect(Collectors.toSet());
         boolean changed = false;
         for (Map.Entry<UUID, Waiting> entry : Map.copyOf(waiting).entrySet()) {
@@ -1093,6 +1121,10 @@ public final class GroupService implements GroupsApi {
         if (theirs == null) {
             return Result.failure(noSuchGroup());
         }
+        Optional<Error> damaged = damaged(groupId, otherGroupId);
+        if (damaged.isPresent()) {
+            return Result.failure(damaged.get());
+        }
         return sideId(groupId).equals(sideId(otherGroupId))
                 ? Result.failure(Error.validation("Group.SameSide", "Your groups are on the same side."))
                 : Result.success(theirs);
@@ -1152,6 +1184,16 @@ public final class GroupService implements GroupsApi {
     /** Who led a group that ended since the start, so what it was owed can still reach them. */
     public synchronized Optional<UUID> lastOwner(String groupId) {
         return Optional.ofNullable(lastOwners.get(groupId));
+    }
+
+    /** @return the groups whose last owner is still remembered */
+    public synchronized Set<String> ended() {
+        return Set.copyOf(lastOwners.keySet());
+    }
+
+    /** Called by the contracts once theirs are up to date. */
+    public synchronized void forgetOwners(Set<String> groupIds) {
+        groupIds.forEach(lastOwners::remove);
     }
 
     @Override
@@ -1695,7 +1737,12 @@ public final class GroupService implements GroupsApi {
     }
 
     private void save() {
-        store.save(new SavedGroups(List.copyOf(groups.values()), relations.all(), waiting, factions.all()));
+        store.save(new SavedGroups(
+                List.copyOf(groups.values()),
+                Stream.concat(relations.all().stream(), strandedRelations.stream())
+                        .toList(),
+                waiting,
+                Stream.concat(factions.all().stream(), stranded.stream()).toList()));
     }
 
     private boolean fits(Group.Perk perk, Group group) {

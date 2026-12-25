@@ -35,6 +35,7 @@ public final class JsonContractStore implements ContractStore {
 
     private boolean failureTold;
     private volatile boolean kept = true;
+    private volatile boolean unread;
 
     /**
      * @param save the saved contracts
@@ -56,6 +57,7 @@ public final class JsonContractStore implements ContractStore {
             case NEWER, UPGRADE_FAILED, UNREADABLE -> false;
             default -> true;
         };
+        unread = !kept || save.state() == Save.State.DAMAGED;
         if (json.isEmpty()) {
             return SavedContracts.EMPTY;
         }
@@ -73,6 +75,7 @@ public final class JsonContractStore implements ContractStore {
             moves = all.has("moves") ? all.getAsJsonArray("moves") : new JsonArray();
             lastMove = all.has("lastMove") ? all.get("lastMove").getAsLong() : 0;
         } catch (RuntimeException e) {
+            unread = true;
             SafeFile.keepBroken(file, e);
             errors.accept("Could not read the contracts in " + file + "; starting with none", e);
             return SavedContracts.EMPTY;
@@ -124,6 +127,11 @@ public final class JsonContractStore implements ContractStore {
     @Override
     public synchronized int damaged() {
         return damaged.values().stream().mapToInt(List::size).sum();
+    }
+
+    @Override
+    public boolean unread() {
+        return unread;
     }
 
     @Override

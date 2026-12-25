@@ -25,4 +25,11 @@ public interface ContractStore {
      * @return how many saved entries could not be read; they stay in the file and nothing uses them
      */
     int damaged();
+
+    /**
+     * @return whether what was saved could not be read at all, so contracts may be missing
+     */
+    default boolean unread() {
+        return false;
+    }
 }

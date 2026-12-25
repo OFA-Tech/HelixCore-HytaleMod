@@ -336,4 +336,41 @@ class FactionTest {
         assertThat(factions.invite(ANA, ana, bo, "Pact").error().code()).isEqualTo("Faction.Damaged");
         assertThat(factions.invite(BO, bo, ana, "Pact").error().code()).isEqualTo("Faction.Damaged");
     }
+
+    @Test
+    void theOneGroupLeftInASavedFactionTakesOverItsWars() {
+        pact();
+        groups.war(CY, cy, ana).value();
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                store.saved.groups().stream().filter(g -> !g.id().equals(bo)).toList(),
+                store.saved.relations(),
+                Map.of(),
+                store.saved.factions());
+
+        GroupService restarted = start();
+
+        assertThat(restarted.wars()).singleElement().satisfies(war -> {
+            assertThat(war.has(ana)).isTrue();
+            assertThat(war.has(cy)).isTrue();
+        });
+    }
+
+    @Test
+    void aSavedFactionWithNoGroupLeftStaysInTheSaveWithItsWars() {
+        Faction pact = pact();
+        groups.war(CY, cy, ana).value();
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                store.saved.groups().stream().filter(g -> g.id().equals(cy)).toList(),
+                store.saved.relations(),
+                Map.of(),
+                store.saved.factions());
+
+        GroupService restarted = start();
+        restarted.create(DEE, "clan", "Dee Clan").value();
+
+        assertThat(restarted.wars()).isEmpty();
+        assertThat(restarted.factions().all()).isEmpty();
+        assertThat(store.saved.factions()).containsExactly(pact);
+        assertThat(store.saved.relations()).anyMatch(war -> war.has(pact.id()));
+    }
 }

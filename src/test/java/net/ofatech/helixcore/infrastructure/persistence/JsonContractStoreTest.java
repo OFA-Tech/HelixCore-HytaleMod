@@ -259,4 +259,16 @@ class JsonContractStoreTest {
                     .anyMatch(name -> name.startsWith("contracts.json.broken"));
         }
     }
+
+    @Test
+    void aFileThatCannotBeReadAtAllIsSaidToBeUnreadAndAnEmptyServerIsNot() throws java.io.IOException {
+        JsonContractStore none = open();
+        none.load();
+        org.assertj.core.api.Assertions.assertThat(none.unread()).isFalse();
+
+        java.nio.file.Files.writeString(file, "not json {");
+        JsonContractStore broken = open();
+        broken.load();
+        org.assertj.core.api.Assertions.assertThat(broken.unread()).isTrue();
+    }
 }

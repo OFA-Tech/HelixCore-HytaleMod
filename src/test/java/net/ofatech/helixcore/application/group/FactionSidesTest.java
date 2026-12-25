@@ -256,4 +256,48 @@ class FactionSidesTest {
         assertThat(groups.wars()).isEmpty();
         assertThat(store.saved.relations()).isEmpty();
     }
+
+    private Faction three() {
+        pact();
+        factions.invite(ANA, ana, cy, "").value();
+        return factions.accept(CY, cy, ana).value();
+    }
+
+    @Test
+    void anAdminEndingAFactionAtWarSettlesThoseWhoWaited() {
+        Faction three = three();
+        groups.war(DEE, dee, ana).value();
+        groups.leave(BO, bo).value();
+        assertThat(groups.waiting(BO)).isPresent();
+
+        factions.end(three.id()).value();
+
+        assertThat(groups.waiting(BO)).isEmpty();
+    }
+
+    @Test
+    void atWarNobodyLeavesAFactionOfThreeButAGroupCanDisband() {
+        Faction three = three();
+        groups.war(DEE, dee, ana).value();
+
+        assertThat(factions.leave(BO, bo).error().code()).isEqualTo("Faction.AtWar");
+        assertThat(factions.leave(ANA, ana).error().code()).isEqualTo("Faction.AtWar");
+        groups.disband(BO, bo).value();
+
+        assertThat(groups.wars())
+                .singleElement()
+                .satisfies(war -> assertThat(war.has(three.id())).isTrue());
+        assertThat(groups.waiting(BO)).isPresent();
+        assertThat(factions.leave(CY, cy).error().code()).isEqualTo("Faction.AtWar");
+    }
+
+    @Test
+    void aGroupWhoseFactionCannotBeReadStartsNothingNew() {
+        store.heldBack.add(bo);
+
+        assertThat(groups.war(BO, bo, cy).error().code()).isEqualTo("Faction.Damaged");
+        assertThat(groups.war(CY, cy, bo).error().code()).isEqualTo("Faction.Damaged");
+        assertThat(groups.rival(BO, bo, cy).error().code()).isEqualTo("Faction.Damaged");
+        assertThat(groups.offer(CY, cy, bo, Relation.Kind.ALLY).error().code()).isEqualTo("Faction.Damaged");
+    }
 }

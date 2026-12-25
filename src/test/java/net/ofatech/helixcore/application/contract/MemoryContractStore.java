@@ -13,6 +13,14 @@ public final class MemoryContractStore implements ContractStore {
 
     int saves;
     public int damaged;
+    public boolean unread;
+    /** Runs while a write is under way. */
+    Runnable whileSaving = () -> {};
+
+    @Override
+    public boolean unread() {
+        return unread;
+    }
 
     @Override
     public int damaged() {
@@ -26,6 +34,7 @@ public final class MemoryContractStore implements ContractStore {
 
     @Override
     public boolean save(SavedContracts contracts) {
+        whileSaving.run();
         if (failing > 0) {
             failing--;
             return false;
