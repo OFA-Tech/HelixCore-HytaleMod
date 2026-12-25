@@ -24,10 +24,12 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -40,9 +42,11 @@ import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -574,6 +578,13 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     @Override
+    public synchronized List<Individual> ofGroup(String groupId) {
+        return records.values().stream()
+                .filter(one -> groupId != null && groupId.equals(one.group()))
+                .toList();
+    }
+
+    @Override
     public synchronized List<Individual> all() {
         return List.copyOf(records.values());
     }
@@ -684,11 +695,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (owner == null) {
             return noRecord();
         }
-        return alone(owner, turn -> {
-            Individual found = owned(owner, id);
-            if (found == null) {
-                return noRecord();
-            }
+        return handling(owner, id, (turn, found) -> {
             Optional<String> clean = Individual.clean(name);
             return clean.isEmpty() ? badName() : renamed(turn, found, clean.get());
         });
@@ -949,7 +956,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             synchronized (this) {
                 found = records.get(id);
             }
-            if (found == null || found.owner() != null) {
+            if (found == null || !found.unowned()) {
                 return noRecord();
             }
             if (!individuals.delete(id)) {
@@ -1059,29 +1066,31 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (known == null) {
             return noRecord();
         }
-        if (known.owner() == null) {
-            // Only the owner names one, so it has no name to take.
-            return Result.success(known);
-        }
-        return alone(PlayerId.of(known.owner()), turn -> {
+        Function<Turn, Result<Individual>> take = turn -> claimed(id, () -> {
             Individual found = find(id).orElse(null);
             if (found == null) {
                 return noRecord();
             }
             return confirmed == null || confirmed.equals(found.name()) ? renamed(turn, found, null) : changed();
         });
+        if (known.owner() != null) {
+            return alone(PlayerId.of(known.owner()), take);
+        }
+        // A group's creature, or nobody's: there is no player whose turn it could be.
+        Turn turn = new Turn();
+        Result<Individual> done = take.apply(turn);
+        if (turn.news != null) {
+            tell(turn.news);
+        }
+        return done;
     }
 
     @Override
     public Result<Individual> call(PlayerId owner, UUID id) {
-        return owner == null
-                ? noRecord()
-                : alone(owner, turn -> {
-                    Individual found = owned(owner, id);
-                    return found != null && found.isAdopted()
-                            ? callAdopted(turn, owner, found)
-                            : callRecord(turn, owner, id);
-                });
+        return handling(
+                owner,
+                id,
+                (turn, found) -> found.isAdopted() ? callAdopted(turn, owner, found) : callRecord(turn, owner, id));
     }
 
     private Result<Individual> callRecord(Turn turn, PlayerId owner, UUID id) {
@@ -1090,8 +1099,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         List<Summoner.Out> mine;
         Summoner.Out replaced = null;
         synchronized (this) {
-            Individual found = owned(owner, id);
-            if (found == null) {
+            // Only a summon gets here, and it has a player for an owner.
+            Individual found = records.get(id);
+            if (found == null || !owner.value().equals(found.owner())) {
                 return noRecord();
             }
             summon = found.isAdopted() ? null : summons.get(found.summonId());
@@ -1136,14 +1146,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public Result<Individual> sendAway(PlayerId owner, UUID id) {
-        if (owner == null) {
-            return noRecord();
-        }
-        return alone(owner, turn -> {
-            Individual found = owned(owner, id);
-            if (found == null) {
-                return noRecord();
-            }
+        return handling(owner, id, (turn, found) -> {
             if (found.isAdopted()) {
                 return sendAdoptedAway(found);
             }
@@ -1161,14 +1164,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     // For a release that was warned about: it happens only while the warning still holds.
     Result<Individual> release(PlayerId owner, UUID id, java.util.function.Predicate<Individual> asWarned) {
-        if (owner == null) {
-            return noRecord();
-        }
-        return alone(owner, turn -> {
-            Individual found = owned(owner, id);
-            if (found == null) {
-                return noRecord();
-            }
+        return handling(owner, id, (turn, found) -> {
             if (!asWarned.test(found)) {
                 return changed();
             }
@@ -1184,8 +1180,73 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 dismissBodies(found);
             }
             turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, found);
+            tellLeader(owner, found);
             return Result.success(found);
         });
+    }
+
+    /** Tells a group's leader that somebody else released one of its creatures. */
+    public interface Released {
+        void tell(PlayerId leader, PlayerId by, Individual creature);
+    }
+
+    private volatile GroupService groups;
+    private volatile Released released = (leader, by, creature) -> {};
+    // The records being changed now: a group's creature has several players who may act on it at once.
+    private final Set<UUID> handled = new HashSet<>();
+
+    /** Lets groups own creatures. */
+    public void groups(GroupService groups, Released released) {
+        this.released = released;
+        this.groups = groups;
+    }
+
+    private void tellLeader(PlayerId by, Individual gone) {
+        GroupService asked = groups;
+        if (gone.group() == null || asked == null) {
+            return;
+        }
+        asked.find(gone.group())
+                .map(group -> PlayerId.of(group.owner()))
+                .filter(leader -> !leader.equals(by))
+                .ifPresent(leader -> news.execute(() -> released.tell(leader, by, gone)));
+    }
+
+    private <T> Result<T> claimed(UUID id, Supplier<Result<T>> change) {
+        synchronized (this) {
+            if (!handled.add(id)) {
+                return busy();
+            }
+        }
+        try {
+            return change.get();
+        } finally {
+            synchronized (this) {
+                handled.remove(id);
+            }
+        }
+    }
+
+    // A change the player asks for to one record: theirs, or their group's.
+    private <T> Result<T> handling(PlayerId actor, UUID id, BiFunction<Turn, Individual, Result<T>> change) {
+        if (actor == null) {
+            return noRecord();
+        }
+        return alone(
+                actor,
+                turn -> claimed(id, () -> {
+                    Individual found = owned(actor, id);
+                    if (found == null) {
+                        return noRecord();
+                    }
+                    if (found.group() != null) {
+                        Result<?> allowed = groups.allowed(actor, found.group(), Group.Permission.CREATURES);
+                        if (!allowed.isSuccess()) {
+                            return Result.failure(allowed.error());
+                        }
+                    }
+                    return change.apply(turn, found);
+                }));
     }
 
     // One change at a time for each player. Mods hear of it once the turn is over, so that they may act on it.
@@ -1193,8 +1254,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         Turn turn = new Turn();
         synchronized (this) {
             if (turns.putIfAbsent(Guard.notNull(owner, "player"), turn) != null) {
-                return Result.failure(Error.conflict(
-                        "Summon.Busy", Text.key("helixcore.refusal.summon_busy", "Your summons are busy. Try again.")));
+                return busy();
             }
         }
         Result<T> result;
@@ -1210,6 +1270,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             tell(turn.news);
         }
         return result;
+    }
+
+    private static <T> Result<T> busy() {
+        return Result.failure(Error.conflict(
+                "Summon.Busy", Text.key("helixcore.refusal.summon_busy", "Your summons are busy. Try again.")));
     }
 
     private synchronized void cancel(PlayerId owner) {
@@ -1275,9 +1340,19 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         return Result.success(next);
     }
 
-    private synchronized Individual owned(PlayerId owner, UUID id) {
-        Individual found = records.get(id);
-        return owner != null && found != null && owner.value().equals(found.owner()) ? found : null;
+    // Theirs, or of a group they are in. Never under the monitor: the groups have their own lock.
+    private Individual owned(PlayerId owner, UUID id) {
+        Individual found = find(id).orElse(null);
+        GroupService asked = groups;
+        if (found == null || owner == null) {
+            return null;
+        }
+        boolean member = found.group() != null
+                && asked != null
+                && asked.find(found.group())
+                        .map(group -> group.ranks().containsKey(owner.value()))
+                        .orElse(false);
+        return member || owner.value().equals(found.owner()) ? found : null;
     }
 
     private void tell(IndividualsApi.Change change) {

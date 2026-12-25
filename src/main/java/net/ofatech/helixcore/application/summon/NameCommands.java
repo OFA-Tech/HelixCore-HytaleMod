@@ -404,7 +404,7 @@ public final class NameCommands {
     /** For admins: the adopted creatures that nobody owns, which are the ones they can release. */
     public String adoptedList(PlayerId admin) {
         String all = summons.all().stream()
-                .filter(one -> one.isAdopted() && one.owner() == null)
+                .filter(one -> one.isAdopted() && one.unowned())
                 .map(one -> listed(admin, one))
                 .collect(Collectors.joining(" "));
         return all.isEmpty()
@@ -413,6 +413,13 @@ public final class NameCommands {
     }
 
     /** For admins: what releasing an ownerless creature does. */
+    public String releasedNotice(PlayerId leader, String by, Individual creature) {
+        return say(
+                leader,
+                Text.key("helixcore.creature.released_by", "{player} released your group's {creature}.")
+                        .with("player", by, "creature", shown(leader, creature)));
+    }
+
     public String unownedWarning(PlayerId admin, Individual found) {
         return say(
                 admin,
@@ -501,7 +508,7 @@ public final class NameCommands {
     private List<Individual> meant(PlayerId owner, String wanted) {
         List<Individual> theirs = owner != null
                 ? summons.of(owner)
-                : summons.all().stream().filter(one -> one.owner() == null).toList();
+                : summons.all().stream().filter(Individual::unowned).toList();
         return theirs.stream()
                 .filter(one -> wanted.equalsIgnoreCase(one.name())
                         // The label of one without a name ends in the start of its id.

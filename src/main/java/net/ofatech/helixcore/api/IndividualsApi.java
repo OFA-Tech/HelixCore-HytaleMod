@@ -23,6 +23,9 @@ public interface IndividualsApi {
 
     List<Individual> of(PlayerId owner);
 
+    /** The creatures a group owns. */
+    List<Individual> ofGroup(String groupId);
+
     /** Every record there is, for admins. */
     List<Individual> all();
 

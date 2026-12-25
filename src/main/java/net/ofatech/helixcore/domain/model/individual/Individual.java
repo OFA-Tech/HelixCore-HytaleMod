@@ -156,6 +156,11 @@ public record Individual(
         return new Individual(id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields);
     }
 
+    /** Neither a player nor a group owns it. */
+    public boolean unowned() {
+        return owner == null && group == null;
+    }
+
     /** The same record owned by a group, and by no player. */
     public Individual heldBy(String nextGroup, UUID nextHeir) {
         return new Individual(

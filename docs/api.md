@@ -202,6 +202,10 @@ check that the record is the owner's you pass, not who is asking: your mod check
 right, because your mod is trusted: that includes `all`, `adopt`, `releaseUnowned` and `resetName`, which the
 commands give to admins only. The server log says which class called `resetName`.
 
+A group may own an adopted creature: `group()` is its id, `owner()` is null, and `ofGroup(groupId)` lists them.
+`rename`, `call`, `sendAway` and `release` take the acting player, who needs the group's `CREATURES` permission; a
+release by anyone but the leader tells the leader.
+
 ## Instances
 
 The `EnterInstance` action sends a player into a new copy of one of the game's instance worlds (a folder under

@@ -21,6 +21,7 @@ import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
@@ -684,5 +685,117 @@ class AdoptedCreatureTest {
         start();
 
         assertThat(summons.adoptedArrived(one.body(), one.id(), "caves")).isEqualTo(SummonService.Fate.KEEP);
+    }
+
+    private static final PlayerId CY = PlayerId.of(UUID.randomUUID());
+    private static final PlayerId DI = PlayerId.of(UUID.randomUUID());
+
+    private final List<String> told = new ArrayList<>();
+    private net.ofatech.helixcore.application.group.GroupService groups;
+    private String clan;
+
+    // Ana leads, Bo holds CREATURES, Cy is a plain member, Di is outside. The boar is the clan's.
+    private Individual held() {
+        var powers = (net.ofatech.helixcore.api.PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
+                (proxy, method, args) -> null);
+        groups = new net.ofatech.helixcore.application.group.GroupService(
+                TestTables.fresh(), new net.ofatech.helixcore.application.group.MemoryGroupStore(), powers);
+        groups.register(new Group.Type(
+                "clan",
+                "Clan",
+                0,
+                List.of("member", "officer", "chief"),
+                false,
+                true,
+                0,
+                1,
+                false,
+                Map.of(Group.Permission.CREATURES, "officer", Group.Permission.INVITE, "chief")));
+        clan = groups.create(ANA, "clan", "Red Clan").value().id();
+        for (PlayerId member : List.of(BO, CY)) {
+            groups.invite(ANA, clan, member);
+            groups.accept(member, clan);
+        }
+        groups.promote(ANA, clan, BO, true);
+        Individual held = summons.adopt(boar(), null).value().heldBy(clan, ANA.value());
+        files.put(held.id(), held);
+        start();
+        summons.groups(
+                groups,
+                (leader, by, creature) -> told.add(
+                        (leader.equals(ANA) ? "Ana" : "?") + " " + (by.equals(BO) ? "Bo" : "?") + " " + creature.id()));
+        return held;
+    }
+
+    @Test
+    void aHolderActsOnTheGroupsCreatureAndAMemberOrOutsiderDoesNot() {
+        Individual held = held();
+
+        for (PlayerId holder : List.of(ANA, BO)) {
+            assertThat(summons.sendAway(holder, held.id()).isSuccess()).isTrue();
+            assertThat(summons.call(holder, held.id()).isSuccess()).isTrue();
+            assertThat(summons.rename(holder, held.id(), "Tusk").isSuccess()).isTrue();
+        }
+        for (var call : List.<java.util.function.Function<PlayerId, Result<Individual>>>of(
+                player -> summons.sendAway(player, held.id()),
+                player -> summons.call(player, held.id()),
+                player -> summons.rename(player, held.id(), "Mine"),
+                player -> summons.release(player, held.id()))) {
+            assertThat(call.apply(CY).error().code()).isEqualTo("Group.NoPermission");
+            assertThat(call.apply(DI).error().code()).isEqualTo("Individual.Unknown");
+        }
+        assertThat(summons.ofGroup(clan)).extracting(Individual::name).containsExactly("Tusk");
+        assertThat(summons.of(ANA)).isEmpty();
+    }
+
+    @Test
+    void aHoldersReleaseTellsTheLeader() {
+        Individual held = held();
+
+        assertThat(summons.release(BO, held.id()).isSuccess()).isTrue();
+
+        assertThat(told).containsExactly("Ana Bo " + held.id());
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void theLeadersOwnReleaseTellsNobody() {
+        Individual held = held();
+
+        assertThat(summons.release(ANA, held.id()).isSuccess()).isTrue();
+
+        assertThat(told).isEmpty();
+    }
+
+    @Test
+    void aGroupsCreatureIsNotOneThatBelongsToNobody() {
+        Individual held = held();
+
+        assertThat(summons.releaseUnowned(held.id()).isSuccess()).isFalse();
+        assertThat(files).containsKey(held.id());
+        assertThat(names().adoptedList(ANA)).doesNotContain("Boar");
+    }
+
+    @Test
+    void anAdminTakesAGroupCreaturesNameAway() {
+        Individual held = held();
+        summons.rename(BO, held.id(), "Tusk");
+
+        assertThat(summons.resetName(held.id()).isSuccess()).isTrue();
+
+        assertThat(files.get(held.id()).name()).isNull();
+    }
+
+    @Test
+    void twoHoldersDoNotChangeOneCreatureAtOnce() {
+        Individual held = held();
+        List<String> meanwhile = new ArrayList<>();
+        duringSave = () -> meanwhile.add(summons.call(ANA, held.id()).error().code());
+
+        assertThat(summons.rename(BO, held.id(), "Tusk").isSuccess()).isTrue();
+
+        assertThat(meanwhile).containsExactly("Summon.Busy");
     }
 }

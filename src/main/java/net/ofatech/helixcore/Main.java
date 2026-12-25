@@ -2208,6 +2208,12 @@ public final class Main extends JavaPlugin {
         rivalsLater.set(rivals);
         HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors);
         summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));
+        summons.groups(
+                groups,
+                (leader, by, creature) -> notices.post(
+                        leader,
+                        HytalePlayers.words(leader, Text.key("helixcore.creature.title", "Creatures")),
+                        nameCommands.releasedNotice(leader, nameOrId(by.value()), creature)));
         getEntityStoreRegistry().registerSystem(adopted.bodies());
         getEntityStoreRegistry().registerSystem(adopted.deaths());
         RivalCommands rivalCommands = new RivalCommands(rivals, Main::nameOrId);

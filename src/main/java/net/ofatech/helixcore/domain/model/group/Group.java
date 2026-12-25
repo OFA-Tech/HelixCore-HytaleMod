@@ -179,7 +179,9 @@ public record Group(
         /** Signing contracts, once there are any. */
         CONTRACTS,
         /** Opening the group to requests, or closing it. */
-        EDIT
+        EDIT,
+        /** Renaming, calling, sending away and releasing the group's creatures. */
+        CREATURES
     }
 
     /**
