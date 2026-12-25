@@ -164,7 +164,8 @@ class RivalCommandsTest {
         assertThat(cards).hasSize(2);
         assertThat(cards.get(1).title()).isEqualTo("Grak the Tested");
         assertThat(cards.get(1).corner()).isEqualTo("Lv 8");
-        assertThat(cards.get(1).body()).isEqualTo("Example Role. Beat you again: 1. Escaped you: 0.");
+        assertThat(cards.get(1).body())
+                .isEqualTo("Example Role. Beat you again: 1. Escaped you: 0. It killed you and remembers it.");
         assertThat(cards.get(1).note()).isEqualTo("Away");
 
         rivals.known.set(0, met);
@@ -180,7 +181,8 @@ class RivalCommandsTest {
         rivals.known.set(0, burnt);
 
         assertThat(own.page(ANA).cards().get(1).body())
-                .isEqualTo("Example Role. Beat you again: 0. Escaped you: 1. Scars: Fire.");
+                .isEqualTo(
+                        "Example Role. Beat you again: 0. Escaped you: 1. Scars: Fire. It killed you and remembers it.");
 
         rivals.known.set(
                 0,
@@ -188,7 +190,11 @@ class RivalCommandsTest {
                         .out(new UUID(7, 8), 7, NOW)
                         .fought()
                         .struckDown(3, java.util.Map.of("Ice", 5.0), NOW));
-        assertThat(own.page(ANA).cards().get(1).body()).endsWith("Escaped you: 2. Scars: Fire, Ice.");
+        assertThat(own.page(ANA).cards().get(1).body())
+                .endsWith("Escaped you: 2. Scars: Fire, Ice. It killed you and remembers it.");
+
+        rivals.known.set(0, burnt.sentAfter());
+        assertThat(own.page(ANA).cards().get(1).body()).endsWith("Scars: Fire. It was set on you.");
     }
 
     @Test

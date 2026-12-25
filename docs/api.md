@@ -771,6 +771,8 @@ api.rites()
 
 Creatures that killed a player and come back for them. Nothing makes or sends one while an admin has rivals off, or for a player who refused them. `register` lets a role become a rival (never a boss or a pet: its body is taken out of the world after its kill) and `exclude` keeps one from it. `make` answers once the rival is saved, so do not wait for it on a world thread. `all`, `of`, `title`, `send`, `end`, `forget` and `onChange` read and steer them.
 
+A rival's final defeat raises the signal `rival:defeated` for its player and for those who fought or healed, before the kind's actions run, so a quest, a standing or experience can count it. A player who was paid for a rival in the last 20 hours gets neither.
+
 ```java
 api.rivals()
         .register(

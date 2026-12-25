@@ -19,6 +19,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
  * @param wins how often it killed its player since it became their rival
  * @param escapes how often it survived a killing blow
  * @param lastSeen when it was made, or last came or left
+ * @param sent whether it was set on its player rather than having killed them
  */
 public record Rival(
         UUID id,
@@ -30,6 +31,7 @@ public record Rival(
         int wins,
         int escapes,
         Instant lastSeen,
+        boolean sent,
         State state) {
 
     /** Where a rival is. */
@@ -66,7 +68,12 @@ public record Rival(
     }
 
     public static Rival made(UUID id, PlayerId player, String role, String name, int level, Instant now) {
-        return new Rival(id, player, role, name, level, List.of(), 0, 0, now, new State.Away());
+        return new Rival(id, player, role, name, level, List.of(), 0, 0, now, false, new State.Away());
+    }
+
+    /** The same rival, as one a mod or an admin set on its player: it has not killed them. */
+    public Rival sentAfter() {
+        return new Rival(id, player, role, name, level, scars, wins, escapes, lastSeen, true, state);
     }
 
     /** Its player has been warned that it will arrive. */
@@ -80,7 +87,7 @@ public record Rival(
             return this;
         }
         int fits = Math.clamp(level, playerLevel, playerLevel + LEVELS_ABOVE);
-        return new Rival(id, player, role, name, fits, scars, wins, escapes, now, new State.Out(body, false));
+        return new Rival(id, player, role, name, fits, scars, wins, escapes, now, sent, new State.Out(body, false));
     }
 
     /** Its own player fought it during this visit. */
@@ -101,7 +108,7 @@ public record Rival(
     /** It killed its player. */
     public Rival won(Instant now) {
         return state instanceof State.Out
-                ? new Rival(id, player, role, name, level + 1, scars, wins + 1, escapes, now, new State.Away())
+                ? new Rival(id, player, role, name, level + 1, scars, wins + 1, escapes, now, sent, new State.Away())
                 : this;
     }
 
@@ -126,7 +133,7 @@ public record Rival(
         wounds.entrySet().stream()
                 .max(Map.Entry.<String, Double>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
                 .ifPresent(worst -> marked.add(worst.getKey()));
-        return new Rival(id, player, role, name, level + 1, marked, wins, escapes + 1, now, new State.Away());
+        return new Rival(id, player, role, name, level + 1, marked, wins, escapes + 1, now, sent, new State.Away());
     }
 
     /** The story is over, whatever it was doing. */
@@ -135,6 +142,6 @@ public record Rival(
     }
 
     private Rival with(State next, Instant seen) {
-        return new Rival(id, player, role, name, level, scars, wins, escapes, seen, next);
+        return new Rival(id, player, role, name, level, scars, wins, escapes, seen, sent, next);
     }
 }

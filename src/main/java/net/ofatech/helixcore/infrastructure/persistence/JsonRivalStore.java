@@ -41,6 +41,7 @@ public final class JsonRivalStore implements RivalStore {
             int wins,
             int escapes,
             String lastSeen,
+            boolean sent,
             Where state,
             String arrives,
             UUID body,
@@ -116,6 +117,7 @@ public final class JsonRivalStore implements RivalStore {
                 saved.wins(),
                 saved.escapes(),
                 Instant.parse(Guard.notNull(saved.lastSeen(), "lastSeen")),
+                saved.sent(),
                 state);
     }
 
@@ -137,6 +139,7 @@ public final class JsonRivalStore implements RivalStore {
                 rival.wins(),
                 rival.escapes(),
                 rival.lastSeen().toString(),
+                rival.sent(),
                 where,
                 rival.state() instanceof State.Coming coming ? coming.arrives().toString() : null,
                 out == null ? null : out.body(),

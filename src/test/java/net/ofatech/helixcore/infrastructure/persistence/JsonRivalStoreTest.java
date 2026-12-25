@@ -54,11 +54,11 @@ class JsonRivalStoreTest {
                 .out(BODY, 7, NOW)
                 .won(NOW);
 
-        assertThat(open().save(List.of(away(1), coming, out, scarred), List.of()))
+        assertThat(open().save(List.of(away(1).sentAfter(), coming, out, scarred), List.of()))
                 .isTrue();
         saves.restart();
 
-        assertThat(open().load()).containsExactly(away(1), coming, out, scarred);
+        assertThat(open().load()).containsExactly(away(1).sentAfter(), coming, out, scarred);
         assertThat(problems).isEmpty();
     }
 

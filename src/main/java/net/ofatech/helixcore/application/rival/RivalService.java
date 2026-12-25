@@ -316,8 +316,9 @@ public final class RivalService implements RivalsApi {
                 || (roll && random.nextDouble() >= kind.chance())) {
             return nothing();
         }
-        Rival made = Rival.made(
+        Rival met = Rival.made(
                 UUID.randomUUID(), player, killer.role(), name(kind, theirs), killer.level(), clock.instant());
+        Rival made = roll ? met : met.sentAfter();
         rivals.put(made.id(), made);
         becoming.add(killer.body());
         save();

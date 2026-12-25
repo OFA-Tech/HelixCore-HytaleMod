@@ -2139,19 +2139,27 @@ public final class HubTabs {
                                         Text.key("helixcore.hub.level_short", "Lv {level}")
                                                 .with("level", rival.level())),
                                 say(
-                                        player,
-                                        Text.key(
-                                                        "helixcore.hub.rival_record",
-                                                        "{role}. Beat you again: {wins}. Escaped you: {escapes}.{scars}")
-                                                .with(
-                                                        "role",
-                                                        label(rival.role()),
-                                                        "wins",
-                                                        rival.wins(),
-                                                        "escapes",
-                                                        rival.escapes(),
-                                                        "scars",
-                                                        scars)),
+                                                player,
+                                                Text.key(
+                                                                "helixcore.hub.rival_record",
+                                                                "{role}. Beat you again: {wins}. Escaped you: {escapes}.{scars}")
+                                                        .with(
+                                                                "role",
+                                                                label(rival.role()),
+                                                                "wins",
+                                                                rival.wins(),
+                                                                "escapes",
+                                                                rival.escapes(),
+                                                                "scars",
+                                                                scars))
+                                        + " "
+                                        + say(
+                                                player,
+                                                rival.sent()
+                                                        ? Text.key("helixcore.hub.why_sent", "It was set on you.")
+                                                        : Text.key(
+                                                                "helixcore.hub.why_killed",
+                                                                "It killed you and remembers it.")),
                                 rival.state() instanceof Rival.State.Away ? Mark.PLAIN : Mark.LIVE,
                                 switch (rival.state()) {
                                     case Rival.State.Away away -> say(player, Text.key("helixcore.hub.away", "Away"));

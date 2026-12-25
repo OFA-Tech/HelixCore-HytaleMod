@@ -98,6 +98,7 @@ class RivalVisitTest {
                 0,
                 escapes,
                 START.minus(Duration.ofHours(20)),
+                false,
                 new State.Away());
     }
 
@@ -1100,7 +1101,7 @@ class RivalVisitTest {
                 .isEmpty();
 
         assertThat(rivals.make(PlayerId.of(wolf), BO)).isCompletedWithValue(true);
-        assertThat(rivals.of(BO)).hasSize(1);
+        assertThat(rivals.of(BO)).singleElement().extracting(Rival::sent).isEqualTo(true);
         assertThat(loaded).isEmpty();
         UUID body = arrived();
         loaded.add(body);
