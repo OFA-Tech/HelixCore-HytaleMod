@@ -120,6 +120,11 @@ public final class HubSession {
          * @return what to tell the player, such as "Bought Fangs" or why it failed
          */
         String act(PlayerId player, String action);
+
+        /** As {@link #act}, for a tab that checks once more what the pressed card showed. */
+        default String confirmed(PlayerId player, String action, String stakes) {
+            return act(player, action);
+        }
     }
 
     /** A tab as drawn in the rail. */
@@ -200,7 +205,7 @@ public final class HubSession {
             notice = "Press " + card.button() + " again to confirm.";
         } else {
             armed = "";
-            notice = chosen.act(player, action);
+            notice = chosen.confirmed(player, action, card.stakes());
         }
         return view("");
     }

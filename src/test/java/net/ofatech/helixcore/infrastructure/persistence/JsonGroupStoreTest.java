@@ -3,14 +3,25 @@ package net.ofatech.helixcore.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -21,6 +32,8 @@ import net.ofatech.helixcore.domain.model.group.Waiting;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JsonGroupStoreTest {
 
@@ -249,12 +262,159 @@ class JsonGroupStoreTest {
     }
 
     @Test
-    void aDamagedWaitingEntryIsLeftOut() {
+    void aDamagedWaitingEntryIsKeptUntilItsPlayerIsReleased() {
         saves.file(file, JsonGroupStore.FORMAT).write("""
                 {"groups":[],"waiting":{"nobody":{"wars":[]},"%1$s":7,"%2$s":{"wars":["g1|g2|5"],"chosenAt":9}}}""".formatted(ANA, BO));
 
         assertThat(store.load().waiting()).isEqualTo(Map.of(BO, new Waiting(Set.of("g1|g2|5"), 9)));
         assertThat(problems).hasSize(2);
+        assertThat(store.unreadWaiting()).containsExactly(ANA);
+        assertThat(store.namelessWaiting()).isEqualTo(1);
+
+        store.save(new SavedGroups(List.of(), List.of(), Map.of(ANA, new Waiting(Set.of("war"), 0))));
+        assertThat(file).content().contains(ANA + "\":7", "nobody");
+        store.save(SavedGroups.EMPTY);
+        assertThat(file).content().doesNotContain(ANA.toString()).contains("nobody");
+    }
+
+    @Test
+    void noQuestionWaitsForTheFileToBeWritten() throws Exception {
+        store.load();
+        var contracts = new JsonContractStore(
+                saves.file(folder.resolve("contracts.json"), JsonContractStore.FORMAT),
+                folder.resolve("contracts.json"),
+                (message, cause) -> {});
+        contracts.load();
+
+        synchronized (store) {
+            synchronized (contracts) {
+                CompletableFuture.runAsync(() -> {
+                            store.unread("g1");
+                            store.heldBack("g1");
+                            store.heldWars();
+                            store.damagedGroups();
+                            store.heldFactions();
+                            store.nameless();
+                            store.namelessWaiting();
+                            contracts.damaged();
+                        })
+                        .get(5, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    @Test
+    void everyFileThatCouldNotBeReadIsKeptAndNoneIsWrittenOver() throws IOException {
+        for (String broken : new String[] {"{ \"first\": 1 }", "{ \"second\": 2 }"}) {
+            saves.restart();
+            saves.file(file, JsonGroupStore.FORMAT).write(broken);
+            open().load();
+            open().load();
+        }
+
+        try (var files = Files.list(folder)) {
+            assertThat(files.filter(one -> one.getFileName().toString().startsWith("groups.json.broken"))
+                            .map(JsonGroupStoreTest::read))
+                    .hasSize(2)
+                    .anyMatch(copy -> copy.contains("first"))
+                    .anyMatch(copy -> copy.contains("second"));
+        }
+    }
+
+    @Test
+    void aFileWithNoCopyMadeOfItIsNotSavedOver() {
+        List<String> written = new ArrayList<>();
+        Save save = (Save) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {Save.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "read" -> Optional.of("{ broken");
+                    case "state" -> Save.State.CURRENT;
+                    default -> {
+                        written.add(method.getName());
+                        yield null;
+                    }
+                });
+        Path gone = folder.resolve("missing").resolve("x.json");
+        var groups = new JsonGroupStore(save, gone, (message, cause) -> {});
+        var contracts = new JsonContractStore(save, gone, (message, cause) -> {});
+        groups.load();
+        contracts.load();
+
+        groups.save(SavedGroups.EMPTY);
+        assertThat(contracts.save(SavedContracts.EMPTY)).isFalse();
+
+        assertThat(written).isEmpty();
+        assertThat(groups.kept()).isFalse();
+        assertThat(contracts.kept()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void anEarlierFormatIsStillRead(int version) {
+        SaveFormat earlier = SaveFormat.version(version);
+        for (int before = 0; before < version; before++) {
+            earlier = earlier.upgrade(before, old -> old);
+        }
+        SavedGroups groups = new SavedGroups(List.of(now("g1", ANA)), List.of());
+        saves.restart();
+        var writer = new JsonGroupStore(saves.file(file, earlier), file, (message, cause) -> {});
+        writer.load();
+        writer.save(groups);
+
+        assertThat(restarted().load()).isEqualTo(groups);
+        assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void someoneWithADamagedWaitingEntryWaitsForEveryWarAndIsReleasedAfterThem() throws IOException {
+        written("""
+                "relations":[{"first":"g1","second":"g2","kind":"WAR","since":8,"by":"g1","startsAt":90}],
+                "waiting":{"%s":7}""".formatted(BO));
+        GroupService groups = service();
+
+        assertThat(groups.waiting(PlayerId.of(BO))).isPresent();
+        assertThat(groups.damaged().waiting()).isZero();
+        groups.endWarByAdmin(groups.wars().getFirst().id()).value();
+
+        assertThat(groups.waiting(PlayerId.of(BO))).isEmpty();
+        assertThat(file).content().doesNotContain("\":7");
+    }
+
+    @Test
+    void aWarThatIsHeldBackStillKeepsAMemberWaiting() throws IOException {
+        written("""
+                "relations":[{"first":"g1","second":"g9","kind":"WAR","since":8,"by":"g1","startsAt":90}]""");
+        GroupService groups = service();
+
+        groups.leave(PlayerId.of(BO), "g1").value();
+
+        assertThat(groups.waiting(PlayerId.of(BO))).isPresent();
+    }
+
+    // Ana leads g1 with Bo, whose main group it is not; g9 cannot be read.
+    private void written(String more) {
+        saves.file(file, JsonGroupStore.FORMAT).write("""
+                {"groups":[
+                 {"id":"g1","name":"One","type":"party","owner":"%1$s","ranks":{"%1$s":"leader","%2$s":"member"},
+                  "mains":{"%1$s":1},"joined":{},"banned":{}},
+                 {"id":"g2","name":"Two","type":"party","owner":"%3$s","ranks":{"%3$s":"leader"},
+                  "mains":{"%3$s":1},"joined":{},"banned":{}},
+                 {"id":"g9"}],%4$s}""".formatted(ANA, BO, CY, more));
+    }
+
+    private GroupService service() {
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
+        return new GroupService(TestTables.fresh(), store = open(), powers);
+    }
+
+    private static String read(Path path) {
+        try {
+            return Files.readString(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test
@@ -381,7 +541,7 @@ class JsonGroupStoreTest {
 
         store.load();
 
-        assertThat(store.heldRelations()).containsExactly(war.id());
+        assertThat(store.heldWars()).containsEntry("g1", Set.of(war.id()));
         assertThat(store.damagedGroups()).isEqualTo(1);
         assertThat(store.heldFactions()).isZero();
         assertThat(store.nameless()).isFalse();
@@ -399,7 +559,7 @@ class JsonGroupStoreTest {
 
         assertThat(store.nameless()).isTrue();
         assertThat(loaded.relations()).isEmpty();
-        assertThat(store.heldRelations()).containsExactly(war.id());
+        assertThat(store.heldWars()).containsEntry("g1", Set.of(war.id()));
         assertThat(file).content().contains("\"g2\"");
     }
 

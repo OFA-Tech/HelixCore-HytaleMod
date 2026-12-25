@@ -553,17 +553,35 @@ class HiddenMembershipTest {
         groups.invite(ANA, lodge, CY).value();
         groups.open(ANA, lodge, true).value();
         groups.accept(BO, lodge).value();
+        groups.hide(BO, lodge, true).value();
 
         assertThat(groups.accept(CY, lodge).error().code()).isEqualTo("Group.Refused");
-        assertThat(groups.request(CY, lodge).error().code()).isEqualTo("Group.Refused");
+        assertThat(groups.request(CY, lodge).isSuccess()).isTrue();
+        assertThat(groups.answer(ANA, lodge, CY, true).error().code()).isEqualTo("Group.Full");
+        assertThat(groups.requests(ANA, lodge)).as("kept, to be approved later").containsExactly(CY);
         assertThat(groups.invite(ANA, lodge, CY).error().code()).isEqualTo("Group.Full");
         assertThat(groups.request(BO, lodge).error().code()).isEqualTo("Group.Full");
     }
 
     @Test
+    void twinGroupsWithTheSameMembersToBeSeenAnswerAnOutsiderAlike() {
+        groups.register(new Group.Type(
+                "lodge", "Lodge", 2, List.of("member", "chief"), false, true, 0, 0, true, Map.of(), true));
+        String full = groups.create(ANA, "lodge", "Full Lodge").value().id();
+        String roomy = groups.create(BO, "lodge", "Roomy Lodge").value().id();
+        groups.invite(ANA, full, BO).value();
+        groups.accept(BO, full).value();
+        groups.hide(BO, full, true).value();
+        groups.open(ANA, full, true).value();
+        groups.open(BO, roomy, true).value();
+
+        assertThat(groups.request(CY, full).isSuccess()).isTrue();
+        assertThat(groups.request(CY, roomy).isSuccess()).isTrue();
+    }
+
+    @Test
     void whoIsHiddenStaysHiddenWhenTheTypeStopsBeingSecretAndCanStillShowThemselves() {
         hideBo();
-        store.saved = store.saved;
         groups = service();
         groups.register(new Group.Type(
                 "coven", "Coven", 0, List.of("member", "chief"), false, true, 0, 0, true, Map.of(), false));
@@ -601,7 +619,7 @@ class HiddenMembershipTest {
                 List.of(pack),
                 List.of(),
                 Map.of(BO.value(), new net.ofatech.helixcore.domain.model.group.Waiting(Set.of("g1|g2|5"), 1)));
-        store.heldRelations.add("g1|g2|5");
+        store.heldWars.put("g2", Set.of("g1|g2|5"));
 
         groups = service();
         groups.tick();

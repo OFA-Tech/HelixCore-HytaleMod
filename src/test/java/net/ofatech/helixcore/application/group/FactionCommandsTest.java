@@ -219,6 +219,18 @@ class FactionCommandsTest {
     }
 
     @Test
+    void joiningWhatNoLongerHoldsShowsItAgain() {
+        commands.invite(ANA, BO, "Bo", "", "Pact");
+        String shown = commands.joining(BO, bos, anas);
+        ally(ANA, anas, CY, cys);
+
+        assertThat(commands.join(BO, bos, anas, shown)).contains("Cy Clan", "again");
+        assertThat(groups.factions().all()).isEmpty();
+        assertThat(commands.join(BO, bos, anas, commands.joining(BO, bos, anas)))
+                .isEqualTo("Bo Clan and Ana Clan founded Pact.");
+    }
+
+    @Test
     void leavingAsksAgainWhenWhatItWouldDoHasChanged() {
         pact();
         commands.leave(BO);

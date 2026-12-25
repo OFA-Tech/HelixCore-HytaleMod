@@ -121,6 +121,24 @@ class HubGroupTabTest {
         return card(player, "Leave Ana Clan");
     }
 
+    @Test
+    void aFactionIsJoinedFromTheTabOnTheSecondPress() {
+        groups.load(BO);
+        groups.register(new Group.Type(
+                "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, java.util.Map.of()));
+        String mine = groups.create(ANA, "clan", "Ana Clan").value().id();
+        String other = groups.create(BO, "clan", "Bo Clan").value().id();
+        groups.factions().invite(BO, other, mine, "Pact").value();
+        groups.select(ANA, mine);
+        var session = new HubSession(ANA, List.of(tab));
+        String join = card(ANA, "Offer: Pact").action();
+
+        session.act(join);
+        assertThat(groups.factions().all()).isEmpty();
+        session.act(join);
+        assertThat(groups.factions().all()).hasSize(1);
+    }
+
     private String press(PlayerId player, String title) {
         return tab.act(player, card(player, title).action());
     }

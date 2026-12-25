@@ -52,14 +52,14 @@ public final class MemoryGroupStore implements GroupStore {
         return kept;
     }
 
-    public final Set<String> heldRelations = new HashSet<>();
+    public final java.util.Map<String, Set<String>> heldWars = new java.util.HashMap<>();
     public int damagedGroups;
     public int heldFactions;
     public boolean nameless;
 
     @Override
-    public Set<String> heldRelations() {
-        return heldRelations;
+    public java.util.Map<String, Set<String>> heldWars() {
+        return heldWars;
     }
 
     @Override

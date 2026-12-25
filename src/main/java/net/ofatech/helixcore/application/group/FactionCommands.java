@@ -108,7 +108,9 @@ public final class FactionCommands {
             return join(player, mine, from);
         }
         String what = joining(player, mine, from);
-        return confirmed(player, "join " + mine + " " + from + " " + what) ? join(player, mine, from) : what + AGAIN;
+        return confirmed(player, "join " + mine + " " + from + " " + what)
+                ? join(player, mine, from, what)
+                : what + AGAIN;
     }
 
     /** Whether no war stands in the way of taking that offer now. */
@@ -145,6 +147,18 @@ public final class FactionCommands {
             case RIVAL -> name(groupId) + "'s rivalry with " + other;
             case WAR -> null;
         };
+    }
+
+    /** Takes the offer if it still does what was shown; otherwise shows what it would do now. */
+    public String join(PlayerId player, String groupId, String fromGroupId, String shown) {
+        synchronized (groups) {
+            String now = joining(player, groupId, fromGroupId);
+            if (mayJoin(groupId, fromGroupId) && !now.equals(shown)) {
+                confirmed(player, "join " + groupId + " " + fromGroupId + " " + now);
+                return now + AGAIN;
+            }
+            return join(player, groupId, fromGroupId);
+        }
     }
 
     public String join(PlayerId player, String groupId, String fromGroupId) {

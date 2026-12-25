@@ -116,6 +116,14 @@ class HubAllGroupsTest {
     }
 
     @Test
+    void whoIsNoAdminSeesNothingOfDamagedEntries() {
+        world.store.damaged = 2;
+        allowed = false;
+
+        assertThat(cards(CY)).isEmpty();
+    }
+
+    @Test
     void damagedCreatureRecordsAreOnTheCard() {
         lost = new net.ofatech.helixcore.api.IndividualsApi.Damaged(3, 1);
 

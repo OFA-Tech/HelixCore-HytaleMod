@@ -46,7 +46,7 @@ public interface GroupsApi {
      * @param endedGroupsWait whether any group may be among the unread ones, so none is taken to be gone and
      *     contracts of ended groups wait
      */
-    record Damaged(int groups, int factions, boolean endedGroupsWait) {}
+    record Damaged(int groups, int factions, int waiting, boolean endedGroupsWait) {}
 
     Damaged damaged();
 

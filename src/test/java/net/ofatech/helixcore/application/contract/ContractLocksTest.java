@@ -250,6 +250,22 @@ class ContractLocksTest {
     }
 
     @Test
+    void aKillJustBeforeTheLastSignatureDoesNotCountAndOneJustAfterDoes() {
+        String id =
+                world.contracts.offer(ANA, world.ana, world.bo, PEACE).value().id();
+        world.contracts.sign(ANA, world.ana, id).value();
+
+        world.contracts.killed(ANA, BO);
+        world.contracts.sign(BO, world.bo, id).value();
+        world.contracts.tick();
+        assertThat(world.latest().state()).isEqualTo(Contract.State.SIGNED);
+
+        world.contracts.killed(ANA, BO);
+        world.contracts.tick();
+        assertThat(world.latest().state()).isEqualTo(Contract.State.BROKEN);
+    }
+
+    @Test
     void aSignatureIsTimedWhenKillsStartToCount() throws InterruptedException {
         String id =
                 world.contracts.offer(ANA, world.ana, world.bo, PEACE).value().id();

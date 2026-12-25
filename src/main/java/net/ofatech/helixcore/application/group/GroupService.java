@@ -161,6 +161,14 @@ public final class GroupService implements GroupsApi {
                 .toList());
         // A war whose warning ended while the server was off is not news.
         waiting.putAll(saved.waiting());
+        // Which wars a damaged entry waited for cannot be told, so it waits for all there are.
+        Set<String> every = Stream.concat(
+                        Stream.concat(relations.all().stream(), strandedRelations.stream())
+                                .filter(relation -> relation.kind() == Relation.Kind.WAR)
+                                .map(Relation::id),
+                        store.heldWars().values().stream().flatMap(Set::stream))
+                .collect(Collectors.toSet());
+        store.unreadWaiting().forEach(player -> waiting.put(player, new Waiting(every, 0)));
         fighting = wars().stream()
                 .filter(war -> war.fighting(loaded))
                 .map(Relation::id)
@@ -359,7 +367,11 @@ public final class GroupService implements GroupsApi {
         }
         Group group = groups.get(groupId);
         Result<Group> room = room(group, invited.value(), true);
-        return room.isSuccess() ? Result.success(join(group, invited.value())) : room;
+        if (!room.isSuccess()) {
+            return room;
+        }
+        // Full through members they cannot see.
+        return full(group) ? Result.failure(refusedNow(group)) : Result.success(join(group, invited.value()));
     }
 
     @Override
@@ -423,11 +435,15 @@ public final class GroupService implements GroupsApi {
                     "Group.NoInvitation",
                     Text.key("helixcore.refusal.group_no_request", "That player has not asked to join.")));
         }
-        requests.get(requester.value()).remove(groupId);
         if (!approve) {
+            requests.get(requester.value()).remove(groupId);
             return owned;
         }
         Result<Group> room = room(owned.value(), requester.value(), false);
+        // A request for a full group waits: it can be approved once there is room.
+        if (room.isSuccess() || !room.error().code().equals("Group.Full")) {
+            requests.get(requester.value()).remove(groupId);
+        }
         if (!room.isSuccess()) {
             return room;
         }
@@ -992,7 +1008,8 @@ public final class GroupService implements GroupsApi {
     boolean settleWaiting() {
         Set<String> running = wars().stream().map(Relation::id).collect(Collectors.toSet());
         // A war that cannot be read is not over.
-        running.addAll(store.heldRelations());
+        store.heldWars().values().forEach(running::addAll);
+        strandedRelations.forEach(relation -> running.add(relation.id()));
         boolean changed = false;
         for (Map.Entry<UUID, Waiting> entry : Map.copyOf(waiting).entrySet()) {
             UUID player = entry.getKey();
@@ -1027,10 +1044,14 @@ public final class GroupService implements GroupsApi {
     }
 
     private Set<String> warsOf(String groupId) {
-        return relations(groupId).stream()
+        Set<String> wars = relations(groupId).stream()
                 .filter(relation -> relation.kind() == Relation.Kind.WAR)
                 .map(Relation::id)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(HashSet::new));
+        // Those against a side that cannot be read count too.
+        wars.addAll(store.heldWars().getOrDefault(groupId, Set.of()));
+        wars.addAll(store.heldWars().getOrDefault(sideId(groupId), Set.of()));
+        return wars;
     }
 
     // The groups that can become the main one without the player choosing it.
@@ -1076,7 +1097,7 @@ public final class GroupService implements GroupsApi {
 
     @Override
     public synchronized Damaged damaged() {
-        return new Damaged(store.damagedGroups(), store.heldFactions(), store.nameless());
+        return new Damaged(store.damagedGroups(), store.heldFactions(), store.namelessWaiting(), store.nameless());
     }
 
     @Override
@@ -1676,18 +1697,21 @@ public final class GroupService implements GroupsApi {
                                 "That player is not another member of your group.")));
     }
 
+    private boolean full(Group group) {
+        int max = type(group).maxMembers();
+        return max > 0 && group.members().size() >= max;
+    }
+
     // Whether a player can join a group right now; asking when the player is the one who is answered.
     private Result<Group> room(Group group, UUID player, boolean asking) {
+        // An outsider hears "full" only when those they can see fill it, or they could count the hidden ones.
+        boolean outsider = asking && !group.ranks().containsKey(player);
         int max = type(group).maxMembers();
-        if (max > 0 && group.members().size() >= max) {
-            // Members see who is hidden. An outsider could count them from "full".
-            boolean secret = type(group).secret() || !group.hidden().isEmpty();
-            return asking && secret && !group.ranks().containsKey(player)
-                    ? Result.failure(refusedNow(group))
-                    : Result.failure(Error.conflict(
-                            "Group.Full",
-                            Text.key("helixcore.refusal.group_full", "The group already has {number} members.")
-                                    .with("number", max)));
+        if (full(group) && (!outsider || group.members().size() - group.hidden().size() >= max)) {
+            return Result.failure(Error.conflict(
+                    "Group.Full",
+                    Text.key("helixcore.refusal.group_full", "The group already has {number} members.")
+                            .with("number", max)));
         }
         if (group.ranks().containsKey(player)) {
             return Result.failure(Error.conflict(

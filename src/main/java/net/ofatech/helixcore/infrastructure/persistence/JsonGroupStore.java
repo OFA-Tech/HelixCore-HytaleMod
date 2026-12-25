@@ -56,8 +56,15 @@ public final class JsonGroupStore implements GroupStore {
     private final Set<String> heldBack = new HashSet<>();
 
     /** Whether any group may be missing, because the save or an entry's id could not be read. */
-    private boolean anyUnread;
+    private volatile boolean anyUnread;
 
+    /** Waits that cannot be read, by the key they had; a player's goes once they are released. */
+    private final Map<String, JsonElement> keptWaiting = new HashMap<>();
+
+    // Worked out by load and read without the lock, which is held while the file is written.
+    private volatile Held held = new Held(Set.of(), Set.of(), Map.of(), Set.of(), 0, 0, 0, false);
+    // Whether the file could be neither read nor copied, so that writing over it would lose it.
+    private boolean uncopied;
     private boolean failureTold;
     private volatile boolean kept = true;
 
@@ -75,6 +82,8 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public synchronized SavedGroups load() {
         damagedGroups.clear();
+        keptWaiting.clear();
+        uncopied = false;
         keptRelations.clear();
         keptFactions.clear();
         heldBack.clear();
@@ -86,6 +95,7 @@ public final class JsonGroupStore implements GroupStore {
         };
         anyUnread = !kept || save.state() == Save.State.DAMAGED;
         if (json.isEmpty()) {
+            publish(Set.of());
             return SavedGroups.EMPTY;
         }
         JsonArray groups;
@@ -105,9 +115,11 @@ public final class JsonGroupStore implements GroupStore {
             JsonElement joined = saved.get("factions");
             factions = joined == null || joined.isJsonNull() ? new JsonArray() : joined.getAsJsonArray();
         } catch (RuntimeException e) {
-            SafeFile.keepBroken(file, e);
+            uncopied = !SafeFile.keepBroken(file, e);
+            kept &= !uncopied;
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
             anyUnread = true;
+            publish(Set.of());
             return SavedGroups.EMPTY;
         }
         List<Group> read = JsonEntries.each(
@@ -136,7 +148,7 @@ public final class JsonGroupStore implements GroupStore {
         Set<String> groupIds = read.stream().map(Group::id).collect(Collectors.toSet());
         // A faction with a group that cannot be read waits whole, or it would end over a mistake in the file.
         joined.removeIf(faction -> {
-            boolean waits = faction.joined().keySet().stream().anyMatch(id -> !groupIds.contains(id) && unread(id));
+            boolean waits = faction.joined().keySet().stream().anyMatch(id -> !groupIds.contains(id) && missing(id));
             if (waits) {
                 keptFactions.add(GSON.toJsonTree(faction));
             }
@@ -157,22 +169,25 @@ public final class JsonGroupStore implements GroupStore {
         between.removeIf(relation -> {
             // A side that was not loaded may be a damaged group without a readable id.
             boolean waits = Stream.of(relation.first(), relation.second())
-                    .anyMatch(side -> damaged.contains(side) || !sides.contains(side) && unread(side));
+                    .anyMatch(side -> damaged.contains(side) || !sides.contains(side) && missing(side));
             if (waits) {
                 keptRelations.add(GSON.toJsonTree(relation));
             }
             return waits;
         });
-        return new SavedGroups(read, between, waiting(waiting), joined);
+        Map<UUID, Waiting> waits = waiting(waiting);
+        publish(damaged);
+        return new SavedGroups(read, between, waits, joined);
     }
 
-    // One that cannot be read is left out: that player gets a main group at once.
+    // One that cannot be read is kept as it is.
     private Map<UUID, Waiting> waiting(JsonObject entries) {
         Map<UUID, Waiting> waiting = new HashMap<>();
         for (Map.Entry<String, JsonElement> entry : entries.entrySet()) {
             try {
                 waiting.put(UUID.fromString(entry.getKey()), GSON.fromJson(entry.getValue(), Waiting.class));
             } catch (RuntimeException e) {
+                keptWaiting.put(entry.getKey(), entry.getValue());
                 errors.accept("Could not read who waits for a main group in " + file + ": " + entry.getKey(), e);
             }
         }
@@ -190,10 +205,21 @@ public final class JsonGroupStore implements GroupStore {
 
     @Override
     public synchronized void save(SavedGroups groups) {
+        if (uncopied) {
+            return;
+        }
         JsonObject all = new JsonObject();
         all.add("groups", list(groups.groups(), damagedGroups));
         all.add("relations", list(groups.relations(), keptRelations));
-        all.add("waiting", GSON.toJsonTree(groups.waiting()));
+        // A player who is no longer waiting has been released.
+        keptWaiting
+                .keySet()
+                .removeIf(key -> uuid(key)
+                        .filter(player -> !groups.waiting().containsKey(player))
+                        .isPresent());
+        JsonObject waits = GSON.toJsonTree(groups.waiting()).getAsJsonObject();
+        keptWaiting.forEach(waits::add);
+        all.add("waiting", waits);
         all.add("factions", list(groups.factions(), keptFactions));
         Result<Void> written = save.write(GSON.toJson(all));
         kept = written.isSuccess();
@@ -206,43 +232,115 @@ public final class JsonGroupStore implements GroupStore {
         failureTold = !kept;
     }
 
-    @Override
-    public synchronized boolean unread(String groupId) {
-        return anyUnread || damagedIds().contains(groupId) || damagedIds().size() < damagedGroups.size();
+    // As unread(), for the load, which has not published yet.
+    private boolean missing(String groupId) {
+        Set<String> ids = damagedIds();
+        return anyUnread || ids.contains(groupId) || ids.size() < damagedGroups.size();
     }
 
-    @Override
-    public synchronized Set<String> heldRelations() {
-        Set<String> ids = new HashSet<>();
+    private record Held(
+            Set<String> ids,
+            Set<String> back,
+            Map<String, Set<String>> wars,
+            Set<UUID> waiting,
+            int namelessWaiting,
+            int groups,
+            int factions,
+            boolean nameless) {}
+
+    // What the load left out, for the questions that must not wait for a write.
+    private void publish(Set<String> sides) {
+        Map<String, Set<String>> wars = new HashMap<>();
+        Set<String> ids = damagedIds();
         for (JsonElement entry : keptRelations) {
+            Relation relation;
             try {
-                Relation relation = GSON.fromJson(entry, Relation.class);
-                ids.add(relation.id());
+                relation = GSON.fromJson(entry, Relation.class);
             } catch (RuntimeException e) {
                 // One that cannot be read at all has no id to wait for.
+                continue;
+            }
+            if (relation.kind() != Relation.Kind.WAR) {
+                continue;
+            }
+            for (String side : List.of(relation.first(), relation.second())) {
+                wars.computeIfAbsent(side, key -> new HashSet<>()).add(relation.id());
+                for (String member : membersOfHeld(side)) {
+                    wars.computeIfAbsent(member, key -> new HashSet<>()).add(relation.id());
+                }
             }
         }
-        return ids;
+        held = new Held(
+                Set.copyOf(ids),
+                Set.copyOf(heldBack),
+                Map.copyOf(wars),
+                keptWaiting.keySet().stream().flatMap(key -> uuid(key).stream()).collect(Collectors.toSet()),
+                (int) keptWaiting.keySet().stream()
+                        .filter(key -> uuid(key).isEmpty())
+                        .count(),
+                damagedGroups.size(),
+                keptFactions.size(),
+                ids.size() < damagedGroups.size());
+    }
+
+    // The groups of a faction that is held back.
+    private Set<String> membersOfHeld(String factionId) {
+        return keptFactions.stream()
+                .filter(JsonElement::isJsonObject)
+                .map(JsonElement::getAsJsonObject)
+                .filter(faction -> faction.get("id") instanceof JsonPrimitive id
+                        && id.getAsString().equals(factionId))
+                .filter(faction -> faction.get("joined") instanceof JsonObject)
+                .flatMap(faction -> faction.getAsJsonObject("joined").keySet().stream())
+                .collect(Collectors.toSet());
+    }
+
+    private static Optional<UUID> uuid(String key) {
+        try {
+            return Optional.of(UUID.fromString(key));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     @Override
-    public synchronized int damagedGroups() {
-        return damagedGroups.size();
+    public boolean unread(String groupId) {
+        return anyUnread || held.ids().contains(groupId) || held.nameless();
     }
 
     @Override
-    public synchronized int heldFactions() {
-        return keptFactions.size();
+    public Map<String, Set<String>> heldWars() {
+        return held.wars();
     }
 
     @Override
-    public synchronized boolean nameless() {
-        return anyUnread || damagedIds().size() < damagedGroups.size();
+    public Set<UUID> unreadWaiting() {
+        return held.waiting();
     }
 
     @Override
-    public synchronized boolean heldBack(String groupId) {
-        return heldBack.contains(groupId);
+    public int namelessWaiting() {
+        return held.namelessWaiting();
+    }
+
+    @Override
+    public int damagedGroups() {
+        return held.groups();
+    }
+
+    @Override
+    public int heldFactions() {
+        return held.factions();
+    }
+
+    @Override
+    public boolean nameless() {
+        return anyUnread || held.nameless();
+    }
+
+    @Override
+    public boolean heldBack(String groupId) {
+        return held.back().contains(groupId);
     }
 
     @Override

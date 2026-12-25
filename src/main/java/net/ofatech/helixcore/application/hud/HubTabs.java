@@ -354,7 +354,7 @@ public final class HubTabs {
             ContractCommands deals,
             FactionCommands factions,
             Function<UUID, String> names) {
-        return new Simple(
+        Tab tab = new Simple(
                 "group",
                 "Group",
                 player -> {
@@ -493,6 +493,36 @@ public final class HubTabs {
                         default -> "";
                     };
                 });
+        return new Tab() {
+            @Override
+            public String id() {
+                return tab.id();
+            }
+
+            @Override
+            public String name() {
+                return tab.name();
+            }
+
+            @Override
+            public Page page(PlayerId player) {
+                return tab.page(player);
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return tab.act(player, action);
+            }
+
+            @Override
+            public String confirmed(PlayerId player, String action, String stakes) {
+                String[] parts = action.split("\\|");
+                // Checked once more where nothing can change in between.
+                return parts[0].equals("faction-join")
+                        ? factions.join(player, parts[1], parts[2], stakes)
+                        : act(player, action);
+            }
+        };
     }
 
     // One card per contract, and one to get out of it.
@@ -1181,6 +1211,9 @@ public final class HubTabs {
         }
         if (groups.factions() > 0) {
             lines.add("In groups.json, factions that are held back: " + groups.factions() + ".");
+        }
+        if (groups.waiting() > 0) {
+            lines.add("In groups.json, waits for a main group that name no player: " + groups.waiting() + ".");
         }
         if (groups.endedGroupsWait()) {
             lines.add("Contracts of ended groups wait until groups.json is repaired.");

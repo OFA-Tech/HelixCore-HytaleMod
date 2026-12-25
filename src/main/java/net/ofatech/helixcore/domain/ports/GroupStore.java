@@ -31,9 +31,22 @@ public interface GroupStore {
      */
     boolean kept();
 
-    /** @return the ids of the relationships left out because a side of theirs cannot be read */
-    default java.util.Set<String> heldRelations() {
+    /**
+     * @return the wars left out because a side of theirs cannot be read: their ids by each side, and by each group of
+     *     a side that is a faction held back
+     */
+    default java.util.Map<String, java.util.Set<String>> heldWars() {
+        return java.util.Map.of();
+    }
+
+    /** @return the players whose saved wait for a main group cannot be read; kept until they are released */
+    default java.util.Set<java.util.UUID> unreadWaiting() {
         return java.util.Set.of();
+    }
+
+    /** @return how many saved waits cannot be read and name no player */
+    default int namelessWaiting() {
+        return 0;
     }
 
     /** @return how many saved groups cannot be read */

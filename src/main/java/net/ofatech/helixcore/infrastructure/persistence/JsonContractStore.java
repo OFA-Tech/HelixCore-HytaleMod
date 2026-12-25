@@ -34,6 +34,8 @@ public final class JsonContractStore implements ContractStore {
     /** What could not be read, by list. It is written back, so someone can still repair it. */
     private final Map<String, List<JsonElement>> damaged = new HashMap<>();
 
+    private volatile int left;
+    private boolean uncopied;
     private boolean failureTold;
     private volatile boolean kept = true;
     private volatile boolean unread;
@@ -55,6 +57,8 @@ public final class JsonContractStore implements ContractStore {
     public synchronized SavedContracts load() {
         damaged.clear();
         deals = List.of();
+        left = 0;
+        uncopied = false;
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         kept = switch (save.state()) {
@@ -80,7 +84,8 @@ public final class JsonContractStore implements ContractStore {
             lastMove = all.has("lastMove") ? all.get("lastMove").getAsLong() : 0;
         } catch (RuntimeException e) {
             unread = true;
-            SafeFile.keepBroken(file, e);
+            uncopied = !SafeFile.keepBroken(file, e);
+            kept &= !uncopied;
             errors.accept("Could not read the contracts in " + file + "; starting with none", e);
             return SavedContracts.EMPTY;
         }
@@ -90,6 +95,7 @@ public final class JsonContractStore implements ContractStore {
                 read(moves, "moves", "item move", ItemMove.class),
                 lastMove);
         deals = List.copyOf(damaged.getOrDefault("contracts", List.of()));
+        left = damaged.values().stream().mapToInt(List::size).sum();
         return loaded;
     }
 
@@ -113,6 +119,9 @@ public final class JsonContractStore implements ContractStore {
 
     @Override
     public synchronized boolean save(SavedContracts contracts) {
+        if (uncopied) {
+            return false;
+        }
         JsonObject all = new JsonObject();
         all.add("contracts", written("contracts", contracts.contracts()));
         all.add("lists", written("lists", contracts.lists()));
@@ -131,8 +140,8 @@ public final class JsonContractStore implements ContractStore {
     }
 
     @Override
-    public synchronized int damaged() {
-        return damaged.values().stream().mapToInt(List::size).sum();
+    public int damaged() {
+        return left;
     }
 
     @Override
