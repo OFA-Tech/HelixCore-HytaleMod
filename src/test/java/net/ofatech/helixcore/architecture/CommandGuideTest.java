@@ -67,7 +67,8 @@ class CommandGuideTest {
         boolean section = false;
         // The held features' commands are in docs/ until they may be published.
         List<String> guide = new ArrayList<>();
-        for (String page : List.of("wiki/Commands.md", "docs/rivals.md", "docs/creature-memory.md")) {
+        for (String page :
+                List.of("wiki/Commands.md", "docs/rivals.md", "docs/creature-memory.md", "docs/named-creatures.md")) {
             guide.addAll(Files.readAllLines(Path.of(page)));
         }
         for (String line : guide) {

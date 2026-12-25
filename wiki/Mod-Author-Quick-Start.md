@@ -79,7 +79,7 @@ HelixCoreApi.find().ifPresent(api -> {
 | `creatures()`, `summons()` | [NPCs and summons](Creatures-And-Summons) |
 | `encounters()` | [Encounter rewards](Creatures-And-Summons#encounter-rewards) |
 | `signals()` | [Signals](Signals) |
-| `individuals()`, `npcs()` | [NPCs and summons](Creatures-And-Summons), [NPCs that take gifts](Data-Packs#npcs-that-take-gifts) |
+| `npcs()` | [NPCs that take gifts](Data-Packs#npcs-that-take-gifts) |
 | `calendar()`, `aging()`, `bonds()` | [Survival needs, weaknesses, afflictions and cycles](Needs) |
 | `factions()`, `flags()`, `duels()`, `travel()`, `homes()`, `rites()`, `training()`, `uniques()` | the Javadoc of each |
 | `packs()`, `kinds()` | [Data packs](Data-Packs) and [kinds of your own](Data-Packs#kinds-from-other-mods) |

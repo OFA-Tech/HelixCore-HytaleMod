@@ -109,11 +109,6 @@ If the server has them: should its disk fail, a bond you ended can be back after
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`
 lists what you own, `/hx-summon <summon>` calls one and `/hx-summon none` sends them away.
 
-You can give a summon a name, on the Summons tab of the hub or with `/hx-summon-name`. A named summon has its own
-cards there: call or send away, rename, and release. Releasing asks twice; it deletes the name, and you keep the
-summon. An admin can take a name away. Calling the kind also calls a named one that is away once the others are out,
-and /hx-summon none sends named ones away too.
-
 If something you paid for only calls, sends away or captures a summon and that is refused, you get back what you
 paid (price, items, energy, the cooldown) and are told why. If it also gave you something else, the price stays. If
 you have left the server by then, it cannot be handed back: the server log records it and an admin can make it good.

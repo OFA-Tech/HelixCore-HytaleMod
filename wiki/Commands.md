@@ -125,32 +125,6 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-summon <summon>` | Calls one of your summons; `none` sends them away |
 | `/hx-partners <order>` | Tells the partners you have out to `assist`, be `passive`, or come back (`recall`) |
 | `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
-| `/hx-named` | Lists your named summons, and how many of each kind have no name. Put a name with spaces in quotes: `"Old Rex"`. A name in single quotes, such as `'Rex'`, is looked for as typed first |
-| `/hx-summon-name <summon> <name>` | Gives one unnamed summon of that kind a name, up to 32 characters (a rare letter counts as two) |
-| `/hx-named-call <name>` | Calls a named summon to your side |
-| `/hx-named-away <name>` | Sends a named summon away |
-| `/hx-named-rename <name> <new-name>` | Gives it another name |
-| `/hx-named-release <name>` | Deletes its name and record for good; you keep the summon, without a name. Use it twice within 30 seconds |
-
-`<name>` is the name, or the first 8 characters of the id when two of yours share a name.
-
-The `hx-named` commands also act on a creature an admin adopted for you. Until you name it, it is called by its kind
-and the first 8 characters of its id, such as `"Boar 1a2b3c4d"`. Sending it away, or calling it from somewhere else,
-asks first: it comes back as a new body, so what the old one carried is lost. Releasing it leaves it in the world as a
-wild one if it is loaded.
-
-An adopted creature can change owner; a named summon cannot.
-
-| Command | What it does |
-|---|---|
-| `/hx-named-give <name> <player>` | Offers it to a player. The first use asks; use it again within 30 seconds to make the offer |
-| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. **It cannot be taken back**. When two of your groups share the name, use the group's id |
-| `/hx-named-accept <player>` | Accepts what that player offers you, or your group |
-
-An offer waits 60 seconds, and you have one open at a time. A creature offered to a group is accepted by its leader or a rank
-with `CREATURES`. They can also rename, call, send away and release the group's creatures with the `hx-named` commands; a release by
-someone other than the leader is told to the leader.
-
 ### Groups
 
 With several groups, these commands act on the group you selected; that is your main group until you select another.
@@ -264,11 +238,6 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
-| `/hx-summon-name-reset <player> <name>` | Takes a summon's name away. Use it twice within 30 seconds. The server log says who did it |
-| `/hx-adopt <owner>` | Adopts the creature you look at for a player, or `nobody`. The first use shows its kind and level; use it again within 30 seconds to adopt that one |
-| `/hx-adopted` | Lists the adopted creatures that nobody owns |
-| `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
-| `/hx-adopted-give <name> <to>` | Gives a creature no player owns (nobody's or a group's) to a player, a group or `nobody`, without an accept. Use it twice within 30 seconds. A name that means more than one is refused and listed with ids; `<to>` takes an id |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
 
 ## Keys

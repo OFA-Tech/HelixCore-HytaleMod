@@ -107,12 +107,8 @@ A `Summon` is a creature a player owns a number of and calls to their side:
   `Capture` action, or `/hx-capture`). It fires `capture:<id>`.
 - **Calling**: `call` spawns one next to the owner; `dismiss` sends them away. The `Summon` and `Dismiss` actions
   do the same from an ability.
-- Summons are counted per kind. An owner can give one a **name**, which makes it a record of its own that keeps
-  the name across calls and restarts (`api.individuals()`). If its role is a registered creature, it also keeps its level.
-  It has no equipment of its own, and there are
-  no orders such as follow or guard.
-- A creature an admin adopts is a record too, and can be given to a player or a group ([Commands](Commands)). A
-  group's creatures are on the Group tab; give its ranks `CREATURES` in the pack to let them act on them.
+- Summons are counted per kind. A summon has no equipment of its own, and there are no orders such as follow or
+  guard.
 
 The game has no built-in "fights for this player". A summon is put on its owner's side with what the game does
 have: a shared spawn lineage, which NPCs treat as friendly, and the owner's target set as the summon's target.

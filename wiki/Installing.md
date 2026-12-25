@@ -35,12 +35,10 @@ Everything is under `mods/OFATech_HelixCore/`:
 | `groups.json` | Groups, their ranks, join times, main groups, alliances and bans |
 | `homes.json`, `bonds.json` | Homes, and bonds between players |
 | `contracts.json` | Contracts between groups |
-| `individuals/`, `forgotten-by-creatures.json` | Named summons and adopted creatures, and who creatures must forget |
 | `flags.txt`, `uniques.tsv`, `constructs.tsv` | The server's flags, who holds each one-holder power, and conjured blocks still standing. They hold JSON; the names are from older versions |
 
 What each player has (DNA, slots, skills, quests, level, class, accessories, summons) is saved with ControlCore's
-player data. What an ordinary NPC has is not saved with a player; named
-summons, adopted creatures are in the files above.
+player data. What an NPC has is not saved with a player.
 
 Every save has a version number. When a new HelixCore reads an older save, it upgrades it and first keeps a copy, for
 example `groups.json.v0`. To go back to the older HelixCore, stop the server and put that copy back under its old name.
