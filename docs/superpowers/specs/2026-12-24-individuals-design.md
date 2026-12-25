@@ -94,8 +94,6 @@ One line, at most 32 characters: letters, digits, spaces, apostrophe, hyphen and
 
 ## Gear
 
-## Gear
-
 **The record holds the gear. It is not put into the body's inventory.** Its effects are applied as powers while the body is out.
 
 So death, unload, despawn and a chunk rollback cannot copy or lose it: the body never has it, and drops only what the game gave it. Giving and taking an item moves between the player's bag and the record with the same two-step machinery as contract items (`MoveSteps`, `ItemTransfers`), and is turned on only after that has passed its crash test in Hytale. When a record ends, its gear goes to the owner's waiting items.
@@ -151,6 +149,87 @@ Admins see and change all. A creature of a group that hides its members never te
 4. Gear, after the contract item crash test.
 
 The cost of 5000 record files at start and in memory is measured by a test; if it is slow, records are read only when needed.
+
+## Step 2 plan: memory and level in the record, adopting
+
+**Plan only, waiting for the lead. No code.**
+
+### What is stored
+
+One record per file, as now. New or changed fields:
+
+| Field | Meaning |
+|---|---|
+| `owner` | A player, or nobody (today it must be a player) |
+| `summonId` or `role` | Exactly one: a summon kind, or the NPC role of an adopted creature (today `summonId` is required, and the code that counts a player's named summons expects it) |
+| `level` | 0 for none yet |
+| `memory` | Per player: familiarity, regard, last change. The same numbers as on a body |
+| `body`, `world` | The last body and the world it is in. `world` is new |
+| `diedAt` | Empty while alive |
+
+The file format goes from 1 to 2. An older HelixCore would drop the new fields when it saved; a newer version is left untouched instead. A damaged record of an adopted creature must not count against every summon kind: the damaged-file reader also reads `role`.
+
+### Memory already on bodies
+
+- **A creature that is not an individual:** nothing changes. Level and memory stay on the body. There is no bulk migration.
+- **Adopting:** the body must be loaded. The record takes its level and memory, is saved, and only then is the data on the body cleared, so there is never a second, older truth that could come back.
+- **A named summon from step 1:** while its record has no level, it takes the level and memory of its live body. A body that is not the live one never teaches the record.
+- From then on the record is the truth: a new body gets the record's level and memory. Forgetting a player (`forget`) also applies to records, including those with no body.
+- **Release of an adopted creature:** level and memory are written back to the body if it is loaded. If it is not, it loads as a creature that never had any.
+
+### Writing
+
+A hit changes memory, on a world thread, many times a second. The record in memory changes at once; the file is written off the world threads, the newest state only, **at most once every 30 seconds per record [call]**, and at unload and shutdown. A failed write is retried. A record whose file cannot be written keeps the "not being saved" warning up.
+
+### A crash between body and record
+
+| Crash | What is on disk | On the next load |
+|---|---|---|
+| After adopting saved the record, before the body was marked or cleared | Record; body unmarked, with its old data | The body whose id and world the record names is marked and cleared. The record wins |
+| After a memory or level change, before the write | Older record | Up to 30 seconds of memory is lost. Hytale's own chunk save loses as much or more today |
+| After the body died, before `diedAt` was saved | Record says out, no body | Nothing happens by itself. A later call makes a new body, as if the crash had come before the death |
+| After `diedAt` was saved, before the chunk was | Record says dead, body still there | The body is removed: not a death, no drops |
+| After release deleted the record, before the body was unmarked | Marked body, no file | It stays as a wild creature and loses our component (already the rule) |
+
+### Old saves
+
+Version 1 files load as they are: level 0, no memory, no world. A missing world is filled in by the first live body. Creature components without a record id read as before.
+
+### Restart, and a contradiction in the approved table
+
+"Chunk unload, restart: stays out" and the row "not out any more (... server restarted): an adopted creature stays and loses our component" cannot both hold for adopted creatures: the second would undo every adoption at each restart. Proposal: a restart ends "out" for **summons only**. An adopted body stays the creature if the record names its id and world.
+
+### Adopting (API and admins only)
+
+`api.individuals().adopt(body, owner or nobody)`, an admin command and an admin screen action, texts in three languages. No player taming. Refused for: players, rivals, summons, townspeople, a creature that already has a record, a dead one, and at the limits. An adopted creature has its spawn configuration cleared so that it is not despawned **[game]**.
+
+For its owner it then behaves like a named summon: name, send away, call, release. A call makes a new body of the same role with the record's level and memory; what the old body carried is not kept.
+
+### Death: both answers stay possible
+
+A death only writes `diedAt`. The record keeps level, memory and name. Step 2 offers no call for a dead adopted creature, deletes no dead record (at a limit, adopting is refused), and stores no rule about returning. The owner's answer later is either "allow a call after a while" or "drop the entry", with nothing to migrate. Summons still return, as today.
+
+### Cost of 5000 records, measured
+
+`IndividualCostTest`, one run on the development PC, files in the system's cache (a cold disk will be slower):
+
+| 5000 records | Load at start | Held in memory | On disk |
+|---|---|---|---|
+| As step 1 saves them | 681 ms | about 4.5 MB | 1.0 MB |
+| With level and 16 rows of memory | 776 ms | about 13.6 MB | 9.5 MB |
+
+So all records are read at start; nothing is loaded on demand. 16 rows is the default; a mod that lets a creature remember more costs in proportion.
+
+### Only a game can prove
+
+A marked wild creature keeps its id and component over unload and restart; it leaves its flock and spawn marker cleanly; level and memory put on a new body take effect.
+
+### Questions for the lead
+
+1. The restart rule above: agreed?
+2. 30 seconds as the longest memory can be unsaved: enough?
+3. How does an admin point at the creature? Proposal: the command takes the one the admin is looking at, and the screen lists the creatures nearby.
+4. May the owner of an adopted creature send it away and call it in step 2, as written, or only admins?
 
 ## Open questions for the owner, for the pets design
 
