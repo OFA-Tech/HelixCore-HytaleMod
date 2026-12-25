@@ -1219,3 +1219,7 @@ bestiary.name.goblin = Goblin
 bestiary.seen.goblin = Chattering in the dark, usually over something stolen.
 bestiary.defeated.goblin = Deal with the ones that throw things first.
 table.bestiary = Bestiary entries
+tribe.rank.chief = Chief
+tribe.rank.elder = Elder
+tribe.rank.warrior = Warrior
+tribe.rank.worker = Worker

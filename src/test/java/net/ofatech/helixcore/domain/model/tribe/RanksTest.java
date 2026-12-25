@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank.Right;
 import org.junit.jupiter.api.Test;
 
@@ -138,8 +139,8 @@ class RanksTest {
 
     @Test
     void aKindNeedsOneChiefAtTheTopAndAnOpenRankAtTheBottom() {
-        var open = new TribeRank("worker", "Worker", 0, Set.of(Right.CUT), 0, Duration.ZERO, 0);
-        var chief = new TribeRank("chief", "Chief", 1, Set.of(Right.LEAD), 0, Duration.ZERO, 0);
+        var open = new TribeRank("worker", Text.of("Worker"), 0, Set.of(Right.CUT), 0, Duration.ZERO, 0);
+        var chief = new TribeRank("chief", Text.of("Chief"), 1, Set.of(Right.LEAD), 0, Duration.ZERO, 0);
 
         assertThatThrownBy(() -> new Ranks(List.of(chief))).isInstanceOf(RuntimeException.class);
         assertThatThrownBy(() -> new Ranks(List.of(open))).isInstanceOf(RuntimeException.class);

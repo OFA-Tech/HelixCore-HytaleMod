@@ -1219,3 +1219,7 @@ command.bestiary_granted = Entradas desbloqueadas para {name}: {count}.
 command.bestiary_reset = Entradas bloqueadas de nuevo para {name}: {count}.
 sure.bestiary_reset = {name} olvida la entrada {entry} del bestiario y tendrá que encontrarla de nuevo.
 table.bestiary = Entradas del bestiario
+tribe.rank.chief = Jefe
+tribe.rank.elder = Anciano
+tribe.rank.warrior = Guerrero
+tribe.rank.worker = Trabajador

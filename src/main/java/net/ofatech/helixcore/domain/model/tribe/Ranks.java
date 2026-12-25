@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank.Right;
 
 /**
@@ -20,31 +21,46 @@ public record Ranks(List<TribeRank> ranks) {
 
     public Ranks {
         ranks = List.copyOf(ranks);
-        require(ranks.size() > 1, "a kind of tribe needs a chief and a rank below it");
+        if (!(ranks.size() > 1)) {
+            throw new IllegalArgumentException("a kind of tribe needs a chief and a rank below it");
+        }
         TribeRank first = ranks.getFirst();
-        require(
-                first.holders() == 0 && first.merit() == 0 && first.served().isZero(),
-                "the lowest rank is open to all");
+        if (!(first.holders() == 0 && first.merit() == 0 && first.served().isZero())) {
+            throw new IllegalArgumentException("the lowest rank is open to all");
+        }
         TribeRank last = ranks.getLast();
-        require(last.holders() == 1 && last.rights().contains(Right.LEAD), "the highest rank is the one chief");
-        require(ranks.stream().map(TribeRank::id).distinct().count() == ranks.size(), "a rank id is used twice");
-    }
-
-    private static void require(boolean ok, String otherwise) {
-        if (!ok) {
-            throw new IllegalArgumentException(otherwise);
+        if (!(last.holders() == 1 && last.rights().contains(Right.LEAD))) {
+            throw new IllegalArgumentException("the highest rank is the one chief");
+        }
+        if (!(ranks.stream().map(TribeRank::id).distinct().count() == ranks.size())) {
+            throw new IllegalArgumentException("a rank id is used twice");
         }
     }
 
     public static Ranks standard() {
         Set<Right> work = Set.of(Right.CUT, Right.BUILD, Right.PLANT);
         return new Ranks(List.of(
-                new TribeRank("worker", "Worker", 0, work, 0, Duration.ZERO, 0),
-                new TribeRank("warrior", "Warrior", 3, Set.of(Right.GUARD), 10, Duration.ZERO, 0),
-                new TribeRank("elder", "Elder", 2, work, 50, Duration.ofHours(48), 0.1),
+                new TribeRank(
+                        "worker", Text.key("helixcore.tribe.rank.worker", "Worker"), 0, work, 0, Duration.ZERO, 0),
+                new TribeRank(
+                        "warrior",
+                        Text.key("helixcore.tribe.rank.warrior", "Warrior"),
+                        3,
+                        Set.of(Right.GUARD),
+                        10,
+                        Duration.ZERO,
+                        0),
+                new TribeRank(
+                        "elder",
+                        Text.key("helixcore.tribe.rank.elder", "Elder"),
+                        2,
+                        work,
+                        50,
+                        Duration.ofHours(48),
+                        0.1),
                 new TribeRank(
                         "chief",
-                        "Chief",
+                        Text.key("helixcore.tribe.rank.chief", "Chief"),
                         1,
                         Set.of(Right.LEAD, Right.CUT, Right.BUILD, Right.PLANT),
                         0,
