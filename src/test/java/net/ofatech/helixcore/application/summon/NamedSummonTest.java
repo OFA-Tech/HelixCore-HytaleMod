@@ -7,8 +7,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
@@ -34,6 +35,8 @@ class NamedSummonTest {
     private final Map<UUID, Individual> files = new LinkedHashMap<>();
     private final Map<PlayerId, Summon.State> states = new LinkedHashMap<>();
     private boolean disk = true;
+    private final Map<UUID, IndividualStore.Owner> damaged = new LinkedHashMap<>();
+    private Executor news = Runnable::run;
     private boolean room = true;
     private int perPlayer = 30;
     private int server = 5000;
@@ -77,8 +80,8 @@ class NamedSummonTest {
         }
 
         @Override
-        public Set<UUID> broken() {
-            return Set.of();
+        public Map<UUID, IndividualStore.Owner> broken() {
+            return damaged;
         }
 
         @Override
@@ -116,7 +119,7 @@ class NamedSummonTest {
                 },
                 (player, signal) -> {},
                 Clock.systemUTC());
-        summons.records(store, () -> perPlayer, () -> server, Runnable::run, (message, error) -> {});
+        summons.records(store, () -> perPlayer, () -> server, task -> news.execute(task), (message, error) -> {});
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", java.util.Optional.empty(), 3));
         summons.listen(changes::add);
     }
@@ -299,6 +302,80 @@ class NamedSummonTest {
         perPlayer = 30;
         server = 1;
         assertThat(code(summons.name(ANA, "wolf", "Bo"))).isEqualTo("Individual.Full");
+    }
+
+    private void damage(PlayerId owner) {
+        damaged.put(
+                UUID.randomUUID(),
+                new IndividualStore.Owner(owner == null ? null : owner.value(), owner == null ? null : "wolf"));
+    }
+
+    @Test
+    void aDamagedRecordKeepsItsPlaceAmongTheOwnedOnes() {
+        own(2);
+        damage(ANA);
+
+        named("Rex");
+        assertThat(code(summons.name(ANA, "wolf", "Bo"))).isEqualTo("Individual.NoneToName");
+        assertThat(summons.call(ANA, "wolf").isSuccess()).isTrue();
+        assertThat(code(summons.call(ANA, "wolf"))).isEqualTo("Summon.NotOwned");
+        assertThat(spawned).hasSize(1);
+    }
+
+    @Test
+    void aDamagedRecordCountsTowardBothLimits() {
+        own(3);
+        damage(ANA);
+        perPlayer = 1;
+        assertThat(code(summons.name(ANA, "wolf", "Rex"))).isEqualTo("Individual.Full");
+        perPlayer = 30;
+        server = 1;
+        assertThat(code(summons.name(ANA, "wolf", "Rex"))).isEqualTo("Individual.Full");
+    }
+
+    @Test
+    void oneWithoutAReadableOwnerCountsForTheServerOnlyAndIsSaidSo() {
+        own(1);
+        damage(null);
+        perPlayer = 1;
+        server = 1;
+        assertThat(code(summons.name(ANA, "wolf", "Rex"))).isEqualTo("Individual.Full");
+        server = 2;
+
+        assertThat(summons.name(ANA, "wolf", "Rex").isSuccess()).isTrue();
+        assertThat(summons.damaged()).isEqualTo(new IndividualsApi.Damaged(1, 1));
+    }
+
+    @Test
+    void aSavedNameThatWouldNotBeAcceptedIsNotShownAndTheRecordStays() {
+        Individual edited = new Individual(UUID.randomUUID(), ANA.value(), "wolf", "<b>Rex</b>", null);
+        files.put(edited.id(), edited);
+        start();
+
+        assertThat(summons.of(ANA))
+                .singleElement()
+                .satisfies(found -> assertThat(found.name()).isNull());
+        assertThat(files.get(edited.id())).isEqualTo(edited);
+    }
+
+    @Test
+    void aSavedChangeIsNotReportedAsFailedWhenNobodyCanBeTold() {
+        own(1);
+        news = task -> {
+            throw new RejectedExecutionException("shutting down");
+        };
+
+        assertThat(summons.name(ANA, "wolf", "Rex").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aMissingOwnerIsRefusedNotThrown() {
+        assertThat(code(summons.name(null, "wolf", "Rex"))).isEqualTo("Individual.Unknown");
+        assertThat(code(summons.rename(null, UUID.randomUUID(), "Rex"))).isEqualTo("Individual.Unknown");
+        assertThat(code(summons.call(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
+        assertThat(code(summons.sendAway(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
+        assertThat(code(summons.release(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
+        assertThat(summons.of(null)).isEmpty();
     }
 
     @Test

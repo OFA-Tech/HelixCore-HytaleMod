@@ -23,6 +23,7 @@ class HubAllGroupsTest {
             world.diplomacy,
             world.contracts,
             world.admin,
+            creatures(),
             new net.ofatech.helixcore.application.group.FactionCommands(
                     world.groups,
                     new net.ofatech.helixcore.application.group.DiplomacyCommands(
@@ -88,6 +89,25 @@ class HubAllGroupsTest {
         world.store.damaged = 2;
 
         assertThat(card("Damaged entries").body()).contains("2", "contracts.json");
+    }
+
+    private net.ofatech.helixcore.api.IndividualsApi.Damaged lost =
+            new net.ofatech.helixcore.api.IndividualsApi.Damaged(0, 0);
+
+    // Only the count is asked of it here.
+    private net.ofatech.helixcore.api.IndividualsApi creatures() {
+        return (net.ofatech.helixcore.api.IndividualsApi) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.api.IndividualsApi.class},
+                (proxy, method, args) -> lost);
+    }
+
+    @Test
+    void damagedCreatureRecordsAreOnTheCard() {
+        lost = new net.ofatech.helixcore.api.IndividualsApi.Damaged(3, 1);
+
+        assertThat(card("Damaged entries").body())
+                .contains("creature records that could not be read: 3", "without a readable owner: 1");
     }
 
     @Test

@@ -45,7 +45,13 @@ public interface IndividualsApi {
     /**
      * @return how many records are there but cannot be read
      */
-    int damaged();
+    Damaged damaged();
+
+    /**
+     * @param records how many records are there but cannot be read; each counts toward the server's limit
+     * @param ownerUnknown how many of them do not say whose they are, so count toward nobody's
+     */
+    record Damaged(int records, int ownerUnknown) {}
 
     /** Listeners are told on HelixCore's news thread, never under its locks. */
     Subscription listen(Consumer<Change> listener);

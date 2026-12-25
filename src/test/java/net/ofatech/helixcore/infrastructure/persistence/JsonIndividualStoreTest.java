@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.ports.IndividualStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -57,7 +58,7 @@ class JsonIndividualStoreTest {
             saves.restart();
             JsonIndividualStore store = store();
             assertThat(store.load()).containsExactly(good);
-            assertThat(store.broken()).containsExactlyInAnyOrder(damaged.id(), newer.id());
+            assertThat(store.broken()).containsOnlyKeys(damaged.id(), newer.id());
         }
     }
 
@@ -70,7 +71,63 @@ class JsonIndividualStoreTest {
         JsonIndividualStore store = store();
 
         assertThat(store.load()).isEmpty();
-        assertThat(store.broken()).containsExactly(other.id());
+        assertThat(store.broken()).containsOnlyKeys(other.id());
         assertThat(Files.readString(file(other))).isEqualTo(before);
+    }
+
+    @Test
+    void copiesLyingBesideAHealthyFileDoNotHideIt() throws IOException {
+        Individual good = some("Rex");
+        store().save(good);
+        for (String end : new String[] {".v1", ".tmp", ".bak", ".broken-17"}) {
+            Files.writeString(folder.resolve(file(good).getFileName() + end), "old");
+        }
+
+        JsonIndividualStore store = store();
+
+        assertThat(store.load()).containsExactly(good);
+        assertThat(store.broken()).isEmpty();
+    }
+
+    @Test
+    void onlyAFileThatWasMovedAsideStandsForAMissingOne() throws IOException {
+        Individual moved = some("Rex");
+        Individual leftovers = some("Bo");
+        Files.writeString(folder.resolve(file(moved).getFileName() + ".broken-17"), "old");
+        Files.writeString(folder.resolve(file(leftovers).getFileName() + ".tmp"), "half");
+        Files.writeString(folder.resolve(file(leftovers).getFileName() + ".bak"), "old");
+
+        JsonIndividualStore store = store();
+
+        assertThat(store.load()).isEmpty();
+        assertThat(store.broken()).containsOnlyKeys(moved.id());
+    }
+
+    @Test
+    void aDamagedRecordSaysWhoseItIsWhenThatCanStillBeRead() throws IOException {
+        Individual newer = some("Rex");
+        Individual lost = some("Bo");
+        Files.writeString(
+                file(newer), "{\"version\":99,\"data\":{\"owner\":\"" + newer.owner() + "\",\"summonId\":\"wolf\"}}");
+        Files.writeString(file(lost), "not json at all");
+
+        JsonIndividualStore store = store();
+        store.load();
+
+        assertThat(store.broken())
+                .containsEntry(newer.id(), new IndividualStore.Owner(newer.owner(), "wolf"))
+                .containsEntry(lost.id(), new IndividualStore.Owner(null, null));
+    }
+
+    @Test
+    void aDamagedRecordIsNeitherSavedOverNorDeleted() throws IOException {
+        Individual damaged = some("Rex");
+        Files.writeString(file(damaged), "not json at all");
+        JsonIndividualStore store = store();
+        store.load();
+
+        assertThat(store.save(damaged)).isFalse();
+        assertThat(store.delete(damaged.id())).isFalse();
+        assertThat(Files.readString(file(damaged))).isEqualTo("not json at all");
     }
 }

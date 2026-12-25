@@ -1,7 +1,7 @@
 package net.ofatech.helixcore.domain.ports;
 
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 
@@ -13,10 +13,13 @@ public interface IndividualStore {
      */
     List<Individual> load();
 
+    /** Who a record that cannot be read belongs to, as far as it can be told; either may be null. */
+    record Owner(UUID player, String summonId) {}
+
     /**
-     * @return the ids of the records that are there but cannot be read, as found by {@link #load}
+     * @return the records that are there but cannot be read, by id, as found by {@link #load}
      */
-    Set<UUID> broken();
+    Map<UUID, Owner> broken();
 
     boolean save(Individual individual);
 

@@ -541,7 +541,7 @@ public final class Main extends JavaPlugin {
                 errors);
         SummonSettings creatureLimits = new SummonSettings(controlCore.settings());
         summons.records(creatureRecords, creatureLimits::perPlayer, creatureLimits::perServer, news, errors);
-        summonBodies.broken(creatureRecords.broken()::contains);
+        summonBodies.broken(creatureRecords.broken()::containsKey);
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
         command(
                 "hx-partners",
@@ -2293,7 +2293,14 @@ public final class Main extends JavaPlugin {
                             admin -> controlCore.permissions().has(admin, HelixCommands.ADMIN);
                     if (isAdmin.test(player)) {
                         tabs.add(HubTabs.groupAdmin(
-                                groups, diplomacy, contracts, contractAdmin, factions, Main::nameOrId, isAdmin));
+                                groups,
+                                diplomacy,
+                                contracts,
+                                contractAdmin,
+                                summons,
+                                factions,
+                                Main::nameOrId,
+                                isAdmin));
                     }
                     return new HubSession(player, tabs);
                 },

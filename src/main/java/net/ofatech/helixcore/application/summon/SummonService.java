@@ -232,7 +232,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (summon == null) {
             return unknown(summonId);
         }
-        int owned = state(player).owned().getOrDefault(summon.id(), 0);
+        int owned = state(player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
         List<Individual> named = of(player).stream()
                 .filter(individual -> individual.summonId().equals(summon.id()))
                 .toList();
@@ -277,14 +277,33 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         this.perServer = perServer;
         this.news = news;
         this.errors = errors;
-        store.load().forEach(individual -> records.put(individual.id(), individual));
+        // A name from disk is checked like a new one; one that fails is not shown.
+        store.load()
+                .forEach(individual -> records.put(
+                        individual.id(),
+                        individual.name() == null
+                                ? individual
+                                : individual.named(
+                                        Individual.clean(individual.name()).orElse(null))));
+    }
+
+    // Records that cannot be read but say they are this player's; with a summon, only those of that kind.
+    private int lost(PlayerId owner, String summonId) {
+        return individuals == null
+                ? 0
+                : (int) individuals.broken().values().stream()
+                        .filter(one -> owner.value().equals(one.player()))
+                        .filter(one -> summonId == null || summonId.equals(one.summonId()))
+                        .count();
     }
 
     @Override
     public synchronized List<Individual> of(PlayerId owner) {
-        return records.values().stream()
-                .filter(individual -> individual.owner().equals(owner.value()))
-                .toList();
+        return owner == null
+                ? List.of()
+                : records.values().stream()
+                        .filter(individual -> individual.owner().equals(owner.value()))
+                        .toList();
     }
 
     @Override
@@ -298,8 +317,13 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     @Override
-    public synchronized int damaged() {
-        return individuals == null ? 0 : individuals.broken().size();
+    public synchronized Damaged damaged() {
+        if (individuals == null) {
+            return new Damaged(0, 0);
+        }
+        var broken = individuals.broken();
+        return new Damaged(broken.size(), (int)
+                broken.values().stream().filter(one -> one.player() == null).count());
     }
 
     @Override
@@ -316,6 +340,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public synchronized Result<Individual> name(PlayerId owner, String summonId, String name) {
+        if (owner == null) {
+            return noRecord();
+        }
         Summon summon = summonId == null ? null : summons.get(summonId);
         if (summon == null) {
             return Result.failure(unknown(summonId).error());
@@ -327,14 +354,16 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         int free = state(owner).owned().getOrDefault(summon.id(), 0)
                 - (int) of(owner).stream()
                         .filter(individual -> individual.summonId().equals(summon.id()))
-                        .count();
+                        .count()
+                - lost(owner, summon.id());
         if (free <= 0) {
             return Result.failure(Error.conflict(
                     "Individual.NoneToName",
                     Text.key("helixcore.refusal.creature_none_to_name", "You have no {name} without a name.")
                             .with("name", summon.name())));
         }
-        if (of(owner).size() >= perPlayer.getAsInt() || records.size() >= perServer.getAsInt()) {
+        if (of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()
+                || records.size() + damaged().records() >= perServer.getAsInt()) {
             return Result.failure(Error.conflict(
                     "Individual.Full",
                     Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
@@ -392,7 +421,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             return Result.failure(Error.conflict(
                     "Individual.AlreadyOut", Text.key("helixcore.refusal.creature_out", "It is already out.")));
         }
-        int owned = state(owner).owned().getOrDefault(summon.id(), 0);
+        int owned = state(owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
         Summoner.Out replaced = null;
         if (mine.isEmpty() && out.size() >= owned) {
             replaced = out.stream().filter(body -> !body.present()).findFirst().orElse(null);
@@ -470,20 +499,25 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     private Individual owned(PlayerId owner, UUID id) {
         Individual found = records.get(id);
-        return found != null && found.owner().equals(owner.value()) ? found : null;
+        return owner != null && found != null && found.owner().equals(owner.value()) ? found : null;
     }
 
     private void tell(IndividualsApi.Change.Kind kind, Individual individual) {
         IndividualsApi.Change change = new IndividualsApi.Change(kind, individual);
-        news.execute(() -> {
-            for (Consumer<IndividualsApi.Change> listener : listeners) {
-                try {
-                    listener.accept(change);
-                } catch (RuntimeException | LinkageError e) {
-                    errors.accept("A mod failed while hearing about a creature", e);
+        try {
+            news.execute(() -> {
+                for (Consumer<IndividualsApi.Change> listener : listeners) {
+                    try {
+                        listener.accept(change);
+                    } catch (RuntimeException | LinkageError e) {
+                        errors.accept("A mod failed while hearing about a creature", e);
+                    }
                 }
-            }
-        });
+            });
+        } catch (RuntimeException e) {
+            // The change is saved; not telling the mods does not undo it.
+            errors.accept("Could not tell mods about a creature", e);
+        }
     }
 
     private static <T> Result<T> badName() {

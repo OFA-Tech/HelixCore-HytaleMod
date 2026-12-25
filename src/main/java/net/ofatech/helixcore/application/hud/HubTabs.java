@@ -1019,6 +1019,7 @@ public final class HubTabs {
             net.ofatech.helixcore.application.group.DiplomacyCommands diplomacy,
             ContractService contracts,
             net.ofatech.helixcore.application.contract.ContractAdmin admin,
+            net.ofatech.helixcore.api.IndividualsApi creatures,
             FactionCommands factions,
             Function<UUID, String> names,
             java.util.function.Predicate<PlayerId> allowed) {
@@ -1030,7 +1031,7 @@ public final class HubTabs {
                     if (!allowed.test(player)) {
                         return new Page("All groups", "", "", "", List.of(), cards);
                     }
-                    String damaged = damagedSaves(groups.damaged(), admin.damaged());
+                    String damaged = damagedSaves(groups.damaged(), admin.damaged(), creatures.damaged());
                     if (!damaged.isEmpty()) {
                         cards.add(Card.show(Suit.GOLD, "Damaged entries", "", damaged, Mark.PLAIN, ""));
                     }
@@ -1118,7 +1119,10 @@ public final class HubTabs {
                 });
     }
 
-    private static String damagedSaves(net.ofatech.helixcore.api.GroupsApi.Damaged groups, String contracts) {
+    private static String damagedSaves(
+            net.ofatech.helixcore.api.GroupsApi.Damaged groups,
+            String contracts,
+            net.ofatech.helixcore.api.IndividualsApi.Damaged creatures) {
         List<String> lines = new ArrayList<>();
         if (groups.groups() > 0) {
             lines.add("In groups.json, groups that could not be read: " + groups.groups() + ".");
@@ -1131,6 +1135,10 @@ public final class HubTabs {
         }
         if (!contracts.isEmpty()) {
             lines.add(contracts);
+        }
+        if (creatures.records() > 0) {
+            lines.add("In the individuals folder, creature records that could not be read: " + creatures.records()
+                    + ", of which without a readable owner: " + creatures.ownerUnknown() + ".");
         }
         return String.join(" ", lines);
     }

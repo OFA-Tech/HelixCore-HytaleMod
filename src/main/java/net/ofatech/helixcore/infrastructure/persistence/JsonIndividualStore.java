@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
@@ -32,7 +35,7 @@ public final class JsonIndividualStore implements IndividualStore {
     private final Path folder;
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
-    private final Set<UUID> broken = new HashSet<>();
+    private final Map<UUID, Owner> broken = new HashMap<>();
 
     public JsonIndividualStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
         this.files = files;
@@ -47,24 +50,51 @@ public final class JsonIndividualStore implements IndividualStore {
         if (!Files.isDirectory(folder)) {
             return read;
         }
+        // The record's own file decides. Without it, only the file a damaged one was moved aside to stands for it:
+        // copies from before a format change, halfway writes and an admin's backups mean nothing.
+        Set<UUID> present = new HashSet<>();
+        Map<UUID, Path> aside = new HashMap<>();
         try (Stream<Path> found = Files.list(folder)) {
-            // A damaged file is moved aside by the save and keeps its id in front of the new name, so it is still
-            // counted after the next restart.
             found.forEach(file -> {
                 String name = file.getFileName().toString();
                 id(name).ifPresent(id -> {
                     if (name.equals(id + JSON)) {
-                        read(id).ifPresentOrElse(read::add, () -> broken.add(id));
-                    } else {
-                        broken.add(id);
+                        present.add(id);
+                    } else if (name.startsWith(id + JSON + ".broken-")) {
+                        aside.put(id, file);
                     }
                 });
             });
         } catch (IOException e) {
             errors.accept("Could not list the creatures in " + folder, e);
         }
-        read.removeIf(individual -> broken.contains(individual.id()));
+        for (UUID id : present) {
+            read(id).ifPresentOrElse(read::add, () -> broken.put(id, owner(file(id), aside.get(id))));
+        }
+        aside.forEach((id, file) -> {
+            if (!present.contains(id)) {
+                broken.put(id, owner(file, null));
+            }
+        });
         return read;
+    }
+
+    private static final Pattern PLAYER = Pattern.compile("\\\\?\"owner\\\\?\"\\s*:\\s*\\\\?\"([0-9a-fA-F-]{36})");
+    private static final Pattern SUMMON = Pattern.compile("\\\\?\"summonId\\\\?\"\\s*:\\s*\\\\?\"([^\"\\\\]+)");
+
+    // Read from the text itself, so that a file that is cut off or newer can still say it. Reading a damaged file may
+    // have moved it aside by now.
+    private static Owner owner(Path file, Path otherwise) {
+        try {
+            Path from = Files.exists(file) || otherwise == null ? file : otherwise;
+            String text = Files.readString(from);
+            Matcher player = PLAYER.matcher(text);
+            Matcher summon = SUMMON.matcher(text);
+            return new Owner(
+                    player.find() ? UUID.fromString(player.group(1)) : null, summon.find() ? summon.group(1) : null);
+        } catch (IOException | IllegalArgumentException e) {
+            return new Owner(null, null);
+        }
     }
 
     private Optional<Individual> read(UUID id) {
@@ -96,20 +126,20 @@ public final class JsonIndividualStore implements IndividualStore {
     }
 
     @Override
-    public synchronized Set<UUID> broken() {
-        return Set.copyOf(broken);
+    public synchronized Map<UUID, Owner> broken() {
+        return Map.copyOf(broken);
     }
 
     @Override
     public synchronized boolean save(Individual individual) {
-        return !broken.contains(individual.id())
+        return !broken.containsKey(individual.id())
                 && SavedJson.write(
                         save(individual.id()), GSON.toJson(individual), "a creature", file(individual.id()), errors);
     }
 
     @Override
     public synchronized boolean delete(UUID id) {
-        if (broken.contains(id)) {
+        if (broken.containsKey(id)) {
             return false;
         }
         try {
