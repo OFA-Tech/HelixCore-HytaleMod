@@ -550,6 +550,21 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void theScreenWarnsOnItsOwnCardBeforeCallingOneFromElsewhere() {
+        NameCommands names = names();
+        Individual one = adopted(ANA);
+        loaded.remove(one.body());
+
+        var card = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names).page(ANA).cards().stream()
+                .filter(found -> found.action().equals("named-call-lost|" + one.id()))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(card.body()).contains("carries is lost").doesNotContain("command");
+        assertThat(names.callShown(ANA, one.id().toString(), card.stakes())).contains("at your side");
+    }
+
+    @Test
     void aBodyThatMovesToAnotherWorldIsStillItAfterARestart() {
         Individual one = adopted(ANA);
 

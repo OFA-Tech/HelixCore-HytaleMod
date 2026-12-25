@@ -1186,6 +1186,7 @@ public final class HubTabs {
                 case "named-call" -> () -> names.call(player, asked[1]);
                 case "named-away" -> () -> names.away(player, asked[1]);
                 case "named-away-lost" -> () -> names.awayShown(player, asked[1], stakes);
+                case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
                 case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
                 default -> null;
             };
@@ -1202,16 +1203,20 @@ public final class HubTabs {
             boolean out = summons.isOut(one);
             String title = names.shown(player, one);
             String lost = names.lossWarning(player, one);
-            if (out && !lost.isEmpty()) {
+            if (!lost.isEmpty()) {
                 cards.add(new Card(
                         Suit.VIOLET,
                         title,
                         "",
                         lost,
-                        Mark.LIVE,
+                        out ? Mark.LIVE : Mark.PLAIN,
                         "",
-                        names.say(player, Text.key("helixcore.creature.button_away", "Send away")),
-                        "named-away-lost|" + one.id(),
+                        names.say(
+                                player,
+                                out
+                                        ? Text.key("helixcore.creature.button_away", "Send away")
+                                        : Text.key("helixcore.creature.button_call", "Call")),
+                        (out ? "named-away-lost|" : "named-call-lost|") + one.id(),
                         true,
                         lost));
             } else if (one.diedAt() == null) {

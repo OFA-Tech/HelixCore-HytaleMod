@@ -134,16 +134,28 @@ public final class NameCommands {
     public String call(PlayerId player, String which) {
         return with(player, which, found -> {
             String warning = loses(player, found, "helixcore-call");
-            Supplier<String> call = () -> answer(
-                    player,
-                    summons.call(player, found.id()),
-                    one -> Text.key("helixcore.creature.called", "{name} is at your side.")
-                            .with("name", shown(player, one)));
+            Supplier<String> call = () -> called(player, found);
             // A call replaces a body that is somewhere else; with none, or one here, there is nothing to lose.
             return warning == null || summons.isOut(found)
                     ? call.get()
                     : twice(player, "call " + found.id(), warning, call);
         });
+    }
+
+    /** For the hub, which has asked twice: calls it, though what its body elsewhere carries is lost. */
+    public String callShown(PlayerId player, String which, String shown) {
+        return with(player, which, found -> {
+            String warning = lossWarning(player, found);
+            return warning.equals(shown) ? called(player, found) : warning;
+        });
+    }
+
+    private String called(PlayerId player, Individual found) {
+        return answer(
+                player,
+                summons.call(player, found.id()),
+                one -> Text.key("helixcore.creature.called", "{name} is at your side.")
+                        .with("name", shown(player, one)));
     }
 
     public String away(PlayerId player, String which) {
