@@ -32,6 +32,7 @@ class GroupWriterTest {
     private final List<String> logged = new CopyOnWriteArrayList<>();
     private volatile CountDownLatch gate = new CountDownLatch(0);
     private volatile Error broken;
+    private volatile CountDownLatch entered = new CountDownLatch(1);
     private final GroupService groups = service();
 
     @AfterEach
@@ -45,6 +46,7 @@ class GroupWriterTest {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         store.saving = () -> {
+            entered.countDown();
             await(gate);
             writes.add(List.of());
             Error error = broken;
@@ -75,6 +77,7 @@ class GroupWriterTest {
 
     private void hold() {
         gate = new CountDownLatch(1);
+        entered = new CountDownLatch(1);
     }
 
     private static void await(CountDownLatch latch) {
@@ -146,8 +149,7 @@ class GroupWriterTest {
     void aGroupBeingWrittenForTheFirstTimeIsNotGoneEither() throws Exception {
         hold();
         Group group = create(1);
-        eventually(() -> !groups.gone(group.id()));
-        Thread.sleep(50);
+        await(entered);
 
         groups.disband(player(1)).value();
 
@@ -242,7 +244,7 @@ class GroupWriterTest {
         Thread late = new Thread(() -> made.add(create(3)));
         late.start();
         // Its change is in and it waits for the writer, holding the groups' lock.
-        Thread.sleep(200);
+        eventually(() -> late.getState() == Thread.State.TIMED_WAITING);
         assertThat(groups.flush(Duration.ofMillis(100))).isFalse();
         late.join(10_000);
         assertThat(made).hasSize(1);

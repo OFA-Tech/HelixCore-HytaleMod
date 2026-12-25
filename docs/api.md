@@ -213,14 +213,14 @@ When `contracts.json` cannot be read, nobody joins a faction and a faction canno
 (`Faction.ContractsUnread`); wars between lone groups go on. A single damaged contract stops only a join or a faction
 war between the groups it names, and one whose groups cannot be read stops all of them.
 `api.groups().damaged()` and `api.contracts().damaged()` count what cannot be read. A group whose saved faction cannot be read starts no new
-war, relationship or contract (`Faction.Damaged`). While a saved war names fewer than two sides that can be read, or the
-relationships or factions cannot be read at all, no war is declared and no faction is joined (`Group.WarsUnread`, and
+war, relationship or contract (`Faction.Damaged`). While a saved entry that may be a war names fewer than two sides
+that can be read, or an entry's kind or id cannot be read, or the relationships or factions cannot be read at all, no war is declared and no faction is joined (`Group.WarsUnread`, and
 `damaged().warsUnread()`). `Faction.ContractsUnread` for one pair of groups tells a player that
 some damaged contract names both of them. A war that cannot be read still counts for joining, leaving and waiting. A
 saved wait that cannot be read is kept: its player waits until every war there was at the start is over. A save file
 that cannot be read is first copied to `.broken` (then `.broken-2` and so on) and is not written over without a copy.
 Until the next restart `api.groups().damaged().setAside()` and `api.contracts().setAside()` say so to admins. A list of
-relationships, waits or factions of the wrong shape is kept as it is and does not cost the groups.
+relationships, waits or factions of the wrong shape is kept as one entry of a list and does not cost the groups.
 
 A group call answers before `groups.json` is written. Group and relationship listeners hear a change after it is
 written, in the order of the changes. While writing fails they wait, and it is tried again every 5 seconds; beyond 1000

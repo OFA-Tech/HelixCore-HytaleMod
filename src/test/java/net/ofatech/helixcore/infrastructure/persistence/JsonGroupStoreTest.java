@@ -491,6 +491,15 @@ class JsonGroupStoreTest {
         assertThat(file).content().contains("\"f1\"");
     }
 
+    @Test
+    void aHealthyFileBlocksNothingAfterASaveAndARestart() {
+        written("\"relations\":[]");
+        store.save(store.load());
+        GroupService groups = new GroupService(TestTables.fresh(), store = restarted(), noPowers());
+
+        assertThat(groups.damaged().warsUnread()).isFalse();
+    }
+
     // Ana leads g1 with Bo, whose main group it is not; g9 cannot be read.
     private void written(String more) {
         saves.file(file, JsonGroupStore.FORMAT).write("""
