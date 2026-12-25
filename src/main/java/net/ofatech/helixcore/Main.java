@@ -273,7 +273,14 @@ public final class Main extends JavaPlugin {
                 new PlayerValues((player, key) -> saves.player(player, "helixcore", key, SavedJson.FORMAT), player -> {
                     NoticeService shown = noticesLater.get();
                     if (shown != null) {
-                        shown.post(player, "Not being saved", "Your progress is not being kept. Tell an admin.");
+                        shown.post(
+                                player,
+                                Refusals.said(player, Text.key("helixcore.command.not_saved_title", "Not being saved")),
+                                Refusals.said(
+                                        player,
+                                        Text.key(
+                                                "helixcore.command.not_saved",
+                                                "Your progress is not being kept. Tell an admin.")));
                     }
                 });
         BiConsumer<String, Throwable> errors = (message, error) ->
@@ -284,8 +291,12 @@ public final class Main extends JavaPlugin {
             if (shown != null) {
                 shown.post(
                         player,
-                        "Saved data unreadable",
-                        "Part of your saved progress could not be read. Tell an admin.");
+                        Refusals.said(player, Text.key("helixcore.command.unread_title", "Saved data unreadable")),
+                        Refusals.said(
+                                player,
+                                Text.key(
+                                        "helixcore.command.unread",
+                                        "Part of your saved progress could not be read. Tell an admin.")));
             }
         });
 
@@ -609,9 +620,12 @@ public final class Main extends JavaPlugin {
                 (player, args) -> {
                     try {
                         summons.order(player, Summon.Order.valueOf(args.get(0).toUpperCase(java.util.Locale.ROOT)));
-                        return "Your partners heard you.";
+                        return Refusals.said(
+                                player, Text.key("helixcore.command.partners_heard", "Your partners heard you."));
                     } catch (IllegalArgumentException e) {
-                        return "The orders are assist, passive and recall.";
+                        return Refusals.said(
+                                player,
+                                Text.key("helixcore.command.orders", "The orders are assist, passive and recall."));
                     }
                 });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
@@ -716,11 +730,26 @@ public final class Main extends JavaPlugin {
                     .get()
                     .post(
                             player,
-                            "Reroll",
+                            Refusals.said(player, Text.key("helixcore.command.reroll", "Reroll")),
                             rolled.isSuccess()
-                                    ? "Your " + gene + " is now "
-                                            + rolled.value().pairs().get(gene).first() + " / "
-                                            + rolled.value().pairs().get(gene).second() + "."
+                                    ? Refusals.said(
+                                            player,
+                                            Text.key(
+                                                            "helixcore.command.rerolled",
+                                                            "Your {gene} is now {first} / {second}.")
+                                                    .with(
+                                                            "gene",
+                                                            gene,
+                                                            "first",
+                                                            rolled.value()
+                                                                    .pairs()
+                                                                    .get(gene)
+                                                                    .first(),
+                                                            "second",
+                                                            rolled.value()
+                                                                    .pairs()
+                                                                    .get(gene)
+                                                                    .second()))
                                     : Refusals.said(player, rolled.error()));
         });
         controlCore
@@ -732,7 +761,7 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of(),
                 (player, args) -> aging.current(player).isEmpty()
-                        ? "Nothing about you is ageing."
+                        ? Refusals.said(player, Text.key("helixcore.command.no_ages", "Nothing about you is ageing."))
                         : aging.current(player).entrySet().stream()
                                 .map(entry -> entry.getKey() + ": " + entry.getValue())
                                 .collect(java.util.stream.Collectors.joining("; ")));
@@ -744,9 +773,14 @@ public final class Main extends JavaPlugin {
                 (player, args) -> {
                     try {
                         aging.add(player, args.get(0), Long.parseLong(args.get(1)));
-                        return args.get(0) + " is now " + aging.age(player, args.get(0)) + " day(s) old.";
+                        return Refusals.said(
+                                player,
+                                Text.key("helixcore.command.age_now", "{age} is now {days} day(s) old.")
+                                        .with("age", args.get(0), "days", aging.age(player, args.get(0))));
                     } catch (NumberFormatException e) {
-                        return "The days must be a whole number.";
+                        return Refusals.said(
+                                player,
+                                Text.key("helixcore.command.contract_days", "The days must be a whole number."));
                     }
                 });
         HytaleItems carried = new HytaleItems(errors);
@@ -756,7 +790,10 @@ public final class Main extends JavaPlugin {
         command("hx-read", "Reads the scroll you are holding", null, java.util.List.of(), (player, args) -> {
             var read = abilities.read(player);
             return read.isSuccess()
-                    ? "You read " + read.value().displayName() + "."
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.command.you_read", "You read {name}.")
+                                    .with("name", read.value().displayName()))
                     : Refusals.said(player, read.error());
         });
         controlCore
@@ -769,7 +806,12 @@ public final class Main extends JavaPlugin {
                             if (read.isSuccess()) {
                                 controlCore
                                         .notifications()
-                                        .toast(player, "Scroll", read.value().displayName(), ToastLevel.INFO, 2);
+                                        .toast(
+                                                player,
+                                                Refusals.said(player, Text.key("helixcore.command.scroll", "Scroll")),
+                                                read.value().displayName(),
+                                                ToastLevel.INFO,
+                                                2);
                             }
                         }));
         actions.later((delay, work) -> fast.schedule(
@@ -792,14 +834,17 @@ public final class Main extends JavaPlugin {
                 "Lists the flags of the server that are set",
                 null,
                 java.util.List.of(),
-                (player, args) -> flags.all().isEmpty() ? "No flags are set." : String.join(", ", flags.all()));
+                (player, args) -> flags.all().isEmpty()
+                        ? Refusals.said(player, Text.key("helixcore.command.no_flags", "No flags are set."))
+                        : String.join(", ", flags.all()));
         command(
                 "hx-flag",
                 "Sets or clears a flag of the server: /hx-flag <name> <on|off>",
                 HelixCommands.ADMIN,
                 java.util.List.of("name", "state"),
-                (player, args) ->
-                        flags.set(args.get(0), !args.get(1).equalsIgnoreCase("off")) ? "Done." : "Nothing changed.");
+                (player, args) -> flags.set(args.get(0), !args.get(1).equalsIgnoreCase("off"))
+                        ? Refusals.said(player, Text.key("helixcore.command.done", "Done."))
+                        : Refusals.said(player, Text.key("helixcore.command.nothing_changed", "Nothing changed.")));
         getEventRegistry()
                 .<String, com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent>registerAsyncGlobal(
                         com.hypixel.hytale.event.EventPriority.LAST,
@@ -819,9 +864,20 @@ public final class Main extends JavaPlugin {
         actionWorld.statuses((holder, status) -> actions.status(PlayerId.of(holder), status));
         AtomicReference<AfflictionService> afflictionsLater = new AtomicReference<>();
         actions.onReaction(actionWorld::reaction);
-        actions.onUpgrade(player -> noticesLater.get().post(player, "Upgrade", equipment.upgrade(player)));
+        actions.onUpgrade(player -> noticesLater
+                .get()
+                .post(
+                        player,
+                        Refusals.said(player, Text.key("helixcore.command.upgrade", "Upgrade")),
+                        equipment.upgrade(player)));
         taken.onHurt(holder -> actions.hurt(PlayerId.of(holder)));
-        actions.onCastBroken(player -> noticesLater.get().post(player, "Cast broken", "You were hit while casting."));
+        actions.onCastBroken(player -> noticesLater
+                .get()
+                .post(
+                        player,
+                        Refusals.said(player, Text.key("helixcore.command.cast_broken_title", "Cast broken")),
+                        Refusals.said(
+                                player, Text.key("helixcore.command.cast_broken", "You were hit while casting."))));
         abilities.traits(powers::trait);
         actionWorld.reaching(
                 holder -> powers.trait(PlayerId.of(holder), HytaleTraitSystems.WARDED) > 0,
@@ -837,15 +893,25 @@ public final class Main extends JavaPlugin {
                                 .get()
                                 .post(
                                         PlayerId.of(copier),
-                                        "Copied",
-                                        "You hold "
-                                                + abilities
-                                                        .find(ability)
-                                                        .map(found -> found.displayName())
-                                                        .orElse(ability)
-                                                + " for " + time.toSeconds() + " s.")));
+                                        Refusals.said(
+                                                PlayerId.of(copier),
+                                                Text.key("helixcore.command.copied_title", "Copied")),
+                                        Refusals.said(
+                                                PlayerId.of(copier),
+                                                Text.key(
+                                                                "helixcore.command.copied",
+                                                                "You hold {ability} for {seconds} s.")
+                                                        .with(
+                                                                "ability",
+                                                                abilities
+                                                                        .find(ability)
+                                                                        .map(found -> found.displayName())
+                                                                        .orElse(ability),
+                                                                "seconds",
+                                                                time.toSeconds())))));
         abilities.beforeUse((player, ability) -> powers.trait(player, HytaleTraitSystems.SILENCED) > 0
-                ? java.util.Optional.of("You are silenced.")
+                ? java.util.Optional.of(
+                        Refusals.said(player, Text.key("helixcore.command.silenced", "You are silenced.")))
                 : java.util.Optional.empty());
         constructs = new HytaleConstructs(
                 clock,
@@ -938,12 +1004,25 @@ public final class Main extends JavaPlugin {
         groups.writeOn(groupSaves, java.time.Duration.ofSeconds(5));
         groupsAtStop = groups;
         groups.tellWaiting((player, why) -> {
-            controlCore.notifications().toast(player, "No main group", why, ToastLevel.WARNING, 10);
+            controlCore
+                    .notifications()
+                    .toast(
+                            player,
+                            Refusals.said(player, Text.key("helixcore.command.no_main_title", "No main group")),
+                            why,
+                            ToastLevel.WARNING,
+                            10);
             controlCore.notifications().message(player, why);
         });
         groups.words(HytalePlayers::words);
-        groups.tellRefused(
-                (player, why) -> controlCore.notifications().toast(player, "Not joined", why, ToastLevel.WARNING, 10));
+        groups.tellRefused((player, why) -> controlCore
+                .notifications()
+                .toast(
+                        player,
+                        Refusals.said(player, Text.key("helixcore.command.not_joined", "Not joined")),
+                        why,
+                        ToastLevel.WARNING,
+                        10));
         RelationNews relationNews = new RelationNews(
                 groups,
                 (player, title, text) -> controlCore.notifications().toast(player, title, text, ToastLevel.INFO, 10));
@@ -974,10 +1053,22 @@ public final class Main extends JavaPlugin {
                             card.append(": ")
                                     .append(genetics.species(other)
                                             .map(net.ofatech.helixcore.domain.model.genetics.Species::name)
-                                            .orElse("of no species"));
-                            card.append(", level ").append(levels.of(other).level());
+                                            .orElseGet(() -> Refusals.said(
+                                                    player,
+                                                    Text.key("helixcore.command.of_no_species", "of no species"))));
+                            card.append(", ")
+                                    .append(Refusals.said(
+                                            player,
+                                            Text.key("helixcore.command.card_level", "level {level}")
+                                                    .with(
+                                                            "level",
+                                                            levels.of(other).level())));
                             groups.of(other)
-                                    .ifPresent(group -> card.append(", of ").append(group.name()));
+                                    .ifPresent(group -> card.append(", ")
+                                            .append(Refusals.said(
+                                                    player,
+                                                    Text.key("helixcore.command.card_group", "of {group}")
+                                                            .with("group", group.name()))));
                             for (var standing : standings.registered()) {
                                 standings
                                         .rank(other, standing.id())
@@ -988,7 +1079,10 @@ public final class Main extends JavaPlugin {
                             }
                             return card.append(".").toString();
                         })
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         getEntityStoreRegistry()
                 .registerSystem(actors.protection(
                         (attacker, hurt) -> groups.protectedFrom(PlayerId.of(attacker), PlayerId.of(hurt))));
@@ -1002,8 +1096,13 @@ public final class Main extends JavaPlugin {
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
 
         noticesLater.set(notices);
-        memories.onGrudge(
-                (player, role) -> notices.post(player, "Grudge", "This " + role.replace('_', ' ') + " remembers you."));
+        memories.onGrudge((player, role) -> notices.post(
+                player,
+                Refusals.said(player, Text.key("helixcore.command.grudge_title", "Grudge")),
+                Refusals.said(
+                        player,
+                        Text.key("helixcore.command.grudge", "This {creature} remembers you.")
+                                .with("creature", role.replace('_', ' ')))));
         command(
                 "hx-creatures-forget",
                 "Makes every creature forget a player, by name if online or by player id",
@@ -1016,7 +1115,10 @@ public final class Main extends JavaPlugin {
                     }
                     memories.forget(forgotten);
                     rivalsLater.get().forget(forgotten);
-                    return "Every creature forgets " + args.get(0) + ".";
+                    return Refusals.said(
+                            player,
+                            Text.key("helixcore.command.creatures_forget", "Every creature forgets {name}.")
+                                    .with("name", args.get(0)));
                 });
         EncounterCommands encounterCommands =
                 new EncounterCommands(encounters, new HytaleTravel(errors), HytalePlayers::say);
@@ -1096,7 +1198,12 @@ public final class Main extends JavaPlugin {
                 if (!out.isSuccess()) {
                     controlCore
                             .notifications()
-                            .toast(player, "Weapon", Refusals.said(player, out.error()), ToastLevel.WARNING, 3);
+                            .toast(
+                                    player,
+                                    Refusals.said(player, Text.key("helixcore.command.weapon", "Weapon")),
+                                    Refusals.said(player, out.error()),
+                                    ToastLevel.WARNING,
+                                    3);
                 }
             } else if (action instanceof Action.Seal seal) {
                 weapons.seal(player, seal.weaponId());
@@ -1288,8 +1395,13 @@ public final class Main extends JavaPlugin {
                                             .notifications()
                                             .toast(
                                                     player,
-                                                    "Ability slot " + slot,
-                                                    error.description(),
+                                                    Refusals.said(
+                                                            player,
+                                                            Text.key(
+                                                                            "helixcore.command.ability_slot",
+                                                                            "Ability slot {slot}")
+                                                                    .with("slot", slot)),
+                                                    Refusals.said(player, error),
                                                     ToastLevel.WARNING,
                                                     2);
                                 }
@@ -1321,7 +1433,8 @@ public final class Main extends JavaPlugin {
                 .registerCommand(new HxCommand(
                         "hx-wheel", "Opens the wheel of all your powers", null, java.util.List.of(), (player, args) -> {
                             wheel.open(player);
-                            return "Opening the skill wheel";
+                            return Refusals.said(
+                                    player, Text.key("helixcore.command.opening_wheel", "Opening the skill wheel"));
                         }));
         HytaleRacePicker picker = new HytaleRacePicker(
                 (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
@@ -1346,22 +1459,49 @@ public final class Main extends JavaPlugin {
                         java.util.List.of(),
                         (player, args) -> {
                             if (!genetics.of(player).genome().pairs().isEmpty()) {
-                                return "Your character already has its DNA.";
+                                return Refusals.said(
+                                        player,
+                                        Text.key("helixcore.command.has_dna", "Your character already has its DNA."));
                             }
                             picker.open(player, genetics.races());
-                            return "Opening the race picker";
+                            return Refusals.said(
+                                    player, Text.key("helixcore.command.opening_races", "Opening the race picker"));
                         }));
         systemCommands(levels, choices, shop);
         command("hx-group", "Shows your groups", null, java.util.List.of(), (player, args) -> {
             String selected = groups.selectedId(player);
             String all = groups.all(player).stream()
-                    .map(group -> group.name() + ": level " + groups.level(group) + ", " + group.xp()
-                            + " experience, " + group.members().size() + " member(s)"
-                            + (group.owner().equals(player.value()) ? "; you are the owner" : "")
-                            + (group.mains().containsKey(player.value()) ? "; your main group" : "")
-                            + (group.id().equals(selected) ? "; selected" : ""))
+                    .map(group -> Refusals.said(
+                                    player,
+                                    Text.key(
+                                                    "helixcore.command.group_line",
+                                                    "{name}: level {level}, {xp} experience, {members} member(s)")
+                                            .with(
+                                                    "name",
+                                                    group.name(),
+                                                    "level",
+                                                    groups.level(group),
+                                                    "xp",
+                                                    group.xp(),
+                                                    "members",
+                                                    group.members().size()))
+                            + (group.owner().equals(player.value())
+                                    ? "; "
+                                            + Refusals.said(
+                                                    player, Text.key("helixcore.command.you_own", "you are the owner"))
+                                    : "")
+                            + (group.mains().containsKey(player.value())
+                                    ? "; "
+                                            + Refusals.said(
+                                                    player, Text.key("helixcore.command.your_main", "your main group"))
+                                    : "")
+                            + (group.id().equals(selected)
+                                    ? "; " + Refusals.said(player, Text.key("helixcore.command.selected", "selected"))
+                                    : ""))
                     .collect(java.util.stream.Collectors.joining(" | "));
-            return all.isEmpty() ? "You are in no group." : all;
+            return all.isEmpty()
+                    ? Refusals.said(player, Text.key("helixcore.command.no_group", "You are in no group."))
+                    : all;
         });
         command(
                 "hx-group-select",
@@ -1371,9 +1511,15 @@ public final class Main extends JavaPlugin {
                 (player, args) -> groups.named(player, args.get(0))
                         .map(group -> groups.select(player, group.id()))
                         .map(done -> done.isSuccess()
-                                ? done.value().name() + " is selected."
+                                ? Refusals.said(
+                                        player,
+                                        Text.key("helixcore.command.is_selected", "{name} is selected.")
+                                                .with("name", done.value().name()))
                                 : Refusals.said(player, done.error()))
-                        .orElse("You are in no group called " + args.get(0) + "."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_in", "You are in no group called {group}.")
+                                        .with("group", args.get(0)))));
         DiplomacyCommands diplomacy = new DiplomacyCommands(groups, HytalePlayers::pvp, clock);
         Refusals.words(HytalePlayers::words);
         diplomacy.words(HytalePlayers::words);
@@ -1394,13 +1540,35 @@ public final class Main extends JavaPlugin {
                         .map(player -> groups.named(player, args.get(1))
                                 .map(group -> groups.mainByAdmin(player, group.id()))
                                 .map(done -> done.isSuccess()
-                                        ? done.value().name() + " is the main group of " + args.get(0) + " now."
+                                        ? Refusals.said(
+                                                admin,
+                                                Text.key(
+                                                                "helixcore.command.main_of",
+                                                                "{group} is the main group of {name} now.")
+                                                        .with(
+                                                                "group",
+                                                                done.value().name(),
+                                                                "name",
+                                                                args.get(0)))
                                         : Refusals.said(admin, done.error()))
-                                .orElse(args.get(0) + " is in no group called " + args.get(1) + "."))
-                        .orElse("There is no player " + args.get(0) + " online."));
+                                .orElseGet(() -> Refusals.said(
+                                        admin,
+                                        Text.key(
+                                                        "helixcore.command.no_group_called",
+                                                        "{name} is in no group called {group}.")
+                                                .with("name", args.get(0), "group", args.get(1)))))
+                        .orElseGet(() -> Refusals.said(
+                                admin,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command("hx-group-create", "Founds a group", null, java.util.List.of("name"), (player, args) -> {
             var made = groups.create(player, args.get(0));
-            return made.isSuccess() ? "You founded " + made.value().name() + "." : Refusals.said(player, made.error());
+            return made.isSuccess()
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.command.you_founded", "You founded {name}.")
+                                    .with("name", made.value().name()))
+                    : Refusals.said(player, made.error());
         });
         command(
                 "hx-group-invite",
@@ -1415,21 +1583,39 @@ public final class Main extends JavaPlugin {
                                         .notifications()
                                         .toast(
                                                 invited,
-                                                "Group invitation",
-                                                "You were invited to "
-                                                        + sent.value().name() + ": /hx-group-accept",
+                                                Refusals.said(
+                                                        invited,
+                                                        Text.key("helixcore.command.invitation", "Group invitation")),
+                                                Refusals.said(
+                                                        invited,
+                                                        Text.key(
+                                                                        "helixcore.command.invited_to",
+                                                                        "You were invited to {name}: /hx-group-accept")
+                                                                .with(
+                                                                        "name",
+                                                                        sent.value()
+                                                                                .name())),
                                                 ToastLevel.INFO,
                                                 6);
                             }
                             return sent.isSuccess()
-                                    ? "Invited " + args.get(0) + "."
+                                    ? Refusals.said(
+                                            player,
+                                            Text.key("helixcore.command.you_invited", "Invited {name}.")
+                                                    .with("name", args.get(0)))
                                     : Refusals.said(player, sent.error());
                         })
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command("hx-group-accept", "Joins the group you were invited to", null, java.util.List.of(), (player, args) -> {
             var joined = groups.accept(player);
             return joined.isSuccess()
-                    ? "You joined " + joined.value().name() + "."
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.command.you_joined", "You joined {name}.")
+                                    .with("name", joined.value().name()))
                     : Refusals.said(player, joined.error());
         });
         command(
@@ -1486,7 +1672,10 @@ public final class Main extends JavaPlugin {
                 java.util.List.of("player"),
                 (player, args) -> HytalePlayers.byName(args.get(0))
                         .map(other -> diplomacy.why(player, other, args.get(0)))
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command(
                 "hx-wars",
                 "Lists every war between groups",
@@ -1508,8 +1697,19 @@ public final class Main extends JavaPlugin {
                     var changed = groups.open(
                             player, groups.selectedId(player), args.get(0).equals("on"));
                     return changed.isSuccess()
-                            ? changed.value().name()
-                                    + (changed.value().open() ? " takes requests." : " takes no requests.")
+                            ? (changed.value().open()
+                                    ? Refusals.said(
+                                            player,
+                                            Text.key("helixcore.command.takes_requests", "{name} takes requests.")
+                                                    .with(
+                                                            "name",
+                                                            changed.value().name()))
+                                    : Refusals.said(
+                                            player,
+                                            Text.key("helixcore.command.no_requests", "{name} takes no requests.")
+                                                    .with(
+                                                            "name",
+                                                            changed.value().name())))
                             : Refusals.said(player, changed.error());
                 });
         command(
@@ -1869,7 +2069,10 @@ public final class Main extends JavaPlugin {
                             var sent = duels.challenge(player, other);
                             return sent.isSuccess() ? "Challenge sent." : Refusals.said(player, sent.error());
                         })
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command(
                 "hx-duel-accept",
                 "Accepts the duel you were challenged to",
@@ -2069,7 +2272,10 @@ public final class Main extends JavaPlugin {
                             notices.post(guest, "Invitation", nameOf(player.value()) + " invites you in.");
                             return args.get(0) + " may come in.";
                         })
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command(
                 "hx-home-uninvite",
                 "Takes back a player's invitation into your homes",
@@ -2079,7 +2285,10 @@ public final class Main extends JavaPlugin {
                         .map(guest -> homes.invite(player, guest, false)
                                 ? args.get(0) + " is no longer invited."
                                 : "You have no home.")
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command(
                 "hx-home",
                 "Tells you about your homes and where you stand",
@@ -2244,7 +2453,10 @@ public final class Main extends JavaPlugin {
                             var offered = bonds.offer(player, other, args.get(1));
                             return offered.isSuccess() ? "Offered." : Refusals.said(player, offered.error());
                         })
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command("hx-bond-accept", "Accepts the bond you were offered", null, java.util.List.of(), (player, args) -> {
             var made = bonds.accept(player);
             return made.isSuccess() ? "The bond is made." : Refusals.said(player, made.error());
@@ -2258,7 +2470,10 @@ public final class Main extends JavaPlugin {
                         .map(other -> bonds.end(player, other, args.get(1))
                                 ? "The bond is broken."
                                 : "You share no such bond.")
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
         command("hx-bonds", "Lists your bonds and how old each is", null, java.util.List.of(), (player, args) -> {
             String mine = bonds.of(player).stream()
                     .map(bond -> bond.kind() + " with " + nameOf(bond.other(player.value())) + ", "
@@ -2277,9 +2492,14 @@ public final class Main extends JavaPlugin {
                                 .map(other -> bonds.grow(player, other, args.get(1), Long.parseLong(args.get(2)))
                                         ? "Done."
                                         : "You share no such bond.")
-                                .orElse("There is no player " + args.get(0) + " online.");
+                                .orElseGet(() -> Refusals.said(
+                                        player,
+                                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                                .with("name", args.get(0))));
                     } catch (NumberFormatException e) {
-                        return "The days must be a whole number.";
+                        return Refusals.said(
+                                player,
+                                Text.key("helixcore.command.contract_days", "The days must be a whole number."));
                     }
                 });
         RiteService rites = new RiteService(
@@ -3150,10 +3370,16 @@ public final class Main extends JavaPlugin {
                         .map(other -> {
                             var done = action.apply(player, other);
                             return done.isSuccess()
-                                    ? "Done: " + done.value().name() + "."
+                                    ? Refusals.said(
+                                            player,
+                                            Text.key("helixcore.command.done_for", "Done: {name}.")
+                                                    .with("name", done.value().name()))
                                     : Refusals.said(player, done.error());
                         })
-                        .orElse("There is no player " + args.get(0) + " online."));
+                        .orElseGet(() -> Refusals.said(
+                                player,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)))));
     }
 
     // Names another online player, and can name one of their groups with --group.
@@ -3167,7 +3393,10 @@ public final class Main extends JavaPlugin {
                         java.util.List.of("group"),
                         (player, args) -> HytalePlayers.byName(args.get(0))
                                 .map(other -> action.run(player, other, args.get(0), args.get(1)))
-                                .orElse("There is no player " + args.get(0) + " online.")));
+                                .orElseGet(() -> Refusals.said(
+                                        player,
+                                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                                .with("name", args.get(0))))));
     }
 
     // A summon that has a name is meant by that name, or by an id when two share it.
@@ -3273,7 +3502,10 @@ public final class Main extends JavaPlugin {
                         java.util.List.of("group"),
                         (player, args) -> HytalePlayers.byName(args.get(0))
                                 .map(other -> factions.invite(player, other, args.get(0), args.get(2), args.get(1)))
-                                .orElse("There is no player " + args.get(0) + " online.")));
+                                .orElseGet(() -> Refusals.said(
+                                        player,
+                                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                                .with("name", args.get(0))))));
         diplomacyCommand(
                 "hx-faction-accept", "Accepts the faction offer of a player's group; asks first", factions::accept);
         command(
