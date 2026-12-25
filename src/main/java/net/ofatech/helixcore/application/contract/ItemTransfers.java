@@ -12,6 +12,7 @@ import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
@@ -117,7 +118,10 @@ public final class ItemTransfers {
             }
             if (stack.count() > still.value().count()) {
                 return Result.failure(Error.validation(
-                        "Contract.Changed", "Somebody else just handed something in. Look again before you do."));
+                        "Contract.Changed",
+                        Text.key(
+                                "helixcore.refusal.contract_changed",
+                                "Somebody else just handed something in. Look again before you do.")));
             }
             String list = SavedContracts.ofGroup(saved.find(contractId)
                     .orElseThrow()
@@ -144,11 +148,17 @@ public final class ItemTransfers {
             case MOVED -> Result.success(new Held(move.number(), move.side(), move.part(), move.item(), move.count()));
             case NOT_MOVED ->
                 Result.failure(Error.validation(
-                        "Contract.NothingMoved", "That stack is not in your hand any more, so nothing was moved."));
+                        "Contract.NothingMoved",
+                        Text.key(
+                                "helixcore.refusal.contract_nothing_moved",
+                                "That stack is not in your hand any more, so nothing was moved.")));
             case UNFINISHED ->
-                Result.failure(Error.failure(
-                        "Contract.NotSavedYet",
-                        "The items left your bag, but could not be saved yet. The contract gets them once they are."));
+                Result.failure(
+                        Error.failure(
+                                "Contract.NotSavedYet",
+                                Text.key(
+                                        "helixcore.refusal.contract_not_saved_yet",
+                                        "The items left your bag, but could not be saved yet. The contract gets them once they are.")));
         });
     }
 
@@ -177,7 +187,9 @@ public final class ItemTransfers {
             }
             List<Held> list = saved.listOf(owner);
             if (list.isEmpty()) {
-                return Result.failure(Error.notFound("Contract.NothingToCollect", "There is nothing to collect."));
+                return Result.failure(Error.notFound(
+                        "Contract.NothingToCollect",
+                        Text.key("helixcore.refusal.contract_nothing_to_collect", "There is nothing to collect.")));
             }
             Held first = list.getFirst();
             return Result.success(new ItemMove(
@@ -252,22 +264,35 @@ public final class ItemTransfers {
         switch (known) {
             case RUNNING, UNSAVED -> {
                 return Result.failure(Error.validation(
-                        "Contract.StillMoving", "The server is still saving this move and finishes it by itself."));
+                        "Contract.StillMoving",
+                        Text.key(
+                                "helixcore.refusal.contract_still_moving",
+                                "The server is still saving this move and finishes it by itself.")));
             }
             case MOVED -> {
                 if (!moved) {
                     return Result.failure(Error.validation(
                             "Contract.FileSaysMoved",
-                            "The player's file shows that the items "
-                                    + (in ? "left the bag." : "arrived in the bag.")));
+                            in
+                                    ? Text.key(
+                                            "helixcore.refusal.contract_file_says_moved_in",
+                                            "The player's file shows that the items left the bag.")
+                                    : Text.key(
+                                            "helixcore.refusal.contract_file_says_moved_out",
+                                            "The player's file shows that the items arrived in the bag.")));
                 }
             }
             case NOT_MOVED -> {
                 if (moved) {
                     return Result.failure(Error.validation(
                             "Contract.FileSaysNotMoved",
-                            "The player's file shows that the items "
-                                    + (in ? "are still in the bag." : "never reached the bag.")));
+                            in
+                                    ? Text.key(
+                                            "helixcore.refusal.contract_file_says_not_moved_in",
+                                            "The player's file shows that the items are still in the bag.")
+                                    : Text.key(
+                                            "helixcore.refusal.contract_file_says_not_moved_out",
+                                            "The player's file shows that the items never reached the bag.")));
                 }
             }
             case UNKNOWN -> {
@@ -450,8 +475,11 @@ public final class ItemTransfers {
                 .filter(one -> missing > 0 && one.side() == side && one.part() == part)
                 .findFirst()
                 .map(one -> Result.success(new Owed(side, part, one.itemId(), missing)))
-                .orElseGet(() -> Result.failure(
-                        Error.validation("Contract.NothingOwed", "Your group has nothing left to hand in there.")));
+                .orElseGet(() -> Result.failure(Error.validation(
+                        "Contract.NothingOwed",
+                        Text.key(
+                                "helixcore.refusal.contract_nothing_owed_other",
+                                "Your group has nothing left to hand in there."))));
     }
 
     // From the clock, so that numbers still rise if the contracts' file is ever lost: bags remember the old ones.
@@ -464,10 +492,14 @@ public final class ItemTransfers {
     }
 
     private static Error noSuchMove() {
-        return Error.notFound("Contract.NoSuchMove", "That move is over already.");
+        return Error.notFound(
+                "Contract.NoSuchMove",
+                Text.key("helixcore.refusal.contract_no_such_move", "That move is over already."));
     }
 
     private static Error moving() {
-        return Error.validation("Contract.Moving", "Your last items are still on their way.");
+        return Error.validation(
+                "Contract.Moving",
+                Text.key("helixcore.refusal.contract_moving", "Your last items are still on their way."));
     }
 }

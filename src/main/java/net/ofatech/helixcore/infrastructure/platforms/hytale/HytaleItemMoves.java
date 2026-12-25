@@ -25,6 +25,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.contract.MoveSteps;
@@ -53,9 +54,12 @@ public final class HytaleItemMoves implements ItemMover {
                 player,
                 (playerRef, entity, store, world) -> {
                     if (!world.getWorldConfig().isSavingPlayers()) {
-                        return Result.failure(Error.validation(
-                                "Contract.PlayersNotSaved",
-                                "This world does not save what players carry, so nothing can be handed in here."));
+                        return Result.failure(
+                                Error.validation(
+                                        "Contract.PlayersNotSaved",
+                                        Text.key(
+                                                "helixcore.refusal.contract_players_not_saved",
+                                                "This world does not save what players carry, so nothing can be handed in here.")));
                     }
                     InventoryComponent.Hotbar hotbar = hand(store, entity);
                     ItemStack held = hotbar == null ? null : hotbar.getActiveItem();
@@ -228,8 +232,11 @@ public final class HytaleItemMoves implements ItemMover {
     }
 
     private static Result<Stack> nothingHeld() {
-        return Result.failure(
-                Error.validation("Contract.NothingHeld", "Hold the items you want to hand in, then try again."));
+        return Result.failure(Error.validation(
+                "Contract.NothingHeld",
+                Text.key(
+                        "helixcore.refusal.contract_nothing_held",
+                        "Hold the items you want to hand in, then try again.")));
     }
 
     /** The number of the last move, saved in the same file as the bag it changed. */

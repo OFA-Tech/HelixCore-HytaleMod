@@ -291,8 +291,10 @@ public final class ContractService implements ContractsApi {
             return toThem >= OFFERS_TO_ONE
                     ? Result.failure(Error.validation(
                             "Contract.TooManyToThem",
-                            "Your group has " + OFFERS_TO_ONE
-                                    + " open offers to that group already. Take one back first."))
+                            Text.key(
+                                            "helixcore.refusal.contract_too_many_to_them",
+                                            "Your group has {number} open offers to that group already. Take one back first.")
+                                    .with("number", OFFERS_TO_ONE)))
                     : markedAndSaved(player, Step.OFFERED, () -> contract, groupId, otherGroupId);
         });
     }
@@ -320,8 +322,11 @@ public final class ContractService implements ContractsApi {
             return Result.failure(itemsOff());
         }
         if (!contract.paidUp(side) || !contract.paidUp(side.other())) {
-            return Result.failure(
-                    Error.validation("Contract.NotPaidUp", "Both groups must hand in what they owe first."));
+            return Result.failure(Error.validation(
+                    "Contract.NotPaidUp",
+                    Text.key(
+                            "helixcore.refusal.contract_not_paid_up",
+                            "Both groups must hand in what they owe first.")));
         }
         // The offering group's own offer counts already.
         if (side != contract.offer().offeredBy() && full(groupId)) {
@@ -393,8 +398,11 @@ public final class ContractService implements ContractsApi {
                 .filter(one -> one.side() == side && (one.part() == Part.GOODS) == (contract.state() == State.SIGNED))
                 .findFirst();
         if (owed.isEmpty()) {
-            return CompletableFuture.completedFuture(Result.failure(
-                    Error.validation("Contract.NothingOwed", "Your group has nothing to hand in there right now.")));
+            return CompletableFuture.completedFuture(Result.failure(Error.validation(
+                    "Contract.NothingOwed",
+                    Text.key(
+                            "helixcore.refusal.contract_nothing_owed",
+                            "Your group has nothing to hand in there right now."))));
         }
         return transfers.handIn(player, contractId, side, owed.get().part()).thenApply(moved -> {
             if (!moved.isSuccess()) {
@@ -499,15 +507,21 @@ public final class ContractService implements ContractsApi {
             Contract contract = found.get();
             String term = contract.offer().term();
             if (BUILT_IN.stream().anyMatch(one -> one.id().equals(term))) {
-                return Result.failure(
-                        Error.validation("Contract.BuiltIn", "HelixCore judges that kind of contract itself."));
+                return Result.failure(Error.validation(
+                        "Contract.BuiltIn",
+                        Text.key(
+                                "helixcore.refusal.contract_built_in",
+                                "HelixCore judges that kind of contract itself.")));
             }
             if (!terms.containsKey(term)) {
                 return Result.failure(unknownTerm());
             }
             if (!terms.get(term).modId().equals(modId)) {
-                return Result.failure(
-                        Error.validation("Contract.NotYourTerm", "Another mod judges that kind of contract."));
+                return Result.failure(Error.validation(
+                        "Contract.NotYourTerm",
+                        Text.key(
+                                "helixcore.refusal.contract_not_your_term",
+                                "Another mod judges that kind of contract.")));
             }
             if (contract.state() != State.SIGNED
                     || judged(known, contract, now()).isPresent()) {
@@ -1006,8 +1020,11 @@ public final class ContractService implements ContractsApi {
                                 .distinct()
                                 .count()
                         < 3) {
-            return Optional.of(
-                    Error.validation("Contract.SameFaction", "Hired fighters cannot be hired within one faction."));
+            return Optional.of(Error.validation(
+                    "Contract.SameFaction",
+                    Text.key(
+                            "helixcore.refusal.contract_same_faction",
+                            "Hired fighters cannot be hired within one faction.")));
         }
         boolean atWar = offer.term().equals(Contract.NON_AGGRESSION)
                 && !ours.equals(theirs)
@@ -1083,31 +1100,49 @@ public final class ContractService implements ContractsApi {
     }
 
     private static Error notFound() {
-        return Error.notFound("Contract.NotFound", "There is no such contract.");
+        return Error.notFound(
+                "Contract.NotFound", Text.key("helixcore.refusal.contract_not_found", "There is no such contract."));
     }
 
     private static Error notYours() {
-        return Error.forbidden("Contract.NotYours", "That group is not part of that contract.");
+        return Error.forbidden(
+                "Contract.NotYours",
+                Text.key("helixcore.refusal.contract_not_yours", "That group is not part of that contract."));
     }
 
     private static Error unknownTerm() {
-        return Error.notFound("Contract.UnknownTerm", "There is no such kind of contract.");
+        return Error.notFound(
+                "Contract.UnknownTerm",
+                Text.key("helixcore.refusal.contract_unknown_term", "There is no such kind of contract."));
     }
 
     static Error wrongState() {
-        return Error.validation("Contract.WrongState", "That is not possible with this contract any more.");
+        return Error.validation(
+                "Contract.WrongState",
+                Text.key(
+                        "helixcore.refusal.contract_wrong_state", "That is not possible with this contract any more."));
     }
 
     private static Error notSaved() {
-        return Error.failure("Contract.NotSaved", "The server cannot save contracts right now, so nothing changed.");
+        return Error.failure(
+                "Contract.NotSaved",
+                Text.key(
+                        "helixcore.refusal.contract_not_saved",
+                        "The server cannot save contracts right now, so nothing changed."));
     }
 
     private static Error itemsOff() {
-        return Error.validation("Contract.ItemsOff", "Contracts with items are switched off on this server.");
+        return Error.validation(
+                "Contract.ItemsOff",
+                Text.key(
+                        "helixcore.refusal.contract_items_off",
+                        "Contracts with items are switched off on this server."));
     }
 
     private static Error atWar() {
-        return Error.validation("Contract.AtWar", "The groups are at war. They need peace first.");
+        return Error.validation(
+                "Contract.AtWar",
+                Text.key("helixcore.refusal.contract_at_war", "The groups are at war. They need peace first."));
     }
 
     private static Error unreadContracts() {
@@ -1119,6 +1154,8 @@ public final class ContractService implements ContractsApi {
     }
 
     private static Error tooMany() {
-        return Error.validation("Contract.TooMany", "Your group has too many open contracts.");
+        return Error.validation(
+                "Contract.TooMany",
+                Text.key("helixcore.refusal.contract_too_many", "Your group has too many open contracts."));
     }
 }
