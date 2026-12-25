@@ -57,6 +57,54 @@ class FormUpkeepTest {
         assertThat(forms.current(ANA)).isEmpty();
     }
 
+    @Test
+    void onePlayersErrorDoesNotEndTheOthersUpkeepAndEachPaysInTheirOwnTurn() {
+        PlayerId bo = PlayerId.of(java.util.UUID.randomUUID());
+        java.util.List<String> paid = new java.util.ArrayList<>();
+        java.util.List<String> log = new java.util.ArrayList<>();
+        java.util.List<Runnable> turns = new java.util.ArrayList<>();
+        FormService forms = forms();
+        forms.keeping(
+                new net.ofatech.helixcore.domain.ports.StateStore<>() {
+                    @Override
+                    public net.ofatech.helixcore.domain.model.power.FormSave load(PlayerId player) {
+                        return net.ofatech.helixcore.domain.model.power.FormSave.NONE;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, net.ofatech.helixcore.domain.model.power.FormSave state) {}
+                },
+                null,
+                (message, error) -> log.add(message));
+        forms.upkeep(
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 10;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (paid.isEmpty()) {
+                            paid.add("broke");
+                            throw new IllegalStateException("no world");
+                        }
+                        paid.add("paid");
+                        return true;
+                    }
+                },
+                (player, title, body) -> {});
+        forms.enter(ANA, "super");
+        forms.enter(bo, "super");
+
+        forms.pay((player, work) -> turns.add(work));
+        assertThat(paid).isEmpty();
+        turns.forEach(Runnable::run);
+
+        assertThat(paid).containsExactly("broke", "paid");
+        assertThat(log).hasSize(1);
+    }
+
     private FormService forms() {
         FormService forms = new FormService(TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
         forms.upkeep(

@@ -1081,7 +1081,7 @@ public final class Main extends JavaPlugin {
         ticks.put("genetics", genetics::tick);
         ticks.put("forms", forms::tick);
         ticks.put("kept forms", () -> forms.askAgain(onWorld));
-        ticks.put("form upkeep", forms::pay);
+        ticks.put("form upkeep", () -> forms.pay(onWorld));
         ticks.put("actions", actions::tick);
         ticks.put("progress", progress::tick);
         ticks.put("creatures", creatures::tick);

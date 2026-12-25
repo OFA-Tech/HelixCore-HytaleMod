@@ -356,6 +356,14 @@ public final class FormService implements FormsApi {
 
     /** Called every second, after {@link #tick}: each held form that costs something is paid for, or ends. */
     public void pay() {
+        pay((player, work) -> work.run());
+    }
+
+    /**
+     * {@link #pay()} with each player's share run by {@code runner}; the game gives it that player's world thread, so
+     * one world is never waited for after another.
+     */
+    public void pay(BiConsumer<PlayerId, Runnable> runner) {
         Energy bank = energy;
         if (bank == null) {
             return;
@@ -370,18 +378,32 @@ public final class FormService implements FormsApi {
                 }
             });
         }
-        costly.forEach((player, form) -> {
-            Cost cost = form.upkeep().get();
-            if (bank.spend(player, cost.resource(), cost.amount())) {
+        costly.forEach((player, form) -> runner.accept(player, () -> {
+            try {
+                pay(bank, player, form);
+            } catch (RuntimeException e) {
+                errors.accept("Could not take the upkeep of " + form.id() + " from " + player.value(), e);
+            }
+        }));
+    }
+
+    private void pay(Energy bank, PlayerId player, Form form) {
+        synchronized (this) {
+            // Queued for their world: the form may have ended meanwhile.
+            if (current(player).filter(form::equals).isEmpty()) {
                 return;
             }
-            synchronized (this) {
-                if (current(player).filter(form::equals).isPresent()) {
-                    leave(player);
-                }
+        }
+        Cost cost = form.upkeep().get();
+        if (bank.spend(player, cost.resource(), cost.amount())) {
+            return;
+        }
+        synchronized (this) {
+            if (current(player).filter(form::equals).isPresent()) {
+                leave(player);
             }
-            notices.post(player, form.name(), "You cannot hold it any longer.");
-        });
+        }
+        notices.post(player, form.name(), "You cannot hold it any longer.");
     }
 
     /** Drops what is kept for a player who left: their form and its cooldowns. */
