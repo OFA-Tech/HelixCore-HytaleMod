@@ -193,7 +193,7 @@ class EncounterServiceTest {
         encounters.began(RUN, "Den", "den", HERE);
         Function<UUID, Collection<UUID>> around = run -> Set.of(CY.value());
 
-        encounters.struck(ANA.value(), BO.value(), null, null, () -> null, around);
+        encounters.struck(ANA.value(), BO.value(), "den", "den", () -> null, around);
         encounters.struck(ANA.value(), null, null, null, () -> null, around);
         assertThat(encounters.fighters(RUN)).isEmpty();
         encounters.struck(ANA.value(), null, null, "den", () -> null, around);
