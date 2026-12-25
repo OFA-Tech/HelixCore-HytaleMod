@@ -22,6 +22,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -90,7 +91,9 @@ public final class ContractService implements ContractsApi {
     private final AtomicBoolean full = new AtomicBoolean();
     private final Set<String> failed = ConcurrentHashMap.newKeySet();
     private volatile Executor counter = Runnable::run;
+    /** What a write under way is about to save; set before it, cleared after {@link #saved} holds it. */
     private volatile SavedContracts writing;
+
     private final List<Consumer<Change>> listeners = new CopyOnWriteArrayList<>();
     private volatile ContractRules rules = ContractRules.DEFAULT;
     private volatile Executor announcer = Runnable::run;
@@ -161,7 +164,7 @@ public final class ContractService implements ContractsApi {
         }
         ours.remove(groupId);
         Set<String> theirs = idsOf(groups.sideId(otherGroupId));
-        boolean bound = saved.contracts().stream()
+        boolean bound = standing()
                 .filter(contract -> contract.state() == State.SIGNED
                         && contract.offer().term().equals(Contract.NON_AGGRESSION))
                 .map(ContractService::groupsOf)
@@ -182,7 +185,7 @@ public final class ContractService implements ContractsApi {
         if (store.unread()) {
             return Optional.of(unreadContracts());
         }
-        boolean meet = saved.contracts().stream()
+        boolean meet = standing()
                 .filter(contract -> contract.open() && contract.offer().term().equals(Contract.HIRED_FIGHTERS))
                 .map(ContractService::groupsOf)
                 .anyMatch(ids -> ids.stream().anyMatch(parts.get(0)::contains)
@@ -241,25 +244,8 @@ public final class ContractService implements ContractsApi {
                 && groups.find(offer.targetGroupId()).isEmpty()) {
             return Result.failure(Error.notFound("Group.NotFound", "There is no such group to fight."));
         }
-        Optional<Error> damaged = groups.damaged(groupId, otherGroupId, offer.targetGroupId());
-        if (damaged.isPresent()) {
-            return Result.failure(damaged.get());
-        }
-        if (offer.term().equals(Contract.HIRED_FIGHTERS)
-                && Stream.of(groupId, otherGroupId, offer.targetGroupId())
-                                .map(groups::sideId)
-                                .distinct()
-                                .count()
-                        < 3) {
-            return Result.failure(
-                    Error.validation("Contract.SameFaction", "Hired fighters cannot be hired within one faction."));
-        }
         if (!offer.owed().isEmpty() && !rules.items()) {
             return Result.failure(itemsOff());
-        }
-        if (offer.term().equals(Contract.NON_AGGRESSION)
-                && known(groupId, otherGroupId).war(groupId, otherGroupId).isPresent()) {
-            return Result.failure(atWar());
         }
         long now = now();
         Contract contract;
@@ -281,7 +267,7 @@ public final class ContractService implements ContractsApi {
         } catch (DomainException e) {
             return Result.failure(Error.validation("Contract.BadOffer", e.getMessage()));
         }
-        synchronized (this) {
+        return locked(() -> {
             if (full(groupId)) {
                 return Result.failure(tooMany());
             }
@@ -297,8 +283,8 @@ public final class ContractService implements ContractsApi {
                             "Contract.TooManyToThem",
                             "Your group has " + OFFERS_TO_ONE
                                     + " open offers to that group already. Take one back first."))
-                    : change(Step.OFFERED, contract);
-        }
+                    : markedAndSaved(Step.OFFERED, contract, groupId, otherGroupId);
+        });
     }
 
     @Override
@@ -327,17 +313,16 @@ public final class ContractService implements ContractsApi {
             return Result.failure(
                     Error.validation("Contract.NotPaidUp", "Both groups must hand in what they owe first."));
         }
-        if (contract.offer().term().equals(Contract.NON_AGGRESSION)
-                && known.war(groupId, contract.parties().get(side.other()).groupId())
-                        .isPresent()) {
-            return Result.failure(atWar());
-        }
         // The offering group's own offer counts already.
         if (side != contract.offer().offeredBy() && full(groupId)) {
             return Result.failure(tooMany());
         }
         Contract next = contract.signedBy(side, now());
-        return change(next.state() == State.SIGNED ? Step.SIGNED : Step.CHANGED, next);
+        return markedAndSaved(
+                next.state() == State.SIGNED ? Step.SIGNED : Step.CHANGED,
+                next,
+                groupId,
+                contract.parties().get(side.other()).groupId());
     }
 
     @Override
@@ -432,7 +417,11 @@ public final class ContractService implements ContractsApi {
     }
 
     @Override
-    public synchronized Result<Contract> cancelByAdmin(String contractId) {
+    public Result<Contract> cancelByAdmin(String contractId) {
+        return locked(() -> cancelledByAdmin(contractId));
+    }
+
+    private Result<Contract> cancelledByAdmin(String contractId) {
         if (!countKills()) {
             return Result.failure(notSaved());
         }
@@ -491,7 +480,7 @@ public final class ContractService implements ContractsApi {
     // Ends a contract the way the mod that judges its term says.
     private Result<Contract> byMod(String modId, String contractId, Function<Contract, Result<End>> how) {
         Known known = known();
-        synchronized (this) {
+        return locked(() -> {
             Optional<Contract> found = saved.find(contractId);
             if (found.isEmpty()) {
                 return Result.failure(notFound());
@@ -517,23 +506,23 @@ public final class ContractService implements ContractsApi {
             return end.isSuccess()
                     ? end(contract, end.value().ending(), end.value().text())
                     : Result.failure(end.error());
-        }
+        });
     }
 
     @Override
-    public synchronized List<Contract> of(String groupId) {
+    public List<Contract> of(String groupId) {
         return all().stream()
                 .filter(contract -> contract.sideOf(groupId).isPresent())
                 .toList();
     }
 
     @Override
-    public synchronized List<Contract> all() {
+    public List<Contract> all() {
         return saved.contracts().reversed();
     }
 
     @Override
-    public synchronized Optional<Contract> find(String contractId) {
+    public Optional<Contract> find(String contractId) {
         return saved.find(contractId);
     }
 
@@ -578,13 +567,15 @@ public final class ContractService implements ContractsApi {
         startCounting();
     }
 
-    // Read without the lock: the thread that reports a kill never waits for a save.
-    private boolean underContract(String groupId) {
-        // What is being written is read first: it is cleared only after saved holds it.
+    // What is saved and what is being saved, without the lock: nobody who asks this waits for a write. The mark
+    // is read first, so a contract that moves from one to the other in between is not missed.
+    private Stream<Contract> standing() {
         SavedContracts next = writing;
-        return Stream.of(next, saved)
-                .filter(Objects::nonNull)
-                .flatMap(all -> all.contracts().stream())
+        return Stream.of(next, saved).filter(Objects::nonNull).flatMap(all -> all.contracts().stream());
+    }
+
+    private boolean underContract(String groupId) {
+        return standing()
                 .anyMatch(contract -> contract.state() == State.SIGNED
                         && contract.sideOf(groupId).isPresent());
     }
@@ -617,7 +608,11 @@ public final class ContractService implements ContractsApi {
 
     // Oldest first. Whatever else would end or change a signed contract calls this first and goes no further while
     // a kill still waits, so no contract ends as kept over a kill from before its end.
-    private synchronized boolean countKills() {
+    private boolean countKills() {
+        return locked(this::countWaiting);
+    }
+
+    private boolean countWaiting() {
         for (Kill kill = kills.peek(); kill != null; kill = kills.peek()) {
             if (!count(kill)) {
                 return false;
@@ -686,7 +681,11 @@ public final class ContractService implements ContractsApi {
     }
 
     /** @return whether what was found out about the groups is now saved */
-    private synchronized boolean judge(Known known) {
+    private boolean judge(Known known) {
+        return locked(() -> judged(known));
+    }
+
+    private boolean judged(Known known) {
         if (!countKills()) {
             return false;
         }
@@ -839,9 +838,7 @@ public final class ContractService implements ContractsApi {
             return Result.failure(group.error());
         }
         Known known = known();
-        synchronized (this) {
-            return does.apply(known);
-        }
+        return locked(() -> does.apply(known));
     }
 
     // Also tells the sides of groups no contract names yet.
@@ -917,7 +914,11 @@ public final class ContractService implements ContractsApi {
     }
 
     /** Changes several things in one write. Contracts that come out different are news. */
-    synchronized Result<SavedContracts> update(Function<SavedContracts, Result<SavedContracts>> change) {
+    Result<SavedContracts> update(Function<SavedContracts, Result<SavedContracts>> change) {
+        return locked(() -> updated(change));
+    }
+
+    private Result<SavedContracts> updated(Function<SavedContracts, Result<SavedContracts>> change) {
         Result<SavedContracts> next = change.apply(saved);
         if (!next.isSuccess() || next.value().equals(saved)) {
             return next;
@@ -927,6 +928,52 @@ public final class ContractService implements ContractsApi {
                 .map(contract -> new Change(contract.state() == State.SIGNED ? Step.PROGRESS : Step.CHANGED, contract))
                 .toList();
         return commit(next.value(), news) ? next : Result.failure(notSaved());
+    }
+
+    // LOCK ORDER: this service's lock first, then the groups'. The groups' lock is held only inside, to check and
+    // to mark, never around a write: a kill asks the groups and must not wait for one. So nothing that holds the
+    // groups' lock may come here; a mod that tries from a group event is stopped instead of deadlocking.
+    private <T> T locked(Supplier<T> does) {
+        if (Thread.holdsLock(groups)) {
+            throw new AssertionError("Contracts cannot be changed while the group lock is held");
+        }
+        synchronized (this) {
+            return does.get();
+        }
+    }
+
+    // Under this lock. Sides, wars and damaged factions are asked and the contract marked in one stretch, so none
+    // of them changes in between; the write comes after.
+    private Result<Contract> markedAndSaved(Step step, Contract contract, String groupId, String otherGroupId) {
+        synchronized (groups) {
+            Optional<Error> forbidden = forbidden(contract.offer(), groupId, otherGroupId);
+            if (forbidden.isPresent()) {
+                return Result.failure(forbidden.get());
+            }
+            writing = saved.with(contract);
+        }
+        return change(step, contract);
+    }
+
+    private Optional<Error> forbidden(Contract.Offer offer, String groupId, String otherGroupId) {
+        Optional<Error> damaged = groups.damaged(groupId, otherGroupId, offer.targetGroupId());
+        if (damaged.isPresent()) {
+            return damaged;
+        }
+        String ours = groups.sideId(groupId);
+        String theirs = groups.sideId(otherGroupId);
+        if (offer.term().equals(Contract.HIRED_FIGHTERS)
+                && Stream.of(ours, theirs, groups.sideId(offer.targetGroupId()))
+                                .distinct()
+                                .count()
+                        < 3) {
+            return Optional.of(
+                    Error.validation("Contract.SameFaction", "Hired fighters cannot be hired within one faction."));
+        }
+        boolean atWar = offer.term().equals(Contract.NON_AGGRESSION)
+                && !ours.equals(theirs)
+                && groups.wars().stream().anyMatch(war -> war.has(ours) && war.has(theirs));
+        return atWar ? Optional.of(atWar()) : Optional.empty();
     }
 
     private Result<Contract> change(Step step, Contract contract) {

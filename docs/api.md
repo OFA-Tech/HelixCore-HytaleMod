@@ -248,6 +248,10 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
 - `fulfilled` and `broken` take your mod id, as `register` does, and refuse a kind another mod registered, so no mod
   ends another's contract by mistake. This is not security: mods are trusted code, and `settle` does not ask who calls.
 - A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
+- Never change a contract from code that runs while HelixCore is changing a group, such as an effect or power listener
+  that a group's bonus sets off: it is stopped with an error, because waiting could freeze the server. Do it on your own
+  thread or a moment later. Reading (`of`, `all`, `find`) is fine anywhere, and so are group, faction and war listeners,
+  which HelixCore tells on a thread of their own.
 
 ## NPCs with powers (`api.creatures()`)
 

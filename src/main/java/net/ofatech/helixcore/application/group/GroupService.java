@@ -68,6 +68,8 @@ public final class GroupService implements GroupsApi {
     private final Map<String, Long> rewards = new ConcurrentHashMap<>();
     private final Map<String, Double> shared = new ConcurrentHashMap<>();
     // Insertion order is join order for members added while the server runs.
+    // LOCK ORDER: the contract service's lock first, then this service's. Nothing that holds this one may change a
+    // contract: warBar and joinBar read contracts without their lock, and listeners are told on another thread.
     private final Map<String, Group> groups = new LinkedHashMap<>();
     /** Who was invited to which groups, and until which second. */
     private final Map<UUID, Map<String, Long>> invitations = new HashMap<>();

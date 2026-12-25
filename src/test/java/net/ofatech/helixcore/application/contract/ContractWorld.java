@@ -159,7 +159,6 @@ public final class ContractWorld {
             }
         });
         transfers = new ItemTransfers(contracts, new Hands(), Runnable::run, (message, cause) -> problems.add(message));
-        groups.onHandOver(contracts::tick);
         contracts.movesWith(transfers);
         words = new ContractWords(contracts, groups);
         diplomacy = new DiplomacyCommands(groups, player -> true, clock);
