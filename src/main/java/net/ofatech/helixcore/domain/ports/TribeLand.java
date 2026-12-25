@@ -17,6 +17,10 @@ public interface TribeLand {
     /** The wild plants on the hut plots around the spot. */
     Optional<List<Plant>> plants(String world, int x, int z);
 
+    /**
+     * Founding calls this for each waiting cell while holding its lock. One call does a slice of at most 1 ms, from a
+     * per-tick budget all cells share, keeps its place, and is empty until the survey is done.
+     */
     Optional<Survey> survey(String world, int x, int z);
 
     /** Whether a claim or a home is within the margin. */
