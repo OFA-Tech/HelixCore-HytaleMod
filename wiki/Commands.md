@@ -169,7 +169,7 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 | Command | Does |
 |---|---|
 | `/hx-group-approve <player>` | Lets a player who asked join |
-| `/hx-group-open <on\|off>` | Lets players ask to join, or stops it |
+| `/hx-group-open <on\|off>` | Lets players ask to join with exactly `on`; any other word stops it |
 | `/hx-group-kick <player>` | Removes a member |
 | `/hx-group-exile <player>` | Removes a member and bars them for a week |
 | `/hx-group-promote <player>` | Moves a member one rank up |
@@ -240,13 +240,13 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points |
 | `/hx-unique-claim <power>` | Makes you the holder of a one-holder power |
 | `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
-| `/hx-flag <name> <on or off>` | Sets or clears a flag of the server |
+| `/hx-flag <name> <on or off>` | `off` clears a flag of the server; any other word sets it |
 | `/hx-discover <place>` | Marks a place as found by you |
 | `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
 | `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
 | `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
-| `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now. Takes an online player's name, or a player id for someone offline |
+| `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now, and ends that player's rivals. Takes an online player's name, or a player id for someone offline |
 | `/hx-encounters` | Lists the encounters you can start and, with numbers, the ones that run. This and the next two need `ofatech.helixcore.encounters` instead |
 | `/hx-encounter-start <encounter>` | Starts an encounter where you stand |
 | `/hx-encounter-stop <number>` | Stops the encounter with that number in the list you were last shown, and removes the creatures it spawned |
@@ -265,5 +265,5 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 
 ## Keys
 
-"Character" opens your character page and is Alt + Ability 4 by default (Alt+H on the default controls). "Ability slot 1" to "6", "Skill wheel" and
-"Accessories" have no default keys. All are ControlCore key actions: change them in ControlCore's key binds.
+"Character" opens your character page and is Alt + Ability 4 by default (Alt+H on the default controls). "Ability slot 1" to "6", "Skill wheel",
+"Accessories" and "Read scroll" have no default keys. All are ControlCore key actions: change them in ControlCore's key binds.

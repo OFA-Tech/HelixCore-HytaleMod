@@ -3,7 +3,8 @@
 ## What you need
 
 - Hytale server **0.8.0 or newer 0.8.x** (built against 0.8.3).
-- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.7.0** (ControlCore 0.23.0). If the
+- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.7.0** (planned for ControlCore 0.23.0; no released
+  ControlCore has it yet). If the
   server's ControlCore is older, HelixCore writes one log line and turns itself off; nothing else breaks.
 - ControlCore **0.27.0** or later is better, though not required. Hytale can tell of one disconnect twice. With an
   older ControlCore, a late second one that arrives after the player has rejoined can drop the powers and other state
@@ -36,10 +37,13 @@ Everything is under `mods/OFATech_HelixCore/`:
 | `packs/` | Your [data packs](Data-Packs), read at start in name order |
 | `groups.json` | Groups, their ranks, join times, main groups, alliances and bans |
 | `homes.json`, `bonds.json` | Homes, and bonds between players |
+| `contracts.json`, `rivals.json` | Contracts between groups, and rivals |
+| `individuals/`, `forgotten-by-creatures.json` | Named summons and adopted creatures, and who creatures must forget |
 | `flags.txt`, `uniques.tsv`, `constructs.tsv` | The server's flags, who holds each one-holder power, and conjured blocks still standing. They hold JSON; the names are from older versions |
 
 What each player has (DNA, slots, skills, quests, level, class, accessories, summons) is saved with ControlCore's
-player data. What NPCs have is never saved.
+player data. What an ordinary NPC has is not saved with a player; named
+summons, adopted creatures and rivals are in the files above.
 
 Every save has a version number. When a new HelixCore reads an older save, it upgrades it and first keeps a copy, for
 example `groups.json.v0`. To go back to the older HelixCore, stop the server and put that copy back under its old name.
@@ -56,6 +60,7 @@ Back up `mods/OFATech_HelixCore/` and `mods/OFATech_ControlCore/` before updatin
 | `ofatech.helixcore.flight.break` | Breaking blocks while flying fast with a flight ability that allows it |
 | `ofatech.helixcore.construct` | Conjuring temporary blocks with a construct power |
 | `ofatech.helixcore.encounters` | Starting and stopping encounters, by command or in the hub's Encounters tab |
+| `ofatech.helixcore.rivals` | Listing, sending and ending rivals, by command or in the hub |
 
 ## With MultiversalTale
 

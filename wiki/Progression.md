@@ -124,8 +124,8 @@ Give players access to it with an `EnergyAccess` contribution, and pay it out wi
 
 ## Not built in
 
-Menus for these are chat [commands](Commands), not pages. There is no leaderboard, and a class cannot be limited
-to one holder per server.
+Players reach these from the Character, Skills, Quests and Shop tabs of the hub, or with chat [commands](Commands).
+There is no leaderboard, and a class cannot be limited to one holder per server.
 
 ## In a pack
 

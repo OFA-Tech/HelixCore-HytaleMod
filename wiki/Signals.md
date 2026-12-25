@@ -12,6 +12,7 @@ systems, so anything that fires a signal works with all of them.
 | `kill:<NPC role>` | it was an NPC of that role | 1 |
 | `kill:player` | it was a player | 1 |
 | `kill-level` | it was a [creature](Creatures-And-Summons) with a level | that level |
+| `species:<id>` | the player's species settled on that race | 1 |
 | `death` | the player died | 1 |
 | `hit` | the player hit something | 1 |
 | `hurt` | somebody hurt the player | 1 |
