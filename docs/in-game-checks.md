@@ -104,7 +104,7 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (27)
+## Needs a second player (28)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -136,6 +136,7 @@ All of this is built and none of it has been seen in a game.
 | Giving works between two players, and the offer is told | On the Summons tab type the other player, press Choose, then Give twice; the other presses Accept there | `HubTabs.giving` and the offer notice in `Main` |
 | The Group tab's creature cards fit and act | A leader and a member without `CREATURES` open the tab with several creatures | `HubTabs.groupCreatures` |
 | A given creature that is out follows its new owner | Give one during a call and during a change of world | `HytaleAdopted` |
+| A breaking flight breaks nothing inside another player's claim or at a protected spawn | No shipped power breaks blocks: use a small mod whose flight breaks blocks, and give the flier ofatech.helixcore.flight.break without admin rights. Fly fast into a wall in another player's claim, then into one at the protected spawn, then into one in open land: only the last breaks | HytaleMovement: ask ControlCore's block-change and claims services before performBlockBreak |
 
 ## Needs another mod or pack (13)
 
