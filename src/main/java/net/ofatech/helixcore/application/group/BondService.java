@@ -17,6 +17,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.BondsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
@@ -86,7 +87,7 @@ public final class BondService implements BondsApi {
         synchronized (this) {
             result = offerLocked(from, to, kindId, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -117,7 +118,7 @@ public final class BondService implements BondsApi {
         synchronized (this) {
             result = acceptLocked(player, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -148,7 +149,7 @@ public final class BondService implements BondsApi {
         synchronized (this) {
             result = endLocked(player, other, kindId, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -160,11 +161,14 @@ public final class BondService implements BondsApi {
         bonds.remove(bond.get());
         store.save(List.copyOf(bonds));
         Bond.Kind kind = kinds.get(kindId);
+        // First the powers of both, so nothing said to one of them can leave the other with theirs.
         for (PlayerId each : List.of(player, other)) {
             PlayerId partner = each.equals(player) ? other : player;
             if (giving.remove(key(each, kindId, partner)) != null) {
                 after.add(() -> give(each, kindId, partner));
             }
+        }
+        for (PlayerId each : List.of(player, other)) {
             after.add(() -> notices.post(each, kind == null ? kindId : kind.name(), "The bond is broken."));
             after.add(() -> signal.accept(each, "bond-broken:" + kindId));
         }
@@ -261,7 +265,7 @@ public final class BondService implements BondsApi {
         synchronized (this) {
             reachLocked(bond, kind, stage, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
     }
 
     private void reachLocked(Bond bond, Bond.Kind kind, int stage, List<Runnable> after) {

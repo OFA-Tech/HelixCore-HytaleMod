@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.group;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
@@ -48,6 +49,7 @@ class BondServiceTest {
         }
     };
     private boolean together = true;
+    private PlayerId deaf;
     private final List<Bond> saved = new ArrayList<>();
     private final List<String> signals = new ArrayList<>();
     private final Map<String, List<Contribution>> carried = new HashMap<>();
@@ -80,7 +82,11 @@ class BondServiceTest {
                 powers,
                 (player, other) -> together && !player.equals(other),
                 (player, signal) -> signals.add(player.value().toString().substring(35) + " " + signal),
-                (player, title, body) -> {},
+                (player, title, body) -> {
+                    if (player.equals(deaf)) {
+                        throw new IllegalStateException("broken notice");
+                    }
+                },
                 clock);
         bonds.register(new Bond.Kind(
                 "oath",
@@ -91,6 +97,24 @@ class BondServiceTest {
                         new Bond.Stage("New", 0, "", List.of()),
                         new Bond.Stage("Sworn", 30, "Sworn.", List.of(new TraitBonus("strength", 0.2))))));
         return bonds;
+    }
+
+    @Test
+    void aNoticeThatFailsCostsNeitherTheOtherTheirEndNorItsPowers() {
+        BondService bonds = service();
+        bonds.offer(ANA, BO, "oath");
+        bonds.accept(BO);
+        now = now.plusSeconds(31L * 86_400);
+        bonds.tick(ANA);
+        bonds.tick(BO);
+        deaf = ANA;
+        signals.clear();
+
+        assertThatThrownBy(() -> bonds.end(ANA, BO, "oath")).hasMessage("broken notice");
+
+        assertThat(carried.get("1 bond:oath:" + BO.value())).isEmpty();
+        assertThat(carried.get("2 bond:oath:" + ANA.value())).isEmpty();
+        assertThat(signals).containsExactly("1 bond-broken:oath", "2 bond-broken:oath");
     }
 
     @Test

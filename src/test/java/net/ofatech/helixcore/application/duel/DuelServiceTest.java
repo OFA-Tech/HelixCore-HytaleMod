@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.duel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -87,6 +88,28 @@ class DuelServiceTest {
         int told = signals.size();
         duels.forget(BO);
         assertThat(signals).as("Hytale can tell of one leave twice").hasSize(told);
+    }
+
+    @Test
+    void aNoticeThatFailsCostsTheDuelNeitherItsOtherNoticeNorItsSignals() {
+        List<PlayerId> told = new ArrayList<>();
+        DuelService duels = new DuelService(
+                (player, signal) -> signals.add(player.value().toString().substring(35) + " " + signal),
+                (player, title, body) -> {
+                    told.add(player);
+                    if (body.equals("You won.")) {
+                        throw new IllegalStateException("broken notice");
+                    }
+                },
+                clock);
+        duels.challenge(ANA, BO);
+        duels.accept(BO);
+        told.clear();
+
+        assertThatThrownBy(() -> duels.giveUp(BO)).hasMessage("broken notice");
+
+        assertThat(told).containsExactly(ANA, BO);
+        assertThat(signals).containsExactly("1 duel:win", "2 duel:loss");
     }
 
     @Test

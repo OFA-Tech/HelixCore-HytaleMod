@@ -11,6 +11,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.DuelsApi;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.need.NeedService;
 
 /** Who has challenged whom, who is duelling whom, and how a duel ends. */
@@ -47,7 +48,7 @@ public final class DuelService implements DuelsApi {
         synchronized (this) {
             result = challengeLocked(challenger, challenged, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -71,7 +72,7 @@ public final class DuelService implements DuelsApi {
         synchronized (this) {
             result = acceptLocked(challenged, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -98,7 +99,7 @@ public final class DuelService implements DuelsApi {
         synchronized (this) {
             result = giveUpLocked(player, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -132,7 +133,7 @@ public final class DuelService implements DuelsApi {
         synchronized (this) {
             result = onHitLocked(victim, attacker, amount, health, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
         return result;
     }
 
@@ -151,7 +152,7 @@ public final class DuelService implements DuelsApi {
         synchronized (this) {
             tickLocked(after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
     }
 
     private void tickLocked(List<Runnable> after) {
@@ -171,7 +172,7 @@ public final class DuelService implements DuelsApi {
         synchronized (this) {
             forgetLocked(player, after);
         }
-        after.forEach(Runnable::run);
+        Later.all(after);
     }
 
     private void forgetLocked(PlayerId player, List<Runnable> after) {

@@ -38,6 +38,13 @@ public final class Later implements AutoCloseable {
         }
     }
 
+    /** Runs every step, also after one failed. What failed is thrown once they all ran. */
+    public static void all(List<Runnable> steps) {
+        try (var _ = hold()) {
+            steps.forEach(Later::run);
+        }
+    }
+
     @Override
     public void close() {
         if (outermost) {

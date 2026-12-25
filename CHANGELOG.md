@@ -23,6 +23,8 @@
   saved, neither happens and the player is told.
 - A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is
   told so.
+- A notice or listener that failed when a bond or duel ended could cost the other player theirs, and leave them with the
+  bond's powers.
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.
 - A second try while the first is still being done is now refused: abilities (`Ability.Busy`), skill nodes
