@@ -35,6 +35,18 @@ class BodiesTest {
     }
 
     @Test
+    void aBodyAnswersForItsOwnerAlsoWhileItIsNotLoaded() {
+        call(BODY, RECORD);
+        assertThat(bodies.owner(BODY)).contains(ANA);
+
+        unload();
+        assertThat(bodies.owner(BODY)).contains(ANA);
+
+        bodies.closed("home");
+        assertThat(bodies.owner(BODY)).isEmpty();
+    }
+
+    @Test
     void whatARemovedWorldHeldIsForgotten() {
         call(BODY, RECORD);
         UUID elsewhere = UUID.randomUUID();

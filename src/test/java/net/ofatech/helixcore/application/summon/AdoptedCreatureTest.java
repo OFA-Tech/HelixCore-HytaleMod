@@ -80,6 +80,7 @@ class AdoptedCreatureTest {
     };
 
     private final List<String> logged = new ArrayList<>();
+    private final java.util.Map<UUID, PlayerId> summoned = new java.util.HashMap<>();
 
     private NameCommands names() {
         return new NameCommands(summons, (player, text) -> text.format(text.fallbackText()), logged::add, clock);
@@ -201,6 +202,11 @@ class AdoptedCreatureTest {
         summons = new SummonService(
                 TestTables.fresh(),
                 new Summoner() {
+                    @Override
+                    public java.util.Optional<PlayerId> owner(UUID body) {
+                        return java.util.Optional.ofNullable(summoned.get(body));
+                    }
+
                     @Override
                     public boolean spawn(PlayerId owner, Call call, BooleanSupplier wanted) {
                         return true;
@@ -520,6 +526,31 @@ class AdoptedCreatureTest {
         assertThat(api.findByBody(UUID.randomUUID())).isEmpty();
         summons.release(ANA, one.id());
         assertThat(api.findByBody(one.body())).isEmpty();
+    }
+
+    @Test
+    void aModAsksWhoAnswersForACreature() {
+        IndividualsApi api = summons;
+        UUID wolf = UUID.randomUUID();
+        summoned.put(wolf, BO);
+        Individual mine = adopted(ANA);
+        Individual stray = summons.adopt(boar(), null).value();
+
+        assertThat(api.answererOf(wolf)).contains(new IndividualsApi.Answerer(BO, null));
+        assertThat(api.answererOf(mine.body())).contains(new IndividualsApi.Answerer(ANA, null));
+        assertThat(api.answererOf(stray.body())).isEmpty();
+        assertThat(api.answererOf(UUID.randomUUID())).isEmpty();
+
+        summons.bodyLeft(mine.body());
+
+        assertThat(api.answererOf(mine.body())).as("not loaded").contains(new IndividualsApi.Answerer(ANA, null));
+    }
+
+    @Test
+    void aGroupAnswersForItsCreature() {
+        Individual held = held();
+
+        assertThat(summons.answererOf(held.body())).contains(new IndividualsApi.Answerer(null, clan));
     }
 
     @Test

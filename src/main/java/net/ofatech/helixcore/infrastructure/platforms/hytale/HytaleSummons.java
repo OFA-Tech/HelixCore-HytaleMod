@@ -36,6 +36,7 @@ import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -140,6 +141,11 @@ public final class HytaleSummons implements Summoner {
                     }
                 },
                 false);
+    }
+
+    @Override
+    public Optional<PlayerId> owner(UUID body) {
+        return bodies.owner(body);
     }
 
     @Override

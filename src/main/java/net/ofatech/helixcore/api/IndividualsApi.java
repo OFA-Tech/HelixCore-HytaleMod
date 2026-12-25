@@ -38,6 +38,21 @@ public interface IndividualsApi {
     /** The record that body belongs to, if it has one. */
     Optional<Individual> findByBody(UUID body);
 
+    /** Who answers for a creature: a player or a group, never both. */
+    record Answerer(PlayerId player, String groupId) {}
+
+    /**
+     * Who answers for the creature with this entity id, as HelixCore's own rules for a hit see it: the player of a
+     * summon, named or not, or the owner or group of a saved creature.
+     *
+     * <p>May be called on any thread, a world thread included: it saves nothing and waits for no world. A saved creature
+     * answers also while it is not loaded. An unnamed summon answers while HelixCore counts it as out, loaded or not,
+     * and not after a restart or the removal of its world.
+     *
+     * @return empty for a creature of nobody, and for an id HelixCore does not know
+     */
+    Optional<Answerer> answererOf(UUID body);
+
     /** Gives one of the owner's unnamed summons of this kind a name and a record. */
     Result<Individual> name(PlayerId owner, String summonId, String name);
 

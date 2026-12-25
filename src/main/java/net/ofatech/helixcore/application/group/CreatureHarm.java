@@ -3,7 +3,9 @@ package net.ofatech.helixcore.application.group;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.IndividualsApi.Answerer;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 
 /**
@@ -38,7 +40,17 @@ public final class CreatureHarm<R> {
             return Optional.of(player);
         }
         Optional<PlayerId> owner = ref == null ? Optional.empty() : summoner.apply(ref);
-        return owner.map(PlayerId::value).or(() -> saved(body).map(Individual::owner));
+        return answerer(owner, () -> saved(body)).map(Answerer::player).map(PlayerId::value);
+    }
+
+    /** The one rule for who answers for a creature: its summoner, or else the owner or group of its record. */
+    public static Optional<Answerer> answerer(Optional<PlayerId> summoner, Supplier<Optional<Individual>> record) {
+        return summoner.map(player -> new Answerer(player, null))
+                .or(() -> record.get()
+                        .filter(one -> one.group() != null || one.owner() != null)
+                        .map(one -> one.group() != null
+                                ? new Answerer(null, one.group())
+                                : new Answerer(PlayerId.of(one.owner()), null)));
     }
 
     /** Whether the hit does no harm to this player, as the groups say; the arguments are those of {@link #answers}. */

@@ -46,6 +46,7 @@ import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -902,6 +903,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     @Override
     public synchronized Optional<Individual> findByBody(UUID body) {
         return Optional.ofNullable(records.get(bodyRecords.get(body)));
+    }
+
+    @Override
+    public Optional<Answerer> answererOf(UUID body) {
+        return CreatureHarm.answerer(summoner.owner(body), () -> findByBody(body));
     }
 
     @Override

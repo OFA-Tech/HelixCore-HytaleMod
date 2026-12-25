@@ -224,6 +224,17 @@ marked `unknown`. `untie` removes a built-in tie from either side, and a mod's k
 `setField(id, "mymod:name", value)` keeps your text on the record: at most 16 keys of 256 characters per mod, kept
 also while your mod is not loaded. No effect comes with any of these, and no right is asked.
 
+`answererOf(entity)` says who answers for any creature, an unnamed summon included, as HelixCore's rules for a hit do:
+an `Answerer` with a `player` or a `groupId`, never both, or empty for a creature of nobody and for an id HelixCore does
+not know. Call it on any thread, a world thread included; it saves nothing and waits for no world. A saved creature
+answers also while it is not loaded. An unnamed summon answers while HelixCore counts it as out, loaded or not, and not
+after a restart or the removal of its world.
+
+```java
+// The player or the group that answers for a creature, such as the one that killed somebody.
+var who = api.individuals().answererOf(entity);
+```
+
 ## Spells of one's own (`api.spells()`)
 
 `elements(player)` and `shapes(player)` are the parts the player has learnt, `strongest(player)` how strong a spell they can

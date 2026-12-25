@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.ports;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -37,6 +38,11 @@ public interface Summoner {
      * @return every body of this summon the player has out, unloaded ones included
      */
     List<Out> out(PlayerId owner, String summonId);
+
+    /** Whose summon this body is, loaded or not. */
+    default Optional<PlayerId> owner(UUID body) {
+        return Optional.empty();
+    }
 
     /** What holds this summon near its owner, and how much of its damage the owner takes. */
     default void bind(String summonId, double leash, double sharedDamage) {}
