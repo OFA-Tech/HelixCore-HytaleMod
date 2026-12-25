@@ -1855,6 +1855,77 @@ class AdoptedCreatureTest {
         assertThat(essence.get(ANA)).isEqualTo(50);
     }
 
+    // Two of Ana's boars, both dead, and room for one more living creature.
+    private List<UUID> twoDeadAndRoomForOne() {
+        Individual first = adopted(ANA);
+        Individual second = adopted(ANA);
+        summons.died(first.body());
+        summons.died(second.body());
+        loaded.clear();
+        revival();
+        perPlayer = 1;
+        return List.of(first.id(), second.id());
+    }
+
+    @Test
+    void aPlaceBeingFilledIsTakenForEveryOtherWayOfFillingIt() {
+        List<UUID> dead = twoDeadAndRoomForOne();
+        summons.give(ANA, "wolf");
+        Individual cys = adopted(CY);
+        List<String> meanwhile = new ArrayList<>();
+        Runnable others = () -> {
+            meanwhile.add(code(summons.revive(dead.get(1))));
+            meanwhile.add(code(summons.adopt(boar(), ANA)));
+            meanwhile.add(code(summons.name(ANA, "wolf", "Rex")));
+            meanwhile.add(code(summons.give(cys.id(), to(ANA))));
+        };
+
+        duringSave = others;
+        assertThat(code(summons.revive(dead.get(0)))).isEmpty();
+
+        assertThat(meanwhile).containsOnly("Individual.Full").hasSize(4);
+    }
+
+    @Test
+    void anAdoptionANameAndAGiftUnderWayHoldThePlaceAgainstARevival() {
+        List<UUID> dead = twoDeadAndRoomForOne();
+        summons.give(ANA, "wolf");
+        Individual cys = adopted(CY);
+        List<String> meanwhile = new ArrayList<>();
+        Runnable revive = () -> meanwhile.add(code(summons.revive(dead.get(0))));
+
+        duringSave = revive;
+        Individual adopted = summons.adopt(boar(), ANA).value();
+        assertThat(code(summons.release(ANA, adopted.id()))).isEmpty();
+        duringSave = revive;
+        Individual named = summons.name(ANA, "wolf", "Rex").value();
+        assertThat(code(summons.release(ANA, named.id()))).isEmpty();
+        duringSave = revive;
+        assertThat(code(summons.give(cys.id(), to(ANA)))).isEmpty();
+
+        assertThat(meanwhile).containsExactly("Individual.Full", "Individual.Full", "Individual.Full");
+    }
+
+    @Test
+    void aGroupsPlaceBeingFilledIsTakenToo() {
+        Individual held = held();
+        summons.died(held.body());
+        loaded.remove(held.body());
+        revival();
+        Individual mine = adopted(ANA);
+        var group = IndividualsApi.Recipient.group(clan);
+        perGroup = 1;
+        List<String> meanwhile = new ArrayList<>();
+
+        duringSave = () -> meanwhile.add(code(summons.revive(held.id())));
+        assertThat(code(summons.give(mine.id(), group))).isEmpty();
+        assertThat(code(summons.give(mine.id(), to(ANA)))).isEmpty();
+        duringSave = () -> meanwhile.add(code(summons.give(mine.id(), group)));
+        assertThat(code(summons.revive(held.id()))).isEmpty();
+
+        assertThat(meanwhile).containsExactly("Individual.Full", "Individual.GroupFull");
+    }
+
     @Test
     void aRevivalUnderWayHoldsTheRecord() {
         Individual dead = dead();

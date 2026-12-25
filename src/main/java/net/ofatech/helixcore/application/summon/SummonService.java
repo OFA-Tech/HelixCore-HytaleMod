@@ -958,8 +958,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                             Text.key("helixcore.refusal.creature_none_to_name", "You have no {name} without a name.")
                                     .with("name", summon.name())));
                 }
-                // Those being saved right now count too.
-                if (alive(of(owner)) + lost(owner, null) >= perPlayer.getAsInt()) {
+                if (taken(owner) >= perPlayer.getAsInt()) {
                     return Result.failure(Error.conflict(
                             "Individual.Full",
                             Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
@@ -970,6 +969,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 }
                 made = new Individual(UUID.randomUUID(), owner.value(), summon.id(), clean.get(), null);
                 naming++;
+                reserve(owner, 1);
             }
             boolean saved = false;
             try {
@@ -977,6 +977,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             } finally {
                 synchronized (this) {
                     naming--;
+                    reserve(owner, -1);
                 }
             }
             if (!saved) {
@@ -1208,7 +1209,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (bodyRecords.containsKey(seen.body())) {
                 return alreadyOne();
             }
-            if (owner != null && alive(of(owner)) + lost(owner, null) >= perPlayer.getAsInt()) {
+            if (owner != null && taken(owner) >= perPlayer.getAsInt()) {
                 return Result.failure(Error.conflict(
                         "Individual.Full",
                         Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
@@ -1229,12 +1230,14 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 made = made.revived(seen.body()).at(seen.body(), seen.world());
             }
             naming++;
+            reserve(owner, 1);
         }
         try {
             return save(made) ? Result.success(made) : notSaved();
         } finally {
             synchronized (this) {
                 naming--;
+                reserve(owner, -1);
             }
         }
     }
@@ -1429,12 +1432,12 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     // With the record claimed. Saved as alive before anything is taken, so a crash never takes for nothing.
     private Result<Individual> back(Turn turn, Individual dead, PlayerId beside, ItemCost cost) {
         String group = dead.group();
+        PlayerId owner = group != null || dead.owner() == null ? null : PlayerId.of(dead.owner());
+        Object place = group != null ? group : owner;
         synchronized (this) {
             boolean full = group != null
                     ? alive(ofGroup(group)) + coming.getOrDefault(group, 0) >= perGroup.getAsInt()
-                    : dead.owner() != null
-                            && alive(of(PlayerId.of(dead.owner()))) + lost(PlayerId.of(dead.owner()), null)
-                                    >= perPlayer.getAsInt();
+                    : owner != null && taken(owner) >= perPlayer.getAsInt();
             if (full) {
                 return refused(
                         "Individual.Full",
@@ -1442,9 +1445,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                                 "helixcore.refusal.creature_revive_full",
                                 "Its owner is at the limit of creatures, so it cannot be revived."));
             }
-            if (group != null) {
-                coming.merge(group, 1, Integer::sum);
-            }
+            reserve(place, 1);
         }
         Individual next;
         try {
@@ -1456,10 +1457,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 return notSaved();
             }
         } finally {
-            if (group != null) {
-                synchronized (this) {
-                    coming.merge(group, -1, Integer::sum);
-                }
+            synchronized (this) {
+                reserve(place, -1);
             }
         }
         if (cost != null && !take.test(beside, cost)) {
@@ -1713,7 +1712,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Map<PlayerId, Offer> offers = new HashMap<>();
     private final Set<UUID> unsettled = new HashSet<>();
     // Creatures on their way into a group, so that two at once do not both take its last place.
-    private final Map<String, Integer> coming = new HashMap<>();
+    // Places being filled right now, by group id or by player.
+    private final Map<Object, Integer> coming = new HashMap<>();
     private volatile IntSupplier perGroup = () -> 200;
     private volatile BiPredicate<PlayerId, PlayerId> ignores = (player, giver) -> false;
     private volatile Offered offered = (to, giver, creature) -> {};
@@ -1878,11 +1878,15 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     private Result<Individual> full(IndividualsApi.Recipient to) {
         if (to.player() != null) {
-            return alive(of(to.player())) + lost(to.player(), null) < perPlayer.getAsInt()
-                    ? null
-                    : refused(
-                            "Individual.Full",
-                            Text.key("helixcore.refusal.creature_theirs_full", "They cannot take another creature."));
+            synchronized (this) {
+                return taken(to.player()) < perPlayer.getAsInt()
+                        ? null
+                        : refused(
+                                "Individual.Full",
+                                Text.key(
+                                        "helixcore.refusal.creature_theirs_full",
+                                        "They cannot take another creature."));
+            }
         }
         if (to.groupId() == null) {
             return null;
@@ -1905,14 +1909,13 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     // With the record claimed, and for a player their turn held.
     private Result<Individual> moved(Turn turn, Individual found, IndividualsApi.Recipient to) {
         String group = to.groupId();
+        Object place = group != null ? group : to.player();
         synchronized (this) {
             Result<Individual> refused = full(to);
             if (refused != null) {
                 return refused;
             }
-            if (group != null) {
-                coming.merge(group, 1, Integer::sum);
-            }
+            reserve(place, 1);
         }
         try {
             Group into = group == null ? null : groups.find(group).orElse(null);
@@ -1928,10 +1931,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 return notSaved();
             }
         } finally {
-            if (group != null) {
-                synchronized (this) {
-                    coming.merge(group, -1, Integer::sum);
-                }
+            synchronized (this) {
+                reserve(place, -1);
             }
         }
         Individual now;
@@ -1941,6 +1942,18 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
         turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, now);
         return Result.success(now);
+    }
+
+    // With the monitor held. Nobody's creature takes no place.
+    private void reserve(Object place, int by) {
+        if (place != null) {
+            coming.merge(place, by, Integer::sum);
+        }
+    }
+
+    // With the monitor held: the living, the unreadable and those on their way, which is what a limit counts.
+    private int taken(PlayerId owner) {
+        return alive(of(owner)) + lost(owner, null) + coming.getOrDefault(owner, 0);
     }
 
     // A change to a record that is no player's: there is no turn to hold.
