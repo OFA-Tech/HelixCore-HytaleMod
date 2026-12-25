@@ -8,31 +8,55 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.ChoicesApi;
+import net.ofatech.helixcore.api.EnergiesApi;
+import net.ofatech.helixcore.api.FormsApi;
+import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
+import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.ability.DiscoveryService;
+import net.ofatech.helixcore.application.action.ActionService;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
+import net.ofatech.helixcore.application.need.AfflictionService;
+import net.ofatech.helixcore.application.need.AgingService;
 import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.application.power.EnergyService;
+import net.ofatech.helixcore.application.power.FormService;
+import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.UniqueService;
 import net.ofatech.helixcore.application.progress.ChoiceService;
 import net.ofatech.helixcore.application.progress.LevelService;
+import net.ofatech.helixcore.application.progress.TravelService;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
+import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.group.Bond;
+import net.ofatech.helixcore.domain.model.need.Affliction;
+import net.ofatech.helixcore.domain.model.need.Aging;
+import net.ofatech.helixcore.domain.model.power.Form;
+import net.ofatech.helixcore.domain.model.power.Meter;
+import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
+import net.ofatech.helixcore.domain.ports.ActionWorld;
 import net.ofatech.helixcore.domain.ports.BondStore;
+import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.GeneticsStore;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
 import net.ofatech.helixcore.domain.ports.StateStore;
+import net.ofatech.helixcore.domain.ports.Traveller;
 import net.ofatech.helixcore.domain.ports.UniqueStore;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +81,9 @@ class ServiceCallsTest {
                 return 1.0;
             }
             Locks.note(broken, method.getName());
-            return gives == double.class ? (Object) 1.0 : gives == boolean.class ? (Object) false : null;
+            return gives == double.class
+                    ? (Object) 1.0
+                    : gives == long.class ? (Object) 0L : gives == boolean.class ? (Object) false : null;
         });
     }
 
@@ -232,6 +258,150 @@ class ServiceCallsTest {
         levels.addXp(ANA, 1_000);
         levels.spend(ANA, "demo:agility", 1);
         levels.onSignal(ANA, "choice:demo:mage", 1);
+
+        Locks.assertNone(broken);
+    }
+
+    @Test
+    void actionsAfflictionsAndAges() {
+        ActionService actions = new ActionService(
+                watched(ActionWorld.class),
+                watched(PowersApi.class),
+                watched(EnergiesApi.class),
+                watched(FormsApi.class),
+                watched(ProgressApi.class),
+                watched(LevelsApi.class),
+                watched(ChoicesApi.class),
+                watched(SummonsApi.class),
+                (what, error) -> {},
+                Clock.systemUTC());
+        actions.run(ANA, List.of(new Action.Bonus("strength", 1, Duration.ZERO)));
+        actions.status(ANA, new Action.Bonus("weakness", 1, Duration.ofHours(1)));
+        actions.restore(ANA);
+        actions.dispel(ANA);
+        actions.tick();
+
+        AfflictionService afflictions = new AfflictionService(
+                TestTables.fresh(),
+                memory(Affliction.State.EMPTY),
+                watched(PowersApi.class),
+                (player, done) -> Locks.note(broken, "actions"),
+                notices,
+                Clock.systemUTC());
+        afflictions.register(
+                "demo",
+                0,
+                new Affliction(
+                        "venom",
+                        "Venom",
+                        List.of(new Affliction.Stage("Sick", Duration.ZERO, "Sick.", List.of(), List.of(), false))));
+        afflictions.load(ANA);
+        afflictions.afflict(ANA, "venom");
+        afflictions.tick();
+        afflictions.cure(ANA, "venom");
+
+        AgingService ages = new AgingService(
+                TestTables.fresh(),
+                memory(Aging.State.EMPTY),
+                watched(PowersApi.class),
+                watched(PlayerFacts.class),
+                watched(PlayerItems.class),
+                (player, done) -> Locks.note(broken, "actions"),
+                this::signal,
+                notices);
+        ages.register(
+                "demo",
+                0,
+                new Aging(
+                        "age",
+                        "Age",
+                        Optional.empty(),
+                        true,
+                        List.of(new Aging.Stage("Young", 0, "Young.", List.of(), List.of())),
+                        List.of()));
+        ages.tick(ANA);
+
+        Locks.assertNone(broken);
+    }
+
+    @Test
+    void metersFormsAndPlaces() {
+        EnergyService energies = new EnergyService(
+                TestTables.fresh(),
+                watched(Energy.class),
+                memory(Resource.State.EMPTY),
+                (player, resource) -> true,
+                (player, resource) -> false,
+                Clock.systemUTC());
+        energies.register("demo", 0, new Resource("rage", "Rage", 1, 0));
+        PowersApi powers = watched(PowersApi.class);
+        MeterService meters = new MeterService(
+                TestTables.fresh(),
+                energies,
+                powers,
+                (player, done) -> Locks.note(broken, "actions"),
+                notices,
+                Clock.systemUTC());
+        meters.register(
+                "demo",
+                0,
+                new Meter(
+                        "rage",
+                        Map.of(),
+                        0,
+                        Duration.ZERO,
+                        List.of(new Meter.Threshold(0, "Full.", List.of(), List.of()))));
+        meters.load(ANA);
+        meters.forget(ANA);
+        meters.load(ANA);
+
+        java.time.Instant[] time = {java.time.Instant.EPOCH};
+        Clock moving = new Clock() {
+            @Override
+            public java.time.ZoneId getZone() {
+                return java.time.ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(java.time.ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public java.time.Instant instant() {
+                return time[0];
+            }
+        };
+        FormService forms = new FormService(TestTables.fresh(), powers, this::signal, moving);
+        forms.onSwitch((player, from, to) -> Locks.note(broken, "switched"));
+        forms.register(
+                "demo",
+                0,
+                new Form(
+                        "wolf",
+                        "Wolf",
+                        List.of(),
+                        Optional.of(Duration.ofMinutes(1)),
+                        Duration.ZERO,
+                        Optional.empty(),
+                        Optional.empty()));
+        forms.enter(ANA, "wolf");
+        time[0] = time[0].plusSeconds(120);
+        forms.tick();
+        forms.enter(ANA, "wolf");
+        forms.suspend(ANA);
+        forms.enter(ANA, "wolf");
+        forms.leave(ANA);
+
+        TravelService travel = new TravelService(
+                TestTables.fresh(),
+                memory(Waypoint.State.EMPTY),
+                watched(Traveller.class),
+                watched(Energy.class),
+                this::signal,
+                notices);
+        travel.register(new Waypoint("town", "Town", "", 0, 0, 0, Optional.empty(), false));
+        travel.discover(ANA, "town");
 
         Locks.assertNone(broken);
     }

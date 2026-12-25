@@ -14,9 +14,12 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AfflictionsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Affliction;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 /**
@@ -73,12 +76,15 @@ public final class AfflictionService implements AfflictionsApi {
      */
     @Override
     public boolean afflict(PlayerId player, String afflictionId) {
-        synchronized (this) {
-            if (!afflictions.containsKey(afflictionId) || state(player).since().containsKey(afflictionId)) {
-                return false;
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!afflictions.containsKey(afflictionId)
+                        || state(player).since().containsKey(afflictionId)) {
+                    return false;
+                }
+                save(player, state(player).with(afflictionId, clock.millis()));
+                step(player, afflictions.get(afflictionId), false);
             }
-            save(player, state(player).with(afflictionId, clock.millis()));
-            step(player, afflictions.get(afflictionId), false);
         }
         drain();
         return true;
@@ -90,12 +96,16 @@ public final class AfflictionService implements AfflictionsApi {
      * @return whether they had it
      */
     @Override
-    public synchronized boolean cure(PlayerId player, String afflictionId) {
-        if (!state(player).since().containsKey(afflictionId)) {
-            return false;
+    public boolean cure(PlayerId player, String afflictionId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!state(player).since().containsKey(afflictionId)) {
+                    return false;
+                }
+                end(player, afflictionId);
+                return true;
+            }
         }
-        end(player, afflictionId);
-        return true;
     }
 
     /**
@@ -117,9 +127,11 @@ public final class AfflictionService implements AfflictionsApi {
      * that ends the affliction always runs; another that began and passed while they were away never did.
      */
     public void load(PlayerId player) {
-        synchronized (this) {
-            online.add(player);
-            afflictions.values().forEach(affliction -> step(player, affliction, true));
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                online.add(player);
+                afflictions.values().forEach(affliction -> step(player, affliction, true));
+            }
         }
         drain();
     }
@@ -144,9 +156,11 @@ public final class AfflictionService implements AfflictionsApi {
 
     /** Called every second. */
     public void tick() {
-        synchronized (this) {
-            for (PlayerId player : online) {
-                afflictions.values().forEach(affliction -> step(player, affliction, false));
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                for (PlayerId player : online) {
+                    afflictions.values().forEach(affliction -> step(player, affliction, false));
+                }
             }
         }
         drain();
@@ -175,11 +189,11 @@ public final class AfflictionService implements AfflictionsApi {
         }
         seen.put(key, now.get());
         Affliction.Stage stage = affliction.stages().get(now.get());
-        powers.set(player, source(affliction.id()), stage.carries());
+        give(player, affliction);
         // A stage that ends the affliction cannot repeat, so it always runs: death by venom waits for nobody.
         boolean silent = quiet && !stage.ends();
         if (!silent && !stage.warning().isEmpty()) {
-            warnings.post(player, affliction.name(), stage.warning());
+            Later.run(() -> warnings.post(player, affliction.name(), stage.warning()));
         }
         if (!silent && !stage.onEnter().isEmpty()) {
             later.add(() -> actions.accept(player, stage.onEnter()));
@@ -192,7 +206,21 @@ public final class AfflictionService implements AfflictionsApi {
     private void end(PlayerId player, String afflictionId) {
         save(player, state(player).without(afflictionId));
         seen.remove(player.value() + "|" + afflictionId);
-        powers.set(player, source(afflictionId), List.of());
+        Later.run(() -> Newest.give(
+                () -> gives(player, afflictionId), gives -> powers.set(player, source(afflictionId), gives)));
+    }
+
+    private void give(PlayerId player, Affliction affliction) {
+        Later.run(() -> Newest.give(
+                () -> gives(player, affliction.id()), gives -> powers.set(player, source(affliction.id()), gives)));
+    }
+
+    private synchronized List<Contribution> gives(PlayerId player, String afflictionId) {
+        Integer stage = seen.get(player.value() + "|" + afflictionId);
+        Affliction affliction = afflictions.get(afflictionId);
+        return stage == null || affliction == null
+                ? List.of()
+                : affliction.stages().get(stage).carries();
     }
 
     private static String source(String afflictionId) {

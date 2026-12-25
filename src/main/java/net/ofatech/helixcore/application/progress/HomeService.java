@@ -108,6 +108,7 @@ public final class HomeService implements HomesApi {
                     Error.conflict("Homes.Lacking", "This room still needs " + String.join(", ", missing) + "."));
         }
         Home made;
+        boolean isNew;
         synchronized (this) {
             // A bed in a house that is already a home is one more bed of that house, not a second home.
             Home before = homes.get(Home.id(world, x, y, z));
@@ -143,9 +144,10 @@ public final class HomeService implements HomesApi {
             }
             homes.put(made.id(), made);
             store.save(List.copyOf(homes.values()));
-            if (before == null) {
-                signal.accept(player, "home:made");
-            }
+            isNew = before == null;
+        }
+        if (isNew) {
+            signal.accept(player, "home:made");
         }
         house(made);
         return Result.success(made);
@@ -248,14 +250,19 @@ public final class HomeService implements HomesApi {
         if (entity.isEmpty()) {
             return false;
         }
+        boolean gone;
         synchronized (this) {
             Home current = homes.get(home.id());
-            if (current == null) {
-                rooms.dismiss(home.world(), entity.get());
-                return false;
+            gone = current == null;
+            if (!gone) {
+                homes.put(
+                        home.id(), current.withResident(next.id(), entity.get().toString()));
+                store.save(List.copyOf(homes.values()));
             }
-            homes.put(home.id(), current.withResident(next.id(), entity.get().toString()));
-            store.save(List.copyOf(homes.values()));
+        }
+        if (gone) {
+            rooms.dismiss(home.world(), entity.get());
+            return false;
         }
         PlayerId owner = PlayerId.of(home.owner());
         notices.post(owner, next.name(), "has moved into your home.");

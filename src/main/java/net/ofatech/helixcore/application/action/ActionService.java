@@ -15,6 +15,8 @@ import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.api.SummonsApi;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
@@ -298,20 +300,24 @@ public final class ActionService implements ActionsApi {
      *
      * @return how many were ended
      */
-    public synchronized int dispel(PlayerId holder) {
-        Map<String, Instant> timed = bonuses.get(holder);
-        if (timed == null) {
-            return 0;
+    public int dispel(PlayerId holder) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Map<String, Instant> timed = bonuses.get(holder);
+                if (timed == null) {
+                    return 0;
+                }
+                List<String> statuses = timed.keySet().stream()
+                        .filter(source -> source.startsWith(STATUS))
+                        .toList();
+                statuses.forEach(source -> {
+                    carried.getOrDefault(holder, new HashMap<>()).remove(source);
+                    timed.remove(source);
+                    give(holder, source);
+                });
+                return statuses.size();
+            }
         }
-        List<String> statuses = timed.keySet().stream()
-                .filter(source -> source.startsWith(STATUS))
-                .toList();
-        statuses.forEach(source -> {
-            carried.getOrDefault(holder, new HashMap<>()).remove(source);
-            timed.remove(source);
-            powers.set(holder, source, List.of());
-        });
-        return statuses.size();
     }
 
     private final Map<PlayerId, String> lastUsed = new java.util.concurrent.ConcurrentHashMap<>();
@@ -382,15 +388,21 @@ public final class ActionService implements ActionsApi {
      *
      * @return the ability copied; empty if the other has used none
      */
-    public synchronized java.util.Optional<String> copy(PlayerId player, PlayerId from, java.time.Duration time) {
-        String abilityId = lastUsed.get(from);
-        if (abilityId == null) {
-            return java.util.Optional.empty();
+    public java.util.Optional<String> copy(PlayerId player, PlayerId from, java.time.Duration time) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                String abilityId = lastUsed.get(from);
+                if (abilityId == null) {
+                    return java.util.Optional.empty();
+                }
+                bonuses.computeIfAbsent(player, id -> new HashMap<>())
+                        .put(COPIED, clock.instant().plus(time));
+                carried.computeIfAbsent(player, id -> new HashMap<>())
+                        .put(COPIED, new Contribution.AbilityGrant(abilityId));
+                give(player, COPIED);
+                return java.util.Optional.of(abilityId);
+            }
         }
-        bonuses.computeIfAbsent(player, id -> new HashMap<>())
-                .put(COPIED, clock.instant().plus(time));
-        powers.set(player, COPIED, List.of(new Contribution.AbilityGrant(abilityId)));
-        return java.util.Optional.of(abilityId);
     }
 
     private void bonus(PlayerId player, Action.Bonus bonus) {
@@ -398,66 +410,83 @@ public final class ActionService implements ActionsApi {
     }
 
     // Kept by source, so a status from someone else and a bonus of one's own on the same trait both stand.
-    private synchronized void timed(PlayerId player, Action.Bonus bonus, String prefix) {
-        String source = prefix + bonus.traitId();
-        bonuses.computeIfAbsent(player, id -> new HashMap<>())
-                .put(source, clock.instant().plus(bonus.time()));
-        Contribution given = new Contribution.TraitBonus(bonus.traitId(), bonus.value());
-        if (prefix.equals(STATUS)) {
-            carried.computeIfAbsent(player, id -> new HashMap<>()).put(source, given);
+    private void timed(PlayerId player, Action.Bonus bonus, String prefix) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                String source = prefix + bonus.traitId();
+                bonuses.computeIfAbsent(player, id -> new HashMap<>())
+                        .put(source, clock.instant().plus(bonus.time()));
+                Contribution given = new Contribution.TraitBonus(bonus.traitId(), bonus.value());
+                carried.computeIfAbsent(player, id -> new HashMap<>()).put(source, given);
+                give(player, source);
+            }
         }
-        powers.set(player, source, List.of(given));
     }
 
-    // What each status gives, kept so that it can be given again to a player who comes back before it ends.
+    // What each timed source gives; a status is given again to a player who comes back before it ends.
     private final Map<PlayerId, Map<String, Contribution>> carried = new HashMap<>();
 
     /** Gives a player who joined the statuses others put on them that have not run out: leaving cures nothing. */
-    public synchronized void restore(PlayerId player) {
-        Instant now = clock.instant();
-        Map<String, Instant> timed = bonuses.getOrDefault(player, Map.of());
-        carried.getOrDefault(player, Map.of()).forEach((source, given) -> {
-            Instant until = timed.get(source);
-            if (until != null && now.isBefore(until)) {
-                powers.set(player, source, List.of(given));
+    public void restore(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Instant now = clock.instant();
+                Map<String, Instant> timed = bonuses.getOrDefault(player, Map.of());
+                carried.getOrDefault(player, Map.of()).forEach((source, given) -> {
+                    Instant until = timed.get(source);
+                    if (until != null && now.isBefore(until)) {
+                        give(player, source);
+                    }
+                });
             }
-        });
+        }
     }
 
     /** Ends the timed bonuses whose time is up; called every second. */
-    public synchronized void tick() {
-        Instant now = clock.instant();
-        bonuses.forEach((player, byTrait) -> byTrait.entrySet().removeIf(entry -> {
-            if (now.isBefore(entry.getValue())) {
-                return false;
+    public void tick() {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Instant now = clock.instant();
+                bonuses.forEach((player, byTrait) -> byTrait.entrySet().removeIf(entry -> {
+                    if (now.isBefore(entry.getValue())) {
+                        return false;
+                    }
+                    Map<String, Contribution> kept = carried.get(player);
+                    if (kept != null) {
+                        kept.remove(entry.getKey());
+                    }
+                    // Nothing is set for one who is away: their status simply is not there when they come back.
+                    if (present.test(player)) {
+                        give(player, entry.getKey());
+                    }
+                    return true;
+                }));
+                bonuses.values().removeIf(Map::isEmpty);
+                carried.values().removeIf(Map::isEmpty);
             }
-            Map<String, Contribution> kept = carried.get(player);
-            if (kept != null) {
-                kept.remove(entry.getKey());
-            }
-            // Nothing is set for one who is away: their status simply is not there when they come back.
-            if (present.test(player)) {
-                powers.set(player, entry.getKey(), List.of());
-            }
-            return true;
-        }));
-        bonuses.values().removeIf(Map::isEmpty);
-        carried.values().removeIf(Map::isEmpty);
+        }
     }
 
     /** Drops the timed bonuses of a player who left. */
-    public synchronized void forget(PlayerId player) {
-        // The statuses others gave stay on the clock; a player's own bonuses end with their visit.
-        Map<String, Instant> timed = bonuses.get(player);
-        if (timed != null) {
-            timed.keySet().removeIf(source -> !source.startsWith(STATUS));
-            if (timed.isEmpty()) {
-                bonuses.remove(player);
-                carried.remove(player);
+    public void forget(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                // The statuses others gave stay on the clock; a player's own bonuses end with their visit.
+                Map<String, Instant> timed = bonuses.get(player);
+                if (timed != null) {
+                    timed.keySet().removeIf(source -> !source.startsWith(STATUS));
+                    carried.getOrDefault(player, new HashMap<>())
+                            .keySet()
+                            .removeIf(source -> !source.startsWith(STATUS));
+                    if (timed.isEmpty()) {
+                        bonuses.remove(player);
+                        carried.remove(player);
+                    }
+                }
+                lastUsed.remove(player);
+                lastHurt.remove(player);
             }
         }
-        lastUsed.remove(player);
-        lastHurt.remove(player);
     }
 
     /** Drops everything kept for a holder that is gone for good, such as a creature that died. */
@@ -476,5 +505,14 @@ public final class ActionService implements ActionsApi {
      */
     public void present(java.util.function.Predicate<PlayerId> present) {
         this.present = present;
+    }
+
+    private void give(PlayerId holder, String source) {
+        Later.run(() -> Newest.give(() -> gives(holder, source), gives -> powers.set(holder, source, gives)));
+    }
+
+    private synchronized List<Contribution> gives(PlayerId holder, String source) {
+        Contribution given = carried.getOrDefault(holder, Map.of()).get(source);
+        return given != null && bonuses.getOrDefault(holder, Map.of()).containsKey(source) ? List.of(given) : List.of();
     }
 }

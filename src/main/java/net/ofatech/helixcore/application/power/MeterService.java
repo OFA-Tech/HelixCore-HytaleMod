@@ -12,9 +12,12 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.MetersApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Meter;
 import net.ofatech.helixcore.domain.model.power.Resource;
 
@@ -111,8 +114,10 @@ public final class MeterService implements MetersApi {
     private void check(PlayerId player, Meter meter, boolean quiet) {
         // Run after the lock is let go: an action may fire a signal that comes back here.
         List<Runnable> later = new java.util.ArrayList<>();
-        synchronized (above) {
-            mark(player, meter, quiet, later);
+        try (var _ = Later.hold()) {
+            synchronized (above) {
+                mark(player, meter, quiet, later);
+            }
         }
         later.forEach(Runnable::run);
     }
@@ -134,18 +139,24 @@ public final class MeterService implements MetersApi {
             // A hair of tolerance, so a bar filled in thirds reaches "full".
             if (part >= threshold.at() - 1e-9) {
                 if (above.add(key)) {
-                    powers.set(player, source, threshold.whileAbove());
+                    give(player, source, key, threshold);
                     if (!quiet && !threshold.notice().isEmpty()) {
-                        warnings.post(player, name(meter), threshold.notice());
+                        Later.run(() -> warnings.post(player, name(meter), threshold.notice()));
                     }
                     if (!quiet && !threshold.onReach().isEmpty()) {
                         later.add(() -> actions.accept(player, threshold.onReach()));
                     }
                 }
             } else if (above.remove(key)) {
-                powers.set(player, source, List.of());
+                give(player, source, key, threshold);
             }
         }
+    }
+
+    private void give(PlayerId player, String source, String key, Meter.Threshold threshold) {
+        Later.run(() -> Newest.give(
+                () -> above.contains(key) ? threshold.whileAbove() : List.<Contribution>of(),
+                gives -> powers.set(player, source, gives)));
     }
 
     private String name(Meter meter) {

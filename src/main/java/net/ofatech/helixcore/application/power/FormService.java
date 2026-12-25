@@ -18,9 +18,12 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FormsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Form;
 import net.ofatech.helixcore.domain.model.power.FormSave;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -96,55 +99,66 @@ public final class FormService implements FormsApi {
         return entered;
     }
 
-    private synchronized Result<Form> entering(PlayerId player, String formId) {
-        Form form = formId == null ? null : forms.get(formId);
-        if (form == null) {
-            return Result.failure(Error.notFound("Form.Unknown", "There is no form " + formId + "."));
+    private Result<Form> entering(PlayerId player, String formId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Form form = formId == null ? null : forms.get(formId);
+                if (form == null) {
+                    return Result.failure(Error.notFound("Form.Unknown", "There is no form " + formId + "."));
+                }
+                Instant now = clock.instant();
+                Instant readyAt = ready.getOrDefault(player, Map.of()).get(form.id());
+                // The cooldown of a kept form is also saved, so leaving the server does not skip it.
+                Long savedAt = store.load(player).ready().get(form.id());
+                if (savedAt != null && (readyAt == null || readyAt.toEpochMilli() < savedAt)) {
+                    readyAt = Instant.ofEpochMilli(savedAt);
+                }
+                if (readyAt != null && now.isBefore(readyAt)) {
+                    long seconds = Math.max(1, Duration.between(now, readyAt).toSeconds());
+                    return Result.failure(
+                            Error.conflict("Form.OnCooldown", form.name() + " is ready in " + seconds + " s."));
+                }
+                leave(player);
+                Held next = new Held(form, form.lasts().map(now::plus));
+                held.put(player, next);
+                // Another form replaces a saved one, even one that waits for its mod.
+                if (form.kept().isPresent()) {
+                    keep(player, next);
+                } else if (store.load(player).form() != null) {
+                    unkeep(player, null, null);
+                }
+                Later.run(() -> switched.change(player, "", form.id()));
+                give(player);
+                return Result.success(form);
+            }
         }
-        Instant now = clock.instant();
-        Instant readyAt = ready.getOrDefault(player, Map.of()).get(form.id());
-        // The cooldown of a kept form is also saved, so leaving the server does not skip it.
-        Long savedAt = store.load(player).ready().get(form.id());
-        if (savedAt != null && (readyAt == null || readyAt.toEpochMilli() < savedAt)) {
-            readyAt = Instant.ofEpochMilli(savedAt);
-        }
-        if (readyAt != null && now.isBefore(readyAt)) {
-            long seconds = Math.max(1, Duration.between(now, readyAt).toSeconds());
-            return Result.failure(Error.conflict("Form.OnCooldown", form.name() + " is ready in " + seconds + " s."));
-        }
-        leave(player);
-        Held next = new Held(form, form.lasts().map(now::plus));
-        held.put(player, next);
-        // Another form replaces a saved one, even one that waits for its mod.
-        if (form.kept().isPresent()) {
-            keep(player, next);
-        } else if (store.load(player).form() != null) {
-            unkeep(player, null, null);
-        }
-        switched.change(player, "", form.id());
-        powers.set(player, SOURCE, form.gives());
-        return Result.success(form);
     }
 
     @Override
-    public synchronized void leave(PlayerId player) {
-        Held was = held.remove(player);
-        if (was == null) {
-            return;
+    public void leave(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Held was = held.remove(player);
+                if (was == null) {
+                    return;
+                }
+                if (!was.form().cooldown().isZero()) {
+                    ready.computeIfAbsent(player, id -> new HashMap<>())
+                            .put(
+                                    was.form().id(),
+                                    clock.instant().plus(was.form().cooldown()));
+                }
+                if (was.form().kept().isPresent()) {
+                    unkeep(player, was.form(), clock.instant());
+                }
+                takeAway(player, was);
+            }
         }
-        if (!was.form().cooldown().isZero()) {
-            ready.computeIfAbsent(player, id -> new HashMap<>())
-                    .put(was.form().id(), clock.instant().plus(was.form().cooldown()));
-        }
-        if (was.form().kept().isPresent()) {
-            unkeep(player, was.form(), clock.instant());
-        }
-        takeAway(player, was);
     }
 
     private void takeAway(PlayerId player, Held was) {
-        switched.change(player, was.form().id(), "");
-        powers.set(player, SOURCE, List.of());
+        Later.run(() -> switched.change(player, was.form().id(), ""));
+        give(player);
     }
 
     // Saves the form a player is in, with the time it still holds.
@@ -209,22 +223,29 @@ public final class FormService implements FormsApi {
     }
 
     /** A player is leaving the server: a kept form is saved as it is, and any other one ends. */
-    public synchronized void suspend(PlayerId player) {
-        present.remove(player);
-        again.remove(player);
-        Held was = held.get(player);
-        if (was == null) {
-            return;
+    public void suspend(PlayerId player) {
+        try (var _ = Later.hold()) {
+            try (var _ = Later.hold()) {
+                synchronized (this) {
+                    present.remove(player);
+                    again.remove(player);
+                    Held was = held.get(player);
+                    if (was == null) {
+                        return;
+                    }
+                    Instant now = clock.instant();
+                    boolean over =
+                            was.until().filter(until -> !now.isBefore(until)).isPresent();
+                    if (over || was.form().kept().isEmpty()) {
+                        leave(player);
+                        return;
+                    }
+                    keep(player, was);
+                    held.remove(player);
+                    takeAway(player, was);
+                }
+            }
         }
-        Instant now = clock.instant();
-        boolean over = was.until().filter(until -> !now.isBefore(until)).isPresent();
-        if (over || was.form().kept().isEmpty()) {
-            leave(player);
-            return;
-        }
-        keep(player, was);
-        held.remove(player);
-        takeAway(player, was);
     }
 
     /**
@@ -292,9 +313,18 @@ public final class FormService implements FormsApi {
             Optional<Instant> until =
                     form.lasts().map(full -> now.plus(saved.left() == null ? full : Duration.ofMillis(saved.left())));
             held.put(player, new Held(form, until));
-            switched.change(player, "", form.id());
-            powers.set(player, SOURCE, form.gives());
+            Later.run(() -> switched.change(player, "", form.id()));
+            give(player);
         }
+    }
+
+    private void give(PlayerId player) {
+        Later.run(() -> Newest.give(() -> gives(player), gives -> powers.set(player, SOURCE, gives)));
+    }
+
+    private synchronized List<Contribution> gives(PlayerId player) {
+        Held now = held.get(player);
+        return now == null ? List.of() : now.form().gives();
     }
 
     /** Hears a player going from one form to another; the empty id is no form. */
@@ -322,24 +352,28 @@ public final class FormService implements FormsApi {
     }
 
     /** Ends the forms whose time is up; called every second. */
-    public synchronized void tick() {
-        Instant now = clock.instant();
-        List<PlayerId> over = held.entrySet().stream()
-                .filter(entry -> entry.getValue()
-                        .until()
-                        .filter(until -> !now.isBefore(until))
-                        .isPresent())
-                .map(Map.Entry::getKey)
-                .toList();
-        over.forEach(this::leave);
-        // So a crash gives at most a minute too much.
-        if (!now.isBefore(write)) {
-            write = now.plus(Duration.ofMinutes(1));
-            held.forEach((player, form) -> {
-                if (form.form().kept().isPresent()) {
-                    keep(player, form);
+    public void tick() {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Instant now = clock.instant();
+                List<PlayerId> over = held.entrySet().stream()
+                        .filter(entry -> entry.getValue()
+                                .until()
+                                .filter(until -> !now.isBefore(until))
+                                .isPresent())
+                        .map(Map.Entry::getKey)
+                        .toList();
+                over.forEach(this::leave);
+                // So a crash gives at most a minute too much.
+                if (!now.isBefore(write)) {
+                    write = now.plus(Duration.ofMinutes(1));
+                    held.forEach((player, form) -> {
+                        if (form.form().kept().isPresent()) {
+                            keep(player, form);
+                        }
+                    });
                 }
-            });
+            }
         }
     }
 
@@ -398,9 +432,11 @@ public final class FormService implements FormsApi {
         if (bank.spend(player, cost.resource(), cost.amount())) {
             return;
         }
-        synchronized (this) {
-            if (current(player).filter(form::equals).isPresent()) {
-                leave(player);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (current(player).filter(form::equals).isPresent()) {
+                    leave(player);
+                }
             }
         }
         notices.post(player, form.name(), "You cannot hold it any longer.");

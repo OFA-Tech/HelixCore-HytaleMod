@@ -116,12 +116,14 @@ public final class TravelService implements TravelApi {
     }
 
     @Override
-    public synchronized boolean discover(PlayerId player, String waypointId) {
+    public boolean discover(PlayerId player, String waypointId) {
         Waypoint waypoint = waypoints.get(waypointId);
-        if (waypoint == null || found(player, waypoint)) {
-            return false;
+        synchronized (this) {
+            if (waypoint == null || found(player, waypoint)) {
+                return false;
+            }
+            store.save(player, store.load(player).with(waypointId));
         }
-        store.save(player, store.load(player).with(waypointId));
         notices.post(player, waypoint.name(), "You can travel here from now on.");
         signal.accept(player, "discover:" + waypointId);
         return true;

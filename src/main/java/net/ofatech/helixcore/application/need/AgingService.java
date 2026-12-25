@@ -11,9 +11,12 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AgingApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.need.Aging;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 import net.ofatech.helixcore.domain.ports.PlayerItems;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -112,9 +115,11 @@ public final class AgingService implements AgingApi {
     public void tick(PlayerId player) {
         List<Runnable> later = new ArrayList<>();
         long today = facts.day(player);
-        synchronized (this) {
-            for (Aging aging : agings.values()) {
-                step(player, aging, today, later);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                for (Aging aging : agings.values()) {
+                    step(player, aging, today, later);
+                }
             }
         }
         // Outside the lock: an action may fire a signal that comes back here.
@@ -129,7 +134,7 @@ public final class AgingService implements AgingApi {
         Aging.State state = store.load(player);
         if (powers.trait(player, aging.id()) <= 0) {
             if (given.remove(key) != null) {
-                powers.set(player, SOURCE + aging.id(), List.of());
+                give(player, aging);
             }
             if (!aging.keeps() && state.began(aging.id())) {
                 store.save(player, state.without(aging.id()));
@@ -149,7 +154,7 @@ public final class AgingService implements AgingApi {
             store.save(player, state.reached(aging.id(), stage));
             Aging.Stage reached = aging.stages().get(stage);
             if (!reached.notice().isEmpty()) {
-                notices.post(player, aging.name(), reached.notice());
+                Later.run(() -> notices.post(player, aging.name(), reached.notice()));
             }
             later.add(() -> {
                 signal.accept(player, "aged:" + aging.id() + ":" + reached.name());
@@ -160,8 +165,18 @@ public final class AgingService implements AgingApi {
         }
         Long before = given.put(key, age);
         if (before == null || before != age) {
-            powers.set(player, SOURCE + aging.id(), aging.gives(age));
+            give(player, aging);
         }
+    }
+
+    private void give(PlayerId player, Aging aging) {
+        Later.run(() ->
+                Newest.give(() -> gives(player, aging), gives -> powers.set(player, SOURCE + aging.id(), gives)));
+    }
+
+    private synchronized List<Contribution> gives(PlayerId player, Aging aging) {
+        Long age = given.get(player.value() + "|" + aging.id());
+        return age == null ? List.of() : aging.gives(age);
     }
 
     /** Drops what is kept in memory for a player who left; their ages stay saved. */

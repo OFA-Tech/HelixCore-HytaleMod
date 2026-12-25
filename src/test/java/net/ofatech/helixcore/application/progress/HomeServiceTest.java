@@ -117,7 +117,10 @@ class HomeServiceTest {
                 places,
                 rooms,
                 powers,
-                (player, signal) -> signals.add(player.value().toString().substring(35) + " " + signal),
+                (player, signal) -> {
+                    assertThat(net.ofatech.helixcore.application.Locks.held()).isEmpty();
+                    signals.add(player.value().toString().substring(35) + " " + signal);
+                },
                 (player, title, body) -> told.add(title + " " + body),
                 flags::contains);
     }
