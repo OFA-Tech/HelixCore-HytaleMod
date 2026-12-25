@@ -927,6 +927,7 @@ class RivalVisitTest {
         hit(body, ANA, true);
 
         assertThat(debts).extracting(Owed::name).containsExactly("Old");
+        assertThat(told).anyMatch(line -> line.contains("less than 20 hours ago"));
     }
 
     @Test

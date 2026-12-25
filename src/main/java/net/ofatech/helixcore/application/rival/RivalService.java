@@ -730,12 +730,7 @@ public final class RivalService implements RivalsApi {
             return;
         }
         try {
-            if (!reward.test(
-                    debt.player(),
-                    new Prize(
-                            kind.actions(),
-                            debt.name() + " is dead for good. You had a rival reward less than 20 hours ago, so you"
-                                    + " get none for this one."))) {
+            if (!reward.test(debt.player(), new Prize(kind.actions(), tooSoon(debt)))) {
                 oweAgain(debt);
             }
         } catch (RuntimeException | LinkageError e) {
@@ -743,11 +738,20 @@ public final class RivalService implements RivalsApi {
         }
     }
 
-    private synchronized void oweAgain(Owed debt) {
-        if (!owes(debt)) {
-            owed.add(debt);
-            save();
+    private void oweAgain(Owed debt) {
+        synchronized (this) {
+            if (!owes(debt)) {
+                owed.add(debt);
+                save();
+                return;
+            }
         }
+        notices.accept(debt.player(), tooSoon(debt));
+    }
+
+    private static String tooSoon(Owed debt) {
+        return debt.name() + " is dead for good. You had a rival reward less than 20 hours ago, so you get none for"
+                + " this one.";
     }
 
     // One reward for each player and kind is enough, as the wait between rewards allows no second one.
@@ -947,6 +951,7 @@ public final class RivalService implements RivalsApi {
      */
     private boolean end(Rival rival, boolean remove, List<Owed> rewards) {
         rivals.remove(rival.id());
+        List<Owed> dropped = rewards.stream().filter(this::owes).toList();
         rewards = rewards.stream().filter(debt -> !owes(debt)).toList();
         owed.addAll(rewards);
         if (!save()) {
@@ -961,6 +966,7 @@ public final class RivalService implements RivalsApi {
         }
         Change ended = new Change(rival.end(), What.ENDED);
         onceSaved(() -> announce(ended));
+        dropped.forEach(debt -> onceSaved(() -> notices.accept(debt.player(), tooSoon(debt))));
         return true;
     }
 
