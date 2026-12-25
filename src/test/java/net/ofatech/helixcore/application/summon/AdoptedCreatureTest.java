@@ -53,7 +53,31 @@ class AdoptedCreatureTest {
     private int server = 5000;
     private SummonService summons;
 
-    private final Clock clock = Clock.fixed(Instant.parse("2026-12-25T00:00:00Z"), ZoneOffset.UTC);
+    private Instant now = Instant.parse("2026-12-25T00:00:00Z");
+    private UUID lookedAt;
+
+    private final Clock clock = new Clock() {
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    };
+
+    private final List<String> logged = new ArrayList<>();
+
+    private NameCommands names() {
+        return new NameCommands(summons, (player, text) -> text.format(text.fallbackText()), logged::add, clock);
+    }
 
     private final WildCreatures world = new WildCreatures() {
         @Override
@@ -66,6 +90,18 @@ class AdoptedCreatureTest {
                             net.ofatech.controlcore.domain.model.text.Text.key(
                                     "helixcore.refusal.creature_not_there", "")))
                     : Result.success(found);
+        }
+
+        @Override
+        public Optional<UUID> lookedAt(PlayerId player) {
+            asked("lookedAt");
+            return Optional.ofNullable(lookedAt);
+        }
+
+        @Override
+        public List<UUID> near(PlayerId player, double range) {
+            asked("near");
+            return List.copyOf(loaded);
         }
 
         @Override
@@ -397,6 +433,120 @@ class AdoptedCreatureTest {
         assertThat(summons.find(one.id()).orElseThrow().diedAt()).isNotNull();
         assertThat(files.get(one.id()).diedAt()).isNotNull();
         assertThat(files.get(one.id()).name()).isEqualTo("Tusk");
+    }
+
+    @Test
+    void theFirstUseShowsTheCreatureAndTheSecondAdoptsThatOne() {
+        NameCommands names = names();
+        UUID shown = boar();
+        lookedAt = shown;
+
+        String first = names.adopt(BO, "Ana", ANA);
+        assertThat(first).contains("Boar", "level 3", "remembers 1", "Ana", "within 30 seconds");
+        assertThat(files).isEmpty();
+        lookedAt = null;
+        String second = names.adopt(BO, "Ana", ANA);
+
+        assertThat(second).contains("is adopted");
+        assertThat(summons.of(ANA)).extracting(Individual::body).containsExactly(shown);
+        assertThat(logged).anyMatch(line -> line.contains("adopted"));
+    }
+
+    @Test
+    void aShownCreatureThatIsGoneIsRefusedAndNoOtherIsTaken() {
+        NameCommands names = names();
+        UUID shown = boar();
+        lookedAt = shown;
+        names.adopt(BO, "Ana", ANA);
+        loaded.remove(shown);
+        lookedAt = boar();
+
+        String second = names.adopt(BO, "Ana", ANA);
+
+        assertThat(second).doesNotContain("is adopted", "within 30 seconds");
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void theSecondUseCountsOnlyWithin30SecondsAndForTheSameOwner() {
+        NameCommands names = names();
+        lookedAt = boar();
+        names.adopt(BO, "Ana", ANA);
+        now = now.plusSeconds(31);
+        assertThat(names.adopt(BO, "Ana", ANA)).contains("within 30 seconds");
+        assertThat(names.adopt(BO, "nobody", null)).contains("Nobody will own it", "within 30 seconds");
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void lookingAtAnotherWhileTheFirstStandsShowsThatOneInstead() {
+        NameCommands names = names();
+        lookedAt = boar();
+        names.adopt(BO, "Ana", ANA);
+        UUID other = boar();
+        lookedAt = other;
+
+        assertThat(names.adopt(BO, "Ana", ANA)).contains("within 30 seconds");
+        assertThat(files).isEmpty();
+        names.adopt(BO, "Ana", ANA);
+        assertThat(summons.of(ANA)).extracting(Individual::body).containsExactly(other);
+    }
+
+    @Test
+    void oneWithoutANameIsCalledByItsRoleAndIdAndTheOwnerNamesIt() {
+        NameCommands names = names();
+        Individual one = adopted(ANA);
+        String label = "Boar " + one.id().toString().substring(0, 8);
+
+        assertThat(names.list(ANA)).contains(label);
+        assertThat(names.rename(ANA, label, "Tusk")).contains("Tusk");
+        summons.died(one.body());
+        assertThat(names.list(ANA)).contains("Tusk", "dead");
+    }
+
+    @Test
+    void sendingAwayAndReleasingAskTwiceAndSayWhatIsLost() {
+        NameCommands names = names();
+        Individual one = adopted(ANA);
+        String label = names.shown(ANA, one);
+
+        assertThat(names.away(ANA, label)).contains("carries is lost", "within 30 seconds");
+        assertThat(removed).isEmpty();
+        names.away(ANA, label);
+        assertThat(removed).containsExactly(one.body());
+
+        assertThat(names.release(ANA, label)).contains("not given back", "within 30 seconds");
+        assertThat(files).isNotEmpty();
+        names.release(ANA, label);
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void anAdminListsAndReleasesTheOwnerlessAskingTwice() {
+        NameCommands names = names();
+        Individual one = adopted(null);
+        String id = one.id().toString().substring(0, 8);
+
+        assertThat(names.adoptedList(BO, player -> "Ana")).contains("Boar " + id, "nobody");
+        assertThat(names.releaseUnowned(BO, id)).contains("wild", "within 30 seconds");
+        assertThat(files).isNotEmpty();
+        names.releaseUnowned(BO, id);
+        assertThat(files).isEmpty();
+        assertThat(logged).anyMatch(line -> line.contains(one.id().toString()));
+    }
+
+    @Test
+    void theScreenAdoptsOnlyWhatItShowed() {
+        NameCommands names = names();
+        UUID body = boar();
+        String shown = names.preview(BO, body, "Ana", ANA);
+        standing.put(
+                body, new WildCreatures.Wild(body, "Boar", "orbis", new Individual.Lived(4, CreatureMemory.EMPTY)));
+
+        assertThat(names.adoptShown(BO, body, "Ana", ANA, shown)).contains("level 4");
+        assertThat(files).isEmpty();
+        names.adoptShown(BO, body, "Ana", ANA, names.preview(BO, body, "Ana", ANA));
+        assertThat(files).hasSize(1);
     }
 
     @Test

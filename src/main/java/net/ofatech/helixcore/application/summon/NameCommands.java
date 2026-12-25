@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -16,6 +17,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.ports.WildCreatures;
 
 /**
  * What the commands and the hub do with named summons, answering in the player's language. A creature is found by
@@ -74,6 +76,11 @@ public final class NameCommands {
         };
     }
 
+    /** The creatures near the admin, for the hub to offer. */
+    public List<UUID> near(PlayerId admin) {
+        return summons.near(admin, 16).stream().limit(10).toList();
+    }
+
     /** For a player who left: what they are still waiting for no longer keeps them busy. */
     public void forget(PlayerId player) {
         running.remove(player);
@@ -83,12 +90,7 @@ public final class NameCommands {
     public String list(PlayerId player) {
         List<Individual> mine = summons.of(player);
         List<String> parts = new ArrayList<>();
-        mine.forEach(one -> parts.add(say(
-                player,
-                (summons.isOut(one)
-                                ? Text.key("helixcore.creature.listed_out", "{name} ({kind}), out.")
-                                : Text.key("helixcore.creature.listed_away", "{name} ({kind}), away."))
-                        .with("name", shown(one), "kind", kind(one)))));
+        mine.forEach(one -> parts.add(listed(player, one)));
         Map<String, Integer> owned = summons.owned(player);
         String unnamed = summons.registered().stream()
                 .sorted(java.util.Comparator.comparing(Summon::id))
@@ -96,7 +98,7 @@ public final class NameCommands {
                         summon.name(),
                         owned.getOrDefault(summon.id(), 0)
                                 - (int) mine.stream()
-                                        .filter(one -> one.summonId().equals(summon.id()))
+                                        .filter(one -> summon.id().equals(one.summonId()))
                                         .count()))
                 .filter(left -> left.getValue() > 0)
                 .map(left -> left.getValue() + " " + left.getKey())
@@ -112,34 +114,80 @@ public final class NameCommands {
                 : String.join(" ", parts);
     }
 
+    private String listed(PlayerId player, Individual one) {
+        Text line = one.diedAt() != null
+                ? Text.key("helixcore.creature.listed_dead", "{name} ({kind}), dead.")
+                : summons.isOut(one)
+                        ? Text.key("helixcore.creature.listed_out", "{name} ({kind}), out.")
+                        : Text.key("helixcore.creature.listed_away", "{name} ({kind}), away.");
+        return say(player, line.with("name", shown(player, one), "kind", kind(player, one)));
+    }
+
     public String name(PlayerId player, String summonId, String name) {
         return answer(
                 player,
                 summons.name(player, summonId, name),
                 made -> Text.key("helixcore.creature.named", "Your {kind} is called {name} now.")
-                        .with("kind", kind(made), "name", made.name()));
+                        .with("kind", kind(player, made), "name", made.name()));
     }
 
     public String call(PlayerId player, String which) {
-        return with(
-                player,
-                which,
-                found -> answer(
-                        player,
-                        summons.call(player, found.id()),
-                        one -> Text.key("helixcore.creature.called", "{name} is at your side.")
-                                .with("name", shown(one))));
+        return with(player, which, found -> {
+            String warning = loses(player, found, "helixcore-call");
+            Supplier<String> call = () -> answer(
+                    player,
+                    summons.call(player, found.id()),
+                    one -> Text.key("helixcore.creature.called", "{name} is at your side.")
+                            .with("name", shown(player, one)));
+            // A call replaces a body that is somewhere else; with none, or one here, there is nothing to lose.
+            return warning == null || summons.isOut(found)
+                    ? call.get()
+                    : twice(player, "call " + found.id(), warning, call);
+        });
     }
 
     public String away(PlayerId player, String which) {
-        return with(
+        return with(player, which, found -> {
+            String warning = loses(player, found, "helixcore-away");
+            return warning == null
+                    ? sent(player, found)
+                    : twice(player, "away " + found.id(), warning, () -> sent(player, found));
+        });
+    }
+
+    private String sent(PlayerId player, Individual found) {
+        return answer(
                 player,
-                which,
-                found -> answer(
-                        player,
-                        summons.sendAway(player, found.id()),
-                        one -> Text.key("helixcore.creature.sent", "{name} is sent away.")
-                                .with("name", shown(one))));
+                summons.sendAway(player, found.id()),
+                one -> Text.key("helixcore.creature.sent", "{name} is sent away.")
+                        .with("name", shown(player, one)));
+    }
+
+    // What sending it away or calling it anew takes from an adopted creature; null when nothing.
+    private String loses(PlayerId player, Individual found, String ignored) {
+        if (!found.isAdopted() || found.body() == null || found.diedAt() != null) {
+            return null;
+        }
+        return say(
+                player,
+                Text.key(
+                                "helixcore.creature.body_lost",
+                                "{name} will come back as a new {kind}: what this one carries is lost.")
+                        .with("name", shown(player, found), "kind", kind(player, found)));
+    }
+
+    /** For the hub, which has asked twice: sends it away. */
+    public String awayShown(PlayerId player, String which, String shown) {
+        return with(player, which, found -> {
+            String warning = lossWarning(player, found);
+            return warning.equals(shown) ? sent(player, found) : warning;
+        });
+    }
+
+    /** What sending an adopted creature away loses; empty when nothing. */
+    public String lossWarning(PlayerId player, Individual found) {
+        String warning = loses(player, found, "");
+        return warning == null ? "" : warning;
     }
 
     public String rename(PlayerId player, String which, String name) {
@@ -150,7 +198,7 @@ public final class NameCommands {
                         player,
                         summons.rename(player, found.id(), name),
                         one -> Text.key("helixcore.creature.renamed", "{old} is called {name} now.")
-                                .with("old", shown(found), "name", one.name())));
+                                .with("old", shown(player, found), "name", one.name())));
     }
 
     /** Releases on the second use, if it would still do what the first one said. */
@@ -164,13 +212,19 @@ public final class NameCommands {
 
     /** What releasing it does, to be read before doing it. */
     public String warning(PlayerId player, Individual found) {
-        String warning = say(
-                player,
-                Text.key(
-                                "helixcore.creature.release_warning",
-                                "Releasing {name} deletes the name and its record for good. You keep the {kind}, without a name.")
-                        .with("name", shown(found), "kind", kind(found)));
-        return summons.isOut(found)
+        Text said = !found.isAdopted()
+                ? Text.key(
+                        "helixcore.creature.release_warning",
+                        "Releasing {name} deletes the name and its record for good. You keep the {kind}, without a name.")
+                : summons.isOut(found)
+                        ? Text.key(
+                                "helixcore.creature.release_wild",
+                                "Releasing {name} deletes its record for good. The {kind} stays in the world as a wild one, no longer yours.")
+                        : Text.key(
+                                "helixcore.creature.release_gone",
+                                "Releasing {name} deletes its record for good. It is not here now, so its level and what it remembers are not given back, and a {kind} sent away does not come back.");
+        String warning = say(player, said.with("name", shown(player, found), "kind", kind(player, found)));
+        return !found.isAdopted() && summons.isOut(found)
                 ? warning + " " + say(player, Text.key("helixcore.creature.body_goes", "Its body goes."))
                 : warning;
     }
@@ -188,7 +242,7 @@ public final class NameCommands {
         return say(
                 asking,
                 Text.key("helixcore.creature.whose", "{owner}'s {kind}: {name}")
-                        .with("owner", owner, "kind", kind(found), "name", shown(found)));
+                        .with("owner", owner, "kind", kind(asking, found), "name", shown(asking, found)));
     }
 
     // The warning is asked again where the release happens: a rename may have come in between.
@@ -202,7 +256,7 @@ public final class NameCommands {
                 player,
                 done,
                 one -> Text.key("helixcore.creature.released", "{name} is released.")
-                        .with("name", shown(one)));
+                        .with("name", shown(player, one)));
     }
 
     /** For admins: takes a name away. The caller checks that {@code admin} is one, and that the admin saw the name. */
@@ -227,7 +281,7 @@ public final class NameCommands {
                     Text.key(
                                     "helixcore.creature.reset_warning",
                                     "This takes the name {name} from that {kind} for good.")
-                            .with("name", shown(found), "kind", kind(found)));
+                            .with("name", shown(admin, found), "kind", kind(admin, found)));
             return twice(admin, "reset " + found.id() + " " + found.name(), warning, () -> take(admin, found));
         });
     }
@@ -245,7 +299,148 @@ public final class NameCommands {
                 admin,
                 done,
                 one -> Text.key("helixcore.creature.name_taken", "The name {name} is taken away.")
-                        .with("name", shown(found)));
+                        .with("name", shown(admin, found)));
+    }
+
+    /** What adopting this creature for this owner would do, or why it cannot be done. */
+    public String preview(PlayerId admin, UUID body, String ownerName, PlayerId owner) {
+        Result<WildCreatures.Wild> seen = summons.preview(body);
+        if (!seen.isSuccess()) {
+            return say(admin, seen.error().message());
+        }
+        WildCreatures.Wild found = seen.value();
+        Text said = owner == null
+                ? Text.key(
+                        "helixcore.creature.adopt_nobody",
+                        "Adopt the {kind} (level {level}, remembers {count}) for nobody? Nobody will own it: admins can only list and release it.")
+                : Text.key(
+                        "helixcore.creature.adopt_for",
+                        "Adopt the {kind} (level {level}, remembers {count}) for {owner}?");
+        return say(
+                admin,
+                said.with(
+                        "kind",
+                        role(admin, found.role()),
+                        "level",
+                        found.lived().level(),
+                        "count",
+                        found.lived().memory().rows().size(),
+                        "owner",
+                        owner == null ? "" : ownerName));
+    }
+
+    /**
+     * For admins: the first use shows the creature looked at, the second adopts that very one. The caller checks
+     * that {@code admin} is one.
+     *
+     * @param owner null for nobody
+     */
+    public String adopt(PlayerId admin, String ownerName, PlayerId owner) {
+        String meant = "adopt " + (owner == null ? "nobody" : owner.value()) + " ";
+        long now = clock.instant().getEpochSecond();
+        Asked before = asked.remove(admin);
+        UUID looked = summons.lookedAt(admin).orElse(null);
+        if (before != null && before.what().startsWith(meant) && now <= before.until()) {
+            UUID shown = UUID.fromString(before.what().substring(meant.length()));
+            // Another one looked at, while the first is still there to be had: show that one instead.
+            if (looked == null
+                    || looked.equals(shown)
+                    || !summons.preview(shown).isSuccess()) {
+                return adopted(admin, shown, owner);
+            }
+        }
+        if (looked == null) {
+            return say(
+                    admin,
+                    Text.key("helixcore.creature.adopt_look", "Look at the creature to adopt, then use the command."));
+        }
+        String said = preview(admin, looked, ownerName, owner);
+        if (!summons.preview(looked).isSuccess()) {
+            return said;
+        }
+        asked.put(admin, new Asked(meant + looked, now + CONFIRM_SECONDS));
+        return said + " " + again(admin);
+    }
+
+    /** For the hub, which has asked twice: adopts if it would still do what was shown. */
+    public String adoptShown(PlayerId admin, UUID body, String ownerName, PlayerId owner, String shown) {
+        String said = preview(admin, body, ownerName, owner);
+        return said.equals(shown) ? adopted(admin, body, owner) : said;
+    }
+
+    private String adopted(PlayerId admin, UUID body, PlayerId owner) {
+        Result<Individual> done = summons.adopt(body, owner);
+        if (done.isSuccess()) {
+            log.accept("Admin " + admin.value() + " adopted creature "
+                    + done.value().id() + " for " + (owner == null ? "nobody" : owner.value()));
+        }
+        return answer(
+                admin,
+                done,
+                one -> Text.key("helixcore.creature.adopted", "{name} is adopted.")
+                        .with("name", shown(admin, one)));
+    }
+
+    /** For admins: every adopted creature and whose it is. */
+    public String adoptedList(PlayerId admin, Function<UUID, String> players) {
+        String all = summons.all().stream()
+                .filter(Individual::isAdopted)
+                .map(one -> listed(admin, one) + " "
+                        + (one.owner() == null
+                                ? say(admin, Text.key("helixcore.creature.owner_nobody", "Owner: nobody."))
+                                : say(
+                                        admin,
+                                        Text.key("helixcore.creature.owner_is", "Owner: {owner}.")
+                                                .with("owner", players.apply(one.owner())))))
+                .collect(Collectors.joining(" "));
+        return all.isEmpty()
+                ? say(admin, Text.key("helixcore.creature.adopted_none", "There are no adopted creatures."))
+                : all;
+    }
+
+    /** For admins: what releasing an ownerless creature does. */
+    public String unownedWarning(PlayerId admin, Individual found) {
+        return say(
+                admin,
+                Text.key(
+                                "helixcore.creature.release_unowned",
+                                "Releasing {name} deletes its record for good. The {kind} stays wild if it is loaded; its level and memory are not given back if it is not.")
+                        .with("name", shown(admin, found), "kind", kind(admin, found)));
+    }
+
+    /** For admins: releases an ownerless creature on the second use. */
+    public String releaseUnowned(PlayerId admin, String which) {
+        return with(admin, null, which, found -> {
+            String warning = unownedWarning(admin, found);
+            return twice(admin, "unowned " + found.id(), warning, () -> freed(admin, found));
+        });
+    }
+
+    /** For the hub, which has asked twice. */
+    public String releaseUnownedShown(PlayerId admin, String which, String shown) {
+        return with(admin, null, which, found -> {
+            String warning = unownedWarning(admin, found);
+            return warning.equals(shown) ? freed(admin, found) : warning;
+        });
+    }
+
+    private String freed(PlayerId admin, Individual found) {
+        Result<Individual> done = summons.releaseUnowned(found.id());
+        if (done.isSuccess()) {
+            log.accept("Admin " + admin.value() + " released the ownerless creature " + found.id());
+        }
+        return answer(
+                admin,
+                done,
+                one -> Text.key("helixcore.creature.released", "{name} is released.")
+                        .with("name", shown(admin, one)));
+    }
+
+    private String again(PlayerId player) {
+        return say(
+                player,
+                Text.key("helixcore.creature.again", "Use the command again within {seconds} seconds to do it.")
+                        .with("seconds", CONFIRM_SECONDS));
     }
 
     // Does it if the same thing was asked a moment ago, else says what it will do.
@@ -254,14 +449,7 @@ public final class NameCommands {
         Asked before = asked.remove(player);
         if (before == null || !before.what().equals(what) || now > before.until()) {
             asked.put(player, new Asked(what, now + CONFIRM_SECONDS));
-            return warning
-                    + " "
-                    + say(
-                            player,
-                            Text.key(
-                                            "helixcore.creature.again",
-                                            "Use the command again within {seconds} seconds to do it.")
-                                    .with("seconds", CONFIRM_SECONDS));
+            return warning + " " + again(player);
         }
         return then.get();
     }
@@ -297,8 +485,14 @@ public final class NameCommands {
     }
 
     private List<Individual> meant(PlayerId owner, String wanted) {
-        return summons.of(owner).stream()
+        List<Individual> theirs = owner != null
+                ? summons.of(owner)
+                : summons.all().stream().filter(one -> one.owner() == null).toList();
+        return theirs.stream()
                 .filter(one -> wanted.equalsIgnoreCase(one.name())
+                        // The label of one without a name ends in the start of its id.
+                        || one.name() == null
+                                && wanted.endsWith(" " + one.id().toString().substring(0, SHORT_ID))
                         || wanted.length() >= SHORT_ID
                                 && one.id().toString().startsWith(wanted.toLowerCase(java.util.Locale.ROOT)))
                 .toList();
@@ -315,12 +509,25 @@ public final class NameCommands {
         return words.apply(player, text);
     }
 
-    // What to call it: its name, or its kind once an admin has taken the name.
-    public String shown(Individual one) {
-        return one.name() == null ? kind(one) : one.name();
+    // What to call it: its name, else its kind; an adopted one without a name gets the start of its id too.
+    public String shown(PlayerId player, Individual one) {
+        if (one.name() != null) {
+            return one.name();
+        }
+        return one.isAdopted()
+                ? kind(player, one) + " " + one.id().toString().substring(0, SHORT_ID)
+                : kind(player, one);
     }
 
-    public String kind(Individual one) {
+    // The game's own name for a role, and the role's id where it has none.
+    private String role(PlayerId player, String role) {
+        return say(player, Text.key("server.npcRoles." + role + ".name", role));
+    }
+
+    public String kind(PlayerId player, Individual one) {
+        if (one.isAdopted()) {
+            return role(player, one.role());
+        }
         return summons.registered().stream()
                 .filter(summon -> summon.id().equals(one.summonId()))
                 .map(Summon::name)

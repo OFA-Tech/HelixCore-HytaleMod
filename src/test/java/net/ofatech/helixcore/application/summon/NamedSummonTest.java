@@ -1383,7 +1383,8 @@ class NamedSummonTest {
         };
         return new HubSession(
                 admin,
-                List.of(HubTabs.namedAdmin(plain, commands(), summons, id -> "Ana", player -> allowed.getAsBoolean())));
+                List.of(HubTabs.namedAdmin(
+                        plain, commands(), summons, id -> "Ana", name -> ANA, player -> allowed.getAsBoolean())));
     }
 
     @Test

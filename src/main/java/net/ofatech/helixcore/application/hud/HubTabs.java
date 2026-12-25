@@ -863,36 +863,152 @@ public final class HubTabs {
             net.ofatech.helixcore.application.summon.NameCommands names,
             SummonService summons,
             Function<UUID, String> players,
+            Function<String, PlayerId> byName,
             java.util.function.Predicate<PlayerId> allowed) {
         String[] search = {""}; // of this hub page: a tab is made for each one
+        String[] owner = {""}; // for whom the next adoption is; empty for nobody
+        // What "look around" found, each with what adopting it would do.
+        List<Map.Entry<UUID, String>> near = new java.util.concurrent.CopyOnWriteArrayList<>();
         return new Slowly(
                 admin,
-                player -> allowed.test(player) ? nameCards(player, names, summons, players, search[0]) : List.of(),
-                (player, action, stakes, text) -> {
-                    if (action.equals("named-search")) {
-                        return Optional.of(slowly(player, names, () -> {
-                            search[0] = text.strip();
-                            return "";
-                        }));
+                player -> {
+                    if (!allowed.test(player)) {
+                        return List.of();
                     }
-                    if (!action.startsWith("named-reset|")) {
+                    List<Card> cards = new ArrayList<>(nameCards(player, names, summons, players, search[0]));
+                    cards.addAll(adoptCards(player, names, summons, owner[0], near));
+                    return cards;
+                },
+                (player, action, stakes, text) -> {
+                    String[] asked = action.split("\\|", 2);
+                    Supplier<String> work = switch (asked[0]) {
+                        case "named-search" ->
+                            () -> {
+                                search[0] = text.strip();
+                                return "";
+                            };
+                        case "adopt-owner" ->
+                            () -> {
+                                String typed = text.strip();
+                                if (!typed.isEmpty() && byName.apply(typed) == null) {
+                                    return names.say(
+                                            player,
+                                            Text.key("helixcore.creature.adopt_no_player", "There is no player {name}.")
+                                                    .with("name", typed));
+                                }
+                                owner[0] = typed;
+                                near.clear();
+                                return "";
+                            };
+                        case "adopt-look" ->
+                            () -> {
+                                near.clear();
+                                PlayerId whom = owner[0].isEmpty() ? null : byName.apply(owner[0]);
+                                names.near(player)
+                                        .forEach(body ->
+                                                near.add(Map.entry(body, names.preview(player, body, owner[0], whom))));
+                                return "";
+                            };
+                        case "adopt" ->
+                            () -> {
+                                PlayerId whom = owner[0].isEmpty() ? null : byName.apply(owner[0]);
+                                if (!owner[0].isEmpty() && whom == null) {
+                                    return names.say(
+                                            player,
+                                            Text.key("helixcore.creature.adopt_no_player", "There is no player {name}.")
+                                                    .with("name", owner[0]));
+                                }
+                                String said =
+                                        names.adoptShown(player, UUID.fromString(asked[1]), owner[0], whom, stakes);
+                                near.removeIf(found -> found.getKey().toString().equals(asked[1]));
+                                return said;
+                            };
+                        case "named-reset" ->
+                            () -> summons.all().stream()
+                                    .filter(one -> one.id().toString().equals(asked[1]) && one.owner() != null)
+                                    .findFirst()
+                                    .map(found -> names.reset(player, PlayerId.of(found.owner()), asked[1], stakes))
+                                    .orElseGet(() -> names.say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.refusal.creature_unknown",
+                                                    "You have no such creature.")));
+                        case "unowned-release" -> () -> names.releaseUnownedShown(player, asked[1], stakes);
+                        default -> null;
+                    };
+                    if (work == null) {
                         return Optional.empty();
                     }
-                    String id = action.substring(action.indexOf('|') + 1);
-                    return Optional.of(slowly(player, names, names.once(player, () -> {
-                        // Asked again where the work runs: rights and name may have changed since the press.
-                        if (!allowed.test(player)) {
-                            return names.say(player, Text.key("helixcore.refusal.not_allowed", "You may not do that."));
-                        }
-                        return summons.all().stream()
-                                .filter(one -> one.id().toString().equals(id))
-                                .findFirst()
-                                .map(found -> names.reset(player, PlayerId.of(found.owner()), id, stakes))
-                                .orElseGet(() -> names.say(
-                                        player,
-                                        Text.key("helixcore.refusal.creature_unknown", "You have no such creature.")));
-                    })));
+                    Supplier<String> mine = work;
+                    // Asked again where the work runs: rights may have changed since the press.
+                    Supplier<String> checked = () -> allowed.test(player)
+                            ? mine.get()
+                            : names.say(player, Text.key("helixcore.refusal.not_allowed", "You may not do that."));
+                    return Optional.of(slowly(player, names, names.once(player, checked)));
                 });
+    }
+
+    private static List<Card> adoptCards(
+            PlayerId admin,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            SummonService summons,
+            String owner,
+            List<Map.Entry<UUID, String>> near) {
+        List<Card> cards = new ArrayList<>();
+        cards.add(Card.typed(
+                Suit.GOLD,
+                names.say(admin, Text.key("helixcore.creature.adopt_title", "Adopt a creature")),
+                "",
+                owner.isEmpty()
+                        ? names.say(
+                                admin,
+                                Text.key(
+                                        "helixcore.creature.adopt_for_nobody",
+                                        "For nobody: admins can only list and release it. Type a player to change that."))
+                        : names.say(
+                                admin,
+                                Text.key("helixcore.creature.adopt_for_name", "For {owner}.")
+                                        .with("owner", owner)),
+                Mark.PLAIN,
+                names.say(admin, Text.key("helixcore.creature.button_owner", "Set owner")),
+                "adopt-owner"));
+        cards.add(Card.press(
+                Suit.GOLD,
+                names.say(admin, Text.key("helixcore.creature.adopt_near", "Creatures near you")),
+                "",
+                "",
+                Mark.PLAIN,
+                names.say(admin, Text.key("helixcore.creature.button_look", "Look around")),
+                "adopt-look"));
+        near.forEach(found -> cards.add(new Card(
+                Suit.GOLD,
+                names.say(admin, Text.key("helixcore.creature.adopt_title", "Adopt a creature")),
+                "",
+                found.getValue(),
+                Mark.PLAIN,
+                "",
+                names.say(admin, Text.key("helixcore.creature.button_adopt", "Adopt")),
+                "adopt|" + found.getKey(),
+                true,
+                found.getValue())));
+        summons.all().stream()
+                .filter(one -> one.owner() == null)
+                .limit(NAMES_SHOWN)
+                .forEach(one -> {
+                    String warning = names.unownedWarning(admin, one);
+                    cards.add(new Card(
+                            Suit.RED,
+                            names.shown(admin, one),
+                            "",
+                            warning,
+                            Mark.PLAIN,
+                            "",
+                            names.say(admin, Text.key("helixcore.creature.button_release", "Release")),
+                            "unowned-release|" + one.id(),
+                            true,
+                            warning));
+                });
+        return cards;
     }
 
     private static List<Card> nameCards(
@@ -903,7 +1019,8 @@ public final class HubTabs {
             String search) {
         String wanted = search.toLowerCase(java.util.Locale.ROOT);
         var found = summons.all().stream()
-                .filter(one -> one.name() != null)
+                // The ownerless have their own cards.
+                .filter(one -> one.name() != null && one.owner() != null)
                 .filter(one -> wanted.isEmpty()
                         || one.name().toLowerCase(java.util.Locale.ROOT).contains(wanted)
                         || players.apply(one.owner())
@@ -1068,6 +1185,7 @@ public final class HubTabs {
                 case "named-rename" -> () -> names.rename(player, asked[1], text);
                 case "named-call" -> () -> names.call(player, asked[1]);
                 case "named-away" -> () -> names.away(player, asked[1]);
+                case "named-away-lost" -> () -> names.awayShown(player, asked[1], stakes);
                 case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
                 default -> null;
             };
@@ -1082,19 +1200,34 @@ public final class HubTabs {
         List<net.ofatech.helixcore.domain.model.individual.Individual> mine = summons.of(player);
         for (var one : mine) {
             boolean out = summons.isOut(one);
-            String title = names.shown(one);
-            cards.add(Card.press(
-                    Suit.VIOLET,
-                    title,
-                    "",
-                    names.kind(one),
-                    out ? Mark.LIVE : Mark.PLAIN,
-                    names.say(
-                            player,
-                            out
-                                    ? Text.key("helixcore.creature.button_away", "Send away")
-                                    : Text.key("helixcore.creature.button_call", "Call")),
-                    (out ? "named-away|" : "named-call|") + one.id()));
+            String title = names.shown(player, one);
+            String lost = names.lossWarning(player, one);
+            if (out && !lost.isEmpty()) {
+                cards.add(new Card(
+                        Suit.VIOLET,
+                        title,
+                        "",
+                        lost,
+                        Mark.LIVE,
+                        "",
+                        names.say(player, Text.key("helixcore.creature.button_away", "Send away")),
+                        "named-away-lost|" + one.id(),
+                        true,
+                        lost));
+            } else if (one.diedAt() == null) {
+                cards.add(Card.press(
+                        Suit.VIOLET,
+                        title,
+                        "",
+                        names.kind(player, one),
+                        out ? Mark.LIVE : Mark.PLAIN,
+                        names.say(
+                                player,
+                                out
+                                        ? Text.key("helixcore.creature.button_away", "Send away")
+                                        : Text.key("helixcore.creature.button_call", "Call")),
+                        (out ? "named-away|" : "named-call|") + one.id()));
+            }
             cards.add(Card.typed(
                     Suit.VIOLET,
                     title,
@@ -1120,7 +1253,7 @@ public final class HubTabs {
         summons.registered().stream()
                 .filter(summon -> owned.getOrDefault(summon.id(), 0)
                         > mine.stream()
-                                .filter(one -> one.summonId().equals(summon.id()))
+                                .filter(one -> summon.id().equals(one.summonId()))
                                 .count())
                 .forEach(summon -> cards.add(Card.typed(
                         Suit.GOLD,

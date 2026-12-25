@@ -2409,6 +2409,7 @@ public final class Main extends JavaPlugin {
                                 nameCommands,
                                 summons,
                                 Main::nameOrId,
+                                Main::byNameOrId,
                                 isAdmin));
                     }
                     return new HubSession(player, tabs);

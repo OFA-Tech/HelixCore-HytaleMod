@@ -15,6 +15,7 @@ import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.core.util.TargetUtil;
 import com.hypixel.hytale.server.flock.FlockMembership;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
@@ -23,6 +24,8 @@ import com.hypixel.hytale.server.npc.components.SpawnMarkerReference;
 import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,6 +51,7 @@ public final class HytaleAdopted implements WildCreatures {
 
     private static final Duration PATIENCE = Duration.ofSeconds(5);
     private static final String LINEAGE = "helixcore:";
+    private static final double LOOK = 16;
 
     // Every loaded creature, as any of them may be adopted.
     private final Map<UUID, Ref<EntityStore>> loaded = new ConcurrentHashMap<>();
@@ -100,6 +104,48 @@ public final class HytaleAdopted implements WildCreatures {
         return Result.failure(Error.notFound(
                 "Individual.NotThere",
                 Text.key("helixcore.refusal.creature_not_there", "That creature is not here any more.")));
+    }
+
+    @Override
+    public Optional<UUID> lookedAt(PlayerId player) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    Ref<EntityStore> target = TargetUtil.getTargetEntity(entity, (float) LOOK, store);
+                    return target == null || store.getComponent(target, NPCComponent.getComponentType()) == null
+                            ? Optional.<UUID>empty()
+                            : Optional.ofNullable(store.getComponent(target, UUIDComponent.getComponentType()))
+                                    .map(UUIDComponent::getUuid);
+                },
+                Optional.empty());
+    }
+
+    @Override
+    public List<UUID> near(PlayerId player, double range) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
+                    if (at == null) {
+                        return List.<UUID>of();
+                    }
+                    Map<UUID, Double> found = new HashMap<>();
+                    for (Ref<EntityStore> other : TargetUtil.getAllEntitiesInSphere(at.getPosition(), range, store)) {
+                        if (store.getComponent(other, NPCComponent.getComponentType()) == null) {
+                            continue;
+                        }
+                        UUIDComponent id = store.getComponent(other, UUIDComponent.getComponentType());
+                        TransformComponent where = store.getComponent(other, TransformComponent.getComponentType());
+                        if (id != null && where != null) {
+                            found.put(id.getUuid(), where.getPosition().distance(at.getPosition()));
+                        }
+                    }
+                    return found.entrySet().stream()
+                            .sorted(Map.Entry.comparingByValue())
+                            .map(Map.Entry::getKey)
+                            .toList();
+                },
+                List.of());
     }
 
     @Override

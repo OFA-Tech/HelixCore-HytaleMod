@@ -789,8 +789,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.DIED, dead));
     }
 
-    @Override
-    public Result<Individual> adopt(UUID body, PlayerId owner) {
+    /** The creature as it would be adopted, or why it cannot be. Waits for its world. */
+    Result<WildCreatures.Wild> preview(UUID body) {
         Result<WildCreatures.Wild> seen = wild.look(Guard.notNull(body, "body"));
         if (!seen.isSuccess()) {
             return Result.failure(seen.error());
@@ -798,6 +798,34 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (taken.test(body)) {
             return Result.failure(Error.conflict(
                     "Individual.Taken", Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
+        }
+        synchronized (this) {
+            if (bodyRecords.containsKey(body)) {
+                return alreadyOne();
+            }
+        }
+        return seen;
+    }
+
+    Optional<UUID> lookedAt(PlayerId player) {
+        return wild.lookedAt(player);
+    }
+
+    List<UUID> near(PlayerId player, double range) {
+        return wild.near(player, range);
+    }
+
+    private static <T> Result<T> alreadyOne() {
+        return Result.failure(Error.conflict(
+                "Individual.AlreadyOne",
+                Text.key("helixcore.refusal.creature_already_one", "That one already has a record.")));
+    }
+
+    @Override
+    public Result<Individual> adopt(UUID body, PlayerId owner) {
+        Result<WildCreatures.Wild> seen = preview(body);
+        if (!seen.isSuccess()) {
+            return Result.failure(seen.error());
         }
         int[] full = {0};
         Result<Individual> answer = owner == null
@@ -815,9 +843,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         Individual made;
         synchronized (this) {
             if (bodyRecords.containsKey(seen.body()) || adopting.contains(seen.body())) {
-                return Result.failure(Error.conflict(
-                        "Individual.AlreadyOne",
-                        Text.key("helixcore.refusal.creature_already_one", "That one already has a record.")));
+                return alreadyOne();
             }
             if (owner != null && of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()) {
                 return Result.failure(Error.conflict(

@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.domain.ports;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -14,6 +15,12 @@ public interface WildCreatures {
 
     /** The creature with this entity id, or why it cannot be adopted: gone, dead, a player, a summon. */
     Result<Wild> look(UUID body);
+
+    /** The creature the player is looking at. */
+    Optional<UUID> lookedAt(PlayerId player);
+
+    /** The creatures around the player, nearest first. */
+    List<UUID> near(PlayerId player, double range);
 
     /** Marks the body as the record's, and takes off it what the record now holds. */
     void claim(UUID body, UUID record);
