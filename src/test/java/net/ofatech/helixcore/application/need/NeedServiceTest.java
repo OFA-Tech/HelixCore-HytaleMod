@@ -77,7 +77,9 @@ class NeedServiceTest {
                 }
 
                 @Override
-                public void spend(PlayerId player, String resource, double amount) {}
+                public boolean spend(PlayerId player, String resource, double amount) {
+                    return true;
+                }
             },
             new StateStore<>() {
                 private final Map<PlayerId, Resource.State> saved = new HashMap<>();

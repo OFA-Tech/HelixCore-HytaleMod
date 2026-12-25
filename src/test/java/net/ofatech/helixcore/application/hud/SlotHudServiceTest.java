@@ -53,7 +53,9 @@ class SlotHudServiceTest {
                 }
 
                 @Override
-                public void spend(PlayerId player, String resource, double amount) {}
+                public boolean spend(PlayerId player, String resource, double amount) {
+                    return true;
+                }
             },
             clock);
     private final List<List<SlotView>> shown = new ArrayList<>();

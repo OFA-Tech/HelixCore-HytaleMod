@@ -80,7 +80,9 @@ class HelixCommandsTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {}
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return true;
+                    }
                 },
                 memory(Resource.State.EMPTY),
                 (player, resource) -> powersLater[0].energies(player).contains(resource),

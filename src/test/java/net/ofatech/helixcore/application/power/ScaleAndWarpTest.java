@@ -60,7 +60,9 @@ class ScaleAndWarpTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {}
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return true;
+                    }
                 },
                 (player, signal) -> {},
                 (player, title, body) -> {});

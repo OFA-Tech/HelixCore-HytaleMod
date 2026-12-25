@@ -113,7 +113,9 @@ public final class CustomSpellService {
         CustomSpell.Element element = elements.get(spell.elementId());
         CustomSpell.Shape shape = shapes.get(spell.shapeId());
         Cost cost = spell.cost(element, shape);
-        energy.spend(player, cost.resource(), cost.amount());
+        if (!energy.spend(player, cost.resource(), cost.amount())) {
+            return "Your spell costs " + (long) cost.amount() + " " + cost.resource() + ".";
+        }
         ready.put(player, clock.instant().plus(shape.cooldown()));
         // The element is the school, so spell power and reactions work as for any other cast.
         actions.cast(player, element.id(), java.time.Duration.ZERO, spell.actions(element, shape));

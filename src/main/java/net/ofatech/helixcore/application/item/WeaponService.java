@@ -252,15 +252,26 @@ public final class WeaponService implements WeaponsApi {
                                     has.computeIfAbsent(cost.resource(), energy -> energies.available(player, energy)));
                 }
             }
-            List<Cost> spent = new java.util.ArrayList<>();
+            java.util.Map<Weapon, Cost> spent = new java.util.LinkedHashMap<>();
             synchronized (this) {
                 settle(player, inHand, has, spent);
             }
-            spent.forEach(cost -> energies.spend(player, cost.resource(), cost.amount()));
+            spent.forEach((weapon, cost) -> {
+                if (!energies.spend(player, cost.resource(), cost.amount())) {
+                    synchronized (this) {
+                        seal(player, weapon);
+                        apply(player, weapon, 0);
+                    }
+                }
+            });
         }
     }
 
-    private void settle(PlayerId player, Optional<String> inHand, java.util.Map<String, Double> has, List<Cost> spent) {
+    private void settle(
+            PlayerId player,
+            Optional<String> inHand,
+            java.util.Map<String, Double> has,
+            java.util.Map<Weapon, Cost> spent) {
         {
             for (Weapon weapon : weapons.values()) {
                 String key = key(player, weapon.id());
@@ -277,17 +288,21 @@ public final class WeaponService implements WeaponsApi {
                 if (stage > 0 && upkeep.isPresent()) {
                     Cost cost = upkeep.get();
                     if (has.getOrDefault(cost.resource(), 0.0) < cost.amount()) {
-                        released.remove(key);
+                        seal(player, weapon);
                         stage = 0;
-                        warnings.post(player, weapon.name(), "It seals itself: you cannot keep it released.");
                     } else {
                         has.merge(cost.resource(), -cost.amount(), Double::sum);
-                        spent.add(cost);
+                        spent.put(weapon, cost);
                     }
                 }
                 apply(player, weapon, stage);
             }
         }
+    }
+
+    private void seal(PlayerId player, Weapon weapon) {
+        released.remove(key(player, weapon.id()));
+        warnings.post(player, weapon.name(), "It seals itself: you cannot keep it released.");
     }
 
     // Gives the wielder what a stage gives, once for each change of stage.

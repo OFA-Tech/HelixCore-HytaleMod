@@ -372,8 +372,7 @@ public final class FormService implements FormsApi {
         }
         costly.forEach((player, form) -> {
             Cost cost = form.upkeep().get();
-            if (bank.available(player, cost.resource()) >= cost.amount()) {
-                bank.spend(player, cost.resource(), cost.amount());
+            if (bank.spend(player, cost.resource(), cost.amount())) {
                 return;
             }
             synchronized (this) {

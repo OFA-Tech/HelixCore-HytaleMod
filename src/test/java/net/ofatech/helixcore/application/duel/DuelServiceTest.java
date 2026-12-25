@@ -89,7 +89,7 @@ class DuelServiceTest {
     @Test
     void aPlaceIsTravelledToOnceFoundForItsFeeAndOnlyAJourneyThatBeganIsPaidFor() {
         Map<PlayerId, Waypoint.State> saved = new HashMap<>();
-        double[] coin = {60};
+        double[] coin = {60, 0};
         boolean[] open = {true};
         List<String> sent = new ArrayList<>();
         TravelService travel = new TravelService(
@@ -118,8 +118,12 @@ class DuelServiceTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (amount > 0 && (coin[0] < amount || coin[1] > 0)) {
+                            return false;
+                        }
                         coin[0] -= amount;
+                        return true;
                     }
                 },
                 (player, signal) -> signals.add(signal),
@@ -142,6 +146,9 @@ class DuelServiceTest {
         open[0] = true;
         assertThat(travel.travel(ANA, "town").isSuccess()).isTrue();
         assertThat(coin[0]).isEqualTo(10);
+        assertThat(travel.travel(ANA, "town").error().code()).isEqualTo("Travel.Fee");
+        coin[0] = 60;
+        coin[1] = 1;
         assertThat(travel.travel(ANA, "town").error().code()).isEqualTo("Travel.Fee");
         assertThat(sent).containsExactly("home", "town");
     }

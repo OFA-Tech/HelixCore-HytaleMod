@@ -226,6 +226,16 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aChargeThatIsRefusedGivesNoAbility() {
+        abilities.grant(ANA, "demo:kick");
+        energy.amounts.put("mana", 50.0);
+        energy.refuses = true;
+
+        assertThat(abilities.use(ANA, "demo:kick").error().code()).isEqualTo("Ability.NotEnoughEnergy");
+        assertThat(log).isEmpty();
+    }
+
+    @Test
     void aCompletedComboRunsItsResultAfterTheLastStepsOwnUse() {
         abilities.grant(ANA, "demo:jab");
         abilities.grant(ANA, "demo:kick");
@@ -314,9 +324,15 @@ class AbilityServiceTest {
             return amounts.getOrDefault(resource, 0.0);
         }
 
+        boolean refuses;
+
         @Override
-        public void spend(PlayerId player, String resource, double amount) {
+        public boolean spend(PlayerId player, String resource, double amount) {
+            if (refuses) {
+                return false;
+            }
             amounts.merge(resource, -amount, Double::sum);
+            return true;
         }
     }
 

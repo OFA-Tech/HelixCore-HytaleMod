@@ -164,13 +164,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (active > 0 && bond.upkeep().isPresent()) {
                 Cost cost = bond.upkeep().get();
                 double due = cost.amount() * active;
-                if (energy.available(player, cost.resource()) < due) {
+                if (energy.available(player, cost.resource()) < due || !energy.spend(player, cost.resource(), due)) {
                     cancel(player);
                     summoner.dismiss(player);
                     warnings.post(player, summon.name(), "You cannot keep it at your side any longer.");
                     active = 0;
-                } else {
-                    energy.spend(player, cost.resource(), due);
                 }
             }
             String key = player.value() + "|" + summon.id();

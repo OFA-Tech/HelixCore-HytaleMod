@@ -199,4 +199,46 @@ class EquipmentServiceTest {
         assertThat(equipment.unequip(ANA, "ring#5").error().code()).isEqualTo("Accessory.EmptySlot");
         assertThat(equipment.accessories(ANA)).containsKey("ring#0");
     }
+
+    @Test
+    void anUpgradeWhoseChargeIsRefusedIsNotGiven() {
+        Map<PlayerId, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State> levels = new HashMap<>();
+        equipment.upgrades(
+                new StateStore<>() {
+                    @Override
+                    public net.ofatech.helixcore.domain.model.item.ItemUpgrade.State load(PlayerId player) {
+                        return levels.getOrDefault(
+                                player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State state) {
+                        levels.put(player, state);
+                    }
+                },
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return false;
+                    }
+                });
+        equipment.register(
+                "demo",
+                0,
+                new net.ofatech.helixcore.domain.model.item.ItemUpgrade(
+                        "Sword",
+                        3,
+                        Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("coin", 5)),
+                        List.of(),
+                        List.of()));
+        hand = new Stored("Sword", "{}");
+
+        assertThat(equipment.upgrade(ANA)).startsWith("Level 1 costs");
+        assertThat(levels.get(ANA).levels().getOrDefault("Sword", 0)).isZero();
+    }
 }

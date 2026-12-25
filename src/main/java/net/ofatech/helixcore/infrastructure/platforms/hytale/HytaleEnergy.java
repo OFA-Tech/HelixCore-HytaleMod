@@ -44,24 +44,24 @@ public final class HytaleEnergy implements Energy {
     }
 
     @Override
-    public void spend(PlayerId player, String resource, double amount) {
+    public boolean spend(PlayerId player, String resource, double amount) {
         int stat = stat(resource);
-        Ref<EntityStore> ref = stat < 0 ? null : ref(player);
-        if (ref == null) {
-            return;
+        if (stat < 0) {
+            return false;
         }
-        Function<EntityStatMap, Double> charge = stats -> (double) stats.subtractStatValue(stat, (float) amount);
-        World world = ref.getStore().getExternalData().getWorld();
-        if (world.isInThread()) {
-            read(ref, charge);
-            return;
-        }
-        // Not waited for, so it is never given up: what it pays for has been handed out already.
-        try {
-            world.execute(() -> read(ref, charge));
-        } catch (RuntimeException e) {
-            // The world is closing and takes its stats with it.
-        }
+        // A world that does not get to it in time never does, so a no stays a no.
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    EntityStatMap stats = store.getComponent(entity, EntityStatMap.getComponentType());
+                    EntityStatValue value = stats == null ? null : stats.get(stat);
+                    if (value == null || value.get() < (float) amount) {
+                        return false;
+                    }
+                    stats.subtractStatValue(stat, (float) amount);
+                    return true;
+                },
+                false);
     }
 
     private static Ref<EntityStore> ref(PlayerId player) {

@@ -42,8 +42,9 @@ class EnergyServiceTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {
+                    public boolean spend(PlayerId player, String resource, double amount) {
                         mana.merge(resource, -amount, Double::sum);
+                        return true;
                     }
                 },
                 new StateStore<>() {
@@ -136,8 +137,8 @@ class EnergyServiceTest {
 
         energies.add(ANA, "blood", 500);
         energies.spend(ANA, "blood", 5);
-        energies.spend(ANA, "blood", 500);
-        assertThat(energies.available(ANA, "blood")).isZero();
+        assertThat(energies.spend(ANA, "blood", 500)).as("more than there is").isFalse();
+        assertThat(energies.available(ANA, "blood")).isPositive();
     }
 
     @Test

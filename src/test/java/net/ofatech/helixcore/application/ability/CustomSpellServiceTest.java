@@ -36,6 +36,8 @@ class CustomSpellServiceTest {
             new Class<?>[] {PowersApi.class},
             (proxy, method, args) -> method.getName().equals("trait") ? traits.getOrDefault(args[1], 0.0) : null);
 
+    private boolean refuses;
+
     @Test
     void aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost() {
         CustomSpellService spells = new CustomSpellService(
@@ -58,8 +60,12 @@ class CustomSpellServiceTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (refuses) {
+                            return false;
+                        }
                         mana -= amount;
+                        return true;
                     }
                 },
                 new ActionsApi() {
@@ -84,6 +90,10 @@ class CustomSpellServiceTest {
         assertThat(spells.compose(ANA, "fire", "burst", 3))
                 .isEqualTo("Your spell is Fire Burst of strength 3: 30 mana a cast.");
 
+        refuses = true;
+        assertThat(spells.cast(ANA)).isEqualTo("Your spell costs 30 mana.");
+        assertThat(cast).as("nothing without the charge").isEmpty();
+        refuses = false;
         assertThat(spells.cast(ANA)).isEmpty();
         assertThat(mana).isEqualTo(70);
         assertThat(cast)

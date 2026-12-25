@@ -109,8 +109,11 @@ public final class EquipmentService implements ItemsApi {
             // What the item gives changed without the item changing: look again from nothing.
             seen.remove(player);
         }
-        boolean taken = true;
-        for (var cost : upgrade.items()) {
+        // Paid before anything is taken: the charge itself decides.
+        var price = upgrade.price().orElse(null);
+        boolean paid = price == null || energy.spend(player, price.resource(), price.amount() * next);
+        boolean taken = paid;
+        for (var cost : upgrade.items().stream().filter(item -> paid).toList()) {
             taken &= items.take(player, cost.itemId(), cost.count() * next);
         }
         if (!taken) {
@@ -119,9 +122,14 @@ public final class EquipmentService implements ItemsApi {
                 seen.remove(player);
             }
             refresh(player);
+            if (!paid) {
+                return "Level " + next + " costs " + (long) (price.amount() * next) + " " + price.resource() + ".";
+            }
+            if (price != null) {
+                energy.spend(player, price.resource(), -price.amount() * next);
+            }
             return "The items for level " + next + " could not be taken.";
         }
-        upgrade.price().ifPresent(price -> energy.spend(player, price.resource(), price.amount() * next));
         refresh(player);
         return itemId + " is now level " + next + ".";
     }

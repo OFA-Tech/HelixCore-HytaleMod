@@ -129,20 +129,19 @@ public final class TravelService implements TravelApi {
             return Result.failure(
                     Error.forbidden("Travel.NotFound", "You have not found " + waypoint.name() + " yet."));
         }
-        if (waypoint.fee().isPresent()) {
-            Cost fee = waypoint.fee().get();
-            if (energy.available(player, fee.resource()) < fee.amount()) {
-                return Result.failure(Error.conflict(
-                        "Travel.Fee",
-                        "The way to " + waypoint.name() + " costs " + (long) fee.amount() + " " + fee.resource()
-                                + "."));
-            }
+        Cost fee = waypoint.fee().orElse(null);
+        if (fee != null && !energy.spend(player, fee.resource(), fee.amount())) {
+            return Result.failure(Error.conflict(
+                    "Travel.Fee",
+                    "The way to " + waypoint.name() + " costs " + (long) fee.amount() + " " + fee.resource() + "."));
         }
         if (!traveller.send(player, waypoint)) {
+            // Paid only for a journey that began.
+            if (fee != null) {
+                energy.spend(player, fee.resource(), -fee.amount());
+            }
             return Result.failure(Error.conflict("Travel.Failed", "The way to " + waypoint.name() + " is closed."));
         }
-        // Paid only for a journey that began.
-        waypoint.fee().ifPresent(fee -> energy.spend(player, fee.resource(), fee.amount()));
         return Result.success(waypoint);
     }
 }

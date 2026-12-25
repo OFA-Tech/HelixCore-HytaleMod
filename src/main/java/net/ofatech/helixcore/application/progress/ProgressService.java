@@ -59,7 +59,9 @@ public final class ProgressService implements ProgressApi {
         }
 
         @Override
-        public void spend(PlayerId player, String resource, double amount) {}
+        public boolean spend(PlayerId player, String resource, double amount) {
+            return true;
+        }
     };
 
     /** Hears every signal fired for a player. */
@@ -288,12 +290,17 @@ public final class ProgressService implements ProgressApi {
 
     // Buys one node and pays its energy price; the caller settles the gates and gives what was bought.
     private Result<SkillTree.State> take(PlayerId player, SkillTree tree, String nodeId, Requirement.Facts who) {
-        return tree.buy(nodeId, skills(player), who).onSuccess(next -> {
-            tree.node(nodeId)
-                    .flatMap(SkillTree.Node::price)
-                    .ifPresent(price -> wallet.spend(player, price.resource(), price.amount()));
-            saveSkills(player, next);
-        });
+        Result<SkillTree.State> bought = tree.buy(nodeId, skills(player), who);
+        if (!bought.isSuccess()) {
+            return bought;
+        }
+        var price = tree.node(nodeId).flatMap(SkillTree.Node::price).orElse(null);
+        if (price != null && !wallet.spend(player, price.resource(), price.amount())) {
+            return Result.failure(Error.conflict(
+                    "Skills.CannotAfford", "That costs " + (long) price.amount() + " " + price.resource() + "."));
+        }
+        saveSkills(player, bought.value());
+        return bought;
     }
 
     /**

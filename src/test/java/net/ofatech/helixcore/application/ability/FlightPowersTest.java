@@ -58,7 +58,9 @@ class FlightPowersTest {
                 }
 
                 @Override
-                public void spend(PlayerId player, String resource, double amount) {}
+                public boolean spend(PlayerId player, String resource, double amount) {
+                    return true;
+                }
             },
             Clock.systemUTC());
     private final FlightPowers powers = new FlightPowers(

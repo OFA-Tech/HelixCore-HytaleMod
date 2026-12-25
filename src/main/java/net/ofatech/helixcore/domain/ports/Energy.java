@@ -13,12 +13,13 @@ public interface Energy {
     double available(PlayerId player, String resource);
 
     /**
-     * Takes energy from a player; never below zero. It may land a moment later, on the player's world, and nobody
-     * waits for it; {@link #available} asked from another thread sees it.
+     * Takes energy from a player, or none at all: the check and the taking are one step, so never below zero. What is
+     * paid for is given only after a yes.
      *
      * @param player the player
      * @param resource the energy's id
-     * @param amount how much to take
+     * @param amount how much to take; a negative amount gives it back
+     * @return whether it was taken; after a no it is never taken later
      */
-    void spend(PlayerId player, String resource, double amount);
+    boolean spend(PlayerId player, String resource, double amount);
 }

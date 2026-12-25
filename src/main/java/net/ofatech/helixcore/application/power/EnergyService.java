@@ -94,11 +94,16 @@ public final class EnergyService implements Energy, EnergiesApi {
     }
 
     @Override
-    public void spend(PlayerId player, String resourceId, double amount) {
-        if (resources.containsKey(resourceId)) {
+    public boolean spend(PlayerId player, String resourceId, double amount) {
+        if (!resources.containsKey(resourceId)) {
+            return game.spend(player, resourceId, amount);
+        }
+        synchronized (this) {
+            if (available(player, resourceId) < amount) {
+                return false;
+            }
             add(player, resourceId, -amount);
-        } else {
-            game.spend(player, resourceId, amount);
+            return true;
         }
     }
 

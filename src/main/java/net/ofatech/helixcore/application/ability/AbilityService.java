@@ -357,7 +357,17 @@ public final class AbilityService implements AbilitiesApi {
                             charged,
                             tier)
                     : result.value();
-            use.spent().ifPresent(spent -> energy.spend(player, spent.resource(), spent.amount()));
+            // The charge itself decides: what was there a moment ago may be gone.
+            if (use.spent().isPresent()
+                    && !energy.spend(
+                            player,
+                            use.spent().get().resource(),
+                            use.spent().get().amount())) {
+                session.inputs = List.of();
+                listeners.forEach(listener -> listener.accept(player));
+                return Result.failure(
+                        Error.conflict("Ability.NotEnoughEnergy", "Not enough energy for " + ability.id() + "."));
+            }
             change(
                     player,
                     session,

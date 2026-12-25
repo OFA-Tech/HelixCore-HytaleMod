@@ -429,7 +429,9 @@ class NamedSummonTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {}
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return true;
+                    }
                 },
                 (player, title, body) -> {});
         summons.register(

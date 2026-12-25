@@ -56,12 +56,13 @@ public final class ShopService implements ShopApi {
         // One buyer at a time, so two fast clicks cannot both pass the check with the same money.
         synchronized (this) {
             double has = energy.available(player, offer.price().resource());
-            if (has < offer.price().amount()) {
+            if (has < offer.price().amount()
+                    || !energy.spend(
+                            player, offer.price().resource(), offer.price().amount())) {
                 return Result.failure(Error.conflict(
                         "Shop.CannotAfford",
                         offer.name() + " costs " + (long) offer.price().amount() + "; you have " + (long) has + "."));
             }
-            energy.spend(player, offer.price().resource(), offer.price().amount());
         }
         actions.accept(player, offer.gives());
         signal.accept(player, "buy:" + offer.id());

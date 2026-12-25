@@ -307,10 +307,8 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
-            public void spend(PlayerId holder, String resource, double amount) {
-                if (!npc.test(holder)) {
-                    energies.spend(holder, resource, amount);
-                }
+            public boolean spend(PlayerId holder, String resource, double amount) {
+                return npc.test(holder) || energies.spend(holder, resource, amount);
             }
         };
         AbilityService abilities = new AbilityService(tables, abilityStore, abilityEnergy, clock);

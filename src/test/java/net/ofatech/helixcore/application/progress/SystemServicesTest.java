@@ -137,7 +137,7 @@ class SystemServicesTest {
 
     @Test
     void aTreeIsAMapWithForksRanksAndPathsThatKarmaOpens() {
-        double[] gold = {0};
+        double[] gold = {0, 0};
         StandingService standings = new StandingService(TestTables.fresh(), memory(Standing.State.EMPTY));
         standings.register(new Standing(
                 "karma",
@@ -259,8 +259,12 @@ class SystemServicesTest {
             }
 
             @Override
-            public void spend(PlayerId player, String resource, double amount) {
+            public boolean spend(PlayerId player, String resource, double amount) {
+                if (gold.length > 1 && gold[1] > 0) {
+                    return false;
+                }
                 gold[0] -= amount;
+                return true;
             }
         });
         SkillTree extras = new SkillTree(
@@ -285,6 +289,11 @@ class SystemServicesTest {
         more.act("node|paid");
         assertThat(more.act("buy").notice()).isEqualTo("Paid costs 5 gold.");
         gold[0] = 5;
+        gold[1] = 1;
+        assertThat(progress.buy(ANA, "test:extras", "paid").isSuccess())
+                .as("nothing without the charge")
+                .isFalse();
+        gold[1] = 0;
         assertThat(more.view().detail().facts()).contains("Damage 8", "Have: 5 gold");
         assertThat(more.act("buy").notice()).isEqualTo("Bought Paid.");
         assertThat(gold[0]).as("the price was paid").isZero();
@@ -384,8 +393,12 @@ class SystemServicesTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (purse.containsKey("refuses")) {
+                            return false;
+                        }
                         purse.merge(resource, -amount, Double::sum);
+                        return true;
                     }
                 },
                 (player, actions) -> ran.add(actions),
@@ -399,6 +412,11 @@ class SystemServicesTest {
 
         assertThat(purse).containsEntry("gold", 20.0);
         assertThat(ran).containsExactly(potion);
+
+        purse.put("gold", 70.0);
+        purse.put("refuses", 1.0);
+        assertThat(shop.buy(ANA, "demo:potion").error().code()).isEqualTo("Shop.CannotAfford");
+        assertThat(ran).as("nothing without the charge").containsExactly(potion);
         assertThat(signals).containsExactly("buy:demo:potion");
     }
 
@@ -440,7 +458,7 @@ class SystemServicesTest {
         Map<String, Integer> out = new HashMap<>();
         List<String> orders = new ArrayList<>();
         Map<String, List<Contribution>> carried = new HashMap<>();
-        double[] mana = {3};
+        double[] mana = {3, 0};
         List<String> told = new ArrayList<>();
         SummonService partners = new SummonService(
                 TestTables.fresh(),
@@ -507,8 +525,12 @@ class SystemServicesTest {
                     }
 
                     @Override
-                    public void spend(PlayerId player, String resource, double amount) {
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (mana.length > 1 && mana[1] > 0) {
+                            return false;
+                        }
                         mana[0] -= amount;
+                        return true;
                     }
                 },
                 (player, title, body) -> told.add(title + ": " + body));
@@ -529,6 +551,16 @@ class SystemServicesTest {
         partners.tick((player, work) -> work.run());
         assertThat(carried.get("partner:cat")).containsExactly(gift);
         assertThat(mana[0]).as("upkeep paid").isEqualTo(1);
+
+        mana[0] = 10;
+        mana[1] = 1;
+        partners.tick((player, work) -> work.run());
+        assertThat(out).as("the charge was refused").isEmpty();
+        mana[0] = 3;
+        mana[1] = 0;
+        partners.call(ANA, "cat");
+        partners.tick((player, work) -> work.run());
+        told.clear();
 
         partners.order(ANA, Summon.Order.PASSIVE);
         partners.order(ANA, Summon.Order.RECALL);

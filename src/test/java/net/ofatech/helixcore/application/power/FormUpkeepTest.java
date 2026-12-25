@@ -26,25 +26,11 @@ class FormUpkeepTest {
     private final PowersApi powers = (PowersApi)
             Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (p, m, a) -> null);
 
+    private boolean refuses;
+
     @Test
     void aFormIsPaidForEverySecondAndEndsWhenItCannotBe() {
-        FormService forms = new FormService(TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
-        forms.upkeep(
-                new Energy() {
-                    @Override
-                    public double available(PlayerId player, String resource) {
-                        return ki;
-                    }
-
-                    @Override
-                    public void spend(PlayerId player, String resource, double amount) {
-                        ki -= amount;
-                    }
-                },
-                (player, title, body) -> told.add(title + ": " + body));
-        forms.register(Form.of("super", "Super Form", List.of()).costing(new Cost("ki", 4)));
-        forms.register(Form.of("calm", "Calm", List.of()));
-
+        FormService forms = forms();
         forms.enter(ANA, "calm");
         forms.pay();
         assertThat(ki).as("a form with no upkeep costs nothing").isEqualTo(10);
@@ -59,5 +45,40 @@ class FormUpkeepTest {
         assertThat(forms.current(ANA)).as("it could not be paid").isEmpty();
         assertThat(ki).as("and nothing was taken for the second it ended").isEqualTo(2);
         assertThat(told).containsExactly("Super Form: You cannot hold it any longer.");
+    }
+
+    @Test
+    void aFormWhoseUpkeepIsRefusedEnds() {
+        FormService forms = forms();
+        forms.enter(ANA, "super");
+        refuses = true;
+        forms.pay();
+
+        assertThat(forms.current(ANA)).isEmpty();
+    }
+
+    private FormService forms() {
+        FormService forms = new FormService(TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC());
+        forms.upkeep(
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return ki;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (refuses || ki < amount) {
+                            return false;
+                        }
+                        ki -= amount;
+                        return true;
+                    }
+                },
+                (player, title, body) -> told.add(title + ": " + body));
+        forms.register(Form.of("super", "Super Form", List.of()).costing(new Cost("ki", 4)));
+        forms.register(Form.of("calm", "Calm", List.of()));
+
+        return forms;
     }
 }
