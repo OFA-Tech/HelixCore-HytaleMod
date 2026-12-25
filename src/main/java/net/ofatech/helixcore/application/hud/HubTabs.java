@@ -2478,7 +2478,8 @@ public final class HubTabs {
                                     Mark.DONE,
                                     say(player, Text.key("helixcore.hub.complete", "Complete"))));
                         } else {
-                            Optional<String> blocked = weapon.blocked(state, progress.facts(player));
+                            Optional<String> blocked = weapon.unready(state, progress.facts(player))
+                                    .map(why -> say(player, why));
                             if (blocked.isPresent()) {
                                 cards.add(Card.show(Suit.RED, weapon.name(), corner, body, Mark.LOCKED, blocked.get()));
                             } else {

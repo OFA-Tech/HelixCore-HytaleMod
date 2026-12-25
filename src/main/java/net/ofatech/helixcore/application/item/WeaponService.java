@@ -16,6 +16,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -149,9 +150,12 @@ public final class WeaponService implements WeaponsApi {
                     Text.key("helixcore.refusal.weapons_complete", "{name} has nothing further to unlock.")
                             .with("name", weapon.name())));
         }
-        Optional<String> blocked = weapon.blocked(state, who);
+        Optional<Text> blocked = weapon.unready(state, who);
         if (blocked.isPresent()) {
-            return Result.failure(Error.conflict("Weapons.NotReady", blocked.get() + "."));
+            return Result.failure(Error.conflict(
+                    "Weapons.NotReady",
+                    Text.key("helixcore.refusal.weapon_not_ready", "{why}.")
+                            .with("why", Refusals.said(player, blocked.get()))));
         }
         save(player, state.withUnlocked(weaponId, next));
         Weapon.Stage stage = weapon.stages().get(next);

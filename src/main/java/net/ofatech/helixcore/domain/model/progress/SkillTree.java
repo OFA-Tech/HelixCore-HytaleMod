@@ -482,7 +482,10 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
         for (Requirement need : node.needs()) {
             Optional<String> unmet = need.unmet(facts);
             if (unmet.isPresent()) {
-                return Result.failure(Error.conflict("Skills.Requirement", node.name() + ": " + unmet.get() + "."));
+                return Result.failure(Error.conflict(
+                        "Skills.Requirement",
+                        Text.key("helixcore.refusal.skills_requirement", "{name}: {why}.")
+                                .with("name", node.name(), "why", unmet.get())));
             }
         }
         if (state.points() < node.cost()) {

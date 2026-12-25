@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Requirement;
@@ -110,16 +111,25 @@ public record Weapon(String id, String name, String itemId, Map<String, Long> xp
      * @return why the next stage cannot be unlocked yet; empty if it can, or if there is no next stage
      */
     public Optional<String> blocked(State state, Requirement.Facts facts) {
+        return unready(state, facts).map(Text::fallbackText);
+    }
+
+    /**
+     * @return {@link #blocked} with its language key
+     */
+    public Optional<Text> unready(State state, Requirement.Facts facts) {
         int next = state.unlocked(id) + 1;
         if (next >= stages.size()) {
             return Optional.empty();
         }
         Stage stage = stages.get(next);
         if (state.xp(id) < stage.xp()) {
-            return Optional.of(name + " needs " + stage.xp() + " experience; it has " + state.xp(id));
+            return Optional.of(
+                    Text.key("helixcore.requirement.weapon_xp", "{name} needs {xp} experience; it has {have}")
+                            .with("name", name, "xp", stage.xp(), "have", state.xp(id)));
         }
         return stage.needs().stream()
-                .map(need -> need.unmet(facts))
+                .map(need -> need.unmet(facts).map(need::why))
                 .flatMap(Optional::stream)
                 .findFirst();
     }

@@ -80,7 +80,7 @@ domain/model/group/Relation.java 1
 domain/model/individual/Individual.java 1
 domain/model/item/AccessorySlot.java 2
 domain/model/item/ItemUpgrade.java 2
-domain/model/item/Weapon.java 4
+domain/model/item/Weapon.java 2
 domain/model/kind/Values.java 9
 domain/model/need/Affliction.java 2
 domain/model/need/Aging.java 5
@@ -94,7 +94,6 @@ domain/model/progress/AskedFacts.java 9
 domain/model/progress/Drill.java 8
 domain/model/progress/Leveling.java 4
 domain/model/progress/Quest.java 5
-domain/model/progress/Requirement.java 9
 domain/model/progress/Routine.java 2
 domain/model/progress/SkillTree.java 9
 domain/model/progress/Standing.java 2

@@ -314,11 +314,11 @@ public final class TreeSession {
                             ? Refusals.said(
                                     player,
                                     Text.key("helixcore.tree.met", "Met: {what}")
-                                            .with("what", need.text()))
+                                            .with("what", Refusals.said(player, need.words())))
                             : Refusals.said(
                                     player,
                                     Text.key("helixcore.tree.not_met", "Not met: {what}")
-                                            .with("what", need.text())));
+                                            .with("what", Refusals.said(player, need.words()))));
         }
         tree.excludedBy(node.id(), state)
                 .ifPresentOrElse(

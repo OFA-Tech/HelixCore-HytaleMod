@@ -21,6 +21,7 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.LostRefund;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -263,11 +264,27 @@ public final class ProgressService implements ProgressApi {
         }
         Result<SkillTree.State> bought =
                 pay(player, tree, nodeId, asked(player, List.of(tree)), bag == null ? List.of() : items);
+        if (!bought.isSuccess() && bought.error().code().equals("Skills.Requirement")) {
+            return inTheirWords(player, tree, nodeId, bought);
+        }
         if (!bought.isSuccess() || !skills.containsKey(player)) {
             return bought;
         }
         settle(player);
         return Result.success(skills(player));
+    }
+
+    // The reason sits inside the refusal's sentence, so it is put into the player's language here.
+    private static Result<SkillTree.State> inTheirWords(
+            PlayerId player, SkillTree tree, String nodeId, Result<SkillTree.State> refused) {
+        Text said = refused.error().message();
+        return tree.node(nodeId).stream()
+                .flatMap(node -> node.needs().stream())
+                .filter(need -> need.text().equals(said.params().get("why")))
+                .findFirst()
+                .map(need -> Result.<SkillTree.State>failure(
+                        Error.conflict("Skills.Requirement", said.with("why", Refusals.said(player, need.words())))))
+                .orElse(refused);
     }
 
     private final Map<String, List<net.ofatech.helixcore.domain.model.ability.ItemCost>> itemPrices =

@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.model.progress;
 
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.kind.Values;
 
 /**
@@ -98,7 +99,22 @@ public sealed interface Requirement {
     /**
      * @return the requirement in words, shown whether or not it holds
      */
-    String text();
+    default String text() {
+        return words().fallbackText();
+    }
+
+    /**
+     * @return {@link #text} with its language key
+     */
+    Text words();
+
+    /**
+     * @param unmet what {@link #unmet} answered
+     * @return the same with a language key when it is the requirement's own words, else as it was written
+     */
+    default Text why(String unmet) {
+        return unmet.equals(text()) ? words() : Text.of(unmet);
+    }
 
     /**
      * A requirement of an addon, registered with {@code api.kinds()}.
@@ -120,8 +136,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -134,8 +150,9 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires level " + min;
+        public Text words() {
+            return Text.key("helixcore.requirement.level", "Requires level {level}")
+                    .with("level", min);
         }
     }
 
@@ -161,8 +178,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -180,8 +197,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -199,8 +216,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -219,8 +236,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -238,8 +255,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -262,8 +279,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 
@@ -287,8 +304,8 @@ public sealed interface Requirement {
         }
 
         @Override
-        public String text() {
-            return "Requires " + label;
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 }
