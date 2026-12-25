@@ -33,6 +33,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.contract.Contract;
@@ -961,8 +962,10 @@ public final class ContractService implements ContractsApi {
         if (Thread.holdsLock(groups)) {
             throw new IllegalStateException("Contracts cannot be changed while the group lock is held");
         }
-        synchronized (this) {
-            return does.get();
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                return does.get();
+            }
         }
     }
 
@@ -1037,6 +1040,11 @@ public final class ContractService implements ContractsApi {
         } finally {
             writing = null;
         }
+        Later.run(() -> announce(news));
+        return true;
+    }
+
+    private void announce(List<Change> news) {
         for (Change change : news) {
             try {
                 announcer.execute(() -> hear(change));
@@ -1045,7 +1053,6 @@ public final class ContractService implements ContractsApi {
                 break;
             }
         }
-        return true;
     }
 
     private void hear(Change change) {

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -18,6 +19,7 @@ import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FactionsApi;
+import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
 import org.junit.jupiter.api.Test;
@@ -301,5 +303,20 @@ class ContractLocksTest {
         go.countDown();
 
         assertThat(signing.join().value().signedAt()).isEqualTo(world.time().getEpochSecond());
+    }
+
+    @Test
+    void listenersAreToldWithNoLockHeld() {
+        List<String> locked = new ArrayList<>();
+        List<Object> heard = new ArrayList<>();
+        world.contracts.onChange(change -> {
+            Locks.note(locked, "listener");
+            heard.add(change);
+        });
+
+        offeredAndSignedByCy();
+
+        assertThat(heard).isNotEmpty();
+        Locks.assertNone(locked);
     }
 }
