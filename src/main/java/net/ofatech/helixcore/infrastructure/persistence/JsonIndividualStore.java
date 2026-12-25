@@ -36,6 +36,8 @@ public final class JsonIndividualStore implements IndividualStore {
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Map<UUID, Owner> broken = new HashMap<>();
+    // Read without the lock, which is held while a file is written.
+    private volatile Map<UUID, Owner> damaged = Map.of();
 
     public JsonIndividualStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
         this.files = files;
@@ -76,6 +78,7 @@ public final class JsonIndividualStore implements IndividualStore {
                 broken.put(id, owner(file, null));
             }
         });
+        damaged = Map.copyOf(broken);
         return read;
     }
 
@@ -126,8 +129,8 @@ public final class JsonIndividualStore implements IndividualStore {
     }
 
     @Override
-    public synchronized Map<UUID, Owner> broken() {
-        return Map.copyOf(broken);
+    public Map<UUID, Owner> broken() {
+        return damaged;
     }
 
     @Override

@@ -8,9 +8,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
@@ -35,6 +38,8 @@ class NamedSummonTest {
     private final Map<UUID, Individual> files = new LinkedHashMap<>();
     private final Map<PlayerId, Summon.State> states = new LinkedHashMap<>();
     private boolean disk = true;
+    private Runnable during = () -> {};
+    private Runnable duringSave = () -> {};
     private final Map<UUID, IndividualStore.Owner> damaged = new LinkedHashMap<>();
     private Executor news = Runnable::run;
     private boolean room = true;
@@ -44,12 +49,14 @@ class NamedSummonTest {
 
     private final class World implements Summoner {
         @Override
-        public boolean spawn(PlayerId owner, Call call) {
-            if (room) {
-                spawned.add(call);
-                bodies.add(owner, call, "home", call.body(), call.body());
+        public boolean spawn(PlayerId owner, Call call, BooleanSupplier wanted) {
+            during.run();
+            if (!room || !wanted.getAsBoolean()) {
+                return false;
             }
-            return room;
+            spawned.add(call);
+            bodies.add(owner, call, "home", call.body(), call.body());
+            return true;
         }
 
         @Override
@@ -86,6 +93,7 @@ class NamedSummonTest {
 
         @Override
         public boolean save(Individual individual) {
+            duringSave.run();
             if (disk) {
                 files.put(individual.id(), individual);
             }
@@ -376,6 +384,91 @@ class NamedSummonTest {
         assertThat(code(summons.sendAway(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
         assertThat(code(summons.release(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
         assertThat(summons.of(null)).isEmpty();
+    }
+
+    // What a world thread does while a spawn or a write is under way; it must not have to wait for either.
+    private void meanwhile(Runnable work) {
+        try {
+            CompletableFuture.runAsync(work, task -> new Thread(task).start()).get(2, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new AssertionError("waited for, or failed, on another thread", e);
+        }
+    }
+
+    private void worldThreadWork() {
+        during = () -> {};
+        duringSave = () -> {};
+        summons.onSignal(ANA, "kill:Wolf_Black");
+        summons.tick((player, work) -> work.run());
+        summons.of(ANA);
+        summons.forget(BO);
+    }
+
+    @Test
+    void nothingAWorldThreadNeedsWaitsForASpawnOrAWrite() {
+        own(2);
+        during = () -> meanwhile(this::worldThreadWork);
+        assertThat(summons.call(ANA, "wolf").isSuccess()).isTrue();
+
+        duringSave = () -> meanwhile(this::worldThreadWork);
+        Individual rex = named("Rex");
+        duringSave = () -> meanwhile(this::worldThreadWork);
+        assertThat(summons.rename(ANA, rex.id(), "Max").isSuccess()).isTrue();
+    }
+
+    @Test
+    void asSecondRequestWhileOneRunsIsRefusedAndOneBodyIsMade() {
+        own(1);
+        Individual rex = named("Rex");
+        List<String> refused = new ArrayList<>();
+        during = () -> meanwhile(() -> {
+            during = () -> {};
+            refused.add(code(summons.call(ANA, rex.id())));
+            refused.add(code(summons.release(ANA, rex.id())));
+            refused.add(code(summons.give(ANA, "wolf")));
+        });
+
+        assertThat(summons.call(ANA, rex.id()).isSuccess()).isTrue();
+
+        assertThat(refused).containsOnly("Summon.Busy").hasSize(3);
+        assertThat(spawned).hasSize(1);
+    }
+
+    @Test
+    void anOwnerWhoLeftWhileTheWorldWasSlowGetsNoBody() {
+        own(1);
+        Individual rex = named("Rex");
+        during = () -> summons.forget(ANA);
+
+        assertThat(code(summons.call(ANA, rex.id()))).isEqualTo("Summon.CannotSpawn");
+
+        assertThat(spawned).isEmpty();
+        assertThat(files.get(rex.id()).body()).isNull();
+    }
+
+    @Test
+    void theAllowedNumberIsAskedAgainWhenTheWorldGetsToIt() {
+        own(1);
+        during = () -> damage(ANA);
+
+        assertThat(code(summons.call(ANA, "wolf"))).isEqualTo("Summon.CannotSpawn");
+
+        assertThat(spawned).isEmpty();
+    }
+
+    @Test
+    void aModMayActOnWhatItHears() {
+        own(1);
+        List<Boolean> done = new ArrayList<>();
+        summons.listen(change -> {
+            if (change.kind() == IndividualsApi.Change.Kind.MADE) {
+                done.add(summons.rename(ANA, change.individual().id(), "Max").isSuccess());
+            }
+        });
+
+        named("Rex");
+
+        assertThat(done).containsExactly(true);
     }
 
     @Test

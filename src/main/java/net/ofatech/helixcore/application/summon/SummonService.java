@@ -16,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -58,6 +59,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Map<UUID, Individual> records = new LinkedHashMap<>();
     private final List<Consumer<IndividualsApi.Change>> listeners = new CopyOnWriteArrayList<>();
     private IndividualStore individuals;
+    // Nothing waits for a world thread and nothing is written while this monitor is held, as world threads take it.
+    // A change to what a player owns holds their turn instead, and a second one is refused meanwhile.
+    private final Map<PlayerId, Turn> turns = new HashMap<>();
+    private int naming;
     private IntSupplier perPlayer;
     private IntSupplier perServer;
     private Executor news;
@@ -65,6 +70,12 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** The role of what a player killed last, and when. */
     private record Kill(String role, Instant at) {}
+
+    private static final class Turn {
+        // Set when the player left or sent their summons away while this change was still under way.
+        private boolean cancelled;
+        private IndividualsApi.Change news;
+    }
 
     /**
      * @param summoner puts summons in the world
@@ -145,6 +156,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 Cost cost = bond.upkeep().get();
                 double due = cost.amount() * active;
                 if (energy.available(player, cost.resource()) < due) {
+                    cancel(player);
                     summoner.dismiss(player);
                     warnings.post(player, summon.name(), "You cannot keep it at your side any longer.");
                     active = 0;
@@ -180,20 +192,26 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (summon == null) {
             return unknown(summonId);
         }
-        synchronized (this) {
-            int owned = state(player).owned().getOrDefault(summon.id(), 0);
-            if (owned >= summon.max()) {
-                return Result.failure(Error.conflict(
-                        "Summon.Full",
-                        Text.key("helixcore.refusal.summon_full", "You cannot own more than {max} of {name}.")
-                                .with("max", summon.max(), "name", summon.name())));
+        Result<Summon> given = alone(player, turn -> {
+            Summon.State next;
+            synchronized (this) {
+                int owned = state(player).owned().getOrDefault(summon.id(), 0);
+                if (owned >= summon.max()) {
+                    return Result.failure(Error.conflict(
+                            "Summon.Full",
+                            Text.key("helixcore.refusal.summon_full", "You cannot own more than {max} of {name}.")
+                                    .with("max", summon.max(), "name", summon.name())));
+                }
+                next = state(player).with(summon.id(), owned + 1);
+                states.put(player, next);
             }
-            Summon.State next = state(player).with(summon.id(), owned + 1);
-            states.put(player, next);
             store.save(player, next);
+            return Result.success(summon);
+        });
+        if (given.isSuccess()) {
+            signal.accept(player, "capture:" + summon.id());
         }
-        signal.accept(player, "capture:" + summon.id());
-        return Result.success(summon);
+        return given;
     }
 
     @Override
@@ -227,36 +245,48 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     @Override
-    public synchronized Result<Summon> call(PlayerId player, String summonId) {
+    public Result<Summon> call(PlayerId player, String summonId) {
         Summon summon = summonId == null ? null : summons.get(summonId);
         if (summon == null) {
             return unknown(summonId);
         }
-        int owned = state(player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
-        List<Individual> named = of(player).stream()
-                .filter(individual -> individual.summonId().equals(summon.id()))
-                .toList();
-        List<Summoner.Out> out = summoner.out(player, summon.id());
-        List<Summoner.Out> unnamed =
-                out.stream().filter(body -> body.record() == null).toList();
-        if (unnamed.size() >= owned - named.size() || out.size() >= owned) {
-            Optional<Summoner.Out> unloaded =
-                    unnamed.stream().filter(body -> !body.present()).findFirst();
-            if (unloaded.isEmpty()) {
-                // Calling the kind also calls a named one that is not there.
-                Optional<Individual> away = named.stream()
-                        .filter(individual ->
-                                out.stream().noneMatch(body -> individual.id().equals(body.record()) && body.present()))
-                        .findFirst();
-                if (away.isPresent()) {
-                    Result<Individual> called = call(player, away.get().id());
-                    return called.isSuccess() ? Result.success(summon) : Result.failure(called.error());
+        return alone(player, turn -> callKind(turn, player, summon));
+    }
+
+    private Result<Summon> callKind(Turn turn, PlayerId player, Summon summon) {
+        UUID away = null;
+        synchronized (this) {
+            int owned = state(player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
+            List<Individual> named = of(player).stream()
+                    .filter(individual -> individual.summonId().equals(summon.id()))
+                    .toList();
+            List<Summoner.Out> out = summoner.out(player, summon.id());
+            List<Summoner.Out> unnamed =
+                    out.stream().filter(body -> body.record() == null).toList();
+            if (unnamed.size() >= owned - named.size() || out.size() >= owned) {
+                Optional<Summoner.Out> unloaded =
+                        unnamed.stream().filter(body -> !body.present()).findFirst();
+                if (unloaded.isPresent()) {
+                    summoner.dismiss(player, unloaded.get().body());
+                } else {
+                    // Calling the kind also calls a named one that is not there.
+                    away = named.stream()
+                            .filter(individual -> out.stream()
+                                    .noneMatch(body -> individual.id().equals(body.record()) && body.present()))
+                            .map(Individual::id)
+                            .findFirst()
+                            .orElse(null);
+                    if (away == null) {
+                        return notOwned(summon, owned);
+                    }
                 }
-                return notOwned(summon, owned);
             }
-            summoner.dismiss(player, unloaded.get().body());
         }
-        return spawn(player, summon, UUID.randomUUID(), null, null)
+        if (away != null) {
+            Result<Individual> called = callRecord(turn, player, away);
+            return called.isSuccess() ? Result.success(summon) : Result.failure(called.error());
+        }
+        return spawn(turn, player, summon, UUID.randomUUID(), null, null)
                 ? Result.success(summon)
                 : cannotSpawn(summon.name());
     }
@@ -339,7 +369,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     @Override
-    public synchronized Result<Individual> name(PlayerId owner, String summonId, String name) {
+    public Result<Individual> name(PlayerId owner, String summonId, String name) {
         if (owner == null) {
             return noRecord();
         }
@@ -351,129 +381,241 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (clean.isEmpty()) {
             return badName();
         }
-        int free = state(owner).owned().getOrDefault(summon.id(), 0)
-                - (int) of(owner).stream()
-                        .filter(individual -> individual.summonId().equals(summon.id()))
-                        .count()
-                - lost(owner, summon.id());
-        if (free <= 0) {
-            return Result.failure(Error.conflict(
-                    "Individual.NoneToName",
-                    Text.key("helixcore.refusal.creature_none_to_name", "You have no {name} without a name.")
-                            .with("name", summon.name())));
-        }
-        if (of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()
-                || records.size() + damaged().records() >= perServer.getAsInt()) {
-            return Result.failure(Error.conflict(
-                    "Individual.Full",
-                    Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
-        }
-        Individual made = new Individual(UUID.randomUUID(), owner.value(), summon.id(), clean.get(), null);
-        if (!individuals.save(made)) {
-            return notSaved();
-        }
-        records.put(made.id(), made);
-        // A name takes one of the owned ones, so one unnamed body too many goes back.
-        List<Summoner.Out> unnamed = summoner.out(owner, summon.id()).stream()
-                .filter(body -> body.record() == null)
-                .toList();
-        if (unnamed.size() >= free) {
-            unnamed.stream()
-                    .filter(body -> !body.present())
-                    .findFirst()
-                    .or(() -> unnamed.stream().findFirst())
-                    .ifPresent(body -> summoner.dismiss(owner, body.body()));
-        }
-        tell(IndividualsApi.Change.Kind.MADE, made);
-        return Result.success(made);
-    }
-
-    @Override
-    public synchronized Result<Individual> rename(PlayerId owner, UUID id, String name) {
-        Individual found = owned(owner, id);
-        if (found == null) {
-            return noRecord();
-        }
-        Optional<String> clean = Individual.clean(name);
-        return clean.isEmpty() ? badName() : renamed(found, clean.get());
-    }
-
-    @Override
-    public synchronized Result<Individual> resetName(UUID id) {
-        Individual found = records.get(id);
-        return found == null ? noRecord() : renamed(found, null);
-    }
-
-    @Override
-    public synchronized Result<Individual> call(PlayerId owner, UUID id) {
-        Individual found = owned(owner, id);
-        if (found == null) {
-            return noRecord();
-        }
-        Summon summon = summons.get(found.summonId());
-        if (summon == null) {
-            return Result.failure(unknown(found.summonId()).error());
-        }
-        List<Summoner.Out> out = summoner.out(owner, summon.id());
-        List<Summoner.Out> mine =
-                out.stream().filter(body -> id.equals(body.record())).toList();
-        if (mine.stream().anyMatch(Summoner.Out::present)) {
-            return Result.failure(Error.conflict(
-                    "Individual.AlreadyOut", Text.key("helixcore.refusal.creature_out", "It is already out.")));
-        }
-        int owned = state(owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
-        Summoner.Out replaced = null;
-        if (mine.isEmpty() && out.size() >= owned) {
-            replaced = out.stream().filter(body -> !body.present()).findFirst().orElse(null);
-            if (replaced == null) {
-                return Result.failure(notOwned(summon, owned).error());
+        return alone(owner, turn -> {
+            Individual made;
+            int free;
+            synchronized (this) {
+                free = state(owner).owned().getOrDefault(summon.id(), 0)
+                        - (int) of(owner).stream()
+                                .filter(individual -> individual.summonId().equals(summon.id()))
+                                .count()
+                        - lost(owner, summon.id());
+                if (free <= 0) {
+                    return Result.failure(Error.conflict(
+                            "Individual.NoneToName",
+                            Text.key("helixcore.refusal.creature_none_to_name", "You have no {name} without a name.")
+                                    .with("name", summon.name())));
+                }
+                // Those being saved right now count too.
+                if (of(owner).size() + lost(owner, null) >= perPlayer.getAsInt()
+                        || records.size() + damaged().records() + naming >= perServer.getAsInt()) {
+                    return Result.failure(Error.conflict(
+                            "Individual.Full",
+                            Text.key("helixcore.refusal.creature_full", "No more creatures can be given a name.")));
+                }
+                made = new Individual(UUID.randomUUID(), owner.value(), summon.id(), clean.get(), null);
+                naming++;
             }
+            boolean saved = false;
+            try {
+                saved = individuals.save(made);
+            } finally {
+                synchronized (this) {
+                    naming--;
+                    if (saved) {
+                        records.put(made.id(), made);
+                    }
+                }
+            }
+            if (!saved) {
+                return notSaved();
+            }
+            // A name takes one of the owned ones, so one unnamed body too many goes back.
+            List<Summoner.Out> unnamed = summoner.out(owner, summon.id()).stream()
+                    .filter(body -> body.record() == null)
+                    .toList();
+            if (unnamed.size() >= free) {
+                unnamed.stream()
+                        .filter(body -> !body.present())
+                        .findFirst()
+                        .or(() -> unnamed.stream().findFirst())
+                        .ifPresent(body -> summoner.dismiss(owner, body.body()));
+            }
+            turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made);
+            return Result.success(made);
+        });
+    }
+
+    @Override
+    public Result<Individual> rename(PlayerId owner, UUID id, String name) {
+        if (owner == null) {
+            return noRecord();
         }
-        Individual next = found.calling(UUID.randomUUID());
+        return alone(owner, turn -> {
+            Individual found = owned(owner, id);
+            if (found == null) {
+                return noRecord();
+            }
+            Optional<String> clean = Individual.clean(name);
+            return clean.isEmpty() ? badName() : renamed(turn, found, clean.get());
+        });
+    }
+
+    @Override
+    public Result<Individual> resetName(UUID id) {
+        Individual known = find(id).orElse(null);
+        if (known == null) {
+            return noRecord();
+        }
+        return alone(PlayerId.of(known.owner()), turn -> {
+            Individual found = find(id).orElse(null);
+            return found == null ? noRecord() : renamed(turn, found, null);
+        });
+    }
+
+    @Override
+    public Result<Individual> call(PlayerId owner, UUID id) {
+        return owner == null ? noRecord() : alone(owner, turn -> callRecord(turn, owner, id));
+    }
+
+    private Result<Individual> callRecord(Turn turn, PlayerId owner, UUID id) {
+        Summon summon;
+        Individual next;
+        List<Summoner.Out> mine;
+        Summoner.Out replaced = null;
+        synchronized (this) {
+            Individual found = owned(owner, id);
+            if (found == null) {
+                return noRecord();
+            }
+            summon = summons.get(found.summonId());
+            if (summon == null) {
+                return Result.failure(unknown(found.summonId()).error());
+            }
+            List<Summoner.Out> out = summoner.out(owner, summon.id());
+            mine = out.stream().filter(body -> id.equals(body.record())).toList();
+            if (mine.stream().anyMatch(Summoner.Out::present)) {
+                return Result.failure(Error.conflict(
+                        "Individual.AlreadyOut", Text.key("helixcore.refusal.creature_out", "It is already out.")));
+            }
+            int owned = state(owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
+            if (mine.isEmpty() && out.size() >= owned) {
+                replaced =
+                        out.stream().filter(body -> !body.present()).findFirst().orElse(null);
+                if (replaced == null) {
+                    return Result.failure(notOwned(summon, owned).error());
+                }
+            }
+            next = found.calling(UUID.randomUUID());
+        }
         if (!individuals.save(next)) {
             return notSaved();
         }
-        records.put(id, next);
+        synchronized (this) {
+            records.put(id, next);
+        }
         mine.forEach(body -> summoner.dismiss(owner, body.body()));
         if (replaced != null) {
             summoner.dismiss(owner, replaced.body());
         }
-        if (!spawn(owner, summon, next.body(), id, next.name())) {
+        if (!spawn(turn, owner, summon, next.body(), id, next.name())) {
             Individual away = next.calling(null);
             individuals.save(away);
-            records.put(id, away);
+            synchronized (this) {
+                records.put(id, away);
+            }
             return Result.failure(cannotSpawn(summon.name()).error());
         }
         return Result.success(next);
     }
 
     @Override
-    public synchronized Result<Individual> sendAway(PlayerId owner, UUID id) {
-        Individual found = owned(owner, id);
-        if (found == null) {
+    public Result<Individual> sendAway(PlayerId owner, UUID id) {
+        if (owner == null) {
             return noRecord();
         }
-        dismissBodies(found);
-        return Result.success(found);
+        return alone(owner, turn -> {
+            Individual found = owned(owner, id);
+            if (found == null) {
+                return noRecord();
+            }
+            dismissBodies(found);
+            return Result.success(found);
+        });
     }
 
     @Override
-    public synchronized Result<Individual> release(PlayerId owner, UUID id) {
-        Individual found = owned(owner, id);
-        if (found == null) {
+    public Result<Individual> release(PlayerId owner, UUID id) {
+        if (owner == null) {
             return noRecord();
         }
-        if (!individuals.delete(id)) {
-            return notSaved();
-        }
-        records.remove(id);
-        dismissBodies(found);
-        tell(IndividualsApi.Change.Kind.ENDED, found);
-        return Result.success(found);
+        return alone(owner, turn -> {
+            Individual found = owned(owner, id);
+            if (found == null) {
+                return noRecord();
+            }
+            if (!individuals.delete(id)) {
+                return notSaved();
+            }
+            synchronized (this) {
+                records.remove(id);
+            }
+            dismissBodies(found);
+            turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, found);
+            return Result.success(found);
+        });
     }
 
-    private boolean spawn(PlayerId owner, Summon summon, UUID body, UUID record, String name) {
-        return summoner.spawn(owner, new Summoner.Call(summon.id(), summon.role(), body, record, name));
+    // One change at a time for each player. Mods hear of it once the turn is over, so that they may act on it.
+    private <T> Result<T> alone(PlayerId owner, Function<Turn, Result<T>> change) {
+        Turn turn = new Turn();
+        synchronized (this) {
+            if (turns.putIfAbsent(Guard.notNull(owner, "player"), turn) != null) {
+                return Result.failure(Error.conflict(
+                        "Summon.Busy", Text.key("helixcore.refusal.summon_busy", "Your summons are busy. Try again.")));
+            }
+        }
+        Result<T> result;
+        try {
+            result = change.apply(turn);
+        } finally {
+            synchronized (this) {
+                turns.remove(owner, turn);
+            }
+        }
+        if (turn.news != null) {
+            tell(turn.news);
+        }
+        return result;
+    }
+
+    private synchronized void cancel(PlayerId owner) {
+        Turn turn = turns.get(owner);
+        if (turn != null) {
+            turn.cancelled = true;
+        }
+    }
+
+    // Asked on the world thread: the player may have left, or own fewer, since the call was made.
+    private synchronized boolean wanted(Turn turn, PlayerId owner, Summon summon, UUID body, UUID record) {
+        if (turn.cancelled) {
+            return false;
+        }
+        if (record != null) {
+            Individual now = records.get(record);
+            if (now == null || !body.equals(now.body())) {
+                return false;
+            }
+        }
+        List<Summoner.Out> others = summoner.out(owner, summon.id()).stream()
+                .filter(out -> !out.body().equals(body))
+                .toList();
+        int owned = state(owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
+        if (others.size() >= owned) {
+            return false;
+        }
+        long named = of(owner).stream()
+                .filter(individual -> individual.summonId().equals(summon.id()))
+                .count();
+        return record != null
+                || others.stream().filter(out -> out.record() == null).count() < owned - named;
+    }
+
+    private boolean spawn(Turn turn, PlayerId owner, Summon summon, UUID body, UUID record, String name) {
+        return summoner.spawn(
+                owner,
+                new Summoner.Call(summon.id(), summon.role(), body, record, name),
+                () -> wanted(turn, owner, summon, body, record));
     }
 
     private void dismissBodies(Individual individual) {
@@ -483,7 +625,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 .forEach(body -> summoner.dismiss(owner, body.body()));
     }
 
-    private Result<Individual> renamed(Individual found, String name) {
+    private Result<Individual> renamed(Turn turn, Individual found, String name) {
         Individual next = found.named(name);
         if (Objects.equals(found, next)) {
             return Result.success(found);
@@ -491,19 +633,20 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (!individuals.save(next)) {
             return notSaved();
         }
-        records.put(next.id(), next);
+        synchronized (this) {
+            records.put(next.id(), next);
+        }
         summoner.rename(PlayerId.of(next.owner()), next.id(), name);
-        tell(IndividualsApi.Change.Kind.CHANGED, next);
+        turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
         return Result.success(next);
     }
 
-    private Individual owned(PlayerId owner, UUID id) {
+    private synchronized Individual owned(PlayerId owner, UUID id) {
         Individual found = records.get(id);
         return owner != null && found != null && found.owner().equals(owner.value()) ? found : null;
     }
 
-    private void tell(IndividualsApi.Change.Kind kind, Individual individual) {
-        IndividualsApi.Change change = new IndividualsApi.Change(kind, individual);
+    private void tell(IndividualsApi.Change change) {
         try {
             news.execute(() -> {
                 for (Consumer<IndividualsApi.Change> listener : listeners) {
@@ -561,6 +704,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public void dismiss(PlayerId player) {
+        cancel(player);
         summoner.dismiss(player);
     }
 
@@ -571,6 +715,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** Sends a leaving player's summons away and drops what is kept in memory for them. */
     public synchronized void forget(PlayerId player) {
+        cancel(player);
         summoner.dismiss(player);
         summoner.passive(player, false);
         carrying.removeIf(key -> key.startsWith(player.value() + "|"));

@@ -40,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -86,7 +87,7 @@ public final class HytaleSummons implements Summoner {
     }
 
     @Override
-    public boolean spawn(PlayerId owner, Call call) {
+    public boolean spawn(PlayerId owner, Call call, BooleanSupplier wanted) {
         return HytalePlayers.ask(
                 owner,
                 (playerRef, entity, store, world) -> {
@@ -94,7 +95,7 @@ public final class HytaleSummons implements Summoner {
                         TransformComponent transform =
                                 store.getComponent(entity, TransformComponent.getComponentType());
                         int role = NPCPlugin.get().getIndex(call.role());
-                        if (transform == null || role < 0) {
+                        if (transform == null || role < 0 || !wanted.getAsBoolean()) {
                             return false;
                         }
                         Mark mark = new Mark(call.body(), call.record(), false);
@@ -119,6 +120,12 @@ public final class HytaleSummons implements Summoner {
                         }
                         // Kept track of first: a body that exists is a call that happened, whatever fails after it.
                         bodies.add(owner, call, world.getName(), mark.token, spawned.first());
+                        // The owner may have left in between, when there was nothing of theirs to take out yet.
+                        if (!wanted.getAsBoolean()) {
+                            bodies.dismiss(owner, call.body());
+                            store.removeEntity(spawned.first(), RemoveReason.REMOVE);
+                            return false;
+                        }
                         String lineage = "helixcore:" + owner.value();
                         if (store.getComponent(entity, SpawnLineage.getComponentType()) == null) {
                             store.putComponent(entity, SpawnLineage.getComponentType(), new SpawnLineage(lineage));

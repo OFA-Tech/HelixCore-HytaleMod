@@ -104,7 +104,7 @@ class AddonClashTest {
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
-                    public boolean spawn(PlayerId owner, Call call) {
+                    public boolean spawn(PlayerId owner, Call call, java.util.function.BooleanSupplier wanted) {
                         return false;
                     }
 

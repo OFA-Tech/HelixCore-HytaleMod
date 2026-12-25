@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.ports;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 
 /** Puts a player's summons into the world and takes them out again. */
@@ -21,9 +22,11 @@ public interface Summoner {
     record Out(UUID body, UUID record, boolean present) {}
 
     /**
-     * @return false when it could not be spawned here
+     * @param wanted asked on the world thread just before and after the body is made; a body that is no longer
+     *     wanted is not made, or is taken back
+     * @return false when it could not be spawned here or is no longer wanted
      */
-    boolean spawn(PlayerId owner, Call call);
+    boolean spawn(PlayerId owner, Call call, BooleanSupplier wanted);
 
     /**
      * @return how many of this summon the player has in the world

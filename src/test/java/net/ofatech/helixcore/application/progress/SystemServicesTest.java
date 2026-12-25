@@ -446,7 +446,7 @@ class SystemServicesTest {
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
-                    public boolean spawn(PlayerId owner, Call call) {
+                    public boolean spawn(PlayerId owner, Call call, java.util.function.BooleanSupplier wanted) {
                         out.merge(call.summonId(), 1, Integer::sum);
                         return true;
                     }
@@ -548,7 +548,7 @@ class SystemServicesTest {
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
-                    public boolean spawn(PlayerId owner, Call call) {
+                    public boolean spawn(PlayerId owner, Call call, java.util.function.BooleanSupplier wanted) {
                         out.merge(call.summonId(), 1, Integer::sum);
                         return true;
                     }
