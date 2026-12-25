@@ -19,6 +19,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -57,9 +58,12 @@ class NamedSummonTest {
     private Runnable duringGift = () -> {};
     private final Map<String, List<Contribution>> carried = new LinkedHashMap<>();
 
+    private final List<String> underLock = new ArrayList<>();
+
     private final class World implements Summoner {
         @Override
         public boolean spawn(PlayerId owner, Call call, BooleanSupplier wanted) {
+            Locks.note(underLock, "spawn");
             during.run();
             if (!room || !wanted.getAsBoolean()) {
                 return false;
@@ -81,6 +85,7 @@ class NamedSummonTest {
 
         @Override
         public void dismiss(PlayerId owner, UUID body) {
+            Locks.note(underLock, "dismiss");
             bodies.dismiss(owner, body);
         }
 
@@ -747,5 +752,126 @@ class NamedSummonTest {
                 .extracting(change -> change.kind() + " " + change.individual().name())
                 .containsExactly("MADE Rex", "CHANGED Max", "ENDED Max");
         assertThat(summons.find(rex.id())).isEmpty();
+    }
+
+    private final List<String> logged = new ArrayList<>();
+
+    private NameCommands commands() {
+        return new NameCommands(
+                summons,
+                (player, text) -> {
+                    Locks.note(underLock, "words");
+                    return text.format(text.fallbackText());
+                },
+                logged::add,
+                Clock.fixed(java.time.Instant.ofEpochMilli(millis.get()), java.time.ZoneOffset.UTC));
+    }
+
+    @Test
+    void theCommandsNameCallRenameAndSendAway() {
+        own(2);
+        NameCommands commands = commands();
+
+        assertThat(commands.name(ANA, "wolf", "Rex")).isEqualTo("Your Wolf is called Rex now.");
+        assertThat(commands.list(ANA)).isEqualTo("Rex (Wolf), away. Without a name: 1 Wolf.");
+        assertThat(commands.call(ANA, "rex")).isEqualTo("Rex is at your side.");
+        assertThat(commands.list(ANA)).startsWith("Rex (Wolf), out.");
+        assertThat(commands.away(ANA, "Rex")).isEqualTo("Rex is sent away.");
+        assertThat(commands.rename(ANA, "Rex", "Bruno")).isEqualTo("Rex is called Bruno now.");
+        assertThat(commands.call(ANA, "Rex")).isEqualTo("You have no such creature.");
+        Locks.assertNone(underLock);
+    }
+
+    @Test
+    void anotherPlayersSummonIsNeverFound() {
+        own(1);
+        Individual rex = named("Rex");
+        NameCommands commands = commands();
+        String unknown = "You have no such creature.";
+
+        for (String which : new String[] {"Rex", rex.id().toString()}) {
+            assertThat(commands.call(BO, which)).isEqualTo(unknown);
+            assertThat(commands.away(BO, which)).isEqualTo(unknown);
+            assertThat(commands.rename(BO, which, "Mine")).isEqualTo(unknown);
+            assertThat(commands.release(BO, which)).isEqualTo(unknown);
+        }
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Rex");
+    }
+
+    @Test
+    void aSharedNameDoesNothingAndListsTheIds() {
+        own(2);
+        Individual first = named("Rex");
+        Individual second = named("Rex");
+        NameCommands commands = commands();
+        String a = first.id().toString().substring(0, 8);
+        String b = second.id().toString().substring(0, 8);
+
+        assertThat(commands.rename(ANA, "Rex", "Bruno"))
+                .isEqualTo("More than one is called Rex. Use an id instead: " + a + ", " + b + ".");
+        assertThat(commands.rename(ANA, b, "Bruno")).isEqualTo("Rex is called Bruno now.");
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly("Rex", "Bruno");
+    }
+
+    @Test
+    void releasingTakesTwoUsesAndAsksAgainWhenTheConsequencesChanged() {
+        own(1);
+        named("Rex");
+        NameCommands commands = commands();
+        String warning = "Releasing Rex deletes the name and its record for good. You keep the Wolf, without a name.";
+        String again = " Use the command again within 30 seconds to do it.";
+
+        assertThat(commands.release(ANA, "Rex")).isEqualTo(warning + again);
+        commands.call(ANA, "Rex");
+        assertThat(commands.release(ANA, "Rex")).isEqualTo(warning + " Its body goes." + again);
+        assertThat(summons.of(ANA)).hasSize(1);
+        millis.addAndGet(31_000);
+        NameCommands later = commands();
+        assertThat(later.release(ANA, "Rex")).endsWith(again);
+        assertThat(later.release(ANA, "Rex")).isEqualTo("Rex is released.");
+        assertThat(summons.of(ANA)).isEmpty();
+        Locks.assertNone(underLock);
+    }
+
+    @Test
+    void aConfirmationRunsOut() {
+        own(1);
+        named("Rex");
+        AtomicLong now = new AtomicLong();
+        NameCommands commands =
+                new NameCommands(summons, (player, text) -> text.format(text.fallbackText()), logged::add, new Clock() {
+                    @Override
+                    public java.time.ZoneId getZone() {
+                        return java.time.ZoneOffset.UTC;
+                    }
+
+                    @Override
+                    public Clock withZone(java.time.ZoneId zone) {
+                        return this;
+                    }
+
+                    @Override
+                    public java.time.Instant instant() {
+                        return java.time.Instant.ofEpochSecond(now.get());
+                    }
+                });
+
+        commands.release(ANA, "Rex");
+        now.set(31);
+        commands.release(ANA, "Rex");
+
+        assertThat(summons.of(ANA)).hasSize(1);
+    }
+
+    @Test
+    void anAdminsResetIsLogged() {
+        own(1);
+        Individual rex = named("Rex");
+        PlayerId admin = PlayerId.of(UUID.randomUUID());
+
+        assertThat(commands().reset(admin, ANA, "Rex")).isEqualTo("The name Rex is taken away.");
+
+        assertThat(summons.of(ANA)).extracting(Individual::name).containsExactly((String) null);
+        assertThat(logged).singleElement().asString().contains("Rex", rex.id().toString(), admin.toString());
     }
 }
