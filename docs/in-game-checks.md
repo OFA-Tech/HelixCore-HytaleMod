@@ -4,127 +4,124 @@ What HelixCore assumes about Hytale 0.8.3 and nobody has seen in a running game.
 
 The steps for groups are in [first-run.md](first-run.md), under "Groups: a short list for the owner".
 
-## Built, not seen in game
+All of this is built and none of it has been seen in a game.
+
+## First: what could lose items, creatures or saves (22)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
 | Changes to groups are written off the game's threads and survive a normal stop | Disband a group, stop the server at once, start it | The writer is not flushed before ControlCore closes its saves |
-| Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |
-| The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
-| An addon's trait effect runs when the trait changes, and again after the player changes worlds, dies or rejoins | A small test mod whose effect sends a chat line; use `/hx-trait`, change worlds, die, leave and join | `HytaleActors.inWorld`, and the call to `powers.reapply` in `Main`. We apply again on entering a world; if coming back after death does not count as that, also call `powers.reapply` on `RespawnEvent` |
-| The main world can be asked for its day every second, also while nobody is in it, and the calendar follows it | With a calendar in a pack, use `/hx-date` in the main world and in another world: the same date. Change the time in the other world: the date stays | `HytaleFacts.mainDay` |
-| A gene's `model` look changes a player's body on the night of a full moon and gives it back at sunrise | Load a pack with the two triggers shown in the wiki page Needs, under Cycles, and set the night and the moon | `HytaleAppearance`; use a form instead |
-| A kept form is there again after leaving the server and after a restart, with its body, powers and slots, once; its condition is asked in the right world | A pack form with "keepOnLogout": "night"; enter it, leave, join at night and by day; restart the server while in it | The PlayerEnteredWorld and PlayerLeft handlers for forms in `Main`. If a server stop fires no `PlayerLeft`, the form has the time of the last minute |
-| Encounter files know `HelixBeaten` and `HelixPhase`, and `setPhase` changes the state of a running encounter | A file with both actions; from a small mod call `setPhase` with a state the file has and one it lacks | `HytaleEncounters`. If setting a state from outside does nothing, remove `setPhase`; `onPhase` does not need it |
-| Creatures of a scaled encounter grow with its players, keep that after a reload, and have full health when they appear | An `encounterScales` entry with max health; start the encounter with two players; leave the area and return | `HytaleEncounters.grow`. The count comes from Hytale's encounter members, which only some encounter files keep: if it stays 0, count the run's fighters or the players nearby. If health is not full, fill it after adding the trait |
-| Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |
-| A message sent the moment a player joins the server reaches them | Be kicked from your main group during a war while offline, then join: a toast and a chat line say why you have no main group | Send it when they enter a world instead; the Group tab shows the same text either way |
-| Relationship and war commands, cards and toasts work for two real players | Follow the list in first-run.md | `DiplomacyCommands`, `HubTabs` and `RelationNews`, which have unit tests, or their wiring in `Main` |
-| Two mods can call each other's classes on a server although neither lists the other in its manifest | Start with HelixCore and MultiversalTale: ControlCore's list of links shows `helixcore:multiversaltale` as running, and nothing in the log says `NoClassDefFoundError` | `MultiversalTaleLink` is the only class that names their types. Naming MultiversalTale as an optional dependency in the manifest would be the next thing to try |
-| A player floating in space who can fly is not treated as stranded, and a group member gets their emergency call | Float with a flight power, then without one; send a call while a group member is online | `FlightPowers` and `GroupService.companions`, which have unit tests, or the wiring in `Main` |
-| The war text and `/hx-group-why` read PvP from the world the player is in | Use both in a world with PvP on and one with it off | `HytalePlayers.pvp`; without an answer it says nothing about PvP |
-| War allows harm inside a shared party, also from arrows, area damage and summoned creatures, and only where PvP is on | Fight during a war while sharing a party | The damage check in `Main` that asks `protectedFrom` |
-| Hits and kills between players name the player who did them, also with arrows, and a hit is known before the kill it causes | Sign non-aggression between two groups. Let one shoot the other dead: it is broken. In another contract, let the victim strike first: it holds | `ContractService` and `Fights`, which have unit tests, or the two lines in `Main` that call them. For arrows, read the shooter from the projectile |
-| Contract commands, cards and toasts work for two real players, and three `--` options can be used in one command | Follow the list in first-run.md | `ContractCommands`, `HubTabs` and `ContractNews`, which have unit tests, or their wiring in `Main` and `HxCommand` |
 | Hytale's answer to a player save means the player's file has the bag as it was at the call, so an item is never lost or doubled when the server dies | Needs contracts with items, in a test world with `helixcore:contract-items` on. End the server process (do not stop it) right after a hand-in, start again and count the items in the bag and the contract. The same right after a collection | Leave `helixcore:contract-items` off, which is the default. `HytaleItemMoves` is the only class that moves these items |
 | The number of the last item move is saved with the player and comes back with them | After a hand-in, look for `HelixCore_ItemMoves` in the player's file, restart, join, and hand in again: the number rises | The same: the setting stays off. Without the number, an admin cannot be told what the player's file says |
 | A damaged line in the constructs file is skipped, and the other blocks are still removed | Stop the server while a construct stands, damage one entry, start again | `JsonConstructStore`, which has unit tests, or how `HytaleConstructs` uses it |
 | Files and player values from before save versions load unchanged, with a copy kept | Start with a copy of an old data folder and compare what players have | The upgrade steps in `SavedJson` and the stores |
+| A kept form is there again after leaving the server and after a restart, with its body, powers and slots, once; its condition is asked in the right world | A pack form with "keepOnLogout": "night"; enter it, leave, join at night and by day; restart the server while in it | The PlayerEnteredWorld and PlayerLeft handlers for forms in `Main`. If a server stop fires no `PlayerLeft`, the form has the time of the last minute |
 | A creature keeps its level after unloading, a restart and a role change | Note the `kill-level` or the health of a creature with a wide level range, leave until it unloads, restart, come back | `HytaleCreatureMemory`: keep it in a file by creature id. The text itself has unit tests |
 | A component HelixCore registers is saved with the creature | Hit a creature, leave until it unloads, restart, come back | Keep memory in a file by creature id, inside `HytaleCreatureMemory` |
-| A creature keeps its id after unloading and after a role change | Compare the id before and after | Store our own id in the same component |
-| An NPC with a grudge attacks because its attitude is hostile | Hit a neutral creature, wait for calm, go back | Also set the creature's target, as summons do |
-| Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
 | Marking a creature as changed is enough for Hytale to write its memory to disk | The same check as the first of these rows, but restart without walking away | `markDirty` in `HytaleCreatureMemory` |
-| HelixCore loads after Hytale's NPC plugin, so its attitude rules can be added | Start the server and look for an error naming `Attitudes` | The Hytale plugins named in `manifest_dependencies` in `gradle.properties` |
-| A creature's hit on a player names the creature as its source, so the grudge notice shows | Hurt a creature that remembers until it is hostile, wait an hour, let it hit you: "This ... remembers you." again | `HytaleActors.Hits`: read the shooter from a projectile's source too |
 | `/hx-creatures-forget` also reaches a creature that was not loaded | Anger a creature, leave until it unloads, use the command, come back: it is not hostile | `CreatureMemoryService.appeared` drops the rows; check that the save after it reaches disk |
-| Hytale knows the `HelixReward` action before it reads encounter files | Start the server with an encounter that uses it and look for an unknown action in the log | The Hytale plugins named in `manifest_dependencies`, or listen for a world event signal in `HytaleEncounters` |
-| Everything an encounter spawns shares its spawn lineage, also after a role change | Fight only creatures it spawned, in each phase, and see that you are paid | Mark the creatures when they spawn, in `HytaleEncounters` |
-| An arrow or a spell names the player who shot it as its source | Fight an encounter only from afar and see that you are paid | `HytaleEncounters.Fights`: read the shooter from the projectile |
-| Healing a fighter with a HelixCore ability gets the healer paid | Heal someone who fought, without hitting anything | The heal action in `HytaleActions` |
-| Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
-| A creature's killing blow on a player names the creature as its source, also with an arrow or a spell | Switch rivals on, use a kind with chance 1, and die to it at level 5 or higher, once in melee and once from afar | `HytaleRivals.Deaths`: read the shooter from the projectile |
 | A creature that became a rival is taken out of the world a moment after its player's death, once the rival is saved | The same check: the creature is gone, drops nothing, and the log has no error | `HytaleRivals.takeOut` |
-| Everything an encounter spawns, and every summon, has a spawn lineage, so it never becomes a rival | Die to an encounter's creature and to another player's summon, with chance 1 | `HytaleRivals.killer`: ask `HytaleEncounters` and `HytaleSummons` instead |
-| Bosses are named in an installed encounter's file, or have "boss" in their role's name or folder; tamed animals have "tamed" there. Hytale has no mark for either | Compare the list of roles with the bosses and tamed animals in the game | `Killer.of`: add the missing names, or let a pack mark a role |
-| A dungeon world has an instance configuration, so no rival is made there | Die in a dungeon to a kind with chance 1 | `HytaleRivals.killer`: go by the world's name |
-| Encounter files are readable once Hytale says all NPCs are loaded, so the roles they name count as bosses | Die to a role an encounter names, with chance 1: no rival, and no "Could not read which creatures" in the log | `HytaleEncounters.readCast`: read them when the first world starts |
 | A rival's body can be given its entity id before it is spawned | Let a rival arrive; it stays, and does not vanish at once | `HytaleRivals.appear`: spawn it, save its id, and remove it if the save fails |
-| A rival finds a place 24 to 40 blocks away, shows its name and walks to its player | Let one arrive in open land, in a cave and in a town | `HytaleRivals.appear`: 12 to 16 blocks |
-| A rival leaves other players alone until they hurt it | Stand near another player's rival, then hit it | `HytaleRivals.Attitudes`: answer neutral instead of ignore |
 | A killing blow can be turned away just before the damage is done, and is worked out as Hytale rounds it | Beat a rival with escapes left: it vanishes, drops nothing and gives no kill reward | `HytaleRivals.Blows`: let it die without drops and count the death as the escape |
 | A rival beaten for good dies like any creature | Beat it a third time: it falls, drops its loot, and you are paid once | `HytaleRivals.Blows`: keep the mark on the body until it is gone |
-| The Rivals tab, the All rivals tab and the four rival commands work | With rivals on, open both tabs, send a rival, switch "Rivals may hunt me" off while it is out, and end it | `HubTabs.rivals`, `RivalCommands` |
-| A scar shows as another entry of one of the model's random attachment sets | Give a kind a scar with a `slot` and `attachment` its model has, let the rival escape from that damage and return | `HytaleRivals.scarred`: leave the look alone, the title still tells |
-| Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | A body left from an earlier visit is taken out when it loads | Stop the server while a rival is out, start it again and go back there | `HytaleRivals.Tracker` |
-| Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
-| In Hytale's "inspect" stage the damage is final, and a hit on somebody already dead is cancelled | Listen to `hit`, hit an armoured creature and compare the damage with the health it lost | `HytaleSignals.Blows` |
-| Falling, burning and drowning have no attacker, so they are `harmed` and not `hurt` | Listen to both, fall from a height and stand in fire | `HytaleSignals.Blows`: tell them apart by the cause |
-| A death still knows its damage and who did it when our death system hears it | Listen to `death` and `kill`, die to a creature and kill one | `HytaleSummons.Kills`: leave the details empty |
-| The use key shows a prompt on an NPC whose role has no interaction of its own, and sends the use | Load a pack with an `npcs` entry for such a role and look at one; also read the hint shown | `HytaleNpcs.prompt`: the addon ships a role file with an `InteractionInstruction` |
-| With an item in hand the key still uses the NPC, and the held item is the one in the event | Give a listed item with the key, and try an item that has a use of its own | `HytaleNpcs.Held`: give through a page with an empty hand |
 | Taking the item inside the use event leaves no ghost item and no error | Give one of a stack and the last one, then check the bag and the log | `HytaleNpcs.Held.take`: take on the next tick, and count the gift only then |
-| Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
-| The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |
+| A named summon left far behind never gets a second body | Call one, walk until its chunk unloads, call it again, walk back | `Bodies` |
+| Releasing a summon that is far away removes its body later | Call one, walk away, release it, walk back | the load check in `HytaleSummons` |
+| A restart with a named summon out leaves no body behind | Stop the server with one out, start it, go there | the load check in `HytaleSummons` |
+| A summon in a world that closes is not lost | Call a summon in an instance or a second world, close that world, then call it again elsewhere; one body comes | `Bodies` and the world-removed handler in `Main` |
+| A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
+| An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
+
+## One person, in one go (34)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
+| Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |
+| The main world can be asked for its day every second, also while nobody is in it, and the calendar follows it | With a calendar in a pack, use `/hx-date` in the main world and in another world: the same date. Change the time in the other world: the date stays | `HytaleFacts.mainDay` |
+| A gene's `model` look changes a player's body on the night of a full moon and gives it back at sunrise | Load a pack with the two triggers shown in the wiki page Needs, under Cycles, and set the night and the moon | `HytaleAppearance`; use a form instead |
+| The war text and `/hx-group-why` read PvP from the world the player is in | Use both in a world with PvP on and one with it off | `HytalePlayers.pvp`; without an answer it says nothing about PvP |
+| An NPC with a grudge attacks because its attitude is hostile | Hit a neutral creature, wait for calm, go back | Also set the creature's target, as summons do |
+| Our answer comes before reputation and species rules | Use a creature that is friendly by species | Change the priority number |
+| Hytale knows the `HelixReward` action before it reads encounter files | Start the server with an encounter that uses it and look for an unknown action in the log | The Hytale plugins named in `manifest_dependencies`, or listen for a world event signal in `HytaleEncounters` |
+| Everything an encounter spawns shares its spawn lineage, also after a role change | Fight only creatures it spawned, in each phase, and see that you are paid | Mark the creatures when they spawn, in `HytaleEncounters` |
+| An arrow or a spell names the player who shot it as its source | Fight an encounter only from afar and see that you are paid | `HytaleEncounters.Fights`: read the shooter from the projectile |
+| A creature's killing blow on a player names the creature as its source, also with an arrow or a spell | Switch rivals on, use a kind with chance 1, and die to it at level 5 or higher, once in melee and once from afar | `HytaleRivals.Deaths`: read the shooter from the projectile |
+| Bosses are named in an installed encounter's file, or have "boss" in their role's name or folder; tamed animals have "tamed" there. Hytale has no mark for either | Compare the list of roles with the bosses and tamed animals in the game | `Killer.of`: add the missing names, or let a pack mark a role |
+| A dungeon world has an instance configuration, so no rival is made there | Die in a dungeon to a kind with chance 1 | `HytaleRivals.killer`: go by the world's name |
+| A rival finds a place 24 to 40 blocks away, shows its name and walks to its player | Let one arrive in open land, in a cave and in a town | `HytaleRivals.appear`: 12 to 16 blocks |
+| The Rivals tab, the All rivals tab and the four rival commands work | With rivals on, open both tabs, send a rival, switch "Rivals may hunt me" off while it is out, and end it | `HubTabs.rivals`, `RivalCommands` |
+| A scar shows as another entry of one of the model's random attachment sets | Give a kind a scar with a `slot` and `attachment` its model has, let the rival escape from that damage and return | `HytaleRivals.scarred`: leave the look alone, the title still tells |
+| The use key shows a prompt on an NPC whose role has no interaction of its own, and sends the use | Load a pack with an `npcs` entry for such a role and look at one; also read the hint shown | `HytaleNpcs.prompt`: the addon ships a role file with an `InteractionInstruction` |
 | The Summons tab's text field sends what was typed with the button beside it | Name and rename a summon from the hub, in all three looks | `HytaleHub.draw` and `HubCard.ui`: the `@Text` binding |
 | The answer to a slow press lands on the page, or in chat once the page is closed or replaced, without a client error | Call a named summon and close the hub at once; do it again and open the wheel at once | `HytaleHub.Page.later` |
 | A command answered from another thread reaches the player | Run each `/hx-named` command | `HxCommand.on` |
 | A command takes a name with spaces when it is quoted | `/hx-summon-name wolf "Old Rex"`, then `/hx-named-call "Old Rex"` | Say in the wiki to use the id, or take the rest of the line as the name |
-| A named summon left far behind never gets a second body | Call one, walk until its chunk unloads, call it again, walk back | `Bodies` |
-| Releasing a summon that is far away removes its body later | Call one, walk away, release it, walk back | the load check in `HytaleSummons` |
-| A restart with a named summon out leaves no body behind | Stop the server with one out, start it, go there | the load check in `HytaleSummons` |
 | An owner who changes worlds with a summon out keeps one body at most | Call one, teleport to another world, call it again, go back | `Bodies` |
-
-## Designed, not built yet
-
-From the [creature memory and encounters design](superpowers/specs/2026-12-24-creature-memory-and-encounters-design.md).
-
-| Assumed | How to check | If it is wrong |
-|---|---|---|
 | A boss keeps its health when its role changes | Watch the boss bar at a phase change | Copy the health part across in `HytaleEncounters` |
 | The boss bar shows and goes away | Fight, leave the area, come back, win | Hytale's own part; correct the sample file |
 | An encounter HelixCore starts is built like one from `/encounter add` | Start `HelixCore_Sample_Skeleton` from the hub's Encounters tab and see a skeleton come | `HytaleEncounters.start`: compare its parts with Hytale's `EncounterCommand` |
 | An encounter in another world can be stopped without a pause | From the hub in one world, stop an encounter that runs in another; the answer comes in chat | `HytaleEncounters.ask` |
 | Stopping removes the encounter and what it spawned | Stop the sample in each phase and see the skeleton go | `HytaleEncounters.stop` and `removeSpawned` |
 | The sample's file loads, changes phase at 20% health and pays once at the end | Look for errors about it in the log at start, then fight it to the end | `HelixCore_Sample_Skeleton.json`: compare it with Hytale's `Encounter_Skeleton_Elite` |
-| A summon in a world that closes is not lost | Call a summon in an instance or a second world, close that world, then call it again elsewhere; one body comes | `Bodies` and the world-removed handler in `Main` |
-| A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
-
-## Accessories
-
-| Check | How | If it fails |
-|---|---|---|
 | The accessories page says how many items wait, and the line fits | Move an item out with a full inventory so that it is kept, then open the page | Shorten the line, or give it its own label |
-
-## Named summons: answers, names and the admin tab
-
-| Check | How | If it fails |
-|---|---|---|
 | A name in quotes is read without them | `/hx-summon-name <summon> "Old Rex"`, then `/hx-named-call "Old Rex"` | Make the name the command's greedy last argument |
 | A late answer arrives once | Press Call in the hub, then close it, open accessories, or change world at once | Look at what `onDismiss` saw |
 | `/hx-adopt` finds the creature you look at, and the tab lists the ones around you | Look at a boar, use it twice; press Look around with several near | `HytaleAdopted.lookedAt` and `near` |
 | The role's translated name is shown | Adopt one with the game in Portuguese | Compare the key `server.npcRoles.<role>.name` with the game's files |
-| An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | An adopted creature's death is recorded | Kill one, then `/hx-adopted` | the death system in `HytaleAdopted` |
 | The search card on the admin tab works and fits | Name a summon, type part of the name, press Search | Give the search its own layout |
+
+## Needs a restart or a wait (6)
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| A creature keeps its id after unloading and after a role change | Compare the id before and after | Store our own id in the same component |
+| HelixCore loads after Hytale's NPC plugin, so its attitude rules can be added | Start the server and look for an error naming `Attitudes` | The Hytale plugins named in `manifest_dependencies` in `gradle.properties` |
+| A creature's hit on a player names the creature as its source, so the grudge notice shows | Hurt a creature that remembers until it is hostile, wait an hour, let it hit you: "This ... remembers you." again | `HytaleActors.Hits`: read the shooter from a projectile's source too |
+| Encounter files are readable once Hytale says all NPCs are loaded, so the roles they name count as bosses | Die to a role an encounter names, with chance 1: no rival, and no "Could not read which creatures" in the log | `HytaleEncounters.readCast`: read them when the first world starts |
+| Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
+| Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
+
+## Needs a second player (15)
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
+| Creatures of a scaled encounter grow with its players, keep that after a reload, and have full health when they appear | An `encounterScales` entry with max health; start the encounter with two players; leave the area and return | `HytaleEncounters.grow`. The count comes from Hytale's encounter members, which only some encounter files keep: if it stays 0, count the run's fighters or the players nearby. If health is not full, fill it after adding the trait |
+| Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |
+| A message sent the moment a player joins the server reaches them | Be kicked from your main group during a war while offline, then join: a toast and a chat line say why you have no main group | Send it when they enter a world instead; the Group tab shows the same text either way |
+| Relationship and war commands, cards and toasts work for two real players | Follow the list in first-run.md | `DiplomacyCommands`, `HubTabs` and `RelationNews`, which have unit tests, or their wiring in `Main` |
+| A player floating in space who can fly is not treated as stranded, and a group member gets their emergency call | Float with a flight power, then without one; send a call while a group member is online | `FlightPowers` and `GroupService.companions`, which have unit tests, or the wiring in `Main` |
+| War allows harm inside a shared party, also from arrows, area damage and summoned creatures, and only where PvP is on | Fight during a war while sharing a party | The damage check in `Main` that asks `protectedFrom` |
+| Hits and kills between players name the player who did them, also with arrows, and a hit is known before the kill it causes | Sign non-aggression between two groups. Let one shoot the other dead: it is broken. In another contract, let the victim strike first: it holds | `ContractService` and `Fights`, which have unit tests, or the two lines in `Main` that call them. For arrows, read the shooter from the projectile |
+| Contract commands, cards and toasts work for two real players, and three `--` options can be used in one command | Follow the list in first-run.md | `ContractCommands`, `HubTabs` and `ContractNews`, which have unit tests, or their wiring in `Main` and `HxCommand` |
+| Healing a fighter with a HelixCore ability gets the healer paid | Heal someone who fought, without hitting anything | The heal action in `HytaleActions` |
+| Everything an encounter spawns, and every summon, has a spawn lineage, so it never becomes a rival | Die to an encounter's creature and to another player's summon, with chance 1 | `HytaleRivals.killer`: ask `HytaleEncounters` and `HytaleSummons` instead |
+| A rival leaves other players alone until they hurt it | Stand near another player's rival, then hit it | `HytaleRivals.Attitudes`: answer neutral instead of ignore |
 | Giving works between two players, and the offer is told | `/hx-named-give`, then `/hx-named-accept`; again from the Summons tab | `HubTabs.giving` and the offer notice in `Main` |
 | The Group tab's creature cards fit and act | A leader and a member without `CREATURES` open the tab with several creatures | `HubTabs.groupCreatures` |
 | A given creature that is out follows its new owner | Give one during a call and during a change of world | `HytaleAdopted` |
+
+## Needs another mod or pack (13)
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| An addon's trait effect runs when the trait changes, and again after the player changes worlds, dies or rejoins | A small test mod whose effect sends a chat line; use `/hx-trait`, change worlds, die, leave and join | `HytaleActors.inWorld`, and the call to `powers.reapply` in `Main`. We apply again on entering a world; if coming back after death does not count as that, also call `powers.reapply` on `RespawnEvent` |
+| Encounter files know `HelixBeaten` and `HelixPhase`, and `setPhase` changes the state of a running encounter | A file with both actions; from a small mod call `setPhase` with a state the file has and one it lacks | `HytaleEncounters`. If setting a state from outside does nothing, remove `setPhase`; `onPhase` does not need it |
+| Two mods can call each other's classes on a server although neither lists the other in its manifest | Start with HelixCore and MultiversalTale: ControlCore's list of links shows `helixcore:multiversaltale` as running, and nothing in the log says `NoClassDefFoundError` | `MultiversalTaleLink` is the only class that names their types. Naming MultiversalTale as an optional dependency in the manifest would be the next thing to try |
+| Two mods with the same id show up on ControlCore's Health page | Load a pack and a mod that define the same id | `Entries` |
+| In Hytale's "inspect" stage the damage is final, and a hit on somebody already dead is cancelled | Listen to `hit`, hit an armoured creature and compare the damage with the health it lost | `HytaleSignals.Blows` |
+| Falling, burning and drowning have no attacker, so they are `harmed` and not `hurt` | Listen to both, fall from a height and stand in fire | `HytaleSignals.Blows`: tell them apart by the cause |
+| A death still knows its damage and who did it when our death system hears it | Listen to `death` and `kill`, die to a creature and kill one | `HytaleSummons.Kills`: leave the details empty |
+| With an item in hand the key still uses the NPC, and the held item is the one in the event | Give a listed item with the key, and try an item that has a use of its own | `HytaleNpcs.Held`: give through a page with an empty hand |
+| Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
+| The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |
+| A stronger race gains its bonuses in a danger and loses them on leaving it | Stand in the danger with and without the trait | `NeedService.exposed` and the link |
+| `season:` follows MultiversalTale with no calendar pack | A gene on `season:<id>`, then change the season | `MultiversalTaleSeasonLink` |
+| An older MultiversalTale starts with one warning each | Start with a build without dangers and sky | the two link classes |
 
 ## Before release
 
 - A native speaker checks the Portuguese and Spanish texts in `Server/Languages/*/helixcore.lang`; the builder wrote
   them and nobody who speaks them has read them.
-
-## Dangers and seasons (MultiversalTale)
-
-| Check | How | If it fails |
-|---|---|---|
-| A stronger race gains its bonuses in a danger and loses them on leaving it | Stand in the danger with and without the trait | `NeedService.exposed` and the link |
-| `season:` follows MultiversalTale with no calendar pack | A gene on `season:<id>`, then change the season | `MultiversalTaleSeasonLink` |
-| An older MultiversalTale starts with one warning each | Start with a build without dangers and sky | the two link classes |
