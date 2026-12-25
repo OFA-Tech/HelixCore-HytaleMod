@@ -205,6 +205,11 @@ public final class Main extends JavaPlugin {
     private HytaleConstructs constructs;
 
     // Tells other mods of group changes. Its own thread, so a slow listener holds nothing else up.
+    // One write of groups.json at a time, off the game's threads.
+    private final java.util.concurrent.ExecutorService groupSaves =
+            java.util.concurrent.Executors.newSingleThreadExecutor(
+                    Thread.ofPlatform().daemon().name("helixcore-groups-save").factory());
+    private net.ofatech.helixcore.application.group.GroupService groupsAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
     private Runnable stopUndo = () -> {};
@@ -862,6 +867,8 @@ public final class Main extends JavaPlugin {
                 actors,
                 clock);
         groups.announce(news, errors);
+        groups.writeOn(groupSaves, java.time.Duration.ofSeconds(5));
+        groupsAtStop = groups;
         groups.tellWaiting((player, why) -> {
             controlCore.notifications().toast(player, "No main group", why, ToastLevel.WARNING, 10);
             controlCore.notifications().message(player, why);
@@ -2767,6 +2774,12 @@ public final class Main extends JavaPlugin {
     @Override
     protected void shutdown() {
         fast.shutdownNow();
+        // Before the news stops, and while ControlCore's saves still work.
+        if (groupsAtStop != null && !groupsAtStop.flush(java.time.Duration.ofSeconds(10))) {
+            getLogger()
+                    .at(Level.SEVERE)
+                    .log("Could not save the groups before the server stopped; their last changes are lost");
+        }
         news.shutdownNow();
         stopUndo.run();
         listeners.shutdownNow();

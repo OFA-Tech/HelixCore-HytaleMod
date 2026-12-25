@@ -448,6 +448,19 @@ class JsonGroupStoreTest {
         assertThat(service().damaged().warsUnread()).isFalse();
     }
 
+    @Test
+    void aStopBetweenAChangeAndItsWriteLeavesTheFileAsItWas() {
+        written("\"relations\":[]");
+        GroupService groups = service();
+        groups.writeOn(never -> {}, java.time.Duration.ofSeconds(5));
+
+        groups.disband(PlayerId.of(ANA), "g1").value();
+
+        assertThat(groups.find("g1")).isEmpty();
+        assertThat(groups.gone("g1")).isFalse();
+        assertThat(restarted().load().groups()).extracting(Group::id).containsExactly("g1", "g2");
+    }
+
     // Ana leads g1 with Bo, whose main group it is not; g9 cannot be read.
     private void written(String more) {
         saves.file(file, JsonGroupStore.FORMAT).write("""

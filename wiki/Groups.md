@@ -277,6 +277,11 @@ its relationships, so it can be repaired. Who waits for one of those wars keeps 
 kept too, and its player gets a main group once every war there was at the start is over. When the file is protected, for
 example because a newer HelixCore made it, the Group tab says that groups are not being saved.
 
+A change counts at once and is written to the file a moment later. A normal server stop writes everything. If the server
+crashes or loses power first, the latest changes are lost: a group just disbanded is back, a member just removed is a
+member again, a war just declared was never declared. While saving fails, that is every change since it began. Nothing
+is paid out or moved because a group is gone until its end is in the file.
+
 Every failure
 comes back with a code starting with `Group.`.
 

@@ -57,6 +57,8 @@ public final class JsonGroupStore implements GroupStore {
 
     /** Whether any group may be missing, because the save or an entry's id could not be read. */
     private volatile boolean anyUnread;
+
+    private volatile boolean writable = true;
     // The relationships or the factions are no list, so there may be wars in there.
     private boolean partUnread;
 
@@ -99,6 +101,7 @@ public final class JsonGroupStore implements GroupStore {
             default -> true;
         };
         anyUnread = !kept || save.state() == Save.State.DAMAGED;
+        writable = kept;
         if (save.state() == Save.State.DAMAGED) {
             // ControlCore names the copy it made itself; a mod is not told it.
             setAside = file.getFileName()
@@ -132,6 +135,7 @@ public final class JsonGroupStore implements GroupStore {
             uncopied = copy.isEmpty();
             setAside = SafeFile.said(file, copy);
             kept &= !uncopied;
+            writable = kept;
             errors.accept("Could not read the groups in " + file + "; starting with none", e);
             anyUnread = true;
             publish();
@@ -403,6 +407,11 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public boolean heldBack(String groupId) {
         return held.back().contains(groupId);
+    }
+
+    @Override
+    public boolean writable() {
+        return writable;
     }
 
     @Override

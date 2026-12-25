@@ -21,6 +21,11 @@ public interface GroupStore {
      */
     boolean unread(String groupId);
 
+    /** @return false when the save is protected and nothing will ever be written until a restart */
+    default boolean writable() {
+        return true;
+    }
+
     /** @return whether there may be wars that cannot be read, between groups that cannot be told */
     default boolean warsUnread() {
         return false;

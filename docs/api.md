@@ -222,6 +222,11 @@ that cannot be read is first copied to `.broken` (then `.broken-2` and so on) an
 Until the next restart `api.groups().damaged().setAside()` and `api.contracts().setAside()` say so to admins. A list of
 relationships, waits or factions of the wrong shape is kept as it is and does not cost the groups.
 
+A group call answers before `groups.json` is written. Group and relationship listeners hear a change after it is
+written, in the order of the changes. While writing fails they wait, and it is tried again every 5 seconds; beyond 1000
+waiting events the oldest go out unsaved, and a protected file holds none. `contracts` treat a group as gone only once
+its end is written.
+
 An outsider hears `Group.Full` only when the members they can see fill the group. Otherwise a request is taken and
 whoever answers it hears `Group.Full`; the request is kept. An invited player whose group is full through hidden
 members gets `Group.Refused`, so a refused invitation with room in sight can mean a full group, or a ban.

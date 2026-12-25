@@ -18,7 +18,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -87,10 +86,8 @@ public final class GroupService implements GroupsApi {
     /** Changes the listeners are not told of yet. */
     private final List<Runnable> news = new ArrayList<>();
 
-    private volatile Executor announcer = Runnable::run;
+    private final GroupWriter writer;
     private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
-    private static final long SLOW_SAVE_MILLIS = 50;
-    private long nextSlowSaveLog;
 
     private final Set<UUID> online = new HashSet<>();
     /** The group each player's commands and Group tab act on, by id, where they chose one. */
@@ -147,6 +144,7 @@ public final class GroupService implements GroupsApi {
         // A group from before groups had an age starts ageing now.
         long loaded = clock.instant().getEpochSecond();
         SavedGroups saved = store.load();
+        writer = new GroupWriter(store, saved);
         saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
         Factions.Loaded factionsLoaded = factions.load(saved.factions());
         leftOut = factionsLoaded.said();
@@ -1283,11 +1281,11 @@ public final class GroupService implements GroupsApi {
     }
 
     /**
-     * @return whether a group is certainly over; false for one that is only damaged in the save, or when the groups
-     *     could not be read
+     * @return whether a group is certainly over; false for one that is only damaged in the save, when the groups
+     *     could not be read, or while its end is not on disk yet, so a crash brings back nothing already paid out
      */
     public synchronized boolean gone(String groupId) {
-        return !groups.containsKey(groupId) && !store.unread(groupId);
+        return !groups.containsKey(groupId) && !store.unread(groupId) && !writer.mayBeOnDisk(groupId);
     }
 
     /** Who led a group that ended since the start, so what it was owed can still reach them. */
@@ -1334,10 +1332,30 @@ public final class GroupService implements GroupsApi {
      * @param errors receives what a listener threw
      */
     public void announce(Executor executor, BiConsumer<String, Throwable> errors) {
-        announcer = Guard.notNull(executor, "executor");
+        writer.announcer = Guard.notNull(executor, "executor");
         listenerErrors = Guard.notNull(errors, "errors");
+        writer.errors = listenerErrors;
         leftOut.forEach(line -> errors.accept(line, null));
         leftOut = List.of();
+    }
+
+    /**
+     * Writes the groups on a thread of their own from now on.
+     *
+     * @param thread runs one task at a time
+     * @param retry the pause before a failed write is tried again
+     */
+    public void writeOn(Executor thread, Duration retry) {
+        writer.on(Guard.notNull(thread, "thread"), Guard.notNull(retry, "retry"));
+    }
+
+    /**
+     * For a server that stops: writes what is left, and every later change before the call that made it returns.
+     *
+     * @return whether everything was written within the limit
+     */
+    public boolean flush(Duration limit) {
+        return writer.flush(limit);
     }
 
     /** Runs after a group gets a new lead, off the game's threads; contracts keep who to give its items to. */
@@ -1349,14 +1367,7 @@ public final class GroupService implements GroupsApi {
     private void tell() {
         List<Runnable> changes = List.copyOf(news);
         news.clear();
-        for (Runnable change : changes) {
-            try {
-                announcer.execute(change);
-            } catch (RejectedExecutionException e) {
-                // The server is stopping: nobody is left to tell.
-                return;
-            }
-        }
+        changes.forEach(writer::after);
     }
 
     private void changed(Group.Change.Kind kind, UUID player, String groupId) {
@@ -1885,19 +1896,13 @@ public final class GroupService implements GroupsApi {
     }
 
     private void save() {
-        long started = clock.millis();
-        store.save(new SavedGroups(
+        // A copy taken under the lock; the writer works from it alone.
+        writer.save(new SavedGroups(
                 List.copyOf(groups.values()),
                 Stream.concat(relations.all().stream(), strandedRelations.stream())
                         .toList(),
-                waiting,
+                Map.copyOf(waiting),
                 Stream.concat(factions.all().stream(), stranded.stream()).toList()));
-        // Every group question and every hit waits on the lock meanwhile; logged so a real server shows it.
-        long ended = clock.millis();
-        if (ended - started > SLOW_SAVE_MILLIS && ended >= nextSlowSaveLog) {
-            nextSlowSaveLog = ended + 60_000;
-            listenerErrors.accept("Saving the groups held their lock for " + (ended - started) + " ms", null);
-        }
     }
 
     private boolean fits(Group.Perk perk, Group group) {

@@ -10,8 +10,9 @@ import net.ofatech.helixcore.domain.ports.GroupStore;
 /** Keeps the groups in memory, so a second service made with it is a server restart. */
 public final class MemoryGroupStore implements GroupStore {
 
-    public SavedGroups saved = SavedGroups.EMPTY;
-    public boolean kept = true;
+    public volatile SavedGroups saved = SavedGroups.EMPTY;
+    public volatile boolean kept = true;
+    public volatile boolean writable = true;
 
     /** Runs while the groups are being written. */
     public Runnable saving = () -> {};
@@ -34,7 +35,14 @@ public final class MemoryGroupStore implements GroupStore {
     @Override
     public void save(SavedGroups groups) {
         saving.run();
-        saved = groups;
+        if (kept) {
+            saved = groups;
+        }
+    }
+
+    @Override
+    public boolean writable() {
+        return writable;
     }
 
     @Override

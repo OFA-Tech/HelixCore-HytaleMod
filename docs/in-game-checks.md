@@ -8,7 +8,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
-| Writing `groups.json` holds the groups' lock for 50 ms or less, so hits and group questions do not stall | Play with many groups and watch the log for `Saving the groups held their lock` | Write the file outside the lock, as contracts do |
+| Changes to groups are written off the game's threads and survive a normal stop | Disband a group, stop the server at once, start it | The writer is not flushed before ControlCore closes its saves |
 | Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
 | An addon's trait effect runs when the trait changes, and again after the player changes worlds, dies or rejoins | A small test mod whose effect sends a chat line; use `/hx-trait`, change worlds, die, leave and join | `HytaleActors.inWorld`, and the call to `powers.reapply` in `Main`. We apply again on entering a world; if coming back after death does not count as that, also call `powers.reapply` on `RespawnEvent` |
