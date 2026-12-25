@@ -16,3 +16,15 @@ As far as reading the code shows, every other service lock is held alone. The sm
   for a trait, and whether a player is present: these read concurrent maps and take no lock.
 
 A new pair goes into this table with its test in `LockOrderTest`.
+
+## The rivals' lock
+
+`healed` waits for this lock on a world thread, so nothing slow may be called under it. What is called today:
+
+| Where in `RivalService` | What is called | Why it does not wait |
+|---|---|---|
+| `killed`, `made` | save, clock, random, rival kind | save only queues; the kind is a plain record, so no mod code runs |
+| `tick` | settings switch, `facts.online` | config read; server player lookup |
+| `look`, `send` | the player's rival choice, `online` | read from memory |
+| `arrive` | save, `world.remove` | removal only queues work |
+| `hurt`, `removed`, `left`, `end` | save, `world.remove` | the same |
