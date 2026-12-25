@@ -33,6 +33,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
@@ -88,7 +89,7 @@ public final class GroupService implements GroupsApi {
     /** Changes the listeners are not told of yet. */
     private final List<Runnable> news = new ArrayList<>();
 
-    private final GroupWriter writer;
+    private final BackgroundWriter<SavedGroups> writer;
     private volatile BiConsumer<String, Throwable> listenerErrors = (message, cause) -> {};
 
     private final Set<UUID> online = new HashSet<>();
@@ -146,7 +147,15 @@ public final class GroupService implements GroupsApi {
         // A group from before groups had an age starts ageing now.
         long loaded = clock.instant().getEpochSecond();
         SavedGroups saved = store.load();
-        writer = new GroupWriter(store, saved);
+        writer = new BackgroundWriter<>(
+                "groups",
+                state -> {
+                    store.save(state);
+                    return store.kept();
+                },
+                store::writable,
+                state -> state.groups().stream().map(Group::id).collect(Collectors.toSet()),
+                saved);
         saved.groups().forEach(group -> groups.put(group.id(), group.founded() > 0 ? group : group.foundedAt(loaded)));
         Factions.Loaded factionsLoaded = factions.load(saved.factions());
         leftOut = factionsLoaded.said();
@@ -1428,9 +1437,8 @@ public final class GroupService implements GroupsApi {
      * @param errors receives what a listener threw
      */
     public void announce(Executor executor, BiConsumer<String, Throwable> errors) {
-        writer.announcer = Guard.notNull(executor, "executor");
         listenerErrors = Guard.notNull(errors, "errors");
-        writer.errors = listenerErrors;
+        writer.announce(Guard.notNull(executor, "executor"), listenerErrors);
         leftOut.forEach(line -> errors.accept(line, null));
         leftOut = List.of();
     }

@@ -28,6 +28,7 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.RivalsApi;
+import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
@@ -79,7 +80,8 @@ public final class RivalService implements RivalsApi {
     }
 
     private final Entries<RivalKind> kinds;
-    private final RivalStore store;
+    // Writes off the callers' threads: world threads wait for this service's lock, so it never waits for the disk.
+    private final BackgroundWriter<List<Rival>> writer;
     private final StateStore<RivalChoice> choices;
     private final RivalFacts facts;
     private final BiConsumer<PlayerId, List<Action>> reward;
@@ -99,7 +101,7 @@ public final class RivalService implements RivalsApi {
     /** Registered roles nobody looked at yet, spelled as registered: the game's own lookup needs that. */
     private final Set<String> unchecked = new HashSet<>();
 
-    private final Set<String> warned = new HashSet<>();
+    private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private Predicate<String> risky;
     private final List<Consumer<Change>> listeners = new CopyOnWriteArrayList<>();
     private volatile Executor announcer = Runnable::run;
@@ -127,7 +129,6 @@ public final class RivalService implements RivalsApi {
             RandomGenerator random,
             Clock clock) {
         kinds = new Entries<>(tables, "rivals", "Rivals");
-        this.store = store;
         this.choices = choices;
         this.facts = facts;
         this.reward = reward;
@@ -142,15 +143,52 @@ public final class RivalService implements RivalsApi {
                 rivals.put(rival.id(), rival.left(clock.instant()));
             }
         }
+        writer = new BackgroundWriter<>("rivals", store::save, () -> true, list -> Set.of(), List.of());
+        writer.announce(Runnable::run, errors);
         if (!List.copyOf(rivals.values()).containsAll(saved)) {
-            store.save(all());
+            save();
         }
     }
 
+    /**
+     * Until this is called, a save writes at once.
+     *
+     * @param thread one thread that writes
+     * @param retry how long after a failed write it is tried again
+     * @param then where what waited for a write runs, such as paying for a rival that ended
+     */
+    public void writeOn(Executor thread, Duration retry, Executor then) {
+        writer.on(thread, retry);
+        writer.announce(then, errors);
+    }
+
+    /** @return whether everything was written within the limit */
+    public boolean flush(Duration limit) {
+        return writer.flush(limit);
+    }
+
+    // With the monitor held. False while the disk refuses, so what depends on a save does not happen.
+    private boolean save() {
+        writer.save(all());
+        return writer.healthy();
+    }
+
+    private void onceSaved(Runnable then) {
+        Later.run(() -> {
+            if (writer.written()) {
+                then.run();
+            } else {
+                writer.after(then);
+            }
+        });
+    }
+
     @Override
-    public synchronized Subscription register(String modId, int priority, String role, RivalKind kind) {
+    public Subscription register(String modId, int priority, String role, RivalKind kind) {
         Subscription registered = kinds.put(modId, priority, role, Guard.notNull(kind, "kind"));
-        unchecked.add(role);
+        synchronized (this) {
+            unchecked.add(role);
+        }
         check();
         return registered;
     }
@@ -174,22 +212,29 @@ public final class RivalService implements RivalsApi {
                     }
                     return Optional.empty();
                 }
-                return become(player, killer, true);
             }
+            return become(player, killer, true);
         }
     }
 
-    private synchronized Optional<Rival> become(PlayerId player, Killer killer, boolean roll) {
+    private Optional<Rival> become(PlayerId player, Killer killer, boolean roll) {
+        // Asked before the lock: these take other services' locks.
+        if (!facts.online(player) || facts.level(player) < LEAST_LEVEL || facts.dueling(player)) {
+            return Optional.empty();
+        }
+        synchronized (this) {
+            return made(player, killer, roll);
+        }
+    }
+
+    private Optional<Rival> made(PlayerId player, Killer killer, boolean roll) {
         RivalKind kind = kind(killer.role());
         List<Rival> theirs = of(player);
         if (kind == null
                 || !on.getAsBoolean()
                 || !killer.free()
                 || visits.containsKey(killer.body())
-                || !facts.online(player)
                 || choices.load(player).refused()
-                || facts.level(player) < LEAST_LEVEL
-                || facts.dueling(player)
                 || theirs.size() >= MOST_PER_PLAYER
                 || (roll && random.nextDouble() >= kind.chance())) {
             return Optional.empty();
@@ -197,8 +242,10 @@ public final class RivalService implements RivalsApi {
         Rival made = Rival.made(
                 UUID.randomUUID(), player, killer.role(), name(kind, theirs), killer.level(), clock.instant());
         rivals.put(made.id(), made);
-        if (!store.save(all())) {
+        if (!save()) {
             rivals.remove(made.id());
+            // The newest state asked for must not hold it.
+            save();
             return Optional.empty();
         }
         tellPlayer(player, made.name() + (roll ? " killed you and will remember it." : " is after you now."));
@@ -355,6 +402,7 @@ public final class RivalService implements RivalsApi {
     private void arrive(UUID id) {
         Rival warned = rivals.get(id);
         boolean good = warned != null && goodMoment(warned.player());
+        int level = warned == null ? 0 : facts.level(warned.player());
         UUID body = UUID.randomUUID();
         Rival out;
         RivalKind kind;
@@ -371,11 +419,12 @@ public final class RivalService implements RivalsApi {
                 }
                 kind = kind(rival.role());
                 before = rival;
-                out = rival.out(body, facts.level(rival.player()), now);
+                out = rival.out(body, level, now);
                 rivals.put(id, out);
                 // Saved before the body exists, so a restart can never leave a body nobody knows.
-                if (!good || kind == null || !store.save(all())) {
+                if (!good || kind == null || !save()) {
                     lost(rival, now);
+                    save();
                     return;
                 }
                 visit = new Visit(id, rival.player(), kind, now);
@@ -394,7 +443,7 @@ public final class RivalService implements RivalsApi {
                     visits.remove(body);
                     world.remove(body);
                     lost(before, clock.instant());
-                    store.save(all());
+                    save();
                 }
             }
         }
@@ -429,7 +478,7 @@ public final class RivalService implements RivalsApi {
     private void settle(Rival next, Rival before) {
         rivals.put(next.id(), next);
         if (before.state() instanceof State.Out out) {
-            store.save(all());
+            save();
             leave(out.body());
         }
     }
@@ -485,9 +534,9 @@ public final class RivalService implements RivalsApi {
     // The end is saved before anyone is paid, so neither a failed save nor a restart can pay twice.
     private Blow defeated(Rival rival, Visit visit, UUID body) {
         if (!end(rival, false)) {
-            errors.accept(
+            Later.run(() -> errors.accept(
                     "The rival " + rival.name() + " goes away instead of ending, and nobody is paid",
-                    new IllegalStateException("Its end could not be saved"));
+                    new IllegalStateException("Its end could not be saved")));
             tellPlayer(visit.player, title(rival) + " went away.");
             return Blow.TURNED;
         }
@@ -495,7 +544,7 @@ public final class RivalService implements RivalsApi {
         tellPlayer(visit.player, title(rival) + " is dead for good.");
         Set<PlayerId> paid = new HashSet<>(visit.attackers);
         paid.addAll(visit.healers);
-        paid.forEach(player -> Later.run(() -> pay(player, visit.kind, rival)));
+        onceSaved(() -> paid.forEach(player -> pay(player, visit.kind, rival)));
         return Blow.LAST;
     }
 
@@ -537,7 +586,7 @@ public final class RivalService implements RivalsApi {
     }
 
     @Override
-    public synchronized void refuse(PlayerId player, boolean refused) {
+    public void refuse(PlayerId player, boolean refused) {
         choices.save(player, new RivalChoice(refused));
         if (refused) {
             left(player);
@@ -634,17 +683,26 @@ public final class RivalService implements RivalsApi {
      *
      * @param looksRisky whether a role looks like a boss or a pet
      */
-    public synchronized void warnAbout(Predicate<String> looksRisky) {
-        risky = Guard.notNull(looksRisky, "looksRisky");
+    public void warnAbout(Predicate<String> looksRisky) {
+        synchronized (this) {
+            risky = Guard.notNull(looksRisky, "looksRisky");
+        }
         check();
     }
 
     private void check() {
-        if (risky == null) {
-            return;
+        List<String> roles;
+        Predicate<String> looks;
+        synchronized (this) {
+            if (risky == null) {
+                return;
+            }
+            looks = risky;
+            roles = List.copyOf(unchecked);
+            unchecked.clear();
         }
-        for (String role : unchecked) {
-            if (!excluded(role) && risky.test(role) && warned.add(role.toLowerCase(Locale.ROOT))) {
+        for (String role : roles) {
+            if (!excluded(role) && looks.test(role) && warned.add(role.toLowerCase(Locale.ROOT))) {
                 errors.accept(
                         role
                                 + " looks like a boss or a tamed animal, but may become a rival: after it kills a player it"
@@ -652,7 +710,6 @@ public final class RivalService implements RivalsApi {
                         null);
             }
         }
-        unchecked.clear();
     }
 
     private boolean excluded(String role) {
@@ -680,15 +737,17 @@ public final class RivalService implements RivalsApi {
      */
     private boolean end(Rival rival, boolean remove) {
         rivals.remove(rival.id());
-        if (!store.save(all())) {
+        if (!save()) {
             rivals.put(rival.id(), rival);
             sendAway(rival);
+            save();
             return false;
         }
         if (remove && rival.state() instanceof State.Out out) {
             leave(out.body());
         }
-        tell(rival.end(), What.ENDED);
+        Change ended = new Change(rival.end(), What.ENDED);
+        onceSaved(() -> announce(ended));
         return true;
     }
 

@@ -205,11 +205,12 @@ public final class Main extends JavaPlugin {
     private HytaleConstructs constructs;
 
     // Tells other mods of group changes. Its own thread, so a slow listener holds nothing else up.
-    // One write of groups.json at a time, off the game's threads.
+    // One write of groups.json or rivals.json at a time, off the game's threads.
     private final java.util.concurrent.ExecutorService groupSaves =
             java.util.concurrent.Executors.newSingleThreadExecutor(
                     Thread.ofPlatform().daemon().name("helixcore-groups-save").factory());
     private net.ofatech.helixcore.application.group.GroupService groupsAtStop;
+    private RivalService rivalsAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
     private Runnable stopUndo = () -> {};
@@ -1871,6 +1872,8 @@ public final class Main extends JavaPlugin {
         HytaleRivals rivalWorld = new HytaleRivals(
                 getEntityStoreRegistry(), rivals, creatures::level, actors::ref, encounterWorld::casts, errors);
         rivals.world(rivalWorld);
+        rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
+        rivalsAtStop = rivals;
         rivalsLater.set(rivals);
         RivalCommands rivalCommands = new RivalCommands(rivals, Main::nameOrId);
         command(
@@ -2814,6 +2817,11 @@ public final class Main extends JavaPlugin {
             Thread.currentThread().interrupt();
         }
         // Before the news stops, and while ControlCore's saves still work.
+        if (rivalsAtStop != null && !rivalsAtStop.flush(java.time.Duration.ofSeconds(10))) {
+            getLogger()
+                    .at(Level.SEVERE)
+                    .log("Could not save the rivals before the server stopped; their last changes are lost");
+        }
         if (groupsAtStop != null && !groupsAtStop.flush(java.time.Duration.ofSeconds(10))) {
             getLogger()
                     .at(Level.SEVERE)

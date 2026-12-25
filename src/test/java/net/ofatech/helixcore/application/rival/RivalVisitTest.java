@@ -124,11 +124,13 @@ class RivalVisitTest {
                 new RivalFacts() {
                     @Override
                     public int level(PlayerId player) {
+                        Locks.note(locked, "level");
                         return 9;
                     }
 
                     @Override
                     public boolean dueling(PlayerId player) {
+                        Locks.note(locked, "dueling");
                         return dueling.contains(player);
                     }
 
@@ -745,5 +747,50 @@ class RivalVisitTest {
         assertThat(grak().state()).isEqualTo(new State.Away());
         assertThat(bodies).isEmpty();
         assertThat(changes).doesNotContain(What.ARRIVED);
+    }
+
+    @Test
+    void nothingAboutAPlayerIsAskedAndNoRoleJudgedUnderTheRivalsLock() {
+        rivals.warnAbout(role -> {
+            Locks.note(locked, "risky");
+            return false;
+        });
+        rivals.register("demo", 0, "Other_Role", new RivalKind(1, 1, List.of("Morg"), Map.of(), Map.of(), PRIZE));
+        rivals.killed(BO, new Killer(UUID.randomUUID(), "Other_Role", 5, false, false, false, false));
+        rivals.tick((player, work) -> work.run());
+
+        Locks.assertNone(locked);
+    }
+
+    @Test
+    void savingDoesNotWaitForTheDiskAndARivalsEndIsPaidOnceItIsThere() {
+        List<Runnable> disk = new ArrayList<>();
+        rivals.writeOn(disk::add, Duration.ofHours(1), Runnable::run);
+
+        assertThat(rivals.end(GRAK)).isTrue();
+
+        assertThat(file).hasSize(1);
+        assertThat(changes).isEmpty();
+        disk.removeFirst().run();
+        assertThat(file).isEmpty();
+        assertThat(changes).containsExactly(What.ENDED);
+    }
+
+    @Test
+    void whileTheDiskRefusesNothingElseIsEnded() {
+        List<Runnable> disk = new ArrayList<>();
+        rivals.writeOn(disk::add, Duration.ofHours(1), Runnable::run);
+        saving = false;
+        rivals.killed(BO, killer(UUID.randomUUID()));
+        disk.removeFirst().run();
+
+        assertThat(rivals.end(GRAK)).isFalse();
+        assertThat(rivals.all()).extracting(Rival::id).contains(GRAK);
+        assertThat(changes).doesNotContain(What.ENDED);
+        saving = true;
+        assertThat(rivals.flush(Duration.ZERO)).isFalse();
+        disk.removeFirst().run();
+        assertThat(rivals.flush(Duration.ZERO)).isTrue();
+        assertThat(file).extracting(Rival::id).contains(GRAK);
     }
 }

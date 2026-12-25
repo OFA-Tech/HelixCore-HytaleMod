@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.group.Group;
 import org.junit.jupiter.api.AfterEach;
@@ -200,7 +201,7 @@ class GroupWriterTest {
     @Test
     void waitingEventsAreBoundedAndTheOldestGoOutRatherThanBeLost() throws Exception {
         hold();
-        for (int i = 1; i <= GroupWriter.HELD_EVENTS / 2 + 2; i++) {
+        for (int i = 1; i <= BackgroundWriter.HELD_EVENTS / 2 + 2; i++) {
             create(i);
         }
 
@@ -209,7 +210,7 @@ class GroupWriterTest {
         assertThat(logged).singleElement().asString().contains("unsaved");
 
         gate.countDown();
-        eventually(() -> events.size() == GroupWriter.HELD_EVENTS / 2 + 2);
+        eventually(() -> events.size() == BackgroundWriter.HELD_EVENTS / 2 + 2);
     }
 
     @Test
@@ -320,11 +321,11 @@ class GroupWriterTest {
     void aSecondOutageIsReportedAgain() throws Exception {
         for (int outage = 0; outage < 2; outage++) {
             hold();
-            for (int i = 1; i <= GroupWriter.HELD_EVENTS / 2 + 2; i++) {
+            for (int i = 1; i <= BackgroundWriter.HELD_EVENTS / 2 + 2; i++) {
                 create(outage * 1000 + i);
             }
             gate.countDown();
-            int all = (outage + 1) * (GroupWriter.HELD_EVENTS / 2 + 2);
+            int all = (outage + 1) * (BackgroundWriter.HELD_EVENTS / 2 + 2);
             eventually(() -> events.size() == all);
         }
 
