@@ -17,6 +17,22 @@ As far as reading the code shows, every other service lock is held alone. The sm
 
 A new pair goes into this table with its test in `LockOrderTest`.
 
+## Which services write to disk under their lock
+
+A player's own values are only put into ControlCore's memory, which it writes on a timer, so saving them under a
+lock is cheap. These write a server file while they hold their lock:
+
+| Service | File | When |
+|---|---|---|
+| `FlagService` | `flags.txt` | a flag changes (actions, a beaten encounter, a command) |
+| `HomeService` | `homes.json` | a home is made or removed, guests or residents change |
+| `BondService` | `bonds.json` | a bond is made, ends or reaches a stage |
+| `UniqueService` | `uniques.tsv` | a one-holder power changes hands |
+| `CreatureMemoryService` | `forgotten-by-creatures.json` | a player is forgotten by creatures |
+| `ContractService` | `contracts.json` | a contract changes; hits and kills never take this lock |
+
+Groups and rivals are written in the background. Creature records are written outside the summons' lock.
+
 ## The rivals' lock
 
 `healed` waits for this lock on a world thread, so nothing slow may be called under it. What is called today:
