@@ -66,9 +66,23 @@ public final class HubTabs {
 
     private HubTabs() {}
 
+    private static String say(PlayerId player, Text text) {
+        return Refusals.said(player, text);
+    }
+
     private record Simple(
-            String id, String name, Function<PlayerId, Page> pages, BiFunction<PlayerId, String, String> acts)
+            String id, Text title, Function<PlayerId, Page> pages, BiFunction<PlayerId, String, String> acts)
             implements Tab {
+
+        @Override
+        public String name() {
+            return title.fallbackText();
+        }
+
+        @Override
+        public String name(PlayerId player) {
+            return say(player, title);
+        }
 
         @Override
         public Page page(PlayerId player) {
@@ -93,18 +107,23 @@ public final class HubTabs {
             net.ofatech.helixcore.application.need.AgingService aging) {
         return new Simple(
                 "character",
-                "Character",
+                Text.key("helixcore.hub.tab_character", "Character"),
                 player -> {
                     Leveling.State state = levels.of(player);
                     Choice.State chosen = choices.of(player);
                     List<String> subtitle = new ArrayList<>();
-                    levels.rank(player).ifPresent(rank -> subtitle.add("Rank " + rank.name()));
+                    levels.rank(player)
+                            .ifPresent(rank -> subtitle.add(say(
+                                    player,
+                                    Text.key("helixcore.hub.rank", "Rank {name}")
+                                            .with("name", rank.name()))));
                     choices.registered().stream()
                             .filter(choice -> choice.id().equals(chosen.active().get(choice.group())))
                             .forEach(choice -> subtitle.add(choice.name()));
                     long toNext = levels.leveling().xpToNext(state.level());
                     List<BarView> bars = new ArrayList<>();
-                    bars.add(new BarView("Experience", state.xp(), toNext));
+                    bars.add(new BarView(
+                            say(player, Text.key("helixcore.hub.experience", "Experience")), state.xp(), toNext));
                     bars.addAll(energies.bars(player));
 
                     List<Card> cards = new ArrayList<>();
@@ -117,7 +136,10 @@ public final class HubTabs {
                                     Suit.RED,
                                     attribute.name(),
                                     corner,
-                                    state.points() + " point(s) to spend",
+                                    say(
+                                            player,
+                                            Text.key("helixcore.hub.points_to_spend", "{number} point(s) to spend")
+                                                    .with("number", state.points())),
                                     Mark.LIVE,
                                     "+1",
                                     "attr|" + attribute.id()));
@@ -128,34 +150,57 @@ public final class HubTabs {
                                     corner,
                                     "",
                                     Mark.PLAIN,
-                                    full ? "At its maximum" : "No points to spend"));
+                                    full
+                                            ? say(player, Text.key("helixcore.hub.at_maximum", "At its maximum"))
+                                            : say(player, Text.key("helixcore.hub.no_points", "No points to spend"))));
                         }
                     }
                     aging.current(player)
-                            .forEach((name, age) ->
-                                    cards.add(Card.show(Suit.GOLD, name, "", "It grows with you.", Mark.PLAIN, age)));
+                            .forEach((name, age) -> cards.add(Card.show(
+                                    Suit.GOLD,
+                                    name,
+                                    "",
+                                    say(player, Text.key("helixcore.hub.grows", "It grows with you.")),
+                                    Mark.PLAIN,
+                                    age)));
                     if (needs.choking(player)) {
-                        cards.add(Card.show(Suit.RED, "Air", "", "You cannot breathe here.", Mark.LIVE, "Choking"));
+                        cards.add(Card.show(
+                                Suit.RED,
+                                say(player, Text.key("helixcore.hub.air", "Air")),
+                                "",
+                                say(player, Text.key("helixcore.hub.cannot_breathe", "You cannot breathe here.")),
+                                Mark.LIVE,
+                                say(player, Text.key("helixcore.hub.choking", "Choking"))));
                     }
                     needs.weaknessesOf(player)
                             .forEach((name, exposed) -> cards.add(Card.show(
                                     Suit.RED,
                                     name,
                                     "",
-                                    "A weakness of what you are.",
+                                    say(player, Text.key("helixcore.hub.weakness", "A weakness of what you are.")),
                                     exposed ? Mark.LIVE : Mark.PLAIN,
-                                    exposed ? "Exposed now" : "Not exposed")));
+                                    exposed
+                                            ? say(player, Text.key("helixcore.hub.exposed_now", "Exposed now"))
+                                            : say(player, Text.key("helixcore.hub.not_exposed", "Not exposed")))));
                     afflictions
                             .current(player)
-                            .forEach((name, stage) -> cards.add(
-                                    Card.show(Suit.VIOLET, name, "", "You suffer from this.", Mark.LIVE, stage)));
+                            .forEach((name, stage) -> cards.add(Card.show(
+                                    Suit.VIOLET,
+                                    name,
+                                    "",
+                                    say(player, Text.key("helixcore.hub.suffer", "You suffer from this.")),
+                                    Mark.LIVE,
+                                    stage)));
                     for (Standing standing : standings.registered()) {
                         double value = standings.of(player, standing.id());
                         cards.add(Card.show(
                                 Suit.GOLD,
                                 standing.name(),
                                 String.valueOf((long) value),
-                                "From " + (long) standing.min() + " to " + (long) standing.max(),
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.from_to", "From {min} to {max}")
+                                                .with("min", (long) standing.min(), "max", (long) standing.max())),
                                 Mark.PLAIN,
                                 standing.rank(value).map(Standing.Rank::name).orElse("")));
                     }
@@ -169,15 +214,36 @@ public final class HubTabs {
                         cards.add(Card.show(
                                 Suit.GREEN,
                                 label(geneId),
-                                "Gene",
-                                pair == null ? "" : label(pair.first()) + " and " + label(pair.second()),
+                                say(player, Text.key("helixcore.hub.gene", "Gene")),
+                                pair == null
+                                        ? ""
+                                        : say(
+                                                player,
+                                                Text.key("helixcore.hub.pair", "{first} and {second}")
+                                                        .with(
+                                                                "first",
+                                                                label(pair.first()),
+                                                                "second",
+                                                                label(pair.second()))),
                                 active ? Mark.LIVE : Mark.LOCKED,
-                                active ? "Active" : label(expression.name().toLowerCase(java.util.Locale.ROOT))));
+                                active
+                                        ? say(player, Text.key("helixcore.hub.active", "Active"))
+                                        : expression == Expression.DORMANT
+                                                ? say(player, Text.key("helixcore.hub.gene_dormant", "Dormant"))
+                                                : say(
+                                                        player,
+                                                        Text.key("helixcore.hub.gene_suppressed", "Suppressed"))));
                     }
                     for (Choice choice : choices.registered()) {
                         String group = label(choice.group());
                         if (choice.id().equals(chosen.active().get(choice.group()))) {
-                            cards.add(Card.show(Suit.VIOLET, choice.name(), group, "", Mark.DONE, "Chosen"));
+                            cards.add(Card.show(
+                                    Suit.VIOLET,
+                                    choice.name(),
+                                    group,
+                                    "",
+                                    Mark.DONE,
+                                    say(player, Text.key("helixcore.hub.chosen", "Chosen"))));
                         } else if (choice.open() || chosen.unlocked().contains(choice.id())) {
                             cards.add(Card.press(
                                     Suit.VIOLET,
@@ -185,27 +251,46 @@ public final class HubTabs {
                                     group,
                                     "",
                                     Mark.LIVE,
-                                    "Choose",
+                                    say(player, Text.key("helixcore.hub.choose", "Choose")),
                                     "choose|" + choice.id()));
                         } else {
-                            cards.add(Card.show(Suit.VIOLET, choice.name(), group, "", Mark.LOCKED, "Locked"));
+                            cards.add(Card.show(
+                                    Suit.VIOLET,
+                                    choice.name(),
+                                    group,
+                                    "",
+                                    Mark.LOCKED,
+                                    say(player, Text.key("helixcore.hub.locked", "Locked"))));
                         }
                     }
                     return new Page(
-                            genetics.species(player).map(Species::name).orElse("No species"),
+                            genetics.species(player)
+                                    .map(Species::name)
+                                    .orElse(say(player, Text.key("helixcore.hub.no_species", "No species"))),
                             String.join(" - ", subtitle),
                             String.valueOf(state.level()),
-                            "Level - " + state.xp() + "/" + toNext + " xp",
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.level_xp", "Level - {xp}/{next} xp")
+                                            .with("xp", state.xp(), "next", toNext)),
                             bars,
                             cards);
                 },
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
                     if (parts[0].equals("attr")) {
-                        return said(player, levels.spend(player, parts[1], 1), state -> "One point spent.");
+                        return said(
+                                player,
+                                levels.spend(player, parts[1], 1),
+                                state -> say(player, Text.key("helixcore.hub.point_spent", "One point spent.")));
                     }
                     return said(
-                            player, choices.choose(player, parts[1]), choice -> "You are now " + choice.name() + ".");
+                            player,
+                            choices.choose(player, parts[1]),
+                            choice -> say(
+                                    player,
+                                    Text.key("helixcore.hub.you_are_now", "You are now {name}.")
+                                            .with("name", choice.name())));
                 });
     }
 
@@ -217,7 +302,7 @@ public final class HubTabs {
     public static Tab skills(ProgressService progress, Function<String, String> abilityName) {
         return new Simple(
                 "skills",
-                "Skills",
+                Text.key("helixcore.hub.tab_skills", "Skills"),
                 player -> {
                     SkillTree.State state = progress.skills(player);
                     List<Card> cards = new ArrayList<>();
@@ -232,16 +317,23 @@ public final class HubTabs {
                                 Suit.BLUE,
                                 tree.name(),
                                 bought + "/" + all,
-                                tree.ability().isEmpty() ? "" : "Upgrades " + abilityName.apply(tree.ability()),
+                                tree.ability().isEmpty()
+                                        ? ""
+                                        : say(
+                                                player,
+                                                Text.key("helixcore.hub.upgrades", "Upgrades {name}")
+                                                        .with("name", abilityName.apply(tree.ability()))),
                                 bought == all && all > 0 ? Mark.DONE : Mark.PLAIN,
-                                "Open",
+                                say(player, Text.key("helixcore.hub.open", "Open")),
                                 "open|tree|" + tree.id()));
                     }
                     return new Page(
-                            "Skills",
-                            cards.isEmpty() ? "No skill trees are registered." : "",
+                            say(player, Text.key("helixcore.hub.skills", "Skills")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_trees", "No skill trees are registered."))
+                                    : "",
                             String.valueOf(state.points()),
-                            "Skill points",
+                            say(player, Text.key("helixcore.hub.skill_points", "Skill points")),
                             List.of(),
                             cards);
                 },
@@ -252,7 +344,7 @@ public final class HubTabs {
     public static Tab quests(ProgressService progress) {
         return new Simple(
                 "quests",
-                "Quests",
+                Text.key("helixcore.hub.tab_quests", "Quests"),
                 player -> {
                     Quest.State state = progress.quests(player);
                     List<Card> cards = new ArrayList<>();
@@ -269,7 +361,13 @@ public final class HubTabs {
                                         + "/" + task.target()));
                         String body = String.join(", ", tasks);
                         if (state.claimed().contains(quest.id())) {
-                            cards.add(Card.show(Suit.GOLD, quest.name(), corner, body, Mark.DONE, "Claimed"));
+                            cards.add(Card.show(
+                                    Suit.GOLD,
+                                    quest.name(),
+                                    corner,
+                                    body,
+                                    Mark.DONE,
+                                    say(player, Text.key("helixcore.hub.claimed", "Claimed"))));
                         } else if (counts == null) {
                             cards.add(Card.press(
                                     Suit.GOLD,
@@ -277,7 +375,7 @@ public final class HubTabs {
                                     corner,
                                     body,
                                     Mark.PLAIN,
-                                    "Start",
+                                    say(player, Text.key("helixcore.hub.start", "Start")),
                                     "quest-start|" + quest.id()));
                         } else if (quest.done(state)) {
                             ready++;
@@ -287,25 +385,45 @@ public final class HubTabs {
                                     corner,
                                     body,
                                     Mark.LIVE,
-                                    "Claim",
+                                    say(player, Text.key("helixcore.hub.claim", "Claim")),
                                     "quest-claim|" + quest.id()));
                         } else {
-                            cards.add(Card.show(Suit.GOLD, quest.name(), corner, body, Mark.PLAIN, "In progress"));
+                            cards.add(Card.show(
+                                    Suit.GOLD,
+                                    quest.name(),
+                                    corner,
+                                    body,
+                                    Mark.PLAIN,
+                                    say(player, Text.key("helixcore.hub.in_progress", "In progress"))));
                         }
                     }
                     return new Page(
-                            "Quests",
-                            cards.isEmpty() ? "There are no quests." : "",
+                            say(player, Text.key("helixcore.hub.quests", "Quests")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_quests", "There are no quests."))
+                                    : "",
                             String.valueOf(ready),
-                            "To claim",
+                            say(player, Text.key("helixcore.hub.to_claim", "To claim")),
                             List.of(),
                             cards);
                 },
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
                     return parts[0].equals("quest-start")
-                            ? said(player, progress.start(player, parts[1]), quest -> "Started " + quest.name() + ".")
-                            : said(player, progress.claim(player, parts[1]), quest -> "Claimed " + quest.name() + ".");
+                            ? said(
+                                    player,
+                                    progress.start(player, parts[1]),
+                                    quest -> say(
+                                            player,
+                                            Text.key("helixcore.hub.quest_started", "Started {name}.")
+                                                    .with("name", quest.name())))
+                            : said(
+                                    player,
+                                    progress.claim(player, parts[1]),
+                                    quest -> say(
+                                            player,
+                                            Text.key("helixcore.hub.quest_claimed", "Claimed {name}.")
+                                                    .with("name", quest.name())));
                 });
     }
 
@@ -313,7 +431,7 @@ public final class HubTabs {
     public static Tab shop(ShopService shop, EnergyService energies) {
         return new Simple(
                 "shop",
-                "Shop",
+                Text.key("helixcore.hub.tab_shop", "Shop"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     for (Offer offer : shop.offers()) {
@@ -327,22 +445,43 @@ public final class HubTabs {
                         if (energies.available(player, offer.price().resource())
                                 >= offer.price().amount()) {
                             cards.add(Card.press(
-                                    Suit.RED, offer.name(), corner, "", Mark.LIVE, "Buy", "shop|" + offer.id()));
+                                    Suit.RED,
+                                    offer.name(),
+                                    corner,
+                                    "",
+                                    Mark.LIVE,
+                                    say(player, Text.key("helixcore.hub.buy", "Buy")),
+                                    "shop|" + offer.id()));
                         } else {
                             cards.add(Card.show(
-                                    Suit.RED, offer.name(), corner, "", Mark.LOCKED, "Not enough " + currency));
+                                    Suit.RED,
+                                    offer.name(),
+                                    corner,
+                                    "",
+                                    Mark.LOCKED,
+                                    say(
+                                            player,
+                                            Text.key("helixcore.hub.not_enough", "Not enough {currency}")
+                                                    .with("currency", currency))));
                         }
                     }
                     return new Page(
-                            "Shop",
-                            cards.isEmpty() ? "The shop sells nothing." : "",
+                            say(player, Text.key("helixcore.hub.shop", "Shop")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.shop_empty", "The shop sells nothing."))
+                                    : "",
                             "",
                             "",
                             energies.bars(player),
                             cards);
                 },
                 (player, action) -> said(
-                        player, shop.buy(player, action.split("\\|", 2)[1]), offer -> "Bought " + offer.name() + "."));
+                        player,
+                        shop.buy(player, action.split("\\|", 2)[1]),
+                        offer -> say(
+                                player,
+                                Text.key("helixcore.hub.bought", "Bought {name}.")
+                                        .with("name", offer.name()))));
     }
 
     /**
@@ -360,13 +499,20 @@ public final class HubTabs {
             Function<UUID, String> names) {
         Tab tab = new Simple(
                 "group",
-                "Group",
+                Text.key("helixcore.hub.tab_group", "Group"),
                 player -> {
                     Optional<Group> mine = groups.selected(player);
                     List<Card> cards = new ArrayList<>();
                     if (!contracts.kept()) {
                         cards.add(Card.show(
-                                Suit.RED, "Contracts are not being saved", "", "Tell an admin.", Mark.LOCKED, ""));
+                                Suit.RED,
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.contracts_unsaved", "Contracts are not being saved")),
+                                "",
+                                say(player, Text.key("helixcore.hub.tell_admin", "Tell an admin.")),
+                                Mark.LOCKED,
+                                ""));
                     }
                     cards.addAll(membershipCards(groups, names, player));
                     cards.addAll(secretCards(factions, player));
@@ -374,17 +520,25 @@ public final class HubTabs {
                     if (waiting > 0) {
                         cards.add(Card.press(
                                 Suit.GOLD,
-                                "Items to collect",
+                                say(player, Text.key("helixcore.hub.to_collect", "Items to collect")),
                                 String.valueOf(waiting),
-                                "Stacks from contracts that are over.",
+                                say(
+                                        player,
+                                        Text.key(
+                                                "helixcore.hub.collect_stacks",
+                                                "Stacks from contracts that are over.")),
                                 Mark.LIVE,
-                                "Collect",
+                                say(player, Text.key("helixcore.hub.collect", "Collect")),
                                 "contract-collect|own"));
                     }
                     if (mine.isEmpty()) {
                         return new Page(
-                                "No group",
-                                "Found one with /hx-group-create, or accept an invitation with /hx-group-accept.",
+                                say(player, Text.key("helixcore.hub.no_group", "No group")),
+                                say(
+                                        player,
+                                        Text.key(
+                                                "helixcore.hub.no_group_hint",
+                                                "Found one with /hx-group-create, or accept an invitation with /hx-group-accept.")),
                                 "",
                                 "",
                                 List.of(),
@@ -405,35 +559,82 @@ public final class HubTabs {
                                     label(member.getValue()),
                                     "",
                                     member.getKey().equals(group.owner()) ? Mark.LIVE : Mark.PLAIN,
-                                    member.getKey().equals(group.owner()) ? "Owner" : "Member")));
+                                    member.getKey().equals(group.owner())
+                                            ? say(player, Text.key("helixcore.hub.owner", "Owner"))
+                                            : say(player, Text.key("helixcore.hub.member", "Member")))));
                     for (Group.Perk perk : groups.perks()) {
                         boolean reached = level >= perk.minLevel();
                         cards.add(Card.show(
                                 Suit.GREEN,
                                 perk.name(),
-                                "Lv " + perk.minLevel(),
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.perk_level", "Lv {level}")
+                                                .with("level", perk.minLevel())),
                                 "",
                                 reached ? Mark.DONE : Mark.LOCKED,
-                                reached ? "Unlocked" : "Group level " + perk.minLevel()));
+                                reached
+                                        ? say(player, Text.key("helixcore.hub.unlocked", "Unlocked"))
+                                        : say(
+                                                player,
+                                                Text.key("helixcore.hub.group_level_needed", "Group level {level}")
+                                                        .with("level", perk.minLevel()))));
                     }
                     String going =
                             owner ? disbanding(groups, contracts, words, group.id()) : leaving(groups, player, group);
                     cards.add(new Card(
                             Suit.RED,
-                            owner ? "Disband " + group.name() : "Leave " + group.name(),
+                            owner
+                                    ? say(
+                                            player,
+                                            Text.key("helixcore.hub.disband_named", "Disband {name}")
+                                                    .with("name", group.name()))
+                                    : say(
+                                            player,
+                                            Text.key("helixcore.hub.leave_named", "Leave {name}")
+                                                    .with("name", group.name())),
                             "",
-                            (owner ? "Ends the group for every member." : "") + going,
+                            (owner
+                                            ? say(
+                                                    player,
+                                                    Text.key(
+                                                            "helixcore.hub.ends_for_all",
+                                                            "Ends the group for every member."))
+                                            : "")
+                                    + going,
                             Mark.PLAIN,
                             "",
-                            owner ? "Disband" : "Leave",
+                            owner
+                                    ? say(player, Text.key("helixcore.hub.disband", "Disband"))
+                                    : say(player, Text.key("helixcore.hub.leave", "Leave")),
                             (owner ? "group-disband|" : "group-leave|") + group.id(),
                             true,
                             going));
                     return new Page(
                             group.name(),
-                            group.ranks().size() + " member(s) - " + (group.open() ? "open to join" : "by invitation"),
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.members_open", "{number} member(s) - {how}")
+                                            .with(
+                                                    "number",
+                                                    group.ranks().size(),
+                                                    "how",
+                                                    (group.open()
+                                                            ? say(
+                                                                    player,
+                                                                    Text.key(
+                                                                            "helixcore.hub.open_to_join",
+                                                                            "open to join"))
+                                                            : say(
+                                                                    player,
+                                                                    Text.key(
+                                                                            "helixcore.hub.by_invitation",
+                                                                            "by invitation"))))),
                             String.valueOf(level),
-                            "Group level - " + group.xp() + " xp",
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.group_level_xp", "Group level - {xp} xp")
+                                            .with("xp", group.xp())),
                             List.of(),
                             cards);
                 },
@@ -465,19 +666,32 @@ public final class HubTabs {
                                     .map(one -> factions.hide(player, one, parts[0].equals("group-hide")))
                                     .orElse("");
                         case "group-select" ->
-                            told(factions, player, groups.select(player, id), group -> group.name() + " is selected.");
+                            told(
+                                    factions,
+                                    player,
+                                    groups.select(player, id),
+                                    group -> say(
+                                            player,
+                                            Text.key("helixcore.hub.selected", "{name} is selected.")
+                                                    .with("name", group.name())));
                         case "group-main" ->
                             told(
                                     factions,
                                     player,
                                     groups.main(player, id),
-                                    group -> group.name() + " is your main group now.");
+                                    group -> say(
+                                            player,
+                                            Text.key("helixcore.hub.now_main", "{name} is your main group now.")
+                                                    .with("name", group.name())));
                         case "group-accept" ->
                             told(
                                     factions,
                                     player,
                                     groups.accept(player, id),
-                                    group -> "You joined " + group.name() + ".");
+                                    group -> say(
+                                            player,
+                                            Text.key("helixcore.hub.joined", "You joined {name}.")
+                                                    .with("name", group.name())));
                         case "group-approve", "group-refuse" -> {
                             UUID asked = UUID.fromString(parts[2]);
                             boolean approve = parts[0].equals("group-approve");
@@ -485,15 +699,43 @@ public final class HubTabs {
                                     factions,
                                     player,
                                     groups.answer(player, id, PlayerId.of(asked), approve),
-                                    group -> names.apply(asked)
+                                    group -> approve
                                             // Not "joined": the same answer has to do when the player cannot.
-                                            + (approve ? " was approved for " : " was refused by ")
-                                            + group.name() + ".");
+                                            ? say(
+                                                    player,
+                                                    Text.key(
+                                                                    "helixcore.hub.approved",
+                                                                    "{player} was approved for {group}.")
+                                                            .with("player", names.apply(asked), "group", group.name()))
+                                            : say(
+                                                    player,
+                                                    Text.key(
+                                                                    "helixcore.hub.refused",
+                                                                    "{player} was refused by {group}.")
+                                                            .with(
+                                                                    "player",
+                                                                    names.apply(asked),
+                                                                    "group",
+                                                                    group.name())));
                         }
                         case "group-leave" ->
-                            told(factions, player, groups.leave(player, id), group -> "You left " + group.name() + ".");
+                            told(
+                                    factions,
+                                    player,
+                                    groups.leave(player, id),
+                                    group -> say(
+                                            player,
+                                            Text.key("helixcore.hub.left", "You left {name}.")
+                                                    .with("name", group.name())));
                         case "group-disband" ->
-                            told(factions, player, groups.disband(player, id), group -> group.name() + " is no more.");
+                            told(
+                                    factions,
+                                    player,
+                                    groups.disband(player, id),
+                                    group -> say(
+                                            player,
+                                            Text.key("helixcore.hub.no_more", "{name} is no more.")
+                                                    .with("name", group.name())));
                         default -> "";
                     };
                 });
@@ -506,6 +748,11 @@ public final class HubTabs {
             @Override
             public String name() {
                 return tab.name();
+            }
+
+            @Override
+            public String name(PlayerId player) {
+                return tab.name(player);
             }
 
             @Override
@@ -528,7 +775,12 @@ public final class HubTabs {
                                 parts[1],
                                 parts[2],
                                 stakes,
-                                " Press Join again within " + FactionCommands.CONFIRM_SECONDS + " seconds to do it.")
+                                say(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.hub.press_join",
+                                                        " Press Join again within {seconds} seconds to do it.")
+                                                .with("seconds", FactionCommands.CONFIRM_SECONDS)))
                         : act(player, action);
             }
         };
@@ -753,7 +1005,13 @@ public final class HubTabs {
     private static List<Card> membershipCards(GroupService groups, Function<UUID, String> names, PlayerId player) {
         List<Card> cards = new ArrayList<>();
         if (!groups.kept()) {
-            cards.add(Card.show(Suit.RED, "Groups are not being saved", "", "Tell an admin.", Mark.LOCKED, ""));
+            cards.add(Card.show(
+                    Suit.RED,
+                    "Groups are not being saved",
+                    "",
+                    say(player, Text.key("helixcore.hub.tell_admin", "Tell an admin.")),
+                    Mark.LOCKED,
+                    ""));
         }
         groups.waitingText(player)
                 .ifPresent(why ->
@@ -1110,6 +1368,11 @@ public final class HubTabs {
         }
 
         @Override
+        public String name(PlayerId player) {
+            return tab.name(player);
+        }
+
+        @Override
         public Page page(PlayerId player) {
             Page page = tab.page(player);
             List<Card> cards = new ArrayList<>(more.apply(player));
@@ -1138,7 +1401,7 @@ public final class HubTabs {
     public static Tab summons(SummonService summons, net.ofatech.helixcore.application.summon.NameCommands names) {
         Tab kinds = new Simple(
                 "summons",
-                "Summons",
+                Text.key("helixcore.hub.tab_summons", "Summons"),
                 player -> {
                     Map<String, Integer> owned = summons.owned(player);
                     List<Card> cards = new ArrayList<>();
@@ -1285,7 +1548,7 @@ public final class HubTabs {
             java.util.function.Predicate<PlayerId> allowed) {
         return new Simple(
                 "encounters",
-                "Encounters",
+                Text.key("helixcore.hub.tab_encounters", "Encounters"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     if (allowed.test(player)) {
@@ -1339,7 +1602,7 @@ public final class HubTabs {
     public static Tab rivals(net.ofatech.helixcore.api.RivalsApi rivals) {
         return new Simple(
                 "rivals",
-                "Rivals",
+                Text.key("helixcore.hub.tab_rivals", "Rivals"),
                 player -> {
                     boolean refused = rivals.refused(player);
                     List<Card> cards = new ArrayList<>();
@@ -1402,7 +1665,7 @@ public final class HubTabs {
             java.util.function.Predicate<PlayerId> allowed) {
         return new Simple(
                 "rival-admin",
-                "All rivals",
+                Text.key("helixcore.hub.tab_all_rivals", "All rivals"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     Map<PlayerId, String> hunted = new java.util.LinkedHashMap<>();
@@ -1482,7 +1745,7 @@ public final class HubTabs {
             java.util.function.Predicate<PlayerId> allowed) {
         return new Simple(
                 "group-admin",
-                "All groups",
+                Text.key("helixcore.hub.tab_all_groups", "All groups"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     if (!allowed.test(player)) {
@@ -1635,7 +1898,7 @@ public final class HubTabs {
     public static Tab travel(net.ofatech.helixcore.application.progress.TravelService travel) {
         return new Simple(
                 "travel",
-                "Travel",
+                Text.key("helixcore.hub.tab_travel", "Travel"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     for (net.ofatech.helixcore.domain.model.world.Waypoint place : travel.registered()) {
@@ -1672,7 +1935,7 @@ public final class HubTabs {
     public static Tab bonds(net.ofatech.helixcore.application.group.BondService bonds, Function<UUID, String> names) {
         return new Simple(
                 "bonds",
-                "Bonds",
+                Text.key("helixcore.hub.tab_bonds", "Bonds"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     for (net.ofatech.helixcore.domain.model.group.Bond bond : bonds.of(player)) {
@@ -1719,7 +1982,7 @@ public final class HubTabs {
     public static Tab training(net.ofatech.helixcore.application.progress.TrainingService training) {
         return new Simple(
                 "training",
-                "Training",
+                Text.key("helixcore.hub.tab_training", "Training"),
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     for (net.ofatech.helixcore.domain.model.progress.Drill drill : training.drills()) {
@@ -1745,7 +2008,7 @@ public final class HubTabs {
     public static Tab weapons(WeaponService weapons, ProgressService progress) {
         return new Simple(
                 "weapons",
-                "Weapons",
+                Text.key("helixcore.hub.tab_weapons", "Weapons"),
                 player -> {
                     Weapon.State state = weapons.of(player);
                     List<Card> cards = new ArrayList<>();
@@ -1800,7 +2063,7 @@ public final class HubTabs {
     public static Tab constructs(ConstructService designs) {
         return new Simple(
                 "constructs",
-                "Constructs",
+                Text.key("helixcore.hub.tab_constructs", "Constructs"),
                 player -> {
                     Blueprint.State state = designs.of(player);
                     List<Card> cards = new ArrayList<>();
@@ -1826,7 +2089,7 @@ public final class HubTabs {
                                     blocks,
                                     "",
                                     Mark.PLAIN,
-                                    "Choose",
+                                    say(player, Text.key("helixcore.hub.choose", "Choose")),
                                     "construct-choose|" + blueprint.name()));
                         }
                     }

@@ -19,6 +19,8 @@ class LanguageFilesTest {
     private static final Pattern KEY =
             Pattern.compile("Text\\.key\\(\\s*\"helixcore\\.([a-z_.]+)\",\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
 
+    private static final List<String> SAME_WORD = List.of("Gene");
+
     private static Map<String, String> used() throws IOException {
         Map<String, String> used = new TreeMap<>();
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
@@ -77,7 +79,10 @@ class LanguageFilesTest {
         assertThat(file("en-US")).isEqualTo(used);
         for (String language : List.of("pt-BR", "es-ES")) {
             assertThat(file(language).keySet()).as(language).isEqualTo(used.keySet());
-            assertThat(file(language).values()).as(language).noneMatch(used.values()::contains);
+            // An English line left in place is a forgotten translation, unless the language has the same word.
+            assertThat(file(language).values())
+                    .as(language)
+                    .noneMatch(text -> used.containsValue(text) && !SAME_WORD.contains(text));
             Map<String, String> texts = file(language);
             used.forEach((key, english) -> assertThat(placeholders(texts.get(key)))
                     .as("%s %s", language, key)

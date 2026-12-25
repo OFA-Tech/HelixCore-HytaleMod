@@ -143,6 +143,11 @@ public final class HubSession {
 
         String name();
 
+        /** The name as this player reads it. */
+        default String name(PlayerId player) {
+            return name();
+        }
+
         Page page(PlayerId player);
 
         /**
@@ -288,7 +293,7 @@ public final class HubSession {
 
     private View view(String open, Supplier<String> work, Page page) {
         List<TabView> rail = new ArrayList<>();
-        tabs.forEach(tab -> rail.add(new TabView(tab.id(), tab.name(), tab == chosen)));
+        tabs.forEach(tab -> rail.add(new TabView(tab.id(), tab.name(player), tab == chosen)));
         return new View(rail, page, notice, open, work);
     }
 }
