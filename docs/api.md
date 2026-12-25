@@ -210,6 +210,13 @@ Only adopted, living creatures change owner. `give(id, Recipient)` moves one at 
 `offer(giver, id, Recipient)` moves it only when the other side calls `accept(player, giver)` within 60 seconds: that
 player, or for a group its leader or a `CREATURES` holder. One offer per giver; it ends on leave or restart.
 
+`tie(id, new Individual.Tie(kind, record, player))` says who the other is to this creature: `parent`, `child`,
+`partner` or your own `mymod:kind`. It is saved on one record; `ties(id)` also finds what other records say about this
+one, with `parent` read as `child`. A tie to a released creature disappears; one to a record that cannot be read stays,
+marked `unknown`. `untie` removes a built-in tie from either side, and a mod's kind only from the record that holds it.
+`setField(id, "mymod:name", value)` keeps your text on the record: at most 16 keys of 256 characters per mod, kept
+also while your mod is not loaded. No effect comes with any of these, and no right is asked.
+
 ## Instances
 
 The `EnterInstance` action sends a player into a new copy of one of the game's instance worlds (a folder under

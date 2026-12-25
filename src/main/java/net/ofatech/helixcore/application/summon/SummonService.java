@@ -31,6 +31,8 @@ import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -581,6 +583,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 Individual known = records.get(next.id());
                 whole = known == null ? next : since(known, next);
             }
+            synchronized (this) {
+                whole = withoutReleased(whole);
+            }
             if (!individuals.save(whole)) {
                 return false;
             }
@@ -589,6 +594,156 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             }
             return true;
         }
+    }
+
+    // With the monitor held. A tie goes only when the other record is certainly gone, not merely unreadable.
+    private Individual withoutReleased(Individual next) {
+        List<Individual.Tie> kept = next.ties().stream()
+                .filter(tie -> tie.record() == null
+                        || records.containsKey(tie.record())
+                        || individuals.broken().containsKey(tie.record()))
+                .toList();
+        return kept.size() == next.ties().size() ? next : next.tied(kept);
+    }
+
+    private static final Map<String, String> INVERSE =
+            Map.of("parent", "child", "child", "parent", "partner", "partner");
+    private static final Pattern MODS_OWN = Pattern.compile("[^\\s:]+:[^\\s:]+");
+    private static final int FIELD_LENGTH = 256;
+    private static final int FIELDS_PER_MOD = 16;
+
+    @Override
+    public synchronized List<IndividualsApi.Tied> ties(UUID id) {
+        Individual found = records.get(id);
+        if (found == null) {
+            return List.of();
+        }
+        Map<Object, IndividualsApi.Tied> all = new LinkedHashMap<>();
+        for (Individual.Tie tie : found.ties()) {
+            boolean there = tie.record() == null || records.containsKey(tie.record());
+            if (there || individuals.broken().containsKey(tie.record())) {
+                seen(all, new IndividualsApi.Tied(tie, false, !there));
+            }
+        }
+        for (Individual other : records.values()) {
+            for (Individual.Tie tie : other.ties()) {
+                if (id.equals(tie.record())) {
+                    String kind = INVERSE.getOrDefault(tie.kind(), tie.kind());
+                    seen(all, new IndividualsApi.Tied(new Individual.Tie(kind, other.id(), null), true, false));
+                }
+            }
+        }
+        return List.copyOf(all.values());
+    }
+
+    // A built-in tie held by both records is one; a mod's kind has a direction, so it is two.
+    private static void seen(Map<Object, IndividualsApi.Tied> all, IndividualsApi.Tied tied) {
+        all.putIfAbsent(INVERSE.containsKey(tied.tie().kind()) ? tied.tie() : tied, tied);
+    }
+
+    @Override
+    public Result<Individual> tie(UUID id, Individual.Tie tie) {
+        Guard.notNull(tie, "tie");
+        if (!INVERSE.containsKey(tie.kind()) && !MODS_OWN.matcher(tie.kind()).matches() || id.equals(tie.record())) {
+            return refused("Individual.Tie", Text.key("helixcore.refusal.creature_tie", "That tie cannot be made."));
+        }
+        return changing(id, now -> {
+            synchronized (this) {
+                if (tie.record() != null && !records.containsKey(tie.record())) {
+                    return null;
+                }
+            }
+            boolean builtIn = INVERSE.containsKey(tie.kind());
+            if (ties(id).stream().anyMatch(one -> one.tie().equals(tie) && (builtIn || !one.theirs()))) {
+                return now;
+            }
+            List<Individual.Tie> next = new ArrayList<>(now.ties());
+            next.add(tie);
+            return now.tied(next);
+        });
+    }
+
+    @Override
+    public Result<Individual> untie(UUID id, Individual.Tie tie) {
+        Guard.notNull(tie, "tie");
+        Result<Individual> own = changing(id, now -> without(now, tie));
+        String back = INVERSE.get(tie.kind());
+        if (!own.isSuccess()
+                || back == null
+                || tie.record() == null
+                || find(tie.record()).isEmpty()) {
+            return own;
+        }
+        Result<Individual> theirs = changing(tie.record(), now -> without(now, new Individual.Tie(back, id, null)));
+        return theirs.isSuccess() ? own : theirs;
+    }
+
+    private static Individual without(Individual found, Individual.Tie tie) {
+        List<Individual.Tie> next =
+                found.ties().stream().filter(one -> !one.equals(tie)).toList();
+        return next.size() == found.ties().size() ? found : found.tied(next);
+    }
+
+    @Override
+    public synchronized Optional<String> field(UUID id, String key) {
+        return Optional.ofNullable(records.get(id)).map(found -> found.fields().get(key));
+    }
+
+    @Override
+    public Result<Individual> setField(UUID id, String key, String value) {
+        Result<Individual> wrong = refused(
+                "Individual.Field",
+                Text.key(
+                        "helixcore.refusal.creature_field",
+                        "That cannot be kept: the key is mymod:name, at most 16 of them, each at most 256 characters."));
+        if (key == null
+                || key.length() > FIELD_LENGTH
+                || !MODS_OWN.matcher(key).matches()
+                || value != null && value.length() > FIELD_LENGTH) {
+            return wrong;
+        }
+        String mod = key.substring(0, key.indexOf(':') + 1);
+        boolean[] full = new boolean[1];
+        Result<Individual> done = changing(id, now -> {
+            Map<String, String> next = new HashMap<>(now.fields());
+            if (value == null) {
+                next.remove(key);
+            } else if (!next.containsKey(key)
+                    && next.keySet().stream().filter(one -> one.startsWith(mod)).count() >= FIELDS_PER_MOD) {
+                full[0] = true;
+                return now;
+            } else {
+                next.put(key, value);
+            }
+            return next.equals(now.fields()) ? now : now.noting(next);
+        });
+        return full[0] ? wrong : done;
+    }
+
+    // A mod's change to one record, with no player's right asked. The change gives back the same record when there is
+    // nothing to do, and null when what it names is not there.
+    private Result<Individual> changing(UUID id, UnaryOperator<Individual> change) {
+        return unturned(turn -> claimed(id, () -> {
+            Individual now;
+            synchronized (this) {
+                now = records.get(id);
+            }
+            Individual next = now == null ? null : change.apply(now);
+            if (next == null) {
+                return noRecord();
+            }
+            if (next == now) {
+                return Result.success(now);
+            }
+            if (!save(next)) {
+                return notSaved();
+            }
+            synchronized (this) {
+                next = records.get(id);
+            }
+            turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
+            return Result.success(next);
+        }));
     }
 
     // With the monitor held. What was learnt meanwhile is newer than what the change carries.

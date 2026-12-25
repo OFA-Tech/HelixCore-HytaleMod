@@ -79,6 +79,38 @@ public interface IndividualsApi {
     /** Takes what the giver offers this player, or a group they may answer for. */
     Result<Individual> accept(PlayerId player, PlayerId giver);
 
+    /**
+     * One relationship as seen from a creature.
+     *
+     * @param tie the other side, with the kind as it reads from here: a stored {@code parent} reads {@code child} from
+     *     the other creature
+     * @param theirs whether the other creature's record holds it
+     * @param unknown whether the other record is there but cannot be read
+     */
+    record Tied(Individual.Tie tie, boolean theirs, boolean unknown) {}
+
+    /** What this creature is to others, whichever record holds it. */
+    List<Tied> ties(UUID id);
+
+    /**
+     * Saves a tie on this creature's record: {@code tie} says who the other is to it. The kind is {@code parent},
+     * {@code child}, {@code partner} or a mod's {@code mymod:kind}.
+     */
+    Result<Individual> tie(UUID id, Individual.Tie tie);
+
+    /** Removes a tie. A built-in one may be stored on either record; a mod's only on this one. */
+    Result<Individual> untie(UUID id, Individual.Tie tie);
+
+    Optional<String> field(UUID id, String key);
+
+    /**
+     * Keeps a text on the record under a mod's prefix, {@code mymod:name}: at most 16 keys of 256 characters each for
+     * one mod. Players do not see it.
+     *
+     * @param value null to remove it
+     */
+    Result<Individual> setField(UUID id, String key, String value);
+
     /** Deletes the record. A summon stays owned, without a name; an adopted creature stays as a wild one. */
     Result<Individual> release(PlayerId owner, UUID id);
 

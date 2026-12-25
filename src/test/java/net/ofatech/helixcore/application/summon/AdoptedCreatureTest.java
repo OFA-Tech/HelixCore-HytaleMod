@@ -1110,4 +1110,103 @@ class AdoptedCreatureTest {
         offers();
         return summons.adopt(boar(), CY).value();
     }
+
+    private static Individual.Tie to(String kind, Individual other) {
+        return new Individual.Tie(kind, other.id(), null);
+    }
+
+    private static IndividualsApi.Tied seen(String kind, Individual other, boolean theirs) {
+        return new IndividualsApi.Tied(to(kind, other), theirs, false);
+    }
+
+    @Test
+    void aTieIsStoredOnOneRecordAndSeenFromBoth() {
+        Individual calf = adopted(ANA);
+        Individual cow = adopted(ANA);
+
+        assertThat(code(summons.tie(calf.id(), to("parent", cow)))).isEmpty();
+        assertThat(code(summons.tie(cow.id(), to("child", calf)))).isEmpty();
+
+        assertThat(files.get(calf.id()).ties()).containsExactly(to("parent", cow));
+        assertThat(files.get(cow.id()).ties()).isEmpty();
+        assertThat(summons.ties(calf.id())).containsExactly(seen("parent", cow, false));
+        assertThat(summons.ties(cow.id())).containsExactly(seen("child", calf, true));
+    }
+
+    @Test
+    void aModsKindKeepsItsDirection() {
+        Individual horse = adopted(ANA);
+        Individual cart = adopted(ANA);
+        summons.tie(horse.id(), to("farm:pulls", cart));
+
+        assertThat(summons.ties(cart.id())).containsExactly(seen("farm:pulls", horse, true));
+        summons.tie(cart.id(), to("farm:pulls", horse));
+
+        assertThat(summons.ties(cart.id()))
+                .containsExactlyInAnyOrder(seen("farm:pulls", horse, false), seen("farm:pulls", horse, true));
+    }
+
+    @Test
+    void aBuiltInTieIsUndoneFromEitherSide() {
+        Individual calf = adopted(ANA);
+        Individual cow = adopted(ANA);
+        summons.tie(calf.id(), to("parent", cow));
+
+        assertThat(code(summons.untie(cow.id(), to("child", calf)))).isEmpty();
+
+        assertThat(summons.ties(calf.id())).isEmpty();
+        assertThat(files.get(calf.id()).ties()).isEmpty();
+    }
+
+    @Test
+    void wrongTiesAreRefused() {
+        Individual boar = adopted(ANA);
+        Individual other = adopted(ANA);
+
+        assertThat(code(summons.tie(boar.id(), to("friend", other)))).isEqualTo("Individual.Tie");
+        assertThat(code(summons.tie(boar.id(), to("partner", boar)))).isEqualTo("Individual.Tie");
+        assertThat(code(summons.tie(boar.id(), new Individual.Tie("partner", UUID.randomUUID(), null))))
+                .isEqualTo("Individual.Unknown");
+        assertThat(code(summons.tie(boar.id(), new Individual.Tie("partner", null, DI.value()))))
+                .isEmpty();
+    }
+
+    @Test
+    void aTieToAReleasedCreatureIsGoneAndOneToADamagedRecordIsKeptAsUnknown() {
+        Individual calf = adopted(ANA);
+        Individual cow = adopted(ANA);
+        Individual bull = adopted(ANA);
+        summons.tie(calf.id(), to("parent", cow));
+        summons.tie(calf.id(), to("parent", bull));
+        files.remove(bull.id());
+        damaged.put(bull.id(), new IndividualStore.Owner(null, null));
+        start();
+
+        summons.release(ANA, cow.id());
+
+        assertThat(summons.ties(calf.id())).containsExactly(new IndividualsApi.Tied(to("parent", bull), false, true));
+        summons.rename(ANA, calf.id(), "Calf");
+        assertThat(files.get(calf.id()).ties()).containsExactly(to("parent", bull));
+    }
+
+    @Test
+    void aModsFieldsAreBoundedPerMod() {
+        Individual boar = adopted(ANA);
+
+        assertThat(code(summons.setField(boar.id(), "colour", "red"))).isEqualTo("Individual.Field");
+        assertThat(code(summons.setField(boar.id(), "farm:colour", "x".repeat(257))))
+                .isEqualTo("Individual.Field");
+        for (int i = 0; i < 16; i++) {
+            assertThat(code(summons.setField(boar.id(), "farm:" + i, "x".repeat(256))))
+                    .isEmpty();
+        }
+        assertThat(code(summons.setField(boar.id(), "farm:more", "1"))).isEqualTo("Individual.Field");
+        assertThat(code(summons.setField(boar.id(), "farm:3", "changed"))).isEmpty();
+        assertThat(code(summons.setField(boar.id(), "other:more", "1"))).isEmpty();
+        assertThat(summons.field(boar.id(), "farm:3")).contains("changed");
+        summons.setField(boar.id(), "farm:3", null);
+
+        assertThat(summons.field(boar.id(), "farm:3")).isEmpty();
+        assertThat(files.get(boar.id()).fields()).hasSize(16);
+    }
 }
