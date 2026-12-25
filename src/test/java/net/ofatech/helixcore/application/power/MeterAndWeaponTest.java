@@ -186,6 +186,43 @@ class MeterAndWeaponTest {
     }
 
     @Test
+    void aSkillNodeTakenBackSinceItWasAskedEvolvesNothing() {
+        List<String> asked = new ArrayList<>();
+        Requirement.Facts respecced = (Requirement.Facts) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {Requirement.Facts.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("owns")) {
+                        asked.add("owns");
+                        return asked.size() == 1;
+                    }
+                    return method.invoke(who, args);
+                });
+        WeaponService weapons = new WeaponService(
+                TestTables.fresh(),
+                memory(Weapon.State.EMPTY),
+                powers,
+                player -> inHand,
+                energies,
+                player -> respecced,
+                (player, title, text) -> warned.add(text));
+        weapons.register(new Weapon(
+                "demo:blade",
+                "Blade",
+                "Demo_Blade",
+                Map.of(),
+                List.of(
+                        new Weapon.Stage("Sealed", 0, List.of(), List.of(), Optional.empty(), ""),
+                        new Weapon.Stage(
+                                "Awake",
+                                0,
+                                List.of(new Requirement.OwnsNode("demo:tree", "elder", "the elder node")),
+                                List.of(),
+                                Optional.empty(),
+                                ""))));
+
+        assertThat(weapons.evolve(ANA, "demo:blade").error().code()).isEqualTo("Weapons.NotReady");
+    }
+
+    @Test
     void whatAStageGivesAndWhatItSaysLeaveTheWeaponsLock() {
         List<Boolean> locked = new ArrayList<>();
         WeaponService[] weapons = new WeaponService[1];

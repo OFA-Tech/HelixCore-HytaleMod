@@ -118,11 +118,14 @@ public final class WeaponService implements WeaponsApi {
     public Result<Weapon.Stage> evolve(PlayerId player, String weaponId) {
         // Asked before the lock, as in onSignal.
         Weapon asked = weapons.get(weaponId);
-        Requirement.Facts who = AskedFacts.of(
-                facts.apply(player),
+        Requirement.Facts now = facts.apply(player);
+        AskedFacts answered = AskedFacts.of(
+                now,
                 asked == null
                         ? java.util.stream.Stream.empty()
                         : asked.stages().stream().flatMap(stage -> stage.needs().stream()));
+        // A respec may have come since: which nodes are owned is read again, which takes no lock.
+        Requirement.Facts who = answered.owning(now::owns);
         List<Runnable> after = new java.util.ArrayList<>();
         Result<Weapon.Stage> result;
         synchronized (this) {
