@@ -1164,11 +1164,9 @@ public final class Main extends JavaPlugin {
                             // them, and a
                             // kept form is saved first.
                             () -> forms.suspend(player),
-                            () -> abilities.forget(player),
                             // Before the powers are forgotten, as it takes back what partners gave.
                             () -> summons.forget(player),
                             () -> nameCommands.forget(player),
-                            () -> powers.forget(player),
                             () -> movement.forget(player),
                             () -> appearance.forget(player),
                             () -> energies.forget(player),
@@ -1189,6 +1187,10 @@ public final class Main extends JavaPlugin {
                             () -> afflictions.forget(player),
                             () -> meters.forget(player),
                             () -> weapons.forget(player),
+                            () -> discoveriesLater.get().forget(player),
+                            // Last: a power given late by one above must not find these already emptied.
+                            () -> abilities.forget(player),
+                            () -> powers.forget(player),
                             () -> data.forget(player))
                     .forEach(step ->
                             guarded("leaving of " + player.value(), step).run());

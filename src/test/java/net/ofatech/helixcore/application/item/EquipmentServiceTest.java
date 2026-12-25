@@ -40,6 +40,7 @@ class EquipmentServiceTest {
     private boolean canGive = true;
     private final List<String> locked = new ArrayList<>();
     private Runnable meanwhile = () -> {};
+    private Runnable beforeSet = () -> {};
     private EquipmentService equipment;
 
     @BeforeEach
@@ -99,6 +100,9 @@ class EquipmentServiceTest {
                         locked.addAll(Locks.held());
                         @SuppressWarnings("unchecked")
                         List<Contribution> gives = (List<Contribution>) args[2];
+                        Runnable once = beforeSet;
+                        beforeSet = () -> {};
+                        once.run();
                         set.add(gives);
                     }
                     return null;
@@ -141,6 +145,42 @@ class EquipmentServiceTest {
 
         assertThat(set).hasSize(2);
         assertThat(set.get(1)).containsExactly(new TraitBonus("demo:strength", 2));
+    }
+
+    @Test
+    void aLookThatEndsAfterTheyLeftGivesNothingAndForgetsThemStill() {
+        worn.add("demo:suit");
+        meanwhile = () -> equipment.forget(ANA); // they leave while the game is being asked
+
+        equipment.refresh(ANA);
+        meanwhile = () -> {};
+        worn.clear();
+        equipment.tick();
+
+        assertThat(set).isEmpty();
+    }
+
+    @Test
+    void anOlderLookNeverStaysOverANewerOne() {
+        worn.add("demo:suit");
+        beforeSet = () -> {
+            worn.clear();
+            equipment.refresh(ANA);
+        };
+
+        equipment.refresh(ANA);
+
+        assertThat(set.getLast()).isEmpty();
+    }
+
+    @Test
+    void whoLeavesWhileTheirPowersAreBeingGivenKeepsNone() {
+        worn.add("demo:suit");
+        beforeSet = () -> equipment.forget(ANA);
+
+        equipment.refresh(ANA);
+
+        assertThat(set.getLast()).isEmpty();
     }
 
     @Test

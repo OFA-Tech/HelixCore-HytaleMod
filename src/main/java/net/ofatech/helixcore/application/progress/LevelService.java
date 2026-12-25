@@ -15,6 +15,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.LevelsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
+import net.ofatech.helixcore.application.Departures;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
@@ -37,6 +38,7 @@ public final class LevelService implements LevelsApi {
     private final Entries<Rank> ranks;
     private final Map<String, Long> rewards = new ConcurrentHashMap<>();
     private final Map<PlayerId, Leveling.State> states = new ConcurrentHashMap<>();
+    private final Departures departures = new Departures();
     private volatile Leveling leveling = Leveling.DEFAULT;
     private final Entries<Leveling.Milestone> milestones;
     private volatile java.util.function.BiPredicate<PlayerId, String> chosen = (player, choice) -> false;
@@ -189,6 +191,7 @@ public final class LevelService implements LevelsApi {
     /** Drops what is kept in memory for a player who left. */
     public void forget(PlayerId player) {
         states.remove(player);
+        departures.left(player);
     }
 
     private void save(PlayerId player, Leveling.State next) {
@@ -197,7 +200,11 @@ public final class LevelService implements LevelsApi {
     }
 
     private void syncAttributes(PlayerId player) {
-        Later.run(() -> Newest.give(() -> givesAttributes(player), gives -> powers.set(player, ATTRIBUTES, gives)));
+        var here = departures.stillHere(player);
+        Later.run(() -> Newest.give(
+                () -> here.getAsBoolean() ? givesAttributes(player) : null,
+                gives -> powers.set(player, ATTRIBUTES, gives),
+                List.<Contribution>of()));
     }
 
     private synchronized List<Contribution> givesAttributes(PlayerId player) {
@@ -209,7 +216,11 @@ public final class LevelService implements LevelsApi {
     }
 
     private void syncMilestones(PlayerId player) {
-        Later.run(() -> Newest.give(() -> givesMilestones(player), gives -> powers.set(player, "milestones", gives)));
+        var here = departures.stillHere(player);
+        Later.run(() -> Newest.give(
+                () -> here.getAsBoolean() ? givesMilestones(player) : null,
+                gives -> powers.set(player, "milestones", gives),
+                List.<Contribution>of()));
     }
 
     private synchronized List<Contribution> givesMilestones(PlayerId player) {
@@ -228,7 +239,11 @@ public final class LevelService implements LevelsApi {
     }
 
     private void syncRank(PlayerId player) {
-        Later.run(() -> Newest.give(() -> givesRank(player), gives -> powers.set(player, RANK, gives)));
+        var here = departures.stillHere(player);
+        Later.run(() -> Newest.give(
+                () -> here.getAsBoolean() ? givesRank(player) : null,
+                gives -> powers.set(player, RANK, gives),
+                List.<Contribution>of()));
     }
 
     private synchronized List<Contribution> givesRank(PlayerId player) {

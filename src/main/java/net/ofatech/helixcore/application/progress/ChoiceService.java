@@ -12,6 +12,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Departures;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
@@ -29,6 +30,7 @@ public final class ChoiceService implements ChoicesApi {
     private final BiConsumer<PlayerId, String> signal;
     private final Entries<Choice> choices;
     private final Map<PlayerId, Choice.State> states = new ConcurrentHashMap<>();
+    private final Departures departures = new Departures();
 
     /**
      * @param store where choices are saved
@@ -120,6 +122,7 @@ public final class ChoiceService implements ChoicesApi {
     /** Drops what is kept in memory for a player who left. */
     public void forget(PlayerId player) {
         states.remove(player);
+        departures.left(player);
     }
 
     private Result<Choice> known(String choiceId) {
@@ -135,12 +138,17 @@ public final class ChoiceService implements ChoicesApi {
     }
 
     private void give(PlayerId player, String group) {
+        var here = departures.stillHere(player);
         Later.run(() -> Newest.give(
                 () -> {
+                    if (!here.getAsBoolean()) {
+                        return null; // they left
+                    }
                     String active = of(player).active().get(group);
                     Choice choice = active == null ? null : choices.get(active);
                     return choice == null ? List.<Contribution>of() : choice.gives();
                 },
-                gives -> powers.set(player, SOURCE + group, gives)));
+                gives -> powers.set(player, SOURCE + group, gives),
+                List.<Contribution>of()));
     }
 }

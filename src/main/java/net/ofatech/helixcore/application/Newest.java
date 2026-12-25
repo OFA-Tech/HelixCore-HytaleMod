@@ -13,10 +13,26 @@ public final class Newest {
     private Newest() {}
 
     public static <T> void give(Supplier<T> read, Consumer<T> give) {
-        T seen;
-        do {
-            seen = read.get();
+        give(read, give, null);
+    }
+
+    /**
+     * As above, for what a player who leaves takes with them: a read of null means they left, and nothing more is
+     * given, except {@code gone} if something had been given already.
+     */
+    public static <T> void give(Supplier<T> read, Consumer<T> give, T gone) {
+        T seen = read.get();
+        while (seen != null) {
             give.accept(seen);
-        } while (!Objects.equals(seen, read.get()));
+            T now = read.get();
+            if (Objects.equals(seen, now)) {
+                return;
+            }
+            if (now == null) {
+                give.accept(gone);
+                return;
+            }
+            seen = now;
+        }
     }
 }

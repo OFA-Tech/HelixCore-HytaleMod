@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -18,8 +19,11 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ItemsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Departures;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.LostRefund;
+import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
@@ -42,6 +46,9 @@ public final class EquipmentService implements ItemsApi {
     private final Map<PlayerId, AccessorySlot.State> states = new ConcurrentHashMap<>();
     /** What each online player carried at the last look, so powers are only set again when it changes. */
     private final Map<PlayerId, Carried> seen = new HashMap<>();
+    // Players whose powers are set again at the next look although they carry the same.
+    private final Set<PlayerId> stale = new HashSet<>();
+    private final Departures departures = new Departures();
 
     private record Carried(Set<String> worn, Optional<String> held, Set<String> accessories) {}
 
@@ -126,7 +133,7 @@ public final class EquipmentService implements ItemsApi {
                         kept = levels.trySave(player, levels.load(player).with(itemId, next));
                         unsaved = !kept;
                         // What the item gives changed without the item changing: look again from nothing.
-                        seen.remove(player);
+                        stale.add(player);
                     }
                 }
             }
@@ -324,15 +331,37 @@ public final class EquipmentService implements ItemsApi {
      * every second and when a player joins.
      */
     public void refresh(PlayerId player) {
+        refresh(player, departures.stillHere(player));
+    }
+
+    private void refresh(PlayerId player, BooleanSupplier here) {
         // Read outside the lock: asking the game waits for the player's world thread.
         Carried now = new Carried(
                 Set.copyOf(items.worn(player)),
                 items.held(player),
                 Set.copyOf(accessories(player).values()));
         synchronized (this) {
-            if (now.equals(seen.put(player, now))) {
+            if (!here.getAsBoolean()) {
+                states.remove(player); // reading what they wear loaded it again
                 return;
             }
+            boolean again = stale.remove(player);
+            if (now.equals(seen.put(player, now)) && !again) {
+                return;
+            }
+        }
+        Later.run(() ->
+                Newest.give(() -> gives(player), gives -> powers.set(player, SOURCE, gives), List.<Contribution>of()));
+    }
+
+    // What the last look found gives; null once the player left.
+    private List<Contribution> gives(PlayerId player) {
+        Carried now;
+        synchronized (this) {
+            now = seen.get(player);
+        }
+        if (now == null) {
+            return null;
         }
         List<Contribution> gives = new ArrayList<>();
         for (ItemPower power : itemPowers) {
@@ -357,14 +386,14 @@ public final class EquipmentService implements ItemsApi {
                 gives.addAll(upgrade.at(level(player, itemId)));
             }
         }
-        powers.set(player, SOURCE, gives);
+        return gives;
     }
 
     /** Looks at every online player; called every second. */
     public void tick() {
-        Set<PlayerId> online;
+        Map<PlayerId, BooleanSupplier> online = new HashMap<>();
         synchronized (this) {
-            online = new HashSet<>(seen.keySet());
+            seen.keySet().forEach(player -> online.put(player, departures.stillHere(player)));
         }
         online.forEach(this::refresh);
     }
@@ -373,6 +402,8 @@ public final class EquipmentService implements ItemsApi {
     public synchronized void forget(PlayerId player) {
         states.remove(player);
         seen.remove(player);
+        stale.remove(player);
+        departures.left(player);
     }
 
     private AccessorySlot.State state(PlayerId player) {

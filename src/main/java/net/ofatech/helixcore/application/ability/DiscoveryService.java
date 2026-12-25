@@ -13,6 +13,7 @@ import java.util.function.BiPredicate;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Departures;
 import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
@@ -29,6 +30,7 @@ public final class DiscoveryService {
     private final Map<String, Discovery> discoveries = new ConcurrentHashMap<>();
     private final StateStore<Discovery.State> store;
     private final PowersApi powers;
+    private final Departures departures = new Departures();
     private final BiPredicate<PlayerId, String> knows;
     private final PlayerFacts facts;
     private final java.util.function.Function<String, String> names;
@@ -85,6 +87,7 @@ public final class DiscoveryService {
                         .noneMatch(discovery -> discovery.pool().contains(name.substring(USED.length())))) {
             return Optional.empty();
         }
+        var here = departures.stillHere(player);
         // Asked before the lock: the player's world answers, and what they have takes other locks.
         double health = facts.healthFraction(player);
         String used = name.substring(USED.length());
@@ -103,14 +106,19 @@ public final class DiscoveryService {
         synchronized (this) {
             // Read again: another use may have taught them something meanwhile.
             has.addAll(store.load(player).learnt());
-            learnt = learn(player, theirs, has, health, after);
+            learnt = learn(player, theirs, has, health, after, here);
         }
         after.forEach(Runnable::run);
         return learnt;
     }
 
     private Optional<String> learn(
-            PlayerId player, List<Discovery> theirs, Set<String> has, double health, List<Runnable> after) {
+            PlayerId player,
+            List<Discovery> theirs,
+            Set<String> has,
+            double health,
+            List<Runnable> after,
+            java.util.function.BooleanSupplier here) {
         for (Discovery discovery : theirs) {
             List<String> unknown = new ArrayList<>();
             for (String abilityId : discovery.pool()) {
@@ -129,7 +137,7 @@ public final class DiscoveryService {
             Discovery.State next = store.load(player).with(learnt);
             store.save(player, next);
             after.add(() -> {
-                give(player);
+                give(player, here);
                 notices.post(player, discovery.name(), "You discovered " + names.apply(learnt) + ".");
                 signal.accept(player, "discovered:" + learnt);
             });
@@ -138,13 +146,25 @@ public final class DiscoveryService {
         return Optional.empty();
     }
 
+    /** Stops what is still being given to a player who left. */
+    public void forget(PlayerId player) {
+        departures.left(player);
+    }
+
     private void give(PlayerId player) {
-        Newest.give(() -> store.load(player), state -> {
-            List<Contribution> grants = new ArrayList<>();
-            for (String abilityId : new java.util.TreeSet<>(state.learnt())) {
-                grants.add(new Contribution.AbilityGrant(abilityId));
-            }
-            powers.set(player, SOURCE, grants);
-        });
+        give(player, departures.stillHere(player));
+    }
+
+    private void give(PlayerId player, java.util.function.BooleanSupplier here) {
+        Newest.give(
+                () -> here.getAsBoolean() ? store.load(player) : null,
+                state -> {
+                    List<Contribution> grants = new ArrayList<>();
+                    for (String abilityId : new java.util.TreeSet<>(state.learnt())) {
+                        grants.add(new Contribution.AbilityGrant(abilityId));
+                    }
+                    powers.set(player, SOURCE, grants);
+                },
+                Discovery.State.EMPTY);
     }
 }

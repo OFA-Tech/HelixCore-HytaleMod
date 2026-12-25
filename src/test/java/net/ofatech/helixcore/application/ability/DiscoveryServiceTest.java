@@ -45,6 +45,7 @@ class DiscoveryServiceTest {
 
     private List<String> held;
     private Runnable asked = () -> {};
+    private Runnable saving = () -> {};
 
     private void note(String what) {
         if (held != null) {
@@ -80,6 +81,7 @@ class DiscoveryServiceTest {
                     @Override
                     public void save(PlayerId player, Discovery.State state) {
                         saved.put(player, state);
+                        saving.run();
                     }
                 },
                 powers,
@@ -116,6 +118,16 @@ class DiscoveryServiceTest {
         assertThat(service(0).onSignal(ANA, "ability:ember")).contains("ball");
 
         net.ofatech.helixcore.application.Locks.assertNone(held);
+    }
+
+    @Test
+    void whoLeavesAsTheyLearnIsNotGivenPowersAfter() {
+        DiscoveryService discoveries = service(0);
+        saving = () -> discoveries.forget(ANA);
+
+        assertThat(discoveries.onSignal(ANA, "ability:ember")).contains("ball");
+
+        assertThat(known).as("nothing given; they have it when they are back").containsExactly("ember");
     }
 
     @Test
