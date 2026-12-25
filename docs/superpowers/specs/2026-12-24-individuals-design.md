@@ -233,7 +233,7 @@ A marked wild creature keeps its id and component over unload and restart; it le
 
 ## Step 3 plan: group owners, relationships, addon fields
 
-**Plan only, waiting for the lead. No code.**
+**Approved by the lead session on 2026-12-25, with the changes written in below. No code yet.**
 
 ### What can change owner
 
@@ -244,25 +244,31 @@ Only **adopted** creatures. A named summon is one of its owner's summon count, s
 | Nobody | A player or a group | An admin |
 | A player | A player | The owner offers, the other accepts |
 | A player | A group they are in | The owner; the group's leader or a `CREATURES` holder accepts |
-| A group | A player or nobody | Not in this step |
+| A group | A player or nobody | An admin only: the way back from a mistake |
 
-The accept is there so that nobody's limit is filled unasked. An offer is held in memory only, lasts 60 seconds and ends on leave or restart. Both sides' rights and limits are checked again at the accept. Giving takes a second press within 30 seconds, on command and screen alike.
+The accept is there so that nobody's limit is filled unasked. An offer is held in memory only, lasts 60 seconds and ends on leave or restart. Both sides' rights and limits are checked again at the accept. Giving takes a second press within 30 seconds, on command and screen alike. For a gift to a group the first press says that it cannot be taken back: the group keeps the creature, also if the giver leaves.
+
+- **One open offer per giver.** A creature that dies, is released, adopted or given in another way ends the offer. The accept checks the record again under the lock, so two accepts at once give one owner.
+- **A player who ignores the giver gets no offer** (ControlCore's `messages().ignored`, API 2.11.0, so HelixCore's minimum API goes up to it). The giver sees exactly what an unanswered offer shows, and it counts as their open offer until it runs out, so nobody learns that they are ignored.
+- **`give` by a mod** skips the accept, never the limits, and is refused for a dead creature.
+- **A body that is out** while the owner changes stays out, still one body, and follows the new owner's rights from then on. Tested with a give during a call and during a change of world.
 
 "Tribe" has no code of its own: it is a group of whatever type a pack makes. A faction does not own creatures; its groups do. **[call]**
 
 ### A group as owner
 
 - New permission `CREATURES`. The leader always has it; a rank only where its pack lists it, so no existing pack gives it to anyone else by surprise.
-- Members see the group's creatures. `CREATURES` holders rename, call, send away and release them. A call brings the creature to the caller; it still has one body.
+- Members see the group's creatures. `CREATURES` holders rename, call, send away and release them. A call brings the creature to the caller; it still has one body. A release by a `CREATURES` holder takes two presses, and the group's leader gets a notice saying which creature was released and by whom.
 - Outsiders get "You have no such creature" and never learn a member from it (the `shows` rule).
 - Limit: 200 per group, a setting. Refused at the limit.
 - **Group ends:** the creature goes to its last leader. If that puts the leader over 30, it is kept, and nothing more can be adopted or accepted until they are under it. Nothing is deleted.
-- **A crash at that moment:** the group's end and each record are separate files, and the last leader is only remembered in memory. So the record also keeps `heir`, the leader as last saved, and on load a record of a group that is certainly gone (`GroupService.gone`) goes to the heir. A group that is only damaged or unread changes nothing.
+- **A crash at that moment:** the group's end and each record are separate files, and the last leader is only remembered in memory. So the record also keeps `heir`. When a group's leader changes, the records of its creatures follow, written off the world threads, and at load every record of a living group takes the current leader again. A record of a group that is certainly gone (`GroupService.gone`) goes to the heir. A group that is only damaged or unread changes nothing. Tested: the leader changes, a crash, the group is gone.
+- **The window that is left:** the new leader and the group's end both reach disk, and the server stops before the records' `heir` does. Then the creature goes to the leader before.
 - A member who leaves loses access; the creature stays with the group.
 
 ### Relationships
 
-A tie is `(kind, other)`, where other is a record or a player. `parent`, `child` and `partner` are built in; mods add `mymod:kind`. Each tie is **stored on one record only**, and the other direction is found in memory, where all records already are. So a tie is always one write and cannot half exist. A tie to a record that is gone is not shown and is dropped at the next save. **[call]**
+A tie is `(kind, other)`, where other is a record or a player. `parent`, `child` and `partner` are built in; mods add `mymod:kind`. Each tie is **stored on one record only**, and the other direction is found in memory, where all records already are. So a tie is always one write and cannot half exist. A tie to a record that was certainly released is not shown and is dropped at the next save. When the other record is damaged, unread or from a newer version, the tie is kept and shown as unknown, never dropped. A tie to a player is never dropped because that player is offline.
 
 In this step ties are set and removed through the API only. Players and admins see them as lines on the screen. No breeding, no effects.
 
@@ -290,12 +296,9 @@ Format 2 becomes 3: `group` and `heir` (instead of `owner`, never both), `ties`,
 - Whether admins may release an absent player's named summon. No such command.
 - Addon-registered creature kinds (`mymod:dragon`) are not part of this step.
 
-### Questions for the lead
+### Answered
 
-1. Named summons stay personal: agreed?
-2. Does giving need the other side's accept (proposed), or is it immediate?
-3. May a group give a creature back to a player? Proposed: not yet, so that a `CREATURES` holder cannot take the group's creatures for themselves.
-4. Ties through the API only in this step: enough?
+Named summons stay personal; giving needs the other side's accept; a group does not give a creature back to a player (admins can move it); ties through the API only in this step.
 
 ## Open questions for the owner, for the pets design
 
