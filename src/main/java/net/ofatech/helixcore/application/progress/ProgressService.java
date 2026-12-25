@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
@@ -239,12 +240,13 @@ public final class ProgressService implements ProgressApi {
                 }
             }
         }
-        Result<SkillTree.State> bought = buying(player, treeId, nodeId, asked(player));
+        SkillTree tree = treeId == null ? null : trees.get(treeId);
+        if (tree == null) {
+            return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
+        }
+        Result<SkillTree.State> bought = pay(player, tree, nodeId, asked(player), bag == null ? List.of() : items);
         if (!bought.isSuccess()) {
             return bought;
-        }
-        if (bag != null) {
-            items.forEach(item -> bag.take(player, item.itemId(), item.count()));
         }
         settle(player);
         return Result.success(skills(player));
@@ -275,33 +277,65 @@ public final class ProgressService implements ProgressApi {
                 trees().stream().flatMap(tree -> tree.nodes().stream()).flatMap(node -> node.needs().stream()));
     }
 
-    private synchronized Result<SkillTree.State> buying(
-            PlayerId player, String treeId, String nodeId, Requirement.Facts who) {
-        SkillTree tree = treeId == null ? null : trees.get(treeId);
-        if (tree == null) {
-            return Result.failure(Error.notFound("Skills.UnknownTree", "There is no skill tree " + treeId + "."));
-        }
-        Result<SkillTree.State> bought = take(player, tree, nodeId, who);
-        if (bought.isSuccess()) {
-            syncSkills(player);
-        }
-        return bought;
-    }
-
-    // Buys one node and pays its energy price; the caller settles the gates and gives what was bought.
-    private Result<SkillTree.State> take(PlayerId player, SkillTree tree, String nodeId, Requirement.Facts who) {
-        Result<SkillTree.State> bought = tree.buy(nodeId, skills(player), who);
-        if (!bought.isSuccess()) {
-            return bought;
+    /**
+     * Buys one node: its energy and items are taken without the lock, as taking them waits for the player's world;
+     * the node is then bought as the player's skills are by then, and everything goes back if it no longer can be.
+     * The caller settles the gates.
+     */
+    private Result<SkillTree.State> pay(
+            PlayerId player,
+            SkillTree tree,
+            String nodeId,
+            Requirement.Facts who,
+            List<net.ofatech.helixcore.domain.model.ability.ItemCost> items) {
+        synchronized (this) {
+            Result<SkillTree.State> possible = tree.buy(nodeId, skills(player), who);
+            if (!possible.isSuccess()) {
+                return possible;
+            }
+            if (!buyers.add(player)) {
+                return Result.failure(Error.conflict("Skills.Busy", "Your last purchase is still being made."));
+            }
         }
         var price = tree.node(nodeId).flatMap(SkillTree.Node::price).orElse(null);
-        if (price != null && !wallet.spend(player, price.resource(), price.amount())) {
-            return Result.failure(Error.conflict(
-                    "Skills.CannotAfford", "That costs " + (long) price.amount() + " " + price.resource() + "."));
+        boolean paid = false;
+        boolean taken = false;
+        boolean kept = false;
+        try {
+            paid = price == null || wallet.spend(player, price.resource(), price.amount());
+            if (!paid) {
+                return Result.failure(Error.conflict(
+                        "Skills.CannotAfford", "That costs " + (long) price.amount() + " " + price.resource() + "."));
+            }
+            taken = items.isEmpty() || inventory.takeAll(player, items);
+            if (!taken) {
+                return Result.failure(Error.conflict("Skills.MissingItems", "That needs items you no longer have."));
+            }
+            synchronized (this) {
+                Result<SkillTree.State> bought = tree.bought(nodeId, skills(player), who);
+                if (bought.isSuccess()) {
+                    saveSkills(player, bought.value());
+                    kept = true;
+                    syncSkills(player);
+                }
+                return bought;
+            }
+        } finally {
+            if (!kept) {
+                if (paid && price != null) {
+                    wallet.spend(player, price.resource(), -price.amount());
+                }
+                if (taken && !items.isEmpty()) {
+                    inventory.giveAll(player, items);
+                }
+            }
+            synchronized (this) {
+                buyers.remove(player);
+            }
         }
-        saveSkills(player, bought.value());
-        return bought;
     }
+
+    private final Set<PlayerId> buyers = new java.util.HashSet<>();
 
     /**
      * Buys every gate that can be bought now, and the gates those open. Gates are nodes that buy themselves, so
@@ -314,7 +348,7 @@ public final class ProgressService implements ProgressApi {
         }
     }
 
-    private synchronized boolean settle(PlayerId player, Requirement.Facts who) {
+    private boolean settle(PlayerId player, Requirement.Facts who) {
         boolean bought = false;
         // A gate can open another; the number of nodes bounds the rounds.
         for (int round = 0; round < 64; round++) {
@@ -323,7 +357,7 @@ public final class ProgressService implements ProgressApi {
                 for (SkillTree.Node node : tree.nodes()) {
                     if (node.auto()
                             && tree.rank(skills(player), node.id()) == 0
-                            && take(player, tree, node.id(), who).isSuccess()) {
+                            && pay(player, tree, node.id(), who, List.of()).isSuccess()) {
                         again = true;
                     }
                 }
@@ -332,9 +366,6 @@ public final class ProgressService implements ProgressApi {
                 break;
             }
             bought = true;
-        }
-        if (bought) {
-            syncSkills(player);
         }
         return bought;
     }

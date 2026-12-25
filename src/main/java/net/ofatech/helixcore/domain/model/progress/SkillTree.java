@@ -438,6 +438,15 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
      *     {@code Skills.Requirement}, {@code Skills.NotEnoughPoints} or {@code Skills.NotEnoughEnergy}
      */
     public Result<State> buy(String nodeId, State state, Requirement.Facts facts) {
+        return buy(nodeId, state, facts, false);
+    }
+
+    /** As {@link #buy}, for a node whose price was already taken. */
+    public Result<State> bought(String nodeId, State state, Requirement.Facts facts) {
+        return buy(nodeId, state, facts, true);
+    }
+
+    private Result<State> buy(String nodeId, State state, Requirement.Facts facts, boolean paid) {
         Optional<Node> found = node(nodeId).filter(node -> shown(state, node));
         if (found.isEmpty()) {
             return Result.failure(Error.notFound("Skills.UnknownNode", "Tree " + id + " has no node " + nodeId + "."));
@@ -471,7 +480,8 @@ public record SkillTree(String id, String name, List<Node> nodes, String ability
                     "Skills.NotEnoughPoints",
                     node.name() + " costs " + node.cost() + " skill points; you have " + state.points() + "."));
         }
-        if (node.price().isPresent()
+        if (!paid
+                && node.price().isPresent()
                 && facts.energy(node.price().get().resource())
                         < node.price().get().amount()) {
             Cost price = node.price().get();

@@ -283,16 +283,10 @@ public final class AbilityService implements AbilitiesApi {
                 }
             }
         }
-        Result<AbilityUse> used = spend(player, abilityId);
-        if (pays && used.isSuccess() && used.value().kind() != AbilityUse.Kind.CHARGING) {
-            for (ItemCost item : priced.items()) {
-                inventory.take(player, item.itemId(), item.count());
-            }
-        }
-        return used;
+        return spend(player, abilityId, pays ? priced.items() : List.of());
     }
 
-    private Result<AbilityUse> spend(PlayerId player, String abilityId) {
+    private Result<AbilityUse> spend(PlayerId player, String abilityId, List<ItemCost> items) {
         Result<Ability> known = known(abilityId);
         if (!known.isSuccess()) {
             return Result.failure(known.error());
@@ -366,18 +360,20 @@ public final class AbilityService implements AbilitiesApi {
                 }
                 return result;
             }
-            if (result.value().spent().isEmpty()) {
+            if (result.value().spent().isEmpty() && items.isEmpty()) {
                 return used(player, session, ability, result.value(), now);
             }
-            due = result.value().spent().get();
+            due = result.value().spent().orElse(null);
             session.paying = true;
         }
         // Without the lock: the charge waits for the player's world, and that world may want this session.
         boolean paid = false;
+        boolean taken = false;
         try {
-            paid = energy.spend(player, due.resource(), due.amount());
+            paid = due == null || energy.spend(player, due.resource(), due.amount());
+            taken = paid && (items.isEmpty() || inventory.takeAll(player, items));
         } finally {
-            if (!paid) {
+            if (!taken) {
                 synchronized (session) {
                     session.paying = false;
                 }
@@ -392,20 +388,39 @@ public final class AbilityService implements AbilitiesApi {
                         "Ability.NotEnoughEnergy",
                         ability.id() + " needs " + due.amount() + " " + due.resource() + "."));
             }
+            if (!taken) {
+                session.inputs = List.of();
+                listeners.forEach(listener -> listener.accept(player));
+            }
             session.paying = false;
             // Read again: what changed meanwhile, such as the mode, is kept.
-            if (sessions.get(player) == session && session.owns(ability.id())) {
+            if (taken && sessions.get(player) == session && session.owns(ability.id())) {
                 Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
                 if (result.isSuccess()) {
                     return used(player, session, ability, result.value(), now);
                 }
             }
         }
-        boolean back = energy.spend(player, due.resource(), -due.amount());
-        log.accept(player.value() + " paid " + due.amount() + " " + due.resource() + " for " + ability.id()
-                + ", which could not be used after all; it "
-                + (back ? "was given back." : "could not be given back."));
+        giveBack(player, ability, due, taken ? items : List.of());
+        if (!taken) {
+            return Result.failure(
+                    Error.conflict("Ability.MissingItems", ability.displayName() + " needs items you no longer have."));
+        }
         return Result.failure(Error.conflict("Ability.Interrupted", ability.displayName() + " was interrupted."));
+    }
+
+    // For a use that was paid and did not happen.
+    private void giveBack(PlayerId player, Ability ability, Cost due, List<ItemCost> items) {
+        if (due != null) {
+            boolean back = energy.spend(player, due.resource(), -due.amount());
+            log.accept(player.value() + " paid " + due.amount() + " " + due.resource() + " for " + ability.id()
+                    + ", which could not be used after all; it "
+                    + (back ? "was given back." : "could not be given back."));
+        }
+        if (!items.isEmpty() && !inventory.giveAll(player, items)) {
+            log.accept(player.value() + " lost " + items + ", taken for " + ability.id()
+                    + ", which could not be used after all.");
+        }
     }
 
     // What this press does to an instance. Energy is left to the charge.

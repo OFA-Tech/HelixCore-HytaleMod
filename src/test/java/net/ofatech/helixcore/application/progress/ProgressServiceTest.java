@@ -308,4 +308,61 @@ class ProgressServiceTest {
         assertThat(progress.skills(ANA)).isEqualTo(SkillTree.State.EMPTY);
         assertThat(saves.all()).contains("[broken");
     }
+
+    @Test
+    void anUnpaidNodeLeavesEverythingAsItWasAndNoChargeWaitsUnderTheLock() {
+        double[] gold = {8};
+        boolean[] refuses = {false};
+        java.util.List<Boolean> locked = new java.util.ArrayList<>();
+        progress.wallet(new net.ofatech.helixcore.domain.ports.Energy() {
+            @Override
+            public double available(PlayerId player, String resource) {
+                return gold[0];
+            }
+
+            @Override
+            public boolean spend(PlayerId player, String resource, double amount) {
+                locked.add(Thread.holdsLock(progress));
+                if (refuses[0]) {
+                    return false;
+                }
+                gold[0] -= amount;
+                return true;
+            }
+        });
+        progress.register(new net.ofatech.helixcore.domain.model.progress.SkillTree(
+                "demo:paid",
+                "Paid",
+                java.util.List.of(
+                        new net.ofatech.helixcore.domain.model.progress.SkillTree.Node(
+                                        "node", "Node", 0, java.util.Set.of(), java.util.List.of())
+                                .withPrice(new net.ofatech.helixcore.domain.model.ability.Cost("gold", 5)),
+                        new net.ofatech.helixcore.domain.model.progress.SkillTree.Node(
+                                        "gate", "Gate", 0, java.util.Set.of(), java.util.List.of())
+                                .asGate()
+                                .withPrice(new net.ofatech.helixcore.domain.model.ability.Cost("gold", 1)))));
+        progress.requirements(player -> (net.ofatech.helixcore.domain.model.progress.Requirement.Facts)
+                java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.domain.model.progress.Requirement.Facts.class},
+                        (proxy, method, args) -> method.getName().equals("energy")
+                                ? 100.0
+                                : java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args)));
+        refuses[0] = true;
+        assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.CannotAfford");
+        assertThat(progress.skills(ANA).bought()).isEmpty();
+        refuses[0] = false;
+        progress.inventory(net.ofatech.helixcore.application.SlippedItems.bag());
+        progress.price(
+                "demo:paid",
+                "node",
+                java.util.List.of(new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 1)));
+        progress.settle(ANA);
+        double before = gold[0];
+
+        assertThat(progress.buy(ANA, "demo:paid", "node").error().code()).isEqualTo("Skills.MissingItems");
+        assertThat(gold[0]).isEqualTo(before);
+        assertThat(progress.skills(ANA).bought()).noneMatch(key -> key.endsWith("node"));
+        assertThat(locked).isNotEmpty().containsOnly(false);
+    }
 }

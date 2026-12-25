@@ -105,8 +105,9 @@ public final class RiteService implements RitesApi {
                 return rite.name() + " asks for " + offering.count() + " " + offering.itemId() + ".";
             }
         }
-        for (ItemCost offering : rite.offerings()) {
-            items.take(player, offering.itemId(), offering.count());
+        if (!rite.offerings().isEmpty() && !items.takeAll(player, rite.offerings())) {
+            ItemCost first = rite.offerings().getFirst();
+            return rite.name() + " asks for " + first.count() + " " + first.itemId() + ".";
         }
         if (!rite.cooldown().isZero()) {
             ready.put(key, now + rite.cooldown().toMillis());

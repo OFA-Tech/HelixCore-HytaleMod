@@ -427,6 +427,34 @@ class AbilityServiceTest {
         assertThat(abilities.mode(ANA, "demo:beam")).isEqualTo("Chain");
     }
 
+    @Test
+    void itemsThatCannotBeTakenRefuseTheUseAndGiveTheEnergyBack() {
+        abilities.inventory(net.ofatech.helixcore.application.SlippedItems.bag());
+        java.util.List<String> ran = new java.util.ArrayList<>();
+        abilities.register(new Ability("demo:offering", Activation.PRESS) {
+            @Override
+            public Optional<net.ofatech.helixcore.domain.model.ability.Cost> cost() {
+                return Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("mana", 5));
+            }
+
+            @Override
+            public List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+                return List.of(new net.ofatech.helixcore.domain.model.ability.ItemCost("bone", 1));
+            }
+
+            @Override
+            public void onUse(PlayerId player, net.ofatech.helixcore.domain.model.ability.AbilityUse use) {
+                ran.add("ran");
+            }
+        });
+        abilities.grant(ANA, "demo:offering");
+        energy.amounts.put("mana", 8.0);
+
+        assertThat(abilities.use(ANA, "demo:offering").error().code()).isEqualTo("Ability.MissingItems");
+        assertThat(energy.amounts.get("mana")).isEqualTo(8.0);
+        assertThat(ran).isEmpty();
+    }
+
     private static final class FakeEnergy implements Energy {
 
         final Map<String, Double> amounts = new HashMap<>();

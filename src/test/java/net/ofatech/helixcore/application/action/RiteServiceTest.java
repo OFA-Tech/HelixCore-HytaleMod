@@ -52,6 +52,36 @@ class RiteServiceTest {
         }
     };
 
+    private boolean slipped;
+
+    @Test
+    void offeringsThatCannotBeTakenLeaveTheRiteUnworked() {
+        RiteService rites = new RiteService(
+                TestTables.fresh(),
+                items,
+                facts,
+                (player, actions) -> happened.add("did"),
+                (player, signal) -> happened.add(signal),
+                clock);
+        rites.register(new Rite(
+                "pillar",
+                "Stone Pillar",
+                "Chalk",
+                List.of(),
+                List.of(),
+                List.of(new ItemCost("stone", 2)),
+                Optional.empty(),
+                Duration.ofSeconds(30),
+                List.of(new Action.Xp(10))));
+        bag.put("stone", 2);
+        slipped = true;
+
+        assertThat(rites.use(ANA, "Chalk", this::at)).isEqualTo("Stone Pillar asks for 2 stone.");
+        assertThat(happened).isEmpty();
+        slipped = false;
+        assertThat(rites.use(ANA, "Chalk", this::at)).isEqualTo("You work Stone Pillar.");
+    }
+
     private final PlayerItems items = new PlayerItems() {
         @Override
         public java.util.Set<String> worn(PlayerId player) {
@@ -90,6 +120,9 @@ class RiteServiceTest {
 
         @Override
         public boolean take(PlayerId player, String itemId, int count) {
+            if (slipped) {
+                return false;
+            }
             bag.merge(itemId, -count, Integer::sum);
             return true;
         }

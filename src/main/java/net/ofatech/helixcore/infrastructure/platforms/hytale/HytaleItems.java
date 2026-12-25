@@ -6,11 +6,16 @@ import com.hypixel.hytale.server.core.inventory.InventoryComponent;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.PlayerItems;
 import org.bson.BsonDocument;
@@ -153,36 +158,73 @@ public final class HytaleItems implements PlayerItems {
 
     @Override
     public boolean take(PlayerId player, String itemId, int count) {
+        return takeAll(player, List.of(new ItemCost(itemId, count)));
+    }
+
+    @Override
+    public boolean takeAll(PlayerId player, List<ItemCost> items) {
+        // One task on the player's world, so nothing moves between the count and the take.
         return HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
                     try {
                         ItemContainer all =
                                 InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                        // Slot by slot, matched as count() matches: an item that carries something written on
-                        // it, such as the day it began to age, is still the item.
-                        int found = 0;
+                        Map<String, Integer> wanted = new HashMap<>();
+                        items.forEach(item ->
+                                wanted.merge(item.itemId().toLowerCase(Locale.ROOT), item.count(), Integer::sum));
+                        Map<String, Integer> found = new HashMap<>();
                         for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
                             ItemStack stack = all.getItemStack(slot);
-                            if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
-                                found += stack.getQuantity();
+                            if (!ItemStack.isEmpty(stack)) {
+                                found.merge(
+                                        stack.getItemId().toLowerCase(Locale.ROOT), stack.getQuantity(), Integer::sum);
                             }
                         }
-                        if (all == null || found < count) {
+                        if (all == null
+                                || wanted.entrySet().stream()
+                                        .anyMatch(item -> found.getOrDefault(item.getKey(), 0) < item.getValue())) {
                             return false;
                         }
-                        int left = count;
-                        for (short slot = 0; left > 0 && slot < all.getCapacity(); slot++) {
+                        for (short slot = 0; slot < all.getCapacity(); slot++) {
                             ItemStack stack = all.getItemStack(slot);
-                            if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
-                                int here = Math.min(left, stack.getQuantity());
+                            if (ItemStack.isEmpty(stack)) {
+                                continue;
+                            }
+                            String id = stack.getItemId().toLowerCase(Locale.ROOT);
+                            int here = Math.min(wanted.getOrDefault(id, 0), stack.getQuantity());
+                            if (here > 0) {
                                 all.removeItemStackFromSlot(slot, here);
-                                left -= here;
+                                wanted.merge(id, -here, Integer::sum);
                             }
                         }
-                        return left == 0;
+                        return wanted.values().stream().allMatch(left -> left == 0);
                     } catch (RuntimeException e) {
-                        errors.accept("Could not take " + count + " " + itemId + " from " + playerRef.getUsername(), e);
+                        errors.accept("Could not take " + items + " from " + playerRef.getUsername(), e);
+                        return false;
+                    }
+                },
+                false);
+    }
+
+    @Override
+    public boolean giveAll(PlayerId player, List<ItemCost> items) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    try {
+                        ItemContainer inventory =
+                                InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
+                        boolean all = inventory != null;
+                        for (ItemCost item : items) {
+                            ItemStack stack = new ItemStack(item.itemId(), item.count());
+                            all = all
+                                    && inventory.canAddItemStack(stack)
+                                    && inventory.addItemStack(stack).succeeded();
+                        }
+                        return all;
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not give " + items + " to " + playerRef.getUsername(), e);
                         return false;
                     }
                 },
