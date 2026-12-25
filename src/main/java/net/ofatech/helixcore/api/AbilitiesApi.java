@@ -99,7 +99,8 @@ public interface AbilitiesApi {
      * @return the use, or {@code Ability.Unknown}, {@code Ability.NotOwned}, {@code Ability.Refused},
      *     {@code Ability.OnCooldown}, {@code Ability.NotEnoughEnergy}, {@code Ability.MissingItems},
      *     {@code Ability.Busy} while their last ability is still being paid for, or {@code Ability.Interrupted}
-     *     when the player left or lost the ability while it was being paid for
+     *     when the player left or lost the ability, or its mode or mastery changed, while it was on its way, or
+     *     {@code Ability.Failed} when the ability could not say its own cost or other facts; nothing is paid
      */
     Result<AbilityUse> use(PlayerId player, String abilityId);
 

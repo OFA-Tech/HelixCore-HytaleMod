@@ -30,11 +30,34 @@ public final class AbilityRules {
      */
     public static Result<AbilityUse> use(
             Ability ability, AbilityInstance instance, double energy, Instant now, Optional<Cost> cost) {
+        return use(
+                ability.id(),
+                ability.activation(),
+                instance,
+                energy,
+                now,
+                cost,
+                ability.cooldown(instance),
+                ability.dailyUses(),
+                ability.maxMastery());
+    }
+
+    /** As above, with what the ability says about itself already asked, for a caller that holds a lock. */
+    public static Result<AbilityUse> use(
+            String id,
+            Activation activation,
+            AbilityInstance instance,
+            double energy,
+            Instant now,
+            Optional<Cost> cost,
+            java.time.Duration cooldown,
+            int limit,
+            double maxMastery) {
         if (instance.toggled()) {
             // Turning off is always allowed, so a player without energy is never stuck with a toggle on.
             AbilityInstance off = new AbilityInstance(
                     instance.mastery(),
-                    now.plus(ability.cooldown(instance)),
+                    now.plus(cooldown),
                     false,
                     instance.mode(),
                     instance.usesDay(),
@@ -42,28 +65,26 @@ public final class AbilityRules {
             return Result.success(new AbilityUse(off, AbilityUse.Kind.TOGGLED_OFF, Optional.empty()));
         }
         if (now.isBefore(instance.cooldownUntil())) {
-            return Result.failure(Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+            return Result.failure(Error.conflict("Ability.OnCooldown", id + " is on cooldown."));
         }
         long day = Math.floorDiv(now.getEpochSecond(), 86_400L);
-        int limit = ability.dailyUses();
         if (limit > 0 && instance.usesOn(day) >= limit) {
             return Result.failure(
-                    Error.conflict("Ability.DailyLimit", ability.id() + " can be used " + limit + " time(s) a day."));
+                    Error.conflict("Ability.DailyLimit", id + " can be used " + limit + " time(s) a day."));
         }
         if (cost.isPresent() && energy < cost.get().amount()) {
             return Result.failure(Error.conflict(
                     "Ability.NotEnoughEnergy",
-                    ability.id() + " needs " + cost.get().amount() + " "
-                            + cost.get().resource() + "."));
+                    id + " needs " + cost.get().amount() + " " + cost.get().resource() + "."));
         }
-        double mastery = Math.min(ability.maxMastery(), instance.mastery() + 1);
-        boolean toggle = ability.activation() == Activation.TOGGLE;
+        double mastery = Math.min(maxMastery, instance.mastery() + 1);
+        boolean toggle = activation == Activation.TOGGLE;
         // Uses are only counted for an ability that has a limit, so the others keep the state they had.
         long usesDay = limit > 0 ? day : instance.usesDay();
         int uses = limit > 0 ? instance.usesOn(day) + 1 : instance.uses();
         AbilityInstance used = new AbilityInstance(
                 mastery,
-                toggle ? instance.cooldownUntil() : now.plus(ability.cooldown(instance)),
+                toggle ? instance.cooldownUntil() : now.plus(cooldown),
                 toggle,
                 instance.mode(),
                 usesDay,

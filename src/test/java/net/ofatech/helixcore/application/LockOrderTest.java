@@ -139,6 +139,106 @@ class LockOrderTest {
     }
 
     @Test
+    void anAbilitysGettersAreReadWithNoLock() {
+        for (Activation activation : Activation.values()) {
+            String id = "demo:" + activation.name().toLowerCase(java.util.Locale.ROOT);
+            abilities.register(noting(id, activation));
+            abilities.grant(ANA, id);
+            abilities.nextMode(ANA, id);
+            abilities.use(ANA, id);
+            abilities.use(ANA, id);
+        }
+
+        Locks.assertNone(broken);
+    }
+
+    private Ability noting(String id, Activation activation) {
+        return new Ability(id, activation) {
+            @Override
+            public String displayName() {
+                Locks.note(broken, "displayName");
+                return "Noting";
+            }
+
+            @Override
+            public List<net.ofatech.helixcore.domain.model.ability.ItemCost> items() {
+                Locks.note(broken, "items");
+                return List.of();
+            }
+
+            @Override
+            public String category() {
+                Locks.note(broken, "category");
+                return "Demo";
+            }
+
+            @Override
+            public net.ofatech.helixcore.domain.model.ability.Charge charge() {
+                Locks.note(broken, "charge");
+                return super.charge();
+            }
+
+            @Override
+            public List<String> modes() {
+                Locks.note(broken, "modes");
+                return List.of("a", "b");
+            }
+
+            @Override
+            public int dailyUses() {
+                Locks.note(broken, "dailyUses");
+                return 9;
+            }
+
+            @Override
+            public java.time.Duration cooldown(net.ofatech.helixcore.domain.model.ability.AbilityInstance instance) {
+                Locks.note(broken, "cooldown");
+                return java.time.Duration.ZERO;
+            }
+
+            @Override
+            public Optional<net.ofatech.helixcore.domain.model.ability.Cost> cost() {
+                Locks.note(broken, "cost");
+                return Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("mana", 1));
+            }
+
+            @Override
+            public double maxMastery() {
+                Locks.note(broken, "maxMastery");
+                return 5;
+            }
+        };
+    }
+
+    @Test
+    void aGetterThatThrowsRefusesTheUseIsLoggedAndCostsNothing() {
+        List<String> log = new ArrayList<>();
+        List<Object> spent = new ArrayList<>();
+        AbilityService service = new AbilityService(
+                TestTables.fresh(),
+                abilityStore(),
+                (Energy) Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[] {Energy.class}, (proxy, method, args) -> {
+                            spent.add(method.getName());
+                            return method.getReturnType() == boolean.class ? true : 0.0;
+                        }),
+                Clock.systemUTC());
+        service.log(log::add);
+        service.register(new Ability("demo:broken", Activation.PRESS) {
+            @Override
+            public Optional<net.ofatech.helixcore.domain.model.ability.Cost> cost() {
+                throw new IllegalStateException("no price");
+            }
+        });
+        service.grant(ANA, "demo:broken");
+
+        assertThat(service.use(ANA, "demo:broken").error().code()).isEqualTo("Ability.Failed");
+
+        assertThat(spent).isEmpty();
+        assertThat(log).singleElement().asString().contains("demo:broken", "no price");
+    }
+
+    @Test
     void progressGivesPowersWithNoLock() {
         progress.register(new SkillTree(
                 "demo:tree", "Tree", List.of(new SkillTree.Node("root", "Root", 1, Set.of(), List.of()))));

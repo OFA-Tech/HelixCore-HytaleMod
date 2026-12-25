@@ -286,13 +286,21 @@ public final class AbilityService implements AbilitiesApi {
     public Result<AbilityUse> use(PlayerId player, String abilityId) {
         // The inventory is asked outside the session lock: asking waits for the player's world, and that world
         // may be waiting for this session.
-        Ability priced = abilityId == null ? null : abilities.get(abilityId);
+        Result<Ability> known = known(abilityId);
+        if (!known.isSuccess()) {
+            return Result.failure(known.error());
+        }
+        Ability priced = known.value();
+        Rules rules;
+        try {
+            rules = rules(priced, of(player).instance(priced.id()));
+        } catch (RuntimeException | LinkageError e) {
+            log.accept(priced.id() + " could not be read while " + player.value() + " used it: " + e.getMessage());
+            return Result.failure(Error.conflict("Ability.Failed", priced.id() + " failed."));
+        }
         // Only to say early what is missing; whether this press pays is decided under the session's lock.
-        boolean pays = priced != null
-                && !priced.items().isEmpty()
-                && !of(player).instance(priced.id()).toggled();
-        if (pays) {
-            for (ItemCost item : priced.items()) {
+        if (!rules.items().isEmpty() && !rules.seen().toggled()) {
+            for (ItemCost item : rules.items()) {
                 if (inventory.count(player, item.itemId()) < item.count()) {
                     Session session = session(player);
                     synchronized (session) {
@@ -302,19 +310,44 @@ public final class AbilityService implements AbilitiesApi {
                     listeners.forEach(listener -> listener.accept(player));
                     return Result.failure(Error.conflict(
                             "Ability.MissingItems",
-                            priced.displayName() + " needs " + item.count() + " " + item.itemId() + "."));
+                            rules.name() + " needs " + item.count() + " " + item.itemId() + "."));
                 }
             }
         }
-        return spend(player, abilityId);
+        return spend(player, priced, rules);
     }
 
-    private Result<AbilityUse> spend(PlayerId player, String abilityId) {
-        Result<Ability> known = known(abilityId);
-        if (!known.isSuccess()) {
-            return Result.failure(known.error());
-        }
-        Ability ability = known.value();
+    /**
+     * What another mod's ability says about itself, read once before the session's lock: its getters are that
+     * mod's code.
+     *
+     * @param seen the instance the cooldown was asked for
+     */
+    private record Rules(
+            AbilityInstance seen,
+            String name,
+            String category,
+            Optional<Cost> cost,
+            Charge charge,
+            List<ItemCost> items,
+            Duration cooldown,
+            int dailyUses,
+            double maxMastery) {}
+
+    private static Rules rules(Ability ability, AbilityInstance seen) {
+        return new Rules(
+                seen,
+                ability.displayName(),
+                ability.category(),
+                ability.cost(),
+                ability.activation() == Activation.CHARGE ? ability.charge() : null,
+                List.copyOf(ability.items()),
+                ability.cooldown(seen),
+                ability.dailyUses(),
+                ability.maxMastery());
+    }
+
+    private Result<AbilityUse> spend(PlayerId player, Ability ability, Rules rules) {
         Session session = session(player);
         boolean on;
         synchronized (session) {
@@ -327,7 +360,7 @@ public final class AbilityService implements AbilitiesApi {
             on = session.saved.instance(ability.id()).toggled();
         }
         // Other mods' checks and the traits are asked with no lock held: they may want another service's lock.
-        double haste = haste(player, ability);
+        double haste = haste(player, rules.category());
         if (!on) {
             for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
                 Optional<String> reason = check.apply(player, ability);
@@ -355,11 +388,17 @@ public final class AbilityService implements AbilitiesApi {
                 }
                 // Seen as switching off, so nothing was checked: it must not switch on instead.
                 if (on && !session.saved.instance(ability.id()).toggled()) {
-                    return Result.failure(
-                            Error.conflict("Ability.Interrupted", ability.displayName() + " was interrupted."));
+                    return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
+                }
+                AbilityInstance current = session.saved.instance(ability.id());
+                // The cooldown was asked for another mode or mastery.
+                if (current.mastery() != rules.seen().mastery()
+                        || !java.util.Objects.equals(
+                                current.mode(), rules.seen().mode())) {
+                    return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
                 }
                 now = clock.instant();
-                Optional<Cost> cost = ability.cost();
+                Optional<Cost> cost = rules.cost();
                 boolean charges = ability.activation() == Activation.CHARGE;
                 double charged = 0;
                 int tier = 0;
@@ -379,7 +418,7 @@ public final class AbilityService implements AbilitiesApi {
                         after.add(() -> ability.onUse(player, started));
                         return Result.success(started);
                     }
-                    Charge charge = ability.charge();
+                    Charge charge = rules.charge();
                     charged = Duration.between(since, now).toMillis() / 1000.0;
                     String failed = charge.cancelAfter() > 0 && charged > charge.cancelAfter()
                             ? "Ability.ChargeLost"
@@ -389,14 +428,14 @@ public final class AbilityService implements AbilitiesApi {
                         after.add(() -> changed(player));
                         return Result.failure(Error.conflict(
                                 failed,
-                                ability.displayName()
+                                rules.name()
                                         + (failed.endsWith("Lost") ? " was held too long." : " was let go too soon.")));
                     }
                     tier = charge.tier(charged);
                     double times = charge.tiers().get(tier).costTimes();
                     cost = cost.map(base -> new Cost(base.resource(), base.amount() * times));
                 }
-                attempt = priced(ability, now, cost, charges, charged, tier);
+                attempt = priced(ability, rules, now, cost, charges, charged, tier);
                 Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
                 if (!result.isSuccess()) {
                     // A refused press is not an input, so it cannot complete or continue a combo.
@@ -406,7 +445,7 @@ public final class AbilityService implements AbilitiesApi {
                     }
                     return result;
                 }
-                items = session.saved.instance(ability.id()).toggled() ? List.of() : ability.items();
+                items = session.saved.instance(ability.id()).toggled() ? List.of() : rules.items();
                 if (result.value().spent().isEmpty() && items.isEmpty()) {
                     return used(player, session, ability, result.value(), now, haste, after);
                 }
@@ -464,9 +503,9 @@ public final class AbilityService implements AbilitiesApi {
         giveBack(player, ability, due, taken ? items : List.of());
         if (!taken) {
             return Result.failure(
-                    Error.conflict("Ability.MissingItems", ability.displayName() + " needs items you no longer have."));
+                    Error.conflict("Ability.MissingItems", rules.name() + " needs items you no longer have."));
         }
-        return Result.failure(Error.conflict("Ability.Interrupted", ability.displayName() + " was interrupted."));
+        return Result.failure(Error.conflict("Ability.Interrupted", rules.name() + " was interrupted."));
     }
 
     // For a use that was paid and did not happen.
@@ -480,9 +519,18 @@ public final class AbilityService implements AbilitiesApi {
 
     // What this press does to an instance. Energy is left to the charge.
     private static Function<AbilityInstance, Result<AbilityUse>> priced(
-            Ability ability, Instant now, Optional<Cost> cost, boolean charges, double charged, int tier) {
+            Ability ability, Rules rules, Instant now, Optional<Cost> cost, boolean charges, double charged, int tier) {
         return instance -> {
-            Result<AbilityUse> result = AbilityRules.use(ability, instance, Double.MAX_VALUE, now, cost);
+            Result<AbilityUse> result = AbilityRules.use(
+                    ability.id(),
+                    ability.activation(),
+                    instance,
+                    Double.MAX_VALUE,
+                    now,
+                    cost,
+                    rules.cooldown(),
+                    rules.dailyUses(),
+                    rules.maxMastery());
             return charges && result.isSuccess()
                     ? Result.success(new AbilityUse(
                             result.value().instance(),
@@ -585,19 +633,28 @@ public final class AbilityService implements AbilitiesApi {
     public Result<String> nextMode(PlayerId player, String abilityId) {
         return known(abilityId).flatMap(ability -> {
             Session session = session(player);
+            List<String> modes;
+            String name;
+            try {
+                modes = List.copyOf(ability.modes());
+                name = ability.displayName();
+            } catch (RuntimeException | LinkageError e) {
+                log.accept(ability.id() + " could not be read: " + e.getMessage());
+                return Result.failure(Error.conflict("Ability.Failed", ability.id() + " failed."));
+            }
             List<Runnable> after = new ArrayList<>();
             try {
                 synchronized (session) {
                     if (!session.owns(ability.id())) {
                         return Result.failure(notOwned(ability));
                     }
-                    List<String> modes = ability.modes();
                     if (modes.isEmpty()) {
-                        return Result.failure(
-                                Error.conflict("Ability.NoModes", ability.displayName() + " has only one mode."));
+                        return Result.failure(Error.conflict("Ability.NoModes", name + " has only one mode."));
                     }
                     AbilityInstance instance = session.saved.instance(ability.id());
-                    String next = modes.get((modes.indexOf(ability.mode(instance)) + 1) % modes.size());
+                    // A mode the ability no longer has counts as its first.
+                    int at = Math.max(0, modes.indexOf(instance.mode()));
+                    String next = modes.get((at + 1) % modes.size());
                     change(player, session, session.saved.withInstance(ability.id(), instance.withMode(next)), after);
                     return Result.success(next);
                 }
@@ -695,8 +752,8 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     // How much the player's haste shortens cooldowns in the ability's category.
-    private double haste(PlayerId player, Ability ability) {
-        String trait = HASTE + ability.category().toLowerCase(java.util.Locale.ROOT);
+    private double haste(PlayerId player, String category) {
+        String trait = HASTE + category.toLowerCase(java.util.Locale.ROOT);
         return Math.max(0, Math.min(0.9, traits.applyAsDouble(player, trait)));
     }
 
