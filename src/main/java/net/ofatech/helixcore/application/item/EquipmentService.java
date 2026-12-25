@@ -25,6 +25,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
@@ -94,31 +95,48 @@ public final class EquipmentService implements ItemsApi {
         Optional<String> held = items.held(player);
         var upgrade = held.map(upgrades::get).orElse(null);
         if (upgrade == null || levels == null || energy == null) {
-            return "What you hold cannot be made better.";
+            return Refusals.said(
+                    player, Text.key("helixcore.answer.cannot_improve", "What you hold cannot be made better."));
         }
         String itemId = upgrade.itemId();
         // Asked and taken outside the lock: each waits for the player's world.
         int next = level(player, itemId) + 1;
         if (next > upgrade.levels()) {
-            return itemId + " is as good as it gets.";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.best_already", "{item} is as good as it gets.")
+                            .with("item", itemId));
         }
         if (upgrade.price().isPresent()
                 && energy.available(player, upgrade.price().get().resource())
                         < upgrade.price().get().amount() * next) {
-            return "Level " + next + " costs "
-                    + (long) (upgrade.price().get().amount() * next) + " "
-                    + upgrade.price().get().resource() + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.level_costs", "Level {level} costs {amount} {resource}.")
+                            .with(
+                                    "level",
+                                    next,
+                                    "amount",
+                                    (long) (upgrade.price().get().amount() * next),
+                                    "resource",
+                                    upgrade.price().get().resource()));
         }
         for (var cost : upgrade.items()) {
             if (items.count(player, cost.itemId()) < cost.count() * next) {
-                return "Level " + next + " needs " + cost.count() * next + " " + cost.itemId() + ".";
+                return Refusals.said(
+                        player,
+                        Text.key("helixcore.answer.level_needs", "Level {level} needs {count} {item}.")
+                                .with("level", next, "count", cost.count() * next, "item", cost.itemId()));
             }
         }
         // Paid before the level is kept: a crash in between costs the price and never gives the level for free.
         var price = upgrade.price().orElse(null);
         double due = price == null ? 0 : price.amount() * next;
         if (price != null && !energy.spend(player, price.resource(), due)) {
-            return "Level " + next + " costs " + (long) due + " " + price.resource() + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.level_costs", "Level {level} costs {amount} {resource}.")
+                            .with("level", next, "amount", (long) due, "resource", price.resource()));
         }
         List<net.ofatech.helixcore.domain.model.ability.ItemCost> wanted = upgrade.items().stream()
                 .map(cost ->
@@ -154,13 +172,28 @@ public final class EquipmentService implements ItemsApi {
             }
         }
         if (unsaved) {
-            return "That could not be saved, so nothing was done.";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.refusal.accessory_not_saved", "That could not be saved, so nothing was done."));
         }
         if (!kept) {
-            return raced ? itemId + " is being worked on." : "The items for level " + next + " could not be taken.";
+            return raced
+                    ? Refusals.said(
+                            player,
+                            Text.key("helixcore.answer.being_worked", "{item} is being worked on.")
+                                    .with("item", itemId))
+                    : Refusals.said(
+                            player,
+                            Text.key(
+                                            "helixcore.answer.items_not_taken",
+                                            "The items for level {level} could not be taken.")
+                                    .with("level", next));
         }
         refresh(player);
-        return itemId + " is now level " + next + ".";
+        return Refusals.said(
+                player,
+                Text.key("helixcore.answer.now_level", "{item} is now level {level}.")
+                        .with("item", itemId, "level", next));
     }
 
     private volatile java.util.function.Consumer<String> log = line -> {};
@@ -331,8 +364,10 @@ public final class EquipmentService implements ItemsApi {
             refresh(player);
             return Result.failure(Error.conflict(
                     next.error().code(),
-                    next.error().description()
-                            + " Your inventory is full: your item is kept and comes back when there is room."));
+                    Text.key(
+                                    "helixcore.refusal.accessory_no_room",
+                                    "{reason} Your inventory is full: your item is kept and comes back when there is room.")
+                            .with("reason", Refusals.said(player, next.error()))));
         }
         change(player, next.value());
         return Result.success(taken.get().itemId());

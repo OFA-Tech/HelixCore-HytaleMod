@@ -8,10 +8,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.RitesApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Purchase;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -95,7 +97,10 @@ public final class RiteService implements RitesApi {
                 lacking = missing;
             }
         }
-        return nearest.name() + " still needs " + String.join(", ", lacking) + ".";
+        return Refusals.said(
+                player,
+                Text.key("helixcore.answer.rite_needs", "{name} still needs {list}.")
+                        .with("name", nearest.name(), "list", String.join(", ", lacking)));
     }
 
     private String work(PlayerId player, Rite rite) {
@@ -103,19 +108,31 @@ public final class RiteService implements RitesApi {
         long now = clock.millis();
         Long again = ready.get(key);
         if (again != null && now < again) {
-            return rite.name() + " can be worked again in " + Math.max(1, (again - now) / 1000) + " s.";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.rite_again", "{name} can be worked again in {seconds} s.")
+                            .with("name", rite.name(), "seconds", Math.max(1, (again - now) / 1000)));
         }
         if (rite.when().isPresent() && !rite.when().get().holds(player, facts)) {
-            return rite.name() + " cannot be worked now.";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.rite_not_now", "{name} cannot be worked now.")
+                            .with("name", rite.name()));
         }
         for (ItemCost offering : rite.offerings()) {
             if (items.count(player, offering.itemId()) < offering.count()) {
-                return rite.name() + " asks for " + offering.count() + " " + offering.itemId() + ".";
+                return Refusals.said(
+                        player,
+                        Text.key("helixcore.answer.rite_asks", "{name} asks for {count} {item}.")
+                                .with("name", rite.name(), "count", offering.count(), "item", offering.itemId()));
             }
         }
         if (!rite.offerings().isEmpty() && !items.takeAll(player, rite.offerings())) {
             ItemCost first = rite.offerings().getFirst();
-            return rite.name() + " asks for " + first.count() + " " + first.itemId() + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.rite_asks", "{name} asks for {count} {item}.")
+                            .with("name", rite.name(), "count", first.count(), "item", first.itemId()));
         }
         Long rests = rite.cooldown().isZero() ? null : now + rite.cooldown().toMillis();
         if (rests != null) {
@@ -130,6 +147,8 @@ public final class RiteService implements RitesApi {
                 },
                 () -> signal.accept(player, "rite:" + rite.id()),
                 () -> actions.accept(player, rite.actions()));
-        return "You work " + rite.name() + ".";
+        return Refusals.said(
+                player,
+                Text.key("helixcore.answer.you_work", "You work {name}.").with("name", rite.name()));
     }
 }

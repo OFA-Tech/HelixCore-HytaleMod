@@ -6,8 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.CustomSpell;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -70,21 +72,44 @@ public final class CustomSpellService {
         CustomSpell.Element element = elements.get(elementId);
         CustomSpell.Shape shape = shapes.get(shapeId);
         if (element == null || powers.trait(player, elementId) <= 0) {
-            return "You have not learnt the element " + elementId + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.no_element", "You have not learnt the element {element}.")
+                            .with("element", elementId));
         }
         if (shape == null || powers.trait(player, shapeId) <= 0) {
-            return "You have not learnt the shape " + shapeId + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.no_shape", "You have not learnt the shape {shape}.")
+                            .with("shape", shapeId));
         }
         int most = (int) Math.max(1, powers.trait(player, CustomSpell.STRENGTH));
         if (strength < 1 || strength > most) {
-            return "You can compose a spell of strength 1 to " + most + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.strength_range", "You can compose a spell of strength 1 to {most}.")
+                            .with("most", most));
         }
         CustomSpell spell = new CustomSpell(elementId, shapeId, strength);
         store.save(player, new CustomSpell.State(spell));
         give(player, spell);
         Cost cost = spell.cost(element, shape);
-        return "Your spell is " + element.name() + " " + shape.name() + " of strength " + strength + ": "
-                + (long) cost.amount() + " " + cost.resource() + " a cast.";
+        return Refusals.said(
+                player,
+                Text.key(
+                                "helixcore.answer.your_spell",
+                                "Your spell is {element} {shape} of strength {strength}: {amount} {resource} a cast.")
+                        .with(
+                                "element",
+                                element.name(),
+                                "shape",
+                                shape.name(),
+                                "strength",
+                                strength,
+                                "amount",
+                                (long) cost.amount(),
+                                "resource",
+                                cost.resource()));
     }
 
     /** Gives a player who joined the ability that casts their spell, if they have one. */
@@ -114,7 +139,10 @@ public final class CustomSpellService {
         CustomSpell.Shape shape = shapes.get(spell.shapeId());
         Cost cost = spell.cost(element, shape);
         if (!energy.spend(player, cost.resource(), cost.amount())) {
-            return "Your spell costs " + (long) cost.amount() + " " + cost.resource() + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.spell_costs", "Your spell costs {amount} {resource}.")
+                            .with("amount", (long) cost.amount(), "resource", cost.resource()));
         }
         ready.put(player, clock.instant().plus(shape.cooldown()));
         // The element is the school, so spell power and reactions work as for any other cast.
@@ -130,20 +158,28 @@ public final class CustomSpellService {
         CustomSpell.Element element = spell == null ? null : elements.get(spell.elementId());
         CustomSpell.Shape shape = spell == null ? null : shapes.get(spell.shapeId());
         if (element == null || shape == null) {
-            return "You have no spell of your own. Compose one with /hx-spell.";
+            return Refusals.said(
+                    player,
+                    Text.key(
+                            "helixcore.answer.no_spell", "You have no spell of your own. Compose one with /hx-spell."));
         }
         // Parts can be lost: a spell made of one the player no longer knows cannot be cast.
         if (powers.trait(player, element.id()) <= 0 || powers.trait(player, shape.id()) <= 0) {
-            return "You no longer know the parts of your spell.";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.parts_forgotten", "You no longer know the parts of your spell."));
         }
         Instant now = clock.instant();
         Instant again = ready.get(player);
         if (again != null && now.isBefore(again)) {
-            return "Your spell is not ready.";
+            return Refusals.said(player, Text.key("helixcore.answer.spell_not_ready", "Your spell is not ready."));
         }
         Cost cost = spell.cost(element, shape);
         if (energy.available(player, cost.resource()) < cost.amount()) {
-            return "Your spell costs " + (long) cost.amount() + " " + cost.resource() + ".";
+            return Refusals.said(
+                    player,
+                    Text.key("helixcore.answer.spell_costs", "Your spell costs {amount} {resource}.")
+                            .with("amount", (long) cost.amount(), "resource", cost.resource()));
         }
         return "";
     }

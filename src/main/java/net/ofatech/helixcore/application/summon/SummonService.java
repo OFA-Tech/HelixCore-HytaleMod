@@ -38,6 +38,7 @@ import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -194,7 +195,14 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 if (energy.available(player, cost.resource()) < due || !energy.spend(player, cost.resource(), due)) {
                     cancel(player);
                     summoner.dismiss(player);
-                    warnings.post(player, summon.name(), "You cannot keep it at your side any longer.");
+                    warnings.post(
+                            player,
+                            summon.name(),
+                            Refusals.said(
+                                    player,
+                                    Text.key(
+                                            "helixcore.answer.cannot_keep",
+                                            "You cannot keep it at your side any longer.")));
                     active = 0;
                 }
             }

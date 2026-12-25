@@ -11,6 +11,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.TravelApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.LostRefund;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -130,7 +131,10 @@ public final class TravelService implements TravelApi {
             }
             store.save(player, store.load(player).with(waypointId));
         }
-        notices.post(player, waypoint.name(), "You can travel here from now on.");
+        notices.post(
+                player,
+                waypoint.name(),
+                Refusals.said(player, Text.key("helixcore.answer.can_travel", "You can travel here from now on.")));
         signal.accept(player, "discover:" + waypointId);
         return true;
     }

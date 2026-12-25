@@ -17,6 +17,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.HomesApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.world.Home;
@@ -184,7 +185,8 @@ public final class HomeService implements HomesApi {
                 return Optional.empty();
             }
             if (!home.owner().equals(breaker.value())) {
-                return Optional.of("This home is not yours to take down.");
+                return Optional.of(Refusals.said(
+                        breaker, Text.key("helixcore.answer.not_your_home", "This home is not yours to take down.")));
             }
             homes.remove(home.id());
             store.save(List.copyOf(homes.values()));
@@ -278,7 +280,10 @@ public final class HomeService implements HomesApi {
             return false;
         }
         PlayerId owner = PlayerId.of(home.owner());
-        notices.post(owner, next.name(), "has moved into your home.");
+        notices.post(
+                owner,
+                next.name(),
+                Refusals.said(owner, Text.key("helixcore.answer.moved_in", "has moved into your home.")));
         signal.accept(owner, "resident:" + next.id());
         return true;
     }
@@ -313,7 +318,11 @@ public final class HomeService implements HomesApi {
             Long last = told.get(player);
             if (last == null || now - last > TOLD_EVERY_MILLIS) {
                 told.put(player, now);
-                notices.post(player, "Threshold", "You have not been invited in.");
+                notices.post(
+                        player,
+                        Refusals.said(player, Text.key("helixcore.answer.threshold", "Threshold")),
+                        Refusals.said(
+                                player, Text.key("helixcore.answer.not_invited", "You have not been invited in.")));
                 signal.accept(player, "home:refused");
             }
             return;

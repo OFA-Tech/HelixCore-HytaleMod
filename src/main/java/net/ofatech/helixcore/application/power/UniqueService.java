@@ -16,6 +16,7 @@ import net.ofatech.helixcore.api.UniquesApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService.Warnings;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -91,8 +92,10 @@ public final class UniqueService implements UniquesApi {
                 PlayerId player = PlayerId.of(holder);
                 carry(player, uniqueId);
                 Unique unique = uniques.get(uniqueId);
-                Later.run(() ->
-                        warnings.post(player, unique == null ? uniqueId : unique.name(), "It is yours no longer."));
+                Later.run(() -> warnings.post(
+                        player,
+                        unique == null ? uniqueId : unique.name(),
+                        Refusals.said(player, Text.key("helixcore.answer.unique_lost", "It is yours no longer."))));
                 return true;
             }
         }
@@ -138,7 +141,10 @@ public final class UniqueService implements UniquesApi {
         holders.put(unique.id(), player.value());
         store.save(Map.copyOf(holders));
         carry(player, unique.id());
-        Later.run(() -> warnings.post(player, unique.name(), "It is yours, and yours alone."));
+        Later.run(() -> warnings.post(
+                player,
+                unique.name(),
+                Refusals.said(player, Text.key("helixcore.answer.unique_yours", "It is yours, and yours alone."))));
     }
 
     private static String source(String uniqueId) {

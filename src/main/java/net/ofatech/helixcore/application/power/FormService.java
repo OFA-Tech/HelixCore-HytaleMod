@@ -21,6 +21,7 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -446,7 +447,10 @@ public final class FormService implements FormsApi {
                 }
             }
         }
-        notices.post(player, form.name(), "You cannot hold it any longer.");
+        notices.post(
+                player,
+                form.name(),
+                Refusals.said(player, Text.key("helixcore.answer.cannot_hold", "You cannot hold it any longer.")));
     }
 
     /** Drops what is kept for a player who left: their form and its cooldowns. */

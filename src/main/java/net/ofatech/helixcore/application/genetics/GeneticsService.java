@@ -145,11 +145,15 @@ public final class GeneticsService implements GeneticsApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 if (!of(player).genome().pairs().isEmpty()) {
-                    return "Your character already has its DNA.";
+                    return Refusals.said(
+                            player, Text.key("helixcore.answer.has_dna", "Your character already has its DNA."));
                 }
                 Result<Genome> assigned = assign(player, raceId, choices);
                 return assigned.isSuccess()
-                        ? "You are now of the race " + races.get(raceId).name() + "."
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.answer.of_race", "You are now of the race {name}.")
+                                        .with("name", races.get(raceId).name()))
                         : Refusals.said(player, assigned.error());
             }
         }
@@ -362,16 +366,19 @@ public final class GeneticsService implements GeneticsApi {
                     return pick(player, raceIds.get(0), choices);
                 }
                 if (!of(player).genome().pairs().isEmpty()) {
-                    return "Your character already has its DNA.";
+                    return Refusals.said(
+                            player, Text.key("helixcore.answer.has_dna", "Your character already has its DNA."));
                 }
                 Result<Genome> assigned = assignMixed(player, raceIds, choices);
                 return assigned.isSuccess()
-                        ? "Your blood is of "
-                                + String.join(
-                                        " and ",
-                                        raceIds.stream()
-                                                .map(id -> races.get(id).name())
-                                                .toList()) + "."
+                        ? Refusals.said(
+                                player,
+                                Text.key("helixcore.answer.blood_of", "Your blood is of {names}.")
+                                        .with(
+                                                "names",
+                                                raceIds.stream()
+                                                        .map(id -> races.get(id).name())
+                                                        .collect(java.util.stream.Collectors.joining(", "))))
                         : Refusals.said(player, assigned.error());
             }
         }

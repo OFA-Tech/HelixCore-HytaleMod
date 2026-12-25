@@ -12,9 +12,11 @@ import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Departures;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -138,7 +140,13 @@ public final class DiscoveryService {
             store.save(player, next);
             after.add(() -> {
                 give(player, here);
-                notices.post(player, discovery.name(), "You discovered " + names.apply(learnt) + ".");
+                notices.post(
+                        player,
+                        discovery.name(),
+                        Refusals.said(
+                                player,
+                                Text.key("helixcore.answer.discovered", "You discovered {name}.")
+                                        .with("name", names.apply(learnt))));
                 signal.accept(player, "discovered:" + learnt);
             });
             return Optional.of(learnt);

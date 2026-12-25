@@ -24,6 +24,7 @@ import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.group.Bond;
@@ -136,7 +137,14 @@ public final class BondService implements BondsApi {
                             .with("kind", kind.name())));
         }
         offers.put(to, new Offer(from, kindId, now() + OFFER_SECONDS));
-        after.add(() -> notices.post(to, kind.name(), "You are offered this bond. /hx-bond-accept to take it."));
+        after.add(() -> notices.post(
+                to,
+                kind.name(),
+                Refusals.said(
+                        to,
+                        Text.key(
+                                "helixcore.answer.bond_offer",
+                                "You are offered this bond. /hx-bond-accept to take it."))));
         return Result.success(kind);
     }
 
@@ -167,7 +175,10 @@ public final class BondService implements BondsApi {
         bonds.add(bond);
         writer.save(List.copyOf(bonds));
         for (PlayerId each : List.of(offer.from(), player)) {
-            after.add(() -> notices.post(each, kind.name(), "The bond is made."));
+            after.add(() -> notices.post(
+                    each,
+                    kind.name(),
+                    Refusals.said(each, Text.key("helixcore.command.bond_made", "The bond is made."))));
             after.add(() -> signal.accept(each, "bond:" + kind.id()));
         }
         return Result.success(bond);
@@ -200,7 +211,10 @@ public final class BondService implements BondsApi {
             }
         }
         for (PlayerId each : List.of(player, other)) {
-            after.add(() -> notices.post(each, kind == null ? kindId : kind.name(), "The bond is broken."));
+            after.add(() -> notices.post(
+                    each,
+                    kind == null ? kindId : kind.name(),
+                    Refusals.said(each, Text.key("helixcore.command.bond_broken", "The bond is broken."))));
             after.add(() -> signal.accept(each, "bond-broken:" + kindId));
         }
         return true;

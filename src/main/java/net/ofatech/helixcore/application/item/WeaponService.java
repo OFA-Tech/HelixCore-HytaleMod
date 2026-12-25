@@ -350,7 +350,11 @@ public final class WeaponService implements WeaponsApi {
 
     private void seal(PlayerId player, Weapon weapon, List<Runnable> after) {
         released.remove(key(player, weapon.id()));
-        after.add(() -> warnings.post(player, weapon.name(), "It seals itself: you cannot keep it released."));
+        after.add(() -> warnings.post(
+                player,
+                weapon.name(),
+                Refusals.said(
+                        player, Text.key("helixcore.answer.seals", "It seals itself: you cannot keep it released."))));
     }
 
     // Gives the wielder what a stage gives, once for each change of stage.

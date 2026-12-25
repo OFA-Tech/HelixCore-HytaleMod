@@ -30,6 +30,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Purchase;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
@@ -468,8 +469,12 @@ public final class AbilityService implements AbilitiesApi {
                         after.add(() -> changed(player));
                         return Result.failure(Error.conflict(
                                 failed,
-                                rules.name()
-                                        + (failed.endsWith("Lost") ? " was held too long." : " was let go too soon.")));
+                                (failed.endsWith("Lost")
+                                                ? Text.key("helixcore.refusal.charge_lost", "{name} was held too long.")
+                                                : Text.key(
+                                                        "helixcore.refusal.charge_short",
+                                                        "{name} was let go too soon."))
+                                        .with("name", rules.name())));
                     }
                     tier = charge.tier(charged);
                     double times = charge.tiers().get(tier).costTimes();
@@ -712,7 +717,10 @@ public final class AbilityService implements AbilitiesApi {
         }
         long day = Math.floorDiv(clock.instant().getEpochSecond(), 86_400L);
         return ability.dailyUses() > 0 && instance.usesOn(day) >= ability.dailyUses()
-                ? Optional.of("Used " + ability.dailyUses() + " time(s) today")
+                ? Optional.of(Refusals.said(
+                        player,
+                        Text.key("helixcore.answer.used_today", "Used {times} time(s) today")
+                                .with("times", ability.dailyUses())))
                 : Optional.empty();
     }
 
