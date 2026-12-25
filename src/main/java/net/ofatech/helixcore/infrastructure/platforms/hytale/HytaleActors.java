@@ -37,6 +37,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
@@ -315,11 +316,13 @@ public final class HytaleActors implements ActorFacts, Nearby {
 
     /**
      * @param attacked told of a creature that hurt a player, and the player
+     * @param owner the player a creature that is not a player strikes for, or {@code null}
      * @return the system that hears players and creatures hurting each other, after armour and protection; register it
      *     once
      */
-    public DamageEventSystem hits(Hurt hurt, BiConsumer<UUID, UUID> attacked) {
-        return new Hits(hurt, attacked);
+    public DamageEventSystem hits(
+            Hurt hurt, BiConsumer<UUID, UUID> attacked, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner) {
+        return new Hits(hurt, attacked, owner);
     }
 
     private final class Hits extends DamageEventSystem {
@@ -327,7 +330,10 @@ public final class HytaleActors implements ActorFacts, Nearby {
         private final Hurt hurt;
         private final BiConsumer<UUID, UUID> attacked;
 
-        Hits(Hurt hurt, BiConsumer<UUID, UUID> attacked) {
+        private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
+
+        Hits(Hurt hurt, BiConsumer<UUID, UUID> attacked, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner) {
+            this.owner = owner;
             this.hurt = hurt;
             this.attacked = attacked;
         }
@@ -373,7 +379,13 @@ public final class HytaleActors implements ActorFacts, Nearby {
             PlayerRef player = attacker == null || !attacker.isValid()
                     ? null
                     : store.getComponent(attacker, PlayerRef.getComponentType());
-            if (id == null || player == null || !npcs.containsKey(id.getUuid())) {
+            if (id == null || !npcs.containsKey(id.getUuid())) {
+                return;
+            }
+            UUID by = player != null
+                    ? player.getUuid()
+                    : attacker == null || !attacker.isValid() ? null : owner.apply(attacker, store);
+            if (by == null) {
                 return;
             }
             EntityStatValue health =
@@ -381,7 +393,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
             double part = health == null || health.getMax() <= 0
                     ? 0
                     : Math.min(1, (double) damage.getAmount() / health.getMax());
-            hurt.hurt(id.getUuid(), player.getUuid(), part);
+            hurt.hurt(id.getUuid(), by, part);
         }
     }
 

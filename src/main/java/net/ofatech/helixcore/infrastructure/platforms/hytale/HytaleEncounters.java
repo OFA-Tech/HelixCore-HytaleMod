@@ -81,8 +81,15 @@ public final class HytaleEncounters implements EncounterWorld {
     private Predicate<UUID> creature = id -> false;
     private BiConsumer<UUID, List<Contribution>> apply = (id, gives) -> {};
 
-    public HytaleEncounters(EncounterService encounters, BiConsumer<String, Throwable> errors) {
+    // Whom a creature that is not a player strikes for, or null.
+    private final java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
+
+    public HytaleEncounters(
+            EncounterService encounters,
+            java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner,
+            BiConsumer<String, Throwable> errors) {
         this.encounters = encounters;
+        this.owner = owner;
         this.errors = errors;
     }
 
@@ -136,16 +143,31 @@ public final class HytaleEncounters implements EncounterWorld {
         apply.accept(id, encounters.scaling(saved.encounter, saved.extra));
     }
 
+    // The players around the fight, as its file's sensor collects them; scaling counts the same ones.
+    private static boolean sees(UUID run, UUID player, CommandBuffer<EntityStore> commands) {
+        EncounterMembers members = collected(run, commands);
+        return members != null
+                && members.getMemberTtl().keySet().stream().anyMatch(member -> {
+                    PlayerRef seen =
+                            member.isValid() ? commands.getComponent(member, PlayerRef.getComponentType()) : null;
+                    return seen != null && seen.getUuid().equals(player);
+                });
+    }
+
     private static int members(UUID run, CommandBuffer<EntityStore> commands) {
+        EncounterMembers members = collected(run, commands);
+        return members == null ? 0 : members.getMemberTtl().size();
+    }
+
+    private static EncounterMembers collected(UUID run, CommandBuffer<EntityStore> commands) {
         Ref<EntityStore> encounter = commands.getStore()
                 .getExternalData()
                 .getWorld()
                 .getEntityStore()
                 .getRefFromUUID(run);
-        EncounterMembers members = encounter == null || !encounter.isValid()
+        return encounter == null || !encounter.isValid()
                 ? null
                 : commands.getComponent(encounter, EncounterMembers.getComponentType());
-        return members == null ? 0 : members.getMemberTtl().size();
     }
     /**
      * @return the system that follows encounters starting, loading and leaving; register it once
@@ -387,7 +409,16 @@ public final class HytaleEncounters implements EncounterWorld {
             }
             PlayerRef victim = chunk.getComponent(index, PlayerRef.getComponentType());
             PlayerRef hitter = store.getComponent(attacker, PlayerRef.getComponentType());
-            if ((victim == null) == (hitter == null)) {
+            if (victim != null && hitter != null) {
+                return;
+            }
+            if (victim == null && hitter == null) {
+                SpawnLineage struck = chunk.getComponent(index, SpawnLineage.getComponentType());
+                UUID master = struck == null || struck.getLineageId() == null ? null : owner.apply(attacker, store);
+                if (master != null) {
+                    encounters.foughtThrough(
+                            struck.getLineageId(), PlayerId.of(master), run -> sees(run, master, commands));
+                }
                 return;
             }
             SpawnLineage lineage = victim == null

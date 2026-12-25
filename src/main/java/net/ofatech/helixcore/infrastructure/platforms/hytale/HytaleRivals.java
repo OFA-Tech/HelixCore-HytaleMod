@@ -92,13 +92,18 @@ public final class HytaleRivals implements RivalWorld {
      * @param creatures the entity of a creature; null for one that is not loaded
      * @param cast whether an installed encounter names a role
      */
+    // Whom a creature that is not a player strikes for, or null.
+    private final java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
+
     public HytaleRivals(
             ComponentRegistryProxy<EntityStore> registry,
             RivalService rivals,
             Function<PlayerId, OptionalInt> levels,
             Function<UUID, Ref<EntityStore>> creatures,
             Predicate<String> cast,
+            java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner,
             BiConsumer<String, Throwable> errors) {
+        this.owner = owner;
         type = registry.registerComponent(Mark.class, "HelixCore_Rival", Mark.CODEC);
         this.rivals = rivals;
         this.levels = levels;
@@ -414,7 +419,9 @@ public final class HytaleRivals implements RivalWorld {
             boolean deadly = health != null && health.get() - Math.round(damage.getAmount()) <= health.getMin();
             switch (rivals.hurt(
                     id.getUuid(),
-                    Optional.ofNullable(hitter).map(player -> PlayerId.of(player.getUuid())),
+                    // A creature's blow is its owner's: they fought, and are paid like anyone who did.
+                    Optional.ofNullable(hitter != null ? hitter.getUuid() : known ? owner.apply(from, store) : null)
+                            .map(PlayerId::of),
                     cause == null || cause.getId() == null ? "" : cause.getId(),
                     damage.getAmount(),
                     deadly)) {

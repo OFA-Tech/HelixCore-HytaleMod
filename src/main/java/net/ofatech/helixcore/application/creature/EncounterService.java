@@ -142,6 +142,17 @@ public final class EncounterService implements EncountersApi {
                 .forEach(run -> run.fighters().add(player));
     }
 
+    /**
+     * A creature of a player's hurt a creature of this lineage: the owner fought too, in each run that has them near.
+     *
+     * @param near whether a run counts the owner among the players around it
+     */
+    public void foughtThrough(String lineage, PlayerId owner, Predicate<UUID> near) {
+        runs.entrySet().stream()
+                .filter(run -> run.getValue().lineage().equals(lineage) && near.test(run.getKey()))
+                .forEach(run -> run.getValue().fighters().add(owner));
+    }
+
     public void healed(PlayerId healer, PlayerId healed) {
         runs.values().stream()
                 .filter(run -> run.fighters().contains(healed))

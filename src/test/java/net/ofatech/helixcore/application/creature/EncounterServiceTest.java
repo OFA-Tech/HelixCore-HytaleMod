@@ -126,6 +126,22 @@ class EncounterServiceTest {
     }
 
     @Test
+    void anOwnerWhoFightsOnlyThroughACreatureIsPaidOnceAndOnlyWhereTheyAreNear() {
+        den(EncounterReward.DEFAULT_COOLDOWN);
+        encounters.began(RUN, "Den", "lineage", HERE);
+        encounters.began(NEXT_RUN, "Den", "lineage", HERE);
+
+        encounters.foughtThrough("lineage", ANA, RUN::equals);
+        encounters.foughtThrough("lineage", ANA, RUN::equals);
+        encounters.foughtThrough("lineage", BO, run -> false);
+
+        assertThat(encounters.fighters(RUN)).containsExactly(ANA);
+        assertThat(encounters.fighters(NEXT_RUN)).isEmpty();
+        encounters.pay(RUN, "mypack:den");
+        assertThat(prizes).containsExactly(ANA);
+    }
+
+    @Test
     void healingAFighterCountsButHealingABystanderDoesNot() {
         fight(RUN, ANA);
 

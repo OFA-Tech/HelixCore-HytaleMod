@@ -380,10 +380,6 @@ public final class HytaleSummons implements Summoner {
 
         private final BiConsumer<String, Throwable> errors;
 
-        /**
-         * @param listener hears kills made by players
-         * @param deaths hears every player who died, whatever killed them
-         */
         private volatile java.util.function.BiConsumer<Ref<EntityStore>, UUID> byCreature = (killer, victim) -> {};
 
         /** @param listener hears of a player something other than a player killed: the killer's body and the victim */
@@ -391,6 +387,10 @@ public final class HytaleSummons implements Summoner {
             byCreature = listener;
         }
 
+        /**
+         * @param listener hears kills made by players
+         * @param deaths hears every player who died, whatever killed them
+         */
         public Kills(
                 Listener listener,
                 BiConsumer<UUID, SignalService.Details> deaths,

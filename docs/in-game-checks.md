@@ -96,7 +96,7 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (19)
+## Needs a second player (23)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -104,6 +104,10 @@ All of this is built and none of it has been seen in a game.
 | A summon hurts an enemy at war as before | Declare war, wait for the warning to end, hit the enemy: the summon attacks and does damage | The same classes |
 | An adopted creature does no harm to a groupmate or an ally, and does to an enemy at war | Adopt a hostile creature for one player and let it attack each of the three; then give it to the group and repeat | `SummonService.findByBody` may not know the body, or the attacker on the damage is not the creature |
 | The hit is taken away before anything uses its amount | With a groupmate who has thorns, let your summon hit them: your summon loses nothing, and no duel or second chance is used up | The dependencies of `Protection`: after the gather group, before the filter group |
+| A creature remembers the owner of a summon or adopted creature that hurt it | With a creature that has memory, hurt it only with your summon, then look at what it remembers and how it treats you. Repeat with an adopted creature | `HytaleActors.Hits`, or the owner is not found for the body |
+| A rival counts and pays the owner of a summon once | A second player fights your rival only through a summon until it is beaten for good; then another run where they hit it themselves too. They are paid once each time, and not for a group creature | `HytaleRivals.Blows` |
+| An encounter counts an owner who fights only through a summon | Start the sample encounter, let only your summon hit the boss while you stand within 40 blocks: you are paid once. Again from beyond 40 blocks: you are not | `HytaleEncounters.Fights` and `sees`; the sensor may not hold the owner yet at the first hit |
+| Guard, bane and weakness judge a summon's hit with its owner's values | Hit a player who holds a guard with your summon, with and without pierce on you; then with a bane on you against their kind. A wild creature behaves as before | `HytaleTraitSystems.Dealt` and `HitTraits` |
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
 | Creatures of a scaled encounter grow with its players, keep that after a reload, and have full health when they appear | An `encounterScales` entry with max health; start the encounter with two players; leave the area and return | `HytaleEncounters.grow`. The count comes from Hytale's encounter members, which only some encounter files keep: if it stays 0, count the run's fighters or the players nearby. If health is not full, fill it after adding the trait |
 | Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |

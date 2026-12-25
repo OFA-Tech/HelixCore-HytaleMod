@@ -1,0 +1,65 @@
+package net.ofatech.helixcore.application.power;
+
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.ToDoubleBiFunction;
+
+/**
+ * What powers make of one hit. {@code self} is whoever struck, or {@code null} for a creature that holds none;
+ * {@code owner} is the player a creature strikes for, or {@code null}. An owned creature is judged with its
+ * owner's guard piercing, banes and kind, and keeps its own strength.
+ */
+public final class HitTraits {
+
+    public static final String GUARD = "helixcore:guard";
+    public static final String PIERCE = "helixcore:pierce";
+    public static final String BANE = "helixcore:bane-";
+    public static final String WEAKNESS_TO = "helixcore:weakness-to-";
+    public static final String WEAKNESS_ITEM = "helixcore:weakness-item-";
+    public static final String STRENGTH = "helixcore:strength";
+
+    private final ToDoubleBiFunction<UUID, String> traits;
+    private final Function<UUID, Set<String>> tags;
+
+    public HitTraits(ToDoubleBiFunction<UUID, String> traits, Function<UUID, Set<String>> tags) {
+        this.traits = traits;
+        this.tags = tags;
+    }
+
+    /** Whether the hurt one's guard stops the whole hit. */
+    public boolean stopped(UUID self, UUID owner, UUID hurt) {
+        UUID judge = owner != null ? owner : self;
+        if (judge == null) {
+            return false;
+        }
+        double guard = traits.applyAsDouble(hurt, GUARD);
+        return guard > 0 && !judge.equals(hurt) && traits.applyAsDouble(judge, PIERCE) < guard;
+    }
+
+    /**
+     * @param item the id of what the striker held, or {@code null}
+     * @return the part to add to the damage
+     */
+    public double more(UUID self, UUID owner, UUID hurt, String item) {
+        UUID judge = owner != null ? owner : self;
+        if (judge == null) {
+            return 0;
+        }
+        double more = self == null ? 0 : traits.applyAsDouble(self, STRENGTH);
+        if (hurt == null) {
+            return more;
+        }
+        for (String tag : tags.apply(hurt)) {
+            more += traits.applyAsDouble(judge, BANE + tag.toLowerCase(Locale.ROOT));
+        }
+        for (String tag : tags.apply(judge)) {
+            more += traits.applyAsDouble(hurt, WEAKNESS_TO + tag.toLowerCase(Locale.ROOT));
+        }
+        if (item != null) {
+            more += traits.applyAsDouble(hurt, WEAKNESS_ITEM + item.toLowerCase(Locale.ROOT));
+        }
+        return more;
+    }
+}

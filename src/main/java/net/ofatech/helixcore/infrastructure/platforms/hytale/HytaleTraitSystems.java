@@ -44,6 +44,7 @@ import java.util.function.Predicate;
 import java.util.function.ToDoubleBiFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import net.ofatech.helixcore.application.power.HitTraits;
 
 /**
  * The traits that act inside the game's own event pipeline, read each time they matter. Where each system sits in
@@ -76,22 +77,22 @@ public final class HytaleTraitSystems {
      * The holder's guard, from 1 up: a hit from another holder is stopped whole unless that holder's
      * {@link #PIERCE} is at least as high.
      */
-    public static final String GUARD = "helixcore:guard";
+    public static final String GUARD = HitTraits.GUARD;
 
     /** How strong a guard the holder's hits get through; zero, the default, gets through none. */
-    public static final String PIERCE = "helixcore:pierce";
+    public static final String PIERCE = HitTraits.PIERCE;
 
     /** Prefix: extra damage dealt to anyone with that species tag, as a part of the hit. */
-    public static final String BANE = "helixcore:bane-";
+    public static final String BANE = HitTraits.BANE;
 
     /** Prefix: extra damage taken from anyone with that species tag, as a part of the hit. */
-    public static final String WEAKNESS_TO = "helixcore:weakness-to-";
+    public static final String WEAKNESS_TO = HitTraits.WEAKNESS_TO;
 
     /** Prefix: extra damage taken from anyone holding the item with that id, as a part of the hit. */
-    public static final String WEAKNESS_ITEM = "helixcore:weakness-item-";
+    public static final String WEAKNESS_ITEM = HitTraits.WEAKNESS_ITEM;
 
     /** Damage the player deals is multiplied by one plus this. */
-    public static final String STRENGTH = "helixcore:strength";
+    public static final String STRENGTH = HitTraits.STRENGTH;
 
     /** Above zero: the player breathes in fluids. */
     public static final String WATER_BREATHING = "helixcore:water-breathing";
@@ -370,9 +371,9 @@ public final class HytaleTraitSystems {
      */
     public static final class Dealt extends DamageEventSystem {
 
-        private final ToDoubleBiFunction<UUID, String> traits;
+        private final HitTraits judged;
         private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who;
-        private final Function<UUID, Set<String>> tags;
+        private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
         private volatile BiConsumer<UUID, UUID> hits = (attacker, hurt) -> {};
 
         /**
@@ -385,27 +386,20 @@ public final class HytaleTraitSystems {
             hits = listener;
         }
 
-        public Dealt(ToDoubleBiFunction<UUID, String> traits) {
-            this(traits, null);
-        }
-
-        public Dealt(
-                ToDoubleBiFunction<UUID, String> traits, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who) {
-            this(traits, who, holder -> Set.of());
-        }
-
         /**
          * @param traits a holder's value of a trait
          * @param who the holder an entity is, so NPCs that hold powers hit harder too; {@code null} for players only
          * @param tags the species tags of a holder, for banes and weaknesses between kinds
+         * @param owner the player a creature strikes for, or {@code null}; asked only of what is not a player
          */
         public Dealt(
                 ToDoubleBiFunction<UUID, String> traits,
                 BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who,
-                Function<UUID, Set<String>> tags) {
-            this.traits = traits;
+                Function<UUID, Set<String>> tags,
+                BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner) {
+            this.judged = new HitTraits(traits, tags);
             this.who = who;
-            this.tags = tags;
+            this.owner = owner;
         }
 
         @Nullable
@@ -445,41 +439,30 @@ public final class HytaleTraitSystems {
                     ? null
                     : store.getComponent(attacker, PlayerRef.getComponentType());
             UUID uuid = player != null ? player.getUuid() : who == null ? null : who.apply(attacker, store);
-            if (uuid == null) {
+            UUID master =
+                    player != null || attacker == null || !attacker.isValid() ? null : owner.apply(attacker, store);
+            if (uuid == null && master == null) {
                 return;
             }
-            double more = traits.applyAsDouble(uuid, STRENGTH);
             PlayerRef hurtPlayer = chunk.getComponent(index, PlayerRef.getComponentType());
             UUID hurt = hurtPlayer != null
                     ? hurtPlayer.getUuid()
                     : who == null ? null : who.apply(chunk.getReferenceTo(index), store);
-            if (hurt != null) {
-                // A guard stops the whole hit unless the technique pierces a guard that strong.
-                double guard = traits.applyAsDouble(hurt, GUARD);
-                if (guard > 0 && !uuid.equals(hurt) && traits.applyAsDouble(uuid, PIERCE) < guard) {
-                    damage.setAmount(0);
-                    return;
-                }
+            // A guard stops the whole hit unless the technique pierces a guard that strong.
+            if (hurt != null && judged.stopped(uuid, master, hurt)) {
+                damage.setAmount(0);
+                return;
             }
             if (damage.isCancelled() || damage.getAmount() <= 0) {
                 return;
             }
-            hits.accept(uuid, hurt);
-            if (hurt != null) {
-                for (String tag : tags.apply(hurt)) {
-                    more += traits.applyAsDouble(uuid, BANE + tag.toLowerCase(Locale.ROOT));
-                }
-                for (String tag : tags.apply(uuid)) {
-                    more += traits.applyAsDouble(hurt, WEAKNESS_TO + tag.toLowerCase(Locale.ROOT));
-                }
-                InventoryComponent.Hotbar hotbar =
-                        store.getComponent(attacker, InventoryComponent.Hotbar.getComponentType());
-                ItemStack held = hotbar == null ? null : hotbar.getActiveItem();
-                if (!ItemStack.isEmpty(held) && held.getItemId() != null) {
-                    more += traits.applyAsDouble(
-                            hurt, WEAKNESS_ITEM + held.getItemId().toLowerCase(Locale.ROOT));
-                }
+            if (uuid != null) {
+                hits.accept(uuid, hurt);
             }
+            InventoryComponent.Hotbar hotbar =
+                    hurt == null ? null : store.getComponent(attacker, InventoryComponent.Hotbar.getComponentType());
+            ItemStack held = hotbar == null ? null : hotbar.getActiveItem();
+            double more = judged.more(uuid, master, hurt, ItemStack.isEmpty(held) ? null : held.getItemId());
             if (more != 0) {
                 damage.setAmount((float) Math.max(0, damage.getAmount() * (1 + more)));
             }

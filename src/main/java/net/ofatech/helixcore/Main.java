@@ -362,6 +362,21 @@ public final class Main extends JavaPlugin {
         AbilityService abilities = new AbilityService(tables, abilityStore, abilityEnergy, clock);
         abilities.log(line -> getLogger().at(Level.WARNING).log(line));
         PowerService powers = new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref));
+        // Whom a creature's deeds count for; set once summons, records and groups exist.
+        var owners = new AtomicReference<
+                java.util.function.BiFunction<
+                        com.hypixel.hytale.component.Ref<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>,
+                        com.hypixel.hytale.component.Store<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>,
+                        UUID>>((body, store) -> null);
+        java.util.function.BiFunction<
+                        com.hypixel.hytale.component.Ref<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>,
+                        com.hypixel.hytale.component.Store<
+                                com.hypixel.hytale.server.core.universe.world.storage.EntityStore>,
+                        UUID>
+                creatureOwner = (body, store) -> owners.get().apply(body, store);
         HytaleCreatureMemory creatureMemory = new HytaleCreatureMemory(getEntityStoreRegistry(), errors);
         getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));
         getEntityStoreRegistry().registerSystem(actors.fights());
@@ -384,7 +399,8 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry()
                 .registerSystem(actors.hits(
                         (creature, player, part) -> memories.hurt(PlayerId.of(creature), PlayerId.of(player), part),
-                        (creature, player) -> memories.attacked(PlayerId.of(creature), PlayerId.of(player))));
+                        (creature, player) -> memories.attacked(PlayerId.of(creature), PlayerId.of(player)),
+                        creatureOwner));
         memories.announce(news, errors);
         getEntityStoreRegistry()
                 .registerSystem(creatureMemory.attitudes(
@@ -430,8 +446,8 @@ public final class Main extends JavaPlugin {
                         : powers.trait(PlayerId.of(uuid), id);
         HytaleTraitSystems.Taken taken = new HytaleTraitSystems.Taken(trait, actors::idOf);
         getEntityStoreRegistry().registerSystem(taken);
-        HytaleTraitSystems.Dealt dealt =
-                new HytaleTraitSystems.Dealt(trait, actors::idOf, holder -> powers.speciesTags(PlayerId.of(holder)));
+        HytaleTraitSystems.Dealt dealt = new HytaleTraitSystems.Dealt(
+                trait, actors::idOf, holder -> powers.speciesTags(PlayerId.of(holder)), creatureOwner);
         getEntityStoreRegistry().registerSystem(dealt);
         AtomicReference<NeedService> needsLater = new AtomicReference<>();
         getEntityStoreRegistry().registerSystem(new HytaleTraitSystems.Breathing(trait, uuid -> {
@@ -722,7 +738,7 @@ public final class Main extends JavaPlugin {
                 clock,
                 errors);
         encounters.announce(news);
-        HytaleEncounters encounterWorld = new HytaleEncounters(encounters, errors);
+        HytaleEncounters encounterWorld = new HytaleEncounters(encounters, creatureOwner, errors);
         encounters.world(encounterWorld);
         encounterWorld.registerActions();
         getEntityStoreRegistry()
@@ -1124,6 +1140,7 @@ public final class Main extends JavaPlugin {
                             .answers(null, body, id == null ? null : id.getUuid())
                             .orElse(null);
                 };
+        owners.set(striker);
         kills.byCreature((body, victim) -> {
             UUID owner = striker.apply(body, body.getStore());
             if (owner != null && !owner.equals(victim) && contractsLater.get() != null) {
@@ -2321,7 +2338,13 @@ public final class Main extends JavaPlugin {
                 new java.util.Random(),
                 clock);
         HytaleRivals rivalWorld = new HytaleRivals(
-                getEntityStoreRegistry(), rivals, creatures::level, actors::ref, encounterWorld::casts, errors);
+                getEntityStoreRegistry(),
+                rivals,
+                creatures::level,
+                actors::ref,
+                encounterWorld::casts,
+                creatureOwner,
+                errors);
         rivals.world(rivalWorld);
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;

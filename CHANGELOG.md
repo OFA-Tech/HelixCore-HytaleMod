@@ -8,7 +8,8 @@
   switches them on.
 - A hit on a player by a summon or an adopted creature follows the group rules of its owner, or of its group, as the
   owner's own hit would. Summons are not pointed at a player their owner cannot harm. Duels and non-aggression
-  contracts count a creature's hit and kill as its owner's.
+  contracts count a creature's hit and kill as its owner's. A creature remembers the owner of what hurt it, a rival and an encounter count the
+  owner as a fighter, and guard, bane and weakness judge the hit with the owner's values.
 - Admins can list and release the named and adopted creatures of players who are not online.
 - Every command that cannot be undone (kick, exile, hand-over, skill reset, revoke, ending a war, contract or rival
   and the like) now says what it would do and acts on the second use. So do changing race, taking a child's or
