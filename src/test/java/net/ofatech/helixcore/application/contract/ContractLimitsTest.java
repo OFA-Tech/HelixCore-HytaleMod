@@ -138,14 +138,23 @@ class ContractLimitsTest {
 
     @Test
     void theHeirOfALeadWhoLeftGetsTheItems() {
+        // Joins after Dee and has the lower id, so only the join time makes Dee the heir.
+        var newcomer = net.ofatech.controlcore.domain.model.PlayerId.of(new java.util.UUID(0, 0));
+        world.groups.load(newcomer);
+        world.pass(java.time.Duration.ofSeconds(10));
+        world.groups.invite(ANA, world.ana, newcomer).value();
+        world.groups.accept(newcomer, world.ana).value();
         holdsAPayment();
 
         assertThat(world.groups.leave(ANA, world.ana).isSuccess()).isTrue();
-        world.groups.disband(DEE, world.ana);
+        assertThat(world.groups.find(world.ana).orElseThrow().owner()).isEqualTo(DEE.value());
+        world.groups.disband(DEE, world.ana).value();
         world.contracts.tick();
 
         assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(DEE.value())))
                 .hasSize(1);
+        assertThat(world.store.saved.listOf(SavedContracts.ofPlayer(newcomer.value())))
+                .isEmpty();
     }
 
     @Test

@@ -90,6 +90,20 @@ class FactionTest {
         return factions.accept(CY, cy, ana).value();
     }
 
+    // Group ids are random, so the one that joins first is made the one with the later id: an order that ignores
+    // join times then picks the other one every time.
+    private String longestStandingFirst() {
+        boolean boFirst = bo.compareTo(cy) > 0;
+        String first = boFirst ? bo : cy;
+        String second = boFirst ? cy : bo;
+        factions.invite(ANA, ana, first, "Pact").value();
+        factions.accept(boFirst ? BO : CY, first, ana).value();
+        now = now.plusSeconds(10);
+        factions.invite(ANA, ana, second, "").value();
+        factions.accept(boFirst ? CY : BO, second, ana).value();
+        return first;
+    }
+
     @Test
     void foundingNeedsBoth() {
         assertThat(factions.invite(ANA, ana, bo, " Pact ").value()).isEqualTo(new Faction.Invite(ana, bo, "", "Pact"));
@@ -191,11 +205,11 @@ class FactionTest {
 
     @Test
     void theLeadPassesToTheLongestStandingGroup() {
-        three();
+        String longest = longestStandingFirst();
 
         Faction left = factions.leave(ANA, ana).value();
 
-        assertThat(left.lead()).isEqualTo(bo);
+        assertThat(left.lead()).isEqualTo(longest);
         assertThat(left.joined()).containsOnlyKeys(bo, cy);
         assertThat(store.saved.factions()).containsExactly(left);
         assertThat(heard).containsExactly("FOUNDED", "JOINED", "LEFT");
@@ -203,11 +217,11 @@ class FactionTest {
 
     @Test
     void theLeadingGroupDisbandingPassesTheLeadToo() {
-        three();
+        String longest = longestStandingFirst();
 
         groups.disband(ANA, ana).value();
 
-        assertThat(factions.all()).singleElement().extracting(Faction::lead).isEqualTo(bo);
+        assertThat(factions.all()).singleElement().extracting(Faction::lead).isEqualTo(longest);
         assertThat(store.saved.factions()).containsExactlyElementsOf(factions.all());
     }
 
