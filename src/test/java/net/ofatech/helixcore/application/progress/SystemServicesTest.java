@@ -47,6 +47,8 @@ import org.junit.jupiter.api.Test;
 /** Levels, choices, the shop, repeating quests and summons: the parts a "system" style mod is built from. */
 class SystemServicesTest {
 
+    private Runnable again = () -> {};
+
     private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     private final Map<String, List<Contribution>> sources = new HashMap<>();
@@ -543,6 +545,7 @@ class SystemServicesTest {
                         0)));
         assertThat(orders).containsExactly("bind cat 24.0 0.0");
 
+        partners.joined(ANA);
         partners.give(ANA, "cat");
         partners.tick((player, work) -> work.run());
         assertThat(carried).as("nothing while it is not out").isEmpty();
@@ -605,7 +608,10 @@ class SystemServicesTest {
                     }
                 },
                 memory(Summon.State.EMPTY),
-                (player, signal) -> signals.add(signal),
+                (player, signal) -> {
+                    signals.add(signal);
+                    again.run();
+                },
                 clock);
         summons.register(new Summon("demo:shadow-wolf", "Shadow Wolf", "Wolf", Optional.of("Wolf"), 2));
 
@@ -617,6 +623,11 @@ class SystemServicesTest {
         assertThat(summons.captureRecent(ANA).error().code()).isEqualTo("Summon.NothingToCapture");
 
         summons.onSignal(ANA, "kill:Wolf");
+        // A second capture that arrives while the first is being told finds the kill used.
+        again = () -> {
+            again = () -> {};
+            assertThat(summons.captureRecent(ANA).error().code()).isEqualTo("Summon.NothingToCapture");
+        };
         assertThat(summons.captureRecent(ANA).isSuccess()).isTrue();
         assertThat(summons.captureRecent(ANA).error().code()).isEqualTo("Summon.NothingToCapture");
         assertThat(summons.give(ANA, "demo:shadow-wolf").isSuccess()).isTrue();

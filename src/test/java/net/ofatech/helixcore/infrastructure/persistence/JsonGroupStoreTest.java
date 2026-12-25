@@ -603,6 +603,12 @@ class JsonGroupStoreTest {
 
         SavedGroups loaded = store.load();
         assertThat(loaded.groups()).extracting(Group::id).containsExactly("g1", "g2");
+        // A war or a faction may be in there, so no group is taken to be free of one. Waits are counted apart.
+        boolean hides = !part.startsWith("\"waiting");
+        assertThat(store.unread("g1")).isEqualTo(hides);
+        if (hides) {
+            assertThat(store.setAside()).contains("groups.json", part.substring(1, part.indexOf('"', 1)));
+        }
         store.save(loaded);
 
         assertThat(file).content().contains("by hand");

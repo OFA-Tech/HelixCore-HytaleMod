@@ -51,6 +51,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Map<PlayerId, Summon.State> states = new ConcurrentHashMap<>();
     // How often each player was forgotten, so that work begun before does not bring anything back.
     private final Map<PlayerId, Long> departures = new ConcurrentHashMap<>();
+    // Only what belongs to somebody online is kept, and so settled every second.
+    private final java.util.Set<PlayerId> online = ConcurrentHashMap.newKeySet();
     private final Map<PlayerId, Kill> lastKills = new HashMap<>();
     private static final String PARTNER = "partner:";
     // "player|summon" of every owner carrying what a partner out gives, so it is given and taken once.
@@ -193,6 +195,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** Reads what a player owns, so that no world thread has to. */
     public void joined(PlayerId player) {
+        online.add(player);
         state(player);
     }
 
@@ -245,8 +248,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     @Override
     public Result<Summon> captureRecent(PlayerId player) {
         Summon summon;
+        Kill kill;
+        long departed;
         synchronized (this) {
-            Kill kill = lastKills.get(player);
+            departed = departed(player);
+            kill = lastKills.get(player);
             summon = kill == null || clock.instant().isAfter(kill.at().plusSeconds(CAPTURE_SECONDS))
                     ? null
                     : registered().stream()
@@ -261,12 +267,16 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                         "Summon.NothingToCapture",
                         Text.key("helixcore.refusal.summon_nothing", "There is nothing here to capture.")));
             }
+            // One capture per kill: taken before anything is given.
+            lastKills.remove(player);
         }
         Result<Summon> given = give(player, summon.id());
-        if (given.isSuccess()) {
-            // One capture per kill.
+        if (!given.isSuccess()) {
             synchronized (this) {
-                lastKills.remove(player);
+                // Unless they left, or have killed something newer.
+                if (departed(player) == departed) {
+                    lastKills.putIfAbsent(player, kill);
+                }
             }
         }
         return given;
@@ -749,6 +759,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         // Our own state first: whatever fails afterwards, they are forgotten.
         synchronized (this) {
             departures.merge(player, 1L, Long::sum);
+            online.remove(player);
             cancel(player);
             for (String key : List.copyOf(carrying)) {
                 if (key.startsWith(player.value() + "|") && carrying.remove(key)) {
@@ -785,7 +796,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         long departed = departed(player);
         Summon.State loaded = store.load(player);
         synchronized (this) {
-            if (departed(player) != departed) {
+            if (departed(player) != departed || !online.contains(player)) {
                 return loaded;
             }
             Summon.State first = states.putIfAbsent(player, loaded);

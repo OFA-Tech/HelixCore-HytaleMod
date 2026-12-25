@@ -424,6 +424,7 @@ class NamedSummonTest {
     @Test
     void oneOwnersFailureDoesNotEndTheRoundForTheOthers() {
         partnerOut();
+        summons.joined(BO);
         summons.give(BO, "cat");
         summons.call(BO, "cat");
         List<String> asked = new ArrayList<>();
@@ -435,6 +436,18 @@ class NamedSummonTest {
         everySecond();
 
         assertThat(asked).hasSize(2);
+    }
+
+    @Test
+    void nothingIsKeptForSomebodyWhoIsNotOnline() {
+        partnerOut();
+
+        summons.give(BO, "cat");
+        summons.owned(BO);
+
+        List<PlayerId> settled = new ArrayList<>();
+        summons.tick((player, work) -> settled.add(player));
+        assertThat(settled).containsExactly(ANA);
     }
 
     // A cat that gives its owner something and costs mana while it is out.
@@ -477,6 +490,7 @@ class NamedSummonTest {
                                 java.util.Optional.of(new Cost("mana", 2)),
                                 24,
                                 0)));
+        summons.joined(ANA);
         summons.give(ANA, "cat");
         summons.call(ANA, "cat");
     }

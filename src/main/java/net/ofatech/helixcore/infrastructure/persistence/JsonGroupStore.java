@@ -203,6 +203,11 @@ public final class JsonGroupStore implements GroupStore {
         }
         kept.add(value);
         wrongShape(part);
+        // No id can be read in there, so no group is taken to be free of a war or a faction.
+        anyUnread = true;
+        setAside = (setAside + " In " + file.getFileName() + ", the " + part
+                        + " could not be read; they are kept as they are.")
+                .strip();
         return new JsonArray();
     }
 
