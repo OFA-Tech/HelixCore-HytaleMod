@@ -103,8 +103,17 @@ public final class FactionCommands {
                             : GroupService.noPermission());
         }
         String from = open.get().from();
+        if (!mayJoin(mine, from)) {
+            // Says why, and changes nothing.
+            return join(player, mine, from);
+        }
         String what = joining(player, mine, from);
         return confirmed(player, "join " + mine + " " + from + " " + what) ? join(player, mine, from) : what + AGAIN;
+    }
+
+    /** Whether no war stands in the way of taking that offer now. */
+    public boolean mayJoin(String groupId, String fromGroupId) {
+        return !groups.atWar(groupId) && !groups.atWar(fromGroupId);
     }
 
     /** What taking that offer does, for before it is taken. */

@@ -770,7 +770,7 @@ public final class HubTabs {
                     "",
                     "Join",
                     "faction-join|" + groupId + "|" + invite.from(),
-                    true,
+                    factions.mayJoin(groupId, invite.from()),
                     factions.joining(player, groupId, invite.from())));
         }
         return cards;

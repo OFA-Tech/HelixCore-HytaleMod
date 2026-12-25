@@ -277,4 +277,12 @@ class FactionCommandsTest {
         assertThat(diplomacy.war(BO, CY, "Cy", "")).doesNotContain("again");
         assertThat(groups.wars()).isEmpty();
     }
+
+    @Test
+    void acceptingDuringAWarIsRefusedWithoutAskingFirst() {
+        commands.invite(ANA, BO, "Bo", "", "Pact");
+        groups.war(ANA, anas, cys);
+
+        assertThat(commands.accept(BO, ANA, "Ana", "")).startsWith("[helixcore.refusal.faction_at_war]");
+    }
 }

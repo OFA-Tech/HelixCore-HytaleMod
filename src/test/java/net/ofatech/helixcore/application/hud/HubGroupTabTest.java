@@ -410,4 +410,12 @@ class HubGroupTabTest {
 
         assertThat(groups.find(party).orElseThrow().members()).contains(BO.value());
     }
+
+    @Test
+    void joiningAFactionDuringAWarIsRefusedAtTheFirstPress() {
+        String[] ids = factionPair();
+        groups.war(ANA, ids[0], ids[2]).value();
+
+        assertThat(card(BO, "Offer: Pact").danger()).isFalse();
+    }
 }
