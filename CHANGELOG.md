@@ -9,9 +9,9 @@
 - A server with no calendar of its own takes MultiversalTale's season of each world for `season:`.
 - A named summon whose role is a registered creature keeps its level and what it remembers of players in its
   record, so a new body has them.
-  They are saved in the background; a crash can lose up to 30 seconds of them.
+  They are saved in the background; a crash can lose up to 30 seconds of them, more if the disk was refusing writes.
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
-  tab, after seeing what it is. It keeps its level and memory, can be named, and stays out across a restart. Sending
+  tab, after seeing what it is. It keeps its level and memory, can be named, and is made to stay out across a restart (not yet seen in game). Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
 - Adopted creatures can be given to a player or to a group, who must accept: `/hx-named-give`,
   `/hx-named-give-group` and `/hx-named-accept`, or the Summons tab. A group's creatures are on the Group tab, where

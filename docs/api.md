@@ -192,23 +192,25 @@ made, changed, died and ended.
 
 `adopt` makes a record of any loaded creature, for a player or for nobody; it is for admins and mods, not a way for
 players to tame. An adopted creature has a `role` instead of a `summonId`, may have no `owner` and may have no `name`,
-so do not assume any of the three. A summon kind's limit does not count it; the server's record limit does. It stays
+so do not assume any of the three. A summon kind's limit does not count it; the player's or group's creature limit and the server's do, and
+a dead one counts against the server's only. It stays
 out across a restart, `sendAway` removes its body and `call` makes a new one, so what a mod put on the body is lost. A
-dead one keeps its record with `diedAt`, and `call` refuses it. `releaseUnowned` is for admins: it refuses a record that has an
-owner, and does not ask who calls.
+dead one keeps its record with `diedAt`, and `call` refuses it. `releaseUnowned` is for admins: it refuses a record that a
+player or a group owns, and does not ask who calls.
 
 The methods that change something save a file and may wait for a world, so do not call them on a world thread. They
-check that the record is the owner's you pass, not who is asking: your mod checks that. No call asks for a player's
-right, because your mod is trusted: that includes `all`, `adopt`, `releaseUnowned` and `resetName`, which the
+check that the record is the owner's you pass, not who is asking: your mod checks that. Apart from a group's creatures (below), no call asks for a
+player's right, because your mod is trusted: that includes `all`, `adopt`, `releaseUnowned` and `resetName`, which the
 commands give to admins only. The server log says which class called `resetName`.
 
 A group may own an adopted creature: `group()` is its id, `owner()` is null, and `ofGroup(groupId)` lists them.
 `rename`, `call`, `sendAway` and `release` take the acting player, who needs the group's `CREATURES` permission; a
-release by anyone but the leader tells the leader.
+release by anyone but the leader tells the leader. `accept` of a creature offered to a group needs it too.
 
 Only adopted, living creatures change owner. `give(id, Recipient)` moves one at once, with limits but no accept.
 `offer(giver, id, Recipient)` moves it only when the other side calls `accept(player, giver)` within 60 seconds: that
 player, or for a group its leader or a `CREATURES` holder. One offer per giver; it ends on leave or restart.
+A group's creature cannot be offered, only moved with `give`, and only a member can offer a creature to a group.
 
 `tie(id, new Individual.Tie(kind, record, player))` says who the other is to this creature: `parent`, `child`,
 `partner` or your own `mymod:kind`. It is saved on one record; `ties(id)` also finds what other records say about this
@@ -312,6 +314,7 @@ show what would happen, ask again, and when that changed in between, show it aga
 | `individuals().adopt` | the creature's kind, level and how many it remembers, and whose it becomes; then adopt that same one |
 | `individuals().sendAway`, `call` of an adopted creature that has a body | that what the body carries is lost |
 | `individuals().releaseUnowned` | that the record is gone for good |
+| `individuals().offer`, `give` | whose it becomes; to a group, the giver cannot take it back |
 | `individuals().release`, `rivals().end`, `forget`, `bonds().end` | that what is named is gone for good |
 | `individuals().resetName` | the name that is lost |
 | `progress().respec` | every node of the tree and what it gave; skill points come back, energy and item prices do not |
@@ -360,7 +363,8 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
   total is not limited.
 - `fulfilled` and `broken` take your mod id, as `register` does, and refuse a kind another mod registered, so no mod
   ends another's contract by mistake. This is not security: mods are trusted code, and `settle` does not ask who calls.
-- A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
+- A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed. The one
+  exception is `Contract.NotSavedYet` when moving items in: they have left the bag, and the contract gets them later.
 - Never change a contract from code that runs while HelixCore is changing a group, such as an effect or power listener
   that a group's bonus sets off: it is stopped with an error, because waiting could freeze the server. Do it on your own
   thread or a moment later. Reading (`of`, `all`, `find`) is fine anywhere, and so are group, faction and war listeners,

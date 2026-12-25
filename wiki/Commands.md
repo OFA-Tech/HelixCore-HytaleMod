@@ -126,7 +126,7 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 | `/hx-partners <order>` | Tells the partners you have out to `assist`, be `passive`, or come back (`recall`) |
 | `/hx-capture` | Captures a summon from what you killed in the last 30 seconds |
 | `/hx-named` | Lists your named summons, and how many of each kind have no name. Put a name with spaces in quotes: `"Old Rex"`. A name in single quotes, such as `'Rex'`, is looked for as typed first |
-| `/hx-summon-name <summon> <name>` | Gives one unnamed summon of that kind a name, up to 32 characters |
+| `/hx-summon-name <summon> <name>` | Gives one unnamed summon of that kind a name, up to 32 characters (a rare letter counts as two) |
 | `/hx-named-call <name>` | Calls a named summon to your side |
 | `/hx-named-away <name>` | Sends a named summon away |
 | `/hx-named-rename <name> <new-name>` | Gives it another name |
@@ -144,11 +144,11 @@ An adopted creature can change owner; a named summon cannot.
 | Command | What it does |
 |---|---|
 | `/hx-named-give <name> <player>` | Offers it to a player. The first use asks; use it again within 30 seconds to make the offer |
-| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. **It cannot be taken back**. When two of yours share the name, use the id |
+| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. **It cannot be taken back**. When two of your groups share the name, use the group's id |
 | `/hx-named-accept <player>` | Accepts what that player offers you, or your group |
 
-An offer waits 60 seconds, and you have one open at a time. A group's creature is accepted by its leader or a rank
-with `CREATURES`, who can also rename, call, send away and release it with the `hx-named` commands; a release by
+An offer waits 60 seconds, and you have one open at a time. A creature offered to a group is accepted by its leader or a rank
+with `CREATURES`. They can also rename, call, send away and release the group's creatures with the `hx-named` commands; a release by
 someone other than the leader is told to the leader.
 
 ### Groups

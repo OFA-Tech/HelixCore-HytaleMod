@@ -45,7 +45,7 @@ type does not name stays with the owner.
 | `RELATIONS` | making and ending relationships, war and peace included |
 | `CONTRACTS` | offering, signing, withdrawing and cancelling [contracts](#contracts) |
 | `EDIT` | opening the group to requests, or closing it |
-| `CREATURES` | renaming, calling, sending away and releasing the group's creatures |
+| `CREATURES` | renaming, calling, sending away and releasing the group's creatures, and accepting one offered to the group |
 
 Handing over the group and disbanding it are always the owner's. `may(player, groupId, permission)` tells whether a
 player may do something. A member whose rank is too low gets `Group.NoPermission`.
@@ -239,7 +239,7 @@ that player cannot move other contract items. Mods use `unfinishedMoves` and `se
 ### Rules for every contract
 
 Two groups at war cannot agree on non-aggression (`Contract.AtWar`). When the server cannot save, every change is
-refused with `Contract.NotSaved`. `onChange` tells of every step. Ended contracts stay listed for 90 days.
+refused with `Contract.NotSaved`. If items had already left your bag, the contract gets them later. `onChange` tells of every step. Ended contracts stay listed for 90 days.
 
 Admins set two rules in ControlCore's settings, under HelixCore, Groups: `helixcore:contract-offer-days` (7 unless
 changed, 1 to 30) and `helixcore:contracts-open`, how many contracts a group can have offered or signed at a time (10

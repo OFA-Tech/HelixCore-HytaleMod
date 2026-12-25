@@ -90,7 +90,7 @@ Between leaving one world and arriving in another, a body still counts as out.
 
 ## Names
 
-One line, at most 32 characters: letters, digits, spaces, apostrophe, hyphen and full stop, so no markup. One check serves screen, command and API. An admin can reset a name to none.
+One line, at most 32 UTF-16 units: letters, digits, spaces, apostrophe, hyphen and full stop, so no markup. One check serves screen, command and API. An admin can reset a name to none.
 
 ## Gear
 
@@ -112,7 +112,7 @@ Admins see and change all. A creature of a group that hides its members never te
 
 ## Addons, API, screens
 
-- `api.individuals()`: find by id, by body or by owner; adopt a body; rename; call and send away; give to another owner; release; listeners for made, changed, died and ended (on the news thread, never under our lock).
+- `api.individuals()`: find by id, by body or by owner; adopt a body; rename; call and send away; give to another owner; release; listeners for made, changed, died (adopted creatures; a summon that dies is only away) and ended (on the news thread, never under our lock).
 - **Kinds:** a mod registers a kind (`mymod:dragon`): role, level range, whether it can return after death and after how long, whether its owner may release it. A summon is a kind without registering anything new.
 - **Own fields:** text values under the mod's id, at most 16 keys of 256 characters per mod. Fields of a mod that is gone are written back unchanged.
 - **Own relationship kinds:** a relationship is `(kind, other id)`, where the other side is a record or a player. `parent`, `child` and `partner` come with HelixCore; mods add theirs.
@@ -129,8 +129,8 @@ Admins see and change all. A creature of a group that hides its members never te
 
 | Piece | Now | Later |
 |---|---|---|
-| Rivals' spawning with a chosen body id and look, and `belongs` | Moved to a shared helper that both use | Rivals keep their own file and rules until the lawyer has looked |
-| `CreatureService` levels (`ownLevels`) | Records answer it too, beside rivals | |
+| Rivals' spawning with a chosen body id and look, and `belongs` | Moved to a shared helper that both use | Rivals keep their own file and rules until the lawyer has looked. **Not built:** each still spawns on its own |
+| `CreatureService` levels (`ownLevels`) | Records answer it too, beside rivals. **Not built** | |
 | Summons | Named ones get a record | Gear, relationships |
 | Creature memory | Stays on the body | Step 2 moves memory into the record, so a new body remembers |
 | NPC powers, energy, a kept form | Unchanged (lost as today) | A record can hold them |
@@ -143,7 +143,7 @@ Admins see and change all. A creature of a group that hides its members never te
 
 ## Order of work
 
-1. **Named summons, and the fix for unnamed ones.** A player names a summon; the name stays across calls, unloads and restarts, and it never has two bodies. A summon has no level of its own yet. Screen, command and API, in en-US, pt-BR and es-ES. Nothing from creature memory or rivals except the shared spawn helper, and rivals behave exactly as before. No gear, relationships or groups.
+1. **Named summons, and the fix for unnamed ones.** A player names a summon; the name stays across calls, unloads and restarts, and it never has two bodies. A summon has no level of its own yet. Screen, command and API, in en-US, pt-BR and es-ES. Nothing from creature memory or rivals except the shared spawn helper (not built), and rivals behave exactly as before. No gear, relationships or groups.
 2. Memory and level move into the record; adopting a world creature.
 3. Group and tribe owners, relationships, addon fields.
 4. Gear, after the contract item crash test.
@@ -217,6 +217,8 @@ A death only writes `diedAt`. The record keeps level, memory and name. Step 2 of
 |---|---|---|---|
 | As step 1 saves them | 681 ms | about 4.5 MB | 1.0 MB |
 | With level and 16 rows of memory | 776 ms | about 13.6 MB | 9.5 MB |
+
+The second row was not measured as the store reads it (`lived`), so only its size on disk holds.
 
 So all records are read at start; nothing is loaded on demand. 16 rows is the default; a mod that lets a creature remember more costs in proportion.
 
