@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.creature;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.within;
 
 import java.time.Clock;
@@ -235,8 +236,10 @@ class CreatureMemoryServiceTest {
         });
         memories.onForget((player, at) -> told.add(player));
 
-        assertThat(memories.forget(ANA)).isFalse();
+        List<Boolean> all = new ArrayList<>();
+        assertThatCode(() -> all.add(memories.forget(ANA))).doesNotThrowAnyException();
 
+        assertThat(all).containsExactly(false);
         assertThat(told).containsExactly(ANA.value());
         assertThat(saved.get(WOLF).rows()).isEmpty();
         assertThat(logged).hasSize(1);

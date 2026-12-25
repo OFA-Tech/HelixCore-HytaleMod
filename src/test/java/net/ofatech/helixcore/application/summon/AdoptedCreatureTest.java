@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.summon;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -1082,8 +1083,10 @@ class AdoptedCreatureTest {
         Individual mine = mineAndTheClan();
         duringLimit = () -> groups.disband(ANA, clan);
 
-        assertThat(code(summons.give(mine.id(), IndividualsApi.Recipient.group(clan))))
-                .isEqualTo("Individual.GroupGone");
+        List<String> answer = new ArrayList<>();
+        assertThatCode(() -> answer.add(code(summons.give(mine.id(), IndividualsApi.Recipient.group(clan)))))
+                .doesNotThrowAnyException();
+        assertThat(answer).containsExactly("Individual.GroupGone");
         assertThat(files.get(mine.id()).owner()).isEqualTo(CY.value());
     }
 
@@ -1298,7 +1301,7 @@ class AdoptedCreatureTest {
         groups.disband(ANA, clan);
         duringSave = BROKEN_RECORD;
 
-        summons.keep();
+        assertThatCode(summons::keep).doesNotThrowAnyException();
 
         assertThat(List.of(held.id(), other.id()))
                 .filteredOn(id -> ANA.value().equals(files.get(id).owner()))
@@ -1395,8 +1398,11 @@ class AdoptedCreatureTest {
         Individual two = adopted(ANA);
         logged.clear();
         unsavable.addAll(List.of(one.id(), two.id()));
-        summons.died(one.body());
-        summons.died(two.body());
+        assertThatCode(() -> {
+                    summons.died(one.body());
+                    summons.died(two.body());
+                })
+                .doesNotThrowAnyException();
         assertThat(logged).hasSize(1);
 
         unsavable.clear();
