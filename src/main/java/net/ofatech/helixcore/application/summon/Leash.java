@@ -19,4 +19,31 @@ public final class Leash {
     public static boolean brings(double distance, boolean recall, double leash) {
         return recall ? distance > 0 : leash > 0 && distance > leash;
     }
+
+    /**
+     * @param bonds the leash and shared damage of each kind of summon
+     * @return whether anybody's summons need looking at
+     */
+    public static boolean watches(java.util.Collection<double[]> bonds) {
+        return bonds.stream().anyMatch(bond -> bond[0] > 0);
+    }
+
+    /**
+     * Brings to their owner those in the owner's world that {@link #brings} says.
+     *
+     * @param here whether a summon is in the owner's world
+     */
+    public static <S> void bring(
+            Iterable<S> summons,
+            java.util.function.Predicate<S> here,
+            java.util.function.ToDoubleFunction<S> distance,
+            java.util.function.ToDoubleFunction<S> leash,
+            boolean recall,
+            java.util.function.Consumer<S> bring) {
+        for (S summon : summons) {
+            if (here.test(summon) && brings(distance.applyAsDouble(summon), recall, leash.applyAsDouble(summon))) {
+                bring.accept(summon);
+            }
+        }
+    }
 }

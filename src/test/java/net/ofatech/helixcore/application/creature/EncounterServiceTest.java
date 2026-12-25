@@ -412,4 +412,24 @@ class EncounterServiceTest {
         scale.close();
         assertThat(encounters.scaling("Den", 2)).isEmpty();
     }
+
+    @Test
+    void aCreatureIsGrownOnceAndKeepsWhatItGot() {
+        var saved = new EncounterService.Growth("Den", 1);
+        var later = new EncounterService.Growth("Den", 2);
+        var kept = new java.util.ArrayList<EncounterService.Growth>();
+
+        assertThat(EncounterService.once(java.util.Optional.of(saved), () -> java.util.Optional.of(later), kept::add))
+                .contains(saved);
+        assertThat(kept).isEmpty();
+
+        assertThat(EncounterService.once(java.util.Optional.empty(), () -> java.util.Optional.of(later), kept::add))
+                .contains(later);
+        assertThat(kept).containsExactly(later);
+
+        assertThat(EncounterService.once(
+                        java.util.Optional.<EncounterService.Growth>empty(), java.util.Optional::empty, kept::add))
+                .isEmpty();
+        assertThat(kept).containsExactly(later);
+    }
 }

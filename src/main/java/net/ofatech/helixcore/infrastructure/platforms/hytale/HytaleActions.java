@@ -252,7 +252,8 @@ public final class HytaleActions implements ActionWorld {
                     float after = stats.addStatValue(DefaultEntityStatTypes.getHealth(), (float) heal.amount());
                     UUID healer = playerId(self, commands);
                     UUID player = playerId(target, commands);
-                    if (after > before && healer != null && player != null && !healer.equals(player)) {
+                    if (net.ofatech.helixcore.application.action.ActionService.healedAnother(
+                            before, after, healer, player)) {
                         healed.accept(healer, player);
                     }
                 }

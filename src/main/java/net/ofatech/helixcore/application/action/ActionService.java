@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -675,5 +676,14 @@ public final class ActionService implements ActionsApi {
     private synchronized List<Contribution> gives(PlayerId holder, String source) {
         Contribution given = carried.getOrDefault(holder, Map.of()).get(source);
         return given != null && bonuses.getOrDefault(holder, Map.of()).containsKey(source) ? List.of(given) : List.of();
+    }
+
+    /**
+     * @param healer the player who healed, or {@code null}
+     * @param healed the player who was healed, or {@code null}
+     * @return whether the healer is credited for it
+     */
+    public static boolean healedAnother(float before, float after, UUID healer, UUID healed) {
+        return after > before && healer != null && healed != null && !healer.equals(healed);
     }
 }

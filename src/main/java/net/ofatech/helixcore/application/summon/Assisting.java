@@ -32,4 +32,9 @@ public record Assisting(Predicate<UUID> passive, BiPredicate<UUID, UUID> spared)
                 && !hurt.equals(attackersOwner)
                 && (attacker == null || !spared.test(hurt, attacker));
     }
+
+    /** Whether a summon can be pointed at a target: it is in the target's world and is not the target. */
+    public static <E> boolean aims(E summon, E target, Predicate<E> here) {
+        return here.test(summon) && !summon.equals(target);
+    }
 }

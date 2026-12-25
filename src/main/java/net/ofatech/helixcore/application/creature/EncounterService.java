@@ -309,6 +309,15 @@ public final class EncounterService implements EncountersApi {
     /** What a creature appearing now grows by. */
     public record Growth(String encounter, int extra) {}
 
+    /** A creature grows once: what it saved is used again, and only a creature with nothing saved is measured. */
+    public static <G> Optional<G> once(Optional<G> saved, Supplier<Optional<G>> grow, Consumer<G> keep) {
+        return saved.or(() -> {
+            Optional<G> grown = grow.get();
+            grown.ifPresent(keep);
+            return grown;
+        });
+    }
+
     /**
      * @param lineage what a creature shares with the encounter that spawned it
      * @param members how many players are in a run now

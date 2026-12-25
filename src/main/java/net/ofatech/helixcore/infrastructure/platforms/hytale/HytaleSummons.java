@@ -180,7 +180,7 @@ public final class HytaleSummons implements Summoner {
 
     @Override
     public void tick() {
-        if (bonds.values().stream().anyMatch(bond -> bond[0] > 0)) {
+        if (Leash.watches(bonds.values())) {
             bodies.owners().forEach(owner -> bring(owner, false));
         }
     }
@@ -194,24 +194,20 @@ public final class HytaleSummons implements Summoner {
                 if (at == null) {
                     return null;
                 }
-                for (var summon : bodies.loaded(owner)) {
-                    Ref<EntityStore> ref = summon.ref();
-                    if (!ref.isValid() || ref.getStore() != store) {
-                        continue;
-                    }
-                    TransformComponent where = store.getComponent(ref, TransformComponent.getComponentType());
-                    if (where != null
-                            && Leash.brings(
-                                    where.getPosition().distance(at.getPosition()),
-                                    recall,
-                                    bond(summon.summonId())[0])) {
-                        store.putComponent(
-                                ref,
+                Leash.bring(
+                        bodies.loaded(owner),
+                        summon -> summon.ref().isValid() && summon.ref().getStore() == store,
+                        summon -> {
+                            var where = store.getComponent(summon.ref(), TransformComponent.getComponentType());
+                            return where == null ? 0 : where.getPosition().distance(at.getPosition());
+                        },
+                        summon -> bond(summon.summonId())[0],
+                        recall,
+                        summon -> store.putComponent(
+                                summon.ref(),
                                 com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
                                 new com.hypixel.hytale.server.core.modules.entity.teleport.Teleport(
-                                        new Vector3d(at.getPosition()).add(1.5, 0, 0), at.getRotation()));
-                    }
-                }
+                                        new Vector3d(at.getPosition()).add(1.5, 0, 0), at.getRotation())));
             } catch (RuntimeException e) {
                 errors.accept("Could not bring the summons of " + playerRef.getUsername() + " back", e);
             }
@@ -502,7 +498,7 @@ public final class HytaleSummons implements Summoner {
     }
 
     private static void aim(Ref<EntityStore> summon, Ref<EntityStore> target, Store<EntityStore> store) {
-        if (summon.isValid() && summon.getStore() == store && !summon.equals(target)) {
+        if (Assisting.aims(summon, target, one -> one.isValid() && one.getStore() == store)) {
             MarkedEntitySupport.get(summon, store).setMarkedEntity(TARGET_SLOT, target);
         }
     }

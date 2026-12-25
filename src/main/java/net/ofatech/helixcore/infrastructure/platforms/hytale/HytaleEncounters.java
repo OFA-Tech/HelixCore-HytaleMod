@@ -127,20 +127,17 @@ public final class HytaleEncounters implements EncounterWorld {
         if (!creature.test(id)) {
             return;
         }
-        Players saved = commands.getComponent(ref, players);
-        if (saved == null) {
-            SpawnLineage lineage = commands.getComponent(ref, SpawnLineage.getComponentType());
-            if (lineage == null || lineage.getLineageId() == null) {
-                return;
-            }
-            var growth = encounters.growth(lineage.getLineageId(), run -> members(run, commands));
-            if (growth.isEmpty()) {
-                return;
-            }
-            saved = new Players(growth.get().encounter(), growth.get().extra());
-            commands.putComponent(ref, players, saved);
-        }
-        apply.accept(id, encounters.scaling(saved.encounter, saved.extra));
+        EncounterService.once(
+                        Optional.ofNullable(commands.getComponent(ref, players))
+                                .map(saved -> new EncounterService.Growth(saved.encounter, saved.extra)),
+                        () -> {
+                            SpawnLineage lineage = commands.getComponent(ref, SpawnLineage.getComponentType());
+                            return lineage == null || lineage.getLineageId() == null
+                                    ? Optional.empty()
+                                    : encounters.growth(lineage.getLineageId(), run -> members(run, commands));
+                        },
+                        grown -> commands.putComponent(ref, players, new Players(grown.encounter(), grown.extra())))
+                .ifPresent(grown -> apply.accept(id, encounters.scaling(grown.encounter(), grown.extra())));
     }
 
     // The players around the fight, as its file's sensor collects them; scaling counts the same ones.
