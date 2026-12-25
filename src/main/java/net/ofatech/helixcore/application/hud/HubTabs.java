@@ -519,7 +519,12 @@ public final class HubTabs {
                 String[] parts = action.split("\\|");
                 // Checked once more where nothing can change in between.
                 return parts[0].equals("faction-join")
-                        ? factions.join(player, parts[1], parts[2], stakes)
+                        ? factions.join(
+                                player,
+                                parts[1],
+                                parts[2],
+                                stakes,
+                                " Press Join again within " + FactionCommands.CONFIRM_SECONDS + " seconds to do it.")
                         : act(player, action);
             }
         };
@@ -629,7 +634,13 @@ public final class HubTabs {
                     war ? Suit.RED : Suit.GREEN,
                     name,
                     "",
-                    "",
+                    !presses
+                            ? ""
+                            : switch (relation.kind()) {
+                                case PARTNER -> "Ending it stops everything you share with each other.";
+                                case ALLY -> "Ending it takes away the protection allies give each other.";
+                                default -> "";
+                            },
                     war ? Mark.LIVE : Mark.PLAIN,
                     state,
                     !presses ? "" : war ? "Offer peace" : "End",

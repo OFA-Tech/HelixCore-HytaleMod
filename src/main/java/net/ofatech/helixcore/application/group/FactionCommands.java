@@ -25,7 +25,7 @@ import net.ofatech.helixcore.domain.model.group.Relation;
  */
 public final class FactionCommands {
 
-    private static final long CONFIRM_SECONDS = 30;
+    public static final long CONFIRM_SECONDS = 30;
     private static final String AGAIN = " Use the command again within " + CONFIRM_SECONDS + " seconds to do it.";
 
     private record Asked(String what, long until) {}
@@ -151,11 +151,16 @@ public final class FactionCommands {
 
     /** Takes the offer if it still does what was shown; otherwise shows what it would do now. */
     public String join(PlayerId player, String groupId, String fromGroupId, String shown) {
+        return join(player, groupId, fromGroupId, shown, AGAIN);
+    }
+
+    /** As the command does, saying in {@code again} how to confirm where there is no command. */
+    public String join(PlayerId player, String groupId, String fromGroupId, String shown, String again) {
         synchronized (groups) {
             String now = joining(player, groupId, fromGroupId);
             if (mayJoin(groupId, fromGroupId) && !now.equals(shown)) {
                 confirmed(player, "join " + groupId + " " + fromGroupId + " " + now);
-                return now + AGAIN;
+                return now + again;
             }
             return join(player, groupId, fromGroupId);
         }

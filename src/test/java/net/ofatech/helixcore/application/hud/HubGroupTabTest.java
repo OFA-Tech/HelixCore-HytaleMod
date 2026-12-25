@@ -133,7 +133,9 @@ class HubGroupTabTest {
         var session = new HubSession(ANA, List.of(tab));
         String join = card(ANA, "Offer: Pact").action();
 
-        assertThat(tab.confirmed(ANA, join, "what was shown before")).contains("again");
+        assertThat(tab.confirmed(ANA, join, "what was shown before"))
+                .contains("Press Join again")
+                .doesNotContain("command");
         session.act(join);
         assertThat(groups.factions().all()).isEmpty();
         session.act(join);
@@ -303,6 +305,7 @@ class HubGroupTabTest {
         assertThat(titles(BO)).doesNotContain("Show Cy Clan who is online");
         assertThat(card(ANA, "Cy Clan").button()).isEqualTo("End");
         assertThat(card(ANA, "Cy Clan").danger()).as("asks for a second press").isTrue();
+        assertThat(card(ANA, "Cy Clan").body()).isEqualTo("Ending it stops everything you share with each other.");
         assertThat(press(ANA, "Cy Clan")).isEqualTo("Cy Clan and you are neutral now.");
     }
 
@@ -314,6 +317,8 @@ class HubGroupTabTest {
         assertThat(press(ANA, "Alliance offered by Cy Clan")).isEqualTo("Cy Clan and you are allies now.");
 
         assertThat(card(ANA, "Cy Clan").note()).isEqualTo("Ally");
+        assertThat(card(ANA, "Cy Clan").body())
+                .isEqualTo("Ending it takes away the protection allies give each other.");
         assertThat(titles(ANA)).doesNotContain("Alliance offered by Cy Clan");
     }
 
