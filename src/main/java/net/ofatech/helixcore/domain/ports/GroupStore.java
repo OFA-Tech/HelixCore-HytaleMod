@@ -30,4 +30,24 @@ public interface GroupStore {
      * @return whether changes are being kept; false when the save is protected or the last write failed
      */
     boolean kept();
+
+    /** @return the ids of the relationships left out because a side of theirs cannot be read */
+    default java.util.Set<String> heldRelations() {
+        return java.util.Set.of();
+    }
+
+    /** @return how many saved groups cannot be read */
+    default int damagedGroups() {
+        return 0;
+    }
+
+    /** @return how many saved factions are damaged or wait for a damaged group */
+    default int heldFactions() {
+        return 0;
+    }
+
+    /** @return whether one of the damaged groups has no readable id, so it may be any group */
+    default boolean nameless() {
+        return false;
+    }
 }

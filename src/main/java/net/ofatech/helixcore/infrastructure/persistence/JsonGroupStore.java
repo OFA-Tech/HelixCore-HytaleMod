@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.result.Result;
@@ -30,9 +31,14 @@ import net.ofatech.helixcore.domain.ports.GroupStore;
 /** Keeps the groups and their relationships in one JSON file in the mod's data folder. */
 public final class JsonGroupStore implements GroupStore {
 
-    /** Version 0 was a plain list of groups that each named their allies; factions came with version 2. */
-    public static final SaveFormat FORMAT =
-            SaveFormat.version(2).upgrade(0, GroupUpgrades::relations).upgrade(1, old -> old);
+    /**
+     * Version 0 was a plain list of groups that each named their allies; factions came with version 2 and secret
+     * memberships with version 3.
+     */
+    public static final SaveFormat FORMAT = SaveFormat.version(3)
+            .upgrade(0, GroupUpgrades::relations)
+            .upgrade(1, old -> old)
+            .upgrade(2, old -> old);
 
     private static final Gson GSON = new Gson();
 
@@ -146,8 +152,12 @@ public final class JsonGroupStore implements GroupStore {
                 }
             }
         }
+        Set<String> sides = new HashSet<>(groupIds);
+        joined.forEach(faction -> sides.add(faction.id()));
         between.removeIf(relation -> {
-            boolean waits = damaged.contains(relation.first()) || damaged.contains(relation.second());
+            // A side that was not loaded may be a damaged group without a readable id.
+            boolean waits = Stream.of(relation.first(), relation.second())
+                    .anyMatch(side -> damaged.contains(side) || !sides.contains(side) && unread(side));
             if (waits) {
                 keptRelations.add(GSON.toJsonTree(relation));
             }
@@ -199,6 +209,35 @@ public final class JsonGroupStore implements GroupStore {
     @Override
     public synchronized boolean unread(String groupId) {
         return anyUnread || damagedIds().contains(groupId) || damagedIds().size() < damagedGroups.size();
+    }
+
+    @Override
+    public synchronized Set<String> heldRelations() {
+        Set<String> ids = new HashSet<>();
+        for (JsonElement entry : keptRelations) {
+            try {
+                Relation relation = GSON.fromJson(entry, Relation.class);
+                ids.add(relation.id());
+            } catch (RuntimeException e) {
+                // One that cannot be read at all has no id to wait for.
+            }
+        }
+        return ids;
+    }
+
+    @Override
+    public synchronized int damagedGroups() {
+        return damagedGroups.size();
+    }
+
+    @Override
+    public synchronized int heldFactions() {
+        return keptFactions.size();
+    }
+
+    @Override
+    public synchronized boolean nameless() {
+        return anyUnread || damagedIds().size() < damagedGroups.size();
     }
 
     @Override

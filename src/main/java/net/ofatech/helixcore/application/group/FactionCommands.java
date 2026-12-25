@@ -274,7 +274,8 @@ public final class FactionCommands {
     /** The player's groups of a secret kind that they could hide being in, or hide already. */
     public List<Group> hideable(PlayerId player) {
         return groups.all(player).stream()
-                .filter(group -> groups.type(group).secret()
+                // Who is hidden can always show themselves, also when the type is no longer secret.
+                .filter(group -> (groups.type(group).secret() || group.hidden().contains(player.value()))
                         && !group.owner().equals(player.value())
                         && !group.mains().containsKey(player.value()))
                 .toList();

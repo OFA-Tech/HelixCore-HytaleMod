@@ -174,7 +174,11 @@ A group has a type (its rules), a rank per member, experience from what members 
   always there.
 - A type made with `secret` lets a member `hide` the membership from players outside the group, unless they own it or
   it is their main group. Mods still get hidden members from every call and event: before you show who is where, ask
-  `group.shows(member, viewer)` or `visible(viewer, subject)`. Hiding is not perfect: somebody can notice that a hit
+  `group.shows(member, viewer)` or `visible(viewer, subject)`.
+  Hiding and showing send no event, because it would name the hidden player to every listener: ask again when you
+  need it rather than keeping a copy. `visible` leaves hidden members out; `Group.members()`, `find`, `all` and
+  events do not. Whoever is hidden stays hidden when the type stops being secret or its mod is removed, and can still
+  show themselves with `hide(player, groupId, false)`, the Group tab or `/hx-group-show`. Hiding is not perfect: somebody can notice that a hit
   between two players does nothing, or that a group has a member they were never told of.
 - Members join by an invitation (it holds for a minute) or, for a group that is `open`, by asking; the owner
   answers. The owner can `kick` (with a ban, an exile: the banned are refused without being told why),
@@ -206,7 +210,9 @@ apart cannot come together (`Faction.HiredFighters`), and such a contract cannot
 Two groups of one faction are no sides to each other (`Group.SameSide`).
 
 When `contracts.json` cannot be read, nobody joins a faction and a faction cannot declare war
-(`Faction.ContractsUnread`); wars between lone groups go on. A group whose saved faction cannot be read starts no new
+(`Faction.ContractsUnread`); wars between lone groups go on. A single damaged contract stops only a join or a faction
+war between the groups it names, and one whose groups cannot be read stops all of them.
+`api.groups().damaged()` and `api.contracts().damaged()` count what cannot be read. A group whose saved faction cannot be read starts no new
 war, relationship or contract (`Faction.Damaged`).
 
 When one group is left, it takes over the faction's wars, relationships and offers, and their `Relation.id` changes. `onRelation` says nothing about

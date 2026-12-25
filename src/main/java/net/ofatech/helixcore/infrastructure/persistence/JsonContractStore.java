@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
@@ -36,6 +37,8 @@ public final class JsonContractStore implements ContractStore {
     private boolean failureTold;
     private volatile boolean kept = true;
     private volatile boolean unread;
+    // Set by load only, and read without the lock: a war is asked about while a write may be under way.
+    private volatile List<JsonElement> deals = List.of();
 
     /**
      * @param save the saved contracts
@@ -51,6 +54,7 @@ public final class JsonContractStore implements ContractStore {
     @Override
     public synchronized SavedContracts load() {
         damaged.clear();
+        deals = List.of();
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
         Optional<String> json = save.read();
         kept = switch (save.state()) {
@@ -80,11 +84,13 @@ public final class JsonContractStore implements ContractStore {
             errors.accept("Could not read the contracts in " + file + "; starting with none", e);
             return SavedContracts.EMPTY;
         }
-        return new SavedContracts(
+        SavedContracts loaded = new SavedContracts(
                 read(contracts, "contracts", "contract", Contract.class),
                 read(lists, "lists", "stack to collect", SavedContracts.Listed.class),
                 read(moves, "moves", "item move", ItemMove.class),
                 lastMove);
+        deals = List.copyOf(damaged.getOrDefault("contracts", List.of()));
+        return loaded;
     }
 
     private <T> List<T> read(JsonArray entries, String list, String one, Class<T> type) {
@@ -132,6 +138,30 @@ public final class JsonContractStore implements ContractStore {
     @Override
     public boolean unread() {
         return unread;
+    }
+
+    @Override
+    public boolean unread(Set<String> one, Set<String> other) {
+        return unread || deals.stream().anyMatch(deal -> between(deal, one, other));
+    }
+
+    // A damaged deal stands between the groups it names; one that does not name them all may name anybody.
+    private static boolean between(JsonElement deal, Set<String> one, Set<String> other) {
+        List<String> ids = new ArrayList<>();
+        try {
+            JsonObject entry = deal.getAsJsonObject();
+            for (var party : entry.getAsJsonObject("parties").entrySet()) {
+                ids.add(party.getValue().getAsJsonObject().get("groupId").getAsString());
+            }
+            String target = entry.getAsJsonObject("offer").get("targetGroupId").getAsString();
+            if (ids.size() < 2) {
+                return true;
+            }
+            ids.add(target);
+        } catch (RuntimeException e) {
+            return true;
+        }
+        return ids.stream().anyMatch(one::contains) && ids.stream().anyMatch(other::contains);
     }
 
     @Override

@@ -51,4 +51,29 @@ public final class MemoryGroupStore implements GroupStore {
     public boolean kept() {
         return kept;
     }
+
+    public final Set<String> heldRelations = new HashSet<>();
+    public int damagedGroups;
+    public int heldFactions;
+    public boolean nameless;
+
+    @Override
+    public Set<String> heldRelations() {
+        return heldRelations;
+    }
+
+    @Override
+    public int damagedGroups() {
+        return damagedGroups;
+    }
+
+    @Override
+    public int heldFactions() {
+        return heldFactions;
+    }
+
+    @Override
+    public boolean nameless() {
+        return nameless;
+    }
 }

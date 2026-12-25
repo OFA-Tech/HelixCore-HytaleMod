@@ -262,10 +262,11 @@ class JsonGroupStoreTest {
         saves.restart();
         saves.file(
                         file,
-                        SaveFormat.version(3)
+                        SaveFormat.version(4)
                                 .upgrade(0, old -> old)
                                 .upgrade(1, old -> old)
-                                .upgrade(2, old -> old))
+                                .upgrade(2, old -> old)
+                                .upgrade(3, old -> old))
                 .write("{\"later\":true}");
         String newer = Files.readString(file);
         JsonGroupStore older = restarted();
@@ -369,5 +370,52 @@ class JsonGroupStoreTest {
         assertThat(group.withoutMain(BO).members()).contains(BO);
         assertThat(group.withRank(BO, "officer").withXp(5).withOpen(true).mains())
                 .isEqualTo(group.mains());
+    }
+
+    @Test
+    void theWarsOfADamagedGroupAreNamedAndCounted() throws IOException {
+        Relation war = new Relation("g1", "g2", Kind.WAR, 5, "g1", 90, Map.of());
+        store.save(new SavedGroups(List.of(now("g1", ANA), now("g2", BO)), List.of(war)));
+        Files.writeString(file, Files.readString(file).replace("\"name\":\"Pack g2\"", "\"name\":\"\""));
+        store = restarted();
+
+        store.load();
+
+        assertThat(store.heldRelations()).containsExactly(war.id());
+        assertThat(store.damagedGroups()).isEqualTo(1);
+        assertThat(store.heldFactions()).isZero();
+        assertThat(store.nameless()).isFalse();
+    }
+
+    @Test
+    void theWarsOfAGroupWithoutAReadableIdAreKeptToo() throws IOException {
+        Relation war = new Relation("g1", "g2", Kind.WAR, 5, "g1", 90, Map.of());
+        store.save(new SavedGroups(List.of(now("g1", ANA), now("g2", BO)), List.of(war)));
+        Files.writeString(file, Files.readString(file).replace("\"id\":\"g2\"", "\"id\":{}"));
+        store = restarted();
+
+        SavedGroups loaded = store.load();
+        store.save(loaded);
+
+        assertThat(store.nameless()).isTrue();
+        assertThat(loaded.relations()).isEmpty();
+        assertThat(store.heldRelations()).containsExactly(war.id());
+        assertThat(file).content().contains("\"g2\"");
+    }
+
+    @Test
+    void aBuildBeforeSecretMembershipsLeavesTheFileAlone() throws IOException {
+        store.save(two(pact()));
+        String newer = Files.readString(file);
+        saves.restart();
+        JsonGroupStore older = new JsonGroupStore(
+                saves.file(file, SaveFormat.version(2).upgrade(0, old -> old).upgrade(1, old -> old)),
+                file,
+                (message, cause) -> problems.add(message));
+
+        assertThat(older.load()).isEqualTo(SavedGroups.EMPTY);
+        older.save(SavedGroups.EMPTY);
+
+        assertThat(file).hasContent(newer);
     }
 }

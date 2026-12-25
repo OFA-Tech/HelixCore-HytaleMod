@@ -38,6 +38,18 @@ import net.ofatech.helixcore.domain.model.progress.Leveling;
  */
 public interface GroupsApi {
 
+    /**
+     * What is in the saved groups and cannot be read, for admins.
+     *
+     * @param groups saved groups that cannot be read
+     * @param factions saved factions that are damaged or wait for a damaged group
+     * @param endedGroupsWait whether any group may be among the unread ones, so none is taken to be gone and
+     *     contracts of ended groups wait
+     */
+    record Damaged(int groups, int factions, boolean endedGroupsWait) {}
+
+    Damaged damaged();
+
     /** How long an invitation or a request to join holds, in seconds. */
     int INVITE_SECONDS = 60;
 

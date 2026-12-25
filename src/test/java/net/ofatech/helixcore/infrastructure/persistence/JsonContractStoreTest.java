@@ -272,4 +272,30 @@ class JsonContractStoreTest {
         broken.load();
         org.assertj.core.api.Assertions.assertThat(broken.unread()).isTrue();
     }
+
+    @Test
+    void aDamagedDealNamesTheGroupsItIsBetween() throws IOException {
+        open().save(new SavedContracts(List.of(fighters("one"))));
+        Files.writeString(file, Files.readString(file).replaceFirst("\"SIGNED\"", "\"LOST\""));
+        saves.restart();
+
+        JsonContractStore store = open();
+        store.load();
+
+        assertThat(store.unread(java.util.Set.of("a"), java.util.Set.of("b"))).isTrue();
+        assertThat(store.unread(java.util.Set.of("b", "x"), java.util.Set.of("target")))
+                .isTrue();
+        assertThat(store.unread(java.util.Set.of("a"), java.util.Set.of("x"))).isFalse();
+        assertThat(store.unread()).isFalse();
+    }
+
+    @Test
+    void aDamagedDealWithoutReadableGroupsMayBeAnybodys() throws IOException {
+        Files.writeString(file, "{\"saveVersion\": 1, \"data\": {\"contracts\": [7]}}");
+
+        JsonContractStore store = open();
+        store.load();
+
+        assertThat(store.unread(java.util.Set.of("a"), java.util.Set.of("x"))).isTrue();
+    }
 }

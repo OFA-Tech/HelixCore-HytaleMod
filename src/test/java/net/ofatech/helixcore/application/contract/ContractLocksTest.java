@@ -228,4 +228,42 @@ class ContractLocksTest {
         assertThat(signing.join().isSuccess()).isFalse();
         assertThat(offering.join().isSuccess()).isFalse();
     }
+
+    @Test
+    void aSignatureIsTimedWhenKillsStartToCount() throws InterruptedException {
+        String id =
+                world.contracts.offer(ANA, world.ana, world.bo, PEACE).value().id();
+        world.contracts.sign(ANA, world.ana, id).value();
+        CountDownLatch held = new CountDownLatch(1);
+        // Asked last before the signature is written: from here the groups' lock is somebody else's.
+        world.contracts.rules(new ContractRules() {
+            @Override
+            public int offerDays() {
+                return 7;
+            }
+
+            @Override
+            public int openAtOnce() {
+                new Thread(() -> {
+                            synchronized (world.groups) {
+                                held.countDown();
+                                await(go);
+                            }
+                        })
+                        .start();
+                await(held);
+                return 10;
+            }
+
+            @Override
+            public boolean items() {
+                return true;
+            }
+        });
+        var signing = waitingForTheContracts(() -> world.contracts.sign(BO, world.bo, id));
+        world.pass(java.time.Duration.ofMinutes(5));
+        go.countDown();
+
+        assertThat(signing.join().value().signedAt()).isEqualTo(world.time().getEpochSecond());
+    }
 }

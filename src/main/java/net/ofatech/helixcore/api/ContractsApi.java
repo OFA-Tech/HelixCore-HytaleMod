@@ -21,6 +21,9 @@ import net.ofatech.helixcore.domain.model.contract.ItemMove;
  */
 public interface ContractsApi {
 
+    /** @return how many entries in the saved contracts cannot be read, for admins */
+    int damaged();
+
     /**
      * Proposes a contract. Both groups still have to sign it, the offering one too.
      *

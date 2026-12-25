@@ -156,4 +156,17 @@ class HubAllGroupsTest {
 
         assertThat(world.groups.wars()).isEmpty();
     }
+
+    @Test
+    void damagedGroupsAndHeldFactionsAreOnTheDamagedCard() {
+        allowed = true;
+        world.groupStore.damagedGroups = 2;
+        world.groupStore.heldFactions = 1;
+
+        assertThat(card("Damaged entries").body())
+                .contains("groups that could not be read: 2", "factions that are held back: 1")
+                .doesNotContain("ended groups");
+        world.groupStore.nameless = true;
+        assertThat(card("Damaged entries").body()).contains("Contracts of ended groups wait");
+    }
 }

@@ -543,4 +543,71 @@ class HiddenMembershipTest {
             }
         }
     }
+
+    @Test
+    void anOutsiderCannotTellThatASecretGroupIsFull() {
+        groups.register(new Group.Type(
+                "lodge", "Lodge", 2, List.of("member", "chief"), false, true, 0, 0, true, Map.of(), true));
+        String lodge = groups.create(ANA, "lodge", "Lodge").value().id();
+        groups.invite(ANA, lodge, BO).value();
+        groups.invite(ANA, lodge, CY).value();
+        groups.open(ANA, lodge, true).value();
+        groups.accept(BO, lodge).value();
+
+        assertThat(groups.accept(CY, lodge).error().code()).isEqualTo("Group.Refused");
+        assertThat(groups.request(CY, lodge).error().code()).isEqualTo("Group.Refused");
+        assertThat(groups.invite(ANA, lodge, CY).error().code()).isEqualTo("Group.Full");
+        assertThat(groups.request(BO, lodge).error().code()).isEqualTo("Group.Full");
+    }
+
+    @Test
+    void whoIsHiddenStaysHiddenWhenTheTypeStopsBeingSecretAndCanStillShowThemselves() {
+        hideBo();
+        store.saved = store.saved;
+        groups = service();
+        groups.register(new Group.Type(
+                "coven", "Coven", 0, List.of("member", "chief"), false, true, 0, 0, true, Map.of(), false));
+        groups.load(BO);
+        var factions = new FactionCommands(groups, commands, (p, text) -> text.fallbackText(), Clock.systemUTC());
+
+        assertThat(group(coven).hidden()).containsExactly(BO.value());
+        assertThat(factions.hideable(BO)).extracting(Group::id).contains(coven);
+        assertThat(factions.hide(BO, "Night Coven", false)).contains("Everybody can see");
+        assertThat(factions.hideable(BO)).extracting(Group::id).doesNotContain(coven);
+    }
+
+    @Test
+    void whoWaitsForAWarThatCannotBeReadKeepsWaiting() {
+        Group pack = new Group(
+                        "g1",
+                        "Pack",
+                        new Group.Type(
+                                "coven",
+                                "Coven",
+                                0,
+                                List.of("member", "chief"),
+                                false,
+                                true,
+                                0,
+                                0,
+                                true,
+                                Map.of(),
+                                true),
+                        ANA.value(),
+                        1)
+                .withMember(BO.value(), "member", 5);
+        store.holds(pack);
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                List.of(pack),
+                List.of(),
+                Map.of(BO.value(), new net.ofatech.helixcore.domain.model.group.Waiting(Set.of("g1|g2|5"), 1)));
+        store.heldRelations.add("g1|g2|5");
+
+        groups = service();
+        groups.tick();
+
+        assertThat(group("g1").mains()).doesNotContainKey(BO.value());
+        assertThat(groups.waiting(BO)).isPresent();
+        assertThat(groups.waitingText(BO).orElseThrow()).contains("cannot be read");
+    }
 }

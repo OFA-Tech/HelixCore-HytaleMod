@@ -991,6 +991,8 @@ public final class GroupService implements GroupsApi {
     // Gives a main group to everyone whose wars have all ended, and forgets what no longer matters.
     boolean settleWaiting() {
         Set<String> running = wars().stream().map(Relation::id).collect(Collectors.toSet());
+        // A war that cannot be read is not over.
+        running.addAll(store.heldRelations());
         boolean changed = false;
         for (Map.Entry<UUID, Waiting> entry : Map.copyOf(waiting).entrySet()) {
             UUID player = entry.getKey();
@@ -1054,7 +1056,10 @@ public final class GroupService implements GroupsApi {
             List<String> wars = wars().stream()
                     .filter(war -> waits.wars().contains(war.id()))
                     .map(war -> sideName(war.by()) + " against " + sideName(war.other(war.by())))
-                    .toList();
+                    .collect(Collectors.toCollection(ArrayList::new));
+            if (wars.size() < waits.wars().size()) {
+                wars.add("one that cannot be read until an admin repairs the groups");
+            }
             return "You lost your main group during a war. You get a new one when "
                     + (wars.size() == 1 ? "this war ends: " : "these wars end: ") + String.join(", ", wars)
                     + ". Until then your group bonuses are paused.";
@@ -1067,6 +1072,11 @@ public final class GroupService implements GroupsApi {
      */
     public void tellWaiting(BiConsumer<PlayerId, String> teller) {
         waitingTeller = Guard.notNull(teller, "teller");
+    }
+
+    @Override
+    public synchronized Damaged damaged() {
+        return new Damaged(store.damagedGroups(), store.heldFactions(), store.nameless());
     }
 
     @Override
@@ -1666,14 +1676,18 @@ public final class GroupService implements GroupsApi {
                                 "That player is not another member of your group.")));
     }
 
-    // Whether a player can join a group right now.
-    private Result<Group> room(Group group, UUID player, boolean limited) {
+    // Whether a player can join a group right now; asking when the player is the one who is answered.
+    private Result<Group> room(Group group, UUID player, boolean asking) {
         int max = type(group).maxMembers();
         if (max > 0 && group.members().size() >= max) {
-            return Result.failure(Error.conflict(
-                    "Group.Full",
-                    Text.key("helixcore.refusal.group_full", "The group already has {number} members.")
-                            .with("number", max)));
+            // Members see who is hidden. An outsider could count them from "full".
+            boolean secret = type(group).secret() || !group.hidden().isEmpty();
+            return asking && secret && !group.ranks().containsKey(player)
+                    ? Result.failure(refusedNow(group))
+                    : Result.failure(Error.conflict(
+                            "Group.Full",
+                            Text.key("helixcore.refusal.group_full", "The group already has {number} members.")
+                                    .with("number", max)));
         }
         if (group.ranks().containsKey(player)) {
             return Result.failure(Error.conflict(
@@ -1681,18 +1695,22 @@ public final class GroupService implements GroupsApi {
                     Text.key("helixcore.refusal.group_already_member", "Already a member of {group}.")
                             .with("group", group.name())));
         }
-        Optional<Error> full = limited ? limitReached(group.type(), type(group), player) : Optional.empty();
+        Optional<Error> full = asking ? limitReached(group.type(), type(group), player) : Optional.empty();
         if (full.isPresent()) {
             return Result.failure(full.get());
         }
         // A ban is never explained: the banned must not learn it from a refusal.
         if (group.banned().getOrDefault(player, 0L) > now()) {
-            return Result.failure(Error.forbidden(
-                    "Group.Refused",
-                    Text.key("helixcore.refusal.group_refused", "You cannot join {group} now.")
-                            .with("group", group.name())));
+            return Result.failure(refusedNow(group));
         }
         return Result.success(group);
+    }
+
+    private static Error refusedNow(Group group) {
+        return Error.forbidden(
+                "Group.Refused",
+                Text.key("helixcore.refusal.group_refused", "You cannot join {group} now.")
+                        .with("group", group.name()));
     }
 
     // The limit that keeps a player from being in one more group of a type, if there is one.

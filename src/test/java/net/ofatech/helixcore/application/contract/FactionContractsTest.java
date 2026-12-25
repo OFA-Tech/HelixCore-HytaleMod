@@ -250,4 +250,25 @@ class FactionContractsTest {
         assertThat(world.diplomacy.war(ContractWorld.ANA, ContractWorld.BO, "Bo", ""))
                 .contains("non-aggression contract with Cy Clan", "again");
     }
+
+    @Test
+    void aDamagedDealStopsOnlyTheFactionWarOrJoinThatCouldBreakIt() {
+        pact(world.bo, ContractWorld.BO);
+        world.store.damagedDeal = java.util.Set.of(world.bo, world.cy);
+
+        assertThat(world.groups.war(ANA, world.ana, world.cy).error().code()).isEqualTo("Faction.ContractsUnread");
+        world.store.damagedDeal = java.util.Set.of(world.bo, "elsewhere");
+        assertThat(world.groups.war(ANA, world.ana, world.cy).isSuccess()).isTrue();
+    }
+
+    @Test
+    void aDamagedDealStopsJoiningTheGroupsItNames() {
+        world.store.damagedDeal = java.util.Set.of(world.ana, world.bo);
+        factions.invite(ANA, world.ana, world.bo, "Pact").value();
+
+        assertThat(factions.accept(ContractWorld.BO, world.bo, world.ana)
+                        .error()
+                        .code())
+                .isEqualTo("Faction.ContractsUnread");
+    }
 }

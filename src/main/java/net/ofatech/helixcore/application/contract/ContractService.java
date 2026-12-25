@@ -160,7 +160,7 @@ public final class ContractService implements ContractsApi {
     // the group service asks under its own.
     public Optional<Error> warBarred(String groupId, String otherGroupId) {
         Set<String> ours = idsOf(groups.sideId(groupId));
-        if (store.unread() && ours.size() > 1) {
+        if (ours.size() > 1 && store.unread(ours, idsOf(groups.sideId(otherGroupId)))) {
             return Optional.of(unreadContracts());
         }
         ours.remove(groupId);
@@ -186,7 +186,7 @@ public final class ContractService implements ContractsApi {
 
     // Hired fighters need their two groups and their target on different sides.
     public Optional<Error> joinBarred(List<Set<String>> parts) {
-        if (store.unread()) {
+        if (store.unread(parts.get(0), parts.get(1))) {
             return Optional.of(unreadContracts());
         }
         boolean meet = standing()
@@ -292,7 +292,7 @@ public final class ContractService implements ContractsApi {
                             "Contract.TooManyToThem",
                             "Your group has " + OFFERS_TO_ONE
                                     + " open offers to that group already. Take one back first."))
-                    : markedAndSaved(player, Step.OFFERED, contract, groupId, otherGroupId);
+                    : markedAndSaved(player, Step.OFFERED, () -> contract, groupId, otherGroupId);
         });
     }
 
@@ -326,11 +326,11 @@ public final class ContractService implements ContractsApi {
         if (side != contract.offer().offeredBy() && full(groupId)) {
             return Result.failure(tooMany());
         }
-        Contract next = contract.signedBy(side, now());
         return markedAndSaved(
                 player,
-                next.state() == State.SIGNED ? Step.SIGNED : Step.CHANGED,
-                next,
+                contract.signedBy(side, now()).state() == State.SIGNED ? Step.SIGNED : Step.CHANGED,
+                // Timed where the mark is set: from then on a kill counts.
+                () -> contract.signedBy(side, now()),
                 groupId,
                 contract.parties().get(side.other()).groupId());
     }
@@ -915,7 +915,8 @@ public final class ContractService implements ContractsApi {
                         >= most;
     }
 
-    int damaged() {
+    @Override
+    public int damaged() {
         return store.damaged();
     }
 
@@ -955,19 +956,22 @@ public final class ContractService implements ContractsApi {
     // Under this lock. Sides, wars and damaged factions are asked and the contract marked in one stretch, so none
     // of them changes in between; the write comes after.
     private Result<Contract> markedAndSaved(
-            PlayerId player, Step step, Contract contract, String groupId, String otherGroupId) {
-        // Built before the mark, so that only the write stands between it and the finally that clears it.
-        List<Change> news = List.of(new Change(step, contract));
+            PlayerId player, Step step, Supplier<Contract> made, String groupId, String otherGroupId) {
+        Contract contract;
+        List<Change> news;
         SavedContracts next;
         synchronized (groups) {
             Result<Group> still = groups.allowed(player, groupId, Group.Permission.CONTRACTS);
             if (!still.isSuccess()) {
                 return Result.failure(still.error());
             }
+            contract = made.get();
             Optional<Error> forbidden = forbidden(contract.offer(), groupId, otherGroupId);
             if (forbidden.isPresent()) {
                 return Result.failure(forbidden.get());
             }
+            // Built before the mark, so that only the write stands between it and the finally that clears it.
+            news = List.of(new Change(step, contract));
             next = saved.with(contract);
             writing = next;
         }
@@ -1091,7 +1095,7 @@ public final class ContractService implements ContractsApi {
                 "Faction.ContractsUnread",
                 Text.key(
                         "helixcore.refusal.faction_contracts_unread",
-                        "The server cannot read its contracts, so a faction cannot do this until an admin repairs them."));
+                        "The server could not read all of its contracts, so a faction cannot do this now. Tell an admin."));
     }
 
     private static Error tooMany() {

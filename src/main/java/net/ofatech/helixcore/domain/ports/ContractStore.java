@@ -32,4 +32,12 @@ public interface ContractStore {
     default boolean unread() {
         return false;
     }
+
+    /**
+     * @return whether a deal between a group of the one and a group of the other may be missing: the contracts could
+     *     not be read, or a damaged entry names both, or names nobody who can be told
+     */
+    default boolean unread(java.util.Set<String> one, java.util.Set<String> other) {
+        return unread();
+    }
 }

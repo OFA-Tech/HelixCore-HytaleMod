@@ -235,4 +235,13 @@ public final class ContractWorld {
     public int waitingFor(String groupId) {
         return store.saved.listOf(SavedContracts.ofGroup(groupId)).size();
     }
+
+    /** Time goes by and no tick happens. */
+    public void pass(Duration time) {
+        now = now.plus(time);
+    }
+
+    public Instant time() {
+        return now;
+    }
 }

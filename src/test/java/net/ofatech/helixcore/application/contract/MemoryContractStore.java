@@ -22,6 +22,16 @@ public final class MemoryContractStore implements ContractStore {
         return unread;
     }
 
+    /** The groups that a damaged entry names. */
+    public java.util.Set<String> damagedDeal = java.util.Set.of();
+
+    @Override
+    public boolean unread(java.util.Set<String> one, java.util.Set<String> other) {
+        return unread
+                || damagedDeal.stream().anyMatch(one::contains)
+                        && damagedDeal.stream().anyMatch(other::contains);
+    }
+
     @Override
     public int damaged() {
         return damaged;

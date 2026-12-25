@@ -1030,8 +1030,9 @@ public final class HubTabs {
                     if (!allowed.test(player)) {
                         return new Page("All groups", "", "", "", List.of(), cards);
                     }
-                    if (!admin.damaged().isEmpty()) {
-                        cards.add(Card.show(Suit.GOLD, "Damaged entries", "", admin.damaged(), Mark.PLAIN, ""));
+                    String damaged = damagedSaves(groups.damaged(), admin.damaged());
+                    if (!damaged.isEmpty()) {
+                        cards.add(Card.show(Suit.GOLD, "Damaged entries", "", damaged, Mark.PLAIN, ""));
                     }
                     // What needs an answer first.
                     for (UnfinishedMove one : contracts.unfinishedMoves()) {
@@ -1115,6 +1116,23 @@ public final class HubTabs {
                         default -> "";
                     };
                 });
+    }
+
+    private static String damagedSaves(net.ofatech.helixcore.api.GroupsApi.Damaged groups, String contracts) {
+        List<String> lines = new ArrayList<>();
+        if (groups.groups() > 0) {
+            lines.add("In groups.json, groups that could not be read: " + groups.groups() + ".");
+        }
+        if (groups.factions() > 0) {
+            lines.add("In groups.json, factions that are held back: " + groups.factions() + ".");
+        }
+        if (groups.endedGroupsWait()) {
+            lines.add("Contracts of ended groups wait until groups.json is repaired.");
+        }
+        if (!contracts.isEmpty()) {
+            lines.add(contracts);
+        }
+        return String.join(" ", lines);
     }
 
     private static Card adminCard(String title, String corner, String body, String button, String action) {
