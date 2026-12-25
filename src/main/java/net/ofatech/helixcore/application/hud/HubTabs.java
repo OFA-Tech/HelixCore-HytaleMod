@@ -1006,6 +1006,8 @@ public final class HubTabs {
         return new Slowly(kinds, player -> ownCards(player, names, summons), (player, action, stakes, text) -> {
             String[] asked = action.split("\\|", 2);
             Supplier<String> work = switch (asked[0]) {
+                // Calling or dismissing a kind reaches its named ones too.
+                case "summon", "summon-none" -> () -> kinds.act(player, action);
                 case "named-name" -> () -> names.name(player, asked[1], text);
                 case "named-rename" -> () -> names.rename(player, asked[1], text);
                 case "named-call" -> () -> names.call(player, asked[1]);

@@ -1015,4 +1015,19 @@ class NamedSummonTest {
         assertThat(logged).hasSize(1);
         Locks.assertNone(underLock);
     }
+
+    @Test
+    void theButtonsOfAKindRunOffThePageThreadToo() {
+        own(1);
+        named("Rex");
+        HubSession hub = hub(ANA);
+
+        var call = hub.act("summon|wolf").work();
+        assertThat(spawned).isEmpty();
+        assertThat(call.get()).isEqualTo("Wolf is at your side.");
+        var dismiss = hub.act("summon-none").work();
+        assertThat(bodies.out(ANA, "wolf")).isNotEmpty();
+        assertThat(dismiss.get()).isEqualTo("Your summons are gone.");
+        assertThat(bodies.out(ANA, "wolf")).isEmpty();
+    }
 }

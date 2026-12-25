@@ -1437,7 +1437,7 @@ public final class Main extends JavaPlugin {
             Map<String, Integer> owned = summons.owned(player);
             return owned.isEmpty() ? "You own no summons." : "Your summons: " + owned;
         });
-        command(
+        slowCommand(
                 "hx-summon",
                 "Calls one of your summons; 'none' sends them away",
                 null,
@@ -1452,7 +1452,7 @@ public final class Main extends JavaPlugin {
                             ? called.value().name() + " is at your side."
                             : called.error().description();
                 });
-        command(
+        slowCommand(
                 "hx-capture",
                 "Captures a summon from what you killed last",
                 null,
