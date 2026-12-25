@@ -206,6 +206,10 @@ A group may own an adopted creature: `group()` is its id, `owner()` is null, and
 `rename`, `call`, `sendAway` and `release` take the acting player, who needs the group's `CREATURES` permission; a
 release by anyone but the leader tells the leader.
 
+Only adopted, living creatures change owner. `give(id, Recipient)` moves one at once, with limits but no accept.
+`offer(giver, id, Recipient)` moves it only when the other side calls `accept(player, giver)` within 60 seconds: that
+player, or for a group its leader or a `CREATURES` holder. One offer per giver; it ends on leave or restart.
+
 ## Instances
 
 The `EnterInstance` action sends a player into a new copy of one of the game's instance worlds (a folder under

@@ -971,4 +971,15 @@ class AdoptedCreatureTest {
 
         assertThat(meanwhile).containsExactly("Summon.Busy");
     }
+
+    @Test
+    void aGiverWhoLeftTheGroupNoLongerGivesToIt() {
+        held();
+        offers();
+        Individual cys = summons.adopt(boar(), CY).value();
+        summons.offer(CY, cys.id(), IndividualsApi.Recipient.group(clan));
+        groups.leave(CY, clan);
+
+        assertThat(code(summons.accept(BO, CY))).isEqualTo("Individual.NoOffer");
+    }
 }

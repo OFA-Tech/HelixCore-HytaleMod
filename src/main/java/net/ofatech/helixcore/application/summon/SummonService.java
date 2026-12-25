@@ -1307,7 +1307,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             }
         }
         String group = offer.to().groupId();
-        if (group == null ? !player.equals(offer.to().player()) : !member(player, group)) {
+        if (group == null ? !player.equals(offer.to().player()) : !member(player, group) || !member(giver, group)) {
             return noOffer();
         }
         if (ignores.test(player, giver)) {
