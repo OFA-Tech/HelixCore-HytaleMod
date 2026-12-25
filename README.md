@@ -42,21 +42,17 @@ sensible order.
 | Summons | Creatures a player captures from kills or is given, owns, and calls to their side |
 | Progress | Skill trees bought with skill points; quests counted by signals |
 | Kits | Grappling hook (pull or swing), powered flight (block breaking, hard landings), passing genes to who you look at |
-| Screens | Slot HUD with an energy line, skill wheel (three rings), race picker for new characters, with the genes a race lets them choose |
+| Factions, wars and contracts | Groups that can go to war join into factions, declare wars and sign contracts such as non-aggression |
+| Duels and bonds | Fights nobody dies of; bonds between two players |
+| Homes | A closed room with a bed is a home; packs can have townspeople move into empty ones |
+| Standings and discovery | Values such as karma that open or close skill nodes; pools of abilities a character comes to know |
+| Weapons, drills and travel | Weapons that grow with their wielder; training games that pay an energy; travel to places found |
+| Encounters, rites and constructs | Rewards and scaling for the game's encounters; block patterns that work a rite; blocks that vanish again |
+| Screens | Slot HUD with an energy bar for each energy, skill wheel (three rings), race picker for new characters, and a hub with a tab per area |
 
 ## Commands
 
-For everyone: `/hx-abilities`, `/hx-slot <slot> <ability>`, `/hx-wheel`, `/hx-status`, `/hx-races`,
-`/hx-race-pick`, `/hx-genome`, `/hx-skills`, `/hx-buy <tree> <node>`, `/hx-quests`, `/hx-quest-start <quest>`,
-`/hx-quest-claim <quest>`, `/hx-accessories`, `/hx-level`, `/hx-attr <attribute> <points>`, `/hx-choices`, `/hx-choose <option>`,
-`/hx-shop`, `/hx-shop-buy <offer>`, `/hx-summons`, `/hx-summon <summon|none>`, `/hx-capture`, `/hx-group`, `/hx-group-select <group>`, `/hx-group-main <group>`, `/hx-group-create <name>`, `/hx-group-invite <player>`, `/hx-group-accept`,
-`/hx-group-leave` and the owner's `/hx-group-kick`, `-exile`, `-transfer`, `-promote`, `-demote`, `-approve`,
-`-ally`, `-unally <player>`, `/hx-group-open <on|off>`, `/hx-group-disband`, also `/hx-group-request <player>`, `/hx-equip <slot> <number>`, `/hx-unequip <slot> <number>`.
-
-With `ofatech.helixcore.admin`: `/hx-grant`, `/hx-revoke`, `/hx-use <ability>`, `/hx-race <race>`,
-`/hx-gene-express <gene> <active|dormant|suppressed>`, `/hx-gene-reveal <gene>`,
-`/hx-gene-mutate <gene> <first> <second>`, `/hx-transmit <player> <gene>`, `/hx-heir <mother> <father>`,
-`/hx-trait <trait> <value>`, `/hx-form <form|none>`, `/hx-xp <amount>`, `/hx-unlock <option>`, `/hx-summon-give <summon>`, `/hx-fit <slot>`, `/hx-points <points>`.
+Every command, and the screen that does the same, is listed in [docs/screens.md](docs/screens.md).
 
 Flight breaks blocks only for players with `ofatech.helixcore.flight.break`.
 

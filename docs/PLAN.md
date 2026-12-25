@@ -3,10 +3,11 @@
 Working name `HelixCore` (mod id `HelixCore`, group `OFATech`, package `net.ofatech.helixcore`),
 in a new repo at `D:\Development\OFA-TECH\HytaleMod\HelixCore-HytaleMod`.
 
-## Status (2026-11-29)
+## Status (2026-12-25)
 
-Everything in the plan is written. The rules and services are covered by tests; **nothing that touches Hytale has
-been run in a server**. [first-run.md](first-run.md) lists what to check, in order.
+The phases in the table below are written, with the exceptions listed under it. Much has been added since that this
+plan never listed; [the README](../README.md) says what the mod does now. The rules and services are covered by tests;
+**no player has used it**. [first-run.md](first-run.md) and [in-game-checks.md](in-game-checks.md) list what to check.
 
 | Phase | Written | Tested as logic | Run in game |
 |---|---|---|---|
@@ -21,7 +22,7 @@ been run in a server**. [first-run.md](first-run.md) lists what to check, in ord
 | 5b appearance: looks recolour or replace skin parts, scale | yes | the part rule only | no |
 | 6 quests and signals | yes | yes | no |
 | 7 / 7b slot HUD with an energy line, skill wheel, race picker with allele choice | yes | HUD, wheel and picker logic | no |
-| 8 demo, README, author guide ([api.md](api.md)), publishing setup | yes | builds | no |
+| 8 README, author guide ([api.md](api.md)), publishing setup (the demo was removed) | yes | builds | no |
 | 9 forms (with whole-body model change), item powers, accessory slots, scripted abilities and actions, data packs | yes | all but the Hytale side | no |
 | 10 levels, attributes, ranks, classes and titles, daily quests, shop, summons, kill signals, instance actions | yes | all but the Hytale side | no |
 | 11 groups (types, ranks, requests, exile, alliances, proximity perks, shared signals), NPCs with powers and tactics, reactions, milestones | yes | all but the Hytale side | no |
@@ -48,7 +49,7 @@ Left out on purpose, with the reason:
 - **A leaderboard of all players**: player data is read one player at a time, so only online players could
   be ranked.
 - **Rewards other than experience and skill points on quests**: use the `quest:<id>` signal, or a shop offer.
-- **Translations**: every text is English and written in code.
+- **Translations**: partly done. Refusals and many notices are in en-US, pt-BR and es-ES; other texts are English.
 
 ## Context
 
@@ -76,7 +77,7 @@ Decisions made:
 | Content model | Code-defined, ManasCore style: Java classes registered in open registries |
 | V1 scope | Powers and abilities, skill trees, races and genetics, quests |
 | Missing foundations | Added to ControlCore's `api` first |
-| Content shipped | Framework plus a small demo |
+| Content shipped | Framework plus one sample encounter; the demo was removed |
 | Combos | "Strings": every press fires its own ability; completing a pattern adds a finisher or upgrade |
 | Race and DNA | A race is a genome preset the player picks; config decides which genes are fixed, random or selectable. Only the genome is stored; current species is derived from expressed genes |
 | Gene sources | Roll at first join, transmission, mutation, player lineage |
@@ -172,9 +173,7 @@ JUnit/AssertJ/ArchUnit), `gradle.properties` (Java 25, server 0.7.x), `.editorco
   `OFATech:ControlCore=>=0.22.0` (pattern in `wiki/Mod-Author-Quick-Start.md`).
 - Layers: `domain` → `api` → `application/<feature>` → `infrastructure/platforms/hytale`, same
   ArchUnit rules.
-- Runtime: ControlCore's `ComponentIndex` ignores other mods' classes and the runtime types are
-  not in `api`, so HelixCore carries its own copy of `Main`, `ModRuntime`, `Injector`,
-  `ComponentIndex`, `ModuleContext`. Known duplication; revisit only if a third mod needs it.
+- Runtime: services are wired by hand in `Main`; no injector was copied from ControlCore.
 - `Result` for expected failures, `final` classes, fakes for tests.
 
 ## Phase 3: powers and abilities (the core)
@@ -217,11 +216,11 @@ registry is open.
 - **`Trait`**: registered in code; `BINARY` or `NUMERIC` with min/max and a stacking rule (add,
   multiply, max). A player's value is derived from all current sources (gene, node, power,
   admin), never a single stored number, so removing one source cannot wipe another's.
-- **Built-in traits** (implementations adapted from AbilityAPI's CC0 systems): flight, water
-  breathing, extra oxygen, fall-damage immunity, move and swim speed, wall climb, strength,
-  punch damage, `resistance_<damage cause>` generated from Hytale's `DamageCause` assets
-  (negative = weakness), second chance, dark vision, mining haste, item magnet, health/stamina/
-  mana max and regeneration.
+- **Built-in traits** (some adapted from AbilityAPI's CC0 systems): max health, mana and stamina, move speed,
+  flight, fall-damage immunity, water breathing, strength, second chance, mining haste, dark vision, wall climb,
+  `resistance_<damage cause>` generated from Hytale's `DamageCause` assets (negative = weakness), and the traits
+  other features read (invulnerable, silenced, guard, pierce, training gain, needs an invitation).
+  Extra oxygen, swim speed, punch damage, item magnet and regeneration traits are not built.
 - **`Condition`**: open registry of predicates; a trait grant can carry conditions. Built-ins:
   in sunlight, in zone, health below/above, target health below/above, time of day. The same
   conditions drive gene expression triggers in phase 5 (a vampire's sun weakness is
@@ -392,7 +391,7 @@ Source: `SupernaturalBloodlines-MinecraftMod/docs/superpowers/specs/2026-11-22-s
 - Still to do: icons (abilities need an icon field and art), a cooldown sweep instead of a number, theme art,
   position tuning in game, and slot modes (their Caps Lock sets) if six slots prove too few.
 
-**Skill wheel** (not built)
+**Skill wheel** (built; not yet run in game)
 
 What carries over unchanged:
 
@@ -421,23 +420,18 @@ Needs first: `category()` and `group()` on `Ability`, a pure `WheelCatalogue` (e
 reason) with tests, then the page. Build it only after the slot HUD has been seen working in a server, since both
 use the same UI pipeline and a layout mistake can stop a player from joining.
 
-## Phase 8: demo and docs
+## Phase 8: docs
 
-- `demo/` Gradle subproject building a second tiny mod that uses only `HelixCoreApi`: two
-  races (a mana user and a blood user with a custom bar), a dormant gene woken by a trigger,
-  three abilities (press and toggle), one three-step combo with a perfect window, a five-node
-  tree, one quest. It proves the API works across the mod boundary and is the worked
-  example for mod authors. This is the one departure from ControlCore's single-project layout.
-- `docs/api.md`, `docs/architecture.md`, a wiki quick start.
+- The `demo/` mod this phase first planned was removed on 2026-11-29 ([first-run.md](first-run.md)).
+- `docs/api.md`, a wiki in `wiki/`.
 
 ## Verification
 
 - Every phase: `./gradlew build -Pstrict` (tests, ArchUnit, spotless) in the repo touched.
 - Unit tests against fakes for each rule function: activation checks, cooldown and regeneration
   maths, node purchase, gene roll, quest progress, provider rebuild.
-- A `ModRuntimeTest` equivalent that builds every component against fakes.
-- End to end: `./gradlew runServer` with ControlCore, HelixCore and the demo in `mods/`; join,
-  get the demo race, bind a slot, use both abilities, watch cooldown and mana, buy a node,
+- End to end: `./gradlew runServer` with ControlCore, HelixCore and a data pack; join,
+  pick a race, bind a slot, use both abilities, watch cooldown and mana, buy a node,
   finish the quest, restart the server and confirm state survived.
 
 ## Order and size
