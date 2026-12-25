@@ -195,7 +195,7 @@ import net.ofatech.helixcore.infrastructure.platforms.multiversaltale.Multiversa
 /** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
 public final class Main extends JavaPlugin {
 
-    private static final String CONTROLCORE_API = "2.7.0";
+    private static final String CONTROLCORE_API = "2.11.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
     private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
@@ -260,7 +260,7 @@ public final class Main extends JavaPlugin {
             getLogger()
                     .at(Level.SEVERE)
                     .log("HelixCore is off: it needs ControlCore API " + CONTROLCORE_API
-                            + " (ControlCore 0.23.0 or later), this server has " + controlCore.apiVersion() + ".");
+                            + " (ControlCore 0.27.0 or later), this server has " + controlCore.apiVersion() + ".");
             return;
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
