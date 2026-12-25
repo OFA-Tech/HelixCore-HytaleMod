@@ -87,14 +87,14 @@ public final class HytaleRivals implements RivalWorld {
     private final Function<UUID, Ref<EntityStore>> creatures;
     private final BiConsumer<String, Throwable> errors;
 
+    // Whom a creature that is not a player strikes for, or null.
+    private final java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
+
     /**
      * @param levels the level of a creature; empty for an NPC HelixCore does not follow
      * @param creatures the entity of a creature; null for one that is not loaded
      * @param cast whether an installed encounter names a role
      */
-    // Whom a creature that is not a player strikes for, or null.
-    private final java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
-
     public HytaleRivals(
             ComponentRegistryProxy<EntityStore> registry,
             RivalService rivals,
