@@ -250,12 +250,16 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-encounters` | Lists the encounters you can start and, with numbers, the ones that run. This and the next two need `ofatech.helixcore.encounters` instead |
 | `/hx-encounter-start <encounter>` | Starts an encounter where you stand |
 | `/hx-encounter-stop <number>` | Stops the encounter with that number in the list you were last shown, and removes the creatures it spawned |
+| `/hx-rivals` | Lists every rival with a number. This and the next three need `ofatech.helixcore.rivals` instead |
+| `/hx-rival-send <number>` | Sends the rival with that number to its player now |
+| `/hx-rival-end <number>` | Ends the rival with that number for good |
+| `/hx-rivals-forget <player>` | Ends every rival of a player. Takes an online player's name, or a player id for someone offline |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-summon-name-reset <player> <name>` | Takes a summon's name away. Use it twice within 30 seconds. The server log says who did it |
 | `/hx-adopt <owner>` | Adopts the creature you look at for a player, or `nobody`. The first use shows its kind, level and how many players it remembers; use it again within 30 seconds to adopt that one |
-| `/hx-adopted` | Lists the adopted creatures and their owners |
+| `/hx-adopted` | Lists the adopted creatures that nobody owns |
 | `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
 

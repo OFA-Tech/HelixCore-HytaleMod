@@ -3181,6 +3181,30 @@ public final class Main extends JavaPlugin {
                     PlayerId owner = byNameOrId(args.get(0));
                     return owner == null ? nobody(args.get(0)) : names.reset(admin, owner, args.get(1));
                 });
+        slowCommand(
+                "hx-adopt",
+                "Adopts the creature you look at for a player, or nobody; asks first",
+                HelixCommands.ADMIN,
+                java.util.List.of("owner"),
+                (admin, args) -> {
+                    if (args.get(0).equalsIgnoreCase("nobody")) {
+                        return names.adopt(admin, "", null);
+                    }
+                    PlayerId owner = byNameOrId(args.get(0));
+                    return owner == null ? nobody(args.get(0)) : names.adopt(admin, nameOrId(owner.value()), owner);
+                });
+        slowCommand(
+                "hx-adopted",
+                "Lists the adopted creatures that nobody owns",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> names.adoptedList(admin, Main::nameOrId));
+        slowCommand(
+                "hx-adopted-release",
+                "Releases an adopted creature that nobody owns; asks first",
+                HelixCommands.ADMIN,
+                java.util.List.of("name"),
+                (admin, args) -> names.releaseUnowned(admin, args.get(0)));
     }
 
     private net.ofatech.helixcore.application.summon.NameCommands nameCommands;
