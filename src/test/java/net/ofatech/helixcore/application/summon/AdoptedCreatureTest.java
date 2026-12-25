@@ -819,8 +819,8 @@ class AdoptedCreatureTest {
                 player -> summons.call(player, held.id()),
                 player -> summons.rename(player, held.id(), "Mine"),
                 player -> summons.release(player, held.id()))) {
-            assertThat(call.apply(CY).error().code()).isEqualTo("Group.NoPermission");
-            assertThat(call.apply(DI).error().code()).isEqualTo("Individual.Unknown");
+            assertThat(code(call.apply(CY))).isEqualTo("Group.NoPermission");
+            assertThat(code(call.apply(DI))).isEqualTo("Individual.Unknown");
         }
         assertThat(summons.ofGroup(clan)).extracting(Individual::name).containsExactly("Tusk");
         assertThat(summons.of(ANA)).isEmpty();
