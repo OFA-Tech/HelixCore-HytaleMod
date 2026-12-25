@@ -9,7 +9,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 
-/** Creatures with a saved record of their own. So far these are named summons. */
+/** Creatures with a saved record of their own. Named summons and adopted creatures. */
 public interface IndividualsApi {
 
     record Change(Kind kind, Individual individual) {

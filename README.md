@@ -72,7 +72,8 @@ All are ControlCore key actions; change them in ControlCore's Keymaps tab.
 This starts a server with ControlCore and HelixCore. HelixCore ships no content apart from one sample encounter, so there is little to see until
 a content mod or a data pack is loaded. Follow [docs/first-run.md](docs/first-run.md).
 
-HelixCore turns itself off with one log line if the server's ControlCore is older than API 2.7.0.
+HelixCore needs ControlCore 0.27.0 (not released yet) or later. With an older one the server starts without HelixCore, and its log says that the dependency
+`OFATech:ControlCore` does not satisfy `>=0.27.0`.
 
 ## Building
 
@@ -80,7 +81,7 @@ HelixCore turns itself off with one log line if the server's ControlCore is olde
 ./gradlew build -Pstrict
 ```
 
-The build takes ControlCore from a sibling checkout at `../ControlCore-HytaleMod` (0.23.0 or later).
+The build takes ControlCore from a sibling checkout at `../ControlCore-HytaleMod` (0.27.0 or later).
 
 ## Layers
 

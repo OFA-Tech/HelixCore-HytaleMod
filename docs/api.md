@@ -16,13 +16,13 @@ second by the mod that owns the danger. MultiversalTale does that itself.
 ```kotlin
 dependencies {
     compileOnly("net.ofatech:helixcore:0.1.0")
-    compileOnly("net.ofatech:controlcore:0.22.0")
+    compileOnly("net.ofatech:controlcore:0.27.0")
     vineImplementation("net.ofatech:helixcore:0.1.0")     // loads it in your dev server
-    vineImplementation("net.ofatech:controlcore:0.22.0")
+    vineImplementation("net.ofatech:controlcore:0.27.0")
 }
 ```
 
-Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.22.0` in `Dependencies`. HelixCore publishes its API
+Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.27.0` in `Dependencies`. HelixCore publishes its API
 during its own `setup()`; use it from yours:
 
 ```java
@@ -180,9 +180,7 @@ left by then, so a listener must not assume the player is online. A purchase wit
 A combo counts a refunded press as never made: it pays `combo:<id>` and runs its result only once the price of every
 press in it stands, so it too can arrive after the player left.
 
-## Named summons (`IndividualsApi`)
-
-**Not reachable by other mods yet:** `HelixCoreApi` has no accessor for it. What follows describes the interface.
+## Named summons (`api.individuals()`)
 
 A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an
 `Individual`, `rename`, `call`, `sendAway` and `release` act on it, and `resetName` is for admins. A name is one line
@@ -197,7 +195,9 @@ out across a restart, `sendAway` removes its body and `call` makes a new one, so
 dead one keeps its record with `diedAt`, and `call` refuses it. `releaseUnowned` is for admins and checks nothing.
 
 The methods that change something save a file and may wait for a world, so do not call them on a world thread. They
-check that the record is the owner's you pass, not who is asking: your mod checks that. `resetName` checks nothing; the server log says which class called it.
+check that the record is the owner's you pass, not who is asking: your mod checks that. No call asks for a player's
+right, because your mod is trusted: that includes `all`, `adopt`, `releaseUnowned` and `resetName`, which the
+commands give to admins only. The server log says which class called `resetName`.
 
 ## Instances
 

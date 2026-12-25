@@ -2705,6 +2705,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public net.ofatech.helixcore.api.IndividualsApi individuals() {
+                return summons;
+            }
+
+            @Override
             public LevelsApi levels() {
                 return levels;
             }

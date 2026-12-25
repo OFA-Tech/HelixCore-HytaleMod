@@ -106,6 +106,11 @@ public interface HelixCoreApi {
     SummonsApi summons();
 
     /**
+     * @return creatures with a saved record of their own: named summons and adopted creatures
+     */
+    IndividualsApi individuals();
+
+    /**
      * @return a shop paid with an energy used as a currency
      */
     ShopApi shop();

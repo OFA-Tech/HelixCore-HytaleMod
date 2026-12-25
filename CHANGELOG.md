@@ -14,7 +14,7 @@
   tab, after seeing what it is. It keeps its level and memory, can be named, and stays out across a restart. Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
 - Named summons: name one on the Summons tab or with `/hx-summon-name`, then call, send away, rename or release it.
-  A name stays across calls and restarts. Admins can take a name away. Other mods cannot reach them yet.
+  A name stays across calls and restarts. Admins can take a name away. Mods use `api.individuals()`.
 
 ### Fixed
 
@@ -34,7 +34,9 @@
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - A mode can no longer be changed from the session of a player who has just left.
 - Evolving a weapon checks again that the skill node it needs is still owned.
-- With ControlCore 0.27.0 (not released yet) or later, a late second disconnect no longer drops what a player who rejoined has.
+- HelixCore needs ControlCore 0.27.0 (not released yet) or later, so a late second disconnect no longer drops what
+  a player who rejoined has. With an older ControlCore the server starts without HelixCore, and its log says that
+  the dependency `OFATech:ControlCore` does not satisfy `>=0.27.0`.
 - A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
   saved, neither happens and the player is told.
 - A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is

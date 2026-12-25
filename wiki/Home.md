@@ -6,7 +6,7 @@ with powers. HelixCore itself ships no content, apart from one small sample enco
 
 > **Not yet played (0.1.0).** The rules are covered by tests and the server starts with HelixCore loaded, but
 > nothing a player does has been tried in a running game. Expect fixes. Requires Hytale server **0.8.0 or newer 0.8.x**
-> and [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API 2.7.0.
+> and [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) 0.27.0 or later.
 
 ## Where to start
 

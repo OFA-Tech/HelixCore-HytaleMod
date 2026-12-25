@@ -3,12 +3,9 @@
 ## What you need
 
 - Hytale server **0.8.0 or newer 0.8.x** (built against 0.8.3).
-- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) with API **2.7.0** (planned for ControlCore 0.23.0; no released
-  ControlCore has it yet). If the
-  server's ControlCore is older, HelixCore writes one log line and turns itself off; nothing else breaks.
-- ControlCore **0.27.0** or later is better, though not required. Hytale can tell of one disconnect twice. With an
-  older ControlCore, a late second one that arrives after the player has rejoined can drop the powers and other state
-  of their new session, until they rejoin again.
+- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) **0.27.0** or later (not released yet). With an
+  older one the server starts without HelixCore, and its log says that the dependency `OFATech:ControlCore` does not
+  satisfy `>=0.27.0`. Nothing else breaks, and mods that need HelixCore do not load either.
 - At least one content mod or [data pack](Data-Packs). HelixCore alone adds commands and screens but no powers.
 
 ## Getting the jar
@@ -20,7 +17,7 @@ There is no release yet. Build it from the repository:
 ```
 
 The jar is in `build/libs/`. The build expects ControlCore's repository checked out next to HelixCore's, at
-`../ControlCore-HytaleMod` (0.23.0 or later).
+`../ControlCore-HytaleMod` (0.27.0 or later).
 
 ## Installing it
 
