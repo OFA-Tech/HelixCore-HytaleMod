@@ -434,6 +434,7 @@ public final class RivalService implements RivalsApi {
         }
     }
 
+    // Called under the lock: removing only queues work for the body's world and runs no code of another mod.
     private void leave(UUID body) {
         visits.remove(body);
         world.remove(body);

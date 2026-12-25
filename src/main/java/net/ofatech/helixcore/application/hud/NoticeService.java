@@ -62,6 +62,7 @@ public final class NoticeService {
         until.remove(player);
     }
 
+    // Called under the lock: the hud only queues work for the player's world and runs no code of another mod.
     private void next(PlayerId player) {
         Deque<Notice> queue = waiting.get(player);
         Notice notice = queue == null ? null : queue.pollFirst();
