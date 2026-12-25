@@ -330,4 +330,14 @@ class ActionServiceTest {
 
         assertThat(counted[0]).isEqualTo(1);
     }
+
+    @Test
+    void grabAndHurlGoToWhoeverDoesTheWorld() {
+        List<Action> done = new java.util.ArrayList<>();
+        actions.onConstruct((player, action) -> done.add(action));
+
+        actions.run(ANA, List.of(new Action.Grab(20, 4), new Action.Hurl(25)));
+
+        assertThat(done).containsExactly(new Action.Grab(20, 4), new Action.Hurl(25));
+    }
 }

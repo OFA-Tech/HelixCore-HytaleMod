@@ -608,4 +608,23 @@ class ProgressServiceTest {
                 .contains("ash", "could not be given back")
                 .doesNotContain("bone");
     }
+
+    @Test
+    void aNodeThatNeedsMasteryRefusesBelowItsMinimum() {
+        double[] mastery = {2.9};
+        progress.requirements(player -> (Requirement.Facts) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {Requirement.Facts.class},
+                (proxy, method, args) -> method.getName().equals("mastery") ? mastery[0] : null));
+        Requirement jab = new Requirement.Mastery("demo:jab", 3, "Jab mastery 3");
+        progress.register(new SkillTree(
+                "demo:fists",
+                "Fists",
+                List.of(new SkillTree.Node("master", "Master", 0, Set.of(), List.of()).withNeeds(List.of(jab)))));
+
+        assertThat(progress.buy(ANA, "demo:fists", "master").isSuccess()).isFalse();
+        assertThat(progress.skills(ANA).bought()).isEmpty();
+        mastery[0] = 3;
+        assertThat(progress.buy(ANA, "demo:fists", "master").isSuccess()).isTrue();
+    }
 }

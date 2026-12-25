@@ -960,14 +960,11 @@ public final class Main extends JavaPlugin {
                         errors));
         ConstructService designs = new ConstructService(
                 new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
-        actions.onConstruct((player, action) -> {
-            if (action instanceof Action.Construct construct) {
-                // Placing blocks is griefing in the wrong hands, so the server owner decides who may.
-                if (controlCore.permissions().has(player, CONSTRUCTS)) {
-                    constructs.build(player, construct);
-                }
-            } else if (action instanceof Action.Design design) {
-                if (controlCore.permissions().has(player, CONSTRUCTS)) {
+        actions.onConstruct(new net.ofatech.helixcore.application.action.WorldActions(
+                player -> controlCore.permissions().has(player, CONSTRUCTS),
+                movement,
+                constructs::build,
+                (player, design) -> {
                     var built = designs.summon(player, design.blockId(), design.lasts());
                     if (!built.isSuccess()) {
                         controlCore
@@ -979,13 +976,7 @@ public final class Main extends JavaPlugin {
                                         ToastLevel.WARNING,
                                         3);
                     }
-                }
-            } else if (action instanceof Action.Grab grab) {
-                movement.grab(player, grab.range(), grab.distance());
-            } else if (action instanceof Action.Hurl hurl) {
-                movement.hurl(player, hurl.speed());
-            }
-        });
+                }));
         fast.scheduleAtFixedRate(
                 guarded(
                         "trails",

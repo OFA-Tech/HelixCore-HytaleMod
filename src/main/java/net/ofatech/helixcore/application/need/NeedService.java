@@ -106,6 +106,14 @@ public final class NeedService implements NeedsApi {
         return weaknesses.put(modId, priority, weakness.id(), weakness);
     }
 
+    /**
+     * What the game's breathing check is answered: water breathing works in a fluid only, and air that does not fit
+     * a body takes away a breath the game had allowed, never gives one.
+     */
+    public static boolean breathes(boolean allowed, boolean inFluid, boolean waterBreathing, boolean choking) {
+        return inFluid && waterBreathing || allowed && !choking;
+    }
+
     @Override
     public Subscription register(String modId, int priority, Breath breath) {
         return breaths.put(modId, priority, breath.id(), breath);

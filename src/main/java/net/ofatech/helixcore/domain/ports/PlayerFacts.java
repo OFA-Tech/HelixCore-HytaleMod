@@ -34,11 +34,17 @@ public interface PlayerFacts {
     /**
      * @param player the player
      * @param state one of {@code airborne}, {@code sneaking}, {@code sprinting}, {@code swimming},
-     *     {@code flying}, {@code gliding}, {@code climbing}, {@code sliding} or {@code falling}
+     *     {@code flying}, {@code gliding}, {@code climbing}, {@code sliding}, {@code falling}, {@code sleeping},
+     *     {@code sitting}, {@code riding} or {@code rolling}
      * @return whether they are moving that way now; {@code false} if unknown
      */
     default boolean moving(PlayerId player, String state) {
         return false;
+    }
+
+    /** What {@code airborne} means: off the ground, out of any fluid and not climbing. */
+    static boolean airborne(boolean onGround, boolean inFluid, boolean climbing) {
+        return !onGround && !inFluid && !climbing;
     }
 
     /**

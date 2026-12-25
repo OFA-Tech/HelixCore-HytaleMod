@@ -26,6 +26,7 @@ import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.ItemPower;
@@ -38,6 +39,7 @@ import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.progress.Quest;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.rival.RivalKind;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
 import org.junit.jupiter.api.Test;
 
 class JsonPacksTest {
@@ -535,5 +537,137 @@ class JsonPacksTest {
                 .containsExactly(3, 2, 1, 4, 7);
         assertThat(perk.radius()).isEqualTo(12.5);
         assertThat(perk.minRank()).isEqualTo("alpha");
+    }
+
+    @Test
+    void aCycleOfAPackMakesAPhaseConditionThatHoldsOnItsDaysOnly() {
+        assertThat(packs.load("moon.json", """
+                {"cycles": [{"id": "my:moon", "name": "Moon", "days": 16,
+                   "phases": [{"name": "Full", "from": 8, "to": 9}]}],
+                 "needs": [{"energy": "blood", "drain": 1, "refill": 1, "when": "phase:my:moon,Full"}]}""")).isEmpty();
+        GeneTrigger.Condition full =
+                only(net.ofatech.helixcore.domain.model.need.Need.class).met();
+        long[] day = {8};
+        PlayerFacts facts = new Still() {
+            @Override
+            public long day(PlayerId player) {
+                return day[0];
+            }
+        };
+
+        assertThat(full.holds(ANA, facts)).isTrue();
+        day[0] = 10;
+        assertThat(full.holds(ANA, facts)).isFalse();
+        day[0] = 24;
+        assertThat(full.holds(ANA, facts)).as("the next round").isTrue();
+    }
+
+    @Test
+    void eachMovementWordOfAPackAsksAboutThatMovement() {
+        for (String word : List.of(
+                "airborne",
+                "sneaking",
+                "sprinting",
+                "swimming",
+                "flying",
+                "gliding",
+                "climbing",
+                "sliding",
+                "falling",
+                "sleeping",
+                "sitting",
+                "riding",
+                "rolling")) {
+            calls.clear();
+            assertThat(packs.load(word + ".json", """
+                    {"reactions": [{"when": "hit", "do": [
+                      {"do": "if", "when": "%s", "then": [{"do": "xp", "amount": 1}]}]}]}""".formatted(word))).isEmpty();
+            List<String> asked = new ArrayList<>();
+            branch().when().holds(ANA, new Still() {
+                @Override
+                public boolean moving(PlayerId player, String state) {
+                    asked.add(state);
+                    return true;
+                }
+            });
+            assertThat(asked).containsExactly(word);
+        }
+        assertThat(packs.load("typo.json", """
+                {"reactions": [{"when": "hit", "do": [
+                  {"do": "if", "when": "swiming", "then": [{"do": "xp", "amount": 1}]}]}]}""").toString())
+                .as("the refusal names every word")
+                .contains(
+                        "airborne",
+                        "sneaking",
+                        "sprinting",
+                        "swimming",
+                        "flying",
+                        "gliding",
+                        "climbing",
+                        "sliding",
+                        "falling",
+                        "sleeping",
+                        "sitting",
+                        "riding",
+                        "rolling");
+    }
+
+    @Test
+    void airborneIsOffTheGroundOutOfFluidAndNotClimbing() {
+        assertThat(PlayerFacts.airborne(false, false, false)).isTrue();
+        assertThat(PlayerFacts.airborne(true, false, false)).isFalse();
+        assertThat(PlayerFacts.airborne(false, true, false)).isFalse();
+        assertThat(PlayerFacts.airborne(false, false, true)).isFalse();
+    }
+
+    @Test
+    void aFormOfAPackCanDenyAnEnergyChangeALookAndLeaveATrail() {
+        assertThat(packs.load("gives.json", """
+                {"forms": [{"id": "my:beast", "name": "Beast", "gives": [
+                  {"denyEnergy": "mana"}, {"look": "eyes", "value": "red"}, {"trail": "Smoke"}]}]}""")).isEmpty();
+
+        assertThat(only(Form.class).gives())
+                .containsExactly(
+                        new net.ofatech.helixcore.domain.model.power.Contribution.EnergyDenied("mana"),
+                        new Look("eyes", "red"),
+                        new net.ofatech.helixcore.domain.model.power.Contribution.Trail("Smoke"));
+    }
+
+    @Test
+    void anAbilityOfAPackKeepsItsDailyUses() {
+        assertThat(packs.load("daily.json", """
+                {"abilities": [{"id": "my:nova", "name": "Nova", "dailyUses": 3}]}""")).isEmpty();
+
+        assertThat(only(net.ofatech.helixcore.domain.model.ability.Ability.class)
+                        .dailyUses())
+                .isEqualTo(3);
+    }
+
+    private Action.If branch() {
+        return calls.stream()
+                .flatMap(List::stream)
+                .filter(List.class::isInstance)
+                .flatMap(list -> ((List<?>) list).stream())
+                .filter(Action.If.class::isInstance)
+                .map(Action.If.class::cast)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static class Still implements PlayerFacts {
+        @Override
+        public boolean inSunlight(PlayerId player) {
+            return false;
+        }
+
+        @Override
+        public double healthFraction(PlayerId player) {
+            return 1;
+        }
+
+        @Override
+        public boolean night(PlayerId player) {
+            return false;
+        }
     }
 }

@@ -364,4 +364,25 @@ class NeedServiceTest {
         assertThat(moon.phase(24).map(Cycle.Phase::name)).as("it repeats").contains("Full");
         assertThat(moon.phase(3)).isEmpty();
     }
+
+    @Test
+    void waterBreathingWorksOnlyInAFluidAndChokingOnlyWhereTheGameLetThemBreathe() {
+        assertThat(NeedService.breathes(false, true, true, false))
+                .as("gills under water")
+                .isTrue();
+        assertThat(NeedService.breathes(false, false, true, false))
+                .as("gills out of water change nothing")
+                .isFalse();
+        assertThat(NeedService.breathes(false, true, false, false))
+                .as("under water without gills")
+                .isFalse();
+        assertThat(NeedService.breathes(true, false, false, true))
+                .as("air that does not fit")
+                .isFalse();
+        assertThat(NeedService.breathes(false, false, false, false)).isFalse();
+        assertThat(NeedService.breathes(true, false, false, false)).isTrue();
+        assertThat(NeedService.breathes(true, true, true, true))
+                .as("gills beat the air above the water")
+                .isTrue();
+    }
 }

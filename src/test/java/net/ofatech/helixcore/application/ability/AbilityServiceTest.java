@@ -1236,4 +1236,61 @@ class AbilityServiceTest {
         assertThat(abilities.read(ANA).isSuccess()).isTrue();
         assertThat(taken).containsExactly("Scroll_Of_Aura 1");
     }
+
+    @Test
+    void theRightWordsUseTheAbility() {
+        abilities.register(new net.ofatech.helixcore.domain.model.ability.Ability("demo:fireball", Activation.PRESS) {
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("fireball " + use.kind());
+            }
+
+            @Override
+            public String incantation() {
+                return "Ignis, burn!";
+            }
+        });
+        abilities.grant(ANA, "demo:fireball");
+
+        assertThat(abilities.say(ANA, "  ignis   BURN "))
+                .hasValueSatisfying(used -> assertThat(used.isSuccess()).isTrue());
+        assertThat(log).containsExactly("fireball PRESSED");
+    }
+
+    @Test
+    void upperAndLowerCaseAreTheSameInAnId() {
+        abilities.register(new Logged("Demo:JAB", Activation.TOGGLE, null));
+
+        assertThat(abilities.find("demo:jab"))
+                .hasValueSatisfying(found -> assertThat(found.activation()).isEqualTo(Activation.TOGGLE));
+    }
+
+    @Test
+    void telekinesisGrabsWhenSwitchedOnAndThrowsWhenSwitchedOff() {
+        List<String> moves = new ArrayList<>();
+        boolean[] catches = {true};
+        net.ofatech.helixcore.api.MovementApi movement =
+                (net.ofatech.helixcore.api.MovementApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.MovementApi.class},
+                        (proxy, method, args) -> {
+                            moves.add(method.getName()
+                                    + java.util.Arrays.toString(args).replace(ANA.toString(), "Ana"));
+                            return method.getReturnType() == boolean.class ? catches[0] : null;
+                        });
+        abilities.register(new net.ofatech.helixcore.api.kit.TelekinesisAbility("demo:mind", movement, 20, 4, 25)
+                .switchingOffWith(abilities));
+        abilities.grant(ANA, "demo:mind");
+
+        abilities.use(ANA, "demo:mind");
+        abilities.use(ANA, "demo:mind");
+        assertThat(moves).containsExactly("grab[Ana, 20.0, 4.0]", "hurl[Ana, 25.0]");
+
+        // Nothing caught: it goes back off, so the next press grabs again and nothing is thrown.
+        moves.clear();
+        catches[0] = false;
+        abilities.use(ANA, "demo:mind");
+        abilities.use(ANA, "demo:mind");
+        assertThat(moves).filteredOn(move -> move.startsWith("grab")).hasSize(2);
+    }
 }

@@ -1364,7 +1364,7 @@ public final class JsonPacks implements PacksApi {
             default ->
                 throw new DomainException(
                         "when must be not:<when>, is:<mod>:<condition>, aged:<id>,<days>, flag:<name>, has-item:<id>,<count>, home:<own, guest, uninvited, outside or any>, airborne, sneaking, sprinting, swimming, flying, gliding, climbing,"
-                                + " sliding, falling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
+                                + " sliding, falling, sleeping, sitting, riding, rolling, night, day, sunlight, health-below:<0 to 1>, zone:<ids>, moon:<phases>,"
                                 + " phase:<cycle>,<name>, near-block:<id>,<radius> or"
                                 + " near-item:<id>,<radius>, not " + when);
         };

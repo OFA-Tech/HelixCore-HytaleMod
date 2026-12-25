@@ -44,6 +44,7 @@ import java.util.function.Predicate;
 import java.util.function.ToDoubleBiFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.HitTraits;
 
 /**
@@ -497,12 +498,12 @@ public final class HytaleTraitSystems {
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull BreathingCheckEvent event) {
             PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
-            if (event.getFluidId() != 0
-                    && player != null
-                    && traits.applyAsDouble(player.getUuid(), WATER_BREATHING) > 0) {
-                event.setCanBreathe(true);
-            } else if (player != null && event.canBreathe() && choking.test(player.getUuid())) {
-                event.setCanBreathe(false);
+            if (player != null) {
+                event.setCanBreathe(NeedService.breathes(
+                        event.canBreathe(),
+                        event.getFluidId() != 0,
+                        traits.applyAsDouble(player.getUuid(), WATER_BREATHING) > 0,
+                        choking.test(player.getUuid())));
             }
         }
 

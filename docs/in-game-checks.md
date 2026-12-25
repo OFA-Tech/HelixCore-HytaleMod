@@ -34,7 +34,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (41)
+## One person, in one go (46)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -86,6 +86,11 @@ All of this is built and none of it has been seen in a game.
 | Ties are lines on a creature's card, and the card says when creatures are not being saved | Have a mod tie two creatures; then make the save folder read-only | `HubTabs.creatureCards` and `unsavedCreatures` |
 | A creature that hurts a player, that a player uses, or that a player gets the kill on is noted in the bestiary | Let a wolf hit you, use a sheep, kill a cow. Then on the Actions tab run Bestiary reset for yourself, all, twice: it says 3 | `HytaleNpcs.hurting`, or the `use:` and kill hooks in `Main`. A use of some creatures may not be reported by the game |
 | A kill by your summon or your arrow counts as yours for the bestiary | Kill one with each and reset as above | The kill credit in `HytaleSummons.Kills`, which quests use too |
+| The construct node gates building, the flight break node lets a flight break blocks, and the encounters and rivals nodes show their tabs | With each node off and then on: use a construct ability, fly fast into a wall with a flight that breaks blocks, open the hub | `Main`, which names the node each of these asks for, and `HytaleMovement` for the flight |
+| Each movement word in a pack condition matches what the player is doing | A pack with one reaction per word (sneaking, sprinting, swimming, flying, gliding, climbing, sliding, falling, sleeping, sitting, riding, rolling, airborne); do each | `HytaleFacts.moving`, which reads the game's movement states |
+| The game's breathing check takes our answer: gills breathe under water, and air that does not fit drains the breath bar | Stand under water with water breathing, then in a zone whose air does not fit | `HytaleTraitSystems.Breathing` |
+| Telekinesis lifts a creature, holds it in front and throws it | A pack or addon with a grab and a hurl ability; switch on looking at a creature, look around, switch off | `HytaleMovement.grab` and `hurl` |
+| A theme another mod chooses is used from the next redraw | With an addon that calls `theme`, open the hub | `Main`, the one line behind `HelixCoreApi.theme` |
 
 ## Needs a restart or a wait (6)
 

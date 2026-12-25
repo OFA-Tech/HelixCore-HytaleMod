@@ -180,7 +180,7 @@ public final class HytaleFacts implements PlayerFacts {
                         return false;
                     }
                     return switch (state) {
-                        case "airborne" -> !states.onGround && !states.inFluid && !states.climbing;
+                        case "airborne" -> PlayerFacts.airborne(states.onGround, states.inFluid, states.climbing);
                         case "sneaking" -> states.crouching;
                         case "sprinting" -> states.sprinting;
                         case "swimming" -> states.inFluid;
