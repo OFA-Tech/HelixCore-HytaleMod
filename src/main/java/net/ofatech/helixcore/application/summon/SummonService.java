@@ -446,8 +446,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         List<UUID> due;
         synchronized (this) {
             Instant now = clock.instant();
-            // A released record can never work again, and must not keep an outage open.
-            unsettling.retainAll(records.keySet());
+            // A record that is released, or no longer a group's, is never retried and must not keep an outage open.
+            unsettling.removeIf(
+                    id -> !records.containsKey(id) || records.get(id).group() == null);
             unwritable.retainAll(records.keySet());
             due = unwritten.stream()
                     .filter(id -> !written.containsKey(id)

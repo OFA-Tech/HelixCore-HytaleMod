@@ -1309,6 +1309,28 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aFailedHandOverOfACreatureThatLeftItsGroupKeepsNoOutageOpen() {
+        Individual held = held();
+        unsavable.add(held.id());
+        groups.disband(ANA, clan);
+        logged.clear();
+        summons.keep();
+        assertThat(logged).hasSize(1);
+
+        unsavable.clear();
+        assertThat(summons.give(held.id(), IndividualsApi.Recipient.nobody()).isSuccess())
+                .isTrue();
+        now = now.plusSeconds(31);
+        summons.keep();
+        Individual other = adopted(ANA);
+        logged.clear();
+        unsavable.add(other.id());
+        summons.died(other.body());
+
+        assertThat(logged).hasSize(1);
+    }
+
+    @Test
     void aNewOutageIsLoggedAgain() {
         Individual one = adopted(ANA);
         Individual two = adopted(ANA);
