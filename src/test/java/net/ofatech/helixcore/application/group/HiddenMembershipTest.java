@@ -658,5 +658,9 @@ class HiddenMembershipTest {
         groups.open(ANA, lodge, true).value();
 
         assertThat(groups.request(CY, lodge).error().code()).isEqualTo("Group.Full");
+
+        // One of the two is hidden: the outsider sees room, and is answered as if there were.
+        groups.hide(BO, lodge, true).value();
+        assertThat(groups.request(CY, lodge).isSuccess()).isTrue();
     }
 }

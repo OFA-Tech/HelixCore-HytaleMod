@@ -38,6 +38,10 @@ public final class TestSaves {
         return saves.file("helixcore", file, format);
     }
 
+    Save player(PlayerId player, String key, SaveFormat format) {
+        return saves.player(player, "helixcore", key, format);
+    }
+
     int damaged() {
         return saves.damagedSaves().size();
     }
