@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.model.tribe;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -19,7 +20,8 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
 
 /**
  * Says whether the wood at a spot is a whole natural tree a camp may cut. Anything in doubt is left alone. The look
- * can be spread over ticks: each step reads only so many new blocks and remembers them.
+ * can be spread over ticks: each step reads only so many new blocks, does a bounded amount of work, and goes on from
+ * where the last one stopped. One scan looks at one tree.
  */
 public final class TreeScan {
 
@@ -63,6 +65,19 @@ public final class TreeScan {
         }
     }
 
+    // A block already read costs much less than a new one, but not nothing.
+    static final int LOOKS_PER_READ = 2;
+
+    private enum Phase {
+        START,
+        WOOD,
+        ENCLOSED,
+        STANDING,
+        LEAVES,
+        ONE_KIND,
+        CELLS
+    }
+
     private final List<TreeKind> kinds;
     private final Function<BlockSpot, Block> site;
     private final Predicate<BlockSpot> free;
@@ -70,6 +85,24 @@ public final class TreeScan {
     private final BlockSpot start;
     private final Map<BlockSpot, Block> read = new HashMap<>();
     private int left;
+    private int looked;
+    private int allowed;
+
+    // Where the look stands. A block's turn that was cut short is taken again, so it only adds what is not there yet.
+    private Phase phase = Phase.START;
+    private Result result;
+    private List<TreeKind> candidates;
+    private final Set<BlockSpot> wood = new LinkedHashSet<>();
+    private final Deque<BlockSpot> next = new ArrayDeque<>();
+    private List<BlockSpot> spots;
+    private int index;
+    private final List<BlockSpot> standing = new ArrayList<>();
+    private BlockSpot base;
+    private int candidate;
+    private final Map<BlockSpot, Integer> reach = new LinkedHashMap<>();
+    private TreeKind kind;
+    private Set<BlockSpot> leaves = Set.of();
+    private final List<Felling.Cell> cells = new ArrayList<>();
 
     /**
      * @param site the block at a spot, or null when it cannot be read
@@ -89,37 +122,72 @@ public final class TreeScan {
         this.start = start;
     }
 
-    /** Empty while there is more to read. */
+    /** Empty while there is more to do. */
     public Optional<Result> step(int reads) {
         left = reads;
+        looked = 0;
+        allowed = reads * LOOKS_PER_READ;
         try {
-            return Optional.of(look());
+            while (result == null) {
+                advance();
+            }
         } catch (Pause e) {
             return Optional.empty();
         } catch (Unreadable e) {
-            return Optional.of(Result.UNKNOWN);
+            result = Result.UNKNOWN;
+        }
+        return Optional.of(result);
+    }
+
+    int looked() {
+        return looked;
+    }
+
+    private void advance() {
+        switch (phase) {
+            case START -> start();
+            case WOOD -> wood();
+            case ENCLOSED -> enclosed();
+            case STANDING -> standing();
+            case LEAVES -> leaves();
+            case ONE_KIND -> oneKind();
+            case CELLS -> cells();
         }
     }
 
-    private Result look() {
-        Matcher first = WOOD.matcher(at(start).id());
-        if (!first.matches()) {
-            return Result.NONE;
+    private void turn() {
+        if (looked >= allowed) {
+            throw new Pause();
         }
-        String kindOfStart = first.group(1);
-        List<TreeKind> candidates =
-                kinds.stream().filter(k -> k.woods().contains(kindOfStart)).toList();
-        if (candidates.isEmpty()) {
-            return Result.NONE;
-        }
+    }
 
-        // Branches often join only at a corner.
-        Set<BlockSpot> wood = new LinkedHashSet<>(List.of(start));
-        Deque<BlockSpot> next = new ArrayDeque<>(wood);
+    private void go(Phase to) {
+        phase = to;
+        index = 0;
+    }
+
+    private void start() {
+        Matcher first = WOOD.matcher(at(start).id());
+        candidates = first.matches()
+                ? kinds.stream().filter(k -> k.woods().contains(first.group(1))).toList()
+                : List.of();
+        if (candidates.isEmpty()) {
+            result = Result.NONE;
+            return;
+        }
+        wood.add(start);
+        next.add(start);
+        go(Phase.WOOD);
+    }
+
+    // Branches often join only at a corner.
+    private void wood() {
         while (!next.isEmpty()) {
-            BlockSpot spot = next.pop();
+            turn();
+            BlockSpot spot = next.peek();
             if (at(spot).deco() || placed.test(spot)) {
-                return Result.NONE;
+                result = Result.NONE;
+                return;
             }
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
@@ -131,99 +199,130 @@ public final class TreeScan {
                     }
                 }
             }
+            next.remove();
             if (wood.size() > LARGEST) {
-                return Result.NONE;
+                result = Result.NONE;
+                return;
             }
         }
+        spots = List.copyOf(wood);
+        go(Phase.ENCLOSED);
+    }
 
-        for (BlockSpot spot : wood) {
-            for (BlockSpot beside : sides(spot)) {
+    private void enclosed() {
+        for (; index < spots.size(); index++) {
+            turn();
+            for (BlockSpot beside : sides(spots.get(index))) {
                 if (!wood.contains(beside) && !natural(name(at(beside)))) {
-                    return Result.NONE;
+                    result = Result.NONE;
+                    return;
                 }
             }
         }
+        go(Phase.STANDING);
+    }
 
-        List<BlockSpot> standing = wood.stream()
-                .filter(spot -> name(at(spot)).contains("_Trunk")
-                        && name(at(offset(spot, 0, -1, 0))).startsWith("Soil_"))
-                .sorted(Comparator.comparingInt(BlockSpot::y)
-                        .thenComparingInt(BlockSpot::x)
-                        .thenComparingInt(BlockSpot::z))
-                .toList();
-        if (standing.isEmpty()) {
-            return Result.NONE;
+    private void standing() {
+        for (; index < spots.size(); index++) {
+            turn();
+            BlockSpot spot = spots.get(index);
+            if (name(at(spot)).contains("_Trunk")
+                    && name(at(offset(spot, 0, -1, 0))).startsWith("Soil_")) {
+                standing.add(spot);
+            }
         }
-        BlockSpot base = standing.getFirst();
+        if (standing.isEmpty()) {
+            result = Result.NONE;
+            return;
+        }
+        base = Collections.min(
+                standing,
+                Comparator.comparingInt(BlockSpot::y)
+                        .thenComparingInt(BlockSpot::x)
+                        .thenComparingInt(BlockSpot::z));
         if (standing.stream()
                 .anyMatch(spot ->
                         Math.abs(spot.x() - base.x()) > TRUNK_SPREAD || Math.abs(spot.z() - base.z()) > TRUNK_SPREAD)) {
-            return Result.NONE;
+            result = Result.NONE;
+            return;
         }
+        next.addAll(wood);
+        go(Phase.LEAVES);
+    }
 
-        TreeKind kind = null;
-        Set<BlockSpot> leaves = Set.of();
-        for (TreeKind candidate : candidates) {
-            Set<BlockSpot> own = leaves(wood, candidate);
-            if (own.size() >= FEWEST_LEAVES && own.size() > leaves.size()) {
-                kind = candidate;
-                leaves = own;
+    // For each kind in turn: the leaves near its own wood that are not also against another tree's.
+    private void leaves() {
+        TreeKind of = candidates.get(candidate);
+        while (!next.isEmpty() && reach.size() <= LARGEST) {
+            turn();
+            BlockSpot spot = next.peek();
+            int steps = reach.getOrDefault(spot, 0) + 1;
+            if (steps <= LEAF_REACH) {
+                for (BlockSpot beside : sides(spot)) {
+                    Block block = at(beside);
+                    if (!reach.containsKey(beside)
+                            && of.leaves().contains(name(block))
+                            && !block.deco()
+                            && !placed.test(beside)
+                            && sides(beside).stream()
+                                    .noneMatch(other -> !wood.contains(other)
+                                            && WOOD.matcher(at(other).id()).matches())) {
+                        reach.put(beside, steps);
+                        next.add(beside);
+                    }
+                }
             }
+            next.remove();
+        }
+        if (reach.size() >= FEWEST_LEAVES && reach.size() > leaves.size()) {
+            kind = of;
+            leaves = new LinkedHashSet<>(reach.keySet());
+        }
+        reach.clear();
+        next.clear();
+        if (++candidate < candidates.size()) {
+            next.addAll(wood);
+            return;
         }
         if (kind == null || wood.size() + leaves.size() > LARGEST) {
-            return Result.NONE;
+            result = Result.NONE;
+            return;
         }
-        for (BlockSpot spot : wood) {
-            if (!woodOf(at(spot), List.of(kind))) {
-                return Result.NONE;
+        go(Phase.ONE_KIND);
+    }
+
+    private void oneKind() {
+        for (; index < spots.size(); index++) {
+            turn();
+            if (!woodOf(at(spots.get(index)), List.of(kind))) {
+                result = Result.NONE;
+                return;
             }
         }
-
+        // Leaves first, then the wood from the top down.
         List<BlockSpot> order = new ArrayList<>(leaves);
         order.addAll(wood.stream()
                 .sorted(Comparator.comparingInt(BlockSpot::y).reversed())
                 .toList());
-        if (!order.stream().allMatch(free)) {
-            return Result.NONE;
-        }
-        return new Result(
-                new Tree(
-                        base,
-                        kind.sapling(),
-                        order.stream()
-                                .map(spot -> Felling.Cell.of(spot, at(spot).id()))
-                                .toList()),
-                false);
+        spots = order;
+        go(Phase.CELLS);
     }
 
-    // Leaves near its own wood that are not also against another tree's.
-    private Set<BlockSpot> leaves(Set<BlockSpot> wood, TreeKind kind) {
-        Map<BlockSpot, Integer> reach = new LinkedHashMap<>();
-        Deque<BlockSpot> next = new ArrayDeque<>(wood);
-        while (!next.isEmpty() && reach.size() <= LARGEST) {
-            BlockSpot spot = next.poll();
-            int steps = reach.getOrDefault(spot, 0) + 1;
-            if (steps > LEAF_REACH) {
-                continue;
+    private void cells() {
+        for (; index < spots.size(); index++) {
+            turn();
+            BlockSpot spot = spots.get(index);
+            if (!free.test(spot)) {
+                result = Result.NONE;
+                return;
             }
-            for (BlockSpot beside : sides(spot)) {
-                Block block = at(beside);
-                if (!reach.containsKey(beside)
-                        && kind.leaves().contains(name(block))
-                        && !block.deco()
-                        && !placed.test(beside)
-                        && sides(beside).stream()
-                                .noneMatch(other -> !wood.contains(other)
-                                        && WOOD.matcher(at(other).id()).matches())) {
-                    reach.put(beside, steps);
-                    next.add(beside);
-                }
-            }
+            cells.add(Felling.Cell.of(spot, at(spot).id()));
         }
-        return reach.keySet();
+        result = new Result(new Tree(base, kind.sapling(), List.copyOf(cells)), false);
     }
 
     private Block at(BlockSpot spot) {
+        looked++;
         Block block = read.get(spot);
         if (block == null) {
             if (left <= 0) {

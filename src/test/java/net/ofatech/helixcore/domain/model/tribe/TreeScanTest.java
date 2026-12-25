@@ -217,6 +217,37 @@ class TreeScanTest {
     }
 
     @Test
+    void aStepDoesOnlyNewWorkHoweverBigTheTree() {
+        oak();
+        for (int y = 5; y <= 1500; y++) {
+            put(0, y, 0, "Wood_Oak_Trunk");
+        }
+        put(0, 1501, 0, "Plant_Leaves_Oak");
+        for (int y = 1493; y <= 1500; y++) {
+            put(1, y, 0, "Plant_Leaves_Oak");
+        }
+        TreeScan whole = scan();
+        var atOnce = whole.step(1_000_000).orElseThrow().tree();
+        assertThat(atOnce).isNotNull();
+
+        TreeScan scan = scan();
+        long done = 0;
+        var found = scan.step(100);
+        while (true) {
+            // One block's look may run past the allowance, never more.
+            assertThat(scan.looked()).isLessThanOrEqualTo(100 * TreeScan.LOOKS_PER_READ + 50);
+            done += scan.looked();
+            if (found.isPresent()) {
+                break;
+            }
+            found = scan.step(100);
+        }
+
+        assertThat(found.get().tree()).isEqualTo(atOnce);
+        assertThat(done).isLessThan(whole.looked() * 2L);
+    }
+
+    @Test
     void unloadedLandGivesNoAnswer() {
         oak();
         unloaded.add(at(1, 4, 0));
