@@ -26,6 +26,7 @@
 - A notice or listener that failed when a bond or duel ended could cost the other player theirs, and leave them with the
   bond's powers.
 - One failing action, signal or step of an affliction, age or bar no longer costs the others in the same round theirs.
+- A reaction between marks in one world no longer makes the marks of other worlds wait.
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.
 - A second try while the first is still being done is now refused: abilities (`Ability.Busy`), skill nodes

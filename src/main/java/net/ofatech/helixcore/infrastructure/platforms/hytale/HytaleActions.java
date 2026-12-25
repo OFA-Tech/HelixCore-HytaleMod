@@ -40,6 +40,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Action.Target;
 import net.ofatech.helixcore.domain.model.action.Marks;
@@ -355,9 +356,12 @@ public final class HytaleActions implements ActionWorld {
             case Action.Mark mark -> {
                 String owner = owner(self, commands);
                 long now = System.currentTimeMillis();
+                List<Ref<EntityStore>> reached = targets(mark.target(), mark.range(), self, commands);
+                // What a reaction does runs after the lock: it is shared by every world.
+                List<Runnable> met = new ArrayList<>();
                 synchronized (marks) {
                     marks.purge(now, gone -> !gone.isValid());
-                    for (Ref<EntityStore> target : targets(mark.target(), mark.range(), self, commands)) {
+                    for (Ref<EntityStore> target : reached) {
                         marks.add(
                                 owner,
                                 mark.markId(),
@@ -367,9 +371,10 @@ public final class HytaleActions implements ActionWorld {
                                 now,
                                 mark.lasts().toMillis());
                         marks.react(new ArrayList<>(new java.util.TreeMap<>(reactions).values()), target, now)
-                                .ifPresent(reaction -> happen(reaction, target, self, commands));
+                                .ifPresent(reaction -> met.add(() -> happen(reaction, target, self, commands)));
                     }
                 }
+                Later.all(met);
             }
             case Action.WorkRite work -> {
                 UUID worker = playerId(self, commands);
