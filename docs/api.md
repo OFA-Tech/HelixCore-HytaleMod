@@ -26,7 +26,9 @@ Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.27.0` in `Dependenc
 during its own `setup()`; use it from yours:
 
 ```java
-HelixCoreApi.find().ifPresent(api -> { ... });   // empty if HelixCore turned itself off
+HelixCoreApi.find().ifPresent(api -> {
+    /* register here */
+}); // empty if HelixCore turned itself off
 ```
 
 Ids are `yourmod:name` everywhere. Players are ControlCore `PlayerId`s. Expected failures come back as ControlCore
@@ -39,9 +41,17 @@ Subclass `Ability` and override what it needs: `cooldown`, `cost`, `maxMastery`,
 
 ```java
 abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
-    public Duration cooldown(AbilityInstance instance) { return Duration.ofSeconds(3); }
-    public Optional<Cost> cost() { return Optional.of(new Cost("mana", 20)); }
-    public void onUse(PlayerId player, AbilityUse use) { /* your effect */ }
+    public Duration cooldown(AbilityInstance instance) {
+        return Duration.ofSeconds(3);
+    }
+
+    public Optional<Cost> cost() {
+        return Optional.of(new Cost("mana", 20));
+    }
+
+    public void onUse(PlayerId player, AbilityUse use) {
+        /* your effect */
+    }
 });
 ```
 
@@ -59,8 +69,11 @@ abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
   Every press still does its own thing; completing the sequence also calls `onCombo` on the combo's result ability.
 
 ```java
-abilities.register(new Combo("mymod:finisher",
-        List.of(ComboStep.of("mymod:jab", gap), ComboStep.of("mymod:jab", gap),
+abilities.register(new Combo(
+        "mymod:finisher",
+        List.of(
+                ComboStep.of("mymod:jab", gap),
+                ComboStep.of("mymod:jab", gap),
                 ComboStep.of("mymod:kick", gap).perfectBetween(Duration.ofMillis(250), Duration.ofMillis(450))),
         "mymod:uppercut"));
 ```
@@ -80,7 +93,7 @@ nothing is stored: set it again when the player joins.
 
 ```java
 powers.set(playerId, "mymod:crown", List.of(new Contribution.TraitBonus("helixcore:max-health", 20)));
-powers.set(playerId, "mymod:crown", List.of());   // the crown came off
+powers.set(playerId, "mymod:crown", List.of()); // the crown came off
 ```
 
 Built-in traits: `helixcore:max-health`, `max-mana`, `max-stamina` (added to the stat's maximum), `move-speed`
@@ -103,7 +116,7 @@ a dot replaces the part (`Horns_Ram.Black`). Colour ids must exist in the game's
 
 ```java
 energies.register(new Resource("blood", "Blood", 20, 0));
-energies.add(playerId, "blood", 5);   // fed
+energies.add(playerId, "blood", 5); // fed
 ```
 
 A player has a registered energy only while a source gives `EnergyAccess`. A new holder starts full.
@@ -134,9 +147,13 @@ Signals are worth experience; a full bar is a level; a level pays attribute poin
 a level on and is never stored.
 
 ```java
-levels.configure(new Leveling(100, 100, 1.1, 3, 1));   // max level, first level's xp, growth, attribute and skill points per level
-levels.reward("kill", 20);                             // HelixCore fires kill and kill:<NPC role> or kill:player
-levels.register(new Leveling.Attribute("mymod:strength", "Strength", 99,
+levels.configure(new Leveling(
+        100, 100, 1.1, 3, 1)); // max level, first level's xp, growth, attribute and skill points per level
+levels.reward("kill", 20); // HelixCore fires kill and kill:<NPC role> or kill:player
+levels.register(new Leveling.Attribute(
+        "mymod:strength",
+        "Strength",
+        99,
         List.of(new Leveling.Attribute.Scaling("helixcore:strength", 0, 0.02))));
 levels.register(new Leveling.Rank("mymod:rank-s", "S", 80, List.of()));
 ```
@@ -433,12 +450,15 @@ If yours cannot tell yet, answer empty (`Condition.ask`), never `false`: empty k
 seconds of that visit, `false` drops it.
 
 ```java
-forms.register(Form.of("mymod:wolf", "Wolf", List.of(
-                new Contribution.Look("model", "Wolf"),            // the whole body becomes that model
-                new Contribution.TraitBonus("helixcore:move-speed", 1.4)))
-        .lasting(Duration.ofSeconds(60))                           // ends by itself; leave it out for "until left"
+forms.register(Form.of(
+                "mymod:wolf",
+                "Wolf",
+                List.of(
+                        new Contribution.Look("model", "Wolf"), // the whole body becomes that model
+                        new Contribution.TraitBonus("helixcore:move-speed", 1.4)))
+        .lasting(Duration.ofSeconds(60)) // ends by itself; leave it out for "until left"
         .withCooldown(Duration.ofSeconds(30)));
-forms.enter(playerId, "mymod:wolf");   // Form.Unknown or Form.OnCooldown; fires the signal form:mymod:wolf
+forms.enter(playerId, "mymod:wolf"); // Form.Unknown or Form.OnCooldown; fires the signal form:mymod:wolf
 forms.leave(playerId);
 ```
 
@@ -450,10 +470,12 @@ Accessory slots are extra equipment slots every player has; an item goes in a ki
 ```java
 items.register(new AccessorySlot("ring", "Ring", 2));
 items.fit("Some_Game_Item_Id", "ring");
-items.register(new ItemPower("Some_Game_Item_Id", ItemPower.Where.ACCESSORY,
+items.register(new ItemPower(
+        "Some_Game_Item_Id",
+        ItemPower.Where.ACCESSORY,
         List.of(new Contribution.EnergyAccess("willpower"), new Contribution.AbilityGrant("mymod:construct"))));
-items.register(new ItemPower("Some_Armor_Id", ItemPower.Where.WORN,
-        List.of(new Contribution.TraitBonus("helixcore:flight", 1))));
+items.register(new ItemPower(
+        "Some_Armor_Id", ItemPower.Where.WORN, List.of(new Contribution.TraitBonus("helixcore:flight", 1))));
 ```
 
 Players open their slots with `/hx-accessories` or the "Accessories" key: a page with the accessory slots above
@@ -471,10 +493,13 @@ range, or those `LINKED` to them. `ScriptedAbility` is an
 ability made only of actions:
 
 ```java
-abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("mymod:shockwave", Activation.PRESS)
-        .cooldown(Duration.ofSeconds(8))
-        .cost(new Cost("mana", 30))
-        .onUse(List.of(new Action.Damage(Target.AROUND, 5, 8), new Action.Push(Target.AROUND, 5, 12)))));
+abilities.register(new ScriptedAbility(
+        api.actions(),
+        new ScriptedAbility.Spec("mymod:shockwave", Activation.PRESS)
+                .cooldown(Duration.ofSeconds(8))
+                .cost(new Cost("mana", 30))
+                .onUse(List.of(
+                        new Action.Damage(Target.AROUND, 5, 8), new Action.Push(Target.AROUND, 5, 12)))));
 ```
 
 `api.actions().run(player, actions)` runs them from your own ability's code.
@@ -485,8 +510,13 @@ abilities.register(new ScriptedAbility(api.actions(), new ScriptedAbility.Spec("
 [Signals](../wiki/Signals.md).
 
 ```java
-Subscription kills = api.signals().listen("mymod", "kill", event ->
-        event.what().ifPresent(role -> remember(event.player(), role, event.damage().orElse(0))));
+Subscription kills = api.signals()
+        .listen(
+                "mymod",
+                "kill",
+                event -> event.what()
+                        .ifPresent(role -> remember(
+                                event.player(), role, event.damage().orElse(0))));
 ```
 
 - `hit`, `hurt`, `harmed`, `kill` and `death` also know the damage done and its cause. All but `harmed`, and a `death`
@@ -511,11 +541,19 @@ is used by them or is defeated. HelixCore lists about 30 vanilla creatures, with
 Register an entry and close what comes back to take it out:
 
 ```java
-api.bestiary().register("mymod", 0, new BestiaryApi.Entry(
-        "mymod:wyrm", Text.of("Wyrm"), Text.of("Dragons"), Text.of("Look up."),
-        List.of("My_Dragon"),
-        List.of(new BestiaryApi.Part(BestiaryApi.Part.Kind.PARAGRAPH, Text.of("Sleeps a lot."), null)),
-        List.of()));
+api.bestiary()
+        .register(
+                "mymod",
+                0,
+                new BestiaryApi.Entry(
+                        "mymod:wyrm",
+                        Text.of("Wyrm"),
+                        Text.of("Dragons"),
+                        Text.of("Look up."),
+                        List.of("My_Dragon"),
+                        List.of(new BestiaryApi.Part(
+                                BestiaryApi.Part.Kind.PARAGRAPH, Text.of("Sleeps a lot."), null)),
+                        List.of()));
 ```
 
 The id is `mod:key` of at most 48 characters, an entry has at most 40 parts and there are at most 500 entries; past a
@@ -832,6 +870,28 @@ var released = api.weapons().release(player, "mypack:fang");
 api.weapons().seal(player, "mypack:fang");
 ```
 
+## Movement (`api.movement()`)
+
+The moves the kits are built from, for abilities of your own. `pull` throws a player toward the block they look
+at, and `swing` ties them to it with a rope until `release`; both answer false when there is no block in range.
+`fly` turns powered flight on with its speed and hard landing, and off with an empty value. `grab` holds the
+creature or player looked at in front of the player until `hurl` throws it. `particles` shows one of the game's
+effects at a player, and `lookedAt` finds the player being looked at.
+
+```java
+var movement = api.movement();
+boolean hooked = movement.pull(player, 30, 28);
+boolean tied = movement.swing(player, 40);
+movement.release(player);
+movement.fly(player, Optional.of(new MovementApi.Flight(2.5, true, 4, 12, "")));
+movement.fly(player, Optional.empty());
+if (movement.grab(player, 20, 4)) {
+    movement.hurl(player, 25);
+}
+movement.particles(player, "Explosion_Small");
+var target = movement.lookedAt(player, 16);
+```
+
 ## Kits (package `net.ofatech.helixcore.api.kit`, built on `api.movement()`)
 
 Ready-made abilities you configure with numbers; subclass them to add a cost, a cooldown or effects.
@@ -839,14 +899,28 @@ Ready-made abilities you configure with numbers; subclass them to add a cost, a 
 ```java
 abilities.register(GrappleAbility.pull("mymod:hook", api.movement(), 30, 28));
 abilities.register(GrappleAbility.swing("mymod:web", api.movement(), 40));
-abilities.register(new FlightAbility("mymod:flight", api.movement(),
-        new MovementApi.Flight(2.5, true, 4, 12, "")));       // speed, breaks blocks, landing radius and damage
-abilities.register(new TransmitAbility("mymod:turn", api.movement(), api.genetics(), Set.of("mymod:vampirism"), 4));
+abilities.register(new FlightAbility(
+        "mymod:flight",
+        api.movement(),
+        new MovementApi.Flight(2.5, true, 4, 12, ""))); // speed, breaks blocks, landing radius and damage
+abilities.register(
+        new TransmitAbility("mymod:turn", api.movement(), api.genetics(), Set.of("mymod:vampirism"), 4));
 ```
 
 Flight breaks blocks only for players with the permission node `ofatech.helixcore.flight.break`.
-`GrappleAbility`, `FlightAbility` and `TransmitAbility` are used above. `ScriptedAbility` is an ability made of actions
-instead of code (see Actions and scripted abilities), and `TelekinesisAbility` lifts what the player looks at and
-throws it when switched off.
+`ScriptedAbility` is an ability made of actions instead of code (more under Actions and scripted abilities):
 
-`api.movement().particles(player, effectId)` shows one of the game's particle effects at a player.
+```java
+abilities.register(new ScriptedAbility(
+        api.actions(),
+        new ScriptedAbility.Spec("mymod:roar", Activation.PRESS)
+                .cooldown(Duration.ofSeconds(20))
+                .onUse(List.of(new Action.Push(Target.AROUND, 8, 6)))));
+```
+
+`TelekinesisAbility` lifts what the player looks at and throws it when switched off:
+
+```java
+abilities.register(
+        new TelekinesisAbility("mymod:telekinesis", api.movement(), 20, 4, 25).switchingOffWith(abilities));
+```

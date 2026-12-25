@@ -30,7 +30,6 @@ class ApiDocTest {
         String guide = read(Path.of("docs/api.md"));
         List<String> headings =
                 guide.lines().filter(line -> line.startsWith("## ")).toList();
-        String kits = guide.substring(guide.indexOf("\n## Kits"));
         List<String> missing = new ArrayList<>();
         try (Stream<Path> files = Files.walk(API)) {
             for (Path file : files.filter(path -> path.toString().endsWith("Api.java")
@@ -41,11 +40,12 @@ class ApiDocTest {
                 if (type.equals("HelixCoreApi") || type.equals("package-info")) {
                     continue;
                 }
-                String accessor = "api." + Character.toLowerCase(type.charAt(0))
-                        + type.substring(1).replace("Api", "") + "()";
+                // A type's own heading ends with its accessor: being named in another type's heading is not one.
+                String own = "(`api." + Character.toLowerCase(type.charAt(0))
+                        + type.substring(1).replace("Api", "") + "()`)";
                 boolean found = file.getParent().endsWith("kit")
-                        ? kits.contains(type)
-                        : headings.stream().anyMatch(line -> line.contains(accessor) || line.contains(type));
+                        ? javaBlocks(guide).stream().anyMatch(block -> block.contains(type))
+                        : headings.stream().anyMatch(line -> line.endsWith(own));
                 if (!found) {
                     missing.add(type);
                 }
@@ -56,26 +56,24 @@ class ApiDocTest {
     }
 
     @Test
-    void theGuideHoldsEveryExampleWordForWord() throws IOException {
-        String guide = read(Path.of("docs/api.md"));
+    void everyJavaBlockOfTheGuideIsACompiledExample() throws IOException {
         var examples = Pattern.compile("// example: (\\w+)\n(.*?)\n *// end", Pattern.DOTALL)
                 .matcher(read(Path.of("src/test/java/net/ofatech/helixcore/api/ApiExamples.java")));
-        List<String> missing = new ArrayList<>();
-        int count = 0;
+        List<String> written = new ArrayList<>();
         while (examples.find()) {
-            count++;
-            String block = "```java\n" + examples.group(2).stripIndent() + "\n```";
-            int heading = guide.indexOf("(`api." + examples.group(1) + "()`)\n");
-            int next = guide.indexOf("\n## ", heading + 1);
-            if (heading < 0
-                    || !guide.substring(heading, next < 0 ? guide.length() : next)
-                            .contains(block)) {
-                missing.add(examples.group(1));
-            }
+            written.add(examples.group(2).stripIndent());
         }
 
-        assertThat(count).isEqualTo(exampleMethods().size());
-        assertThat(missing).isEmpty();
+        assertThat(written).hasSize(exampleMethods().size());
+        assertThat(javaBlocks(read(Path.of("docs/api.md")))).containsExactlyInAnyOrderElementsOf(written);
+    }
+
+    private static List<String> javaBlocks(String guide) {
+        return Pattern.compile("^```java\n(.*?)\n```$", Pattern.DOTALL | Pattern.MULTILINE)
+                .matcher(guide)
+                .results()
+                .map(block -> block.group(1))
+                .toList();
     }
 
     @Test
@@ -93,7 +91,9 @@ class ApiDocTest {
 
     private static List<Method> exampleMethods() {
         return Stream.of(ApiExamples.class.getDeclaredMethods())
-                .filter(method -> Modifier.isStatic(method.getModifiers()) && !method.isSynthetic())
+                .filter(method -> Modifier.isStatic(method.getModifiers())
+                        && !method.isSynthetic()
+                        && !Modifier.isPrivate(method.getModifiers()))
                 .toList();
     }
 

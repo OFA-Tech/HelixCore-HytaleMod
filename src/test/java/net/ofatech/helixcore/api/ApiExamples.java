@@ -4,20 +4,33 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.api.kit.*;
+import net.ofatech.helixcore.domain.model.ability.*;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.action.Action.Target;
 import net.ofatech.helixcore.domain.model.action.Rite;
+import net.ofatech.helixcore.domain.model.combo.*;
+import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.creature.EncounterScale;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.group.Bond;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
+import net.ofatech.helixcore.domain.model.item.ItemPower;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.need.Affliction;
 import net.ofatech.helixcore.domain.model.need.Aging;
 import net.ofatech.helixcore.domain.model.need.Need;
 import net.ofatech.helixcore.domain.model.need.Weakness;
 import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Form;
 import net.ofatech.helixcore.domain.model.power.Meter;
+import net.ofatech.helixcore.domain.model.power.Resource;
 import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.model.progress.Drill;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -279,5 +292,240 @@ final class ApiExamples {
         var released = api.weapons().release(player, "mypack:fang");
         api.weapons().seal(player, "mypack:fang");
         // end
+    }
+
+    static void findExample() {
+        // example: find
+        HelixCoreApi.find().ifPresent(api -> {
+            /* register here */
+        }); // empty if HelixCore turned itself off
+        // end
+    }
+
+    static void abilitiesExample(HelixCoreApi api) {
+        var abilities = api.abilities();
+        // example: abilities
+        abilities.register(new Ability("mymod:fireball", Activation.PRESS) {
+            public Duration cooldown(AbilityInstance instance) {
+                return Duration.ofSeconds(3);
+            }
+
+            public Optional<Cost> cost() {
+                return Optional.of(new Cost("mana", 20));
+            }
+
+            public void onUse(PlayerId player, AbilityUse use) {
+                /* your effect */
+            }
+        });
+        // end
+    }
+
+    static void combosExample(HelixCoreApi api) {
+        var abilities = api.abilities();
+        var gap = Duration.ofSeconds(1);
+        // example: combos
+        abilities.register(new Combo(
+                "mymod:finisher",
+                List.of(
+                        ComboStep.of("mymod:jab", gap),
+                        ComboStep.of("mymod:jab", gap),
+                        ComboStep.of("mymod:kick", gap).perfectBetween(Duration.ofMillis(250), Duration.ofMillis(450))),
+                "mymod:uppercut"));
+        // end
+    }
+
+    static void powersExample(HelixCoreApi api, PlayerId playerId) {
+        var powers = api.powers();
+        // example: powers
+        powers.set(playerId, "mymod:crown", List.of(new Contribution.TraitBonus("helixcore:max-health", 20)));
+        powers.set(playerId, "mymod:crown", List.of()); // the crown came off
+        // end
+    }
+
+    static void energiesExample(HelixCoreApi api, PlayerId playerId) {
+        var energies = api.energies();
+        // example: energies
+        energies.register(new Resource("blood", "Blood", 20, 0));
+        energies.add(playerId, "blood", 5); // fed
+        // end
+    }
+
+    static void levelsExample(HelixCoreApi api) {
+        var levels = api.levels();
+        // example: levels
+        levels.configure(new Leveling(
+                100, 100, 1.1, 3, 1)); // max level, first level's xp, growth, attribute and skill points per level
+        levels.reward("kill", 20); // HelixCore fires kill and kill:<NPC role> or kill:player
+        levels.register(new Leveling.Attribute(
+                "mymod:strength",
+                "Strength",
+                99,
+                List.of(new Leveling.Attribute.Scaling("helixcore:strength", 0, 0.02))));
+        levels.register(new Leveling.Rank("mymod:rank-s", "S", 80, List.of()));
+        // end
+    }
+
+    static void contractsExample(HelixCoreApi api, PlayerId player) {
+        String groupId = "a";
+        String otherGroupId = "b";
+        // example: contracts
+        var peace = new Contract.Offer(Contract.NON_AGGRESSION, Contract.Side.PAYER, List.of(), "", 0, 7);
+        api.contracts().offer(player, groupId, otherGroupId, peace);
+        // end
+    }
+
+    static void formsKeptExample(HelixCoreApi api) {
+        var forms = api.forms();
+        var werewolf = Form.of("mymod:werewolf", "Werewolf", List.of());
+        // example: formsKept
+        forms.register(werewolf.keptOnLogout(GeneTrigger.Condition.knownNight()));
+        // end
+    }
+
+    static void formsExample(HelixCoreApi api, PlayerId playerId) {
+        var forms = api.forms();
+        // example: forms
+        forms.register(Form.of(
+                        "mymod:wolf",
+                        "Wolf",
+                        List.of(
+                                new Contribution.Look("model", "Wolf"), // the whole body becomes that model
+                                new Contribution.TraitBonus("helixcore:move-speed", 1.4)))
+                .lasting(Duration.ofSeconds(60)) // ends by itself; leave it out for "until left"
+                .withCooldown(Duration.ofSeconds(30)));
+        forms.enter(playerId, "mymod:wolf"); // Form.Unknown or Form.OnCooldown; fires the signal form:mymod:wolf
+        forms.leave(playerId);
+        // end
+    }
+
+    static void itemsExample(HelixCoreApi api) {
+        var items = api.items();
+        // example: items
+        items.register(new AccessorySlot("ring", "Ring", 2));
+        items.fit("Some_Game_Item_Id", "ring");
+        items.register(new ItemPower(
+                "Some_Game_Item_Id",
+                ItemPower.Where.ACCESSORY,
+                List.of(new Contribution.EnergyAccess("willpower"), new Contribution.AbilityGrant("mymod:construct"))));
+        items.register(new ItemPower(
+                "Some_Armor_Id", ItemPower.Where.WORN, List.of(new Contribution.TraitBonus("helixcore:flight", 1))));
+        // end
+    }
+
+    static void actionsExample(HelixCoreApi api) {
+        var abilities = api.abilities();
+        // example: actions
+        abilities.register(new ScriptedAbility(
+                api.actions(),
+                new ScriptedAbility.Spec("mymod:shockwave", Activation.PRESS)
+                        .cooldown(Duration.ofSeconds(8))
+                        .cost(new Cost("mana", 30))
+                        .onUse(List.of(
+                                new Action.Damage(Target.AROUND, 5, 8), new Action.Push(Target.AROUND, 5, 12)))));
+        // end
+    }
+
+    static void signalsExample(HelixCoreApi api) {
+        // example: signals
+        Subscription kills = api.signals()
+                .listen(
+                        "mymod",
+                        "kill",
+                        event -> event.what()
+                                .ifPresent(role -> remember(
+                                        event.player(), role, event.damage().orElse(0))));
+        // end
+    }
+
+    static void bestiaryExample(HelixCoreApi api) {
+        // example: bestiary
+        api.bestiary()
+                .register(
+                        "mymod",
+                        0,
+                        new BestiaryApi.Entry(
+                                "mymod:wyrm",
+                                Text.of("Wyrm"),
+                                Text.of("Dragons"),
+                                Text.of("Look up."),
+                                List.of("My_Dragon"),
+                                List.of(new BestiaryApi.Part(
+                                        BestiaryApi.Part.Kind.PARAGRAPH, Text.of("Sleeps a lot."), null)),
+                                List.of()));
+        // end
+    }
+
+    static void kindsExample(HelixCoreApi api) {
+        // example: kinds
+        KindsApi kinds = api.kinds();
+        kinds.action("mymod", 0, "mymod:shockwave", (player, values) -> shake(player, values.number("radius", 5)));
+        kinds.requirement("mymod", 0, "mymod:bloodline-age", (player, values) -> age(player) >= values.number("min"));
+        kinds.condition("mymod", 0, "mymod:full-moon", (player, values) -> moon.full());
+        // end
+    }
+
+    static void movementExample(HelixCoreApi api, PlayerId player) {
+        // example: movement
+        var movement = api.movement();
+        boolean hooked = movement.pull(player, 30, 28);
+        boolean tied = movement.swing(player, 40);
+        movement.release(player);
+        movement.fly(player, Optional.of(new MovementApi.Flight(2.5, true, 4, 12, "")));
+        movement.fly(player, Optional.empty());
+        if (movement.grab(player, 20, 4)) {
+            movement.hurl(player, 25);
+        }
+        movement.particles(player, "Explosion_Small");
+        var target = movement.lookedAt(player, 16);
+        // end
+    }
+
+    static void kitsExample(HelixCoreApi api) {
+        var abilities = api.abilities();
+        // example: kits
+        abilities.register(GrappleAbility.pull("mymod:hook", api.movement(), 30, 28));
+        abilities.register(GrappleAbility.swing("mymod:web", api.movement(), 40));
+        abilities.register(new FlightAbility(
+                "mymod:flight",
+                api.movement(),
+                new MovementApi.Flight(2.5, true, 4, 12, ""))); // speed, breaks blocks, landing radius and damage
+        abilities.register(
+                new TransmitAbility("mymod:turn", api.movement(), api.genetics(), Set.of("mymod:vampirism"), 4));
+        // end
+    }
+
+    static void scriptedKitExample(HelixCoreApi api) {
+        var abilities = api.abilities();
+        // example: scriptedKit
+        abilities.register(new ScriptedAbility(
+                api.actions(),
+                new ScriptedAbility.Spec("mymod:roar", Activation.PRESS)
+                        .cooldown(Duration.ofSeconds(20))
+                        .onUse(List.of(new Action.Push(Target.AROUND, 8, 6)))));
+        // end
+    }
+
+    static void telekinesisExample(HelixCoreApi api) {
+        var abilities = api.abilities();
+        // example: telekinesis
+        abilities.register(
+                new TelekinesisAbility("mymod:telekinesis", api.movement(), 20, 4, 25).switchingOffWith(abilities));
+        // end
+    }
+
+    // What the examples call that a mod would have of its own.
+    private static void shake(PlayerId player, double radius) {}
+
+    private static int age(PlayerId player) {
+        return 0;
+    }
+
+    private static void remember(PlayerId player, String role, double damage) {}
+
+    private static final class moon {
+        static boolean full() {
+            return false;
+        }
     }
 }
