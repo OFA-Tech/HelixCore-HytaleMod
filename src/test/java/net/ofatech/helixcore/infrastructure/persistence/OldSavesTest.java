@@ -15,6 +15,7 @@ import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.action.ConstructBlock;
 import net.ofatech.helixcore.domain.model.group.Bond;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.world.Home;
@@ -127,12 +128,12 @@ class OldSavesTest {
                 "constructs.tsv", "world\t1\t-2\t3\tStone\t900\nworld\tx\t2\t3\tStone\t900\nworld\t4\t5\t6\tIce\t800");
         JsonConstructStore store = constructs(file);
 
-        List<JsonConstructStore.Block> loaded = store.load();
+        List<ConstructBlock> loaded = store.load();
 
         assertThat(loaded)
                 .containsExactly(
-                        new JsonConstructStore.Block("world", 1, -2, 3, "Stone", 900),
-                        new JsonConstructStore.Block("world", 4, 5, 6, "Ice", 800));
+                        new ConstructBlock("world", 1, -2, 3, "Stone", 900),
+                        new ConstructBlock("world", 4, 5, 6, "Ice", 800));
         assertThat(problems).hasSize(1);
         store.save(loaded);
         saves.restart();

@@ -34,7 +34,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (46)
+## One person, in one go (47)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -91,6 +91,7 @@ All of this is built and none of it has been seen in a game.
 | The game's breathing check takes our answer: gills breathe under water, and air that does not fit drains the breath bar | Stand under water with water breathing, then in a zone whose air does not fit | `HytaleTraitSystems.Breathing` |
 | Telekinesis lifts a creature, holds it in front and throws it | A pack or addon with a grab and a hurl ability; switch on looking at a creature, look around, switch off | `HytaleMovement.grab` and `hurl` |
 | A theme another mod chooses is used from the next redraw | With an addon that calls `theme`, open the hub | `Main`, the one line behind `HelixCoreApi.theme` |
+| A construct fills only air, goes when its time ends, and also goes after its chunk was unloaded or the server restarted | Build a wall against a block, walk far away past the time and come back; build another and restart the server | `HytaleConstructs`, the world calls behind the `Constructs` ledger |
 
 ## Needs a restart or a wait (6)
 

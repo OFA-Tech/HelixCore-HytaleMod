@@ -1,0 +1,156 @@
+package net.ofatech.helixcore.application.action;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.BiConsumer;
+import net.ofatech.helixcore.domain.model.action.ConstructBlock;
+import net.ofatech.helixcore.domain.ports.ConstructStore;
+
+/**
+ * The conjured blocks still standing. A construct only ever fills empty space, and when its time is up only the
+ * blocks that are still its own are taken away, so it can neither destroy nor leave anything behind that a player
+ * changed.
+ */
+public final class Constructs<W> {
+
+    /** What the ledger needs of the worlds. A block that is {@code null} is empty space. */
+    public interface Ground<W> {
+        /** The world of this name, or {@code null} while it is not there. */
+        W world(String name);
+
+        String name(W world);
+
+        boolean has(String blockId);
+
+        /** Puts {@code block} where {@code expected} stands. Must run on the world's thread. */
+        boolean swap(W world, int x, int y, int z, String expected, String block);
+
+        boolean loaded(W world, int x, int y, int z);
+
+        /** Runs the task on the world's thread; throws if the world takes no more work. */
+        void run(W world, Runnable task);
+    }
+
+    private record Placed<W>(W world, int x, int y, int z, String name, long until) {}
+
+    private static final long GONE_AFTER_MILLIS = 7L * 24 * 60 * 60 * 1000;
+
+    private final Queue<Placed<W>> placed = new ConcurrentLinkedQueue<>();
+    // Read back from the file, until their world is there to take them from.
+    private final Queue<ConstructBlock> waiting = new ConcurrentLinkedQueue<>();
+    private final Ground<W> ground;
+    // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
+    private final ConstructStore store;
+    private volatile boolean changed;
+    private final Clock clock;
+    private final BiConsumer<String, Throwable> errors;
+
+    /**
+     * @param store where the blocks still standing are kept between runs; null keeps them in memory only
+     */
+    public Constructs(Clock clock, BiConsumer<String, Throwable> errors, ConstructStore store, Ground<W> ground) {
+        this.clock = clock;
+        this.errors = errors;
+        this.store = store;
+        this.ground = ground;
+        if (store != null) {
+            waiting.addAll(store.load());
+        }
+    }
+
+    /** Fills the empty ones of these cells, each as x, y and z in the world. Must run on the world's thread. */
+    public void place(W world, List<int[]> cells, String blockId, Duration lasts) {
+        if (!ground.has(blockId)) {
+            errors.accept("The game has no block " + blockId + " to build a construct of", null);
+            return;
+        }
+        long until = clock.millis() + lasts.toMillis();
+        for (int[] at : cells) {
+            if (ground.swap(world, at[0], at[1], at[2], null, blockId)) {
+                placed.add(new Placed<>(world, at[0], at[1], at[2], blockId, until));
+                changed = true;
+            }
+        }
+    }
+
+    /** Called every second: takes away the constructs whose time is up. */
+    public void tick() {
+        adopt();
+        remove(clock.millis());
+        if (changed && store != null) {
+            save();
+        }
+    }
+
+    /** Takes every construct away now, for when the server stops. */
+    public void clear() {
+        remove(Long.MAX_VALUE);
+    }
+
+    // Blocks left from the last run are taken up once their world is there.
+    private void adopt() {
+        waiting.removeIf(left -> {
+            W world = ground.world(left.world());
+            if (world == null) {
+                // A world that has not come back a week after the block was due never will: an instance.
+                boolean gone = clock.millis() - left.until() > GONE_AFTER_MILLIS;
+                changed |= gone;
+                return gone;
+            }
+            if (ground.has(left.name())) {
+                placed.add(new Placed<>(world, left.x(), left.y(), left.z(), left.name(), left.until()));
+            }
+            return true;
+        });
+    }
+
+    private void save() {
+        changed = false;
+        List<ConstructBlock> left = new ArrayList<>();
+        for (Placed<W> block : placed) {
+            left.add(new ConstructBlock(
+                    ground.name(block.world()), block.x(), block.y(), block.z(), block.name(), block.until()));
+        }
+        left.addAll(waiting);
+        store.save(left);
+    }
+
+    private void remove(long now) {
+        Map<W, List<Placed<W>>> due = new HashMap<>();
+        placed.removeIf(block -> {
+            if (block.until() > now) {
+                return false;
+            }
+            due.computeIfAbsent(block.world(), world -> new ArrayList<>()).add(block);
+            return true;
+        });
+        due.forEach((world, blocks) -> {
+            try {
+                ground.run(world, () -> {
+                    try {
+                        for (Placed<W> block : blocks) {
+                            if (!ground.swap(world, block.x(), block.y(), block.z(), block.name(), null)
+                                    && !ground.loaded(world, block.x(), block.y(), block.z())) {
+                                // Its chunk is away: it is tried again every second until the chunk is back.
+                                placed.add(block);
+                            }
+                        }
+                        // Only now are they gone: written before this, a crash would have lost the ones not yet taken.
+                        changed = true;
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not take a construct away", e);
+                    }
+                });
+            } catch (RuntimeException e) {
+                // The world is closing and takes no more work: its blocks wait for the next start.
+                placed.addAll(blocks);
+            }
+        });
+    }
+}

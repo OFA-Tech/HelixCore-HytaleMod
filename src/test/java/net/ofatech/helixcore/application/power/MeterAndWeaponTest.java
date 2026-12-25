@@ -436,4 +436,29 @@ class MeterAndWeaponTest {
         assertThat(charged).containsExactlyInAnyOrder("first", "second");
         assertThat(log).singleElement().asString().contains("the world broke");
     }
+
+    @Test
+    void theWeaponsTabHidesAWeaponNeverWieldedAndMarksAFinishedOne() {
+        WeaponService weapons = new WeaponService(
+                TestTables.fresh(),
+                memory(Weapon.State.EMPTY),
+                powers,
+                player -> inHand,
+                energies,
+                player -> who,
+                (player, title, body) -> {});
+        List<Weapon.Stage> one = List.of(new Weapon.Stage("Plain", 0, List.of(), List.of(), Optional.empty(), ""));
+        weapons.register(new Weapon("demo:sword", "Sword", "Weapon_Sword", Map.of(), one));
+        weapons.register(new Weapon("demo:fist", "Fist", "", Map.of(), one));
+
+        var cards = net.ofatech.helixcore.application.hud.HubTabs.weapons(weapons, null)
+                .page(ANA)
+                .cards();
+
+        assertThat(cards)
+                .extracting(
+                        net.ofatech.helixcore.application.hud.HubSession.Card::title,
+                        net.ofatech.helixcore.application.hud.HubSession.Card::note)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Fist", "Complete"));
+    }
 }

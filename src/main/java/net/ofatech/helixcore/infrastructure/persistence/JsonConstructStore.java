@@ -9,17 +9,11 @@ import java.util.function.BiConsumer;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.action.ConstructBlock;
+import net.ofatech.helixcore.domain.ports.ConstructStore;
 
 /** Keeps the conjured blocks still standing, so a restart does not leave them in the world for ever. */
-public final class JsonConstructStore {
-
-    /**
-     * One block.
-     *
-     * @param name the block's type
-     * @param until the millisecond (since 1970) it is due to go
-     */
-    public record Block(String world, int x, int y, int z, String name, long until) {}
+public final class JsonConstructStore implements ConstructStore {
 
     /** Version 0 was a text file: six values a line, with tabs between them. */
     public static final SaveFormat FORMAT = SaveFormat.version(1).upgrade(0, JsonConstructStore::fromLines);
@@ -36,14 +30,15 @@ public final class JsonConstructStore {
         this.errors = errors;
     }
 
-    public List<Block> load() {
+    @Override
+    public List<ConstructBlock> load() {
         SavedJson.dropEmpty(file, errors);
         return JsonEntries.read(
                 save,
                 file,
                 "construct",
                 entry -> {
-                    Block block = GSON.fromJson(entry, Block.class);
+                    ConstructBlock block = GSON.fromJson(entry, ConstructBlock.class);
                     Guard.notNull(block.world(), "world");
                     Guard.notNull(block.name(), "name");
                     return block;
@@ -51,7 +46,8 @@ public final class JsonConstructStore {
                 errors);
     }
 
-    public void save(List<Block> blocks) {
+    @Override
+    public void save(List<ConstructBlock> blocks) {
         SavedJson.write(save, GSON.toJson(blocks), "the constructs left standing", file, errors);
     }
 

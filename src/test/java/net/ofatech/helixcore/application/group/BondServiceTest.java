@@ -258,4 +258,22 @@ class BondServiceTest {
                 .as("a copy keeps its founding")
                 .isEqualTo(1);
     }
+
+    @Test
+    void theBondsTabShowsTheStageAndEndsOnlyOnTheSecondPress() {
+        BondService bonds = service();
+        bonds.offer(ANA, BO, "oath");
+        bonds.accept(BO);
+        now = now.plusSeconds(31L * 86_400);
+        var hub = new net.ofatech.helixcore.application.hud.HubSession(
+                ANA, List.of(net.ofatech.helixcore.application.hud.HubTabs.bonds(bonds, id -> "Bo")), clock);
+        var card = hub.view().page().cards().get(0);
+
+        assertThat(card.body()).isEqualTo("Sworn");
+        assertThat(card.corner()).isEqualTo("Blood Oath, 31 day(s)");
+        assertThat(hub.act(card.action()).notice()).isEqualTo("Press End again to confirm.");
+        assertThat(bonds.of(ANA)).hasSize(1);
+        assertThat(hub.act(card.action()).notice()).isEqualTo("The bond is ended.");
+        assertThat(bonds.of(ANA)).isEmpty();
+    }
 }

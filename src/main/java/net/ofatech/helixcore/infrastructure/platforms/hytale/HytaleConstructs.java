@@ -13,17 +13,14 @@ import com.hypixel.hytale.server.core.util.TargetUtil;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.action.Constructs;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
+import net.ofatech.helixcore.domain.ports.ConstructStore;
 import net.ofatech.helixcore.domain.ports.ConstructWorld;
-import net.ofatech.helixcore.infrastructure.persistence.JsonConstructStore;
 import org.joml.Vector3d;
 
 /**
@@ -36,11 +33,6 @@ public final class HytaleConstructs implements ConstructWorld {
     // The same way the game's own block command sets a block: no rotation, no filler, default settings.
     private static final int PLAIN = 0;
 
-    private record Placed(World world, int x, int y, int z, int block, String name, long until) {}
-
-    /** A block read back from the file after a restart, until its world is there to take it from. */
-    private record Waiting(String world, int x, int y, int z, String name, long until) {}
-
     /** Where a player stands and the compass direction they mostly face. */
     private record Stand(int x, int y, int z, int forwardX, int forwardZ) {}
 
@@ -50,69 +42,60 @@ public final class HytaleConstructs implements ConstructWorld {
         List<int[]> cells(int forwardX, int forwardZ);
     }
 
-    private final Queue<Placed> placed = new ConcurrentLinkedQueue<>();
-    private final Queue<Waiting> waiting = new ConcurrentLinkedQueue<>();
-    private static final long GONE_AFTER_MILLIS = 7L * 24 * 60 * 60 * 1000;
-    // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
-    private final JsonConstructStore store;
-    private volatile boolean changed;
-    private final Clock clock;
+    private final Constructs<World> ledger;
     private final BiConsumer<String, Throwable> errors;
-
-    /**
-     * @param clock tells when a construct's time is up
-     * @param errors receives what went wrong
-     */
-    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors) {
-        this(clock, errors, null);
-    }
 
     /**
      * @param clock tells when a construct's time is up
      * @param errors receives what went wrong
      * @param store where the blocks still standing are kept between runs; null keeps them in memory only
      */
-    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors, JsonConstructStore store) {
-        this.clock = clock;
+    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors, ConstructStore store) {
         this.errors = errors;
-        this.store = store;
-        if (store != null) {
-            for (JsonConstructStore.Block left : store.load()) {
-                waiting.add(new Waiting(left.world(), left.x(), left.y(), left.z(), left.name(), left.until()));
+        this.ledger = new Constructs<>(clock, errors, store, new Constructs.Ground<World>() {
+            @Override
+            public World world(String name) {
+                return com.hypixel.hytale.server.core.universe.Universe.get().getWorld(name);
             }
-        }
-    }
 
-    // Blocks left from the last run are taken up once their world is there.
-    private void adopt() {
-        waiting.removeIf(left -> {
-            World world = com.hypixel.hytale.server.core.universe.Universe.get().getWorld(left.world());
-            if (world == null) {
-                // A world that has not come back a week after the block was due never will: an instance.
-                boolean gone = clock.millis() - left.until() > GONE_AFTER_MILLIS;
-                changed |= gone;
-                return gone;
+            @Override
+            public String name(World world) {
+                return world.getName();
             }
-            int block = BlockType.getAssetMap().getIndex(left.name());
-            if (block > BlockType.EMPTY_ID) {
-                placed.add(new Placed(world, left.x(), left.y(), left.z(), block, left.name(), left.until()));
+
+            @Override
+            public boolean has(String blockId) {
+                return index(blockId) > BlockType.EMPTY_ID;
             }
-            return true;
+
+            @Override
+            public boolean swap(World world, int x, int y, int z, String expected, String block) {
+                int to = block == null ? BlockType.EMPTY_ID : index(block);
+                return set(
+                        world,
+                        x,
+                        y,
+                        z,
+                        expected == null ? BlockType.EMPTY_ID : index(expected),
+                        to,
+                        BlockType.getAssetMap().getAsset(to));
+            }
+
+            @Override
+            public boolean loaded(World world, int x, int y, int z) {
+                Ref<ChunkStore> section = world.getChunkStore().getChunkSectionReferenceAtBlock(x, y, z);
+                return section != null && section.isValid();
+            }
+
+            @Override
+            public void run(World world, Runnable task) {
+                world.execute(task);
+            }
         });
     }
 
-    private void save() {
-        changed = false;
-        List<JsonConstructStore.Block> left = new ArrayList<>();
-        for (Placed block : placed) {
-            left.add(new JsonConstructStore.Block(
-                    block.world().getName(), block.x(), block.y(), block.z(), block.name(), block.until()));
-        }
-        for (Waiting block : waiting) {
-            left.add(new JsonConstructStore.Block(
-                    block.world(), block.x(), block.y(), block.z(), block.name(), block.until()));
-        }
-        store.save(left);
+    private static int index(String blockId) {
+        return BlockType.getAssetMap().getIndex(blockId);
     }
 
     /** Conjures one of the ready-made shapes where the player stands, facing the way they look. */
@@ -163,26 +146,16 @@ public final class HytaleConstructs implements ConstructWorld {
     private void place(PlayerId player, Shape shape, String blockId, Duration lasts) {
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
             try {
-                int block = BlockType.getAssetMap().getIndex(blockId);
-                BlockType type = block <= BlockType.EMPTY_ID
-                        ? null
-                        : BlockType.getAssetMap().getAsset(block);
                 Stand stand = stand(entity, store);
-                if (type == null) {
-                    errors.accept("The game has no block " + blockId + " to build a construct of", null);
-                }
-                if (type == null || stand == null) {
-                    return null;
-                }
-                long until = clock.millis() + lasts.toMillis();
-                for (int[] cell : shape.cells(stand.forwardX(), stand.forwardZ())) {
-                    int x = stand.x() + cell[0];
-                    int y = stand.y() + cell[1];
-                    int z = stand.z() + cell[2];
-                    if (set(world, x, y, z, BlockType.EMPTY_ID, block, type)) {
-                        placed.add(new Placed(world, x, y, z, block, blockId, until));
-                        changed = true;
-                    }
+                if (stand != null) {
+                    ledger.place(
+                            world,
+                            shape.cells(stand.forwardX(), stand.forwardZ()).stream()
+                                    .map(cell ->
+                                            new int[] {stand.x() + cell[0], stand.y() + cell[1], stand.z() + cell[2]})
+                                    .toList(),
+                            blockId,
+                            lasts);
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not build a construct for " + playerRef.getUsername(), e);
@@ -193,50 +166,12 @@ public final class HytaleConstructs implements ConstructWorld {
 
     /** Called every second: takes away the constructs whose time is up. */
     public void tick() {
-        adopt();
-        remove(clock.millis());
-        if (changed && store != null) {
-            save();
-        }
+        ledger.tick();
     }
 
     /** Takes every construct away now, for when the server stops. */
     public void clear() {
-        remove(Long.MAX_VALUE);
-    }
-
-    private void remove(long now) {
-        Map<World, List<Placed>> due = new HashMap<>();
-        placed.removeIf(block -> {
-            if (block.until() > now) {
-                return false;
-            }
-            due.computeIfAbsent(block.world(), world -> new ArrayList<>()).add(block);
-            return true;
-        });
-        due.forEach((world, blocks) -> {
-            try {
-                world.execute(() -> {
-                    try {
-                        BlockType empty = BlockType.getAssetMap().getAsset(BlockType.EMPTY_ID);
-                        for (Placed block : blocks) {
-                            if (!set(world, block.x(), block.y(), block.z(), block.block(), BlockType.EMPTY_ID, empty)
-                                    && !loaded(world, block.x(), block.y(), block.z())) {
-                                // Its chunk is away: it is tried again every second until the chunk is back.
-                                placed.add(block);
-                            }
-                        }
-                        // Only now are they gone: written before this, a crash would have lost the ones not yet taken.
-                        changed = true;
-                    } catch (RuntimeException e) {
-                        errors.accept("Could not take a construct away", e);
-                    }
-                });
-            } catch (RuntimeException e) {
-                // The world is closing and takes no more work: its blocks wait for the next start.
-                placed.addAll(blocks);
-            }
-        });
+        ledger.clear();
     }
 
     private static Stand stand(Ref<EntityStore> entity, Store<EntityStore> store) {
@@ -262,11 +197,6 @@ public final class HytaleConstructs implements ConstructWorld {
                 ? null
                 : chunks.getStore().getComponent(section, BlockSection.getComponentType());
         return blocks == null ? BlockType.EMPTY_ID : blocks.get(x, y, z);
-    }
-
-    private static boolean loaded(World world, int x, int y, int z) {
-        Ref<ChunkStore> section = world.getChunkStore().getChunkSectionReferenceAtBlock(x, y, z);
-        return section != null && section.isValid();
     }
 
     // Sets a block only where the block there is the expected one. Must run on the world's thread.
