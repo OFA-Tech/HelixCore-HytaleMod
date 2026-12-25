@@ -71,7 +71,14 @@ class FactionCommandsTest {
         // A translator that shows what it was asked for.
         diplomacy = new DiplomacyCommands(groups, player -> true, clock);
         commands = new FactionCommands(
-                groups, diplomacy, (player, text) -> "[" + text.key().orElse("") + "] " + text.fallbackText(), clock);
+                groups,
+                diplomacy,
+                (player, text) -> text.key()
+                                .filter(key -> key.startsWith("helixcore.refusal."))
+                                .map(key -> "[" + key + "] ")
+                                .orElse("")
+                        + text.fallbackText(),
+                clock);
     }
 
     private void pact() {

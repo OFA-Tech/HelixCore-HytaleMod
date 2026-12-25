@@ -27,7 +27,6 @@ import net.ofatech.helixcore.domain.model.group.Relation;
 public final class FactionCommands {
 
     public static final long CONFIRM_SECONDS = 30;
-    private static final String AGAIN = " Use the command again within " + CONFIRM_SECONDS + " seconds to do it.";
 
     private final GroupService groups;
     private final FactionsApi factions;
@@ -54,9 +53,22 @@ public final class FactionCommands {
             return faction.get().name() + ", " + about(player, faction.get()) + ".";
         }
         String offered = factions.invites(player, mine).stream()
-                .map(invite -> invite.name() + " from " + name(invite.from()))
+                .map(invite -> say(
+                        player,
+                        Text.key("helixcore.command.faction_from", "{name} from {group}")
+                                .with("name", invite.name(), "group", name(invite.from()))))
                 .collect(Collectors.joining(", "));
-        return name(mine) + " is in no faction." + (offered.isEmpty() ? "" : " Offered to it: " + offered + ".");
+        return say(
+                        player,
+                        Text.key("helixcore.command.no_faction", "{name} is in no faction.")
+                                .with("name", name(mine)))
+                + (offered.isEmpty()
+                        ? ""
+                        : " "
+                                + say(
+                                        player,
+                                        Text.key("helixcore.command.faction_offered", "Offered to it: {list}.")
+                                                .with("list", offered)));
     }
 
     /** Such as "led by Ana Clan: Ana Clan, Bo Clan". */
@@ -85,10 +97,25 @@ public final class FactionCommands {
             if (!done.isSuccess()) {
                 return refused(player, done.error());
             }
-            return theirs.name() + " is asked to "
-                    + (done.value().factionId().isEmpty()
-                            ? "found " + done.value().name() + " with " + name(mine) + "."
-                            : "join " + done.value().name() + ".");
+            return done.value().factionId().isEmpty()
+                    ? say(
+                            player,
+                            Text.key("helixcore.command.asked_found", "{name} is asked to found {faction} with {mine}.")
+                                    .with(
+                                            "name",
+                                            theirs.name(),
+                                            "faction",
+                                            done.value().name(),
+                                            "mine",
+                                            name(mine)))
+                    : say(
+                            player,
+                            Text.key("helixcore.command.asked_join", "{name} is asked to join {faction}.")
+                                    .with(
+                                            "name",
+                                            theirs.name(),
+                                            "faction",
+                                            done.value().name()));
         });
     }
 
@@ -117,7 +144,7 @@ public final class FactionCommands {
         String what = joining(player, mine, from);
         return confirmations.confirmed(player, "join " + mine + " " + from + " " + what)
                 ? join(player, mine, from, what)
-                : what + AGAIN;
+                : what + " " + again(player);
     }
 
     /** Whether no war stands in the way of taking that offer now. */
@@ -197,7 +224,7 @@ public final class FactionCommands {
 
     /** Takes the offer if it still does what was shown; otherwise shows what it would do now. */
     public String join(PlayerId player, String groupId, String fromGroupId, String shown) {
-        return join(player, groupId, fromGroupId, shown, AGAIN);
+        return join(player, groupId, fromGroupId, shown, " " + again(player));
     }
 
     /** As the command does, saying in {@code again} how to confirm where there is no command. */
@@ -221,9 +248,24 @@ public final class FactionCommands {
             return refused(player, done.error());
         }
         return founding
-                ? name(groupId) + " and " + name(fromGroupId) + " founded "
-                        + done.value().name() + "."
-                : name(groupId) + " joined " + done.value().name() + ".";
+                ? say(
+                        player,
+                        Text.key("helixcore.command.founded", "{name} and {other} founded {faction}.")
+                                .with(
+                                        "name",
+                                        name(groupId),
+                                        "other",
+                                        name(fromGroupId),
+                                        "faction",
+                                        done.value().name()))
+                : say(
+                        player,
+                        Text.key("helixcore.command.joined", "{name} joined {faction}.")
+                                .with(
+                                        "name",
+                                        name(groupId),
+                                        "faction",
+                                        done.value().name()));
     }
 
     /** Takes the selected group out of its faction; asks first. */
@@ -234,7 +276,9 @@ public final class FactionCommands {
             return quit(player, mine);
         }
         String what = leaving(player, mine);
-        return confirmations.confirmed(player, "leave " + mine + " " + what) ? quit(player, mine) : what + AGAIN;
+        return confirmations.confirmed(player, "leave " + mine + " " + what)
+                ? quit(player, mine)
+                : what + " " + again(player);
     }
 
     /** Whether the player could take this group out of its faction now. */
@@ -312,14 +356,30 @@ public final class FactionCommands {
 
     public String quit(PlayerId player, String groupId) {
         Result<Faction> done = factions.leave(player, groupId);
-        return done.isSuccess() ? name(groupId) + " left " + done.value().name() + "." : refused(player, done.error());
+        return done.isSuccess()
+                ? say(
+                        player,
+                        Text.key("helixcore.command.faction_left", "{name} left {faction}.")
+                                .with(
+                                        "name",
+                                        name(groupId),
+                                        "faction",
+                                        done.value().name()))
+                : refused(player, done.error());
     }
 
     public String remove(PlayerId player, String groupName) {
         String other = member(player, groupName);
         Result<Faction> done = factions.remove(player, groups.selectedId(player), other);
         return done.isSuccess()
-                ? name(other) + " is out of " + done.value().name() + "."
+                ? say(
+                        player,
+                        Text.key("helixcore.command.faction_out", "{name} is out of {faction}.")
+                                .with(
+                                        "name",
+                                        name(other),
+                                        "faction",
+                                        done.value().name()))
                 : refused(player, done.error());
     }
 
@@ -327,7 +387,14 @@ public final class FactionCommands {
         String other = member(player, groupName);
         Result<Faction> done = factions.lead(player, groups.selectedId(player), other);
         return done.isSuccess()
-                ? name(other) + " leads " + done.value().name() + " now."
+                ? say(
+                        player,
+                        Text.key("helixcore.command.faction_leads", "{name} leads {faction} now.")
+                                .with(
+                                        "name",
+                                        name(other),
+                                        "faction",
+                                        done.value().name()))
                 : refused(player, done.error());
     }
 
@@ -353,7 +420,11 @@ public final class FactionCommands {
         String what = ending(admin, faction.get());
         return confirmations.confirmed(admin, "end " + faction.get().id() + " " + what)
                 ? end(admin, faction.get())
-                : "Ending " + faction.get().name() + ": " + what + AGAIN;
+                : say(
+                                admin,
+                                Text.key("helixcore.command.faction_ending", "Ending {faction}: {what}")
+                                        .with("faction", faction.get().name(), "what", what))
+                        + " " + again(admin);
     }
 
     /** What an admin ending it does, for before it is done. */
@@ -384,7 +455,12 @@ public final class FactionCommands {
 
     public String end(PlayerId admin, Faction faction) {
         Result<Faction> done = factions.end(faction.id());
-        return done.isSuccess() ? faction.name() + " has ended." : refused(admin, done.error());
+        return done.isSuccess()
+                ? say(
+                        admin,
+                        Text.key("helixcore.command.faction_ended", "{faction} has ended.")
+                                .with("faction", faction.name()))
+                : refused(admin, done.error());
     }
 
     /** The player's groups of a secret kind that they could hide being in, or hide already. */
@@ -400,7 +476,7 @@ public final class FactionCommands {
     public String hide(PlayerId player, String groupName, boolean hidden) {
         return groups.named(player, groupName)
                 .map(group -> hide(player, group, hidden))
-                .orElseGet(() -> notIn(groupName));
+                .orElseGet(() -> notIn(player, groupName));
     }
 
     public String hide(PlayerId player, Group group, boolean hidden) {
@@ -409,22 +485,33 @@ public final class FactionCommands {
             return refused(player, done.error());
         }
         return hidden
-                ? "Nobody outside " + group.name() + " can see that you are in it."
-                : "Everybody can see that you are in " + group.name() + " now.";
+                ? say(
+                        player,
+                        Text.key("helixcore.command.hidden_now", "Nobody outside {name} can see that you are in it.")
+                                .with("name", group.name()))
+                : say(
+                        player,
+                        Text.key("helixcore.command.shown_now", "Everybody can see that you are in {name} now.")
+                                .with("name", group.name()));
     }
 
     /** Makes the group the player's main one; asks first when they hide being in it, as that shows it. */
     public String main(PlayerId player, String groupName) {
         Optional<Group> group = groups.named(player, groupName);
         if (group.isEmpty()) {
-            return notIn(groupName);
+            return notIn(player, groupName);
         }
         if (group.get().hidden().contains(player.value())
                 && !confirmations.confirmed(player, "main " + group.get().id())) {
-            return showing(player, group.get()) + AGAIN;
+            return showing(player, group.get()) + " " + again(player);
         }
         Result<Group> done = groups.main(player, group.get().id());
-        return done.isSuccess() ? done.value().name() + " is your main group now." : refused(player, done.error());
+        return done.isSuccess()
+                ? say(
+                        player,
+                        Text.key("helixcore.command.main_now", "{name} is your main group now.")
+                                .with("name", done.value().name()))
+                : refused(player, done.error());
     }
 
     /** The warning before a hidden group becomes the main one. */
@@ -437,8 +524,22 @@ public final class FactionCommands {
                         .with("name", group.name()));
     }
 
-    private static String notIn(String groupName) {
-        return "You are in no group called " + groupName + ".";
+    private String notIn(PlayerId player, String groupName) {
+        return say(
+                player,
+                Text.key("helixcore.command.not_in", "You are in no group called {group}.")
+                        .with("group", groupName));
+    }
+
+    private String say(PlayerId player, Text text) {
+        return words.apply(player, text);
+    }
+
+    private String again(PlayerId player) {
+        return say(
+                player,
+                Text.key("helixcore.creature.again", "Use the command again within {seconds} seconds to do it.")
+                        .with("seconds", CONFIRM_SECONDS));
     }
 
     /** Why the player was refused, in their language. */
