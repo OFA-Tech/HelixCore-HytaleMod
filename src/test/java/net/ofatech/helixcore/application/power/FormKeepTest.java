@@ -42,6 +42,7 @@ class FormKeepTest {
     private final List<String> signals = new ArrayList<>();
     private final List<String> switches = new ArrayList<>();
     private final List<String> errors = new ArrayList<>();
+    private final List<String> logged = new ArrayList<>();
     private Instant now = Instant.parse("2026-11-29T12:00:00Z");
     private boolean night = true;
     private boolean unread;
@@ -107,7 +108,10 @@ class FormKeepTest {
                         return this;
                     }
                 });
-        service.keeping(store(), facts, (message, error) -> errors.add(message));
+        service.keeping(store(), facts, (message, error) -> {
+            net.ofatech.helixcore.application.Locks.note(logged, message);
+            errors.add(message);
+        });
         service.onSwitch((player, from, to) -> switches.add(from + ">" + to));
         service.joined(ANA);
         return service;
@@ -187,6 +191,19 @@ class FormKeepTest {
 
         net.ofatech.helixcore.application.Locks.assertNone(held);
         assertThat(sources.get("form")).isNotEmpty();
+    }
+
+    @Test
+    void aSavedFormThatNoModHasIsLoggedWithNoLockHeld() {
+        forms.register(wolf.keptOnLogout());
+        forms.enter(ANA, "demo:wolf");
+        logOut();
+        restart();
+
+        forms.entered(ANA);
+
+        assertThat(errors).singleElement().asString().contains("demo:wolf");
+        net.ofatech.helixcore.application.Locks.assertNone(logged);
     }
 
     @Test

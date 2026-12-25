@@ -50,7 +50,7 @@ public final class FormService implements FormsApi {
     private final Set<PlayerId> present = new HashSet<>();
     // When to ask again about a kept form whose condition had no answer.
     private final Map<PlayerId, Instant> again = new HashMap<>();
-    private final Set<String> missing = new HashSet<>();
+    private final Set<String> missing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private Instant write = Instant.MIN;
     private volatile PlayerFacts facts;
     private volatile BiConsumer<String, Throwable> errors = (message, error) -> {};
@@ -273,18 +273,17 @@ public final class FormService implements FormsApi {
                 return;
             }
             form = forms.get(saved.form());
-            if (form == null) {
-                if (missing.add(saved.form())) {
-                    errors.accept(
-                            "The form " + saved.form() + " is saved for a player but no mod has it now; it is kept",
-                            null);
-                }
-                return;
-            }
-            if (form.kept().isEmpty()) {
+            if (form != null && form.kept().isEmpty()) {
                 unkeep(player, null, null);
                 return;
             }
+        }
+        if (form == null) {
+            if (missing.add(saved.form())) {
+                errors.accept(
+                        "The form " + saved.form() + " is saved for a player but no mod has it now; it is kept", null);
+            }
+            return;
         }
         // Outside the lock: the condition may ask the world.
         Optional<Boolean> holds;
