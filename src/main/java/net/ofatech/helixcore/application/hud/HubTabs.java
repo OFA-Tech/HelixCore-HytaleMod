@@ -2052,11 +2052,23 @@ public final class HubTabs {
                 player -> {
                     List<Card> cards = new ArrayList<>();
                     if (!allowed.test(player)) {
-                        return new Page("All groups", "", "", "", List.of(), cards);
+                        return new Page(
+                                say(player, Text.key("helixcore.hub.all_groups", "All groups")),
+                                "",
+                                "",
+                                "",
+                                List.of(),
+                                cards);
                     }
-                    String damaged = damagedSaves(groups.damaged(), admin.damaged(), creatures.damaged());
+                    String damaged = damagedSaves(player, groups.damaged(), admin.damaged(), creatures.damaged());
                     if (!damaged.isEmpty()) {
-                        cards.add(Card.show(Suit.GOLD, "Damaged entries", "", damaged, Mark.PLAIN, ""));
+                        cards.add(Card.show(
+                                Suit.GOLD,
+                                say(player, Text.key("helixcore.hub.damaged_entries", "Damaged entries")),
+                                "",
+                                damaged,
+                                Mark.PLAIN,
+                                ""));
                     }
                     // What needs an answer first.
                     for (UnfinishedMove one : contracts.unfinishedMoves()) {
@@ -2066,19 +2078,25 @@ public final class HubTabs {
                         String body = admin.what(one) + (unknown ? " " + ContractAdmin.WARNING : "");
                         if (unknown || one.seen() == ItemMove.Seen.MOVED) {
                             cards.add(adminCard(
-                                    "It moved: " + items,
+                                    say(
+                                            player,
+                                            Text.key("helixcore.hub.moved_it", "It moved: {items}")
+                                                    .with("items", items)),
                                     "",
                                     body,
-                                    "Settle",
+                                    say(player, Text.key("helixcore.hub.settle", "Settle")),
                                     "moved|" + number,
                                     one.seen().name()));
                         }
                         if (unknown || one.seen() == ItemMove.Seen.NOT_MOVED) {
                             cards.add(adminCard(
-                                    "It did not move: " + items,
+                                    say(
+                                            player,
+                                            Text.key("helixcore.hub.did_not_move", "It did not move: {items}")
+                                                    .with("items", items)),
                                     "",
                                     body,
-                                    "Settle",
+                                    say(player, Text.key("helixcore.hub.settle", "Settle")),
                                     "not-moved|" + number,
                                     one.seen().name()));
                         }
@@ -2090,15 +2108,20 @@ public final class HubTabs {
                                     body,
                                     Mark.LIVE,
                                     admin.stuck(one)
-                                            ? "Stuck"
+                                            ? say(player, Text.key("helixcore.hub.stuck", "Stuck"))
                                             : say(player, Text.key("helixcore.hub.coming", "On its way"))));
                         }
                     }
                     for (Relation war : groups.wars()) {
                         cards.add(adminCard(
                                 diplomacy.sides(war),
-                                "War",
-                                "The war, " + diplomacy.state(war) + ". Ending it makes them neutral.",
+                                say(player, Text.key("helixcore.hub.war", "War")),
+                                say(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.hub.the_war",
+                                                        "The war, {state}. Ending it makes them neutral.")
+                                                .with("state", diplomacy.state(war))),
                                 say(player, Text.key("helixcore.hub.end", "End")),
                                 "war|" + war.id(),
                                 diplomacy.sides(war)));
@@ -2107,7 +2130,7 @@ public final class HubTabs {
                             .filter(Contract::open)
                             .forEach(contract -> cards.add(adminCard(
                                     admin.kind(contract),
-                                    "Contract",
+                                    say(player, Text.key("helixcore.hub.contract", "Contract")),
                                     admin.about(contract),
                                     say(player, Text.key("helixcore.hub.cancel", "Cancel")),
                                     "contract|" + contract.id(),
@@ -2115,8 +2138,15 @@ public final class HubTabs {
                     for (Faction faction : groups.factions().all()) {
                         cards.add(adminCard(
                                 faction.name(),
-                                "Faction",
-                                "It is " + factions.about(faction) + ". Ending it: " + factions.ending(faction),
+                                say(player, Text.key("helixcore.hub.faction", "Faction")),
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.faction_about", "It is {about}. Ending it: {ending}")
+                                                .with(
+                                                        "about",
+                                                        factions.about(faction),
+                                                        "ending",
+                                                        factions.ending(faction))),
                                 say(player, Text.key("helixcore.hub.end", "End")),
                                 "faction|" + faction.id(),
                                 factions.ending(faction)));
@@ -2127,13 +2157,27 @@ public final class HubTabs {
                                 Suit.GOLD,
                                 group.name(),
                                 "",
-                                "Led by " + names.apply(group.owner()) + ", "
-                                        + (size == 1 ? "1 member." : size + " members."),
+                                size == 1
+                                        ? say(
+                                                player,
+                                                Text.key("helixcore.hub.led_by_one", "Led by {name}, 1 member.")
+                                                        .with("name", names.apply(group.owner())))
+                                        : say(
+                                                player,
+                                                Text.key("helixcore.hub.led_by", "Led by {name}, {number} members.")
+                                                        .with("name", names.apply(group.owner()), "number", size)),
                                 Mark.PLAIN,
                                 ""));
                     }
                     return new Page(
-                            "All groups", cards.isEmpty() ? "There are no groups." : "", "", "", List.of(), cards);
+                            say(player, Text.key("helixcore.hub.all_groups", "All groups")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_groups", "There are no groups."))
+                                    : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
                 },
                 (player, action) -> {
                     if (!allowed.test(player)) {
@@ -2148,20 +2192,24 @@ public final class HubTabs {
                                     .filter(war -> war.id().equals(asked[1]))
                                     .findFirst()
                                     .map(diplomacy::endWar)
-                                    .orElse("That war is over already.");
+                                    .orElse(say(
+                                            player, Text.key("helixcore.hub.war_over", "That war is over already.")));
                         case "contract" -> admin.cancel(player, asked[1]);
                         case "faction" ->
                             groups.factions().all().stream()
                                     .filter(faction -> faction.id().equals(asked[1]))
                                     .findFirst()
                                     .map(faction -> factions.end(player, faction))
-                                    .orElse("That faction has ended already.");
+                                    .orElse(say(
+                                            player,
+                                            Text.key("helixcore.hub.faction_over", "That faction has ended already.")));
                         default -> "";
                     };
                 });
     }
 
     private static String damagedSaves(
+            PlayerId player,
             net.ofatech.helixcore.api.GroupsApi.Damaged groups,
             String contracts,
             net.ofatech.helixcore.api.IndividualsApi.Damaged creatures) {
@@ -2170,27 +2218,49 @@ public final class HubTabs {
             lines.add(groups.setAside());
         }
         if (groups.groups() > 0) {
-            lines.add("In groups.json, groups that could not be read: " + groups.groups() + ".");
+            lines.add(say(
+                    player,
+                    Text.key("helixcore.hub.unread_groups", "In groups.json, groups that could not be read: {number}.")
+                            .with("number", groups.groups())));
         }
         if (groups.factions() > 0) {
-            lines.add("In groups.json, factions that are held back: " + groups.factions() + ".");
+            lines.add(say(
+                    player,
+                    Text.key("helixcore.hub.held_factions", "In groups.json, factions that are held back: {number}.")
+                            .with("number", groups.factions())));
         }
         if (groups.waiting() > 0) {
-            lines.add("In groups.json, waits for a main group that name no player: " + groups.waiting() + ".");
+            lines.add(say(
+                    player,
+                    Text.key(
+                                    "helixcore.hub.unnamed_waits",
+                                    "In groups.json, waits for a main group that name no player: {number}.")
+                            .with("number", groups.waiting())));
         }
         if (groups.warsUnread()) {
-            lines.add("A war in groups.json cannot be read, so no group can join a faction or declare war.");
+            lines.add(say(
+                    player,
+                    Text.key(
+                            "helixcore.hub.war_unread",
+                            "A war in groups.json cannot be read, so no group can join a faction or declare war.")));
         }
         if (groups.endedGroupsWait()) {
-            lines.add("Contracts of ended groups wait until groups.json is repaired.");
+            lines.add(say(
+                    player,
+                    Text.key(
+                            "helixcore.hub.contracts_wait",
+                            "Contracts of ended groups wait until groups.json is repaired.")));
         }
         if (!contracts.isEmpty()) {
             lines.add(contracts);
         }
         if (creatures.records() > 0) {
-            lines.add("In the individuals folder, creature records that could not be read: " + creatures.records()
-                    + ", of which without a readable owner: " + creatures.ownerUnknown()
-                    + ". One whose kind cannot be read counts against every summon of its owner.");
+            lines.add(say(
+                    player,
+                    Text.key(
+                                    "helixcore.hub.unread_creatures",
+                                    "In the individuals folder, creature records that could not be read: {number}, of which without a readable owner: {unknown}. One whose kind cannot be read counts against every summon of its owner.")
+                            .with("number", creatures.records(), "unknown", creatures.ownerUnknown())));
         }
         return String.join(" ", lines);
     }
@@ -2214,17 +2284,31 @@ public final class HubTabs {
                     for (net.ofatech.helixcore.domain.model.world.Waypoint place : travel.registered()) {
                         String fee = place.fee()
                                 .map(cost -> (long) cost.amount() + " " + cost.resource())
-                                .orElse("Free");
+                                .orElse(say(player, Text.key("helixcore.hub.free", "Free")));
                         if (travel.found(player, place)) {
-                            cards.add(
-                                    Card.press(Suit.BLUE, place.name(), fee, "", Mark.PLAIN, "Go", "go|" + place.id()));
+                            cards.add(Card.press(
+                                    Suit.BLUE,
+                                    place.name(),
+                                    fee,
+                                    "",
+                                    Mark.PLAIN,
+                                    say(player, Text.key("helixcore.hub.go", "Go")),
+                                    "go|" + place.id()));
                         } else {
-                            cards.add(Card.show(Suit.BLUE, place.name(), "", "", Mark.LOCKED, "Not found yet"));
+                            cards.add(Card.show(
+                                    Suit.BLUE,
+                                    place.name(),
+                                    "",
+                                    "",
+                                    Mark.LOCKED,
+                                    say(player, Text.key("helixcore.hub.not_found", "Not found yet"))));
                         }
                     }
                     return new Page(
-                            "Travel",
-                            cards.isEmpty() ? "There is nowhere to travel to." : "",
+                            say(player, Text.key("helixcore.hub.travel", "Travel")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.nowhere", "There is nowhere to travel to."))
+                                    : "",
                             "",
                             "",
                             List.of(),
@@ -2236,7 +2320,10 @@ public final class HubTabs {
                     }
                     var went = travel.travel(player, action.substring(3));
                     return went.isSuccess()
-                            ? "On your way to " + went.value().name() + "."
+                            ? say(
+                                    player,
+                                    Text.key("helixcore.hub.on_your_way", "On your way to {name}.")
+                                            .with("name", went.value().name()))
                             : Refusals.said(player, went.error());
                 });
     }
@@ -2263,15 +2350,29 @@ public final class HubTabs {
                         cards.add(Card.press(
                                 Suit.BLUE,
                                 names.apply(other),
-                                kind.map(known -> known.name()).orElse(bond.kind()) + ", " + days + " day(s)",
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.bond_line", "{kind}, {days} day(s)")
+                                                .with(
+                                                        "kind",
+                                                        kind.map(known -> known.name())
+                                                                .orElse(bond.kind()),
+                                                        "days",
+                                                        days)),
                                 stage,
                                 Mark.PLAIN,
                                 say(player, Text.key("helixcore.hub.end", "End")),
                                 "end|" + other + "|" + bond.kind()));
                     }
                     return new Page(
-                            "Bonds",
-                            cards.isEmpty() ? "You are bound to nobody. Offer a bond with /hx-bond." : "",
+                            say(player, Text.key("helixcore.hub.bonds", "Bonds")),
+                            cards.isEmpty()
+                                    ? say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.hub.no_bonds",
+                                                    "You are bound to nobody. Offer a bond with /hx-bond."))
+                                    : "",
                             "",
                             "",
                             List.of(),
@@ -2283,8 +2384,8 @@ public final class HubTabs {
                         return "";
                     }
                     return bonds.end(player, PlayerId.of(UUID.fromString(parts[1])), parts[2])
-                            ? "The bond is ended."
-                            : "There is no such bond.";
+                            ? say(player, Text.key("helixcore.hub.bond_ended", "The bond is ended."))
+                            : say(player, Text.key("helixcore.hub.no_bond", "There is no such bond."));
                 });
     }
 
@@ -2300,16 +2401,34 @@ public final class HubTabs {
                         cards.add(Card.press(
                                 Suit.GOLD,
                                 drill.name(),
-                                drill.rounds() + " rounds",
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.rounds", "{number} rounds")
+                                                .with("number", drill.rounds())),
                                 timing
-                                        ? "Strike when the marker is on the lit cell."
-                                        : "Press the keys in order before the time is up.",
+                                        ? say(
+                                                player,
+                                                Text.key(
+                                                        "helixcore.hub.timing_drill",
+                                                        "Strike when the marker is on the lit cell."))
+                                        : say(
+                                                player,
+                                                Text.key(
+                                                        "helixcore.hub.keys_drill",
+                                                        "Press the keys in order before the time is up.")),
                                 Mark.PLAIN,
-                                "Train",
+                                say(player, Text.key("helixcore.hub.train", "Train")),
                                 "open|drill|" + drill.id()));
                     }
                     return new Page(
-                            "Training", cards.isEmpty() ? "No drills are registered." : "", "", "", List.of(), cards);
+                            say(player, Text.key("helixcore.hub.training", "Training")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_drills", "No drills are registered."))
+                                    : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
                 },
                 (player, action) -> "");
     }
@@ -2332,13 +2451,25 @@ public final class HubTabs {
                         String stage = weapon.stages()
                                 .get(Math.min(unlocked, weapon.stages().size() - 1))
                                 .name();
-                        String body = "Unlocked up to " + stage + "; now in "
-                                + weapon.stages()
-                                        .get(weapons.released(player, weapon.id()))
-                                        .name();
+                        String body = say(
+                                player,
+                                Text.key("helixcore.hub.unlocked_up_to", "Unlocked up to {stage}; now in {now}")
+                                        .with(
+                                                "stage",
+                                                stage,
+                                                "now",
+                                                weapon.stages()
+                                                        .get(weapons.released(player, weapon.id()))
+                                                        .name()));
                         String corner = state.xp(weapon.id()) + " xp";
                         if (unlocked + 1 >= weapon.stages().size()) {
-                            cards.add(Card.show(Suit.RED, weapon.name(), corner, body, Mark.DONE, "Complete"));
+                            cards.add(Card.show(
+                                    Suit.RED,
+                                    weapon.name(),
+                                    corner,
+                                    body,
+                                    Mark.DONE,
+                                    say(player, Text.key("helixcore.hub.complete", "Complete"))));
                         } else {
                             Optional<String> blocked = weapon.blocked(state, progress.facts(player));
                             if (blocked.isPresent()) {
@@ -2350,14 +2481,20 @@ public final class HubTabs {
                                         corner,
                                         body,
                                         Mark.LIVE,
-                                        "Evolve",
+                                        say(player, Text.key("helixcore.hub.evolve", "Evolve")),
                                         "weapon-evolve|" + weapon.id()));
                             }
                         }
                     }
                     return new Page(
-                            "Weapons",
-                            cards.isEmpty() ? "You have wielded no weapon that grows." : "",
+                            say(player, Text.key("helixcore.hub.weapons", "Weapons")),
+                            cards.isEmpty()
+                                    ? say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.hub.no_weapons",
+                                                    "You have wielded no weapon that grows."))
+                                    : "",
                             "",
                             "",
                             List.of(),
@@ -2366,7 +2503,10 @@ public final class HubTabs {
                 (player, action) -> said(
                         player,
                         weapons.evolve(player, action.split("\\|", 2)[1]),
-                        stage -> "Unlocked " + stage.name() + "."));
+                        stage -> say(
+                                player,
+                                Text.key("helixcore.hub.weapon_unlocked", "Unlocked {name}.")
+                                        .with("name", stage.name()))));
     }
 
     /** The constructs the player designed, to choose the one their construct power builds or to delete it. */
@@ -2378,17 +2518,24 @@ public final class HubTabs {
                     Blueprint.State state = designs.of(player);
                     List<Card> cards = new ArrayList<>();
                     for (Blueprint blueprint : state.saved()) {
-                        String blocks = blueprint.cells().size() + " blocks";
+                        String blocks = say(
+                                player,
+                                Text.key("helixcore.hub.blocks", "{number} blocks")
+                                        .with("number", blueprint.cells().size()));
                         if (blueprint.name().equalsIgnoreCase(state.chosen())) {
                             // The chosen one can be deleted; any other is chosen first, so one button is enough.
                             cards.add(new Card(
                                     Suit.GREEN,
                                     blueprint.name(),
                                     blocks,
-                                    "Your construct power builds this one.",
+                                    say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.hub.builds_this",
+                                                    "Your construct power builds this one.")),
                                     Mark.DONE,
                                     "",
-                                    "Delete",
+                                    say(player, Text.key("helixcore.hub.delete", "Delete")),
                                     "construct-delete|" + blueprint.name(),
                                     true,
                                     blueprint.cells().toString()));
@@ -2404,21 +2551,37 @@ public final class HubTabs {
                         }
                     }
                     return new Page(
-                            "Constructs",
-                            "Build a shape, stand two blocks from it, and save it with /hx-construct-save <name> <size>.",
+                            say(player, Text.key("helixcore.hub.constructs", "Constructs")),
+                            say(
+                                    player,
+                                    Text.key(
+                                            "helixcore.hub.construct_hint",
+                                            "Build a shape, stand two blocks from it, and save it with /hx-construct-save <name> <size>.")),
                             String.valueOf(state.saved().size()),
-                            "Of " + Blueprint.MOST_SAVED + " saved",
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.of_saved", "Of {number} saved")
+                                            .with("number", Blueprint.MOST_SAVED)),
                             List.of(),
                             cards);
                 },
                 (player, action) -> {
                     String[] parts = action.split("\\|", 2);
                     return parts[0].equals("construct-delete")
-                            ? said(player, designs.delete(player, parts[1]), gone -> "Deleted " + gone.name() + ".")
+                            ? said(
+                                    player,
+                                    designs.delete(player, parts[1]),
+                                    gone -> say(
+                                            player,
+                                            Text.key("helixcore.hub.deleted", "Deleted {name}.")
+                                                    .with("name", gone.name())))
                             : said(
                                     player,
                                     designs.choose(player, parts[1]),
-                                    now -> "Your construct is now " + now.name() + ".");
+                                    now -> say(
+                                            player,
+                                            Text.key("helixcore.hub.now_construct", "Your construct is now {name}.")
+                                                    .with("name", now.name())));
                 });
     }
 
