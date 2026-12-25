@@ -1132,33 +1132,38 @@ public final class Main extends JavaPlugin {
         });
         controlCore.events().subscribe(PlayerLeft.class, left -> {
             PlayerId player = left.player().id();
-            hud.hide(player);
-            // Before anything is forgotten: ending the form puts the player's own slots back and saves them, and a
-            // kept form is saved first.
-            forms.suspend(player);
-            abilities.forget(player);
-            // Before the powers are forgotten, as it takes back what partners gave.
-            summons.forget(player);
-            powers.forget(player);
-            movement.forget(player);
-            appearance.forget(player);
-            energies.forget(player);
-            genetics.forget(player);
-            progress.forget(player);
-            forms.forget(player);
-            equipment.forget(player);
-            actions.forget(player);
-            actionWorld.forget(player);
-            levels.forget(player);
-            choices.forget(player);
-            standings.forget(player);
-            designs.forget(player);
-            groups.forget(player);
-            notices.forget(player);
-            needs.forget(player);
-            afflictions.forget(player);
-            meters.forget(player);
-            weapons.forget(player);
+            // Each by itself: a step that fails must not keep the later ones from running.
+            java.util.stream.Stream.<Runnable>of(
+                            () -> hud.hide(player),
+                            // Before anything is forgotten: ending the form puts the player's own slots back and saves
+                            // them, and a
+                            // kept form is saved first.
+                            () -> forms.suspend(player),
+                            () -> abilities.forget(player),
+                            // Before the powers are forgotten, as it takes back what partners gave.
+                            () -> summons.forget(player),
+                            () -> powers.forget(player),
+                            () -> movement.forget(player),
+                            () -> appearance.forget(player),
+                            () -> energies.forget(player),
+                            () -> genetics.forget(player),
+                            () -> progress.forget(player),
+                            () -> forms.forget(player),
+                            () -> equipment.forget(player),
+                            () -> actions.forget(player),
+                            () -> actionWorld.forget(player),
+                            () -> levels.forget(player),
+                            () -> choices.forget(player),
+                            () -> standings.forget(player),
+                            () -> designs.forget(player),
+                            () -> groups.forget(player),
+                            () -> notices.forget(player),
+                            () -> needs.forget(player),
+                            () -> afflictions.forget(player),
+                            () -> meters.forget(player),
+                            () -> weapons.forget(player))
+                    .forEach(step ->
+                            guarded("leaving of " + player.value(), step).run());
         });
 
         for (int number = 1; number <= AbilitiesApi.SLOTS; number++) {

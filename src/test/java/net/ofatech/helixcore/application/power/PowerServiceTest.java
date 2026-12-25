@@ -363,4 +363,17 @@ class PowerServiceTest {
                 .as("the trait of that id is removed")
                 .isZero();
     }
+
+    @Test
+    void oneListenerThatFailsDoesNotStopTheOthers() {
+        List<PlayerId> heard = new ArrayList<>();
+        powers.onChange(player -> {
+            throw new IllegalStateException("a mod");
+        });
+        powers.onChange(heard::add);
+
+        powers.set(ANA, "demo:gift", List.of());
+
+        assertThat(heard).containsExactly(ANA);
+    }
 }

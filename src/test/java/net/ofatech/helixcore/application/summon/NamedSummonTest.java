@@ -406,12 +406,46 @@ class NamedSummonTest {
         assertThat(summons.of(null)).isEmpty();
     }
 
+    private boolean giftsFail;
+
+    @Test
+    void aStepThatFailsWhenTheOwnerLeavesStillForgetsThem() {
+        partnerOut();
+        everySecond();
+        giftsFail = true;
+
+        summons.forget(ANA);
+
+        List<PlayerId> settled = new ArrayList<>();
+        summons.tick((player, work) -> settled.add(player));
+        assertThat(settled).doesNotContain(ANA);
+    }
+
+    @Test
+    void oneOwnersFailureDoesNotEndTheRoundForTheOthers() {
+        partnerOut();
+        summons.give(BO, "cat");
+        summons.call(BO, "cat");
+        List<String> asked = new ArrayList<>();
+        duringMana = () -> {
+            asked.add("asked");
+            throw new IllegalStateException("a mod");
+        };
+
+        everySecond();
+
+        assertThat(asked).hasSize(2);
+    }
+
     // A cat that gives its owner something and costs mana while it is out.
     private void partnerOut() {
         summons.bonds(
                 (PowersApi) Proxy.newProxyInstance(
                         getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
                             if (method.getName().equals("set")) {
+                                if (giftsFail) {
+                                    throw new IllegalStateException("a mod");
+                                }
                                 @SuppressWarnings("unchecked")
                                 List<Contribution> gives = (List<Contribution>) args[2];
                                 if (!gives.isEmpty()) {

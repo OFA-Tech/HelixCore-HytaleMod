@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.summon;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -68,7 +69,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private IntSupplier perPlayer;
     private IntSupplier perServer;
     private Executor news;
-    private BiConsumer<String, Throwable> errors;
+    private BiConsumer<String, Throwable> errors = (message, error) -> {};
 
     /** The role of what a player killed last, and when. */
     private record Kill(String role, Instant at) {}
@@ -140,12 +141,15 @@ public final class SummonService implements SummonsApi, IndividualsApi {
      * @param runner runs one player's share of the work, on their world thread in the game
      */
     public void tick(BiConsumer<PlayerId, Runnable> runner) {
-        summoner.tick();
+        guarded("look after the summons", summoner::tick);
         if (powers == null) {
             return;
         }
         for (PlayerId player : List.copyOf(states.keySet())) {
-            runner.accept(player, () -> settle(player));
+            guarded(
+                    "settle the summons of " + player.value(),
+                    () -> runner.accept(
+                            player, () -> guarded("settle the summons of " + player.value(), () -> settle(player))));
         }
     }
 
@@ -740,18 +744,32 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     /** Sends a leaving player's summons away and drops what is kept in memory for them. */
-    public synchronized void forget(PlayerId player) {
-        departures.merge(player, 1L, Long::sum);
-        cancel(player);
-        summoner.dismiss(player);
-        summoner.passive(player, false);
-        for (String key : List.copyOf(carrying)) {
-            if (key.startsWith(player.value() + "|") && carrying.remove(key)) {
-                powers.set(player, PARTNER + key.substring(key.indexOf('|') + 1), List.of());
+    public void forget(PlayerId player) {
+        List<String> gifts = new ArrayList<>();
+        // Our own state first: whatever fails afterwards, they are forgotten.
+        synchronized (this) {
+            departures.merge(player, 1L, Long::sum);
+            cancel(player);
+            for (String key : List.copyOf(carrying)) {
+                if (key.startsWith(player.value() + "|") && carrying.remove(key)) {
+                    gifts.add(key.substring(key.indexOf('|') + 1));
+                }
             }
+            states.remove(player);
+            lastKills.remove(player);
         }
-        states.remove(player);
-        lastKills.remove(player);
+        guarded("send away the summons of " + player.value(), () -> summoner.dismiss(player));
+        guarded("reset the summon orders of " + player.value(), () -> summoner.passive(player, false));
+        gifts.forEach(id -> guarded(
+                "take back what a summon gave " + player.value(), () -> powers.set(player, PARTNER + id, List.of())));
+    }
+
+    private void guarded(String what, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            errors.accept("Could not " + what, e);
+        }
     }
 
     private long departed(PlayerId player) {

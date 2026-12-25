@@ -256,9 +256,19 @@ public final class PowerService implements PowersApi {
             }
             abilities.setSource(player, source, granted);
         });
-        effects.apply(player, traits(player));
-        lasting.changed(player);
-        listeners.forEach(listener -> listener.accept(player));
+        // Each by itself: one that fails must not keep the others from hearing.
+        guarded("apply the traits of " + player.value(), () -> effects.apply(player, traits(player)));
+        guarded("apply what lasts on " + player.value(), () -> lasting.changed(player));
+        listeners.forEach(
+                listener -> guarded("tell of the powers of " + player.value(), () -> listener.accept(player)));
+    }
+
+    private void guarded(String what, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            errors.accept("Could not " + what, e);
+        }
     }
 
     @Override
