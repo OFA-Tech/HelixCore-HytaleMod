@@ -203,6 +203,7 @@ class TreeScanTest {
         TreeScan scan = scan();
         int steps = 0;
         var found = scan.step(50);
+        assertThat(found).isEmpty();
         while (found.isEmpty()) {
             assertThat(reads).isLessThanOrEqualTo(50 * ++steps);
             found = scan.step(50);
