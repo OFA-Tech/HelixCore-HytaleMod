@@ -91,12 +91,6 @@ public final class HytaleSummons implements Summoner {
                 owner,
                 (playerRef, entity, store, world) -> {
                     try {
-                        // An earlier call that was not waited for long enough may have made it already.
-                        if (call.record() != null
-                                && bodies.out(owner, call.summonId()).stream()
-                                        .anyMatch(body -> call.record().equals(body.record()) && body.present())) {
-                            return true;
-                        }
                         TransformComponent transform =
                                 store.getComponent(entity, TransformComponent.getComponentType());
                         int role = NPCPlugin.get().getIndex(call.role());
@@ -123,16 +117,18 @@ public final class HytaleSummons implements Summoner {
                         if (spawned == null) {
                             return false;
                         }
+                        // Kept track of first: a body that exists is a call that happened, whatever fails after it.
+                        bodies.add(owner, call, world.getName(), mark.token, spawned.first());
                         String lineage = "helixcore:" + owner.value();
                         if (store.getComponent(entity, SpawnLineage.getComponentType()) == null) {
                             store.putComponent(entity, SpawnLineage.getComponentType(), new SpawnLineage(lineage));
                         }
                         store.putComponent(spawned.first(), SpawnLineage.getComponentType(), new SpawnLineage(lineage));
-                        bodies.add(owner, call, world.getName(), mark.token, spawned.first());
                         return true;
                     } catch (RuntimeException e) {
                         errors.accept("Could not call " + call.summonId() + " for " + playerRef.getUsername(), e);
-                        return false;
+                        return bodies.out(owner, call.summonId()).stream()
+                                .anyMatch(body -> body.body().equals(call.body()));
                     }
                 },
                 false);

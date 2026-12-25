@@ -9,11 +9,8 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import java.time.Duration;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 
@@ -65,13 +62,16 @@ public final class HytalePlayers {
         T on(PlayerRef playerRef, Ref<EntityStore> entity, Store<EntityStore> store, World world);
     }
 
+    private static final Duration PATIENCE = Duration.ofSeconds(2);
+
     /**
      * Runs work on the player's world thread and waits for its answer; callers come from key presses, commands
      * and timers on other threads.
      *
      * @param player the player
      * @param work what to do with their entity
-     * @param absent the answer for a player who is not in a world, or when the world does not answer in time
+     * @param absent the answer for a player who is not in a world, or when the world does not get to it in time, in
+     *     which case it is not run at all; work that has begun is waited for
      * @return the work's answer, or {@code absent}
      */
     static <T> T ask(PlayerId player, Work<T> work, T absent) {
@@ -85,16 +85,8 @@ public final class HytalePlayers {
         if (world.isInThread()) {
             return entity.isValid() ? work.on(playerRef, entity, store, world) : absent;
         }
-        try {
-            return CompletableFuture.supplyAsync(
-                            () -> entity.isValid() ? work.on(playerRef, entity, store, world) : absent, world)
-                    .get(2, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return absent;
-        } catch (ExecutionException | TimeoutException e) {
-            return absent;
-        }
+        return Waited.on(
+                world, () -> entity.isValid() ? work.on(playerRef, entity, store, world) : absent, absent, PATIENCE);
     }
 
     /**
