@@ -16,4 +16,10 @@ public interface StateStore<T> {
     T load(PlayerId player);
 
     void save(PlayerId player, T state);
+
+    /** As {@link #save}, for a change that must not be made if it cannot be kept. */
+    default boolean trySave(PlayerId player, T state) {
+        save(player, state);
+        return true;
+    }
 }

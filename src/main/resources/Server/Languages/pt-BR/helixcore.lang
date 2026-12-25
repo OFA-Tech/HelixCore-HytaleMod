@@ -53,6 +53,7 @@ refusal.group_too_many = Já está em {number} grupos; é preciso sair de um ant
 refusal.group_too_many_wars = Seu grupo não pode declarar outra guerra ao mesmo tempo.
 refusal.group_unknown_type = Não existe o tipo de grupo {kind}.
 refusal.summon_all_out = Todos os seus {name} já estão fora.
+refusal.summon_not_saved = Não foi possível salvar, então nada foi feito.
 refusal.summon_busy = Suas invocações estão ocupadas. Tente de novo.
 refusal.summon_cannot_spawn = Não foi possível chamar {name} aqui.
 refusal.summon_full = Você não pode ter mais de {max} de {name}.

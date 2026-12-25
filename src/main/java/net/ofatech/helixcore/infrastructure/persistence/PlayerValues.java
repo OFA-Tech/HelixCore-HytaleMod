@@ -33,12 +33,15 @@ public final class PlayerValues {
         return saves.open(player, key).read();
     }
 
-    void put(PlayerId player, String key, String json) {
-        saves.open(player, key).write(json).onFailure(error -> {
-            if (told.add(player)) {
-                refused.accept(player);
-            }
-        });
+    boolean put(PlayerId player, String key, String json) {
+        return saves.open(player, key)
+                .write(json)
+                .onFailure(error -> {
+                    if (told.add(player)) {
+                        refused.accept(player);
+                    }
+                })
+                .isSuccess();
     }
 
     /** Keeps JSON that does not hold what it should, so the next save does not destroy it. */

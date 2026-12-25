@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.summon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,9 +18,13 @@ import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
+import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
@@ -46,6 +51,11 @@ class NamedSummonTest {
     private int perPlayer = 30;
     private int server = 5000;
     private SummonService summons;
+    private Runnable duringLoad = () -> {};
+    private int loads;
+    private Runnable duringMana = () -> {};
+    private Runnable duringGift = () -> {};
+    private final Map<String, List<Contribution>> carried = new LinkedHashMap<>();
 
     private final class World implements Summoner {
         @Override
@@ -117,12 +127,22 @@ class NamedSummonTest {
                 new StateStore<Summon.State>() {
                     @Override
                     public Summon.State load(PlayerId player) {
+                        duringLoad.run();
+                        loads++;
                         return states.getOrDefault(player, Summon.State.EMPTY);
                     }
 
                     @Override
                     public void save(PlayerId player, Summon.State state) {
                         states.put(player, state);
+                    }
+
+                    @Override
+                    public boolean trySave(PlayerId player, Summon.State state) {
+                        if (disk) {
+                            save(player, state);
+                        }
+                        return disk;
                     }
                 },
                 (player, signal) -> {},
@@ -384,6 +404,142 @@ class NamedSummonTest {
         assertThat(code(summons.sendAway(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
         assertThat(code(summons.release(null, UUID.randomUUID()))).isEqualTo("Individual.Unknown");
         assertThat(summons.of(null)).isEmpty();
+    }
+
+    // A cat that gives its owner something and costs mana while it is out.
+    private void partnerOut() {
+        summons.bonds(
+                (PowersApi) Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
+                            if (method.getName().equals("set")) {
+                                @SuppressWarnings("unchecked")
+                                List<Contribution> gives = (List<Contribution>) args[2];
+                                if (!gives.isEmpty()) {
+                                    duringGift.run();
+                                }
+                                carried.put((String) args[1], gives);
+                            }
+                            return null;
+                        }),
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        duringMana.run();
+                        return 100;
+                    }
+
+                    @Override
+                    public void spend(PlayerId player, String resource, double amount) {}
+                },
+                (player, title, body) -> {});
+        summons.register(
+                "test",
+                0,
+                new Summon("cat", "Cat", "Cat", java.util.Optional.empty(), 1)
+                        .withBond(new Summon.Bond(
+                                List.of(new Contribution.TraitBonus("spell-power", 0.2)),
+                                java.util.Optional.of(new Cost("mana", 2)),
+                                24,
+                                0)));
+        summons.give(ANA, "cat");
+        summons.call(ANA, "cat");
+    }
+
+    private void everySecond() {
+        summons.tick((player, work) -> work.run());
+    }
+
+    @Test
+    void theWorldsDoNotWaitForEachOtherWhileUpkeepIsAsked() {
+        partnerOut();
+        duringMana = () -> meanwhile(() -> {
+            duringMana = () -> {};
+            summons.onSignal(BO, "kill:Wolf_Black");
+            summons.of(ANA);
+            summons.forget(BO);
+        });
+
+        everySecond();
+
+        assertThat(carried.get("partner:cat")).isNotEmpty();
+    }
+
+    @Test
+    void somebodyWhoLeavesWhileAGiftIsOnItsWayKeepsNothing() {
+        partnerOut();
+        duringGift = () -> {
+            duringGift = () -> {};
+            summons.forget(ANA);
+        };
+
+        everySecond();
+
+        assertThat(carried.get("partner:cat")).isEmpty();
+    }
+
+    @Test
+    void leavingTakesTheGiftBack() {
+        partnerOut();
+        everySecond();
+
+        summons.forget(ANA);
+
+        assertThat(carried.get("partner:cat")).isEmpty();
+    }
+
+    @Test
+    void joiningReadsWhatAPlayerOwnsSoThatNoWorldHasTo() {
+        own(2);
+        start();
+        summons.joined(ANA);
+        int read = loads;
+
+        summons.call(ANA, "wolf");
+
+        assertThat(loads).isEqualTo(read);
+        assertThat(spawned).hasSize(1);
+    }
+
+    @Test
+    void whatIsReadAfterAPlayerLeftDoesNotBringThemBack() {
+        duringLoad = () -> {
+            duringLoad = () -> {};
+            summons.forget(ANA);
+        };
+        summons.joined(ANA);
+        int read = loads;
+
+        summons.owned(ANA);
+
+        assertThat(loads).isEqualTo(read + 1);
+    }
+
+    @Test
+    void whatIsReadWaitsForNoWorld() {
+        duringLoad = () -> meanwhile(() -> {
+            duringLoad = () -> {};
+            summons.of(ANA);
+            summons.forget(BO);
+        });
+
+        assertThat(summons.give(ANA, "wolf").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aSummonThatCannotBeSavedIsNotGiven() {
+        disk = false;
+
+        assertThat(code(summons.give(ANA, "wolf"))).isEqualTo("Summon.NotSaved");
+        assertThat(summons.owned(ANA)).isEmpty();
+    }
+
+    @Test
+    void aDamagedRecordOfAnUnknownKindCountsAgainstEveryKind() {
+        own(2);
+        damaged.put(UUID.randomUUID(), new IndividualStore.Owner(ANA.value(), null));
+
+        assertThat(summons.call(ANA, "wolf").isSuccess()).isTrue();
+        assertThat(code(summons.call(ANA, "wolf"))).isEqualTo("Summon.NotOwned");
     }
 
     // What a world thread does while a spawn or a write is under way; it must not have to wait for either.

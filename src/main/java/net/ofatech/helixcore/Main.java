@@ -1110,6 +1110,7 @@ public final class Main extends JavaPlugin {
             weapons.load(joined.player().id());
             choices.load(joined.player().id());
             groups.load(joined.player().id());
+            summons.joined(joined.player().id());
             relationNews.joined(joined.player().id());
         });
         // The game puts movement settings back when a player enters a world, so traits are applied again.
@@ -1128,6 +1129,8 @@ public final class Main extends JavaPlugin {
             // kept form is saved first.
             forms.suspend(player);
             abilities.forget(player);
+            // Before the powers are forgotten, as it takes back what partners gave.
+            summons.forget(player);
             powers.forget(player);
             movement.forget(player);
             appearance.forget(player);
@@ -1142,7 +1145,6 @@ public final class Main extends JavaPlugin {
             choices.forget(player);
             standings.forget(player);
             designs.forget(player);
-            summons.forget(player);
             groups.forget(player);
             notices.forget(player);
             needs.forget(player);

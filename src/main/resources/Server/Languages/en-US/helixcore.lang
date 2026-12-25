@@ -53,6 +53,7 @@ refusal.group_too_many = Already in {number} groups; one must be left first.
 refusal.group_too_many_wars = Your group cannot declare another war at the same time.
 refusal.group_unknown_type = There is no kind of group {kind}.
 refusal.summon_all_out = All your {name} are already out.
+refusal.summon_not_saved = That could not be saved, so nothing was done.
 refusal.summon_busy = Your summons are busy. Try again.
 refusal.summon_cannot_spawn = {name} could not be called here.
 refusal.summon_full = You cannot own more than {max} of {name}.

@@ -55,6 +55,11 @@ public final class JsonStateStore<T> implements StateStore<T> {
 
     @Override
     public void save(PlayerId player, T state) {
-        data.put(player, key, GSON.toJson(state));
+        trySave(player, state);
+    }
+
+    @Override
+    public boolean trySave(PlayerId player, T state) {
+        return data.put(player, key, GSON.toJson(state));
     }
 }

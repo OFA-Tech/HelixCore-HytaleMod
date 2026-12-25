@@ -1223,7 +1223,8 @@ public final class HubTabs {
         }
         if (creatures.records() > 0) {
             lines.add("In the individuals folder, creature records that could not be read: " + creatures.records()
-                    + ", of which without a readable owner: " + creatures.ownerUnknown() + ".");
+                    + ", of which without a readable owner: " + creatures.ownerUnknown()
+                    + ". One whose kind cannot be read counts against every summon of its owner.");
         }
         return String.join(" ", lines);
     }

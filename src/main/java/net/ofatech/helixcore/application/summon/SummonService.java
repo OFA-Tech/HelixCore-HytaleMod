@@ -48,6 +48,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Clock clock;
     private final Entries<Summon> summons;
     private final Map<PlayerId, Summon.State> states = new ConcurrentHashMap<>();
+    // How often each player was forgotten, so that work begun before does not bring anything back.
+    private final Map<PlayerId, Long> departures = new ConcurrentHashMap<>();
     private final Map<PlayerId, Kill> lastKills = new HashMap<>();
     private static final String PARTNER = "partner:";
     // "player|summon" of every owner carrying what a partner out gives, so it is given and taken once.
@@ -74,6 +76,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private static final class Turn {
         // Set when the player left or sent their summons away while this change was still under way.
         private boolean cancelled;
+        // What the player owns, read before the monitor is taken.
+        private Summon.State state;
         private IndividualsApi.Change news;
     }
 
@@ -145,7 +149,12 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
     }
 
-    private synchronized void settle(PlayerId player) {
+    // Holds no monitor: the energy, the powers and the warning may each wait for another world.
+    private void settle(PlayerId player) {
+        long departed = departed(player);
+        if (!states.containsKey(player)) {
+            return;
+        }
         for (Summon summon : registered()) {
             Summon.Bond bond = summon.bond();
             if (bond.gives().isEmpty() && bond.upkeep().isEmpty()) {
@@ -168,11 +177,21 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             if (active > 0) {
                 if (carrying.add(key)) {
                     powers.set(player, PARTNER + summon.id(), bond.gives());
+                    // Forgotten, or taken back by another run, while it was on its way.
+                    if (departed(player) != departed || !carrying.contains(key)) {
+                        carrying.remove(key);
+                        powers.set(player, PARTNER + summon.id(), List.of());
+                    }
                 }
             } else if (carrying.remove(key)) {
                 powers.set(player, PARTNER + summon.id(), List.of());
             }
         }
+    }
+
+    /** Reads what a player owns, so that no world thread has to. */
+    public void joined(PlayerId player) {
+        state(player);
     }
 
     public Collection<Summon> registered() {
@@ -193,19 +212,26 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             return unknown(summonId);
         }
         Result<Summon> given = alone(player, turn -> {
-            Summon.State next;
-            synchronized (this) {
-                int owned = state(player).owned().getOrDefault(summon.id(), 0);
-                if (owned >= summon.max()) {
-                    return Result.failure(Error.conflict(
-                            "Summon.Full",
-                            Text.key("helixcore.refusal.summon_full", "You cannot own more than {max} of {name}.")
-                                    .with("max", summon.max(), "name", summon.name())));
-                }
-                next = state(player).with(summon.id(), owned + 1);
-                states.put(player, next);
+            Summon.State now = known(turn, player);
+            int owned = now.owned().getOrDefault(summon.id(), 0);
+            if (owned >= summon.max()) {
+                return Result.failure(Error.conflict(
+                        "Summon.Full",
+                        Text.key("helixcore.refusal.summon_full", "You cannot own more than {max} of {name}.")
+                                .with("max", summon.max(), "name", summon.name())));
             }
-            store.save(player, next);
+            Summon.State next = now.with(summon.id(), owned + 1);
+            if (!store.trySave(player, next)) {
+                return Result.failure(Error.failure(
+                        "Summon.NotSaved",
+                        Text.key(
+                                "helixcore.refusal.summon_not_saved",
+                                "That could not be saved, so nothing was done.")));
+            }
+            synchronized (this) {
+                turn.state = next;
+                states.computeIfPresent(player, (id, before) -> next);
+            }
             return Result.success(summon);
         });
         if (given.isSuccess()) {
@@ -256,7 +282,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private Result<Summon> callKind(Turn turn, PlayerId player, Summon summon) {
         UUID away = null;
         synchronized (this) {
-            int owned = state(player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
+            int owned = known(turn, player).owned().getOrDefault(summon.id(), 0) - lost(player, summon.id());
             List<Individual> named = of(player).stream()
                     .filter(individual -> individual.summonId().equals(summon.id()))
                     .toList();
@@ -323,7 +349,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 ? 0
                 : (int) individuals.broken().values().stream()
                         .filter(one -> owner.value().equals(one.player()))
-                        .filter(one -> summonId == null || summonId.equals(one.summonId()))
+                        // A record whose kind cannot be read counts for every kind: rather one too few out.
+                        .filter(one -> summonId == null || one.summonId() == null || summonId.equals(one.summonId()))
                         .count();
     }
 
@@ -385,7 +412,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             Individual made;
             int free;
             synchronized (this) {
-                free = state(owner).owned().getOrDefault(summon.id(), 0)
+                free = known(turn, owner).owned().getOrDefault(summon.id(), 0)
                         - (int) of(owner).stream()
                                 .filter(individual -> individual.summonId().equals(summon.id()))
                                 .count()
@@ -488,7 +515,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 return Result.failure(Error.conflict(
                         "Individual.AlreadyOut", Text.key("helixcore.refusal.creature_out", "It is already out.")));
             }
-            int owned = state(owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
+            int owned = known(turn, owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
             if (mine.isEmpty() && out.size() >= owned) {
                 replaced =
                         out.stream().filter(body -> !body.present()).findFirst().orElse(null);
@@ -567,6 +594,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
         Result<T> result;
         try {
+            turn.state = state(owner);
             result = change.apply(turn);
         } finally {
             synchronized (this) {
@@ -600,7 +628,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         List<Summoner.Out> others = summoner.out(owner, summon.id()).stream()
                 .filter(out -> !out.body().equals(body))
                 .toList();
-        int owned = state(owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
+        int owned = known(turn, owner).owned().getOrDefault(summon.id(), 0) - lost(owner, summon.id());
         if (others.size() >= owned) {
             return false;
         }
@@ -715,16 +743,42 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** Sends a leaving player's summons away and drops what is kept in memory for them. */
     public synchronized void forget(PlayerId player) {
+        departures.merge(player, 1L, Long::sum);
         cancel(player);
         summoner.dismiss(player);
         summoner.passive(player, false);
-        carrying.removeIf(key -> key.startsWith(player.value() + "|"));
+        for (String key : List.copyOf(carrying)) {
+            if (key.startsWith(player.value() + "|") && carrying.remove(key)) {
+                powers.set(player, PARTNER + key.substring(key.indexOf('|') + 1), List.of());
+            }
+        }
         states.remove(player);
         lastKills.remove(player);
     }
 
+    private long departed(PlayerId player) {
+        return departures.getOrDefault(player, 0L);
+    }
+
+    // Read outside the monitor. What is read after the player left is used, but not kept.
     private Summon.State state(PlayerId player) {
-        return states.computeIfAbsent(Guard.notNull(player, "player"), store::load);
+        Summon.State known = states.get(Guard.notNull(player, "player"));
+        if (known != null) {
+            return known;
+        }
+        long departed = departed(player);
+        Summon.State loaded = store.load(player);
+        synchronized (this) {
+            if (departed(player) != departed) {
+                return loaded;
+            }
+            Summon.State first = states.putIfAbsent(player, loaded);
+            return first == null ? loaded : first;
+        }
+    }
+
+    private Summon.State known(Turn turn, PlayerId player) {
+        return states.getOrDefault(player, turn.state);
     }
 
     private static Result<Summon> unknown(String summonId) {
