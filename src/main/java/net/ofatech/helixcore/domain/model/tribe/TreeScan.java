@@ -1,0 +1,274 @@
+package net.ofatech.helixcore.domain.model.tribe;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+
+/**
+ * Says whether the wood at a spot is a whole natural tree a camp may cut. Anything in doubt is left alone. The look
+ * can be spread over ticks: each step reads only so many new blocks and remembers them.
+ */
+public final class TreeScan {
+
+    /**
+     * @param id the block's id, {@code Empty} for air
+     * @param deco whether the game marked it as placed by hand
+     */
+    public record Block(String id, boolean deco) {}
+
+    public record Tree(BlockSpot base, String sapling, List<Felling.Cell> cells) {}
+
+    /**
+     * @param tree the tree, or null when there is none to take
+     * @param unknown whether something could not be read, so that nothing is known either way
+     */
+    public record Result(Tree tree, boolean unknown) {
+        static final Result NONE = new Result(null, false);
+        static final Result UNKNOWN = new Result(null, true);
+    }
+
+    private static final int LARGEST = 2000;
+    private static final int FEWEST_LEAVES = 8;
+    private static final int LEAF_REACH = 4;
+    private static final int TRUNK_SPREAD = 2;
+    private static final Pattern WOOD = Pattern.compile("\\*?Wood_(.+?)_(Trunk|Branch|Roots)(_.*)?");
+    private static final Pattern GROUND = Pattern.compile("Soil_.*|Rubble_.*|Rock_[A-Za-z]+");
+
+    private static final class Pause extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Pause() {
+            super(null, null, false, false);
+        }
+    }
+
+    private static final class Unreadable extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Unreadable() {
+            super(null, null, false, false);
+        }
+    }
+
+    private final List<TreeKind> kinds;
+    private final Function<BlockSpot, Block> site;
+    private final Predicate<BlockSpot> free;
+    private final Predicate<BlockSpot> placed;
+    private final BlockSpot start;
+    private final Map<BlockSpot, Block> read = new HashMap<>();
+    private int left;
+
+    /**
+     * @param site the block at a spot, or null when it cannot be read
+     * @param free whether a spot is outside claims and homes and their margin
+     * @param placed whether a player was seen placing something there
+     */
+    public TreeScan(
+            List<TreeKind> kinds,
+            Function<BlockSpot, Block> site,
+            Predicate<BlockSpot> free,
+            Predicate<BlockSpot> placed,
+            BlockSpot start) {
+        this.kinds = List.copyOf(kinds);
+        this.site = site;
+        this.free = free;
+        this.placed = placed;
+        this.start = start;
+    }
+
+    /** Empty while there is more to read. */
+    public Optional<Result> step(int reads) {
+        left = reads;
+        try {
+            return Optional.of(look());
+        } catch (Pause e) {
+            return Optional.empty();
+        } catch (Unreadable e) {
+            return Optional.of(Result.UNKNOWN);
+        }
+    }
+
+    private Result look() {
+        Matcher first = WOOD.matcher(at(start).id());
+        if (!first.matches()) {
+            return Result.NONE;
+        }
+        String kindOfStart = first.group(1);
+        List<TreeKind> candidates =
+                kinds.stream().filter(k -> k.woods().contains(kindOfStart)).toList();
+        if (candidates.isEmpty()) {
+            return Result.NONE;
+        }
+
+        // Branches often join only at a corner.
+        Set<BlockSpot> wood = new LinkedHashSet<>(List.of(start));
+        Deque<BlockSpot> next = new ArrayDeque<>(wood);
+        while (!next.isEmpty()) {
+            BlockSpot spot = next.pop();
+            if (at(spot).deco() || placed.test(spot)) {
+                return Result.NONE;
+            }
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        BlockSpot beside = offset(spot, dx, dy, dz);
+                        if (woodOf(at(beside), candidates) && wood.add(beside)) {
+                            next.add(beside);
+                        }
+                    }
+                }
+            }
+            if (wood.size() > LARGEST) {
+                return Result.NONE;
+            }
+        }
+
+        for (BlockSpot spot : wood) {
+            for (BlockSpot beside : sides(spot)) {
+                if (!wood.contains(beside) && !natural(name(at(beside)))) {
+                    return Result.NONE;
+                }
+            }
+        }
+
+        List<BlockSpot> standing = wood.stream()
+                .filter(spot -> name(at(spot)).contains("_Trunk")
+                        && name(at(offset(spot, 0, -1, 0))).startsWith("Soil_"))
+                .sorted(Comparator.comparingInt(BlockSpot::y)
+                        .thenComparingInt(BlockSpot::x)
+                        .thenComparingInt(BlockSpot::z))
+                .toList();
+        if (standing.isEmpty()) {
+            return Result.NONE;
+        }
+        BlockSpot base = standing.getFirst();
+        if (standing.stream()
+                .anyMatch(spot ->
+                        Math.abs(spot.x() - base.x()) > TRUNK_SPREAD || Math.abs(spot.z() - base.z()) > TRUNK_SPREAD)) {
+            return Result.NONE;
+        }
+
+        TreeKind kind = null;
+        Set<BlockSpot> leaves = Set.of();
+        for (TreeKind candidate : candidates) {
+            Set<BlockSpot> own = leaves(wood, candidate);
+            if (own.size() >= FEWEST_LEAVES && own.size() > leaves.size()) {
+                kind = candidate;
+                leaves = own;
+            }
+        }
+        if (kind == null || wood.size() + leaves.size() > LARGEST) {
+            return Result.NONE;
+        }
+        for (BlockSpot spot : wood) {
+            if (!woodOf(at(spot), List.of(kind))) {
+                return Result.NONE;
+            }
+        }
+
+        List<BlockSpot> order = new ArrayList<>(leaves);
+        order.addAll(wood.stream()
+                .sorted(Comparator.comparingInt(BlockSpot::y).reversed())
+                .toList());
+        if (!order.stream().allMatch(free)) {
+            return Result.NONE;
+        }
+        return new Result(
+                new Tree(
+                        base,
+                        kind.sapling(),
+                        order.stream()
+                                .map(spot -> Felling.Cell.of(spot, at(spot).id()))
+                                .toList()),
+                false);
+    }
+
+    // Leaves near its own wood that are not also against another tree's.
+    private Set<BlockSpot> leaves(Set<BlockSpot> wood, TreeKind kind) {
+        Map<BlockSpot, Integer> reach = new LinkedHashMap<>();
+        Deque<BlockSpot> next = new ArrayDeque<>(wood);
+        while (!next.isEmpty() && reach.size() <= LARGEST) {
+            BlockSpot spot = next.poll();
+            int steps = reach.getOrDefault(spot, 0) + 1;
+            if (steps > LEAF_REACH) {
+                continue;
+            }
+            for (BlockSpot beside : sides(spot)) {
+                Block block = at(beside);
+                if (!reach.containsKey(beside)
+                        && kind.leaves().contains(name(block))
+                        && !block.deco()
+                        && !placed.test(beside)
+                        && sides(beside).stream()
+                                .noneMatch(other -> !wood.contains(other)
+                                        && WOOD.matcher(at(other).id()).matches())) {
+                    reach.put(beside, steps);
+                    next.add(beside);
+                }
+            }
+        }
+        return reach.keySet();
+    }
+
+    private Block at(BlockSpot spot) {
+        Block block = read.get(spot);
+        if (block == null) {
+            if (left <= 0) {
+                throw new Pause();
+            }
+            left--;
+            block = site.apply(spot);
+            if (block == null) {
+                throw new Unreadable();
+            }
+            read.put(spot, block);
+        }
+        return block;
+    }
+
+    // A block's state variants carry the plain id inside a longer one.
+    private static String name(Block block) {
+        String id = block.id().startsWith("*") ? block.id().substring(1) : block.id();
+        int state = id.indexOf("_State_");
+        return state < 0 ? id : id.substring(0, state);
+    }
+
+    private static boolean woodOf(Block block, List<TreeKind> kinds) {
+        Matcher wood = WOOD.matcher(block.id());
+        return wood.matches() && kinds.stream().anyMatch(k -> k.woods().contains(wood.group(1)));
+    }
+
+    private static boolean natural(String id) {
+        return id.equals("Empty")
+                || id.equals("Deco_Nest")
+                || id.startsWith("Plant_") && !id.startsWith("Plant_Sapling") && !id.startsWith("Plant_Seeds")
+                || GROUND.matcher(id).matches();
+    }
+
+    private static List<BlockSpot> sides(BlockSpot spot) {
+        return List.of(
+                offset(spot, 1, 0, 0),
+                offset(spot, -1, 0, 0),
+                offset(spot, 0, 1, 0),
+                offset(spot, 0, -1, 0),
+                offset(spot, 0, 0, 1),
+                offset(spot, 0, 0, -1));
+    }
+
+    private static BlockSpot offset(BlockSpot spot, int x, int y, int z) {
+        return new BlockSpot(spot.world(), spot.x() + x, spot.y() + y, spot.z() + z);
+    }
+}
