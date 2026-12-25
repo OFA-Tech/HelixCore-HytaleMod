@@ -113,4 +113,5 @@ lists what you own, `/hx-summon <summon>` calls one and `/hx-summon none` sends 
 
 You can give a summon a name, on the Summons tab of the hub or with `/hx-summon-name`. A named summon has its own
 cards there: call or send away, rename, and release. Releasing asks twice; it deletes the name, and you keep the
-summon. An admin can take a name away.
+summon. An admin can take a name away. Calling the kind also calls a named one that is away once the others are out,
+and /hx-summon none sends named ones away too.
