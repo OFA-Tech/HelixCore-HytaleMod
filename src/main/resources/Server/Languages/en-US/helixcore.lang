@@ -108,6 +108,7 @@ refusal.creature_dead_stays = It died, so it cannot be given.
 refusal.creature_already_theirs = It is already theirs.
 refusal.creature_theirs_full = They cannot take another creature.
 refusal.creature_group_full = That group cannot take another creature.
+refusal.creature_group_gone = That group is gone.
 refusal.creature_no_offer = There is no offer to accept.
 refusal.creature_taken = That one cannot be adopted.
 refusal.creature_in_encounter = It is part of an encounter that is still running.

@@ -448,7 +448,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                     .filter(id -> !written.containsKey(id)
                             || !now.isBefore(written.get(id).plus(KEPT_EVERY)))
                     .toList();
-            if (writing || due.isEmpty()) {
+            if (writing || due.isEmpty() && records.values().stream().noneMatch(one -> one.group() != null)) {
                 return;
             }
             writing = true;
@@ -457,6 +457,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         try {
             on.execute(() -> {
                 try {
+                    settle();
                     due.forEach(this::write);
                 } finally {
                     synchronized (this) {
@@ -469,6 +470,58 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             synchronized (this) {
                 writing = false;
             }
+        }
+    }
+
+    // A group's records follow its leader, and go to the last one once it is certainly gone. Every record is looked
+    // at, so a leader changed, an end, a creature saved into a group that was ending and a save that failed are all
+    // caught, also after a crash.
+    private void settle() {
+        GroupService asked = groups;
+        if (asked == null) {
+            return;
+        }
+        List<Individual> held;
+        synchronized (this) {
+            Instant now = clock.instant();
+            held = records.values().stream()
+                    .filter(one -> one.group() != null)
+                    .filter(one -> !written.containsKey(one.id())
+                            || !now.isBefore(written.get(one.id()).plus(KEPT_EVERY))
+                            || !unsettled.contains(one.id()))
+                    .toList();
+        }
+        for (Individual one : held) {
+            UUID leader = asked.find(one.group()).map(Group::owner).orElse(null);
+            if (leader != null ? leader.equals(one.heir()) : !asked.gone(one.group())) {
+                continue;
+            }
+            unturned(turn -> claimed(one.id(), () -> {
+                Individual now;
+                synchronized (this) {
+                    now = records.get(one.id());
+                }
+                if (now == null || !one.group().equals(now.group())) {
+                    return noRecord();
+                }
+                Individual next = leader != null
+                        ? now.heldBy(now.group(), leader)
+                        : now.ownedBy(asked.lastOwner(now.group()).orElse(now.heir()));
+                boolean saved = save(next);
+                synchronized (this) {
+                    if (saved) {
+                        unsettled.remove(one.id());
+                    } else {
+                        // Not every second against a disk that fails.
+                        unsettled.add(one.id());
+                        written.put(one.id(), clock.instant());
+                    }
+                }
+                if (saved && leader == null) {
+                    turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next);
+                }
+                return saved ? Result.success(next) : notSaved();
+            }));
         }
     }
 
@@ -956,6 +1009,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     @Override
     public Result<Individual> releaseUnowned(UUID id) {
+        return claimed(id, () -> deleteUnowned(id));
+    }
+
+    private Result<Individual> deleteUnowned(UUID id) {
         Individual found;
         synchronized (files) {
             synchronized (this) {
@@ -1210,6 +1267,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     private static final Duration OFFERED_FOR = Duration.ofSeconds(60);
     private final Map<PlayerId, Offer> offers = new HashMap<>();
+    private final Set<UUID> unsettled = new HashSet<>();
     // Creatures on their way into a group, so that two at once do not both take its last place.
     private final Map<String, Integer> coming = new HashMap<>();
     private volatile IntSupplier perGroup = () -> 200;
@@ -1413,9 +1471,15 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             }
         }
         try {
+            Group into = group == null ? null : groups.find(group).orElse(null);
+            if (group != null && into == null) {
+                return refused(
+                        "Individual.GroupGone",
+                        Text.key("helixcore.refusal.creature_group_gone", "That group is gone."));
+            }
             Individual next = group == null
                     ? found.ownedBy(to.player() == null ? null : to.player().value())
-                    : found.heldBy(group, groups.find(group).orElseThrow().owner());
+                    : found.heldBy(group, into.owner());
             if (!save(next)) {
                 return notSaved();
             }

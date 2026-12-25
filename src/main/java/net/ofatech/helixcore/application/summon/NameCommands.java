@@ -412,7 +412,6 @@ public final class NameCommands {
                 : all;
     }
 
-    /** For admins: what releasing an ownerless creature does. */
     public String releasedNotice(PlayerId leader, String by, Individual creature) {
         return say(
                 leader,
@@ -427,6 +426,7 @@ public final class NameCommands {
                         .with("player", by, "creature", shown(to, creature)));
     }
 
+    /** For admins: what releasing an ownerless creature does. */
     public String unownedWarning(PlayerId admin, Individual found) {
         return say(
                 admin,

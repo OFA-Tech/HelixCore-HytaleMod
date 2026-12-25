@@ -108,6 +108,7 @@ refusal.creature_dead_stays = Ela morreu, então não pode ser dada.
 refusal.creature_already_theirs = Ela já é de quem você escolheu.
 refusal.creature_theirs_full = Essa pessoa não pode receber mais criaturas.
 refusal.creature_group_full = Esse grupo não pode receber mais criaturas.
+refusal.creature_group_gone = Esse grupo não existe mais.
 refusal.creature_no_offer = Não há oferta para aceitar.
 refusal.creature_taken = Essa não pode ser adotada.
 refusal.creature_in_encounter = Faz parte de um encontro que ainda está acontecendo.

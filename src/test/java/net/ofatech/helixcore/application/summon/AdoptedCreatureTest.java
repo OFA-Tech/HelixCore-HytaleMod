@@ -243,7 +243,17 @@ class AdoptedCreatureTest {
                 },
                 (player, signal) -> {},
                 clock);
-        summons.records(store, () -> perPlayer, () -> server, Runnable::run, (message, error) -> {});
+        summons.records(
+                store,
+                () -> {
+                    Runnable meanwhile = duringLimit;
+                    duringLimit = () -> {};
+                    meanwhile.run();
+                    return perPlayer;
+                },
+                () -> server,
+                Runnable::run,
+                (message, error) -> {});
         summons.wild(world, taken::contains);
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", Optional.empty(), 3));
         summons.listen(changes::add);
@@ -720,7 +730,12 @@ class AdoptedCreatureTest {
         start();
         summons.groups(
                 groups,
-                () -> perGroup,
+                () -> {
+                    Runnable meanwhile = duringLimit;
+                    duringLimit = () -> {};
+                    meanwhile.run();
+                    return perGroup;
+                },
                 (leader, by, creature) -> told.add(
                         (leader.equals(ANA) ? "Ana" : "?") + " " + (by.equals(BO) ? "Bo" : "?") + " " + creature.id()));
         return held;
@@ -799,6 +814,8 @@ class AdoptedCreatureTest {
     private final Set<PlayerId> ignoring = new HashSet<>();
     private final List<PlayerId> offered = new ArrayList<>();
     private int perGroup = 200;
+
+    private Runnable duringLimit = () -> {};
 
     private void offers() {
         summons.offers((player, giver) -> ignoring.contains(player), (to, giver, creature) -> offered.add(to));
@@ -981,5 +998,100 @@ class AdoptedCreatureTest {
         groups.leave(CY, clan);
 
         assertThat(code(summons.accept(BO, CY))).isEqualTo("Individual.NoOffer");
+    }
+
+    @Test
+    void aGroupThatEndsJustBeforeTheSaveRefusesTheGift() {
+        Individual mine = mineAndTheClan();
+        duringLimit = () -> groups.disband(ANA, clan);
+
+        assertThat(code(summons.give(mine.id(), IndividualsApi.Recipient.group(clan))))
+                .isEqualTo("Individual.GroupGone");
+        assertThat(files.get(mine.id()).owner()).isEqualTo(CY.value());
+    }
+
+    @Test
+    void anAdminReleaseDoesNotCrossAGive() {
+        Individual mine = mineAndTheClan();
+        summons.give(mine.id(), IndividualsApi.Recipient.nobody());
+        List<String> meanwhile = new ArrayList<>();
+        duringLimit = () -> meanwhile.add(code(summons.releaseUnowned(mine.id())));
+
+        assertThat(code(summons.give(mine.id(), to(DI)))).isEmpty();
+
+        assertThat(meanwhile).containsExactly("Summon.Busy");
+        assertThat(files.get(mine.id()).owner()).isEqualTo(DI.value());
+    }
+
+    @Test
+    void aGroupThatEndsLeavesItsCreaturesToItsLastLeader() {
+        Individual held = held();
+        summons.keep();
+        assertThat(files.get(held.id()).group()).isEqualTo(clan);
+        groups.disband(ANA, clan);
+        perPlayer = 0;
+
+        summons.keep();
+
+        assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
+        assertThat(files.get(held.id()).group()).isNull();
+        assertThat(files.get(held.id()).heir()).isNull();
+    }
+
+    @Test
+    void theHeirFollowsTheLeaderAlsoAfterACrash() {
+        Individual held = held();
+        groups.transfer(ANA, clan, BO);
+        start();
+        summons.groups(groups, () -> perGroup, (leader, by, creature) -> {});
+
+        summons.keep();
+
+        assertThat(files.get(held.id()).heir()).isEqualTo(BO.value());
+        assertThat(files.get(held.id()).group()).isEqualTo(clan);
+    }
+
+    @Test
+    void aLeaderWhoChangedAndEndedTheGroupAtOnceGetsTheCreature() {
+        Individual held = held();
+        groups.transfer(ANA, clan, BO);
+        groups.disband(BO, clan);
+
+        summons.keep();
+
+        assertThat(files.get(held.id()).owner()).isEqualTo(BO.value());
+    }
+
+    @Test
+    void aCreatureSavedIntoAGroupThatJustEndedGoesToTheHeir() {
+        Individual mine = mineAndTheClan();
+        duringSave = () -> groups.disband(ANA, clan);
+        summons.give(mine.id(), IndividualsApi.Recipient.group(clan));
+
+        summons.keep();
+
+        assertThat(files.get(mine.id()).owner()).isEqualTo(ANA.value());
+        assertThat(files.get(mine.id()).group()).isNull();
+    }
+
+    @Test
+    void aFailedSaveOfTheHandOverIsTriedAgain() {
+        Individual held = held();
+        groups.disband(ANA, clan);
+        disk = false;
+        summons.keep();
+        disk = true;
+        now = now.plusSeconds(31);
+
+        summons.keep();
+
+        assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
+    }
+
+    // Cy's own boar, beside the clan.
+    private Individual mineAndTheClan() {
+        held();
+        offers();
+        return summons.adopt(boar(), CY).value();
     }
 }
