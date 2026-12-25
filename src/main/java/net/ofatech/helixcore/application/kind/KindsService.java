@@ -11,9 +11,11 @@ import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.KindsApi;
 import net.ofatech.helixcore.application.Addon;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.power.Lasting;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -113,7 +115,10 @@ public final class KindsService implements KindsApi {
     public Optional<String> unmet(PlayerId player, Requirement.Custom need) {
         Registered<RequirementKind> found = requirements.get(need.kind());
         if (found == null) {
-            return Optional.of("Needs " + mod(need.kind()) + ", which is not on this server");
+            return Optional.of(Refusals.said(
+                    player,
+                    Text.key("helixcore.refusal.needs_mod", "Needs {mod}, which is not on this server")
+                            .with("mod", mod(need.kind()))));
         }
         boolean met =
                 found.addon().ask(() -> found.kind().met(player, need.values())).orElse(false);

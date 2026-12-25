@@ -76,7 +76,9 @@ public final class ContractAdmin {
         for (Contract contract : open) {
             lines.add((lines.size() + 1) + ". " + about(admin, contract));
         }
-        return lines.isEmpty() ? "There are no open contracts." : String.join("\n", lines);
+        return lines.isEmpty()
+                ? Refusals.said(admin, Text.key("helixcore.admin.no_contracts", "There are no open contracts."))
+                : String.join("\n", lines);
     }
 
     /** What was agreed and how it stands. */
@@ -92,7 +94,12 @@ public final class ContractAdmin {
     public String end(PlayerId admin, String number) {
         return numbered(shownContracts.get(admin), number)
                 .map(id -> cancel(admin, id))
-                .orElse("There is no contract " + number + " in the list you were shown. Use /hx-contracts-all.");
+                .orElseGet(() -> Refusals.said(
+                        admin,
+                        Text.key(
+                                        "helixcore.admin.no_contract_number",
+                                        "There is no contract {number} in the list you were shown. Use /hx-contracts-all.")
+                                .with("number", number)));
     }
 
     /** Cancels a contract by its id. */
@@ -109,7 +116,9 @@ public final class ContractAdmin {
         for (UnfinishedMove one : all) {
             lines.add((lines.size() + 1) + ". " + items(admin, one.move()) + ". " + what(admin, one));
         }
-        return lines.isEmpty() ? "There are no unfinished item moves." : String.join("\n", lines);
+        return lines.isEmpty()
+                ? Refusals.said(admin, Text.key("helixcore.admin.no_moves", "There are no unfinished item moves."))
+                : String.join("\n", lines);
     }
 
     /**
@@ -121,11 +130,16 @@ public final class ContractAdmin {
         Asked before = asked.remove(admin);
         Optional<Long> found = numbered(shownMoves.get(admin), number);
         if (found.isEmpty()) {
-            return "There is no move " + number + " in the list you were shown. Use /hx-item-moves.";
+            return Refusals.said(
+                    admin,
+                    Text.key(
+                                    "helixcore.admin.no_move_number",
+                                    "There is no move {number} in the list you were shown. Use /hx-item-moves.")
+                            .with("number", number));
         }
         boolean moved = answer.equals("moved");
         if (!moved && !answer.equals("not-moved")) {
-            return "The answer is moved or not-moved.";
+            return Refusals.said(admin, Text.key("helixcore.admin.answer_words", "The answer is moved or not-moved."));
         }
         long move = found.get();
         Result<UnfinishedMove> may = contracts.maySettle(move, moved);
@@ -141,8 +155,14 @@ public final class ContractAdmin {
         }
         asked.put(admin, new Asked(move, moved, may.value().seen(), now() + CONFIRM_SECONDS));
         return items(admin, may.value().move()) + ". " + what(admin, may.value())
-                + (may.value().seen() == Seen.UNKNOWN ? " " + warning(admin) : "") + " Use the command again within "
-                + CONFIRM_SECONDS + " seconds to settle it as " + answer + ".";
+                + (may.value().seen() == Seen.UNKNOWN ? " " + warning(admin) : "")
+                + " "
+                + Refusals.said(
+                        admin,
+                        Text.key(
+                                        "helixcore.admin.settle_again",
+                                        "Use the command again within {seconds} seconds to settle it as {answer}.")
+                                .with("seconds", CONFIRM_SECONDS, "answer", answer));
     }
 
     /** Settles at once, for a button that asked twice. */
@@ -152,9 +172,15 @@ public final class ContractAdmin {
         if (!settled.isSuccess()) {
             return Refusals.said(admin, settled.error());
         }
-        String answer = moved ? "moved" : "not moved";
-        log.accept(by + " settled item move " + move + " as " + answer + ": " + items(LOG, settled.value()));
-        return "Settled as " + answer + ": " + items(admin, settled.value()) + ".";
+        log.accept(by + " settled item move " + move + " as " + (moved ? "moved" : "not moved") + ": "
+                + items(LOG, settled.value()));
+        String answer = moved
+                ? Refusals.said(admin, Text.key("helixcore.admin.moved", "moved"))
+                : Refusals.said(admin, Text.key("helixcore.admin.not_moved", "not moved"));
+        return Refusals.said(
+                admin,
+                Text.key("helixcore.admin.settled_as", "Settled as {answer}: {items}.")
+                        .with("answer", answer, "items", items(admin, settled.value())));
     }
 
     /** Such as "10 Gold of Ana". */
@@ -173,11 +199,11 @@ public final class ContractAdmin {
                 ? Refusals.said(
                         reader,
                         Text.key("helixcore.contract.handed_for", "Handed in for {name} {ago}: ")
-                                .with("name", owner(move), "ago", ago(now() - move.at())))
+                                .with("name", owner(reader, move), "ago", ago(reader, now() - move.at())))
                 : Refusals.said(
                         reader,
                         Text.key("helixcore.contract.collected_from", "Collected from the list of {name} {ago}: ")
-                                .with("name", owner(move), "ago", ago(now() - move.at())));
+                                .with("name", owner(reader, move), "ago", ago(reader, now() - move.at())));
         return where
                 + switch (one.seen()) {
                     case RUNNING ->
@@ -266,19 +292,29 @@ public final class ContractAdmin {
         }
     }
 
-    private static String ago(long seconds) {
+    private static String ago(PlayerId reader, long seconds) {
         long minutes = seconds / 60;
-        return minutes < 2 ? "just now" : minutes < 120 ? minutes + " minutes ago" : minutes / 60 + " hours ago";
+        return minutes < 2
+                ? Refusals.said(reader, Text.key("helixcore.admin.just_now", "just now"))
+                : minutes < 120
+                        ? Refusals.said(
+                                reader,
+                                Text.key("helixcore.admin.minutes_ago", "{number} minutes ago")
+                                        .with("number", minutes))
+                        : Refusals.said(
+                                reader,
+                                Text.key("helixcore.admin.hours_ago", "{number} hours ago")
+                                        .with("number", minutes / 60));
     }
 
     // A group with items on their way keeps its contracts, so its name is in one of them.
-    private String owner(ItemMove move) {
+    private String owner(PlayerId reader, ItemMove move) {
         return contracts.all().stream()
                 .flatMap(contract -> contract.parties().values().stream())
                 .filter(party -> SavedContracts.ofGroup(party.groupId()).equals(move.owner()))
                 .map(Contract.Party::name)
                 .findFirst()
-                .orElse("the player");
+                .orElseGet(() -> Refusals.said(reader, Text.key("helixcore.admin.the_player", "the player")));
     }
 
     private static <T> Optional<T> numbered(List<T> shown, String number) {

@@ -8,7 +8,7 @@ application/ability/CustomSpellService.java 2
 application/ability/DiscoveryService.java 2
 application/action/ActionService.java 4
 application/action/RiteService.java 3
-application/contract/ContractAdmin.java 19
+application/contract/ContractAdmin.java 5
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9
 application/contract/ItemTransfers.java 5
@@ -26,7 +26,7 @@ application/group/WarSettings.java 7
 application/hud/WheelSession.java 14
 application/item/EquipmentService.java 13
 application/item/WeaponService.java 3
-application/kind/KindsService.java 11
+application/kind/KindsService.java 9
 application/need/AfflictionService.java 2
 application/need/AgingService.java 4
 application/need/NeedService.java 7
@@ -99,7 +99,7 @@ domain/model/world/Calendar.java 4
 domain/model/world/HomeRules.java 13
 infrastructure/platforms/hytale/Charge.java 2
 infrastructure/platforms/hytale/HxCommand.java 1
-infrastructure/platforms/hytale/HytaleAccessories.java 7
+infrastructure/platforms/hytale/HytaleAccessories.java 4
 infrastructure/platforms/hytale/HytaleActions.java 4
 infrastructure/platforms/hytale/HytaleAdopted.java 6
 infrastructure/platforms/hytale/HytaleCreatureMemory.java 1

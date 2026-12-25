@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.item.EquipmentService;
@@ -39,7 +40,6 @@ public final class HytaleAccessories {
     // Must match InventorySectionId in the layout: how a drop says which grid the item came from.
     private static final int ACCESSORY_SECTION = -1071;
     private static final int BAG_SECTION = -1072;
-    private static final String HELP = "Drag an item onto a slot to put it on, or double-click it.";
 
     private final EquipmentService equipment;
     private final java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme;
@@ -114,7 +114,7 @@ public final class HytaleAccessories {
                         new EventData().append(Event.GRID, grid).append(Event.DOUBLE, "yes"),
                         false);
             }
-            draw(commands, ref, store, HELP);
+            draw(commands, ref, store, help());
         }
 
         @Override
@@ -132,7 +132,7 @@ public final class HytaleAccessories {
                         commands,
                         ref,
                         store,
-                        moved == null || moved.isSuccess() ? HELP : Refusals.said(player, moved.error()));
+                        moved == null || moved.isSuccess() ? help() : Refusals.said(player, moved.error()));
                 sendUpdate(commands, new UIEventBuilder(), false);
             } catch (RuntimeException e) {
                 errors.accept("The accessories of " + playerRef.getUsername() + " failed", e);
@@ -169,6 +169,14 @@ public final class HytaleAccessories {
             return null;
         }
 
+        private String help() {
+            return Refusals.said(
+                    player,
+                    Text.key(
+                            "helixcore.screen.accessory_help",
+                            "Drag an item onto a slot to put it on, or double-click it."));
+        }
+
         private void draw(UICommandBuilder commands, Ref<EntityStore> ref, Store<EntityStore> store, String info) {
             List<AccessorySlot> slots = equipment.slots();
             List<String> names = new ArrayList<>();
@@ -178,8 +186,25 @@ public final class HytaleAccessories {
                 }
             }
             int waiting = equipment.waiting(player).size();
-            String kept = waiting == 0 ? "" : " Waiting for room in your inventory: " + waiting + ".";
-            commands.set("#Info.Text", (slots.isEmpty() ? "This server has no accessory slots." : info) + kept);
+            String kept = waiting == 0
+                    ? ""
+                    : " "
+                            + Refusals.said(
+                                    player,
+                                    Text.key(
+                                                    "helixcore.screen.waiting_room",
+                                                    "Waiting for room in your inventory: {number}.")
+                                            .with("number", waiting));
+            commands.set(
+                    "#Info.Text",
+                    (slots.isEmpty()
+                                    ? Refusals.said(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.screen.no_accessory_slots",
+                                                    "This server has no accessory slots."))
+                                    : info)
+                            + kept);
             commands.set("#Names.Text", String.join("  |  ", names));
 
             List<String> keys = keys(slots);
