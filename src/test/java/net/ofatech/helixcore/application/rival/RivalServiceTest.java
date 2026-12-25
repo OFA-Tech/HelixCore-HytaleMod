@@ -277,11 +277,16 @@ class RivalServiceTest {
     @Test
     void aPlayerHasAtMostThreeWithDifferentNamesWhileThereAreSome() {
         RivalService rivals = started();
+        // Each time another creature: one never becomes two rivals.
+        java.util.function.Supplier<Killer> wolf =
+                () -> new Killer(UUID.randomUUID(), "Example_Role", 7, false, false, false, false);
 
-        assertThat(rivals.killed(ANA, WOLF).join().orElseThrow().name()).isEqualTo("Grak");
-        assertThat(rivals.killed(ANA, WOLF).join().orElseThrow().name()).isEqualTo("Morn");
-        assertThat(rivals.killed(ANA, WOLF).join().orElseThrow().name()).isEqualTo("Grak");
-        assertThat(rivals.killed(ANA, WOLF).join()).isEmpty();
-        assertThat(rivals.killed(BO, WOLF).join()).as("someone else still may").isPresent();
+        assertThat(rivals.killed(ANA, wolf.get()).join().orElseThrow().name()).isEqualTo("Grak");
+        assertThat(rivals.killed(ANA, wolf.get()).join().orElseThrow().name()).isEqualTo("Morn");
+        assertThat(rivals.killed(ANA, wolf.get()).join().orElseThrow().name()).isEqualTo("Grak");
+        assertThat(rivals.killed(ANA, wolf.get()).join()).isEmpty();
+        assertThat(rivals.killed(BO, wolf.get()).join())
+                .as("someone else still may")
+                .isPresent();
     }
 }

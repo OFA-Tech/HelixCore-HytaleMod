@@ -1013,6 +1013,15 @@ class RivalVisitTest {
     }
 
     @Test
+    void oneCreatureNeverBecomesTwoRivals() {
+        rivals = service();
+        assertThat(rivals.killed(BO, killer(new UUID(5, 5))).join()).isPresent();
+
+        // Still in the world until its removal runs there.
+        assertThat(rivals.killed(ANA, killer(new UUID(5, 5))).join()).isEmpty();
+    }
+
+    @Test
     void nothingLeavesTheServiceWithItsLockHeld() {
         file = List.of(away(GRAK, ANA, 2));
         rivals = service();

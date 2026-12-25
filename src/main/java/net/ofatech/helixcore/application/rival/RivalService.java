@@ -295,13 +295,15 @@ public final class RivalService implements RivalsApi {
     private Optional<Rival> kept(UUID id, PlayerId player, UUID body, String line, boolean written) {
         try (var _ = Later.hold()) {
             synchronized (this) {
-                becoming.remove(body);
+                // A body that did become a rival stays listed: it is in the world until its removal runs there.
                 Rival rival = rivals.get(id);
                 if (rival == null) {
+                    becoming.remove(body);
                     return Optional.empty();
                 }
                 boolean wanted = on.getAsBoolean() && !choices.load(player).refused();
                 if (!written || !wanted) {
+                    becoming.remove(body);
                     rivals.remove(id);
                     // The newest state asked for must not hold it.
                     save();
