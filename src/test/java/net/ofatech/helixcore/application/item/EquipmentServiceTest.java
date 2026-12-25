@@ -184,6 +184,32 @@ class EquipmentServiceTest {
     }
 
     @Test
+    void anItemThatCannotBeHandedBackWaitsAndComesWhenThereIsRoom() {
+        equipment.refresh(ANA);
+        hand = new Stored("demo:power_ring", "{}");
+        // It becomes something else between the look and the take, with no room to hand it back.
+        int[] asked = {0};
+        meanwhile = () -> {
+            if (++asked[0] == 2) {
+                hand = new Stored("demo:blade", "{\"mine\":1}");
+                canGive = false;
+            }
+        };
+        Result<String> refused = equipment.equip(ANA, "ring", 0);
+        meanwhile = () -> {};
+
+        assertThat(refused.error().description()).contains("comes back when there is room");
+        assertThat(given).isEmpty();
+
+        equipment.equip(ANA, "ring", 1); // another move keeps what waits
+        canGive = true;
+        equipment.tick();
+        equipment.tick();
+
+        assertThat(given).containsExactly(new Stored("demo:blade", "{\"mine\":1}"));
+    }
+
+    @Test
     void aSuitInTheHandOrARingOnTheBodyGivesNothing() {
         worn.add("demo:power_ring");
         hand = new Stored("demo:suit", "{}");

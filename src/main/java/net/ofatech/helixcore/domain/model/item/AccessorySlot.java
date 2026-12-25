@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.model.item;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.ofatech.controlcore.domain.guard.DomainException;
@@ -35,14 +36,20 @@ public record AccessorySlot(String id, String name, int count) {
      * A player's accessories.
      *
      * @param items the item in each filled slot, by {@link #key}
+     * @param waiting items that could not be handed back, until there is room
      */
-    public record State(Map<String, Stored> items) {
+    public record State(Map<String, Stored> items, List<Stored> waiting) {
 
         public static final State EMPTY = new State(Map.of());
 
         public State {
             // Gson leaves a missing field null.
             items = items == null ? Map.of() : Map.copyOf(items);
+            waiting = waiting == null ? List.of() : List.copyOf(waiting);
+        }
+
+        public State(Map<String, Stored> items) {
+            this(items, List.of());
         }
     }
 
@@ -85,7 +92,7 @@ public record AccessorySlot(String id, String name, int count) {
         }
         Map<String, Stored> next = new HashMap<>(state.items());
         next.put(key(index), item);
-        return Result.success(new State(next));
+        return Result.success(new State(next, state.waiting()));
     }
 
     /**
@@ -96,6 +103,6 @@ public record AccessorySlot(String id, String name, int count) {
     public State without(int index, State state) {
         Map<String, Stored> next = new HashMap<>(state.items());
         next.remove(key(index));
-        return new State(next);
+        return new State(next, state.waiting());
     }
 }

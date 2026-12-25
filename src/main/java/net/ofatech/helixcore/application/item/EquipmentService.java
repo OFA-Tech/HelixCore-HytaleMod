@@ -298,8 +298,16 @@ public final class EquipmentService implements ItemsApi {
         Result<AccessorySlot.State> next = slot.put(index, taken.get(), fitting, state(player));
         if (!next.isSuccess()) {
             // The item changed between the look and the take: hand it back.
-            items.give(player, taken.get());
-            return Result.failure(next.error());
+            if (items.give(player, taken.get())) {
+                return Result.failure(next.error());
+            }
+            List<Stored> waiting = new ArrayList<>(state(player).waiting());
+            waiting.add(taken.get());
+            change(player, new AccessorySlot.State(state(player).items(), waiting));
+            return Result.failure(Error.conflict(
+                    next.error().code(),
+                    next.error().description()
+                            + " Your inventory is full: your item is kept and comes back when there is room."));
         }
         change(player, next.value());
         return Result.success(taken.get().itemId());
@@ -322,7 +330,7 @@ public final class EquipmentService implements ItemsApi {
         }
         Map<String, Stored> next = new HashMap<>(state.items());
         next.remove(slotKey);
-        change(player, new AccessorySlot.State(next));
+        change(player, new AccessorySlot.State(next, state.waiting()));
         return Result.success(item.itemId());
     }
 
@@ -396,6 +404,23 @@ public final class EquipmentService implements ItemsApi {
             seen.keySet().forEach(player -> online.put(player, departures.stillHere(player)));
         }
         online.forEach(this::refresh);
+        online.keySet().forEach(this::handBack);
+    }
+
+    // Items that could not be handed back when they should have been.
+    private void handBack(PlayerId player) {
+        if (state(player).waiting().isEmpty()) {
+            return;
+        }
+        alone(player, () -> {
+            List<Stored> waiting = new ArrayList<>(state(player).waiting());
+            if (!waiting.isEmpty() && items.give(player, waiting.getFirst())) {
+                Stored back = waiting.removeFirst();
+                change(player, new AccessorySlot.State(state(player).items(), waiting));
+                return Result.success(back.itemId());
+            }
+            return Result.success("");
+        });
     }
 
     /** Drops what is kept in memory for a player who left; their accessories stay saved. */
