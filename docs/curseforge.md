@@ -23,11 +23,13 @@ HelixCore ships **no content of its own**: you will see little until a content m
 - **Progress:** levels, attributes, classes, titles, skill trees, quests and a shop.
 - **Groups:** parties, packs and clans with ranks, alliances and shared perks.
 - **Creatures:** NPCs with powers, and summons players own.
+- **Memory and rivals:** creatures that a pack gives a memory remember players. A creature that beats a player can get a name, come back and grow stronger (off until an admin switches it on).
+- **Named and adopted creatures:** name a summon, have an admin make a creature yours, and give it to a player or a group.
 - **Data packs:** all of it written as JSON files, without code.
 
 ## Planned
 
-A shared interface with ControlCore, boss fights, creatures that remember you, and living tribes that build and grow.
+A shared interface with ControlCore, boss fights, and living tribes that build and grow.
 
 ## Links
 
