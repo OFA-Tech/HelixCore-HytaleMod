@@ -107,6 +107,10 @@ at the wrong moment can lose it. You can get a rival reward once in 20 hours, co
 sooner than that is dropped and you are told. The **Rivals** tab of the hub lists
 yours and has the switch **Rivals may hunt me**.
 
+## Bonds
+
+If the server has them: should its disk fail, a bond you ended can be back after a restart.
+
 ## Summons
 
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`

@@ -36,7 +36,9 @@ import net.ofatech.helixcore.application.BackgroundWriter;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.rival.Killer;
 import net.ofatech.helixcore.domain.model.rival.Owed;
 import net.ofatech.helixcore.domain.model.rival.Rival;
@@ -194,6 +196,25 @@ public final class RivalService implements RivalsApi {
     public void writeOn(Executor thread, Duration retry, Executor then) {
         writer.on(thread, retry);
         writer.announce(then, errors);
+    }
+
+    /**
+     * Pays through the encounter rewards. A refusal for the 20-hour wait is told, so it counts as done.
+     */
+    public static BiPredicate<PlayerId, Prize> paidBy(
+            EncounterService encounters, BiConsumer<PlayerId, String> notices) {
+        return (player, prize) -> {
+            boolean[] tooSoon = {false};
+            return encounters.payOne(
+                            player,
+                            new EncounterReward("rival:defeated", prize.actions(), EncounterReward.DEFAULT_COOLDOWN),
+                            "rival:defeated",
+                            () -> {
+                                tooSoon[0] = true;
+                                notices.accept(player, prize.tooSoon());
+                            })
+                    || tooSoon[0];
+        };
     }
 
     /** @return whether everything was written within the limit */

@@ -25,9 +25,11 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.RivalsApi.What;
 import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.creature.EncounterService;
 import net.ofatech.helixcore.application.rival.RivalService.Blow;
 import net.ofatech.helixcore.application.rival.RivalService.Stance;
 import net.ofatech.helixcore.domain.model.action.Action;
+import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.rival.Killer;
 import net.ofatech.helixcore.domain.model.rival.Owed;
 import net.ofatech.helixcore.domain.model.rival.Rival;
@@ -162,6 +164,9 @@ class RivalVisitTest {
                     }
                 },
                 (player, prize) -> {
+                    if (wired != null) {
+                        return wired.test(player, prize);
+                    }
                     Locks.note(locked, "reward");
                     assertThat(prize.actions()).isEqualTo(PRIZE);
                     tooSoon.add(prize.tooSoon());
@@ -288,6 +293,67 @@ class RivalVisitTest {
     private void queuedWriter() {
         rivals.writeOn(disk::add, Duration.ofHours(1), news::add);
     }
+
+    @Test
+    void aRewardTooSoonAfterAnotherIsToldAndItsDebtGone() {
+        List<String> ran = new ArrayList<>();
+        Map<PlayerId, EncounterReward.State> claims = new HashMap<>();
+        claims.put(ANA, new EncounterReward.State(Map.of("rival:defeated", START.toEpochMilli())));
+        List<String> notices = new ArrayList<>();
+        wired = RivalService.paidBy(
+                new EncounterService(
+                        TestTables.fresh(),
+                        new StateStore<>() {
+                            @Override
+                            public EncounterReward.State load(PlayerId player) {
+                                return claims.getOrDefault(player, EncounterReward.State.EMPTY);
+                            }
+
+                            @Override
+                            public void save(PlayerId player, EncounterReward.State state) {
+                                claims.put(player, state);
+                            }
+                        },
+                        player -> true,
+                        (player, signal) -> ran.add(signal),
+                        (player, actions) -> ran.add("actions"),
+                        Clock.fixed(START.plusSeconds(3600), ZoneOffset.UTC),
+                        (message, cause) -> errors.add(message)),
+                (player, line) -> notices.add(line));
+        beaten();
+
+        tick();
+
+        assertThat(notices).singleElement().asString().contains("20 hours");
+        assertThat(ran).isEmpty();
+        assertThat(debts).isEmpty();
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    void aRemovalTheDiskRefusesIsKeptAndPaidOnceItWorks() throws InterruptedException {
+        beaten();
+        rivals.writeOn(disk::add, Duration.ofMillis(5), news::add);
+        saving = false;
+        tickQueued();
+        written();
+        drain(worldWork);
+        assertThat(paid).as("its removal is not on disk").isEmpty();
+
+        saving = true;
+        for (int turn = 0; turn < 100 && paid.isEmpty(); turn++) {
+            Thread.sleep(10);
+            written();
+            tickQueued();
+            written();
+            drain(worldWork);
+        }
+
+        assertThat(paid).containsExactly(ANA);
+        assertThat(debts).isEmpty();
+    }
+
+    private java.util.function.BiPredicate<PlayerId, net.ofatech.helixcore.application.rival.RivalService.Prize> wired;
 
     private static void drain(List<Runnable> queue) {
         while (!queue.isEmpty()) {

@@ -75,6 +75,9 @@ class BondServiceTest {
 
                     @Override
                     public boolean save(Collection<Bond> all) {
+                        if (refusing) {
+                            return false;
+                        }
                         saved.clear();
                         saved.addAll(all);
                         return true;
@@ -158,6 +161,32 @@ class BondServiceTest {
             disk.shutdown();
         }
     }
+
+    @Test
+    void aBondSaveThatFailsIsWrittenOnceTheDiskWorks() {
+        BondService bonds = service();
+        List<Runnable> disk = new java.util.concurrent.CopyOnWriteArrayList<>();
+        bonds.writeOn(disk::add, java.time.Duration.ofHours(1));
+        refusing = true;
+        bonds.offer(ANA, BO, "oath");
+
+        assertThat(bonds.accept(BO).isSuccess()).isTrue();
+        List.copyOf(disk).forEach(Runnable::run);
+        disk.clear();
+        assertThat(saved).isEmpty();
+
+        refusing = false;
+        Thread stop = new Thread(() -> bonds.flush(java.time.Duration.ofSeconds(5)));
+        stop.start();
+        while (disk.isEmpty() && stop.isAlive()) {
+            Thread.onSpinWait();
+        }
+        List.copyOf(disk).forEach(Runnable::run);
+
+        assertThat(saved).hasSize(1);
+    }
+
+    private boolean refusing;
 
     @Test
     void savingABondWaitsForNoDisk() {
