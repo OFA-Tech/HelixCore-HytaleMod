@@ -1,6 +1,6 @@
 # Creature memory and encounters
 
-> **Hold: do not publish.** Creature memory waits for a patent lawyer's review, together with rivals. The repository is public, so a pushed branch is published too, and `.github/workflows/wiki.yml` copies `wiki/` to the GitHub wiki on every push to `main`. Do not push or merge any branch that has this file in its history until the review is done.
+> The owner lifted the publishing hold on 2026-12-25.
 
 Date: 2026-12-24. Status: **approved by the lead on 2026-12-24**, all six decisions as recommended. Rivals and tribe ranks are not part of the approval.
 

@@ -45,6 +45,8 @@ type does not name stays with the owner.
 | `RELATIONS` | making and ending relationships, war and peace included |
 | `CONTRACTS` | offering, signing, withdrawing and cancelling [contracts](#contracts) |
 | `EDIT` | opening the group to requests, or closing it |
+| `CREATURES` | renaming, calling, sending away and releasing the group's creatures, and accepting one offered to the group |
+
 Handing over the group and disbanding it are always the owner's. `may(player, groupId, permission)` tells whether a
 player may do something. A member whose rank is too low gets `Group.NoPermission`.
 

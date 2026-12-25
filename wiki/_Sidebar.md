@@ -20,4 +20,5 @@
 - [Levels, classes, quests and shop](Progression)
 - [Groups](Groups)
 - [NPCs and summons](Creatures-And-Summons)
+- [Personal rivals](Rivals)
 - [Signals](Signals)

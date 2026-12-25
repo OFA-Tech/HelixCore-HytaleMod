@@ -21,7 +21,7 @@ on the outer one. Point at a power to read about it in the panel beside the whee
 
 Alt + Ability 4 (the "Character" key; Alt+H on the default controls) or `/hx-hub` opens your character page. Its tabs are Character (level, attributes, genes,
 classes and titles), Skills, Quests, Shop, Group, Summons, Constructs, Weapons, Training, Travel and Bonds, plus
-Encounters and admin tabs when the server and your permissions allow. Everything is a card: one with a button can be
+Rivals, Encounters and admin tabs when the server and your permissions allow. Everything is a card: one with a button can be
 used now, one with a lock says why it is locked, one with a check is done. Disbanding or leaving a group asks
 for a second press.
 
@@ -100,6 +100,14 @@ both sides offer peace. `/hx-group-why <player>` tells you why you can or cannot
 Groups can also sign contracts, such as a promise not to fight for a week: `/hx-contract-peace <player> 7` offers one.
 `/hx-contracts` and the Group tab list them. Both groups have to sign, and you see all the terms before you do.
 
+## Rivals
+
+If the server has them: a creature that kills you may become your rival, grow, and come back for you. Beating it for good
+pays you and everyone who fought it or healed a fighter. Whoever is away gets it when next in a world; a server crash
+at the wrong moment can lose it. You can get a rival reward once in 20 hours, counted when it is paid; a reward due
+sooner than that is dropped and you are told. The **Rivals** tab of the hub lists
+yours and has the switch **Rivals may hunt me**.
+
 ## Bonds
 
 If the server has them: should its disk fail, a bond you ended can be back after a restart.
@@ -108,6 +116,11 @@ If the server has them: should its disk fail, a bond you ended can be back after
 
 If the server has them: after killing the right creature you have 30 seconds to `/hx-capture` it. `/hx-summons`
 lists what you own, `/hx-summon <summon>` calls one and `/hx-summon none` sends them away.
+
+You can give a summon a name, on the Summons tab of the hub or with `/hx-summon-name`. A named summon has its own
+cards there: call or send away, rename, and release. Releasing asks twice; it deletes the name, and you keep the
+summon. An admin can take a name away. Calling the kind also calls a named one that is away once the others are out,
+and /hx-summon none sends named ones away too.
 
 If something you paid for only calls, sends away or captures a summon and that is refused, you get back what you
 paid (price, items, energy, the cooldown) and are told why. If it also gave you something else, the price stays. If

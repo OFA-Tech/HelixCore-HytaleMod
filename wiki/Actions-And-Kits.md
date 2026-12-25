@@ -10,6 +10,7 @@ living thing `LOOKED_AT`, every living thing `AROUND` the holder, or the other m
 | Action | Does |
 |---|---|
 | `Damage`, `Heal` | hurts the targets, or gives health back |
+| `Regard` | changes what [creatures that remember](Creatures-And-Summons#creatures-that-remember) think of the player |
 | `Effect` | puts one of the game's entity effects on the targets |
 | `Launch` | throws the holder along where they look and upwards |
 | `Push` | pushes the targets away; a negative speed pulls them in |

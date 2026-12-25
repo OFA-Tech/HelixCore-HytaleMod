@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -81,13 +79,7 @@ class CommandGuideTest {
         Set<String> written = new TreeSet<>();
         Set<String> admins = new TreeSet<>();
         boolean section = false;
-        // The held features' commands are in docs/ until they may be published.
-        List<String> guide = new ArrayList<>();
-        for (String page :
-                List.of("wiki/Commands.md", "docs/rivals.md", "docs/creature-memory.md", "docs/named-creatures.md")) {
-            guide.addAll(Files.readAllLines(Path.of(page)));
-        }
-        for (String line : guide) {
+        for (String line : Files.readAllLines(Path.of("wiki/Commands.md"))) {
             if (line.startsWith("#") || line.startsWith("For admins")) {
                 section = line.contains("For admins");
             }

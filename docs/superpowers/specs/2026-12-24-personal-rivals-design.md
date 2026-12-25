@@ -1,8 +1,8 @@
 # Personal rivals
 
-> **Hold: do not publish.** Rivals wait for a patent lawyer's review, together with creature memory. The repository is public, so a pushed branch is published too. Do not push or merge any branch that has this file in its history until the review is done.
+> The owner lifted the publishing hold on 2026-12-25.
 
-Date: 2026-12-24. Status: **approved by the lead**, with all seven decisions as recommended and four added rules (marked **[lead]**). This is not the lawyer's approval: the hold above stays.
+Date: 2026-12-24. Status: **approved by the lead**, with all seven decisions as recommended and four added rules (marked **[lead]**).
 
 Marks: **[call]** is my proposal and can be changed. **[guess]** was read in Hytale's 0.8.3 source or assets and never run; each one goes into `docs/in-game-checks.md` with its fallback when it is coded.
 

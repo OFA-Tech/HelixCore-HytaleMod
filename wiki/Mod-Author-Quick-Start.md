@@ -77,11 +77,12 @@ HelixCoreApi.find().ifPresent(api -> {
 | `groups()` | [Groups](Groups) |
 | `contracts()` | [Contracts](Groups#contracts) |
 | `creatures()`, `summons()` | [NPCs and summons](Creatures-And-Summons) |
+| `memory()` | [Creatures that remember](Creatures-And-Summons#creatures-that-remember) |
 | `encounters()` | [Encounter rewards](Creatures-And-Summons#encounter-rewards) |
 | `signals()` | [Signals](Signals) |
-| `npcs()` | [NPCs that take gifts](Data-Packs#npcs-that-take-gifts) |
+| `individuals()`, `npcs()` | [NPCs and summons](Creatures-And-Summons), [NPCs that take gifts](Data-Packs#npcs-that-take-gifts) |
 | `calendar()`, `aging()`, `bonds()` | [Survival needs, weaknesses, afflictions and cycles](Needs) |
-| `factions()`, `flags()`, `duels()`, `travel()`, `homes()`, `rites()`, `training()`, `uniques()` | the Javadoc of each |
+| `rivals()`, `factions()`, `flags()`, `duels()`, `travel()`, `homes()`, `rites()`, `training()`, `uniques()` | the Javadoc of each |
 | `packs()`, `kinds()` | [Data packs](Data-Packs) and [kinds of your own](Data-Packs#kinds-from-other-mods) |
 
 Every public type has Javadoc.

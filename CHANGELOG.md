@@ -4,6 +4,8 @@
 
 ### Added
 
+- Personal rivals: a creature that beats a player can get a name, come back and grow stronger. Off until an admin
+  switches them on.
 - An Info card tab in the hub shows the player you were looking at, or any player online you pick.
 - A Spell tab in the hub composes your own spell from the parts you have learnt. Other mods can do the same with
   `api.spells()`.
@@ -13,6 +15,19 @@
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,
   resistant, weak or stronger against a danger of a place, and `stronger` gives passive bonuses while exposed.
 - A server with no calendar of its own takes MultiversalTale's season of each world for `season:`.
+- A named summon whose role is a registered creature keeps its level and what it remembers of players in its
+  record, so a new body has them.
+  They are saved in the background; a crash can lose up to 30 seconds of them, more if the disk was refusing writes.
+- Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
+  tab, after seeing what it is. It keeps its level and memory, can be named, and is made to stay out across a restart (not yet seen in game). Sending
+  it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
+- Adopted creatures can be given to a player or to a group, who must accept: `/hx-named-give`,
+  `/hx-named-give-group` and `/hx-named-accept`, or the Summons tab. A group's creatures are on the Group tab, where
+  the leader and ranks with the new `CREATURES` permission act on them; if the group ends they go to its last leader.
+  Admins move a creature no player owns with `/hx-adopted-give`.
+- Mods can give, group and tie creatures and keep their own fields on them through `api.individuals()`.
+- Named summons: name one on the Summons tab or with `/hx-summon-name`, then call, send away, rename or release it.
+  A name stays across calls and restarts. A creature's card shows its ties, and says when creatures are not being saved. Admins can take a name away. Mods use `api.individuals()`.
 
 ### Fixed
 
@@ -20,25 +35,36 @@
   Group tab does.
 - A refused command or button answers in the player's language wherever that refusal has a translation.
 
+- A rival reward is no longer lost when its player is away or leaves as the rival dies: it is kept in `rivals.json`
+  and paid when they are next in a world, at most once.
 - Bonds are saved in the background, so a slow disk no longer holds a world up.
 - A bond that ended while the two were being measured could leave one of them with its powers.
+- A creature that killed twice before being taken away could become two rivals.
 - A shop offer, ability, scroll or rite whose only result was a summon, dismissal or capture that was refused now
   gives back what was paid and says why. Where it gave something else too, the price stays and you are told.
 - A name with spaces works in commands when put in quotes; the quotes are no longer part of it.
 - A press or command that fails now says so, and a late answer from the hub is no longer lost when its world closes.
+- A name needs at least one letter or digit. `/hx-summon-name-reset` asks twice, and a mod's `resetName` is logged.
+- The admin tab shows 20 named summons and searches by player or name.
 
 - An item kept for a full inventory is no longer given twice when saving fails; the accessories page says how many are waiting, and `ItemsApi.waiting` lists them.
+- Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - A mode can no longer be changed from the session of a player who has just left.
 - Evolving a weapon checks again that the skill node it needs is still owned.
 - HelixCore needs ControlCore 0.27.0 (not released yet) or later, so a late second disconnect no longer drops what
   a player who rejoined has. With an older ControlCore the server starts without HelixCore, and its log says that
   the dependency `OFATech:ControlCore` does not satisfy `>=0.27.0`.
+- A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
+  saved, neither happens and the player is told.
+- A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is
+  told so.
 - A notice or listener that failed when a bond or duel ended could cost the other player theirs, and leave them with the
   bond's powers.
 - One failing action, signal or step of an affliction, age or bar no longer costs the others in the same round theirs.
 - A reaction between marks in one world no longer makes the marks of other worlds wait.
 - A summon press that could not be started no longer leaves your summons busy until you leave.
 - Accessories: an item kept for you is no longer lost when you leave before it could be saved, and a failed hand-over can no longer give a second one. Taking one off is refused (NotSaved) when that cannot be saved.
+- Summon names: invisible characters are refused, a name in single quotes is no longer mistaken for the one without, and a rename that comes in while you confirm a release or a name reset is no longer lost.
 - The server could freeze when an ability was used while a skill node was bought.
 - An ability that fails to say its cost or other facts is refused (`Ability.Failed`) and nothing is paid.
 - A second try while the first is still being done is now refused: abilities (`Ability.Busy`), skill nodes

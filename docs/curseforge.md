@@ -27,7 +27,7 @@ HelixCore ships **no content of its own**: you will see little until a content m
 
 ## Planned
 
-A shared interface with ControlCore, boss fights, and living tribes that build and grow.
+A shared interface with ControlCore, boss fights, creatures that remember you, and living tribes that build and grow.
 
 ## Links
 
