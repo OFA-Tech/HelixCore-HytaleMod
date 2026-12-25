@@ -37,9 +37,8 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
-import net.ofatech.controlcore.domain.model.text.Text;
-import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.summon.Adoptable;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
@@ -88,25 +87,18 @@ public final class HytaleAdopted implements WildCreatures {
         World world = store.getExternalData().getWorld();
         Supplier<Result<Wild>> read = () -> {
             NPCComponent npc = ref.isValid() ? store.getComponent(ref, NPCComponent.getComponentType()) : null;
-            if (npc == null
-                    || npc.getNPCTypeId() == null
-                    || store.getComponent(ref, DeathComponent.getComponentType()) != null) {
+            if (npc == null) {
                 return notThere();
             }
             HytaleSummons.Mark mark = store.getComponent(ref, type);
-            if (mark != null && !mark.adopted) {
-                return Result.failure(Error.conflict(
-                        "Individual.Taken",
-                        Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
-            }
             SpawnLineage lineage = store.getComponent(ref, SpawnLineage.getComponentType());
-            if (lineage != null && lineage.getLineageId() != null && encounterLineage.test(lineage.getLineageId())) {
-                // Adopting would take it out of the fight's own bookkeeping.
-                return Result.failure(Error.conflict(
-                        "Individual.InEncounter",
-                        Text.key(
-                                "helixcore.refusal.creature_in_encounter",
-                                "It is part of an encounter that is still running.")));
+            var refused = Adoptable.refusal(
+                    npc.getNPCTypeId(),
+                    store.getComponent(ref, DeathComponent.getComponentType()) != null,
+                    mark != null && !mark.adopted,
+                    lineage != null && lineage.getLineageId() != null && encounterLineage.test(lineage.getLineageId()));
+            if (refused.isPresent()) {
+                return Result.failure(refused.get());
             }
             return Result.success(new Wild(
                     body,
@@ -120,9 +112,7 @@ public final class HytaleAdopted implements WildCreatures {
     }
 
     private static Result<Wild> notThere() {
-        return Result.failure(Error.notFound(
-                "Individual.NotThere",
-                Text.key("helixcore.refusal.creature_not_there", "That creature is not here any more.")));
+        return Result.failure(Adoptable.notThere());
     }
 
     @Override

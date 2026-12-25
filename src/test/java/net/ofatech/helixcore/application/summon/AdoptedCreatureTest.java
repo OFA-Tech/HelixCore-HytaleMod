@@ -1795,6 +1795,19 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aCrashAfterSavingAndBeforePayingLeavesItAliveAndNothingTaken() {
+        Individual dead = dead();
+        beforeTake = BROKEN_RECORD;
+
+        assertThatThrownBy(() -> summons.revive(ANA, dead.id())).hasMessage("this record cannot be written");
+        start();
+
+        assertThat(summons.find(dead.id()).orElseThrow().diedAt()).isNull();
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        assertThat(code(summons.call(ANA, dead.id()))).isEmpty();
+    }
+
+    @Test
     void aCrashAfterPayingAndBeforeTheCallLeavesItAliveToBeCalled() {
         Individual dead = dead();
         afterTake = BROKEN_RECORD;
