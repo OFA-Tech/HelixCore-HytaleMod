@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -183,7 +184,17 @@ class ItemTransfersTest {
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         GroupService service =
                 new GroupService(TestTables.fresh(), groupStore, powers, (center, others, radius) -> Set.of(), clock);
-        service.register(new Group.Type("clan", "Clan", 0, List.of("member"), false, true, 0, 3, true, Map.of()));
+        service.register(new Group.Type(
+                "clan",
+                "Clan",
+                0,
+                List.of("member"),
+                false,
+                true,
+                0,
+                3,
+                true,
+                Map.of(Group.Permission.CONTRACTS, "member")));
         service.load(ANA);
         service.load(BO);
         return service;
@@ -289,17 +300,22 @@ class ItemTransfersTest {
 
     private static final PlayerId CY = PlayerId.of(new UUID(0, 3));
 
-    // Ana's clan is handed to Cy, so Ana may no longer handle its contracts.
-    private void demoteAna() {
-        groups.load(CY);
-        groups.invite(ANA, ana, CY).value();
-        groups.accept(CY, ana).value();
+    private void joinsAna(PlayerId player) {
+        groups.load(player);
+        groups.invite(ANA, ana, player).value();
+        groups.accept(player, ana).value();
+    }
+
+    // Cy takes Ana's clan over and throws her out, so she may no longer handle its contracts.
+    private void kickAna() {
+        joinsAna(CY);
         groups.transfer(ANA, ana, CY).value();
+        groups.kick(CY, ana, ANA, Duration.ZERO).value();
     }
 
     @Test
     void somebodyDemotedWhileTheirHandIsReadHandsNothingIn() {
-        world.afterReading = this::demoteAna;
+        world.afterReading = this::kickAna;
 
         assertThat(pay().join().isSuccess()).isFalse();
         assertThat(world.live).isEqualTo(30);
@@ -312,7 +328,7 @@ class ItemTransfersTest {
         waiting(2);
         world.beforeAnswer = () -> {
             world.beforeAnswer = () -> {};
-            demoteAna();
+            kickAna();
         };
 
         assertThat(transfers.collect(ANA, list()).join()).isEqualTo(1);
@@ -427,6 +443,7 @@ class ItemTransfersTest {
     @Test
     void anotherMembersHandInIsNotPaidTwice() {
         // Bo's stack for the same payment is on its way when Ana hands in hers.
+        joinsAna(BO);
         world.held = new CompletableFuture<>();
         transfers.handIn(BO, DEAL, Side.PAYER, Part.PAYMENT);
         assertThat(refused()).isEqualTo("Contract.NothingOwed");
@@ -436,6 +453,7 @@ class ItemTransfersTest {
 
     @Test
     void aStackThatIsTooMuchByNowIsNotTaken() {
+        joinsAna(BO);
         world.afterReading = () -> {
             world.afterReading = () -> {};
             world.live = 4;
