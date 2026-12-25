@@ -597,7 +597,19 @@ class NamedSummonTest {
     @Test
     void aRecordIsASummonOrAnAdoptedCreatureNeverBoth() {
         assertThatThrownBy(() -> new Individual(
-                        UUID.randomUUID(), ANA.value(), "wolf", null, null, null, "Wolf_Black", null, null))
+                        UUID.randomUUID(),
+                        ANA.value(),
+                        "wolf",
+                        null,
+                        null,
+                        null,
+                        "Wolf_Black",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
                 .hasMessageContaining("not both");
     }
 

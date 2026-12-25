@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.ofatech.controlcore.api.SaveFormat;
@@ -70,6 +71,41 @@ class JsonIndividualStoreTest {
         saves.restart();
 
         assertThat(store().load()).containsExactlyInAnyOrder(wild, dead);
+    }
+
+    @Test
+    void aGroupsCreatureComesBackWithItsHeirTiesAndFieldsAndAFileOfTheSecondVersionHasNone() throws IOException {
+        Individual held = Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Boar", null, null, "default")
+                .heldBy("g1", UUID.randomUUID())
+                .tied(List.of(
+                        new Individual.Tie("parent", UUID.randomUUID(), null),
+                        new Individual.Tie("mymod:rider", null, UUID.randomUUID())))
+                .noting(Map.of("mymod:saddle", "red"));
+        Individual old = some("Bo");
+        JsonIndividualStore store = store();
+        store.load();
+        assertThat(store.save(held)).isTrue();
+        saves.file(file(old), SaveFormat.version(2).upgrade(1, data -> data))
+                .write("{\"id\":\"" + old.id() + "\",\"owner\":\"" + old.owner()
+                        + "\",\"summonId\":\"wolf\",\"name\":\"Bo\"}");
+        saves.restart();
+
+        assertThat(held.owner()).isNull();
+        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":3");
+        assertThat(store().load()).containsExactlyInAnyOrder(held, old);
+    }
+
+    @Test
+    void aDamagedRecordOfAGroupsCreatureIsNobodysOwn() throws IOException {
+        Individual held = Individual.adopted(UUID.randomUUID(), null, "Boar", null, null, "default")
+                .heldBy("g1", UUID.randomUUID());
+        store().save(held);
+        Files.writeString(file(held), "{\"group\":\"g1\",\"heir\":\"" + held.heir() + "\",\"role\":\"Boar\",");
+        saves.restart();
+        JsonIndividualStore store = store();
+        store.load();
+
+        assertThat(store.broken().get(held.id())).isEqualTo(new IndividualStore.Owner(null, null, "Boar"));
     }
 
     @Test

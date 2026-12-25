@@ -1,6 +1,8 @@
 package net.ofatech.helixcore.domain.model.individual;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -11,7 +13,7 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 /**
  * The saved record of one creature. The record is the creature; a body is only its picture and can be made again.
  *
- * @param owner null for an adopted creature that belongs to nobody
+ * @param owner null for an adopted creature that belongs to nobody or to a group
  * @param summonId the kind of a summon; null for an adopted creature, which has a role instead
  * @param name null when it has none, such as after an admin reset it
  * @param role the NPC role of an adopted creature; null for a summon
@@ -19,6 +21,10 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
  * @param diedAt when an adopted creature died; null while it lives. Nothing is decided about whether it returns
  * @param body the id of the last body made for it, null if it could not be spawned; it does not say whether one is
  *     out now
+ * @param group the id of the group that owns an adopted creature; null when a player or nobody does
+ * @param heir who gets the creature of a group that ends: its last known leader; null without a group
+ * @param ties what this creature is to others; the other direction is found from them, never saved twice
+ * @param fields what mods keep on it, under their own prefix
  */
 public record Individual(
         UUID id,
@@ -29,7 +35,27 @@ public record Individual(
         Lived lived,
         String role,
         String world,
-        Instant diedAt) {
+        Instant diedAt,
+        String group,
+        UUID heir,
+        List<Tie> ties,
+        Map<String, String> fields) {
+
+    /**
+     * One relationship, such as {@code parent} or a mod's {@code mymod:rider}.
+     *
+     * @param record the other creature; null when the other is a player
+     * @param player the other player; null when the other is a creature
+     */
+    public record Tie(String kind, UUID record, UUID player) {
+
+        public Tie {
+            Guard.notBlank(kind, "kind");
+            if ((record == null) == (player == null)) {
+                throw new DomainException("A tie is to a creature or to a player");
+            }
+        }
+    }
 
     /**
      * The level and memory the record keeps for its creature. Null until a body first had them; from then on the
@@ -49,11 +75,11 @@ public record Individual(
     }
 
     public Individual(UUID id, UUID owner, String summonId, String name, UUID body, Lived lived) {
-        this(id, owner, summonId, name, body, lived, null, null, null);
+        this(id, owner, summonId, name, body, lived, null, null, null, null, null, null, null);
     }
 
     public static Individual adopted(UUID id, UUID owner, String role, Lived lived, UUID body, String world) {
-        return new Individual(id, owner, null, null, body, lived, role, world, null);
+        return new Individual(id, owner, null, null, body, lived, role, world, null, null, null, null, null);
     }
 
     public static final int LONGEST_NAME = 32;
@@ -67,6 +93,17 @@ public record Individual(
 
     public Individual {
         Guard.notNull(id, "id");
+        ties = ties == null ? List.of() : List.copyOf(ties);
+        fields = fields == null ? Map.of() : Map.copyOf(fields);
+        if (group == null) {
+            heir = null;
+        } else {
+            Guard.notBlank(group, "group");
+            Guard.notNull(heir, "heir");
+            if (owner != null || role == null) {
+                throw new DomainException("Only an adopted creature belongs to a group, and then to no player");
+            }
+        }
         if (role == null) {
             Guard.notNull(owner, "owner");
             Guard.notBlank(summonId, "summonId");
@@ -94,15 +131,15 @@ public record Individual(
     }
 
     public Individual named(String next) {
-        return new Individual(id, owner, summonId, next, body, lived, role, world, diedAt);
+        return new Individual(id, owner, summonId, next, body, lived, role, world, diedAt, group, heir, ties, fields);
     }
 
     public Individual calling(UUID next) {
-        return new Individual(id, owner, summonId, name, next, lived, role, world, diedAt);
+        return new Individual(id, owner, summonId, name, next, lived, role, world, diedAt, group, heir, ties, fields);
     }
 
     public Individual living(Lived next) {
-        return new Individual(id, owner, summonId, name, body, next, role, world, diedAt);
+        return new Individual(id, owner, summonId, name, body, next, role, world, diedAt, group, heir, ties, fields);
     }
 
     public boolean isAdopted() {
@@ -111,10 +148,25 @@ public record Individual(
 
     /** The same record with its body here; both null when it has none. */
     public Individual at(UUID nextBody, String nextWorld) {
-        return new Individual(id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt);
+        return new Individual(
+                id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt, group, heir, ties, fields);
     }
 
     public Individual died(Instant at) {
-        return new Individual(id, owner, summonId, name, body, lived, role, world, at);
+        return new Individual(id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields);
+    }
+
+    /** The same record owned by a group, and by no player. */
+    public Individual heldBy(String nextGroup, UUID nextHeir) {
+        return new Individual(
+                id, null, summonId, name, body, lived, role, world, diedAt, nextGroup, nextHeir, ties, fields);
+    }
+
+    public Individual tied(List<Tie> next) {
+        return new Individual(id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, next, fields);
+    }
+
+    public Individual noting(Map<String, String> next) {
+        return new Individual(id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next);
     }
 }

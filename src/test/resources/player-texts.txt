@@ -72,7 +72,7 @@ domain/model/group/Bond.java 1
 domain/model/group/Faction.java 2
 domain/model/group/Group.java 5
 domain/model/group/Relation.java 1
-domain/model/individual/Individual.java 1
+domain/model/individual/Individual.java 3
 domain/model/item/AccessorySlot.java 2
 domain/model/item/ItemUpgrade.java 2
 domain/model/item/Weapon.java 2
