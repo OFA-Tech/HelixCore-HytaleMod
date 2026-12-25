@@ -147,7 +147,8 @@ A `Summon` is a creature a player owns a number of and calls to their side:
 - **Calling**: `call` spawns one next to the owner; `dismiss` sends them away. The `Summon` and `Dismiss` actions
   do the same from an ability.
 - Summons are counted per kind. An owner can give one a **name**, which makes it a record of its own that keeps
-  the name across calls and restarts (`api.individuals()`). It has no level or equipment of its own, and there are
+  the name across calls and restarts. If its role is a registered creature, it also keeps its level and what it
+  remembers of players. It has no equipment of its own, and there are
   no orders such as follow or guard.
 
 The game has no built-in "fights for this player". A summon is put on its owner's side with what the game does

@@ -180,7 +180,9 @@ left by then, so a listener must not assume the player is online. A purchase wit
 A combo counts a refunded press as never made: it pays `combo:<id>` and runs its result only once the price of every
 press in it stands, so it too can arrive after the player left.
 
-## Named summons (`api.individuals()`)
+## Named summons (`IndividualsApi`)
+
+**Not reachable by other mods yet:** `HelixCoreApi` has no accessor for it. What follows describes the interface.
 
 A named summon is a summon with a record of its own: `name` turns one unnamed summon of a kind into an
 `Individual`, `rename`, `call`, `sendAway` and `release` act on it, and `resetName` is for admins. A name is one line

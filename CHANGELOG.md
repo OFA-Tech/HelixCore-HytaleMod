@@ -7,13 +7,14 @@
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,
   resistant, weak or stronger against a danger of a place, and `stronger` gives passive bonuses while exposed.
 - A server with no calendar of its own takes MultiversalTale's season of each world for `season:`.
-- A named summon keeps its level and what it remembers of players in its record, so a new body has them.
+- A named summon whose role is a registered creature keeps its level and what it remembers of players in its
+  record, so a new body has them.
   They are saved in the background; a crash can lose up to 30 seconds of them.
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
   tab, after seeing what it is. It keeps its level and memory, can be named, and stays out across a restart. Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
 - Named summons: name one on the Summons tab or with `/hx-summon-name`, then call, send away, rename or release it.
-  A name stays across calls and restarts. Admins can take a name away. Mods use `api.individuals()`.
+  A name stays across calls and restarts. Admins can take a name away. Other mods cannot reach them yet.
 
 ### Fixed
 
@@ -33,7 +34,7 @@
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - A mode can no longer be changed from the session of a player who has just left.
 - Evolving a weapon checks again that the skill node it needs is still owned.
-- With ControlCore 0.27.0 or later, a late second disconnect no longer drops what a player who rejoined has.
+- With ControlCore 0.27.0 (not released yet) or later, a late second disconnect no longer drops what a player who rejoined has.
 - A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
   saved, neither happens and the player is told.
 - A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is
