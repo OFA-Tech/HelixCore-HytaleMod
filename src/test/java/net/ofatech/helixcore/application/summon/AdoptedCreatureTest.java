@@ -454,6 +454,20 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aShownCreatureThatChangedIsShownAgainBeforeItIsAdopted() {
+        NameCommands names = names();
+        UUID body = boar();
+        lookedAt = body;
+        names.adopt(BO, "Ana", ANA);
+        standing.put(
+                body, new WildCreatures.Wild(body, "Boar", "orbis", new Individual.Lived(4, CreatureMemory.EMPTY)));
+
+        assertThat(names.adopt(BO, "Ana", ANA)).contains("level 4", "within 30 seconds");
+        assertThat(files).isEmpty();
+        assertThat(names.adopt(BO, "Ana", ANA)).contains("is adopted");
+    }
+
+    @Test
     void aShownCreatureThatIsGoneIsRefusedAndNoOtherIsTaken() {
         NameCommands names = names();
         UUID shown = boar();

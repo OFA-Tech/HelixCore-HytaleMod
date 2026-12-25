@@ -1928,7 +1928,7 @@ public final class Main extends JavaPlugin {
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;
         rivalsLater.set(rivals);
-        HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, errors);
+        HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors);
         summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));
         getEntityStoreRegistry().registerSystem(adopted.bodies());
         getEntityStoreRegistry().registerSystem(adopted.deaths());

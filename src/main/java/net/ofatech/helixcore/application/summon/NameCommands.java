@@ -353,12 +353,20 @@ public final class NameCommands {
         Asked before = asked.remove(admin);
         UUID looked = summons.lookedAt(admin).orElse(null);
         if (before != null && before.what().startsWith(meant) && now <= before.until()) {
-            UUID shown = UUID.fromString(before.what().substring(meant.length()));
+            String[] was = before.what().substring(meant.length()).split(" ", 2);
+            UUID shown = UUID.fromString(was[0]);
             // Another one looked at, while the first is still there to be had: show that one instead.
             if (looked == null
                     || looked.equals(shown)
                     || !summons.preview(shown).isSuccess()) {
-                return adopted(admin, shown, owner);
+                String said = preview(admin, shown, ownerName, owner);
+                if (said.equals(was[1])) {
+                    return adopted(admin, shown, owner);
+                }
+                if (!summons.preview(shown).isSuccess()) {
+                    return said;
+                }
+                looked = shown;
             }
         }
         if (looked == null) {
@@ -370,7 +378,7 @@ public final class NameCommands {
         if (!summons.preview(looked).isSuccess()) {
             return said;
         }
-        asked.put(admin, new Asked(meant + looked, now + CONFIRM_SECONDS));
+        asked.put(admin, new Asked(meant + looked + " " + said, now + CONFIRM_SECONDS));
         return said + " " + again(admin);
     }
 

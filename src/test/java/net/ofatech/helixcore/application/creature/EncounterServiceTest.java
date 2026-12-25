@@ -326,6 +326,16 @@ class EncounterServiceTest {
     }
 
     @Test
+    void aLineageIsAnEncountersOnlyWhileThatEncounterRuns() {
+        fight(RUN, ANA);
+
+        assertThat(encounters.isRunning("lineage-" + RUN)).isTrue();
+        assertThat(encounters.isRunning("helixcore:" + ANA.value())).isFalse();
+        encounters.ended(RUN);
+        assertThat(encounters.isRunning("lineage-" + RUN)).isFalse();
+    }
+
+    @Test
     void aPackSaysHowAnEncounterGrows() {
         var api = (HelixCoreApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {HelixCoreApi.class}, (proxy, method, args) -> encounters);

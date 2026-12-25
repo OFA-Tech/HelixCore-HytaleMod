@@ -98,6 +98,7 @@ refusal.press_failed = That failed. Part of it may have happened, so check befor
 refusal.creature_already_one = That one already has a record.
 refusal.creature_dead = It died, so it cannot be called. Nothing is lost: its record is kept.
 refusal.creature_taken = That one cannot be adopted.
+refusal.creature_in_encounter = It is part of an encounter that is still running.
 refusal.creature_not_there = That creature is not here any more.
 creature.listed_dead = {name} ({kind}), dead.
 creature.body_lost = {name} will come back as a new {kind}: what this one carries is lost.

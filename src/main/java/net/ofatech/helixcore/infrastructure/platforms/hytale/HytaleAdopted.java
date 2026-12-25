@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -61,16 +62,19 @@ public final class HytaleAdopted implements WildCreatures {
     private final ComponentType<EntityStore, HytaleSummons.Mark> type;
     private final HytaleCreatureMemory memory;
     private final SummonService summons;
+    private final Predicate<String> encounterLineage;
     private final BiConsumer<String, Throwable> errors;
 
     public HytaleAdopted(
             HytaleSummons summonWorld,
             HytaleCreatureMemory memory,
             SummonService summons,
+            Predicate<String> encounterLineage,
             BiConsumer<String, Throwable> errors) {
         type = summonWorld.mark();
         this.memory = memory;
         this.summons = summons;
+        this.encounterLineage = encounterLineage;
         this.errors = errors;
     }
 
@@ -94,6 +98,15 @@ public final class HytaleAdopted implements WildCreatures {
                 return Result.failure(Error.conflict(
                         "Individual.Taken",
                         Text.key("helixcore.refusal.creature_taken", "That one cannot be adopted.")));
+            }
+            SpawnLineage lineage = store.getComponent(ref, SpawnLineage.getComponentType());
+            if (lineage != null && lineage.getLineageId() != null && encounterLineage.test(lineage.getLineageId())) {
+                // Adopting would take it out of the fight's own bookkeeping.
+                return Result.failure(Error.conflict(
+                        "Individual.InEncounter",
+                        Text.key(
+                                "helixcore.refusal.creature_in_encounter",
+                                "It is part of an encounter that is still running.")));
             }
             return Result.success(new Wild(
                     body,

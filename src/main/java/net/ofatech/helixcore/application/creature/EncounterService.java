@@ -130,6 +130,11 @@ public final class EncounterService implements EncountersApi {
         }
     }
 
+    /** Whether creatures of this lineage belong to an encounter that is running. */
+    public boolean isRunning(String lineage) {
+        return runs.values().stream().anyMatch(run -> run.lineage().equals(lineage));
+    }
+
     /** A player hurt, or was hurt by, a creature of this lineage. */
     public void fought(String lineage, PlayerId player) {
         runs.values().stream()
