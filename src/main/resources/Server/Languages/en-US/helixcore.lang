@@ -541,3 +541,5 @@ hub.free = Free
 hub.war = War
 hub.go = Go
 hub.place_in = its place in {name}
+hub.press_again = Press {button} again to confirm.
+hub.gone = That is no longer available.

@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.hud.BarView;
 
 /**
@@ -243,13 +245,16 @@ public final class HubSession {
                 .orElse(null);
         if (card == null) {
             // The page changed under the click, for example a quest that was just claimed elsewhere.
-            notice = "That is no longer available.";
+            notice = Refusals.said(player, Text.key("helixcore.hub.gone", "That is no longer available."));
             armed = "";
         } else if (card.danger() && !confirmed(card)) {
             // A second press counts while it would still do what the first one showed.
             armed = card.action() + "\n" + card.stakes();
             armedUntil = clock.instant().getEpochSecond() + CONFIRM_SECONDS;
-            notice = "Press " + card.button() + " again to confirm.";
+            notice = Refusals.said(
+                    player,
+                    Text.key("helixcore.hub.press_again", "Press {button} again to confirm.")
+                            .with("button", card.button()));
         } else {
             armed = "";
             String stakes = card.danger() ? card.stakes() : "";
