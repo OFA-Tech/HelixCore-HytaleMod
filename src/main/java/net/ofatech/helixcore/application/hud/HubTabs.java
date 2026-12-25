@@ -1618,31 +1618,40 @@ public final class HubTabs {
                                     "x" + count,
                                     label(summon.role()),
                                     Mark.LIVE,
-                                    "Call",
+                                    say(player, Text.key("helixcore.hub.call", "Call")),
                                     "summon|" + summon.id()));
                         }
                     }
                     if (total > 0) {
                         cards.add(Card.press(
-                                Suit.VIOLET, "Send them away", "", "", Mark.PLAIN, "Dismiss", "summon-none"));
+                                Suit.VIOLET,
+                                say(player, Text.key("helixcore.hub.send_away_all", "Send them away")),
+                                "",
+                                "",
+                                Mark.PLAIN,
+                                say(player, Text.key("helixcore.hub.dismiss", "Dismiss")),
+                                "summon-none"));
                     }
                     return new Page(
-                            "Summons",
-                            total == 0 ? "You own no summons." : "",
+                            say(player, Text.key("helixcore.hub.summons", "Summons")),
+                            total == 0 ? say(player, Text.key("helixcore.hub.no_summons", "You own no summons.")) : "",
                             String.valueOf(total),
-                            "Owned",
+                            say(player, Text.key("helixcore.hub.owned", "Owned")),
                             List.of(),
                             cards);
                 },
                 (player, action) -> {
                     if (action.equals("summon-none")) {
                         summons.dismiss(player);
-                        return "Your summons are gone.";
+                        return say(player, Text.key("helixcore.hub.summons_gone", "Your summons are gone."));
                     }
                     return said(
                             player,
                             summons.call(player, action.split("\\|", 2)[1]),
-                            summon -> summon.name() + " is at your side.");
+                            summon -> say(
+                                    player,
+                                    Text.key("helixcore.hub.summon_here", "{name} is at your side.")
+                                            .with("name", summon.name())));
                 });
         return new Slowly(kinds, player -> ownCards(player, names, summons), (player, action, stakes, text) -> {
             String[] asked = action.split("\\|", 2);
@@ -1758,10 +1767,23 @@ public final class HubTabs {
                             cards.add(new Card(
                                     Suit.RED,
                                     run.encounter(),
-                                    encounters.fighters(run.run()).size() + " fought",
-                                    "In " + net.ofatech.helixcore.application.creature.EncounterCommands.place(run),
+                                    say(
+                                            player,
+                                            Text.key("helixcore.hub.fought", "{number} fought")
+                                                    .with(
+                                                            "number",
+                                                            encounters
+                                                                    .fighters(run.run())
+                                                                    .size())),
+                                    say(
+                                            player,
+                                            Text.key("helixcore.hub.in_place", "In {place}")
+                                                    .with(
+                                                            "place",
+                                                            net.ofatech.helixcore.application.creature.EncounterCommands
+                                                                    .place(run))),
                                     Mark.LIVE,
-                                    "Running",
+                                    say(player, Text.key("helixcore.hub.running", "Running")),
                                     say(player, Text.key("helixcore.hub.stop", "Stop")),
                                     "stop|" + run.run(),
                                     true));
@@ -1771,15 +1793,19 @@ public final class HubTabs {
                                     Suit.GOLD,
                                     id,
                                     "",
-                                    "Starts where you stand",
+                                    say(player, Text.key("helixcore.hub.starts_here", "Starts where you stand")),
                                     Mark.PLAIN,
-                                    "Start here",
+                                    say(player, Text.key("helixcore.hub.start_here", "Start here")),
                                     "start|" + id));
                         }
                     }
                     return new Page(
-                            "Encounters",
-                            cards.isEmpty() ? "There is no encounter to start." : "",
+                            say(player, Text.key("helixcore.hub.encounters", "Encounters")),
+                            cards.isEmpty()
+                                    ? say(
+                                            player,
+                                            Text.key("helixcore.hub.no_encounter", "There is no encounter to start."))
+                                    : "",
                             "",
                             "",
                             List.of(),
@@ -1787,7 +1813,7 @@ public final class HubTabs {
                 },
                 (player, action) -> {
                     if (!allowed.test(player)) {
-                        return "You may not do that.";
+                        return say(player, Text.key("helixcore.hub.may_not", "You may not do that."));
                     }
                     if (action.startsWith("start|")) {
                         return commands.start(player, action.substring(6));
@@ -1796,7 +1822,7 @@ public final class HubTabs {
                             .filter(run -> action.equals("stop|" + run.run()))
                             .findFirst()
                             .map(run -> commands.stop(player, run))
-                            .orElse("That is no longer running.");
+                            .orElse(say(player, Text.key("helixcore.hub.not_running", "That is no longer running.")));
                 });
     }
 
@@ -1810,37 +1836,71 @@ public final class HubTabs {
                     List<Card> cards = new ArrayList<>();
                     cards.add(new Card(
                             Suit.GOLD,
-                            "Rivals may hunt me",
+                            say(player, Text.key("helixcore.hub.rivals_may", "Rivals may hunt me")),
                             "",
-                            "Off means no new rivals, and those you have wait.",
+                            say(
+                                    player,
+                                    Text.key(
+                                            "helixcore.hub.rivals_off",
+                                            "Off means no new rivals, and those you have wait.")),
                             refused ? Mark.PLAIN : Mark.LIVE,
-                            refused ? "Off" : "On",
-                            refused ? "Switch on" : "Switch off",
+                            refused
+                                    ? say(player, Text.key("helixcore.hub.off", "Off"))
+                                    : say(player, Text.key("helixcore.hub.on", "On")),
+                            refused
+                                    ? say(player, Text.key("helixcore.hub.switch_on", "Switch on"))
+                                    : say(player, Text.key("helixcore.hub.switch_off", "Switch off")),
                             refused ? "allow" : "refuse",
                             false));
                     var theirs = rivals.of(player);
                     for (Rival rival : theirs) {
-                        String scars =
-                                rival.scars().isEmpty() ? "" : " Scars: " + String.join(", ", rival.scars()) + ".";
+                        String scars = rival.scars().isEmpty()
+                                ? ""
+                                : say(
+                                        player,
+                                        Text.key("helixcore.hub.scars", " Scars: {list}.")
+                                                .with("list", String.join(", ", rival.scars())));
                         cards.add(Card.show(
                                 Suit.RED,
                                 rivals.title(rival),
-                                "Lv " + rival.level(),
-                                label(rival.role()) + ". Beat you again: " + rival.wins() + ". Escaped you: "
-                                        + rival.escapes() + "." + scars,
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.level_short", "Lv {level}")
+                                                .with("level", rival.level())),
+                                say(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.hub.rival_record",
+                                                        "{role}. Beat you again: {wins}. Escaped you: {escapes}.{scars}")
+                                                .with(
+                                                        "role",
+                                                        label(rival.role()),
+                                                        "wins",
+                                                        rival.wins(),
+                                                        "escapes",
+                                                        rival.escapes(),
+                                                        "scars",
+                                                        scars)),
                                 rival.state() instanceof Rival.State.Away ? Mark.PLAIN : Mark.LIVE,
                                 switch (rival.state()) {
-                                    case Rival.State.Away away -> "Away";
-                                    case Rival.State.Coming coming -> "On its way";
-                                    case Rival.State.Out out -> "Hunting you now";
-                                    case Rival.State.Ended ended -> "Gone for good";
+                                    case Rival.State.Away away -> say(player, Text.key("helixcore.hub.away", "Away"));
+                                    case Rival.State.Coming coming ->
+                                        say(player, Text.key("helixcore.hub.coming", "On its way"));
+                                    case Rival.State.Out out ->
+                                        say(player, Text.key("helixcore.hub.hunting", "Hunting you now"));
+                                    case Rival.State.Ended ended ->
+                                        say(player, Text.key("helixcore.hub.ended", "Gone for good"));
                                 }));
                     }
                     return new Page(
-                            "Rivals",
+                            say(player, Text.key("helixcore.hub.rivals", "Rivals")),
                             theirs.isEmpty()
-                                    ? "Nothing hunts you."
-                                    : "Creatures that killed you, remember it and come back for you.",
+                                    ? say(player, Text.key("helixcore.hub.nothing_hunts", "Nothing hunts you."))
+                                    : say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.hub.rivals_remember",
+                                                    "Creatures that killed you, remember it and come back for you.")),
                             "",
                             "",
                             List.of(),
@@ -1852,7 +1912,13 @@ public final class HubTabs {
                         return "";
                     }
                     rivals.refuse(player, refuse);
-                    return refuse ? "No rival will hunt you. Those you have wait." : "Rivals may hunt you again.";
+                    return refuse
+                            ? say(
+                                    player,
+                                    Text.key(
+                                            "helixcore.hub.refused_now",
+                                            "No rival will hunt you. Those you have wait."))
+                            : say(player, Text.key("helixcore.hub.allowed_now", "Rivals may hunt you again."));
                 });
     }
 
@@ -1873,8 +1939,13 @@ public final class HubTabs {
                     Map<PlayerId, String> hunted = new java.util.LinkedHashMap<>();
                     for (Rival rival : allowed.test(player) ? rivals.all() : List.<Rival>of()) {
                         String name = rivals.title(rival);
-                        String level = "Lv " + rival.level();
-                        String hunts = "Hunts " + commands.player(rival);
+                        String level = say(
+                                player,
+                                Text.key("helixcore.hub.level_short", "Lv {level}")
+                                        .with("level", rival.level()));
+                        String hunts = say(
+                                player,
+                                Text.key("helixcore.hub.hunts", "Hunts {name}").with("name", commands.player(rival)));
                         hunted.put(rival.player(), commands.player(rival));
                         cards.add(
                                 rival.state() instanceof Rival.State.Away
@@ -1884,14 +1955,30 @@ public final class HubTabs {
                                                 level,
                                                 hunts,
                                                 Mark.PLAIN,
-                                                "Send now",
+                                                say(player, Text.key("helixcore.hub.send_now", "Send now")),
                                                 "send|" + rival.id())
-                                        : Card.show(Suit.GOLD, name, level, hunts, Mark.LIVE, "On its way or out"));
+                                        : Card.show(
+                                                Suit.GOLD,
+                                                name,
+                                                level,
+                                                hunts,
+                                                Mark.LIVE,
+                                                say(
+                                                        player,
+                                                        Text.key("helixcore.hub.way_or_out", "On its way or out"))));
                         cards.add(new Card(
                                 Suit.RED,
-                                "End " + name,
+                                say(
+                                        player,
+                                        Text.key("helixcore.hub.end_named", "End {name}")
+                                                .with("name", name)),
                                 level,
-                                hunts + ". Its story is over and nobody is paid.",
+                                say(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.hub.story_over",
+                                                        "{hunts}. Its story is over and nobody is paid.")
+                                                .with("hunts", hunts)),
                                 Mark.PLAIN,
                                 "",
                                 say(player, Text.key("helixcore.hub.end", "End")),
@@ -1901,24 +1988,38 @@ public final class HubTabs {
                     }
                     hunted.forEach((who, name) -> cards.add(new Card(
                             Suit.RED,
-                            "Forget " + name,
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.forget_named", "Forget {name}")
+                                            .with("name", name)),
                             "",
-                            "Ends all their rivals.",
+                            say(player, Text.key("helixcore.hub.ends_rivals", "Ends all their rivals.")),
                             Mark.PLAIN,
                             "",
-                            "Forget",
+                            say(player, Text.key("helixcore.hub.forget", "Forget")),
                             "forget|" + who.value(),
                             true,
                             cards.stream()
-                                    .filter(card -> card.body().startsWith("Hunts " + name))
+                                    .filter(card -> card.body()
+                                            .startsWith(say(
+                                                    player,
+                                                    Text.key("helixcore.hub.hunts", "Hunts {name}")
+                                                            .with("name", name))))
                                     .map(HubSession.Card::action)
                                     .collect(Collectors.joining(" ")))));
                     return new Page(
-                            "All rivals", cards.isEmpty() ? "There are no rivals." : "", "", "", List.of(), cards);
+                            say(player, Text.key("helixcore.hub.all_rivals", "All rivals")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_rivals", "There are no rivals."))
+                                    : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
                 },
                 (player, action) -> {
                     if (!allowed.test(player)) {
-                        return "You may not do that.";
+                        return say(player, Text.key("helixcore.hub.may_not", "You may not do that."));
                     }
                     String[] asked = action.split("\\|", 2);
                     java.util.UUID id = java.util.UUID.fromString(asked[1]);
@@ -1983,7 +2084,14 @@ public final class HubTabs {
                         }
                         if (one.seen() == ItemMove.Seen.RUNNING || one.seen() == ItemMove.Seen.UNSAVED) {
                             cards.add(Card.show(
-                                    Suit.GOLD, items, "", body, Mark.LIVE, admin.stuck(one) ? "Stuck" : "On its way"));
+                                    Suit.GOLD,
+                                    items,
+                                    "",
+                                    body,
+                                    Mark.LIVE,
+                                    admin.stuck(one)
+                                            ? "Stuck"
+                                            : say(player, Text.key("helixcore.hub.coming", "On its way"))));
                         }
                     }
                     for (Relation war : groups.wars()) {
@@ -2029,7 +2137,7 @@ public final class HubTabs {
                 },
                 (player, action) -> {
                     if (!allowed.test(player)) {
-                        return "You may not do that.";
+                        return say(player, Text.key("helixcore.hub.may_not", "You may not do that."));
                     }
                     String[] asked = action.split("\\|", 2);
                     return switch (asked[0]) {
