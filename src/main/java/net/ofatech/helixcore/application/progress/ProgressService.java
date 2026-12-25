@@ -158,28 +158,31 @@ public final class ProgressService implements ProgressApi {
         for (PlayerId player : List.copyOf(routineStates.keySet())) {
             for (Routine routine : routines.values()) {
                 Quest quest = quests.get(routine.questId());
-                if (quest != null && restart(player, routine, quest, now)) {
-                    penalties.accept(player, routine.penalty());
-                    signal(player, "quest-failed:" + quest.id(), 1);
+                Boolean failed = quest == null ? null : restart(player, routine, quest, now);
+                if (failed != null) {
+                    syncQuests(player);
+                    if (failed) {
+                        penalties.accept(player, routine.penalty());
+                        signal(player, "quest-failed:" + quest.id(), 1);
+                    }
                 }
             }
         }
     }
 
-    // True when the quest started over unfinished, so the player owes the penalty.
-    private synchronized boolean restart(PlayerId player, Routine routine, Quest quest, long now) {
+    // Null when nothing started over; true when it did unfinished, so the player owes the penalty.
+    private synchronized Boolean restart(PlayerId player, Routine routine, Quest quest, long now) {
         Routine.State state = routineStates.get(player);
         if (state == null) {
-            return false;
+            return null;
         }
         Long started = state.started().get(quest.id());
         if (started != null && now - started < routine.period().toSeconds()) {
-            return false;
+            return null;
         }
         Quest.State before = quests(player);
         boolean failed = started != null && !before.claimed().contains(quest.id()) && !quest.done(before);
         saveQuests(player, quest.reset(before));
-        syncQuests(player);
         Routine.State next = state.with(quest.id(), now);
         routineStates.put(player, next);
         routineStore.save(player, next);
@@ -326,15 +329,18 @@ public final class ProgressService implements ProgressApi {
             if (!taken) {
                 return Result.failure(Error.conflict("Skills.MissingItems", "That needs items you no longer have."));
             }
+            Result<SkillTree.State> bought;
             synchronized (this) {
-                Result<SkillTree.State> bought = tree.bought(nodeId, skills(player), who);
+                bought = tree.bought(nodeId, skills(player), who);
                 if (bought.isSuccess()) {
                     saveSkills(player, bought.value());
                     kept = true;
-                    syncSkills(player);
                 }
-                return bought;
             }
+            if (kept) {
+                syncSkills(player);
+            }
+            return bought;
         } finally {
             if (!kept) {
                 if (paid && price != null) {
@@ -392,14 +398,17 @@ public final class ProgressService implements ProgressApi {
         return back;
     }
 
-    private synchronized int reset(PlayerId player, String treeId) {
+    private int reset(PlayerId player, String treeId) {
         SkillTree tree = treeId == null ? null : trees.get(treeId);
         if (tree == null) {
             return 0;
         }
-        SkillTree.State before = skills(player);
-        saveSkills(player, tree.reset(before));
-        int back = skills(player).points() - before.points();
+        int back;
+        synchronized (this) {
+            SkillTree.State before = skills(player);
+            saveSkills(player, tree.reset(before));
+            back = skills(player).points() - before.points();
+        }
         syncSkills(player);
         return back;
     }
@@ -461,7 +470,10 @@ public final class ProgressService implements ProgressApi {
     @Override
     public Result<Quest> claim(PlayerId player, String questId) {
         // The signal goes out without the lock, as in signal(...).
-        return claiming(player, questId).onSuccess(quest -> signal(player, "quest:" + quest.id(), 1));
+        return claiming(player, questId).onSuccess(quest -> {
+            syncQuests(player);
+            signal(player, "quest:" + quest.id(), 1);
+        });
     }
 
     private synchronized Result<Quest> claiming(PlayerId player, String questId) {
@@ -476,7 +488,6 @@ public final class ProgressService implements ProgressApi {
             }
             saveQuests(player, quest.claimed(state));
             addSkillPoints(player, quest.skillPoints());
-            syncQuests(player);
             return Result.success(quest);
         });
     }
@@ -492,10 +503,12 @@ public final class ProgressService implements ProgressApi {
         settle(player);
     }
 
-    private synchronized void restore(PlayerId player) {
+    private void restore(PlayerId player) {
         syncSkills(player);
         syncQuests(player);
-        routineStates.computeIfAbsent(player, routineStore::load);
+        synchronized (this) {
+            routineStates.computeIfAbsent(player, routineStore::load);
+        }
     }
 
     /** Drops what is kept in memory for a player who left. */
@@ -522,12 +535,22 @@ public final class ProgressService implements ProgressApi {
         questStore.save(player, next);
     }
 
+    // Never with our lock held: giving powers takes the abilities' locks and runs other mods' effects. Without
+    // the lock an older state can be given last, so it is given again until nothing changed meanwhile.
     private void syncSkills(PlayerId player) {
+        SkillTree.State seen;
+        do {
+            seen = skills(player);
+            giveSkills(player, seen);
+        } while (skills.getOrDefault(player, seen) != seen);
+    }
+
+    private void giveSkills(PlayerId player, SkillTree.State state) {
         List<Contribution> gives = new ArrayList<>();
         for (SkillTree tree : trees()) {
             for (SkillTree.Node node : tree.nodes()) {
                 // Every rank bought gives the node's gifts once more.
-                for (int rank = tree.rank(skills(player), node.id()); rank > 0; rank--) {
+                for (int rank = tree.rank(state, node.id()); rank > 0; rank--) {
                     gives.addAll(node.gives());
                 }
             }
@@ -536,9 +559,17 @@ public final class ProgressService implements ProgressApi {
     }
 
     private void syncQuests(PlayerId player) {
+        Quest.State seen;
+        do {
+            seen = quests(player);
+            giveQuests(player, seen);
+        } while (questStates.getOrDefault(player, seen) != seen);
+    }
+
+    private void giveQuests(PlayerId player, Quest.State state) {
         List<Contribution> gives = new ArrayList<>();
         for (Quest quest : registeredQuests()) {
-            if (quests(player).claimed().contains(quest.id())) {
+            if (state.claimed().contains(quest.id())) {
                 gives.addAll(quest.gives());
             }
         }

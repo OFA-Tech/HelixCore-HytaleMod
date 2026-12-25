@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.ability;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -219,8 +220,13 @@ public final class AbilityService implements AbilitiesApi {
     public Result<Ability> grant(PlayerId player, String abilityId) {
         return known(abilityId).map(ability -> {
             Session session = session(player);
-            synchronized (session) {
-                change(player, session, session.saved.withGranted(ability.id()));
+            List<Runnable> after = new ArrayList<>();
+            try {
+                synchronized (session) {
+                    change(player, session, session.saved.withGranted(ability.id()), after);
+                }
+            } finally {
+                after.forEach(Runnable::run);
             }
             return ability;
         });
@@ -229,13 +235,18 @@ public final class AbilityService implements AbilitiesApi {
     @Override
     public void revoke(PlayerId player, String abilityId) {
         Session session = session(player);
-        synchronized (session) {
-            if (!session.saved.granted().contains(abilityId)) {
-                return;
+        List<Runnable> after = new ArrayList<>();
+        try {
+            synchronized (session) {
+                if (!session.saved.granted().contains(abilityId)) {
+                    return;
+                }
+                Set<String> before = session.owned();
+                session.saved = session.saved.withGrant(abilityId, false);
+                lose(player, session, before, after);
             }
-            Set<String> before = session.owned();
-            session.saved = session.saved.withGrant(abilityId, false);
-            lose(player, session, before);
+        } finally {
+            after.forEach(Runnable::run);
         }
     }
 
@@ -250,14 +261,19 @@ public final class AbilityService implements AbilitiesApi {
      */
     public void setSource(PlayerId player, String source, Set<String> abilityIds) {
         Session session = session(player);
-        synchronized (session) {
-            Set<String> before = session.owned();
-            if (abilityIds.isEmpty()) {
-                session.sourced.remove(source);
-            } else {
-                session.sourced.put(source, Set.copyOf(abilityIds));
+        List<Runnable> after = new ArrayList<>();
+        try {
+            synchronized (session) {
+                Set<String> before = session.owned();
+                if (abilityIds.isEmpty()) {
+                    session.sourced.remove(source);
+                } else {
+                    session.sourced.put(source, Set.copyOf(abilityIds));
+                }
+                lose(player, session, before, after);
             }
-            lose(player, session, before);
+        } finally {
+            after.forEach(Runnable::run);
         }
     }
 
@@ -297,75 +313,81 @@ public final class AbilityService implements AbilitiesApi {
         Instant now;
         Function<AbilityInstance, Result<AbilityUse>> attempt;
         Cost due;
-        synchronized (session) {
-            if (!session.owns(ability.id())) {
-                return Result.failure(notOwned(ability));
-            }
-            if (session.paying) {
-                return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
-            }
-            if (!session.saved.instance(ability.id()).toggled()) {
-                for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
-                    Optional<String> reason = check.apply(player, ability);
-                    if (reason.isPresent()) {
-                        session.inputs = List.of();
-                        session.charging.remove(ability.id());
-                        return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
+        List<Runnable> after = new ArrayList<>();
+        try {
+            synchronized (session) {
+                if (!session.owns(ability.id())) {
+                    return Result.failure(notOwned(ability));
+                }
+                if (session.paying) {
+                    return Result.failure(Error.conflict("Ability.Busy", "Your last ability is still being used."));
+                }
+                if (!session.saved.instance(ability.id()).toggled()) {
+                    for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
+                        Optional<String> reason = check.apply(player, ability);
+                        if (reason.isPresent()) {
+                            session.inputs = List.of();
+                            session.charging.remove(ability.id());
+                            return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
+                        }
                     }
                 }
-            }
-            now = clock.instant();
-            Optional<Cost> cost = ability.cost();
-            boolean charges = ability.activation() == Activation.CHARGE;
-            double charged = 0;
-            int tier = 0;
-            if (charges) {
-                AbilityInstance before = session.saved.instance(ability.id());
-                Instant since = session.charging.remove(ability.id());
-                if (since == null) {
-                    if (now.isBefore(before.cooldownUntil())) {
-                        session.inputs = List.of();
-                        return Result.failure(Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
-                    }
-                    // The first press only starts the charge: nothing is spent and nothing counts as used yet.
-                    session.charging.put(ability.id(), now);
-                    AbilityUse started = new AbilityUse(before, AbilityUse.Kind.CHARGING, Optional.empty());
-                    listeners.forEach(listener -> listener.accept(player));
-                    ability.onUse(player, started);
-                    return Result.success(started);
-                }
-                Charge charge = ability.charge();
-                charged = Duration.between(since, now).toMillis() / 1000.0;
-                String failed = charge.cancelAfter() > 0 && charged > charge.cancelAfter()
-                        ? "Ability.ChargeLost"
-                        : charged < charge.fizzleBefore() ? "Ability.ChargeTooShort" : null;
-                if (failed != null) {
-                    session.inputs = List.of();
-                    listeners.forEach(listener -> listener.accept(player));
-                    return Result.failure(Error.conflict(
-                            failed,
-                            ability.displayName()
-                                    + (failed.endsWith("Lost") ? " was held too long." : " was let go too soon.")));
-                }
-                tier = charge.tier(charged);
-                double times = charge.tiers().get(tier).costTimes();
-                cost = cost.map(base -> new Cost(base.resource(), base.amount() * times));
-            }
-            attempt = priced(ability, now, cost, charges, charged, tier);
-            Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
-            if (!result.isSuccess()) {
-                // A refused press is not an input, so it cannot complete or continue a combo.
-                session.inputs = List.of();
+                now = clock.instant();
+                Optional<Cost> cost = ability.cost();
+                boolean charges = ability.activation() == Activation.CHARGE;
+                double charged = 0;
+                int tier = 0;
                 if (charges) {
-                    listeners.forEach(listener -> listener.accept(player));
+                    AbilityInstance before = session.saved.instance(ability.id());
+                    Instant since = session.charging.remove(ability.id());
+                    if (since == null) {
+                        if (now.isBefore(before.cooldownUntil())) {
+                            session.inputs = List.of();
+                            return Result.failure(
+                                    Error.conflict("Ability.OnCooldown", ability.id() + " is on cooldown."));
+                        }
+                        // The first press only starts the charge: nothing is spent and nothing counts as used yet.
+                        session.charging.put(ability.id(), now);
+                        AbilityUse started = new AbilityUse(before, AbilityUse.Kind.CHARGING, Optional.empty());
+                        after.add(() -> changed(player));
+                        after.add(() -> ability.onUse(player, started));
+                        return Result.success(started);
+                    }
+                    Charge charge = ability.charge();
+                    charged = Duration.between(since, now).toMillis() / 1000.0;
+                    String failed = charge.cancelAfter() > 0 && charged > charge.cancelAfter()
+                            ? "Ability.ChargeLost"
+                            : charged < charge.fizzleBefore() ? "Ability.ChargeTooShort" : null;
+                    if (failed != null) {
+                        session.inputs = List.of();
+                        after.add(() -> changed(player));
+                        return Result.failure(Error.conflict(
+                                failed,
+                                ability.displayName()
+                                        + (failed.endsWith("Lost") ? " was held too long." : " was let go too soon.")));
+                    }
+                    tier = charge.tier(charged);
+                    double times = charge.tiers().get(tier).costTimes();
+                    cost = cost.map(base -> new Cost(base.resource(), base.amount() * times));
                 }
-                return result;
+                attempt = priced(ability, now, cost, charges, charged, tier);
+                Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
+                if (!result.isSuccess()) {
+                    // A refused press is not an input, so it cannot complete or continue a combo.
+                    session.inputs = List.of();
+                    if (charges) {
+                        after.add(() -> changed(player));
+                    }
+                    return result;
+                }
+                if (result.value().spent().isEmpty() && items.isEmpty()) {
+                    return used(player, session, ability, result.value(), now, after);
+                }
+                due = result.value().spent().orElse(null);
+                session.paying = true;
             }
-            if (result.value().spent().isEmpty() && items.isEmpty()) {
-                return used(player, session, ability, result.value(), now);
-            }
-            due = result.value().spent().orElse(null);
-            session.paying = true;
+        } finally {
+            after.forEach(Runnable::run);
         }
         // Without the lock: the charge waits for the player's world, and that world may want this session.
         boolean paid = false;
@@ -385,27 +407,32 @@ public final class AbilityService implements AbilitiesApi {
                 }
             }
         }
-        synchronized (session) {
-            session.paying = false;
-            if (!paid) {
-                // The charge itself decides: there is no asking first, which could be out of date.
-                session.inputs = List.of();
-                listeners.forEach(listener -> listener.accept(player));
-                return Result.failure(Error.conflict(
-                        "Ability.NotEnoughEnergy",
-                        ability.id() + " needs " + due.amount() + " " + due.resource() + "."));
-            }
-            if (!taken) {
-                session.inputs = List.of();
-                listeners.forEach(listener -> listener.accept(player));
-            }
-            // Read again: what changed meanwhile, such as the mode, is kept.
-            if (taken && sessions.get(player) == session && session.owns(ability.id())) {
-                Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
-                if (result.isSuccess()) {
-                    return used(player, session, ability, result.value(), now);
+        List<Runnable> later = new ArrayList<>();
+        try {
+            synchronized (session) {
+                session.paying = false;
+                if (!paid) {
+                    // The charge itself decides: there is no asking first, which could be out of date.
+                    session.inputs = List.of();
+                    later.add(() -> changed(player));
+                    return Result.failure(Error.conflict(
+                            "Ability.NotEnoughEnergy",
+                            ability.id() + " needs " + due.amount() + " " + due.resource() + "."));
+                }
+                if (!taken) {
+                    session.inputs = List.of();
+                    later.add(() -> changed(player));
+                }
+                // Read again: what changed meanwhile, such as the mode, is kept.
+                if (taken && sessions.get(player) == session && session.owns(ability.id())) {
+                    Result<AbilityUse> result = attempt.apply(session.saved.instance(ability.id()));
+                    if (result.isSuccess()) {
+                        return used(player, session, ability, result.value(), now, later);
+                    }
                 }
             }
+        } finally {
+            later.forEach(Runnable::run);
         }
         giveBack(player, ability, due, taken ? items : List.of());
         if (!taken) {
@@ -441,20 +468,24 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     // With the session's lock held.
-    private Result<AbilityUse> used(PlayerId player, Session session, Ability ability, AbilityUse use, Instant now) {
+    private Result<AbilityUse> used(
+            PlayerId player, Session session, Ability ability, AbilityUse use, Instant now, List<Runnable> after) {
         change(
                 player,
                 session,
-                session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)));
-        try {
-            ability.onUse(player, use);
-        } catch (RuntimeException | LinkageError e) {
-            // Its cost stays paid: part of the effect may already have happened.
-            log.accept(ability.id() + " failed while " + player.value() + " used it: " + e.getMessage());
-        }
+                session.saved.withInstance(ability.id(), hastened(player, ability, use.instance(), now)),
+                after);
+        after.add(() -> {
+            try {
+                ability.onUse(player, use);
+            } catch (RuntimeException | LinkageError e) {
+                // Its cost stays paid: part of the effect may already have happened.
+                log.accept(ability.id() + " failed while " + player.value() + " used it: " + e.getMessage());
+            }
+        });
         if (use.kind() != AbilityUse.Kind.TOGGLED_OFF) {
-            signal(player, "ability:" + ability.id());
-            combo(player, session, new InputRecord(ability.id(), now));
+            after.add(() -> signal(player, "ability:" + ability.id()));
+            combo(player, session, new InputRecord(ability.id(), now), after);
         }
         return Result.success(use);
     }
@@ -525,19 +556,24 @@ public final class AbilityService implements AbilitiesApi {
     public Result<String> nextMode(PlayerId player, String abilityId) {
         return known(abilityId).flatMap(ability -> {
             Session session = session(player);
-            synchronized (session) {
-                if (!session.owns(ability.id())) {
-                    return Result.failure(notOwned(ability));
+            List<Runnable> after = new ArrayList<>();
+            try {
+                synchronized (session) {
+                    if (!session.owns(ability.id())) {
+                        return Result.failure(notOwned(ability));
+                    }
+                    List<String> modes = ability.modes();
+                    if (modes.isEmpty()) {
+                        return Result.failure(
+                                Error.conflict("Ability.NoModes", ability.displayName() + " has only one mode."));
+                    }
+                    AbilityInstance instance = session.saved.instance(ability.id());
+                    String next = modes.get((modes.indexOf(ability.mode(instance)) + 1) % modes.size());
+                    change(player, session, session.saved.withInstance(ability.id(), instance.withMode(next)), after);
+                    return Result.success(next);
                 }
-                List<String> modes = ability.modes();
-                if (modes.isEmpty()) {
-                    return Result.failure(
-                            Error.conflict("Ability.NoModes", ability.displayName() + " has only one mode."));
-                }
-                AbilityInstance instance = session.saved.instance(ability.id());
-                String next = modes.get((modes.indexOf(ability.mode(instance)) + 1) % modes.size());
-                change(player, session, session.saved.withInstance(ability.id(), instance.withMode(next)));
-                return Result.success(next);
+            } finally {
+                after.forEach(Runnable::run);
             }
         });
     }
@@ -554,12 +590,17 @@ public final class AbilityService implements AbilitiesApi {
         }
         return known(abilityId).flatMap(ability -> {
             Session session = session(player);
-            synchronized (session) {
-                if (!session.owns(ability.id())) {
-                    return Result.failure(notOwned(ability));
+            List<Runnable> after = new ArrayList<>();
+            try {
+                synchronized (session) {
+                    if (!session.owns(ability.id())) {
+                        return Result.failure(notOwned(ability));
+                    }
+                    change(player, session, session.saved.withSlot(slot, ability.id()), after);
+                    return Result.success(ability);
                 }
-                change(player, session, session.saved.withSlot(slot, ability.id()));
-                return Result.success(ability);
+            } finally {
+                after.forEach(Runnable::run);
             }
         });
     }
@@ -652,8 +693,13 @@ public final class AbilityService implements AbilitiesApi {
      */
     public void loadout(PlayerId player, String from, String to) {
         Session session = session(player);
-        synchronized (session) {
-            change(player, session, session.saved.withLoadout(from, to));
+        List<Runnable> after = new ArrayList<>();
+        try {
+            synchronized (session) {
+                change(player, session, session.saved.withLoadout(from, to), after);
+            }
+        } finally {
+            after.forEach(Runnable::run);
         }
     }
 
@@ -670,38 +716,49 @@ public final class AbilityService implements AbilitiesApi {
     @Override
     public void switchOff(PlayerId player, String abilityId) {
         Session session = session(player);
-        synchronized (session) {
-            AbilityInstance old = session.saved.instance(abilityId);
-            if (old.toggled()) {
-                change(
-                        player,
-                        session,
-                        session.saved.withInstance(
-                                abilityId,
-                                new AbilityInstance(
-                                        old.mastery(),
-                                        old.cooldownUntil(),
-                                        false,
-                                        old.mode(),
-                                        old.usesDay(),
-                                        old.uses())));
+        List<Runnable> after = new ArrayList<>();
+        try {
+            synchronized (session) {
+                AbilityInstance old = session.saved.instance(abilityId);
+                if (old.toggled()) {
+                    change(
+                            player,
+                            session,
+                            session.saved.withInstance(
+                                    abilityId,
+                                    new AbilityInstance(
+                                            old.mastery(),
+                                            old.cooldownUntil(),
+                                            false,
+                                            old.mode(),
+                                            old.usesDay(),
+                                            old.uses())),
+                            after);
+                }
             }
+        } finally {
+            after.forEach(Runnable::run);
         }
     }
 
     /** Ends every cooldown and daily count of a player's abilities, for testing. */
     public void refresh(PlayerId player) {
         Session session = session(player);
-        synchronized (session) {
-            PlayerAbilities next = session.saved;
-            for (Map.Entry<String, AbilityInstance> entry :
-                    session.saved.instances().entrySet()) {
-                AbilityInstance old = entry.getValue();
-                next = next.withInstance(
-                        entry.getKey(),
-                        new AbilityInstance(old.mastery(), Instant.MIN, old.toggled(), old.mode(), 0, 0));
+        List<Runnable> after = new ArrayList<>();
+        try {
+            synchronized (session) {
+                PlayerAbilities next = session.saved;
+                for (Map.Entry<String, AbilityInstance> entry :
+                        session.saved.instances().entrySet()) {
+                    AbilityInstance old = entry.getValue();
+                    next = next.withInstance(
+                            entry.getKey(),
+                            new AbilityInstance(old.mastery(), Instant.MIN, old.toggled(), old.mode(), 0, 0));
+                }
+                change(player, session, next, after);
             }
-            change(player, session, next);
+        } finally {
+            after.forEach(Runnable::run);
         }
     }
 
@@ -717,7 +774,7 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     /** Cleans up after grants were taken away: {@code before} is what the player owned until now. */
-    private void lose(PlayerId player, Session session, Set<String> before) {
+    private void lose(PlayerId player, Session session, Set<String> before, List<Runnable> after) {
         PlayerAbilities next = session.saved;
         Map<Ability, AbilityUse> turnedOff = new HashMap<>();
         for (String id : before) {
@@ -734,11 +791,11 @@ public final class AbilityService implements AbilitiesApi {
                 turnedOff.put(ability, off);
             }
         }
-        change(player, session, next);
-        turnedOff.forEach((ability, off) -> ability.onUse(player, off));
+        change(player, session, next, after);
+        turnedOff.forEach((ability, off) -> after.add(() -> ability.onUse(player, off)));
     }
 
-    private void combo(PlayerId player, Session session, InputRecord input) {
+    private void combo(PlayerId player, Session session, InputRecord input, List<Runnable> after) {
         session.inputs = ComboMatcher.remember(session.inputs, input, REMEMBERED_INPUTS);
         List<Combo> possible = combos.values().stream()
                 .filter(combo -> combo.steps().stream().allMatch(step -> session.owns(step.input())))
@@ -751,10 +808,10 @@ public final class AbilityService implements AbilitiesApi {
         if (!ComboMatcher.extendable(match.get().combo(), possible)) {
             session.inputs = List.of();
         }
-        signal(player, "combo:" + match.get().combo().id());
+        after.add(() -> signal(player, "combo:" + match.get().combo().id()));
         Ability result = abilities.get(match.get().combo().result());
         if (result != null) {
-            result.onCombo(player, match.get());
+            after.add(() -> result.onCombo(player, match.get()));
         }
     }
 
@@ -773,10 +830,16 @@ public final class AbilityService implements AbilitiesApi {
         return sessions.computeIfAbsent(Guard.notNull(player, "player"), id -> new Session(store.load(id)));
     }
 
-    private void change(PlayerId player, Session session, PlayerAbilities next) {
+    // With the session's lock held. What is queued in `after` runs once it is let go: listeners, abilities and
+    // signals reach other services and mods, and those may hold a lock of their own while asking for this one.
+    private void change(PlayerId player, Session session, PlayerAbilities next, List<Runnable> after) {
         session.saved = next;
         session.ownedNow = session.owned();
         store.save(player, next);
+        after.add(() -> changed(player));
+    }
+
+    private void changed(PlayerId player) {
         listeners.forEach(listener -> listener.accept(player));
     }
 }
