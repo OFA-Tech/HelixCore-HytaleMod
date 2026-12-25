@@ -9,6 +9,7 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.TravelApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
@@ -26,6 +27,13 @@ public final class TravelService implements TravelApi {
     private final Energy energy;
     private final BiConsumer<PlayerId, String> signal;
     private final NeedService.Warnings notices;
+
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** @param log where a payment that could not be given back is written */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
+    }
 
     public TravelService(
             Tables tables,
@@ -138,7 +146,7 @@ public final class TravelService implements TravelApi {
         if (!traveller.send(player, waypoint)) {
             // Paid only for a journey that began.
             if (fee != null) {
-                energy.spend(player, fee.resource(), -fee.amount());
+                LostRefund.giveBack(energy, player, fee.resource(), fee.amount(), "a journey to " + waypointId, log);
             }
             return Result.failure(Error.conflict("Travel.Failed", "The way to " + waypoint.name() + " is closed."));
         }

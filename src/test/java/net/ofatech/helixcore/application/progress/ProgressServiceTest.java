@@ -323,7 +323,7 @@ class ProgressServiceTest {
             @Override
             public boolean spend(PlayerId player, String resource, double amount) {
                 locked.add(Thread.holdsLock(progress));
-                if (refuses[0]) {
+                if (refuses[0] || amount < 0 && gold[0] < 0) {
                     return false;
                 }
                 gold[0] -= amount;
@@ -364,5 +364,11 @@ class ProgressServiceTest {
         assertThat(gold[0]).isEqualTo(before);
         assertThat(progress.skills(ANA).bought()).noneMatch(key -> key.endsWith("node"));
         assertThat(locked).isNotEmpty().containsOnly(false);
+
+        java.util.List<String> log = new java.util.ArrayList<>();
+        progress.log(log::add);
+        gold[0] = -1;
+        progress.buy(ANA, "demo:paid", "node");
+        assertThat(log).anyMatch(line -> line.contains("could not be given back") && line.contains("gold"));
     }
 }

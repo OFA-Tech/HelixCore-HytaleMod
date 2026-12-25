@@ -426,6 +426,7 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "routines", Routine.State.class, Routine.State.EMPTY),
                 powers,
                 clock);
+        progress.log(line -> getLogger().at(Level.WARNING).log(line));
         progress.inventory(new HytaleItems(errors));
         SignalService signals = new SignalService(listeners, System::nanoTime, errors);
         progress.teller(signals::tell);
@@ -529,6 +530,7 @@ public final class Main extends JavaPlugin {
                 new HytaleItems(errors),
                 new JsonStateStore<>(data, "accessories", AccessorySlot.State.class, AccessorySlot.State.EMPTY),
                 powers);
+        equipment.log(line -> getLogger().at(Level.WARNING).log(line));
         equipment.upgrades(
                 new JsonStateStore<>(
                         data,
@@ -2004,6 +2006,7 @@ public final class Main extends JavaPlugin {
                 energies,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body));
+        travel.log(line -> getLogger().at(Level.WARNING).log(line));
         // A warp of the game (a teleporter somebody set down) is a place of its maker: theirs, their group's and
         // their guests'. shortcut: the maker must be online for the others, since the game keeps only a name.
         travel.owned(places::warps, (owner, player) -> {

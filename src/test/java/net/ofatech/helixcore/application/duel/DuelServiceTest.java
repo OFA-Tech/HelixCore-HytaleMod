@@ -119,7 +119,7 @@ class DuelServiceTest {
 
                     @Override
                     public boolean spend(PlayerId player, String resource, double amount) {
-                        if (amount > 0 && (coin[0] < amount || coin[1] > 0)) {
+                        if (amount > 0 && (coin[0] < amount || coin[1] > 0) || amount < 0 && coin[1] < 0) {
                             return false;
                         }
                         coin[0] -= amount;
@@ -151,5 +151,13 @@ class DuelServiceTest {
         coin[1] = 1;
         assertThat(travel.travel(ANA, "town").error().code()).isEqualTo("Travel.Fee");
         assertThat(sent).containsExactly("home", "town");
+
+        java.util.List<String> log = new java.util.ArrayList<>();
+        travel.log(log::add);
+        open[0] = false;
+        coin[0] = 60;
+        coin[1] = -1;
+        travel.travel(ANA, "town");
+        assertThat(log).singleElement().asString().contains(ANA.value().toString(), "50", "coin", "town");
     }
 }

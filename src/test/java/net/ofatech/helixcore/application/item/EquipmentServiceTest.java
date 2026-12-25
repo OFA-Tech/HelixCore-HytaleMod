@@ -239,6 +239,80 @@ class EquipmentServiceTest {
         hand = new Stored("Sword", "{}");
 
         assertThat(equipment.upgrade(ANA)).startsWith("Level 1 costs");
-        assertThat(levels.get(ANA).levels().getOrDefault("Sword", 0)).isZero();
+        assertThat(equipment.level(ANA, "Sword")).isZero();
+    }
+
+    @Test
+    void anUpgradeIsPaidBeforeItIsSavedAndALostRefundIsLogged() {
+        Map<PlayerId, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State> levels = new HashMap<>();
+        double[] coin = {100};
+        boolean[] stalled = {false};
+        boolean[] raced = {false};
+        List<Integer> savedWhenCharged = new ArrayList<>();
+        List<String> log = new ArrayList<>();
+        equipment.upgrades(
+                new StateStore<>() {
+                    @Override
+                    public net.ofatech.helixcore.domain.model.item.ItemUpgrade.State load(PlayerId player) {
+                        return levels.getOrDefault(
+                                player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, net.ofatech.helixcore.domain.model.item.ItemUpgrade.State state) {
+                        levels.put(player, state);
+                    }
+                },
+                new net.ofatech.helixcore.domain.ports.Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return coin[0];
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        if (amount < 0 && stalled[0]) {
+                            return false;
+                        }
+                        coin[0] -= amount;
+                        if (amount > 0) {
+                            savedWhenCharged.add(equipment.level(player, "Sword"));
+                            if (raced[0]) {
+                                raced[0] = false;
+                                levels.put(
+                                        player,
+                                        net.ofatech.helixcore.domain.model.item.ItemUpgrade.State.EMPTY.with(
+                                                "Sword", 2));
+                            }
+                        }
+                        return true;
+                    }
+                });
+        equipment.log(log::add);
+        equipment.register(
+                "demo",
+                0,
+                new net.ofatech.helixcore.domain.model.item.ItemUpgrade(
+                        "Sword",
+                        3,
+                        Optional.of(new net.ofatech.helixcore.domain.model.ability.Cost("coin", 5)),
+                        List.of(),
+                        List.of()));
+        hand = new Stored("Sword", "{}");
+        raced[0] = true;
+
+        assertThat(equipment.upgrade(ANA)).isEqualTo("Sword is being worked on.");
+        assertThat(savedWhenCharged).containsExactly(0);
+        assertThat(equipment.level(ANA, "Sword"))
+                .as("what changed meanwhile stays")
+                .isEqualTo(2);
+        assertThat(coin[0]).isEqualTo(100);
+        assertThat(log).isEmpty();
+
+        raced[0] = true;
+        stalled[0] = true;
+        levels.clear();
+        equipment.upgrade(ANA);
+        assertThat(log).singleElement().asString().contains(ANA.value().toString(), "5.0", "coin", "Sword");
     }
 }

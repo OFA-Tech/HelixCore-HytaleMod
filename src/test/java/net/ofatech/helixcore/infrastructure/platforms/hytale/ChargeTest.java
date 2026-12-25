@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 
 class ChargeTest {
 
+    private static final net.ofatech.controlcore.domain.model.PlayerId ANA =
+            net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID());
     private final List<String> logged = new ArrayList<>();
     private final Charge charge = new Charge(logged::add);
 
@@ -19,7 +21,7 @@ class ChargeTest {
         Queue<Object> left = new ArrayDeque<>(Arrays.stream(answers)
                 .map(answer -> answer == null ? (Object) "gone" : answer)
                 .toList());
-        return charge.take(() -> left.remove() instanceof Boolean answer ? answer : null);
+        return charge.take(ANA, () -> left.remove() instanceof Boolean answer ? answer : null);
     }
 
     @Test
@@ -40,6 +42,12 @@ class ChargeTest {
         assertThat(attempts(null, null)).isFalse();
 
         assertThat(logged).hasSize(1);
+
+        charge.take(net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID()), () -> null);
+        assertThat(logged).as("another player").hasSize(2);
+        assertThat(attempts(true)).isTrue();
+        attempts(null, null);
+        assertThat(logged).as("a new stall").hasSize(3);
     }
 
     @Test

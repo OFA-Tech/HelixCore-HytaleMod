@@ -57,18 +57,20 @@ public final class HytaleEnergy implements Energy {
             return false;
         }
         // A world that does not get to it in time never does, so a no stays a no.
-        return charge.take(() -> HytalePlayers.ask(
+        return charge.take(
                 player,
-                (playerRef, entity, store, world) -> {
-                    EntityStatMap stats = store.getComponent(entity, EntityStatMap.getComponentType());
-                    EntityStatValue value = stats == null ? null : stats.get(stat);
-                    if (value == null || !Charge.covers(value.get(), (float) amount)) {
-                        return false;
-                    }
-                    stats.subtractStatValue(stat, (float) amount);
-                    return true;
-                },
-                (Boolean) null));
+                () -> HytalePlayers.ask(
+                        player,
+                        (playerRef, entity, store, world) -> {
+                            EntityStatMap stats = store.getComponent(entity, EntityStatMap.getComponentType());
+                            EntityStatValue value = stats == null ? null : stats.get(stat);
+                            if (value == null || !Charge.covers(value.get(), (float) amount)) {
+                                return false;
+                            }
+                            stats.subtractStatValue(stat, (float) amount);
+                            return true;
+                        },
+                        (Boolean) null));
     }
 
     private static Ref<EntityStore> ref(PlayerId player) {

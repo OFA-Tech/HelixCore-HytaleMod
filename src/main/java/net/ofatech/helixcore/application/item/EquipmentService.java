@@ -19,6 +19,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ItemsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
@@ -100,38 +101,48 @@ public final class EquipmentService implements ItemsApi {
                 return "Level " + next + " needs " + cost.count() * next + " " + cost.itemId() + ".";
             }
         }
-        synchronized (this) {
-            // Two presses at once: only the first finds the level it counted from.
-            if (level(player, itemId) != next - 1) {
-                return itemId + " is being worked on.";
-            }
-            levels.save(player, levels.load(player).with(itemId, next));
-            // What the item gives changed without the item changing: look again from nothing.
-            seen.remove(player);
-        }
-        // Paid before anything is taken: the charge itself decides.
+        // Paid before the level is kept: a crash in between costs the price and never gives the level for free.
         var price = upgrade.price().orElse(null);
-        boolean paid = price == null || energy.spend(player, price.resource(), price.amount() * next);
-        boolean taken = paid;
-        for (var cost : upgrade.items().stream().filter(item -> paid).toList()) {
-            taken &= items.take(player, cost.itemId(), cost.count() * next);
+        double due = price == null ? 0 : price.amount() * next;
+        if (price != null && !energy.spend(player, price.resource(), due)) {
+            return "Level " + next + " costs " + (long) due + " " + price.resource() + ".";
         }
-        if (!taken) {
+        List<net.ofatech.helixcore.domain.model.ability.ItemCost> wanted = upgrade.items().stream()
+                .map(cost ->
+                        new net.ofatech.helixcore.domain.model.ability.ItemCost(cost.itemId(), cost.count() * next))
+                .toList();
+        boolean taken = wanted.isEmpty() || items.takeAll(player, wanted);
+        boolean raced = false;
+        if (taken) {
             synchronized (this) {
-                levels.save(player, levels.load(player).with(itemId, next - 1));
-                seen.remove(player);
+                // Two presses at once: only the first finds the level it counted from.
+                raced = level(player, itemId) != next - 1;
+                if (!raced) {
+                    levels.save(player, levels.load(player).with(itemId, next));
+                    // What the item gives changed without the item changing: look again from nothing.
+                    seen.remove(player);
+                }
             }
-            refresh(player);
-            if (!paid) {
-                return "Level " + next + " costs " + (long) (price.amount() * next) + " " + price.resource() + ".";
-            }
+        }
+        if (!taken || raced) {
             if (price != null) {
-                energy.spend(player, price.resource(), -price.amount() * next);
+                LostRefund.giveBack(energy, player, price.resource(), due, "level " + next + " of " + itemId, log);
             }
-            return "The items for level " + next + " could not be taken.";
+            if (raced && !wanted.isEmpty() && !items.giveAll(player, wanted)) {
+                log.accept(player.value() + " lost " + wanted + ", taken for level " + next + " of " + itemId
+                        + ", which was not given.");
+            }
+            return raced ? itemId + " is being worked on." : "The items for level " + next + " could not be taken.";
         }
         refresh(player);
         return itemId + " is now level " + next + ".";
+    }
+
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** @param log where a payment that could not be given back is written */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
     }
 
     public EquipmentService(Tables tables, PlayerItems items, StateStore<AccessorySlot.State> store, PowersApi powers) {

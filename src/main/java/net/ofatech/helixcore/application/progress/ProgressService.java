@@ -19,6 +19,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.api.ProgressApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.LostRefund;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -78,6 +79,13 @@ public final class ProgressService implements ProgressApi {
     }
 
     /** Progress without repeating quests kept between sessions; for tests and simple setups. */
+    private volatile java.util.function.Consumer<String> log = line -> {};
+
+    /** @param log where a payment that could not be given back is written */
+    public void log(java.util.function.Consumer<String> log) {
+        this.log = log;
+    }
+
     public ProgressService(
             Tables tables,
             StateStore<SkillTree.State> skillStore,
@@ -323,10 +331,11 @@ public final class ProgressService implements ProgressApi {
         } finally {
             if (!kept) {
                 if (paid && price != null) {
-                    wallet.spend(player, price.resource(), -price.amount());
+                    LostRefund.giveBack(wallet, player, price.resource(), price.amount(), "the node " + nodeId, log);
                 }
-                if (taken && !items.isEmpty()) {
-                    inventory.giveAll(player, items);
+                if (taken && !items.isEmpty() && !inventory.giveAll(player, items)) {
+                    log.accept(player.value() + " lost " + items + ", taken for the node " + nodeId
+                            + ", which was not bought.");
                 }
             }
             synchronized (this) {
