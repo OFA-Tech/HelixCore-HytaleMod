@@ -17,7 +17,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-mode <ability>` | Switches one of your abilities to its next mode |
 | `/hx-construct-save <name> <size>` | Saves the shape of what is built in front of you as a construct (size 1 to 9) |
 | `/hx-construct-choose <name>` | Chooses the construct your construct power builds |
-| `/hx-construct-delete <name>` | Deletes one of your saved constructs |
+| `/hx-construct-delete <name>` | Deletes one of your saved constructs. Use it twice within 30 seconds |
 | `/hx-wheel` | Opens the wheel of all your powers |
 | `/hx-hub` | Opens your character page: level, skills, quests, shop, group and summons |
 | `/hx-status` | Shows your species, traits and energies |
@@ -77,7 +77,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-bonds` | Lists your bonds and how old each is |
 | `/hx-bond <player> <kind>` | Offers a player a bond |
 | `/hx-bond-accept` | Accepts the bond you were offered |
-| `/hx-bond-break <player> <kind>` | Ends a bond |
+| `/hx-bond-break <player> <kind>` | Ends a bond. Use it twice within 30 seconds |
 
 ### Duels
 
@@ -173,8 +173,8 @@ With several groups, these commands act on the group you selected; that is your 
 | `/hx-faction-invite <player> <name> [--group=<name>]` | Asks that player's main group to join your faction, or to found one with that name |
 | `/hx-faction-accept <player> [--group=<name>]` | Accepts their offer; says what ends and asks again |
 | `/hx-faction-leave` | Takes your selected group out of its faction; asks again |
-| `/hx-faction-remove <group>` | Removes a group, for the leading group |
-| `/hx-faction-lead <group>` | Hands the lead to another group |
+| `/hx-faction-remove <group>` | Removes a group, for the leading group. Use it twice within 30 seconds |
+| `/hx-faction-lead <group>` | Hands the lead to another group. Use it twice within 30 seconds |
 | `/hx-faction-end <faction>` | Admins: ends a faction; says which wars end and asks again |
 | `/hx-group-leave` | Leaves the selected group; use it again within 30 seconds to do it |
 | `/hx-group-why <player>` | Tells which rule decides whether you and that player can hurt each other |
@@ -185,11 +185,11 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 |---|---|
 | `/hx-group-approve <player>` | Lets a player who asked join |
 | `/hx-group-open <on\|off>` | Lets players ask to join with exactly `on`; any other word stops it |
-| `/hx-group-kick <player>` | Removes a member |
-| `/hx-group-exile <player>` | Removes a member and bars them for a week |
+| `/hx-group-kick <player>` | Removes a member. Use it twice within 30 seconds |
+| `/hx-group-exile <player>` | Removes a member and bars them for a week. Use it twice within 30 seconds |
 | `/hx-group-promote <player>` | Moves a member one rank up |
 | `/hx-group-demote <player>` | Moves a member one rank down |
-| `/hx-group-transfer <player>` | Hands the group to a member |
+| `/hx-group-transfer <player>` | Hands the group to a member. Use it twice within 30 seconds |
 | `/hx-group-ally <player>` | Accepts the alliance one of that player's groups offered yours; without an offer, offers one to their main group. Add `--group=<name>` for another of their groups, or to choose between several offers |
 | `/hx-group-unally <player>` | Ends an alliance with that player's main group, or takes your offer back; use it again within 30 seconds to do it; also takes `--group=<name>` |
 | `/hx-group-partner <player>` | Accepts the partnership one of that player's groups offered yours, or offers one. This and the next four take `--group=<name>` too |
@@ -208,8 +208,8 @@ For the group's owner, and for ranks the group's type trusts with it (see [Group
 | `/hx-contract-fighters <player> <target> <count> <payment> <days>` | Hires that group to defeat so many members of the target player's main group. `--deposit=ITEM:COUNT` is what they leave |
 | `/hx-contracts` | Lists your group's contracts, each with a number, and what each still needs |
 | `/hx-contract-sign <number>` | Shows the whole contract; the same command again within 30 seconds signs it |
-| `/hx-contract-withdraw <number>` | Takes back or turns down a contract that not both groups signed |
-| `/hx-contract-cancel <number>` | Asks to cancel a signed contract, or agrees to it |
+| `/hx-contract-withdraw <number>` | Takes back or turns down a contract that not both groups signed. Use it twice within 30 seconds |
+| `/hx-contract-cancel <number>` | Asks to cancel a signed contract, or agrees to it. Use it twice within 30 seconds |
 | `/hx-contract-handin <number>` | Hands in the stack in your hand |
 | `/hx-contract-collect` | Gives you what waits for your group, then what waits for you |
 
@@ -219,9 +219,9 @@ For admins (`ofatech.helixcore.admin`):
 |---|---|
 | `/hx-group-main-for <player> <group>` | Makes one of that player's groups their main one, at any time |
 | `/hx-wars` | Lists every war between groups, each with a number |
-| `/hx-war-end <number>` | Ends the war with that number in the list you were last shown |
+| `/hx-war-end <number>` | Ends the war with that number in the list you were last shown. Use it twice within 30 seconds |
 | `/hx-contracts-all` | Lists every open contract, each with a number |
-| `/hx-contract-end <number>` | Cancels that contract; everything goes back to who handed it in |
+| `/hx-contract-end <number>` | Cancels that contract; everything goes back to who handed it in. Use it twice within 30 seconds |
 | `/hx-item-moves` | Lists the item moves of contracts that are not finished, and what each player's file says |
 | `/hx-item-settle <number> <moved\|not-moved>` | Says what the answer means; the same command again within 30 seconds settles the move |
 
@@ -234,7 +234,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | Command | Does |
 |---|---|
 | `/hx-grant <ability>` | Gives you an ability |
-| `/hx-revoke <ability>` | Takes an ability you were granted |
+| `/hx-revoke <ability>` | Takes an ability you were granted. Use it twice within 30 seconds |
 | `/hx-use <ability>` | Uses one of your abilities without a key |
 | `/hx-trait <trait> <value>` | Gives you a trait bonus until you leave; 0 takes it away |
 | `/hx-form <form>` | Puts you in a form; `none` ends it |
@@ -252,23 +252,23 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-cure <affliction>` | Cures one of your afflictions |
 | `/hx-weapon-xp <weapon> <amount>` | Gives one of your weapons experience |
 | `/hx-reveal <tree> <node>` | Shows you a hidden node of a skill tree |
-| `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points |
+| `/hx-respec <tree>` | Takes back the nodes you bought in a skill tree and returns their points. Use it twice within 30 seconds |
 | `/hx-unique-claim <power>` | Makes you the holder of a one-holder power |
-| `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it |
+| `/hx-unique-release <power>` | Takes a one-holder power from whoever holds it. Use it twice within 30 seconds |
 | `/hx-flag <name> <on or off>` | `off` clears a flag of the server; any other word sets it |
 | `/hx-discover <place>` | Marks a place as found by you |
 | `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
 | `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
 | `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
-| `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now, and ends that player's rivals. Takes an online player's name, or a player id for someone offline |
+| `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now, and ends that player's rivals. Takes an online player's name, or a player id for someone offline. Use it twice within 30 seconds |
 | `/hx-encounters` | Lists the encounters you can start and, with numbers, the ones that run. This and the next two need `ofatech.helixcore.encounters` instead |
 | `/hx-encounter-start <encounter>` | Starts an encounter where you stand |
 | `/hx-encounter-stop <number>` | Stops the encounter with that number in the list you were last shown, and removes the creatures it spawned |
 | `/hx-rivals` | Lists every rival with a number. This and the next three need `ofatech.helixcore.rivals` instead |
 | `/hx-rival-send <number>` | Sends the rival with that number to its player now |
-| `/hx-rival-end <number>` | Ends the rival with that number for good |
-| `/hx-rivals-forget <player>` | Ends every rival of a player. Takes an online player's name, or a player id for someone offline |
+| `/hx-rival-end <number>` | Ends the rival with that number for good. Use it twice within 30 seconds |
+| `/hx-rivals-forget <player>` | Ends every rival of a player. Takes an online player's name, or a player id for someone offline. Use it twice within 30 seconds |
 | `/hx-theme <look>` | Sets the look of the HUD and pages: grimoire, bloodmoon or tensura |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |

@@ -2586,7 +2586,7 @@ public final class HubTabs {
                                         .map(reached -> reached.name())
                                         .orElse(""))
                                 .orElse("");
-                        cards.add(Card.press(
+                        cards.add(new Card(
                                 Suit.BLUE,
                                 names.apply(other),
                                 say(
@@ -2600,8 +2600,11 @@ public final class HubTabs {
                                                         days)),
                                 stage,
                                 Mark.PLAIN,
+                                "",
                                 say(player, Text.key("helixcore.hub.end", "End")),
-                                "end|" + other + "|" + bond.kind()));
+                                "end|" + other + "|" + bond.kind(),
+                                true,
+                                bond.kind()));
                     }
                     return new Page(
                             say(player, Text.key("helixcore.hub.bonds", "Bonds")),

@@ -217,6 +217,11 @@ public final class Main extends JavaPlugin {
     private net.ofatech.helixcore.application.group.GroupService groupsAtStop;
     private RivalService rivalsAtStop;
     private BondService bondsAtStop;
+    private final net.ofatech.helixcore.application.Irreversible irreversible =
+            new net.ofatech.helixcore.application.Irreversible(
+                    new net.ofatech.helixcore.application.Confirmations(java.time.Clock.systemUTC()),
+                    HytalePlayers::words,
+                    player -> groupsAtStop == null ? "" : groupsAtStop.selectedId(player));
     private SummonService summonsAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
@@ -3158,8 +3163,8 @@ public final class Main extends JavaPlugin {
                             : Refusals.said(player, entered.error());
                 }));
         new HelixCommands(abilities, powers, energies, genetics, progress, HytalePlayers::byName)
-                .register((name, description, permission, arguments, handler) ->
-                        register(new HxCommand(name, description, permission, arguments, handler)));
+                .register((name, description, permission, arguments, handler) -> register(new HxCommand(
+                        name, description, permission, arguments, irreversible.guard(name, handler)::apply)));
 
         AtomicReference<PacksApi> packsLater = new AtomicReference<>();
         var calendar = new net.ofatech.helixcore.application.world.CalendarService();
@@ -3718,7 +3723,7 @@ public final class Main extends JavaPlugin {
             String permission,
             java.util.List<String> arguments,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
-        register(new HxCommand(name, description, permission, arguments, handler::apply));
+        register(new HxCommand(name, description, permission, arguments, irreversible.guard(name, handler)::apply));
     }
 
     private static PlayerId byNameOrId(String player) {
