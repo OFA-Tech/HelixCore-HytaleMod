@@ -22,6 +22,7 @@ import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.RivalsApi.What;
+import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.rival.RivalService.Blow;
 import net.ofatech.helixcore.application.rival.RivalService.Stance;
@@ -69,6 +70,8 @@ class RivalVisitTest {
     private final List<Map<String, String>> looks = new ArrayList<>();
     private final Set<UUID> loaded = new HashSet<>();
     private RivalService rivals;
+    private final List<String> locked = new ArrayList<>();
+    private Runnable meanwhile = () -> {};
 
     @BeforeEach
     void start() {
@@ -145,11 +148,15 @@ class RivalVisitTest {
                     }
                 },
                 (player, actions) -> {
+                    Locks.note(locked, "reward");
                     assertThat(actions).isEqualTo(PRIZE);
                     paid.add(player);
                 },
                 () -> on,
-                (player, line) -> told.add(line),
+                (player, line) -> {
+                    Locks.note(locked, "notice");
+                    told.add(line);
+                },
                 (message, cause) -> errors.add(message),
                 new RandomGenerator() {
                     @Override
@@ -186,6 +193,8 @@ class RivalVisitTest {
 
             @Override
             public boolean appear(Rival rival, UUID body, String name, Map<String, String> look) {
+                Locks.note(locked, "appear");
+                meanwhile.run();
                 file.stream()
                         .filter(saved -> saved.id().equals(rival.id()))
                         .forEach(saved -> savedOnArrival.add(saved.state()));
@@ -213,7 +222,10 @@ class RivalVisitTest {
                 "Example_Role",
                 new RivalKind(
                         1, 2, List.of("Grak"), Map.of(), Map.of("Fire", new RivalKind.Art("Face", "Burn")), PRIZE));
-        made.onChange(change -> changes.add(change.what()));
+        made.onChange(change -> {
+            Locks.note(locked, "listener");
+            changes.add(change.what());
+        });
         return made;
     }
 
@@ -695,5 +707,31 @@ class RivalVisitTest {
         assertThat(rivals.all()).isEmpty();
         assertThat(file).isEmpty();
         assertThat(told).containsExactly("Grak gave up hunting you.");
+    }
+
+    @Test
+    void nothingLeavesTheServiceWithItsLockHeld() {
+        file = List.of(away(GRAK, ANA, 2));
+        rivals = service();
+        UUID body = arrived();
+        hit(body, ANA, false);
+        hit(body, ANA, true);
+        rivals.killed(BO, killer(new UUID(5, 5)));
+        rivals.all().forEach(rival -> rivals.end(rival.id()));
+
+        assertThat(changes).isNotEmpty();
+        assertThat(paid).isNotEmpty();
+        Locks.assertNone(locked);
+    }
+
+    @Test
+    void aPlayerWhoLeavesWhileItAppearsLeavesNoBodyBehind() {
+        meanwhile = () -> rivals.left(ANA);
+        tick();
+        pass(Duration.ofSeconds(60));
+
+        assertThat(grak().state()).isEqualTo(new State.Away());
+        assertThat(bodies).isEmpty();
+        assertThat(changes).doesNotContain(What.ARRIVED);
     }
 }

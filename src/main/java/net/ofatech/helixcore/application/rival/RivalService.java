@@ -29,6 +29,7 @@ import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.RivalsApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.rival.Killer;
@@ -159,19 +160,23 @@ public final class RivalService implements RivalsApi {
      *
      * @return the rival it became, already saved; only then may the creature be taken out of the world
      */
-    public synchronized Optional<Rival> killed(PlayerId player, Killer killer) {
-        Visit visit = visits.get(killer.body());
-        if (visit != null) {
-            if (visit.player.equals(player)) {
-                Rival before = rivals.get(visit.rival);
-                Rival won = before.won(clock.instant());
-                settle(won, before);
-                notices.accept(player, title(won) + " beat you again and grows stronger.");
-                tell(won, What.WON);
+    public Optional<Rival> killed(PlayerId player, Killer killer) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Visit visit = visits.get(killer.body());
+                if (visit != null) {
+                    if (visit.player.equals(player)) {
+                        Rival before = rivals.get(visit.rival);
+                        Rival won = before.won(clock.instant());
+                        settle(won, before);
+                        tellPlayer(player, title(won) + " beat you again and grows stronger.");
+                        tell(won, What.WON);
+                    }
+                    return Optional.empty();
+                }
+                return become(player, killer, true);
             }
-            return Optional.empty();
         }
-        return become(player, killer, true);
     }
 
     private synchronized Optional<Rival> become(PlayerId player, Killer killer, boolean roll) {
@@ -196,7 +201,7 @@ public final class RivalService implements RivalsApi {
             rivals.remove(made.id());
             return Optional.empty();
         }
-        notices.accept(player, made.name() + (roll ? " killed you and will remember it." : " is after you now."));
+        tellPlayer(player, made.name() + (roll ? " killed you and will remember it." : " is after you now."));
         tell(made, What.MADE);
         return Optional.of(made);
     }
@@ -302,27 +307,29 @@ public final class RivalService implements RivalsApi {
 
     private void look(PlayerId player) {
         boolean good = goodMoment(player);
-        synchronized (this) {
-            if (!on.getAsBoolean() || choices.load(player).refused()) {
-                return;
-            }
-            Instant now = clock.instant();
-            for (Rival rival : of(player)) {
-                if (rival.state() instanceof State.Away
-                        && !now.isBefore(rival.lastSeen().plus(FORGETS_AFTER))
-                        && end(rival.id())) {
-                    notices.accept(player, title(rival) + " gave up hunting you.");
-                }
-            }
-            if (!good || !room(player)) {
-                return;
-            }
-            for (Rival rival : of(player)) {
-                if (kind(rival.role()) != null
-                        && !now.isBefore(rival.lastSeen().plus(REST))
-                        && random.nextDouble() < RETURN_CHANCE) {
-                    warn(rival);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!on.getAsBoolean() || choices.load(player).refused()) {
                     return;
+                }
+                Instant now = clock.instant();
+                for (Rival rival : of(player)) {
+                    if (rival.state() instanceof State.Away
+                            && !now.isBefore(rival.lastSeen().plus(FORGETS_AFTER))
+                            && end(rival.id())) {
+                        tellPlayer(player, title(rival) + " gave up hunting you.");
+                    }
+                }
+                if (!good || !room(player)) {
+                    return;
+                }
+                for (Rival rival : of(player)) {
+                    if (kind(rival.role()) != null
+                            && !now.isBefore(rival.lastSeen().plus(REST))
+                            && random.nextDouble() < RETURN_CHANCE) {
+                        warn(rival);
+                        return;
+                    }
                 }
             }
         }
@@ -336,7 +343,7 @@ public final class RivalService implements RivalsApi {
     private void warn(Rival rival) {
         Rival coming = rival.coming(clock.instant().plus(WARNING));
         rivals.put(rival.id(), coming);
-        notices.accept(rival.player(), title(rival) + " has found your trail.");
+        tellPlayer(rival.player(), title(rival) + " has found your trail.");
         tell(coming, What.COMING);
     }
 
@@ -344,33 +351,58 @@ public final class RivalService implements RivalsApi {
         return rival.state() instanceof State.Coming || rival.state() instanceof State.Out;
     }
 
+    // The body appears with no lock held: that waits for the player's world, whose thread takes this lock.
     private void arrive(UUID id) {
         Rival warned = rivals.get(id);
         boolean good = warned != null && goodMoment(warned.player());
-        synchronized (this) {
-            Rival rival = rivals.get(id);
-            Instant now = clock.instant();
-            if (rival == null || !(rival.state() instanceof State.Coming coming) || now.isBefore(coming.arrives())) {
-                return;
-            }
-            RivalKind kind = kind(rival.role());
-            UUID body = UUID.randomUUID();
-            rivals.put(id, rival.out(body, facts.level(rival.player()), now));
-            // Saved before the body exists, so a restart can never leave a body nobody knows.
-            if (good && kind != null && store.save(all())) {
-                visits.put(body, new Visit(id, rival.player(), kind, now));
-                if (appears(rivals.get(id), kind, body)) {
-                    tell(rivals.get(id), What.ARRIVED);
+        UUID body = UUID.randomUUID();
+        Rival out;
+        RivalKind kind;
+        Visit visit;
+        Rival before;
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Rival rival = rivals.get(id);
+                Instant now = clock.instant();
+                if (rival == null
+                        || !(rival.state() instanceof State.Coming coming)
+                        || now.isBefore(coming.arrives())) {
                     return;
                 }
-                visits.remove(body);
-                world.remove(body);
-                rivals.put(id, rival.left(now));
-                store.save(all());
+                kind = kind(rival.role());
+                before = rival;
+                out = rival.out(body, facts.level(rival.player()), now);
+                rivals.put(id, out);
+                // Saved before the body exists, so a restart can never leave a body nobody knows.
+                if (!good || kind == null || !store.save(all())) {
+                    lost(rival, now);
+                    return;
+                }
+                visit = new Visit(id, rival.player(), kind, now);
+                visits.put(body, visit);
             }
-            rivals.put(id, rival.left(now));
-            notices.accept(rival.player(), title(rival) + " lost your trail.");
         }
+        boolean appeared = appears(out, kind, body);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (visits.get(body) != visit) {
+                    // Sent away or ended meanwhile, maybe before there was a body to take out.
+                    world.remove(body);
+                } else if (appeared) {
+                    tell(rivals.get(id), What.ARRIVED);
+                } else {
+                    visits.remove(body);
+                    world.remove(body);
+                    lost(before, clock.instant());
+                    store.save(all());
+                }
+            }
+        }
+    }
+
+    private void lost(Rival rival, Instant now) {
+        rivals.put(rival.id(), rival.left(now));
+        tellPlayer(rival.player(), title(rival) + " lost your trail.");
     }
 
     private boolean appears(Rival rival, RivalKind kind, UUID body) {
@@ -415,34 +447,38 @@ public final class RivalService implements RivalsApi {
      * @param deadly whether it would die of it
      * @return what must become of the blow
      */
-    public synchronized Blow hurt(UUID body, Optional<PlayerId> by, String cause, double amount, boolean deadly) {
-        Visit visit = visits.get(body);
-        if (visit == null) {
-            return Blow.TURNED;
+    public Blow hurt(UUID body, Optional<PlayerId> by, String cause, double amount, boolean deadly) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Visit visit = visits.get(body);
+                if (visit == null) {
+                    return Blow.TURNED;
+                }
+                Instant now = clock.instant();
+                Rival rival = rivals.get(visit.rival);
+                by.ifPresent(visit.attackers::add);
+                if (by.filter(visit.player::equals).isPresent()) {
+                    visit.lastFight = now;
+                    rival = rival.fought();
+                    rivals.put(rival.id(), rival);
+                }
+                visit.wounds.merge(cause, amount, Double::sum);
+                if (!deadly) {
+                    return Blow.LANDS;
+                }
+                Rival next = rival.struckDown(visit.kind.escapes(), visit.wounds, now);
+                if (next.state() instanceof State.Ended) {
+                    return defeated(rival, visit, body);
+                }
+                settle(next, rival);
+                boolean escaped = next.escapes() > rival.escapes();
+                tellPlayer(visit.player, title(next) + (escaped ? " got away and will remember this." : " went away."));
+                if (escaped) {
+                    tell(next, What.ESCAPED);
+                }
+                return Blow.TURNED;
+            }
         }
-        Instant now = clock.instant();
-        Rival rival = rivals.get(visit.rival);
-        by.ifPresent(visit.attackers::add);
-        if (by.filter(visit.player::equals).isPresent()) {
-            visit.lastFight = now;
-            rival = rival.fought();
-            rivals.put(rival.id(), rival);
-        }
-        visit.wounds.merge(cause, amount, Double::sum);
-        if (!deadly) {
-            return Blow.LANDS;
-        }
-        Rival next = rival.struckDown(visit.kind.escapes(), visit.wounds, now);
-        if (next.state() instanceof State.Ended) {
-            return defeated(rival, visit, body);
-        }
-        settle(next, rival);
-        boolean escaped = next.escapes() > rival.escapes();
-        notices.accept(visit.player, title(next) + (escaped ? " got away and will remember this." : " went away."));
-        if (escaped) {
-            tell(next, What.ESCAPED);
-        }
-        return Blow.TURNED;
     }
 
     // The end is saved before anyone is paid, so neither a failed save nor a restart can pay twice.
@@ -451,21 +487,23 @@ public final class RivalService implements RivalsApi {
             errors.accept(
                     "The rival " + rival.name() + " goes away instead of ending, and nobody is paid",
                     new IllegalStateException("Its end could not be saved"));
-            notices.accept(visit.player, title(rival) + " went away.");
+            tellPlayer(visit.player, title(rival) + " went away.");
             return Blow.TURNED;
         }
         visits.remove(body);
-        notices.accept(visit.player, title(rival) + " is dead for good.");
+        tellPlayer(visit.player, title(rival) + " is dead for good.");
         Set<PlayerId> paid = new HashSet<>(visit.attackers);
         paid.addAll(visit.healers);
-        for (PlayerId player : paid) {
-            try {
-                reward.accept(player, visit.kind.actions());
-            } catch (RuntimeException | LinkageError e) {
-                errors.accept("Could not pay " + player + " for the rival " + rival.name(), e);
-            }
-        }
+        paid.forEach(player -> Later.run(() -> pay(player, visit.kind, rival)));
         return Blow.LAST;
+    }
+
+    private void pay(PlayerId player, RivalKind kind, Rival rival) {
+        try {
+            reward.accept(player, kind.actions());
+        } catch (RuntimeException | LinkageError e) {
+            errors.accept("Could not pay " + player + " for the rival " + rival.name(), e);
+        }
     }
 
     /** A rival's body hurt a player. */
@@ -515,24 +553,31 @@ public final class RivalService implements RivalsApi {
     @Override
     public CompletableFuture<Boolean> make(PlayerId creature, PlayerId player) {
         Guard.notNull(player, "player");
-        return world.take(
-                creature.value(), killer -> become(player, killer, false).isPresent());
+        return world.take(creature.value(), killer -> {
+            try (var _ = Later.hold()) {
+                return become(player, killer, false).isPresent();
+            }
+        });
     }
 
     @Override
-    public synchronized boolean send(UUID id) {
-        Rival rival = rivals.get(id);
-        if (rival == null
-                || !(rival.state() instanceof State.Away)
-                || !on.getAsBoolean()
-                || !facts.online(rival.player())
-                || choices.load(rival.player()).refused()
-                || kind(rival.role()) == null
-                || !room(rival.player())) {
-            return false;
+    public boolean send(UUID id) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Rival rival = rivals.get(id);
+                if (rival == null
+                        || !(rival.state() instanceof State.Away)
+                        || !on.getAsBoolean()
+                        || !facts.online(rival.player())
+                        || choices.load(rival.player()).refused()
+                        || kind(rival.role()) == null
+                        || !room(rival.player())) {
+                    return false;
+                }
+                warn(rival);
+                return true;
+            }
         }
-        warn(rival);
-        return true;
     }
 
     @Override
@@ -559,8 +604,15 @@ public final class RivalService implements RivalsApi {
         announcer = Guard.notNull(executor, "executor");
     }
 
+    private void tellPlayer(PlayerId player, String line) {
+        Later.run(() -> notices.accept(player, line));
+    }
+
     private void tell(Rival rival, What what) {
-        Change change = new Change(rival, what);
+        Later.run(() -> announce(new Change(rival, what)));
+    }
+
+    private void announce(Change change) {
         for (Consumer<Change> listener : listeners) {
             try {
                 announcer.execute(() -> {
@@ -613,9 +665,13 @@ public final class RivalService implements RivalsApi {
 
     // One whose end cannot be saved only goes away.
     @Override
-    public synchronized boolean end(UUID rival) {
-        Rival known = rivals.get(rival);
-        return known != null && end(known, true);
+    public boolean end(UUID rival) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Rival known = rivals.get(rival);
+                return known != null && end(known, true);
+            }
+        }
     }
 
     /**
