@@ -32,59 +32,6 @@ level range, the level moves to the nearest one in it.
 
 **Not for NPCs yet:** genes, skill trees, quests, accessories and item powers, movement kits, and looks.
 
-## Creatures that remember
-
-A creature with a `memory` remembers players, also after it unloads or the server restarts. Without one it does not,
-and costs nothing extra. `"memory": {}` takes these defaults:
-
-```json
-"creatures": [{"role": "Wolf_Alpha",
-               "memory": {"players": 16, "friendly": false, "regardDays": 3, "familiarityDays": 7,
-                          "hostileAt": -0.3, "friendlyAt": 0.5,
-                          "learns": {"hurtFamiliarity": 0.1, "hurtRegard": 0.05,
-                                     "killFamiliarity": 0.1, "killRegard": 0.4, "killRadius": 16,
-                                     "nearFamiliarity": 0.02, "nearRadius": 12}}}]
-```
-
-- **Familiarity**, 0 to 1, is how well it knows a player. **Regard**, -1 to 1, is what it thinks of them.
-- Hurting it costs regard: the part of its health the hit took, at least `hurtRegard`. Killing one of its kind within
-  `killRadius` blocks costs `killRegard`; with the defaults, that one kill is a grudge for a bit over a day. Staying within `nearRadius` blocks without a fight adds `nearFamiliarity` a
-  minute.
-- Regard halves every `regardDays` and familiarity every `familiarityDays` of real time.
-- At `hostileAt` or lower it is hostile to that player. At `friendlyAt` or higher it is friendly, only with
-  `"friendly": true`. In between, the game decides as usual.
-- When it remembers more than `players`, it forgets the one it knows least.
-- A player it holds a grudge against is told "This Wolf Alpha remembers you.", at most once an hour for each creature.
-  Creatures of one role that turn on the player within 10 seconds share one notice.
-
-The `regard` [action](Data-Packs#actions) changes both values, for example to feed a creature. In code:
-
-```java
-MemoryApi memory = HelixCoreApi.get().memory();
-memory.change(creatureId, playerId, 0.1, 0.2);  // familiarity, regard
-memory.of(creatureId, playerId).regard();       // already faded
-memory.view(creatureId, playerId);              // HOSTILE, FRIENDLY or NONE
-memory.onChange(change -> { });                 // on a background thread
-memory.forget(playerId);                        // every creature, also those not loaded now
-```
-
-Only creatures in the world can be read or changed; for others there is nothing to read and a change does nothing.
-`/hx-creatures-forget <player>` does the same as `forget`.
-
-## Rivals
-
-A creature of a pack with a `rival` entry can become the rival of the player it beats and come back for them.
-
-| Key of `rival` | What it is | Without it |
-|---|---|---|
-| `chance` | the chance it becomes a rival, 0 to 1 | 0.25 |
-| `escapes` | how many killing blows it survives | 2 |
-| `names` | the names one is picked from | required, at least one |
-| `scars` | by the game's kind of damage (`Fire`): a `title` it adds to the name, and a `slot` with an `attachment` to show on the body | the usual titles, no change to the body |
-| `actions` | [actions](Data-Packs#actions) run for everyone paid when it is beaten for good | none |
-
-The top-level list `neverRivals` names roles that never become rivals.
-
 ## Encounter rewards
 
 Hytale runs its own encounters, from files in `Server/EncounterManager`. HelixCore adds one action to them, which pays
@@ -161,8 +108,8 @@ A `Summon` is a creature a player owns a number of and calls to their side:
 - **Calling**: `call` spawns one next to the owner; `dismiss` sends them away. The `Summon` and `Dismiss` actions
   do the same from an ability.
 - Summons are counted per kind. An owner can give one a **name**, which makes it a record of its own that keeps
-  the name across calls and restarts (`api.individuals()`). If its role is a registered creature, it also keeps its level and what it
-  remembers of players. It has no equipment of its own, and there are
+  the name across calls and restarts (`api.individuals()`). If its role is a registered creature, it also keeps its level.
+  It has no equipment of its own, and there are
   no orders such as follow or guard.
 - A creature an admin adopts is a record too, and can be given to a player or a group ([Commands](Commands)). A
   group's creatures are on the Group tab; give its ranks `CREATURES` in the pack to let them act on them.

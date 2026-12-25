@@ -7,11 +7,11 @@
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,
   resistant, weak or stronger against a danger of a place, and `stronger` gives passive bonuses while exposed.
 - A server with no calendar of its own takes MultiversalTale's season of each world for `season:`.
-- A named summon whose role is a registered creature keeps its level and what it remembers of players in its
-  record, so a new body has them.
-  They are saved in the background; a crash can lose up to 30 seconds of them, more if the disk was refusing writes.
+- A named summon whose role is a registered creature keeps its level in its
+  record, so a new body has it.
+  It is saved in the background; a crash can lose up to 30 seconds of it, more if the disk was refusing writes.
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
-  tab, after seeing what it is. It keeps its level and memory, can be named, and is made to stay out across a restart (not yet seen in game). Sending
+  tab, after seeing what it is. It keeps its level, can be named, and is made to stay out across a restart (not yet seen in game). Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.
 - Adopted creatures can be given to a player or to a group, who must accept: `/hx-named-give`,
   `/hx-named-give-group` and `/hx-named-accept`, or the Summons tab. A group's creatures are on the Group tab, where
@@ -27,11 +27,8 @@
   Group tab does.
 - A refused command or button answers in the player's language wherever that refusal has a translation.
 
-- A rival reward is no longer lost when its player is away or leaves as the rival dies: it is kept in `rivals.json`
-  and paid when they are next in a world, at most once.
 - Bonds are saved in the background, so a slow disk no longer holds a world up.
 - A bond that ended while the two were being measured could leave one of them with its powers.
-- A creature that killed twice before being taken away could become two rivals.
 - A shop offer, ability, scroll or rite whose only result was a summon, dismissal or capture that was refused now
   gives back what was paid and says why. Where it gave something else too, the price stays and you are told.
 - A name with spaces works in commands when put in quotes; the quotes are no longer part of it.
@@ -40,16 +37,11 @@
 - The admin tab shows 20 named summons and searches by player or name.
 
 - An item kept for a full inventory is no longer given twice when saving fails; the accessories page says how many are waiting, and `ItemsApi.waiting` lists them.
-- Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - A mode can no longer be changed from the session of a player who has just left.
 - Evolving a weapon checks again that the skill node it needs is still owned.
 - HelixCore needs ControlCore 0.27.0 (not released yet) or later, so a late second disconnect no longer drops what
   a player who rejoined has. With an older ControlCore the server starts without HelixCore, and its log says that
   the dependency `OFATech:ControlCore` does not satisfy `>=0.27.0`.
-- A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
-  saved, neither happens and the player is told.
-- A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is
-  told so.
 - A notice or listener that failed when a bond or duel ended could cost the other player theirs, and leave them with the
   bond's powers.
 - One failing action, signal or step of an affliction, age or bar no longer costs the others in the same round theirs.

@@ -8,7 +8,9 @@ A creature that kills a player can become that player's rival. It gets a name, c
 
 While rivals are switched on, the hub has a **Rivals** tab. It shows each rival's name, kind, level, scars, how often it beat and escaped the player, and whether it is on its way. The switch **Rivals may hunt me** is on by default. Off means no new rivals and no visits; a rival that is out leaves at once.
 
-## Admins
+Beating a rival for good pays you and everyone who fought it or healed a fighter. Whoever is away gets it when next in a world; a server crash at the wrong moment can lose it. You can get a rival reward once in 20 hours, counted when it is paid; a reward due sooner than that is dropped and you are told.
+
+## For admins
 
 Rivals are switched on in ControlCore's settings, under HelixCore, Rivals. The tab **All rivals** and these commands need the permission `ofatech.helixcore.rivals`:
 
@@ -62,3 +64,14 @@ A scar's `slot` is one of the model's random attachment sets, and `attachment` o
 ## For mods
 
 `HelixCoreApi.rivals()` finds, makes, sends, ends and forgets rivals, registers and excludes roles, and tells listeners what happens. `make` and `send` skip the roll, but not the limits, the admin's switch or the player's own choice.
+
+## Changelog lines held back
+
+- A rival reward is no longer lost when its player is away or leaves as the rival dies: it is kept in `rivals.json`
+  and paid when they are next in a world, at most once.
+- A creature that killed twice before being taken away could become two rivals.
+- Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
+- A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
+  saved, neither happens and the player is told.
+- A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is
+  told so.

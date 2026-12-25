@@ -21,7 +21,7 @@ on the outer one. Point at a power to read about it in the panel beside the whee
 
 Alt + Ability 4 (the "Character" key; Alt+H on the default controls) or `/hx-hub` opens your character page. Its tabs are Character (level, attributes, genes,
 classes and titles), Skills, Quests, Shop, Group, Summons, Constructs, Weapons, Training, Travel and Bonds, plus
-Rivals, Encounters and admin tabs when the server and your permissions allow. Everything is a card: one with a button can be
+Encounters and admin tabs when the server and your permissions allow. Everything is a card: one with a button can be
 used now, one with a lock says why it is locked, one with a check is done. Disbanding or leaving a group asks
 for a second press.
 
@@ -99,14 +99,6 @@ both sides offer peace. `/hx-group-why <player>` tells you why you can or cannot
 
 Groups can also sign contracts, such as a promise not to fight for a week: `/hx-contract-peace <player> 7` offers one.
 `/hx-contracts` and the Group tab list them. Both groups have to sign, and you see all the terms before you do.
-
-## Rivals
-
-If the server has them: a creature that kills you may become your rival, grow, and come back for you. Beating it for good
-pays you and everyone who fought it or healed a fighter. Whoever is away gets it when next in a world; a server crash
-at the wrong moment can lose it. You can get a rival reward once in 20 hours, counted when it is paid; a reward due
-sooner than that is dropped and you are told. The **Rivals** tab of the hub lists
-yours and has the switch **Rivals may hunt me**.
 
 ## Bonds
 
