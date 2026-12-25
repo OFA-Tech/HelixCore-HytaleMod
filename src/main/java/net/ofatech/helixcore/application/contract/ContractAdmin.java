@@ -161,7 +161,10 @@ public final class ContractAdmin {
                                 ? "stuck: the server has not answered. Nothing decides it by itself; after a restart "
                                         + "the player's file answers it."
                                 : "still going on, it ends by itself.";
-                    case UNSAVED -> "the player is still being saved, it ends by itself.";
+                    case UNSAVED ->
+                        stuck(one)
+                                ? "stuck: saving the player has not worked. It is tried again; nothing else decides it."
+                                : "the player is still being saved, it ends by itself.";
                     case MOVED ->
                         "the player's file shows that the items " + (in ? "left the bag." : "arrived in the bag.");
                     case NOT_MOVED ->
@@ -180,9 +183,10 @@ public final class ContractAdmin {
                         + ". They stay in the file and nothing uses them until someone repairs them.";
     }
 
-    /** Whether the server has given no answer for a move for too long. */
+    /** Whether a move has waited too long for the server's answer or for its player to be saved. */
     public boolean stuck(UnfinishedMove one) {
-        return one.seen() == ItemMove.Seen.RUNNING && now() - one.move().at() >= ItemTransfers.STUCK_AFTER;
+        return (one.seen() == ItemMove.Seen.RUNNING || one.seen() == ItemMove.Seen.UNSAVED)
+                && now() - one.move().at() >= ItemTransfers.STUCK_AFTER;
     }
 
     /** Names every move the last run of the server left behind in the log. */

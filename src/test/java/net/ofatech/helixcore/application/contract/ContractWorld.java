@@ -64,7 +64,8 @@ public final class ContractWorld {
 
         @Override
         public CompletableFuture<Boolean> save(PlayerId player) {
-            return CompletableFuture.completedFuture(true);
+            playerSaves++;
+            return saving;
         }
 
         @Override
@@ -94,6 +95,10 @@ public final class ContractWorld {
 
     /** Set to hold back what a hand-in answers. */
     public CompletableFuture<Boolean> answer = CompletableFuture.completedFuture(true);
+    /** Set to hold back what saving a player again answers. */
+    public CompletableFuture<Boolean> saving = CompletableFuture.completedFuture(true);
+
+    public int playerSaves;
     /** How many stacks still fit in a bag. */
     public int room = 100;
 

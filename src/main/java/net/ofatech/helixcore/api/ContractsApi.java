@@ -98,7 +98,7 @@ public interface ContractsApi {
     Result<ItemMove> settle(long moveNumber, boolean moved, String by);
 
     /**
-     * Adds a kind of contract that your mod judges: call {@link #fulfilled} or {@link #broken} when it is decided. One
+     * Adds a kind of contract that your mod judges: call {@link #fulfilled} or {@link #broken} with the same mod id when it is decided. One
      * that is still open at its end date is broken by the side that had to do something, or cancelled if no mod
      * registers its term any more.
      *
@@ -114,10 +114,12 @@ public interface ContractsApi {
     /**
      * Ends a signed contract as done, so the doer gets the payment.
      *
+     * @param modId the mod that registered the term, so no mod ends another's by mistake
      * @return the contract, or {@code Contract.NotFound}, {@code Contract.WrongState}, {@code Contract.UnknownTerm} if
-     *     no mod registers its term, or {@code Contract.BuiltIn} for a term HelixCore judges itself
+     *     no mod registers its term, {@code Contract.BuiltIn} for a term HelixCore judges itself, or {@code
+     *     Contract.NotYourTerm} if the term in use is another mod's
      */
-    Result<Contract> fulfilled(String contractId);
+    Result<Contract> fulfilled(String modId, String contractId);
 
     /**
      * Ends a signed contract as broken by one of its groups.
@@ -125,7 +127,7 @@ public interface ContractsApi {
      * @return the contract, or what {@link #fulfilled} answers, or {@code Contract.NotYours} if that group is not part
      *     of it
      */
-    Result<Contract> broken(String contractId, String groupId);
+    Result<Contract> broken(String modId, String contractId, String groupId);
 
     /** Every contract and offer of a group, the newest first. Ended ones are kept for 90 days. */
     List<Contract> of(String groupId);

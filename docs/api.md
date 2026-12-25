@@ -227,8 +227,8 @@ api.contracts().offer(player, groupId, otherGroupId, peace);
   against the player's file. `api.groups().all()` lists every group.
 - A group can have three offers open to the same other group (`Contract.TooManyToThem`). What a group receives in
   total is not limited.
-- `fulfilled`, `broken` and `settle` do not know which mod calls them: the API can do what the screens can, and mods
-  are trusted code. Call `fulfilled` and `broken` only for contracts of kinds your own mod registered.
+- `fulfilled` and `broken` take your mod id, as `register` does, and refuse a kind another mod registered, so no mod
+  ends another's contract by mistake. This is not security: mods are trusted code, and `settle` does not ask who calls.
 - A change that cannot be saved is refused with `Contract.NotSaved`, and nothing changed.
 
 ## NPCs with powers (`api.creatures()`)

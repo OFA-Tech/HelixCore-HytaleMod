@@ -12,7 +12,7 @@ public final class MemoryContractStore implements ContractStore {
     int failing;
 
     int saves;
-    int damaged;
+    public int damaged;
 
     @Override
     public int damaged() {

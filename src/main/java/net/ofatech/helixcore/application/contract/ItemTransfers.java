@@ -47,6 +47,9 @@ public final class ItemTransfers {
     /** By move number; one that is in here for nobody busy is unknown. */
     private final Map<Long, Seen> seen = new ConcurrentHashMap<>();
     /** Stuck moves the log has named. */
+    // Moves whose player is being saved again right now.
+    private final Set<Long> saving = ConcurrentHashMap.newKeySet();
+
     private final Set<Long> toldStuck = ConcurrentHashMap.newKeySet();
     /** Moves that are over but for our own write. */
     private final Set<Long> unwritten = ConcurrentHashMap.newKeySet();
@@ -283,21 +286,7 @@ public final class ItemTransfers {
         for (UnfinishedMove one : unfinished()) {
             ItemMove move = one.move();
             PlayerId player = PlayerId.of(move.player());
-            if (unwritten.contains(move.number())) {
-                finish(move, one.seen() == Seen.MOVED);
-            } else if (one.seen() == Seen.UNSAVED) {
-                mover.save(player)
-                        .thenAcceptAsync(
-                                saved -> {
-                                    // They may have left meanwhile; then the next join answers it.
-                                    if (saved && seen(move) == Seen.UNSAVED) {
-                                        finish(move, true);
-                                    }
-                                },
-                                executor);
-            } else if (one.seen() == Seen.UNKNOWN) {
-                askTheFile(player);
-            } else if (one.seen() == Seen.RUNNING
+            if ((one.seen() == Seen.RUNNING || one.seen() == Seen.UNSAVED)
                     && contracts.now() - move.at() >= STUCK_AFTER
                     && toldStuck.add(move.number())) {
                 // Never timed out: it may still move, and deciding it here could double the items.
@@ -306,9 +295,24 @@ public final class ItemTransfers {
                                 + " is stuck. See /hx-item-moves; after a restart the player's file answers it.",
                         new IllegalStateException("No answer"));
             }
+            if (unwritten.contains(move.number())) {
+                finish(move, one.seen() == Seen.MOVED);
+            } else if (one.seen() == Seen.UNSAVED && saving.add(move.number())) {
+                mover.save(player)
+                        .whenCompleteAsync(
+                                (saved, failure) -> {
+                                    saving.remove(move.number());
+                                    // They may have left meanwhile; then the next join answers it.
+                                    if (failure == null && saved && seen(move) == Seen.UNSAVED) {
+                                        finish(move, true);
+                                    }
+                                },
+                                executor);
+            } else if (one.seen() == Seen.UNKNOWN) {
+                askTheFile(player);
+            }
         }
     }
-
     // While a move is unfinished no other begins, so the number that came with the bag answers for exactly that move.
     private void askTheFile(PlayerId player) {
         Optional<ItemMove> move = contracts.saved().moveOf(player.value()).filter(one -> seen(one) == Seen.UNKNOWN);

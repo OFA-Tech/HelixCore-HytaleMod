@@ -68,6 +68,28 @@ class ContractLimitsTest {
     }
 
     @Test
+    void aSaveOfThePlayerWithNoAnswerIsNotRepeatedAndShownAsStuck() {
+        world.offerDelivery();
+        world.answer = CompletableFuture.failedFuture(new IllegalStateException("disk full"));
+        world.commands.handIn(ANA, "1");
+        world.saving = new CompletableFuture<>();
+
+        world.transfers.tick();
+        world.after(Duration.ofSeconds(60));
+        world.transfers.tick();
+        world.transfers.tick();
+
+        assertThat(world.playerSaves).isEqualTo(1);
+        assertThat(world.problems).filteredOn(line -> line.contains("stuck")).hasSize(1);
+        assertThat(world.admin.moves(BO)).contains("stuck");
+
+        world.saving.complete(false);
+        world.saving = CompletableFuture.completedFuture(true);
+        world.transfers.tick();
+        assertThat(world.contracts.unfinishedMoves()).isEmpty();
+    }
+
+    @Test
     void adminsAreToldOfDamagedEntries() {
         assertThat(world.admin.damaged()).isEmpty();
 

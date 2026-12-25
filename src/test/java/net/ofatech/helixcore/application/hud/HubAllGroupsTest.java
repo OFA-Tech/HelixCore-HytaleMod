@@ -77,6 +77,14 @@ class HubAllGroupsTest {
     }
 
     @Test
+    void damagedEntriesHaveACard() {
+        assertThat(cards(CY)).noneMatch(shown -> shown.title().equals("Damaged entries"));
+        world.store.damaged = 2;
+
+        assertThat(card("Damaged entries").body()).contains("2", "contracts.json");
+    }
+
+    @Test
     void nobodyElseSeesOrDoesAnything() {
         world.signedPeace();
         String action = card("Non-aggression").action();

@@ -343,25 +343,53 @@ class HiredFightersTest {
     void theModSaysHowItsTermEnds() {
         Contract done = escort();
         contracts.register("test", 0, ESCORT);
-        assertThat(contracts.fulfilled(done.id()).value().state()).isEqualTo(State.FULFILLED);
-        assertThat(code(contracts.fulfilled(done.id()))).isEqualTo("Contract.WrongState");
+        assertThat(contracts.fulfilled("test", done.id()).value().state()).isEqualTo(State.FULFILLED);
+        assertThat(code(contracts.fulfilled("test", done.id()))).isEqualTo("Contract.WrongState");
 
         Contract failed = escort();
         contracts.register("test", 0, ESCORT);
-        assertThat(code(contracts.broken(failed.id(), cy))).isEqualTo("Contract.NotYours");
-        Contract ended = contracts.broken(failed.id(), ana).value();
+        assertThat(code(contracts.broken("test", failed.id(), cy))).isEqualTo("Contract.NotYours");
+        Contract ended = contracts.broken("test", failed.id(), ana).value();
         assertThat(ended.state()).isEqualTo(State.BROKEN);
         assertThat(ended.history().getLast().text()).startsWith("Ana Clan broke it");
     }
 
     @Test
+    void aModCannotEndATermAnotherModRegistered() {
+        Contract contract = escort();
+        contracts.register("test", 0, ESCORT);
+
+        assertThat(code(contracts.fulfilled("other", contract.id()))).isEqualTo("Contract.NotYourTerm");
+        assertThat(code(contracts.broken("other", contract.id(), ana))).isEqualTo("Contract.NotYourTerm");
+        assertThat(latest(contract).state()).isEqualTo(State.SIGNED);
+
+        contracts.register("other", 1, ESCORT);
+        assertThat(code(contracts.fulfilled("test", contract.id()))).isEqualTo("Contract.NotYourTerm");
+        assertThat(contracts.fulfilled("other", contract.id()).isSuccess()).isTrue();
+    }
+
+    @Test
+    void aKillThatWaitedForASaveCountsOnce() {
+        Contract contract = hired();
+        store.refuses = true;
+        contracts.killed(BO, CY);
+        store.refuses = false;
+
+        contracts.tick();
+        contracts.tick();
+
+        assertThat(latest(contract).progress()).isEqualTo(1);
+        assertThat(heard).containsOnlyOnce("PROGRESS");
+    }
+
+    @Test
     void aModCannotJudgeWhatIsNotItsOwn() {
         Contract built = hired();
-        assertThat(code(contracts.fulfilled(built.id()))).isEqualTo("Contract.BuiltIn");
-        assertThat(code(contracts.broken(built.id(), bo))).isEqualTo("Contract.BuiltIn");
-        assertThat(code(contracts.fulfilled("none"))).isEqualTo("Contract.NotFound");
+        assertThat(code(contracts.fulfilled("test", built.id()))).isEqualTo("Contract.BuiltIn");
+        assertThat(code(contracts.broken("test", built.id(), bo))).isEqualTo("Contract.BuiltIn");
+        assertThat(code(contracts.fulfilled("test", "none"))).isEqualTo("Contract.NotFound");
         Contract unknown = escort();
-        assertThat(code(contracts.fulfilled(unknown.id()))).isEqualTo("Contract.UnknownTerm");
+        assertThat(code(contracts.fulfilled("test", unknown.id()))).isEqualTo("Contract.UnknownTerm");
         assertThat(latest(built).state()).isEqualTo(State.SIGNED);
     }
 

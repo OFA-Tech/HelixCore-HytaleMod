@@ -72,7 +72,7 @@ public final class ContractService implements ContractsApi {
     /** How long an ended contract stays in the history. */
     private static final long KEPT_FOR = 90 * DAY;
 
-    private final Entries<Term> terms;
+    private final Entries<Registered> terms;
     private final ContractStore store;
     private final GroupService groups;
     private final Clock clock;
@@ -102,6 +102,8 @@ public final class ContractService implements ContractsApi {
      * @param gone those that are certainly over; one in neither is damaged in the save
      * @param owners who led those that ended since the start
      */
+    private record Registered(String modId, Term term) {}
+
     private record Known(
             Map<String, Group> loaded,
             Set<String> gone,
@@ -397,25 +399,27 @@ public final class ContractService implements ContractsApi {
 
     @Override
     public Subscription register(String modId, int priority, Term term) {
-        return terms.put(modId, priority, term.id(), term);
+        return terms.put(modId, priority, term.id(), new Registered(modId, term));
     }
 
     @Override
     public List<Term> terms() {
-        return List.copyOf(terms.values());
+        return terms.values().stream().map(Registered::term).toList();
     }
 
     @Override
-    public Result<Contract> fulfilled(String contractId) {
+    public Result<Contract> fulfilled(String modId, String contractId) {
         return byMod(
+                modId,
                 contractId,
                 contract ->
                         Result.success(new End(Ending.FULFILLED, name(contract, Side.DOER) + " did what was agreed")));
     }
 
     @Override
-    public Result<Contract> broken(String contractId, String groupId) {
+    public Result<Contract> broken(String modId, String contractId, String groupId) {
         return byMod(
+                modId,
                 contractId,
                 contract -> contract.sideOf(groupId)
                         .map(side -> Result.success(broken(contract, side, "not doing what was agreed")))
@@ -423,7 +427,7 @@ public final class ContractService implements ContractsApi {
     }
 
     // Ends a contract the way the mod that judges its term says.
-    private Result<Contract> byMod(String contractId, Function<Contract, Result<End>> how) {
+    private Result<Contract> byMod(String modId, String contractId, Function<Contract, Result<End>> how) {
         Known known = known();
         synchronized (this) {
             Optional<Contract> found = saved.find(contractId);
@@ -438,6 +442,10 @@ public final class ContractService implements ContractsApi {
             }
             if (!terms.containsKey(term)) {
                 return Result.failure(unknownTerm());
+            }
+            if (!terms.get(term).modId().equals(modId)) {
+                return Result.failure(
+                        Error.validation("Contract.NotYourTerm", "Another mod judges that kind of contract."));
             }
             if (contract.state() != State.SIGNED
                     || judged(known, contract, now()).isPresent()) {
