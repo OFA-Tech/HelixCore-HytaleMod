@@ -526,7 +526,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(actionWorld.system());
         AtomicReference<CreatureService> creaturesLater = new AtomicReference<>();
         Bodies<com.hypixel.hytale.component.Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore>>
-                summonBodies = new Bodies<>(clock::millis);
+                summonBodies = new Bodies<>(clock::millis, com.hypixel.hytale.component.Ref::isValid);
         HytaleSummons summonWorld = new HytaleSummons(getEntityStoreRegistry(), summonBodies, errors);
         getEntityStoreRegistry().registerSystem(summonWorld.bodies());
         SummonService summons = new SummonService(
@@ -542,6 +542,16 @@ public final class Main extends JavaPlugin {
         SummonSettings creatureLimits = new SummonSettings(controlCore.settings());
         summons.records(creatureRecords, creatureLimits::perPlayer, creatureLimits::perServer, news, errors);
         summonBodies.broken(creatureRecords.broken()::containsKey);
+        // After the others, one of which may cancel the removal.
+        getEventRegistry()
+                .registerGlobal(
+                        com.hypixel.hytale.event.EventPriority.LAST,
+                        com.hypixel.hytale.server.core.universe.world.events.RemoveWorldEvent.class,
+                        event -> {
+                            if (!event.isCancelled()) {
+                                summonBodies.closed(event.getWorld().getName());
+                            }
+                        });
         progress.onSignal((player, signal, amount) -> summons.onSignal(player, signal));
         command(
                 "hx-partners",

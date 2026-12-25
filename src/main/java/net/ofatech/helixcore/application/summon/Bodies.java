@@ -46,11 +46,32 @@ public final class Bodies<R> {
     }
 
     private final LongSupplier millis;
+    private final Predicate<R> valid;
     private final Map<UUID, Entry<R>> out = new LinkedHashMap<>();
     private Predicate<UUID> records = record -> false;
 
-    public Bodies(LongSupplier millis) {
+    /**
+     * @param valid whether a body's reference still points at it
+     */
+    public Bodies(LongSupplier millis, Predicate<R> valid) {
         this.millis = millis;
+        this.valid = valid;
+    }
+
+    /** A world was removed, and whatever was in it went with it. */
+    public synchronized void closed(String world) {
+        out.values().removeIf(entry -> entry.world.equals(world));
+    }
+
+    // A world that shuts down invalidates its references without a word about each entity.
+    private void expire() {
+        for (Entry<R> entry : out.values()) {
+            if (entry.ref != null && !valid.test(entry.ref)) {
+                entry.ref = null;
+                // Not passing through: a removal tells us before the reference dies.
+                entry.gone = millis.getAsLong() - PASSING;
+            }
+        }
     }
 
     /**
@@ -73,6 +94,7 @@ public final class Bodies<R> {
         if (record != null && records.test(record)) {
             return Verdict.LEAVE;
         }
+        expire();
         Entry<R> entry = out.get(body);
         if (entry == null) {
             return adopted ? Verdict.STRIP : Verdict.REMOVE;
@@ -133,6 +155,7 @@ public final class Bodies<R> {
     }
 
     public synchronized List<Summoner.Out> out(PlayerId owner, String summonId) {
+        expire();
         long now = millis.getAsLong();
         List<Summoner.Out> mine = new ArrayList<>();
         out.forEach((body, entry) -> {
@@ -162,6 +185,7 @@ public final class Bodies<R> {
     }
 
     public synchronized List<Live<R>> loaded(PlayerId owner) {
+        expire();
         return out.values().stream()
                 .filter(entry -> entry.owner.equals(owner) && entry.ref != null)
                 .map(entry -> new Live<>(entry.owner, entry.call.summonId(), entry.ref))

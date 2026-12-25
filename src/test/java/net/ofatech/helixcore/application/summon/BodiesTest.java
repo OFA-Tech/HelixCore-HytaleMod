@@ -6,6 +6,8 @@ import static net.ofatech.helixcore.application.summon.Bodies.Verdict.REMOVE;
 import static net.ofatech.helixcore.application.summon.Bodies.Verdict.STRIP;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -19,7 +21,30 @@ class BodiesTest {
     private static final UUID RECORD = UUID.randomUUID();
 
     private final AtomicLong millis = new AtomicLong();
-    private final Bodies<String> bodies = new Bodies<>(millis::get);
+    private final Set<String> invalid = new HashSet<>();
+    private final Bodies<String> bodies = new Bodies<>(millis::get, ref -> !invalid.contains(ref));
+
+    @Test
+    void aBodyWhoseReferenceDiedWithoutAWordCountsAsNotLoaded() {
+        call(BODY, RECORD);
+        invalid.add("first");
+
+        assertThat(bodies.active(ANA, "wolf")).isZero();
+        assertThat(bodies.out(ANA, "wolf")).extracting(Summoner.Out::present).containsExactly(false);
+        assertThat(bodies.loaded(ANA)).isEmpty();
+        assertThat(arrive("home", "again")).isEqualTo(KEEP);
+    }
+
+    @Test
+    void whatARemovedWorldHeldIsForgotten() {
+        call(BODY, RECORD);
+        UUID elsewhere = UUID.randomUUID();
+        bodies.add(ANA, new Summoner.Call("wolf", "Wolf", elsewhere, null, null), "far", "other", "other");
+
+        bodies.closed("home");
+
+        assertThat(bodies.out(ANA, "wolf")).extracting(Summoner.Out::body).containsExactly(elsewhere);
+    }
 
     private void call(UUID body, UUID record) {
         bodies.add(ANA, new Summoner.Call("wolf", "Wolf", body, record, null), "home", "first", "first");

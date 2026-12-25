@@ -32,7 +32,7 @@ class NamedSummonTest {
     private static final PlayerId BO = PlayerId.of(UUID.randomUUID());
 
     private final AtomicLong millis = new AtomicLong();
-    private final Bodies<UUID> bodies = new Bodies<>(millis::get);
+    private final Bodies<UUID> bodies = new Bodies<>(millis::get, ref -> true);
     private final List<Summoner.Call> spawned = new ArrayList<>();
     private final List<IndividualsApi.Change> changes = new ArrayList<>();
     private final Map<UUID, Individual> files = new LinkedHashMap<>();
