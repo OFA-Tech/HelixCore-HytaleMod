@@ -629,7 +629,6 @@ public final class Main extends JavaPlugin {
                     }
                 });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
-        AtomicReference<RivalService> rivalsLater = new AtomicReference<>();
         AtomicReference<ContractService> contractsLater = new AtomicReference<>();
         getEntityStoreRegistry()
                 .registerSystem(new HytaleSummons.Kills(
@@ -1114,7 +1113,6 @@ public final class Main extends JavaPlugin {
                         return nobody(player, args.get(0));
                     }
                     memories.forget(forgotten);
-                    rivalsLater.get().forget(forgotten);
                     return Refusals.said(
                             player,
                             Text.key("helixcore.command.creatures_forget", "Every creature forgets {name}.")
@@ -2205,7 +2203,7 @@ public final class Main extends JavaPlugin {
         rivals.world(rivalWorld);
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;
-        rivalsLater.set(rivals);
+        rivals.follow(memories);
         HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors);
         summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));
         summons.offers(

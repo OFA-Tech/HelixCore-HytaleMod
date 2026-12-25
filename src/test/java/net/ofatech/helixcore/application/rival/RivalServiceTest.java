@@ -125,6 +125,34 @@ class RivalServiceTest {
         return rivals;
     }
 
+    @Test
+    void forgettingAPlayerInCreatureMemoryEndsTheirRivalsToo() {
+        RivalService rivals = started(away(1, ANA), away(2, BO));
+        var memories = new net.ofatech.helixcore.application.creature.CreatureMemoryService(
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                null,
+                null,
+                new net.ofatech.helixcore.domain.ports.ForgottenStore() {
+                    @Override
+                    public java.util.Map<UUID, java.time.Instant> load() {
+                        return java.util.Map.of();
+                    }
+
+                    @Override
+                    public void save(java.util.Map<UUID, java.time.Instant> forgotten) {}
+                },
+                (creature, memory) -> {});
+        List<UUID> others = new ArrayList<>();
+        memories.onForget((player, at) -> others.add(player));
+        rivals.follow(memories);
+
+        memories.forget(ANA);
+
+        assertThat(rivals.of(ANA)).isEmpty();
+        assertThat(rivals.of(BO)).hasSize(1);
+        assertThat(others).containsExactly(ANA.value());
+    }
+
     private static Rival away(long id, PlayerId player) {
         return Rival.made(new UUID(1, id), player, "Example_Role", "Grak", 7, BEFORE);
     }
