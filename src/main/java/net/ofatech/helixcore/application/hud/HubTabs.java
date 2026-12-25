@@ -550,7 +550,7 @@ public final class HubTabs {
                     cards.addAll(factionCards(groups, factions, player, group.id()));
                     cards.addAll(relationCards(groups, names, player, group.id()));
                     cards.addAll(contractCards(
-                            words, group.id(), groups.may(player, group.id(), Group.Permission.CONTRACTS)));
+                            player, words, group.id(), groups.may(player, group.id(), Group.Permission.CONTRACTS)));
                     group.ranks().entrySet().stream()
                             .sorted(Map.Entry.comparingByKey())
                             .forEach(member -> cards.add(Card.show(
@@ -580,8 +580,9 @@ public final class HubTabs {
                                                 Text.key("helixcore.hub.group_level_needed", "Group level {level}")
                                                         .with("level", perk.minLevel()))));
                     }
-                    String going =
-                            owner ? disbanding(groups, contracts, words, group.id()) : leaving(groups, player, group);
+                    String going = owner
+                            ? disbanding(player, groups, contracts, words, group.id())
+                            : leaving(groups, player, group);
                     cards.add(new Card(
                             Suit.RED,
                             owner
@@ -787,7 +788,7 @@ public final class HubTabs {
     }
 
     // One card per contract, and one to get out of it.
-    private static List<Card> contractCards(ContractWords words, String mine, boolean signs) {
+    private static List<Card> contractCards(PlayerId player, ContractWords words, String mine, boolean signs) {
         List<Card> cards = new ArrayList<>();
         for (Contract contract : words.shown(mine)) {
             Contract.Side side = contract.sideOf(mine).orElseThrow();
@@ -804,7 +805,9 @@ public final class HubTabs {
                     words.terms(contract) + (signable ? ContractWords.risks(contract) : ""),
                     contract.open() ? offered ? Mark.PLAIN : Mark.LIVE : Mark.LOCKED,
                     words.status(contract),
-                    owes ? "Hand in" : signable ? "Sign" : "",
+                    owes
+                            ? say(player, Text.key("helixcore.hub.hand_in", "Hand in"))
+                            : signable ? say(player, Text.key("helixcore.hub.sign", "Sign")) : "",
                     owes ? "contract-handin" + target : signable ? "contract-sign" + target : "",
                     signable,
                     ContractWords.stakes(contract)));
@@ -816,17 +819,39 @@ public final class HubTabs {
             cards.add(new Card(
                     Suit.RED,
                     !offered
-                            ? "Cancel the contract with " + other
-                            : ours ? "Take back the offer to " + other : "Turn down the offer of " + other,
+                            ? say(
+                                    player,
+                                    Text.key("helixcore.hub.cancel_with", "Cancel the contract with {name}")
+                                            .with("name", other))
+                            : ours
+                                    ? say(
+                                            player,
+                                            Text.key("helixcore.hub.take_back_offer", "Take back the offer to {name}")
+                                                    .with("name", other))
+                                    : say(
+                                            player,
+                                            Text.key("helixcore.hub.turn_down_offer", "Turn down the offer of {name}")
+                                                    .with("name", other)),
                     "",
                     offered
-                            ? "What was handed in goes back."
+                            ? say(player, Text.key("helixcore.hub.goes_back", "What was handed in goes back."))
                             : contract.cancelAgreed().contains(side.other())
-                                    ? other + " wants that already: this ends it now."
-                                    : "It ends once both groups want that.",
+                                    ? say(
+                                            player,
+                                            Text.key(
+                                                            "helixcore.hub.other_wants",
+                                                            "{name} wants that already: this ends it now.")
+                                                    .with("name", other))
+                                    : say(
+                                            player,
+                                            Text.key("helixcore.hub.both_must", "It ends once both groups want that.")),
                     Mark.PLAIN,
                     "",
-                    !offered ? "Cancel" : ours ? "Take back" : "Turn down",
+                    !offered
+                            ? say(player, Text.key("helixcore.hub.cancel", "Cancel"))
+                            : ours
+                                    ? say(player, Text.key("helixcore.hub.take_back", "Take back"))
+                                    : say(player, Text.key("helixcore.hub.turn_down", "Turn down")),
                     (offered ? "contract-withdraw" : "contract-cancel") + target,
                     true,
                     ContractWords.stakes(contract)));
@@ -836,29 +861,68 @@ public final class HubTabs {
 
     // What ends with the group, so that a second press confirms only what was shown.
     public static String disbanding(
-            GroupService groups, ContractService contracts, ContractWords words, String groupId) {
+            PlayerId player, GroupService groups, ContractService contracts, ContractWords words, String groupId) {
         String side = groups.sideId(groupId);
         List<String> ends = new ArrayList<>();
         groups.factions()
                 .of(groupId)
                 .ifPresentOrElse(
                         faction -> ends.add("its place in " + faction.name()),
-                        () -> groups.relations(groupId)
-                                .forEach(relation ->
-                                        ends.add(relation.kind().name().toLowerCase(java.util.Locale.ROOT) + " with "
-                                                + groups.sideName(relation.other(side)))));
+                        () -> groups.relations(groupId).forEach(relation -> {
+                            String name = groups.sideName(relation.other(side));
+                            ends.add(
+                                    switch (relation.kind()) {
+                                        case PARTNER ->
+                                            say(
+                                                    player,
+                                                    Text.key("helixcore.hub.ends_partner", "partner with {name}")
+                                                            .with("name", name));
+                                        case ALLY ->
+                                            say(
+                                                    player,
+                                                    Text.key("helixcore.hub.ends_ally", "ally with {name}")
+                                                            .with("name", name));
+                                        case RIVAL ->
+                                            say(
+                                                    player,
+                                                    Text.key("helixcore.hub.ends_rival", "rival with {name}")
+                                                            .with("name", name));
+                                        case WAR ->
+                                            say(
+                                                    player,
+                                                    Text.key("helixcore.hub.ends_war", "war with {name}")
+                                                            .with("name", name));
+                                    });
+                        }));
         contracts.all().stream()
                 .filter(contract -> contract.open() && contract.sideOf(groupId).isPresent())
-                .forEach(contract -> ends.add(words.title(contract, groupId)
-                        + (contract.state() == Contract.State.SIGNED ? " (signed)" : " (offered)")));
-        return ends.isEmpty() ? "" : " Also ends: " + ends.stream().sorted().collect(Collectors.joining(", ")) + ".";
+                .forEach(contract -> ends.add(
+                        contract.state() == Contract.State.SIGNED
+                                ? say(
+                                        player,
+                                        Text.key("helixcore.hub.ends_signed", "{title} (signed)")
+                                                .with("title", words.title(contract, groupId)))
+                                : say(
+                                        player,
+                                        Text.key("helixcore.hub.ends_offered", "{title} (offered)")
+                                                .with("title", words.title(contract, groupId)))));
+        return ends.isEmpty()
+                ? ""
+                : say(
+                        player,
+                        Text.key("helixcore.hub.also_ends", " Also ends: {list}.")
+                                .with("list", ends.stream().sorted().collect(Collectors.joining(", "))));
     }
 
     public static String leaving(GroupService groups, PlayerId player, Group group) {
         boolean waits = group.mains().containsKey(player.value())
                 && groups.all(player).stream()
                         .anyMatch(one -> groups.wars().stream().anyMatch(war -> war.has(groups.sideId(one.id()))));
-        return waits ? "You get no other main group until the war is over." : "";
+        return waits
+                ? say(
+                        player,
+                        Text.key("helixcore.hub.no_new_main", "You get no other main group until the war is over."))
+                : "";
     }
 
     // What the group is to others, the offers it has, and what it shares with partners.
@@ -878,10 +942,16 @@ public final class HubTabs {
             boolean war = relation.kind() == Relation.Kind.WAR;
             long hours = groups.hoursUntil(relation.fightsFrom());
             String state = switch (relation.kind()) {
-                case PARTNER -> "Partner";
-                case ALLY -> "Ally";
-                case RIVAL -> "Rival";
-                case WAR -> hours == 0 ? "At war" : "War in " + hours + " h";
+                case PARTNER -> say(player, Text.key("helixcore.hub.partner", "Partner"));
+                case ALLY -> say(player, Text.key("helixcore.hub.ally", "Ally"));
+                case RIVAL -> say(player, Text.key("helixcore.hub.rival", "Rival"));
+                case WAR ->
+                    hours == 0
+                            ? say(player, Text.key("helixcore.hub.at_war", "At war"))
+                            : say(
+                                    player,
+                                    Text.key("helixcore.hub.war_in", "War in {hours} h")
+                                            .with("hours", hours));
             };
             // Only the side that declared a rivalry can end it.
             boolean presses = manages
@@ -893,13 +963,27 @@ public final class HubTabs {
                     !presses
                             ? ""
                             : switch (relation.kind()) {
-                                case PARTNER -> "Ending it stops everything you share with each other.";
-                                case ALLY -> "Ending it takes away the protection allies give each other.";
+                                case PARTNER ->
+                                    say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.hub.ending_partner",
+                                                    "Ending it stops everything you share with each other."));
+                                case ALLY ->
+                                    say(
+                                            player,
+                                            Text.key(
+                                                    "helixcore.hub.ending_ally",
+                                                    "Ending it takes away the protection allies give each other."));
                                 default -> "";
                             },
                     war ? Mark.LIVE : Mark.PLAIN,
                     state,
-                    !presses ? "" : war ? "Offer peace" : "End",
+                    !presses
+                            ? ""
+                            : war
+                                    ? say(player, Text.key("helixcore.hub.offer_peace", "Offer peace"))
+                                    : say(player, Text.key("helixcore.hub.end", "End")),
                     !presses ? "" : (war ? "relation-peace" : "relation-end") + target,
                     presses,
                     // Which relationship, and whose: either can change between the two presses.
@@ -912,13 +996,21 @@ public final class HubTabs {
                     cards.add(new Card(
                             Suit.GREEN,
                             benefit == Relation.Benefit.ONLINE
-                                    ? "Show " + name + " who is online"
-                                    : "Share signals with " + name,
+                                    ? say(
+                                            player,
+                                            Text.key("helixcore.hub.show_online", "Show {name} who is online")
+                                                    .with("name", name))
+                                    : say(
+                                            player,
+                                            Text.key("helixcore.hub.share_signals", "Share signals with {name}")
+                                                    .with("name", name)),
                             "",
-                            "Counts once both groups share it.",
+                            say(player, Text.key("helixcore.hub.both_share", "Counts once both groups share it.")),
                             ticked ? Mark.DONE : Mark.PLAIN,
-                            ticked ? "Shared" : "",
-                            ticked ? "Stop" : "Share",
+                            ticked ? say(player, Text.key("helixcore.hub.shared", "Shared")) : "",
+                            ticked
+                                    ? say(player, Text.key("helixcore.hub.stop", "Stop"))
+                                    : say(player, Text.key("helixcore.hub.share", "Share")),
                             "relation-share" + target + "|" + benefit,
                             false));
                 }
@@ -928,7 +1020,7 @@ public final class HubTabs {
         if (!online.isEmpty()) {
             cards.add(Card.show(
                     Suit.GREEN,
-                    "Online at your partners",
+                    say(player, Text.key("helixcore.hub.partners_online", "Online at your partners")),
                     String.valueOf(online.size()),
                     online.stream().map(names).sorted().collect(Collectors.joining(", ")),
                     Mark.PLAIN,
@@ -939,18 +1031,31 @@ public final class HubTabs {
             if (from.isEmpty()) {
                 continue;
             }
+            String from_ = groups.sideName(offer.from());
             String what = switch (offer.kind()) {
-                case PARTNER -> "Partnership";
-                case ALLY -> "Alliance";
-                case RIVAL, WAR -> "Peace";
+                case PARTNER ->
+                    say(
+                            player,
+                            Text.key("helixcore.hub.partnership_by", "Partnership offered by {name}")
+                                    .with("name", from_));
+                case ALLY ->
+                    say(
+                            player,
+                            Text.key("helixcore.hub.alliance_by", "Alliance offered by {name}")
+                                    .with("name", from_));
+                case RIVAL, WAR ->
+                    say(
+                            player,
+                            Text.key("helixcore.hub.peace_by", "Peace offered by {name}")
+                                    .with("name", from_));
             };
             cards.add(Card.press(
                     Suit.VIOLET,
-                    what + " offered by " + groups.sideName(offer.from()),
+                    what,
                     "",
                     "",
                     Mark.LIVE,
-                    "Accept",
+                    say(player, Text.key("helixcore.hub.accept", "Accept")),
                     "relation-accept|" + mine + "|" + from.get().id() + "|" + offer.kind()));
         }
         return cards;
@@ -962,7 +1067,14 @@ public final class HubTabs {
         String name = groups.sideName(groups.sideId(other));
         return switch (parts[0]) {
             case "relation-end" ->
-                told(factions, player, groups.end(player, mine, other), ended -> name + " and you are neutral now.");
+                told(
+                        factions,
+                        player,
+                        groups.end(player, mine, other),
+                        ended -> say(
+                                player,
+                                Text.key("helixcore.hub.neutral_now", "{name} and you are neutral now.")
+                                        .with("name", name)));
             case "relation-share" -> {
                 Relation.Benefit benefit = Relation.Benefit.valueOf(parts[3]);
                 Set<Relation.Benefit> ticked = new HashSet<>();
@@ -977,15 +1089,57 @@ public final class HubTabs {
                         factions,
                         player,
                         groups.benefits(player, mine, other, ticked),
-                        shared -> stops ? "No longer shared with " + name + "." : "Shared with " + name + ".");
+                        shared -> stops
+                                ? say(
+                                        player,
+                                        Text.key("helixcore.hub.no_longer_shared", "No longer shared with {name}.")
+                                                .with("name", name))
+                                : say(
+                                        player,
+                                        Text.key("helixcore.hub.shared_with", "Shared with {name}.")
+                                                .with("name", name)));
             }
             default -> {
                 Relation.Kind kind =
                         parts[0].equals("relation-peace") ? Relation.Kind.WAR : Relation.Kind.valueOf(parts[3]);
-                String what = switch (kind) {
-                    case PARTNER -> "partners";
-                    case ALLY -> "allies";
-                    case RIVAL, WAR -> "at peace";
+                String now = switch (kind) {
+                    case PARTNER ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.now_partners", "{name} and you are partners now.")
+                                        .with("name", name));
+                    case ALLY ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.now_allies", "{name} and you are allies now.")
+                                        .with("name", name));
+                    case RIVAL, WAR ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.now_peace", "{name} and you are at peace now.")
+                                        .with("name", name));
+                };
+                String asked = switch (kind) {
+                    case PARTNER ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.asked_partners", "Offered to be partners to {name}.")
+                                        .with("name", name));
+                    case ALLY ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.asked_allies", "Offered to be allies to {name}.")
+                                        .with("name", name));
+                    case RIVAL ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.asked_at_peace", "Offered to be at peace to {name}.")
+                                        .with("name", name));
+                    case WAR ->
+                        say(
+                                player,
+                                Text.key("helixcore.hub.asked_peace", "Offered peace to {name}.")
+                                        .with("name", name));
                 };
                 yield told(
                         factions,
@@ -993,10 +1147,7 @@ public final class HubTabs {
                         kind == Relation.Kind.WAR
                                 ? groups.peace(player, mine, other)
                                 : groups.offer(player, mine, other, kind),
-                        offer -> offer.accepted()
-                                ? name + " and you are " + what + " now."
-                                : "Offered " + (kind == Relation.Kind.WAR ? "peace" : "to be " + what) + " to " + name
-                                        + ".");
+                        offer -> offer.accepted() ? now : asked);
             }
         };
     }
@@ -1007,15 +1158,20 @@ public final class HubTabs {
         if (!groups.kept()) {
             cards.add(Card.show(
                     Suit.RED,
-                    "Groups are not being saved",
+                    say(player, Text.key("helixcore.hub.groups_unsaved", "Groups are not being saved")),
                     "",
                     say(player, Text.key("helixcore.hub.tell_admin", "Tell an admin.")),
                     Mark.LOCKED,
                     ""));
         }
         groups.waitingText(player)
-                .ifPresent(why ->
-                        cards.add(Card.show(Suit.RED, "You have no main group", "", why, Mark.LOCKED, "Paused")));
+                .ifPresent(why -> cards.add(Card.show(
+                        Suit.RED,
+                        say(player, Text.key("helixcore.hub.no_main", "You have no main group")),
+                        "",
+                        why,
+                        Mark.LOCKED,
+                        say(player, Text.key("helixcore.hub.paused", "Paused")))));
         String selected = groups.selectedId(player);
         for (Group group : groups.all(player)) {
             boolean main = group.mains().containsKey(player.value());
@@ -1025,25 +1181,40 @@ public final class HubTabs {
             cards.add(new Card(
                     Suit.GOLD,
                     group.name(),
-                    "Lv " + groups.level(group),
+                    say(
+                            player,
+                            Text.key("helixcore.hub.perk_level", "Lv {level}").with("level", groups.level(group))),
                     shows ? FactionCommands.showing(group) : "",
                     shown ? Mark.LIVE : Mark.PLAIN,
-                    main ? shown ? "Main group, selected" : "Main group" : shown ? "Selected" : "",
-                    !shown ? "Select" : main ? "" : "Make main",
+                    main
+                            ? shown
+                                    ? say(player, Text.key("helixcore.hub.main_selected", "Main group, selected"))
+                                    : say(player, Text.key("helixcore.hub.main_group", "Main group"))
+                            : shown ? say(player, Text.key("helixcore.hub.selected_note", "Selected")) : "",
+                    !shown
+                            ? say(player, Text.key("helixcore.hub.select", "Select"))
+                            : main ? "" : say(player, Text.key("helixcore.hub.make_main", "Make main")),
                     !shown ? "group-select|" + group.id() : main ? "" : "group-main|" + group.id(),
                     shows));
         }
         for (Group group : groups.invitations(player)) {
             cards.add(Card.press(
                     Suit.VIOLET,
-                    "Invitation to " + group.name(),
+                    say(
+                            player,
+                            Text.key("helixcore.hub.invitation_to", "Invitation to {name}")
+                                    .with("name", group.name())),
                     "",
-                    group.members().stream()
-                                    .filter(member -> group.shows(member, player.value()))
-                                    .count()
-                            + " member(s)",
+                    say(
+                            player,
+                            Text.key("helixcore.hub.member_count", "{number} member(s)")
+                                    .with(
+                                            "number",
+                                            group.members().stream()
+                                                    .filter(member -> group.shows(member, player.value()))
+                                                    .count())),
                     Mark.LIVE,
-                    "Accept",
+                    say(player, Text.key("helixcore.hub.accept", "Accept")),
                     "group-accept|" + group.id()));
         }
         for (PlayerId asked : groups.requests(player, selected)) {
@@ -1051,14 +1222,26 @@ public final class HubTabs {
             String target = "|" + selected + "|" + asked.value();
             cards.add(Card.press(
                     Suit.VIOLET,
-                    "Approve " + name,
+                    say(
+                            player,
+                            Text.key("helixcore.hub.approve_named", "Approve {name}")
+                                    .with("name", name)),
                     "",
-                    "Asks to join.",
+                    say(player, Text.key("helixcore.hub.asks_to_join", "Asks to join.")),
                     Mark.LIVE,
-                    "Approve",
+                    say(player, Text.key("helixcore.hub.approve", "Approve")),
                     "group-approve" + target));
             cards.add(Card.press(
-                    Suit.VIOLET, "Refuse " + name, "", "Asks to join.", Mark.LIVE, "Refuse", "group-refuse" + target));
+                    Suit.VIOLET,
+                    say(
+                            player,
+                            Text.key("helixcore.hub.refuse_named", "Refuse {name}")
+                                    .with("name", name)),
+                    "",
+                    say(player, Text.key("helixcore.hub.asks_to_join", "Asks to join.")),
+                    Mark.LIVE,
+                    say(player, Text.key("helixcore.hub.refuse", "Refuse")),
+                    "group-refuse" + target));
         }
         return cards;
     }
@@ -1070,12 +1253,21 @@ public final class HubTabs {
                     boolean hidden = group.hidden().contains(player.value());
                     return new Card(
                             Suit.VIOLET,
-                            "Membership of " + group.name(),
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.membership_of", "Membership of {name}")
+                                            .with("name", group.name())),
                             "",
-                            hidden ? "Nobody outside it can see it." : "Everybody can see it.",
+                            hidden
+                                    ? say(
+                                            player,
+                                            Text.key("helixcore.hub.nobody_sees", "Nobody outside it can see it."))
+                                    : say(player, Text.key("helixcore.hub.everybody_sees", "Everybody can see it.")),
                             Mark.PLAIN,
-                            hidden ? "Secret member" : "",
-                            hidden ? "Show" : "Hide",
+                            hidden ? say(player, Text.key("helixcore.hub.secret_member", "Secret member")) : "",
+                            hidden
+                                    ? say(player, Text.key("helixcore.hub.show", "Show"))
+                                    : say(player, Text.key("helixcore.hub.hide", "Hide")),
                             (hidden ? "group-show|" : "group-hide|") + group.id(),
                             hidden);
                 })
@@ -1092,24 +1284,34 @@ public final class HubTabs {
                 .of(groupId)
                 .ifPresent(faction -> cards.add(new Card(
                         Suit.GOLD,
-                        "Faction: " + faction.name(),
+                        say(
+                                player,
+                                Text.key("helixcore.hub.faction_named", "Faction: {name}")
+                                        .with("name", faction.name())),
                         "",
-                        "It is " + factions.about(faction) + "." + (decides ? " " + factions.leaving(groupId) : ""),
+                        say(
+                                        player,
+                                        Text.key("helixcore.hub.it_is", "It is {about}.")
+                                                .with("about", factions.about(faction)))
+                                + (decides ? " " + factions.leaving(groupId) : ""),
                         Mark.LIVE,
                         "",
-                        decides ? "Leave faction" : "",
+                        decides ? say(player, Text.key("helixcore.hub.leave_faction", "Leave faction")) : "",
                         decides ? "faction-leave|" + groupId : "",
                         leaves,
                         factions.leaving(groupId))));
         for (Faction.Invite invite : groups.factions().invites(player, groupId)) {
             cards.add(new Card(
                     Suit.VIOLET,
-                    "Offer: " + invite.name(),
+                    say(
+                            player,
+                            Text.key("helixcore.hub.offer_named", "Offer: {name}")
+                                    .with("name", invite.name())),
                     "",
                     factions.joining(player, groupId, invite.from()),
                     Mark.LIVE,
                     "",
-                    "Join",
+                    say(player, Text.key("helixcore.hub.join", "Join")),
                     "faction-join|" + groupId + "|" + invite.from(),
                     factions.mayJoin(groupId, invite.from()),
                     factions.joining(player, groupId, invite.from())));
@@ -1560,7 +1762,7 @@ public final class HubTabs {
                                     "In " + net.ofatech.helixcore.application.creature.EncounterCommands.place(run),
                                     Mark.LIVE,
                                     "Running",
-                                    "Stop",
+                                    say(player, Text.key("helixcore.hub.stop", "Stop")),
                                     "stop|" + run.run(),
                                     true));
                         }
@@ -1692,7 +1894,7 @@ public final class HubTabs {
                                 hunts + ". Its story is over and nobody is paid.",
                                 Mark.PLAIN,
                                 "",
-                                "End",
+                                say(player, Text.key("helixcore.hub.end", "End")),
                                 "end|" + rival.id(),
                                 true,
                                 rival.player().value().toString()));
@@ -1789,7 +1991,7 @@ public final class HubTabs {
                                 diplomacy.sides(war),
                                 "War",
                                 "The war, " + diplomacy.state(war) + ". Ending it makes them neutral.",
-                                "End",
+                                say(player, Text.key("helixcore.hub.end", "End")),
                                 "war|" + war.id(),
                                 diplomacy.sides(war)));
                     }
@@ -1799,7 +2001,7 @@ public final class HubTabs {
                                     admin.kind(contract),
                                     "Contract",
                                     admin.about(contract),
-                                    "Cancel",
+                                    say(player, Text.key("helixcore.hub.cancel", "Cancel")),
                                     "contract|" + contract.id(),
                                     ContractWords.stakes(contract))));
                     for (Faction faction : groups.factions().all()) {
@@ -1807,7 +2009,7 @@ public final class HubTabs {
                                 faction.name(),
                                 "Faction",
                                 "It is " + factions.about(faction) + ". Ending it: " + factions.ending(faction),
-                                "End",
+                                say(player, Text.key("helixcore.hub.end", "End")),
                                 "faction|" + faction.id(),
                                 factions.ending(faction)));
                     }
@@ -1956,7 +2158,7 @@ public final class HubTabs {
                                 kind.map(known -> known.name()).orElse(bond.kind()) + ", " + days + " day(s)",
                                 stage,
                                 Mark.PLAIN,
-                                "End",
+                                say(player, Text.key("helixcore.hub.end", "End")),
                                 "end|" + other + "|" + bond.kind()));
                     }
                     return new Page(

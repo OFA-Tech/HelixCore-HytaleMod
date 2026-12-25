@@ -1686,10 +1686,12 @@ public final class Main extends JavaPlugin {
         contractsLater.set(contracts);
         ContractWords contractWords = new ContractWords(contracts, groups);
         diplomacy.warCost(contractWords::brokenByWar);
-        diplomacy.stakes(groupId -> HubTabs.disbanding(groups, contracts, contractWords, groupId), (player, group) -> {
-            String costs = HubTabs.leaving(groups, player, group);
-            return costs.isEmpty() ? "" : " " + costs;
-        });
+        diplomacy.stakes(
+                (player, groupId) -> HubTabs.disbanding(player, groups, contracts, contractWords, groupId),
+                (player, group) -> {
+                    String costs = HubTabs.leaving(groups, player, group);
+                    return costs.isEmpty() ? "" : " " + costs;
+                });
         ContractCommands contractCommands = new ContractCommands(
                 contracts,
                 groups,

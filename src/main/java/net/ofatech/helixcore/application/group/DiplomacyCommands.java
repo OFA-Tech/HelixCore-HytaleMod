@@ -38,7 +38,7 @@ public final class DiplomacyCommands {
     private volatile BinaryOperator<String> warCost = (mine, theirs) -> "";
     private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
     private final Confirmations confirmations;
-    private volatile Function<String, String> disbanding = groupId -> "";
+    private volatile BiFunction<PlayerId, String, String> disbanding = (player, groupId) -> "";
     private volatile BiFunction<PlayerId, Group, String> leaving = (player, group) -> "";
     /** The wars each admin was last shown, in the order of their numbers. */
     private final Map<PlayerId, List<Relation>> shown = new ConcurrentHashMap<>();
@@ -71,7 +71,7 @@ public final class DiplomacyCommands {
      * @param ends tells what else disbanding a group ends, by its id
      * @param costs tells what a player loses by leaving a group
      */
-    public void stakes(Function<String, String> ends, BiFunction<PlayerId, Group, String> costs) {
+    public void stakes(BiFunction<PlayerId, String, String> ends, BiFunction<PlayerId, Group, String> costs) {
         disbanding = ends;
         leaving = costs;
     }
@@ -108,7 +108,7 @@ public final class DiplomacyCommands {
                             player,
                             Text.key("helixcore.group.ask_disband", "Disbanding {group} ends it for every member.")
                                     .with("group", mine.get().name()))
-                    + disbanding.apply(id);
+                    + disbanding.apply(player, id);
             if (!confirmations.confirmed(player, "disband|" + id + "|" + warning)) {
                 return warning + " " + again(player);
             }

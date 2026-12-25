@@ -148,10 +148,10 @@ class WarCommandsTest {
 
     @Test
     void disbandingAsksFirstAndTellsWhatElseEnds() {
-        commands.stakes(group -> " Also ends: this.", (player, group) -> "");
+        commands.stakes((player, group) -> " Also ends: this.", (player, group) -> "");
         assertThat(commands.disband(ANA))
                 .isEqualTo("Disbanding Ana Clan ends it for every member. Also ends: this. " + AGAIN);
-        commands.stakes(group -> "", (player, group) -> "");
+        commands.stakes((player, group) -> "", (player, group) -> "");
 
         asksTwice(() -> commands.disband(ANA), () -> groups.find(ana).isEmpty());
     }
