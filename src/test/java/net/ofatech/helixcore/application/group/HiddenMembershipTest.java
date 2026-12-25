@@ -406,6 +406,12 @@ class HiddenMembershipTest {
                 contracts,
                 new ContractWords(contracts, groups),
                 null,
+                new net.ofatech.helixcore.application.group.FactionCommands(
+                        groups,
+                        new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                                groups, p -> true, java.time.Clock.systemUTC()),
+                        (p, text) -> text.fallbackText(),
+                        java.time.Clock.systemUTC()),
                 id -> id.equals(BO.value()) ? "Bo" : "x");
 
         assertThat(tab.page(dee).cards())
@@ -448,6 +454,12 @@ class HiddenMembershipTest {
                 contracts,
                 new ContractWords(contracts, groups),
                 null,
+                new net.ofatech.helixcore.application.group.FactionCommands(
+                        groups,
+                        new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                                groups, p -> true, java.time.Clock.systemUTC()),
+                        (p, text) -> text.fallbackText(),
+                        java.time.Clock.systemUTC()),
                 player -> player.equals(BO.value()) ? "Bo" : "x");
         assertThat(tab.page(CY).toString()).contains("Night Coven").doesNotContain("Bo,", "Bo ", BO.toString());
     }
@@ -463,6 +475,12 @@ class HiddenMembershipTest {
                 contracts,
                 new ContractWords(contracts, groups),
                 null,
+                new net.ofatech.helixcore.application.group.FactionCommands(
+                        groups,
+                        new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                                groups, p -> true, java.time.Clock.systemUTC()),
+                        (p, text) -> text.fallbackText(),
+                        java.time.Clock.systemUTC()),
                 id -> id.equals(BO.value()) ? "Bo" : "x");
 
         assertThat(tab.page(ANA).toString()).contains("Bo");

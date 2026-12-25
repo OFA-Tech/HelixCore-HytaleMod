@@ -94,6 +94,9 @@ with `"secret": true`. A secret member:
 The game never makes a hidden group someone's main group by itself. An invitation to someone who is already in too many
 groups looks like any other; only the invited player learns why joining failed.
 
+Hide with `/hx-group-hide <group>` or on the Group tab, and show again with `/hx-group-show <group>`. Making a hidden group your
+main one asks first.
+
 Not everything can be hidden: somebody may notice that a hit between two players does nothing. Admins and other mods on
 the server see every member.
 
@@ -135,7 +138,11 @@ the server restarts.
 Groups that can go to war can join into a faction. It acts as one side in wars and relationships, and only the members
 of its leading group decide those. Members of its groups cannot hurt each other, unless a type has friendly fire. A
 group cannot join or leave during a war. When only one group is left, the faction ends and that group takes over its
-wars and relationships. There are no commands or screens for factions yet; other mods can make them.
+wars and relationships. The Group tab of the hub shows your faction and the offers to your group, with buttons to join and to leave. Both are
+pressed twice, and the card says what ends. `/hx-faction-invite <player> <name>` offers a faction (the name is not used
+when your group is in one already), and `/hx-faction-accept`, `/hx-faction-leave`, `/hx-faction-remove` and
+`/hx-faction-lead` do the rest. Admins end a faction on the All groups tab or with `/hx-faction-end`; they are told first
+which wars that ends. Faction refusals are said in English, Portuguese or Spanish, following the player's game language.
 
 ## War
 `war(player, groupId, otherGroupId)` declares war, in place of what the groups were to each other. Both types must

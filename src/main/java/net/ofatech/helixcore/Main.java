@@ -76,6 +76,7 @@ import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
 import net.ofatech.helixcore.application.group.DiplomacyCommands;
+import net.ofatech.helixcore.application.group.FactionCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.GroupSettings;
 import net.ofatech.helixcore.application.group.RelationNews;
@@ -1227,17 +1228,16 @@ public final class Main extends JavaPlugin {
                                 ? done.value().name() + " is selected."
                                 : done.error().description())
                         .orElse("You are in no group called " + args.get(0) + "."));
+        DiplomacyCommands diplomacy = new DiplomacyCommands(groups, HytalePlayers::pvp, clock);
+        diplomacy.words(HytalePlayers::words);
+        FactionCommands factions = new FactionCommands(groups, diplomacy, HytalePlayers::words, clock);
+        factionCommands(factions);
         command(
                 "hx-group-main",
                 "Makes one of your groups your main one, once a day",
                 null,
                 java.util.List.of("group"),
-                (player, args) -> groups.named(player, args.get(0))
-                        .map(group -> groups.main(player, group.id()))
-                        .map(done -> done.isSuccess()
-                                ? done.value().name() + " is your main group now."
-                                : done.error().description())
-                        .orElse("You are in no group called " + args.get(0) + "."));
+                (player, args) -> factions.main(player, args.get(0)));
         command(
                 "hx-group-main-for",
                 "Makes one of a player's groups their main one, at any time",
@@ -1318,7 +1318,6 @@ public final class Main extends JavaPlugin {
                 "hx-group-approve",
                 "Lets a player who asked join your group",
                 (owner, other) -> groups.answer(owner, groups.selectedId(owner), other, true));
-        DiplomacyCommands diplomacy = new DiplomacyCommands(groups, HytalePlayers::pvp, clock);
         diplomacyCommand(
                 "hx-group-ally", "Offers an alliance to a player's main group, or accepts theirs", diplomacy::ally);
         diplomacyCommand("hx-group-unally", "Ends an alliance with a player's main group", diplomacy::unally);
@@ -2257,7 +2256,7 @@ public final class Main extends JavaPlugin {
                                             .orElse(id)),
                             HubTabs.quests(progress),
                             HubTabs.shop(shop, energies),
-                            HubTabs.group(groups, contracts, contractWords, contractCommands, Main::nameOf),
+                            HubTabs.group(groups, contracts, contractWords, contractCommands, factions, Main::nameOf),
                             HubTabs.summons(summons),
                             HubTabs.constructs(designs),
                             HubTabs.weapons(weapons, progress),
@@ -2279,7 +2278,7 @@ public final class Main extends JavaPlugin {
                             admin -> controlCore.permissions().has(admin, HelixCommands.ADMIN);
                     if (isAdmin.test(player)) {
                         tabs.add(HubTabs.groupAdmin(
-                                groups, diplomacy, contracts, contractAdmin, Main::nameOrId, isAdmin));
+                                groups, diplomacy, contracts, contractAdmin, factions, Main::nameOrId, isAdmin));
                     }
                     return new HubSession(player, tabs);
                 },
@@ -2939,6 +2938,63 @@ public final class Main extends JavaPlugin {
                         (player, args) -> HytalePlayers.byName(args.get(0))
                                 .map(other -> action.run(player, other, args.get(0), args.get(1)))
                                 .orElse("There is no player " + args.get(0) + " online.")));
+    }
+
+    private void factionCommands(FactionCommands factions) {
+        command(
+                "hx-faction",
+                "Shows the faction of your selected group and the offers to it",
+                null,
+                java.util.List.of(),
+                (player, args) -> factions.show(player));
+        getCommandRegistry()
+                .registerCommand(new HxCommand(
+                        "hx-faction-invite",
+                        "Asks a player's main group to join your faction, or to found one with you",
+                        null,
+                        java.util.List.of("player", "name"),
+                        java.util.List.of("group"),
+                        (player, args) -> HytalePlayers.byName(args.get(0))
+                                .map(other -> factions.invite(player, other, args.get(0), args.get(2), args.get(1)))
+                                .orElse("There is no player " + args.get(0) + " online.")));
+        diplomacyCommand(
+                "hx-faction-accept", "Accepts the faction offer of a player's group; asks first", factions::accept);
+        command(
+                "hx-faction-leave",
+                "Takes your selected group out of its faction; asks first",
+                null,
+                java.util.List.of(),
+                (player, args) -> factions.leave(player));
+        command(
+                "hx-faction-remove",
+                "Removes a group from the faction your group leads",
+                null,
+                java.util.List.of("group"),
+                (player, args) -> factions.remove(player, args.get(0)));
+        command(
+                "hx-faction-lead",
+                "Hands the lead of your faction to another of its groups",
+                null,
+                java.util.List.of("group"),
+                (player, args) -> factions.lead(player, args.get(0)));
+        command(
+                "hx-faction-end",
+                "Ends a faction; says which wars end and asks first",
+                HelixCommands.ADMIN,
+                java.util.List.of("faction"),
+                (admin, args) -> factions.end(admin, args.get(0)));
+        command(
+                "hx-group-hide",
+                "Hides that you are in a secret group",
+                null,
+                java.util.List.of("group"),
+                (player, args) -> factions.hide(player, args.get(0), true));
+        command(
+                "hx-group-show",
+                "Shows that you are in a secret group again",
+                null,
+                java.util.List.of("group"),
+                (player, args) -> factions.hide(player, args.get(0), false));
     }
 
     // A contract command: --group names one of the other player's groups.

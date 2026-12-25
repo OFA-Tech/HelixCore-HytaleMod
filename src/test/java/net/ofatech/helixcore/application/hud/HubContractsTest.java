@@ -20,7 +20,18 @@ class HubContractsTest {
     private static final String PEACE = "Non-aggression with ";
 
     private final ContractWorld world = new ContractWorld();
-    private final Tab tab = HubTabs.group(world.groups, world.contracts, world.words, world.commands, id -> "somebody");
+    private final Tab tab = HubTabs.group(
+            world.groups,
+            world.contracts,
+            world.words,
+            world.commands,
+            new net.ofatech.helixcore.application.group.FactionCommands(
+                    world.groups,
+                    new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                            world.groups, p -> true, java.time.Clock.systemUTC()),
+                    (p, text) -> text.fallbackText(),
+                    java.time.Clock.systemUTC()),
+            id -> "somebody");
 
     private List<String> titles(PlayerId player) {
         return tab.page(player).cards().stream().map(Card::title).toList();

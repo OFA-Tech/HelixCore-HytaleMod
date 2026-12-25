@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -31,6 +33,7 @@ public final class DiplomacyCommands {
     private final GroupService groups;
     private final Predicate<PlayerId> pvp;
     private final Clock clock;
+    private volatile BiFunction<PlayerId, Text, String> words = (player, text) -> text.fallbackText();
     private volatile BinaryOperator<String> warCost = (mine, theirs) -> "";
     private final Map<PlayerId, Asked> asked = new ConcurrentHashMap<>();
     /** The wars each admin was last shown, in the order of their numbers. */
@@ -43,6 +46,13 @@ public final class DiplomacyCommands {
         this.groups = groups;
         this.pvp = pvp;
         this.clock = clock;
+    }
+
+    /**
+     * @param translator says a refusal in a player's language
+     */
+    public void words(BiFunction<PlayerId, Text, String> translator) {
+        words = translator;
     }
 
     /**
@@ -59,7 +69,7 @@ public final class DiplomacyCommands {
             Result<Relation> done = groups.rival(player, mine, theirs.id());
             return done.isSuccess()
                     ? theirs.name() + " is a rival of " + name(mine) + " now."
-                    : refused(mine, theirs, done.error());
+                    : refused(player, mine, theirs, done.error());
         });
     }
 
@@ -70,11 +80,11 @@ public final class DiplomacyCommands {
             String both = name(mine) + " and " + theirs.name();
             if (relation(mine, theirs.id()).isPresent()) {
                 Result<Relation> ended = groups.end(player, mine, theirs.id());
-                return ended.isSuccess() ? both + " are neutral now." : refused(mine, theirs, ended.error());
+                return ended.isSuccess() ? both + " are neutral now." : refused(player, mine, theirs, ended.error());
             }
             Result<Boolean> offered = groups.withdraw(player, mine, theirs.id());
             if (!offered.isSuccess()) {
-                return refused(mine, theirs, offered.error());
+                return refused(player, mine, theirs, offered.error());
             }
             return offered.value()
                     ? "What " + name(mine) + " offered " + theirs.name() + " is taken back."
@@ -89,7 +99,7 @@ public final class DiplomacyCommands {
             Asked before = asked.remove(player);
             Result<Group> may = groups.mayDeclare(player, mine, theirs.id());
             if (!may.isSuccess()) {
-                return refused(mine, theirs, may.error());
+                return refused(player, mine, theirs, may.error());
             }
             if (before != null
                     && before.mine().equals(mine)
@@ -99,7 +109,7 @@ public final class DiplomacyCommands {
                 return war.isSuccess()
                         ? name(mine) + " declared war on " + theirs.name() + ". The fighting starts "
                                 + when(war.value().fightsFrom()) + "."
-                        : refused(mine, theirs, war.error());
+                        : refused(player, mine, theirs, war.error());
             }
             asked.put(player, new Asked(mine, theirs.id(), now() + CONFIRM_SECONDS));
             String ends = relation(mine, theirs.id())
@@ -213,10 +223,9 @@ public final class DiplomacyCommands {
         return target(player, other, named).map(then).orElseGet(() -> noTarget(player, other, otherName, named));
     }
 
-    private String refused(String mine, Group theirs, Error error) {
-        return name(mine).isEmpty()
-                ? error.description()
-                : name(mine) + " and " + theirs.name() + ": " + error.description();
+    private String refused(PlayerId player, String mine, Group theirs, Error error) {
+        String why = words.apply(player, error.message());
+        return name(mine).isEmpty() ? why : name(mine) + " and " + theirs.name() + ": " + why;
     }
     /**
      * Accepts the offer the selected group has from a group of the other player; without one, makes an offer.
@@ -272,7 +281,9 @@ public final class DiplomacyCommands {
                 ? groups.peace(player, mine, theirs.get().id())
                 : groups.offer(player, mine, theirs.get().id(), kind);
         if (!done.isSuccess()) {
-            return kind == Relation.Kind.ALLY ? done.error().description() : refused(mine, theirs.get(), done.error());
+            return kind == Relation.Kind.ALLY
+                    ? words.apply(player, done.error().message())
+                    : refused(player, mine, theirs.get(), done.error());
         }
         String theirName = theirs.get().name();
         return done.value().accepted()
@@ -290,7 +301,7 @@ public final class DiplomacyCommands {
         boolean allied = allied(mine, theirs.get().id());
         Result<Group> done = groups.unally(player, mine, theirs.get().id());
         if (!done.isSuccess()) {
-            return done.error().description();
+            return words.apply(player, done.error().message());
         }
         String both = name(mine) + " and " + done.value().name();
         return allied

@@ -48,6 +48,12 @@ class HubGroupTabTest {
                 contracts,
                 new net.ofatech.helixcore.application.contract.ContractWords(contracts, groups),
                 null,
+                new net.ofatech.helixcore.application.group.FactionCommands(
+                        groups,
+                        new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                                groups, p -> true, java.time.Clock.systemUTC()),
+                        (p, text) -> text.fallbackText(),
+                        java.time.Clock.systemUTC()),
                 id -> id.equals(ANA.value()) ? "Ana" : "Bo");
         party = groups.create(ANA, "party", "Day Party").value().id();
         pack = groups.create(ANA, "pack", "Night Pack").value().id();
@@ -268,5 +274,56 @@ class HubGroupTabTest {
 
         assertThat(titles(ANA)).startsWith(warning);
         assertThat(titles(BO)).as("also in no group").containsExactly(warning);
+    }
+
+    @Test
+    void joiningAFactionTakesASecondPressAndSaysWhatEnds() {
+        groups.register(new Group.Type(
+                "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 3, true, java.util.Map.of()));
+        List.of(ANA, BO, CY).forEach(groups::load);
+        String ana = groups.create(ANA, "clan", "Ana Clan").value().id();
+        String bo = groups.create(BO, "clan", "Bo Clan").value().id();
+        String cy = groups.create(CY, "clan", "Cy Clan").value().id();
+        groups.offer(BO, bo, cy, Kind.ALLY);
+        groups.offer(CY, cy, bo, Kind.ALLY);
+        groups.factions().invite(ANA, ana, bo, "Pact");
+        groups.select(BO, bo);
+        var session = new HubSession(BO, List.of(tab));
+        Card offer = card(BO, "Offer: Pact");
+        assertThat(offer.body()).contains("Founding Pact", "Bo Clan's alliance with Cy Clan");
+
+        assertThat(session.act(offer.action()).notice()).contains("again");
+        assertThat(groups.factions().all()).isEmpty();
+        session.act(offer.action());
+
+        assertThat(groups.factions().of(bo)).isPresent();
+        Card faction = card(BO, "Faction: Pact");
+        assertThat(faction.body()).contains("Ana Clan", "Bo Clan", "the faction ends");
+        assertThat(faction.danger()).isTrue();
+        press(BO, "Faction: Pact");
+        assertThat(groups.factions().all()).isEmpty();
+    }
+
+    @Test
+    void aSecretMembershipIsHiddenAtOnceAndShownOnlyOnASecondPress() {
+        groups.register(new Group.Type(
+                "coven", "Coven", 0, List.of("member", "elder"), false, true, 0, 3, true, java.util.Map.of(), true));
+        List.of(ANA, BO).forEach(groups::load);
+        String coven = groups.create(ANA, "coven", "Night Coven").value().id();
+        groups.create(BO, "party", "Bo Party");
+        groups.invite(ANA, coven, BO);
+        groups.accept(BO, coven);
+
+        assertThat(card(BO, "Membership of Night Coven").danger()).isFalse();
+        press(BO, "Membership of Night Coven");
+
+        Card hidden = card(BO, "Membership of Night Coven");
+        assertThat(hidden.note()).isEqualTo("Secret member");
+        assertThat(hidden.danger()).isTrue();
+        groups.select(BO, coven);
+        assertThat(card(BO, "Night Coven").button()).isEqualTo("Make main");
+        assertThat(card(BO, "Night Coven").danger()).isTrue();
+        assertThat(card(BO, "Night Coven").body()).contains("everybody will see");
+        assertThat(titles(ANA)).doesNotContain("Membership of Night Coven");
     }
 }

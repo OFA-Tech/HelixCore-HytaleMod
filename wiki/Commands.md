@@ -139,6 +139,15 @@ With several groups, these commands act on the group you selected; that is your 
 | `/hx-group-invite <player>` | Invites a player; the invitation holds for a minute |
 | `/hx-group-accept` | Joins the group you were last invited to |
 | `/hx-group-request <player>` | Asks to join that player's group, if it is open |
+| `/hx-group-hide <group>` | Hides that you are in a secret group |
+| `/hx-group-show <group>` | Shows that you are in it again |
+| `/hx-faction` | Shows your selected group's faction and the offers to it |
+| `/hx-faction-invite <player> <name> [--group=<name>]` | Asks that player's main group to join your faction, or to found one with that name |
+| `/hx-faction-accept <player> [--group=<name>]` | Accepts their offer; says what ends and asks again |
+| `/hx-faction-leave` | Takes your selected group out of its faction; asks again |
+| `/hx-faction-remove <group>` | Removes a group, for the leading group |
+| `/hx-faction-lead <group>` | Hands the lead to another group |
+| `/hx-faction-end <faction>` | Admins: ends a faction; says which wars end and asks again |
 | `/hx-group-leave` | Leaves the selected group |
 | `/hx-group-why <player>` | Tells which rule decides whether you and that player can hurt each other |
 

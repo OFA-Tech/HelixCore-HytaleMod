@@ -1,0 +1,61 @@
+package net.ofatech.helixcore.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/** Every translation key in the code has a text in English, Portuguese and Spanish. */
+class LanguageFilesTest {
+
+    private static final Pattern KEY =
+            Pattern.compile("Text\\.key\\(\\s*\"helixcore\\.([a-z_.]+)\",\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+    private static Map<String, String> used() throws IOException {
+        Map<String, String> used = new TreeMap<>();
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                Matcher found = KEY.matcher(Files.readString(file));
+                while (found.find()) {
+                    String before = used.put(found.group(1), found.group(2));
+                    assertThat(before == null || before.equals(found.group(2)))
+                            .as("one English text for %s", found.group(1))
+                            .isTrue();
+                }
+            }
+        }
+        return used;
+    }
+
+    private static Map<String, String> file(String language) throws IOException {
+        Map<String, String> texts = new TreeMap<>();
+        for (String line :
+                Files.readAllLines(Path.of("src/main/resources/Server/Languages", language, "helixcore.lang"))) {
+            if (!line.isBlank()) {
+                String[] parts = line.split(" = ", 2);
+                texts.put(parts[0], parts[1]);
+            }
+        }
+        return texts;
+    }
+
+    @Test
+    void everyKeyIsInAllThreeLanguagesAndTheEnglishMatchesTheCode() throws IOException {
+        Map<String, String> used = used();
+
+        assertThat(used).isNotEmpty();
+        assertThat(file("en-US")).isEqualTo(used);
+        for (String language : List.of("pt-BR", "es-ES")) {
+            assertThat(file(language).keySet()).as(language).isEqualTo(used.keySet());
+            assertThat(file(language).values()).as(language).noneMatch(used.values()::contains);
+        }
+    }
+}

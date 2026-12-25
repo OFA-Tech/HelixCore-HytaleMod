@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.FactionsApi;
@@ -95,7 +96,9 @@ final class Factions implements FactionsApi {
             Optional<Group> other =
                     groups.find(otherGroupId).filter(group -> !group.id().equals(groupId));
             if (other.isEmpty()) {
-                return Result.failure(Error.notFound("Faction.NoSuchGroup", "There is no such other group."));
+                return Result.failure(Error.notFound(
+                        "Faction.NoSuchGroup",
+                        Text.key("helixcore.refusal.faction_no_such_group", "There is no such other group.")));
             }
             Optional<Error> barred = barred(mine.value(), other.get());
             if (barred.isPresent()) {
@@ -115,8 +118,10 @@ final class Factions implements FactionsApi {
             } else {
                 String trimmed = name == null ? "" : name.trim();
                 if (trimmed.length() < 2 || trimmed.length() > 24) {
-                    return Result.failure(
-                            Error.validation("Faction.BadName", "A faction's name has 2 to 24 characters."));
+                    return Result.failure(Error.validation(
+                            "Faction.BadName",
+                            Text.key(
+                                    "helixcore.refusal.faction_bad_name", "A faction's name has 2 to 24 characters.")));
                 }
                 if (groups.nameTaken(trimmed)) {
                     return Result.failure(nameTaken());
@@ -256,7 +261,7 @@ final class Factions implements FactionsApi {
         synchronized (groups) {
             Faction faction = all.get(factionId);
             if (faction == null) {
-                return Result.failure(Error.notFound("Faction.NotFound", "There is no such faction."));
+                return Result.failure(noSuchFaction());
             }
             ended(faction, "", "");
             groups.settleWaiting();
@@ -311,7 +316,8 @@ final class Factions implements FactionsApi {
         }
         return of(groupId)
                 .map(Result::success)
-                .orElseGet(() -> Result.failure(Error.notFound("Faction.NotIn", "The group is in no faction.")));
+                .orElseGet(() -> Result.failure(Error.notFound(
+                        "Faction.NotIn", Text.key("helixcore.refusal.faction_not_in", "The group is in no faction."))));
     }
 
     // The faction the group leads, for something done to another of its members.
@@ -324,7 +330,9 @@ final class Factions implements FactionsApi {
             return Result.failure(notLead());
         }
         if (groupId.equals(otherGroupId) || !mine.value().joined().containsKey(otherGroupId)) {
-            return Result.failure(Error.notFound("Faction.NotMember", "That group is not another of the faction's."));
+            return Result.failure(Error.notFound(
+                    "Faction.NotMember",
+                    Text.key("helixcore.refusal.faction_not_member", "That group is not another of the faction's.")));
         }
         if (groups.atWar(groupId)) {
             return Result.failure(atWar());
@@ -335,29 +343,46 @@ final class Factions implements FactionsApi {
     // Why these two cannot be in a faction together, whatever their factions are now.
     private Optional<Error> barred(Group one, Group other) {
         if (!groups.type(one).war() || !groups.type(other).war()) {
-            return Optional.of(
-                    Error.validation("Faction.TypeCannotJoin", "Only groups that can go to war can be in a faction."));
+            return Optional.of(Error.validation(
+                    "Faction.TypeCannotJoin",
+                    Text.key(
+                            "helixcore.refusal.faction_type_cannot_join",
+                            "Only groups that can go to war can be in a faction.")));
         }
         return groups.damaged(one.id(), other.id());
     }
 
     private static Error alreadyIn() {
-        return Error.conflict("Faction.AlreadyIn", "That group is already in a faction.");
+        return Error.conflict(
+                "Faction.AlreadyIn",
+                Text.key("helixcore.refusal.faction_already_in", "That group is already in a faction."));
     }
 
     static Error notLead() {
-        return Error.conflict("Faction.NotLead", "Only the faction's leading group can do this.");
+        return Error.conflict(
+                "Faction.NotLead",
+                Text.key("helixcore.refusal.faction_not_lead", "Only the faction's leading group can do this."));
     }
 
     private static Error atWar() {
-        return Error.conflict("Faction.AtWar", "This cannot be done during a war.");
+        return Error.conflict(
+                "Faction.AtWar", Text.key("helixcore.refusal.faction_at_war", "This cannot be done during a war."));
     }
 
-    private static Error noInvite() {
-        return Error.notFound("Faction.NoInvite", "That group has not offered this.");
+    static Error noSuchFaction() {
+        return Error.notFound(
+                "Faction.NotFound", Text.key("helixcore.refusal.faction_not_found", "There is no such faction."));
+    }
+
+    static Error noInvite() {
+        return Error.notFound(
+                "Faction.NoInvite",
+                Text.key("helixcore.refusal.faction_no_invite", "That group has not offered this."));
     }
 
     private static Error nameTaken() {
-        return Error.conflict("Faction.NameTaken", "That name is already a group's or a faction's.");
+        return Error.conflict(
+                "Faction.NameTaken",
+                Text.key("helixcore.refusal.faction_name_taken", "That name is already a group's or a faction's."));
     }
 }

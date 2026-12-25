@@ -19,6 +19,7 @@ import net.ofatech.helixcore.application.contract.ContractAdmin;
 import net.ofatech.helixcore.application.contract.ContractCommands;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractWords;
+import net.ofatech.helixcore.application.group.FactionCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Mark;
@@ -40,6 +41,7 @@ import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.hud.BarView;
@@ -350,6 +352,7 @@ public final class HubTabs {
             ContractService contracts,
             ContractWords words,
             ContractCommands deals,
+            FactionCommands factions,
             Function<UUID, String> names) {
         return new Simple(
                 "group",
@@ -362,6 +365,7 @@ public final class HubTabs {
                                 Suit.RED, "Contracts are not being saved", "", "Tell an admin.", Mark.LOCKED, ""));
                     }
                     cards.addAll(membershipCards(groups, names, player));
+                    cards.addAll(secretCards(factions, player));
                     int waiting = words.waiting(player, groups.selectedId(player));
                     if (waiting > 0) {
                         cards.add(Card.press(
@@ -385,6 +389,7 @@ public final class HubTabs {
                     Group group = mine.get();
                     int level = groups.level(group);
                     boolean owner = group.owner().equals(player.value());
+                    cards.addAll(factionCards(groups, factions, player, group.id()));
                     cards.addAll(relationCards(groups, names, player, group.id()));
                     cards.addAll(contractCards(
                             words, group.id(), groups.may(player, group.id(), Group.Permission.CONTRACTS)));
@@ -446,6 +451,12 @@ public final class HubTabs {
                             break;
                     }
                     return switch (parts[0]) {
+                        case "faction-join" -> factions.join(player, id, parts[2]);
+                        case "faction-leave" -> factions.quit(player, id);
+                        case "group-hide", "group-show" ->
+                            groups.find(id)
+                                    .map(one -> factions.hide(player, one, parts[0].equals("group-hide")))
+                                    .orElse("");
                         case "group-select" -> said(groups.select(player, id), group -> group.name() + " is selected.");
                         case "group-main" ->
                             said(groups.main(player, id), group -> group.name() + " is your main group now.");
@@ -650,16 +661,18 @@ public final class HubTabs {
         for (Group group : groups.all(player)) {
             boolean main = group.mains().containsKey(player.value());
             boolean shown = group.id().equals(selected);
+            // Pressed twice, as it shows everybody a membership the player hid.
+            boolean shows = shown && !main && group.hidden().contains(player.value());
             cards.add(new Card(
                     Suit.GOLD,
                     group.name(),
                     "Lv " + groups.level(group),
-                    "",
+                    shows ? FactionCommands.showing(group) : "",
                     shown ? Mark.LIVE : Mark.PLAIN,
                     main ? shown ? "Main group, selected" : "Main group" : shown ? "Selected" : "",
                     !shown ? "Select" : main ? "" : "Make main",
                     !shown ? "group-select|" + group.id() : main ? "" : "group-main|" + group.id(),
-                    false));
+                    shows));
         }
         for (Group group : groups.invitations(player)) {
             cards.add(Card.press(
@@ -687,6 +700,57 @@ public final class HubTabs {
                     "group-approve" + target));
             cards.add(Card.press(
                     Suit.VIOLET, "Refuse " + name, "", "Asks to join.", Mark.LIVE, "Refuse", "group-refuse" + target));
+        }
+        return cards;
+    }
+
+    // One card per group of a secret kind that the player can hide being in, or does.
+    private static List<Card> secretCards(FactionCommands factions, PlayerId player) {
+        return factions.hideable(player).stream()
+                .map(group -> {
+                    boolean hidden = group.hidden().contains(player.value());
+                    return new Card(
+                            Suit.VIOLET,
+                            "Membership of " + group.name(),
+                            "",
+                            hidden ? "Nobody outside it can see it." : "Everybody can see it.",
+                            Mark.PLAIN,
+                            hidden ? "Secret member" : "",
+                            hidden ? "Show" : "Hide",
+                            (hidden ? "group-show|" : "group-hide|") + group.id(),
+                            hidden);
+                })
+                .toList();
+    }
+
+    // The selected group's faction, and the offers to it. Groups only, never who is in them.
+    private static List<Card> factionCards(
+            GroupService groups, FactionCommands factions, PlayerId player, String groupId) {
+        List<Card> cards = new ArrayList<>();
+        boolean decides = groups.may(player, groupId, Group.Permission.RELATIONS);
+        groups.factions()
+                .of(groupId)
+                .ifPresent(faction -> cards.add(new Card(
+                        Suit.GOLD,
+                        "Faction: " + faction.name(),
+                        "",
+                        "It is " + factions.about(faction) + "." + (decides ? " " + factions.leaving(groupId) : ""),
+                        Mark.LIVE,
+                        "",
+                        decides ? "Leave faction" : "",
+                        decides ? "faction-leave|" + groupId : "",
+                        decides)));
+        for (Faction.Invite invite : groups.factions().invites(player, groupId)) {
+            cards.add(new Card(
+                    Suit.VIOLET,
+                    "Offer: " + invite.name(),
+                    "",
+                    factions.joining(player, groupId, invite.from()),
+                    Mark.LIVE,
+                    "",
+                    "Join",
+                    "faction-join|" + groupId + "|" + invite.from(),
+                    true));
         }
         return cards;
     }
@@ -934,6 +998,7 @@ public final class HubTabs {
             net.ofatech.helixcore.application.group.DiplomacyCommands diplomacy,
             ContractService contracts,
             net.ofatech.helixcore.application.contract.ContractAdmin admin,
+            FactionCommands factions,
             Function<UUID, String> names,
             java.util.function.Predicate<PlayerId> allowed) {
         return new Simple(
@@ -981,6 +1046,14 @@ public final class HubTabs {
                                     admin.about(contract),
                                     "Cancel",
                                     "contract|" + contract.id())));
+                    for (Faction faction : groups.factions().all()) {
+                        cards.add(adminCard(
+                                faction.name(),
+                                "Faction",
+                                "It is " + factions.about(faction) + ". Ending it: " + factions.ending(faction),
+                                "End",
+                                "faction|" + faction.id()));
+                    }
                     for (Group group : groups.all()) {
                         int size = group.members().size();
                         cards.add(Card.show(
@@ -1010,6 +1083,12 @@ public final class HubTabs {
                                     .map(diplomacy::endWar)
                                     .orElse("That war is over already.");
                         case "contract" -> admin.end(asked[1]);
+                        case "faction" ->
+                            groups.factions().all().stream()
+                                    .filter(faction -> faction.id().equals(asked[1]))
+                                    .findFirst()
+                                    .map(faction -> factions.end(player, faction))
+                                    .orElse("That faction has ended already.");
                         default -> "";
                     };
                 });

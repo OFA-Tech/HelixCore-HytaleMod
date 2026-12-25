@@ -29,6 +29,7 @@ import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.GroupsApi;
@@ -644,7 +645,10 @@ public final class GroupService implements GroupsApi {
     public Optional<Error> damaged(String... groupIds) {
         return Arrays.stream(groupIds).anyMatch(store::heldBack)
                 ? Optional.of(Error.conflict(
-                        "Faction.Damaged", "A group's saved faction cannot be read; an admin must repair it first."))
+                        "Faction.Damaged",
+                        Text.key(
+                                "helixcore.refusal.faction_damaged",
+                                "A group's saved faction cannot be read; an admin must repair it first.")))
                 : Optional.empty();
     }
 
@@ -1038,14 +1042,20 @@ public final class GroupService implements GroupsApi {
         }
         Group group = groups.get(groupId);
         if (hidden && !type(group).secret()) {
-            return Result.failure(
-                    Error.validation("Group.NotSecret", "Nobody can hide being in a group like " + group.name() + "."));
+            return Result.failure(Error.validation(
+                    "Group.NotSecret",
+                    Text.key("helixcore.refusal.group_not_secret", "Nobody can hide being in a group like {group}.")
+                            .with("group", group.name())));
         }
         if (hidden && group.owner().equals(player.value())) {
-            return Result.failure(Error.conflict("Group.OwnerShows", "Who leads a group is never hidden."));
+            return Result.failure(Error.conflict(
+                    "Group.OwnerShows",
+                    Text.key("helixcore.refusal.group_owner_shows", "Who leads a group is never hidden.")));
         }
         if (hidden && group.mains().containsKey(player.value())) {
-            return Result.failure(Error.conflict("Group.MainShows", "Your main group cannot be hidden."));
+            return Result.failure(Error.conflict(
+                    "Group.MainShows",
+                    Text.key("helixcore.refusal.group_main_shows", "Your main group cannot be hidden.")));
         }
         Group next = put(group.withHidden(player.value(), hidden));
         sync(next);
@@ -1128,7 +1138,9 @@ public final class GroupService implements GroupsApi {
             return Result.failure(damaged.get());
         }
         return sideId(groupId).equals(sideId(otherGroupId))
-                ? Result.failure(Error.validation("Group.SameSide", "Your groups are on the same side."))
+                ? Result.failure(Error.validation(
+                        "Group.SameSide",
+                        Text.key("helixcore.refusal.group_same_side", "Your groups are on the same side.")))
                 : Result.success(theirs);
     }
 
@@ -1296,11 +1308,17 @@ public final class GroupService implements GroupsApi {
         if (isIn(player, groupId) && !groupId.equals(mainId(player))) {
             if (!locks(player.value()).isEmpty()) {
                 return Result.failure(Error.conflict(
-                        "Group.MainLocked", "The main group cannot be changed while one of your groups is at war."));
+                        "Group.MainLocked",
+                        Text.key(
+                                "helixcore.refusal.group_main_locked",
+                                "The main group cannot be changed while one of your groups is at war.")));
             }
             if (main != null && now() - main.mains().get(player.value()) < DAY_SECONDS) {
-                return Result.failure(
-                        Error.conflict("Group.MainTooSoon", "The main group can be changed once every 24 hours."));
+                return Result.failure(Error.conflict(
+                        "Group.MainTooSoon",
+                        Text.key(
+                                "helixcore.refusal.group_main_too_soon",
+                                "The main group can be changed once every 24 hours.")));
             }
         }
         return main(player, groupId, now());
@@ -1597,7 +1615,11 @@ public final class GroupService implements GroupsApi {
         }
         return owned.value().ranks().containsKey(member.value()) && !member.equals(owner)
                 ? owned
-                : Result.failure(Error.notFound("Group.NotMember", "That player is not another member of your group."));
+                : Result.failure(Error.notFound(
+                        "Group.NotMember",
+                        Text.key(
+                                "helixcore.refusal.group_not_member_other",
+                                "That player is not another member of your group.")));
     }
 
     // Whether a player can join a group right now.
@@ -1818,11 +1840,13 @@ public final class GroupService implements GroupsApi {
     }
 
     private static Error notIn() {
-        return Error.notFound("Group.NotMember", "Not a member of that group.");
+        return Error.notFound(
+                "Group.NotMember", Text.key("helixcore.refusal.group_not_member", "Not a member of that group."));
     }
 
     private static Error noSuchGroup() {
-        return Error.notFound("Group.NotFound", "There is no such group.");
+        return Error.notFound(
+                "Group.NotFound", Text.key("helixcore.refusal.group_not_found", "There is no such group."));
     }
 
     private static Error atWar() {
@@ -1833,8 +1857,12 @@ public final class GroupService implements GroupsApi {
         return Error.notFound("Group.NoRelation", "The groups have no such relationship.");
     }
 
-    private static Error noPermission() {
-        return Error.forbidden("Group.NoPermission", "Your rank in the group is not high enough for that.");
+    static Error noPermission() {
+        return Error.forbidden(
+                "Group.NoPermission",
+                Text.key(
+                        "helixcore.refusal.group_no_permission",
+                        "Your rank in the group is not high enough for that."));
     }
 
     private static Error notOwner() {

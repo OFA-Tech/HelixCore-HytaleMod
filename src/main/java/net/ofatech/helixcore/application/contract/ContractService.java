@@ -28,6 +28,7 @@ import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi;
@@ -172,7 +173,10 @@ public final class ContractService implements ContractsApi {
                         ids.stream().anyMatch(ours::contains) && ids.stream().anyMatch(theirs::contains));
         return bound
                 ? Optional.of(Error.conflict(
-                        "Faction.NonAggression", "A group of your faction has a non-aggression contract with them."))
+                        "Faction.NonAggression",
+                        Text.key(
+                                "helixcore.refusal.faction_non_aggression",
+                                "A group of your faction has a non-aggression contract with them.")))
                 : Optional.empty();
     }
 
@@ -193,7 +197,9 @@ public final class ContractService implements ContractsApi {
         return meet
                 ? Optional.of(Error.conflict(
                         "Faction.HiredFighters",
-                        "A contract for hired fighters stands between these groups; it must end first."))
+                        Text.key(
+                                "helixcore.refusal.faction_hired_fighters",
+                                "A contract for hired fighters stands between these groups; it must end first.")))
                 : Optional.empty();
     }
 
@@ -235,14 +241,17 @@ public final class ContractService implements ContractsApi {
         }
         Optional<Group> theirs = groups.find(otherGroupId);
         if (theirs.isEmpty()) {
-            return Result.failure(Error.notFound("Group.NotFound", "There is no such group."));
+            return Result.failure(Error.notFound(
+                    "Group.NotFound", Text.key("helixcore.refusal.group_not_found", "There is no such group.")));
         }
         if (!terms.containsKey(offer.term())) {
             return Result.failure(unknownTerm());
         }
         if (offer.term().equals(Contract.HIRED_FIGHTERS)
                 && groups.find(offer.targetGroupId()).isEmpty()) {
-            return Result.failure(Error.notFound("Group.NotFound", "There is no such group to fight."));
+            return Result.failure(Error.notFound(
+                    "Group.NotFound",
+                    Text.key("helixcore.refusal.group_not_found_to_fight", "There is no such group to fight.")));
         }
         if (!offer.owed().isEmpty() && !rules.items()) {
             return Result.failure(itemsOff());
@@ -1070,7 +1079,9 @@ public final class ContractService implements ContractsApi {
     private static Error unreadContracts() {
         return Error.conflict(
                 "Faction.ContractsUnread",
-                "The server cannot read its contracts, so a faction cannot do this until an admin repairs them.");
+                Text.key(
+                        "helixcore.refusal.faction_contracts_unread",
+                        "The server cannot read its contracts, so a faction cannot do this until an admin repairs them."));
     }
 
     private static Error tooMany() {

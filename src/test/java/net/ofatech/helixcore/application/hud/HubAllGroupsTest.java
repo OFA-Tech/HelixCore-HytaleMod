@@ -23,6 +23,12 @@ class HubAllGroupsTest {
             world.diplomacy,
             world.contracts,
             world.admin,
+            new net.ofatech.helixcore.application.group.FactionCommands(
+                    world.groups,
+                    new net.ofatech.helixcore.application.group.DiplomacyCommands(
+                            world.groups, p -> true, java.time.Clock.systemUTC()),
+                    (p, text) -> text.fallbackText(),
+                    java.time.Clock.systemUTC()),
             id -> "player " + id.getLeastSignificantBits(),
             player -> allowed && player.equals(CY));
 
@@ -95,5 +101,28 @@ class HubAllGroupsTest {
         assertThat(cards(CY)).isEmpty();
         assertThat(tab.act(CY, action)).contains("may not");
         assertThat(world.latest().state()).isEqualTo(State.SIGNED);
+    }
+
+    @Test
+    void onlyAdminsSeeAFactionAndTheyAreToldWhichWarsEndingItEnds() {
+        world.groups
+                .factions()
+                .invite(ContractWorld.ANA, world.ana, world.bo, "Pact")
+                .value();
+        world.groups.factions().accept(ContractWorld.BO, world.bo, world.ana).value();
+        world.groups.war(ContractWorld.ANA, world.ana, world.cy).value();
+        allowed = true;
+
+        Card faction = cards(CY).stream()
+                .filter(card -> card.title().equals("Pact"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(faction.body()).contains("This ends its war with Cy Clan");
+        assertThat(faction.danger()).isTrue();
+        assertThat(cards(ContractWorld.ANA)).isEmpty();
+        assertThat(tab.act(ContractWorld.ANA, faction.action())).isEqualTo("You may not do that.");
+
+        assertThat(tab.act(CY, faction.action())).isEqualTo("Pact has ended.");
+        assertThat(world.groups.wars()).isEmpty();
     }
 }

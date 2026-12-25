@@ -4,6 +4,7 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.NameMatching;
+import com.hypixel.hytale.server.core.modules.i18n.I18nModule;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
@@ -14,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 
 /** Reaches a player's entity on the thread of the world they are in, the only place it may be touched. */
 public final class HytalePlayers {
@@ -45,6 +47,16 @@ public final class HytalePlayers {
         if (playerRef != null) {
             playerRef.sendMessage(Message.raw(text));
         }
+    }
+
+    /** The text in the player's game language; the English one when the language lacks it or they are offline. */
+    public static String words(PlayerId player, Text text) {
+        PlayerRef playerRef = Universe.get().getPlayer(player.value());
+        String found = playerRef == null || text.key().isEmpty()
+                ? null
+                : I18nModule.get()
+                        .getMessage(playerRef.getLanguage(), text.key().get());
+        return found == null || found.isBlank() ? text.fallbackText() : text.format(found);
     }
 
     /** Work on a player's entity. */
