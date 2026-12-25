@@ -476,7 +476,8 @@ class JsonPacksTest {
                    "gives": [{"trait": "helixcore:strength", "value": 0.5}]},
                   {"trait": "sun:born", "danger": "later:acid", "gives": [{"ability": "sun:fly"}]}],
                  "genes": [{"id": "sun:blood", "alleles": [{"id": "a", "gives":
-                   [{"trait": "helixcore:danger-weak-later:fog", "value": 1}]}]}]}"""))
+                   [{"trait": "helixcore:danger-weak-later:fog", "value": 1}]}]}],
+                 "abilities": [{"id": "sun:other", "onUse": [{"do": "mod:alarm", "danger": "high"}]}]}"""))
                 .containsExactly("sun.json: stronger[1]: stronger gives only trait bonuses");
         assertThat(only(net.ofatech.helixcore.domain.model.need.Stronger.class))
                 .isEqualTo(new net.ofatech.helixcore.domain.model.need.Stronger(

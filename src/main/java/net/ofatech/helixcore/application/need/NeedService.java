@@ -159,9 +159,10 @@ public final class NeedService implements NeedsApi {
             // A bonus that makes someone stronger or rates a danger is left out: it would keep itself alive.
             Set<String> feeding =
                     stronger.values().stream().map(Stronger::trait).collect(Collectors.toSet());
+            Map<String, Double> traits = powers.traits(player);
             for (Stronger entry : stronger.values()) {
                 Exposure exposure = here.get(entry.danger());
-                if (exposure == null || exposure.step() == 0 || powers.trait(player, entry.trait()) <= 0) {
+                if (exposure == null || exposure.step() == 0 || traits.getOrDefault(entry.trait(), 0.0) <= 0) {
                     continue;
                 }
                 for (TraitBonus bonus : entry.gives()) {

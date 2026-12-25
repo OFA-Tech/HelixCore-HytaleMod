@@ -156,7 +156,11 @@ public final class JsonPacks implements PacksApi {
 
     // Looks at the kinds of an entry that was read, or keeps them until every mod is there.
     private synchronized void uses(String place, JsonObject entry, List<String> problems) {
-        List<String> named = dangersIn(entry);
+        List<String> named = new ArrayList<>(dangersIn(entry));
+        // Only here is "danger" ours: another mod's kind may use the key for something else.
+        if (place.contains(": stronger[")) {
+            named.add(text(entry, "danger"));
+        }
         if (!named.isEmpty()) {
             dangers.put(place, named);
         }
@@ -1376,9 +1380,6 @@ public final class JsonPacks implements PacksApi {
             element.getAsJsonArray().forEach(one -> found.addAll(dangersIn(one)));
         } else if (element.isJsonObject()) {
             element.getAsJsonObject().asMap().forEach((key, value) -> {
-                if (key.equals("danger") && value.isJsonPrimitive()) {
-                    found.add(value.getAsString());
-                }
                 found.addAll(dangersIn(value));
             });
         } else if (element.isJsonPrimitive()) {

@@ -5,35 +5,89 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** The guide names the commands there are, and all of them. */
+/** The guide names the commands there are, all of them, and says which are for admins. */
 class CommandGuideTest {
 
-    private static Set<String> names(String pattern, String... files) throws IOException {
-        Set<String> found = new TreeSet<>();
-        for (String file : files) {
-            Pattern.compile(pattern)
+    private static final String[] SOURCES = {
+        "src/main/java/net/ofatech/helixcore/Main.java",
+        "src/main/java/net/ofatech/helixcore/application/runtime/HelixCommands.java"
+    };
+
+    private static final String TEXT = "\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*\\+\\s*\"(?:[^\"\\\\]|\\\\.)*\")*";
+
+    // Only what ends at the command registry: HxCommand itself, and the helpers that build one.
+    private static final Pattern REGISTRATION = Pattern.compile("(?:new HxCommand"
+            + "|(?<![\\w.])(?:command|slowCommand|groupCommand|diplomacyCommand|contractCommand)"
+            + "|commands\\.add)\\(\\s*\"(hx-[a-z-]+)\",\\s*" + TEXT
+            + "(?:,\\s*(null|admin|(?:HelixCommands\\.)?ADMIN|ENCOUNTERS|RIVALS)\\b)?");
+
+    /** Every registered command, with the right it asks for; empty if it asks for none. */
+    private static Map<String, String> registered() throws IOException {
+        Map<String, String> found = new TreeMap<>();
+        for (String file : SOURCES) {
+            REGISTRATION
                     .matcher(Files.readString(Path.of(file)))
                     .results()
-                    .forEach(result -> found.add(result.group(1)));
+                    .forEach(result -> found.put(
+                            result.group(1),
+                            result.group(2) == null || result.group(2).equals("null")
+                                    ? ""
+                                    : result.group(2)
+                                            .replace("HelixCommands.", "")
+                                            .replace("admin", "ADMIN")));
         }
         return found;
     }
 
     @Test
-    void theGuideAndTheGameHaveTheSameCommands() throws IOException {
-        // A command's name as a whole string is its registration; everywhere else it is written with a slash.
-        Set<String> registered = names(
-                "\"(hx-[a-z-]+)\"",
-                "src/main/java/net/ofatech/helixcore/Main.java",
-                "src/main/java/net/ofatech/helixcore/application/runtime/HelixCommands.java");
-        Set<String> written = names("/(hx-[a-z-]+)", "wiki/Commands.md");
+    void everyCommandBuiltIsHandedToTheRegistry() throws IOException {
+        String main = Files.readString(Path.of(SOURCES[0]));
+        long built = Pattern.compile("new HxCommand\\(").matcher(main).results().count();
+        long handed = Pattern.compile("registerCommand\\(\\s*new HxCommand\\(")
+                .matcher(main)
+                .results()
+                .count();
 
-        assertThat(written).as("in the guide, not in the game").isSubsetOf(registered);
-        assertThat(registered).as("in the game, not in the guide").isSubsetOf(written);
+        assertThat(handed).isEqualTo(built).isPositive();
+    }
+
+    @Test
+    void theGuideAndTheGameHaveTheSameCommandsAndTheSameAdminOnes() throws IOException {
+        Set<String> written = new TreeSet<>();
+        Set<String> admins = new TreeSet<>();
+        boolean section = false;
+        for (String line : Files.readAllLines(Path.of("wiki/Commands.md"))) {
+            if (line.startsWith("#") || line.startsWith("For admins")) {
+                section = line.contains("For admins");
+            }
+            boolean admin = section || line.contains("| Admins:");
+            Pattern.compile("/(hx-[a-z-]+)").matcher(line).results().forEach(result -> {
+                written.add(result.group(1));
+                if (admin && line.startsWith("| `/")) {
+                    admins.add(result.group(1));
+                }
+            });
+        }
+        Map<String, String> game = registered();
+
+        assertThat(game.keySet()).containsExactlyElementsOf(written);
+        assertThat(game.entrySet().stream()
+                        .filter(entry -> !entry.getValue().isEmpty())
+                        .map(Map.Entry::getKey))
+                .containsExactlyInAnyOrderElementsOf(admins);
+        // Encounters and rivals have rights of their own, as the guide says.
+        admins.forEach(name -> assertThat(game.get(name))
+                .as(name)
+                .isEqualTo(
+                        name.startsWith("hx-encounter")
+                                ? "ENCOUNTERS"
+                                : name.startsWith("hx-rival") ? "RIVALS" : "ADMIN"));
     }
 }
