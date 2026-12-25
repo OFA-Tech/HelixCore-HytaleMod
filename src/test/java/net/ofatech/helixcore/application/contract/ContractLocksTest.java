@@ -230,6 +230,26 @@ class ContractLocksTest {
     }
 
     @Test
+    void somebodyWhoLostTheRightBeforeTheLockCannotWithdrawCancelOrHandIn() throws InterruptedException {
+        String offered =
+                world.contracts.offer(BO, world.bo, world.ana, PEACE).value().id();
+        String signed =
+                world.contracts.offer(ANA, world.ana, world.bo, PEACE).value().id();
+        world.contracts.sign(ANA, world.ana, signed).value();
+        world.contracts.sign(BO, world.bo, signed).value();
+        var holder = heldInItsWrite(() -> world.contracts.offer(CY, world.cy, world.bo, PEACE));
+        var withdrawing = waitingForTheContracts(() -> world.contracts.withdraw(ANA, world.ana, offered));
+        var cancelling = waitingForTheContracts(() -> world.contracts.cancel(ANA, world.ana, signed));
+
+        world.groups.transfer(ANA, world.ana, ContractWorld.DEE).value();
+        go.countDown();
+
+        holder.join();
+        assertThat(withdrawing.join().isSuccess()).isFalse();
+        assertThat(cancelling.join().isSuccess()).isFalse();
+    }
+
+    @Test
     void aSignatureIsTimedWhenKillsStartToCount() throws InterruptedException {
         String id =
                 world.contracts.offer(ANA, world.ana, world.bo, PEACE).value().id();

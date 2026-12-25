@@ -848,7 +848,11 @@ public final class ContractService implements ContractsApi {
             return Result.failure(group.error());
         }
         Known known = known();
-        return locked(() -> does.apply(known));
+        return locked(() -> {
+            // Asked again: the right may be gone by the time the lock is ours.
+            Result<Group> still = groups.allowed(player, groupId, Group.Permission.CONTRACTS);
+            return still.isSuccess() ? does.apply(known) : Result.failure(still.error());
+        });
     }
 
     // Also tells the sides of groups no contract names yet.
