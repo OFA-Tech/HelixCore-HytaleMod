@@ -32,6 +32,9 @@ public interface IndividualsApi {
 
     Optional<Individual> find(UUID id);
 
+    /** The record that body belongs to, if it has one. */
+    Optional<Individual> findByBody(UUID body);
+
     /** Gives one of the owner's unnamed summons of this kind a name and a record. */
     Result<Individual> name(PlayerId owner, String summonId, String name);
 

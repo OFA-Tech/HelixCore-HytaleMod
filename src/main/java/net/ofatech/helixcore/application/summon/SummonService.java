@@ -875,6 +875,11 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     }
 
     @Override
+    public synchronized Optional<Individual> findByBody(UUID body) {
+        return Optional.ofNullable(records.get(bodyRecords.get(body)));
+    }
+
+    @Override
     public synchronized Damaged damaged() {
         if (individuals == null) {
             return new Damaged(0, 0);

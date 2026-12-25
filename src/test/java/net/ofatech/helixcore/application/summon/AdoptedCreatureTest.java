@@ -460,6 +460,17 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aModFindsARecordByItsBody() {
+        Individual one = adopted(ANA);
+        IndividualsApi api = summons;
+
+        assertThat(api.findByBody(one.body())).contains(one);
+        assertThat(api.findByBody(UUID.randomUUID())).isEmpty();
+        summons.release(ANA, one.id());
+        assertThat(api.findByBody(one.body())).isEmpty();
+    }
+
+    @Test
     void aDeathWhileAnotherChangeIsBeingSavedIsNotUndone() {
         Individual one = adopted(ANA);
         List<Runnable> writer = new ArrayList<>();
