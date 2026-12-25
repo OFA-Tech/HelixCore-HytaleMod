@@ -549,6 +549,278 @@ asked again after every purchase and reset, so a node whose need the purchase me
 
 The same content as JSON instead of Java: see [Data packs](../wiki/Data-Packs.md).
 
+## Afflictions (`api.afflictions()`)
+
+Things that get worse with time until cured. `afflict` starts one at its first stage and leaves a player who already has it where they are; `cure` ends it at any stage; `stage` says which stage they are in. Each `Affliction.Stage` says after how long it begins, what it warns, what the player carries in it, what happens on entering it and whether it ends the affliction.
+
+```java
+var bitten = new Affliction.Stage(
+        "Bitten", Duration.ZERO, "The bite burns.", List.of(), List.of(new Action.Xp(1)), false);
+api.afflictions().register("mypack", 0, new Affliction("mypack:venom", "Venom", List.of(bitten)));
+api.afflictions().afflict(player, "mypack:venom");
+api.afflictions().cure(player, "mypack:venom");
+```
+
+## Aging (`api.aging()`)
+
+Things that grow older. An `Aging` runs for a player while their trait of the same id is above zero; reaching a stage fires `aged:<id>:<stage name>`. An `Aging.OfItem` turns one item into another after some days. `add` makes an age that has begun older or younger.
+
+```java
+var elder = new Aging.Stage(
+        "Elder",
+        300,
+        "You are an elder now.",
+        List.of(new Contribution.TraitBonus("mypack:guile", 1)),
+        List.of());
+api.aging()
+        .register(
+                "mypack",
+                0,
+                new Aging("mypack:vampire", "Vampire", Optional.empty(), true, List.of(elder), List.of()));
+api.aging().register("mypack", 0, new Aging.OfItem("mypack:young_wine", "mypack:old_wine", 7));
+api.aging().add(player, "mypack:vampire", 10);
+long days = api.aging().age(player, "mypack:vampire");
+```
+
+## Bonds (`api.bonds()`)
+
+Ties between two players that deepen with age. `offer` stands for 60 seconds and `accept` takes it; either player can `end` it. Signals: `bond:<kind>`, `bond-stage:<kind>:<stage name>` and `bond-broken:<kind>`.
+
+```java
+var sworn = new Bond.Stage("Sworn", 30, "Your bond holds.", List.of());
+api.bonds().register("mypack", 0, new Bond.Kind("mypack:oath", "Oath", 1, 16, List.of(sworn)));
+var offered = api.bonds().offer(player, other, "mypack:oath");
+var made = api.bonds().accept(other);
+api.bonds().end(player, other, "mypack:oath");
+```
+
+## Duels (`api.duels()`)
+
+A fight both players agree to, which nobody dies of. A challenge stands for 30 seconds. `giveUp` makes the other player the winner. Signals: `duel:win` and `duel:loss`.
+
+```java
+var challenged = api.duels().challenge(player, other);
+var begun = api.duels().accept(other);
+var opponent = api.duels().opponent(player);
+api.duels().giveUp(player);
+```
+
+## Encounters (`api.encounters()`)
+
+Hytale's encounters, and what HelixCore pays those who fought in them. `reward` registers what a `HelixReward` name in an encounter file gives, `scale` makes its creatures grow with the players in it, and `onStart`, `onEnd`, `onBeaten`, `onPhase` and `onReward` tell you what happens. `start`, `stop` and `setPhase` answer on the world's thread: do not wait for them on another world's thread.
+
+```java
+api.encounters()
+        .reward(
+                "mypack",
+                0,
+                new EncounterReward("mypack:den", List.of(new Action.Xp(50)), Duration.ofHours(20)));
+api.encounters()
+        .scale(
+                "mypack",
+                0,
+                new EncounterScale(
+                        "Den", List.of(new Leveling.Attribute.Scaling("helixcore:strength", 0, 0.1)), 4));
+api.encounters().onReward(paid -> System.out.println(paid.players().size() + " paid"));
+api.encounters().start("Den", new Home.Spot("default", 0, 64, 0));
+```
+
+## Flags (`api.flags()`)
+
+Progress the whole server shares. Setting a clear flag fires `flag:<name>` for every player online.
+
+```java
+api.flags().set("mypack:seal_broken", true);
+boolean broken = api.flags().has("mypack:seal_broken");
+```
+
+## Homes (`api.homes()`)
+
+A closed room with a bed is a home, and the closed rooms joined to it by doors are the same house. `rules` says which blocks are beds and doors and what a house needs, `register` adds a townsperson who moves into an empty home, and `invite` lets a guest into a house that asks for an invitation.
+
+```java
+api.homes().rules(HomeRules.DEFAULT);
+api.homes().register("mypack", 0, new Resident("mypack:smith", "Smith", "Smith_Role", "beaten:Den"));
+api.homes().invite(player, guest, true);
+var homes = api.homes().of(player);
+var standing = api.homes().standing(guest);
+```
+
+## Memory (`api.memory()`)
+
+What creatures remember about players. Only creatures registered with `CreatureMemory.Rules`, and only those in the world, can be asked; for any other there is nothing to read and a change does nothing. A creature is `PlayerId.of(itsEntityId)`. `forget` returns false when part of it failed; the server log says which.
+
+```java
+PlayerId creature = PlayerId.of(entity);
+api.memory().change(creature, player, 0.2, -0.5);
+var view = api.memory().view(creature, player);
+api.memory().onChange(change -> System.out.println(change));
+boolean forgotten = api.memory().forget(player);
+```
+
+## Meters (`api.meters()`)
+
+Bars that fill from what a player does. Register the energy first, with no regeneration and starting empty; the meter then names it. A `Threshold` is a share of the bar from 0 to 1.
+
+```java
+var full = new Meter.Threshold(1, "Rage!", List.of(), List.of());
+api.meters()
+        .register(
+                "mypack",
+                0,
+                new Meter(
+                        "mypack:rage",
+                        Map.of("hit", 5.0, "hurt", 10.0),
+                        2,
+                        Duration.ofSeconds(8),
+                        List.of(full)));
+```
+
+## Needs (`api.needs()`)
+
+What a body needs to survive: food and water (`Need`), air (`Breath` and `air(zone, air)`), what harms it (`Weakness`), and what a danger of a place gives a trait (`Stronger`). A mod with dangers calls `exposed` each second; `rating` says how a player stands up to one.
+
+```java
+api.needs().register("mypack", 0, Need.consumed("mypack:blood", 0.01));
+api.needs()
+        .register(
+                "mypack",
+                0,
+                new Weakness(
+                        "mypack:sunlight",
+                        "Sunlight",
+                        (who, facts) -> true,
+                        "The sun burns.",
+                        List.of(),
+                        List.of()));
+api.needs().exposed(player, "mypack:heat", 0.5);
+var rating = api.needs().rating(player, "mypack:heat");
+```
+
+## Rites (`api.rites()`)
+
+Patterns of blocks that do something when the block at their centre is used. Working one fires `rite:<id>`.
+
+```java
+api.rites()
+        .register(
+                "mypack",
+                0,
+                new Rite(
+                        "mypack:circle",
+                        "Circle",
+                        "Rock_Stone",
+                        List.of(new Rite.Ring("Rock_Stone", 3, 8)),
+                        List.of(),
+                        List.of(),
+                        Optional.empty(),
+                        Duration.ofMinutes(5),
+                        List.of(new Action.Xp(25))));
+```
+
+## Rivals (`api.rivals()`)
+
+Creatures that killed a player and come back for them. Nothing makes or sends one while an admin has rivals off, or for a player who refused them. `register` lets a role become a rival (never a boss or a pet: its body is taken out of the world after its kill) and `exclude` keeps one from it. `make` answers once the rival is saved, so do not wait for it on a world thread. `all`, `of`, `title`, `send`, `end`, `forget` and `onChange` read and steer them.
+
+```java
+api.rivals()
+        .register(
+                "mypack",
+                0,
+                "Trork_Warrior",
+                new RivalKind(0.25, 2, List.of("Grim"), Map.of(), Map.of(), List.of(new Action.Xp(100))));
+api.rivals().make(PlayerId.of(entity), player);
+api.rivals().of(player).forEach(rival -> api.rivals().send(rival.id()));
+api.rivals().onChange(change -> System.out.println(change.what()));
+api.rivals().refuse(player, true);
+```
+
+## Standings (`api.standings()`)
+
+Values a player's deeds move up and down, such as karma. A standing needs zero between its two ends. `reward` makes a signal move one every time it fires.
+
+```java
+var saint = new Standing.Rank("Saint", 50, 100);
+api.standings().register("mypack", 0, new Standing("mypack:karma", "Karma", -100, 100, List.of(saint)));
+api.standings().reward("kill:Villager", "mypack:karma", -10);
+double karma = api.standings().add(player, "mypack:karma", 5);
+var rank = api.standings().rank(player, "mypack:karma");
+```
+
+## Training (`api.training()`)
+
+Minigames that pay an energy for the points. A `Drill` has 1 to 12 rounds and lasts a second or more; `open` shows its page to a player.
+
+```java
+api.training()
+        .register(
+                "mypack",
+                0,
+                new Drill(
+                        "mypack:strikes",
+                        "Strikes",
+                        Drill.Kind.TIMING,
+                        5,
+                        9,
+                        Duration.ofSeconds(10),
+                        "mypack:ki",
+                        2));
+boolean opened = api.training().open(player, "mypack:strikes");
+```
+
+## Travel (`api.travel()`)
+
+Places players find and travel between. Finding one fires `discover:<id>`. `travel` sends a player to a place they have found, for its fee, or refuses with `Travel.Unknown`, `Travel.NotFound`, `Travel.Fee` or `Travel.Failed`.
+
+```java
+api.travel()
+        .register(
+                "mypack", 0, new Waypoint("mypack:gate", "Gate", "default", 0, 64, 0, Optional.empty(), false));
+api.travel().discover(player, "mypack:gate");
+var gone = api.travel().travel(player, "mypack:gate");
+```
+
+## Uniques (`api.uniques()`)
+
+Powers only one player on the server holds at a time. `claim` refuses with `Uniques.Held` while someone else has it, and `release` frees it.
+
+```java
+api.uniques()
+        .register(
+                "mypack",
+                0,
+                new Unique(
+                        "mypack:crown",
+                        "Crown",
+                        List.of(new Contribution.TraitBonus("helixcore:strength", 0.2)),
+                        true));
+var claimed = api.uniques().claim(player, "mypack:crown");
+var holder = api.uniques().holder("mypack:crown");
+api.uniques().release("mypack:crown");
+```
+
+## Weapons (`api.weapons()`)
+
+Weapons that grow with their wielder. `evolve` unlocks the next stage for good, `release` goes one unlocked stage further while the weapon is wielded, and `seal` puts it back to the first. `released` and `of` read where a player is.
+
+```java
+var sealed = new Weapon.Stage("Sealed", 0, List.of(), List.of(), Optional.empty(), "");
+var awake = new Weapon.Stage("Awake", 100, List.of(), List.of(), Optional.empty(), "It wakes.");
+api.weapons()
+        .register(
+                "mypack",
+                0,
+                new Weapon(
+                        "mypack:fang",
+                        "Fang",
+                        "Weapon_Sword_Iron",
+                        Map.of("kill", 5L),
+                        List.of(sealed, awake)));
+var unlocked = api.weapons().evolve(player, "mypack:fang");
+var released = api.weapons().release(player, "mypack:fang");
+api.weapons().seal(player, "mypack:fang");
+```
+
 ## Kits (package `net.ofatech.helixcore.api.kit`, built on `api.movement()`)
 
 Ready-made abilities you configure with numbers; subclass them to add a cost, a cooldown or effects.
@@ -562,4 +834,8 @@ abilities.register(new TransmitAbility("mymod:turn", api.movement(), api.genetic
 ```
 
 Flight breaks blocks only for players with the permission node `ofatech.helixcore.flight.break`.
+`GrappleAbility`, `FlightAbility` and `TransmitAbility` are used above. `ScriptedAbility` is an ability made of actions
+instead of code (see Actions and scripted abilities), and `TelekinesisAbility` lifts what the player looks at and
+throws it when switched off.
+
 `api.movement().particles(player, effectId)` shows one of the game's particle effects at a player.
