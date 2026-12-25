@@ -7,8 +7,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.EncountersApi;
 import net.ofatech.helixcore.api.EncountersApi.Running;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.Places;
 
@@ -36,18 +38,24 @@ public final class EncounterCommands {
         shown.put(admin, running);
         StringBuilder list = new StringBuilder(
                 encounters.installed().isEmpty()
-                        ? "No encounter is installed."
-                        : "Installed: " + String.join(", ", encounters.installed()));
+                        ? Refusals.said(
+                                admin, Text.key("helixcore.encounter.none_installed", "No encounter is installed."))
+                        : Refusals.said(
+                                admin,
+                                Text.key("helixcore.encounter.installed", "Installed: {list}")
+                                        .with("list", String.join(", ", encounters.installed()))));
         if (running.isEmpty()) {
-            list.append("\nNone is running.");
+            list.append('\n')
+                    .append(Refusals.said(admin, Text.key("helixcore.encounter.none_running", "None is running.")));
         }
         for (int i = 0; i < running.size(); i++) {
             list.append("\n")
                     .append(i + 1)
                     .append(". ")
-                    .append(running.get(i).encounter())
-                    .append(" in ")
-                    .append(place(running.get(i)));
+                    .append(Refusals.said(
+                            admin,
+                            Text.key("helixcore.encounter.line", "{name} in {place}")
+                                    .with("name", running.get(i).encounter(), "place", place(admin, running.get(i)))));
         }
         return list.toString();
     }
@@ -55,20 +63,36 @@ public final class EncounterCommands {
     /** Starts an encounter where the admin stands. */
     public String start(PlayerId admin, String encounter) {
         if (!encounters.installed().contains(encounter)) {
-            return "There is no encounter " + encounter + ". Use /hx-encounters.";
+            return Refusals.said(
+                    admin,
+                    Text.key("helixcore.encounter.unknown", "There is no encounter {name}. Use /hx-encounters.")
+                            .with("name", encounter));
         }
         Optional<Home.Spot> here = places.where(admin);
         if (here.isEmpty()) {
-            return "You are not in a world.";
+            return Refusals.said(admin, Text.key("helixcore.encounter.no_world", "You are not in a world."));
         }
         return answer(
                 admin,
                 encounters
                         .start(encounter, here.get())
                         .thenApply(run -> run.isPresent()
-                                ? "Started " + encounter + " here."
-                                : "Could not start " + encounter + ". The server log may say why."),
-                "Asked " + here.get().world() + " to start " + encounter);
+                                ? Refusals.said(
+                                        admin,
+                                        Text.key("helixcore.encounter.started", "Started {name} here.")
+                                                .with("name", encounter))
+                                : Refusals.said(
+                                        admin,
+                                        Text.key(
+                                                        "helixcore.encounter.not_started",
+                                                        "Could not start {name}. The server log may say why.")
+                                                .with("name", encounter))),
+                Refusals.said(
+                        admin,
+                        Text.key(
+                                        "helixcore.encounter.asked_start",
+                                        "Asked {world} to start {name}. The answer comes in chat.")
+                                .with("world", here.get().world(), "name", encounter)));
     }
 
     /**
@@ -83,7 +107,12 @@ public final class EncounterCommands {
             index = -1;
         }
         if (index < 0 || index >= running.size()) {
-            return "There is no encounter " + number + " in the list you were shown. Use /hx-encounters.";
+            return Refusals.said(
+                    admin,
+                    Text.key(
+                                    "helixcore.encounter.no_number",
+                                    "There is no encounter {number} in the list you were shown. Use /hx-encounters.")
+                            .with("number", number));
         }
         return stop(admin, running.get(index));
     }
@@ -94,9 +123,20 @@ public final class EncounterCommands {
                 encounters
                         .stop(run.run())
                         .thenApply(stopped -> stopped
-                                ? "Stopped " + run.encounter() + "."
-                                : run.encounter() + " is no longer running."),
-                "Asked " + run.at().world() + " to stop " + run.encounter());
+                                ? Refusals.said(
+                                        admin,
+                                        Text.key("helixcore.encounter.stopped", "Stopped {name}.")
+                                                .with("name", run.encounter()))
+                                : Refusals.said(
+                                        admin,
+                                        Text.key("helixcore.encounter.not_running", "{name} is no longer running.")
+                                                .with("name", run.encounter()))),
+                Refusals.said(
+                        admin,
+                        Text.key(
+                                        "helixcore.encounter.asked_stop",
+                                        "Asked {world} to stop {name}. The answer comes in chat.")
+                                .with("world", run.at().world(), "name", run.encounter())));
     }
 
     private String answer(PlayerId admin, CompletableFuture<String> answer, String asked) {
@@ -104,12 +144,22 @@ public final class EncounterCommands {
             return answer.join();
         }
         answer.thenAccept(text -> tell.accept(admin, text));
-        return asked + ". The answer comes in chat.";
+        return asked;
     }
 
-    public static String place(Running run) {
+    public static String place(PlayerId reader, Running run) {
         Home.Spot at = run.at();
-        return at.world() + " at " + (long) Math.floor(at.x()) + ", " + (long) Math.floor(at.y()) + ", "
-                + (long) Math.floor(at.z());
+        return Refusals.said(
+                reader,
+                Text.key("helixcore.encounter.place", "{world} at {x}, {y}, {z}")
+                        .with(
+                                "world",
+                                at.world(),
+                                "x",
+                                (long) Math.floor(at.x()),
+                                "y",
+                                (long) Math.floor(at.y()),
+                                "z",
+                                (long) Math.floor(at.z())));
     }
 }

@@ -1786,7 +1786,7 @@ public final class HubTabs {
                                                     .with(
                                                             "place",
                                                             net.ofatech.helixcore.application.creature.EncounterCommands
-                                                                    .place(run))),
+                                                                    .place(player, run))),
                                     Mark.LIVE,
                                     say(player, Text.key("helixcore.hub.running", "Running")),
                                     say(player, Text.key("helixcore.hub.stop", "Stop")),
@@ -2467,7 +2467,8 @@ public final class HubTabs {
                                                 weapon.stages()
                                                         .get(weapons.released(player, weapon.id()))
                                                         .name()));
-                        String corner = state.xp(weapon.id()) + " xp";
+                        String corner = Refusals.said(
+                                player, Text.key("helixcore.tabs.xp", "{xp} xp").with("xp", state.xp(weapon.id())));
                         if (unlocked + 1 >= weapon.stages().size()) {
                             cards.add(Card.show(
                                     Suit.RED,
