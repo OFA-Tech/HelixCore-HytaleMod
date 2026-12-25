@@ -3,6 +3,7 @@ package net.ofatech.helixcore.infrastructure.persistence;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -19,6 +20,9 @@ public final class PlayerValues {
     private final Opener saves;
     private final Consumer<PlayerId> refused;
     private final Set<PlayerId> told = ConcurrentHashMap.newKeySet();
+    // Values that could not be read and have no copy: saving them would destroy the only one there is.
+    private final Set<String> uncopied = ConcurrentHashMap.newKeySet();
+    private volatile BiConsumer<PlayerId, String> unread = (player, what) -> {};
 
     /**
      * @param saves opens a player's value
@@ -33,19 +37,40 @@ public final class PlayerValues {
         return saves.open(player, key).read();
     }
 
-    boolean put(PlayerId player, String key, String json) {
-        return saves.open(player, key)
-                .write(json)
-                .onFailure(error -> {
-                    if (told.add(player)) {
-                        refused.accept(player);
-                    }
-                })
-                .isSuccess();
+    /** @param listener told when a player's value cannot be read, with what became of it, for the player and the log */
+    public void onUnread(BiConsumer<PlayerId, String> listener) {
+        unread = listener;
     }
 
-    /** Keeps JSON that does not hold what it should, so the next save does not destroy it. */
+    boolean put(PlayerId player, String key, String json) {
+        boolean kept = !uncopied.contains(player.value() + "|" + key)
+                && saves.open(player, key).write(json).isSuccess();
+        if (!kept && told.add(player)) {
+            refused.accept(player);
+        }
+        return kept;
+    }
+
+    /** Keeps JSON that does not hold what it should, under a name of its own, before anything is saved over it. */
     void keepBroken(PlayerId player, String key, String json) {
-        put(player, key + ".broken", json);
+        for (int number = 1; ; number++) {
+            String name = key + ".broken" + (number == 1 ? "" : "-" + number);
+            Save copy = saves.open(player, name);
+            Optional<String> there = copy.read();
+            if (there.filter(json::equals).isPresent()) {
+                uncopied.remove(player.value() + "|" + key);
+                return;
+            }
+            if (there.isPresent() || copy.state() == Save.State.NEWER || copy.state() == Save.State.UNREADABLE) {
+                continue;
+            }
+            if (copy.write(json).isSuccess()) {
+                uncopied.remove(player.value() + "|" + key);
+                unread.accept(player, key + " could not be read; it was kept as " + name + " and starts empty");
+            } else if (uncopied.add(player.value() + "|" + key)) {
+                unread.accept(player, key + " could not be read or copied; it is left as it is and not saved");
+            }
+            return;
+        }
     }
 }

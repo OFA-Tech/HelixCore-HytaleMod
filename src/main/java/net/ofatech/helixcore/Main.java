@@ -263,6 +263,16 @@ public final class Main extends JavaPlugin {
                 });
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
+        data.onUnread((player, what) -> {
+            getLogger().at(Level.WARNING).log("Player " + player.value() + ": " + what);
+            NoticeService shown = noticesLater.get();
+            if (shown != null) {
+                shown.post(
+                        player,
+                        "Saved data unreadable",
+                        "Part of your saved progress could not be read. Tell an admin.");
+            }
+        });
 
         // Energies ask the powers who has what, and the powers are built from the abilities that spend energies.
         AtomicReference<PowerService> powersLater = new AtomicReference<>();
