@@ -142,7 +142,7 @@ class BuilderTest {
     void aLayerCutShortGoesOnWithoutPayingTwice() {
         Camp camp = builder.work(planned(camp(3)), HUT, Set.of(), 1);
         assertThat(blocks).hasSize(1);
-        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 0));
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 0, true));
 
         // Restarted from what was saved.
         camp = builder.work(saved, HUT, Set.of(), 1);
@@ -182,6 +182,7 @@ class BuilderTest {
         camp = built(camp);
         assertThat(camp.huts()).isEmpty();
         assertThat(camp.store()).containsEntry(WOOD, 3);
+        assertThat(camp.lost()).as("nothing was placed").isZero();
 
         blocks.clear();
         unloaded.add(on(0, 0, 0, 0));
@@ -325,6 +326,67 @@ class BuilderTest {
                 .orElseThrow();
         assertThat(builder.work(camp, HUT, Set.of(), 16)).as("an open felling").isEqualTo(camp);
         assertThat(blocks).containsOnlyKeys(base);
+    }
+
+    // One layer of three walls.
+    private static final List<Piece> ROW =
+            List.of(new Piece(0, 0, 0, WALL, 0), new Piece(1, 0, 0, WALL, 0), new Piece(2, 0, 0, WALL, 0));
+
+    @Test
+    void aLayerGivenUpHalfWayRefundsOnlyWhatIsNotStanding() {
+        Camp camp = builder.plan(camp(3), ROW, Set.of()).orElseThrow();
+        camp = builder.work(camp, ROW, Set.of(), 2);
+        blocks.put(on(0, 2, 0, 0), "Wood_Oak_Planks");
+
+        camp = builder.work(camp, ROW, Set.of(), 16);
+
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.store()).containsEntry(WOOD, 1);
+    }
+
+    @Test
+    void aSpotThatCannotBeReadIsNotRefunded() {
+        Camp camp = builder.plan(camp(3), ROW, Set.of()).orElseThrow();
+        camp = builder.work(camp, ROW, Set.of(), 1);
+        blocks.put(on(0, 1, 0, 0), "Wood_Oak_Planks");
+        unloaded.add(on(0, 2, 0, 0));
+
+        camp = builder.work(camp, ROW, Set.of(), 16);
+
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.store()).containsEntry(WOOD, 1);
+    }
+
+    @Test
+    void aHutGivenUpAfterItsFirstBlockIsLostAndReplacedByTheSameRule() {
+        Camp camp = built(planned(camp(9)));
+        blocks.put(on(0, 0, 1, 0), "Wood_Oak_Planks");
+        camp = built(camp);
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.lost()).isOne();
+        blocks.clear();
+
+        camp = planned(camp);
+        assertThat(camp.rest()).isEqualTo(Builder.REPLACED_EVERY);
+        camp = built(camp);
+        blocks.put(on(0, 0, 1, 0), "Wood_Oak_Planks");
+        camp = built(camp);
+        blocks.clear();
+
+        assertThat(builder.plan(camp, HUT, Set.of())).as("too soon").isEmpty();
+        assertThat(builder.plan(camp.aged(Duration.ofHours(6)), HUT, Set.of())).isPresent();
+    }
+
+    @Test
+    void aBlockPlacedAndBrokenAgainStillMakesTheHutLost() {
+        Camp camp = builder.work(planned(camp(3)), HUT, Set.of(), 1);
+        blocks.clear();
+        blocks.put(on(0, 1, 0, 0), "Wood_Oak_Planks");
+
+        camp = built(camp);
+
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.lost()).isOne();
     }
 
     @Test

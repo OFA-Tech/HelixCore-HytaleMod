@@ -9,11 +9,16 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param layers how many its design had when it was planned
  * @param paid layers the camp has paid wood for
  * @param done layers that stand
+ * @param begun a block of it has been placed, even if it is gone again
  */
-public record Hut(int plot, int layers, int paid, int done) {
+public record Hut(int plot, int layers, int paid, int done, boolean begun) {
 
     public static final int PLOTS = 2;
     private static final int OUT = 7;
+
+    public Hut(int plot, int layers, int paid, int done) {
+        this(plot, layers, paid, done, done > 0);
+    }
 
     public boolean finished() {
         return done >= layers;

@@ -156,7 +156,13 @@ public final class Builder {
                 blocks--;
             }
             switch (ground.put(at, piece.block(), piece.rotation())) {
-                case DONE -> {}
+                case DONE -> {
+                    if (!hut.begun()) {
+                        Hut begun = new Hut(hut.plot(), hut.layers(), hut.paid(), hut.done(), true);
+                        camp = camp.housed(replaced(camp.huts(), hut, begun), camp.lost(), camp.rest());
+                        hut = begun;
+                    }
+                }
                 case WAIT -> {
                     return camp;
                 }
@@ -208,18 +214,34 @@ public final class Builder {
         return owed.size() == camp.cleared().size() ? camp : camp.clearing(owed);
     }
 
-    /** Gives the plot up: the wood of a layer not yet standing comes back, and so does what was cleared. */
+    /**
+     * Gives the plot up: what was cleared comes back, and the wood of a paid layer for the blocks not standing. A spot that
+     * cannot be read counts as standing. A hut with a block placed is lost, so its replacement waits like any other.
+     */
     private Camp dropped(Camp camp, Hut hut, List<Piece> design) {
-        List<Hut> huts = new ArrayList<>(camp.huts());
-        huts.remove(hut);
-        Camp next = camp.housed(huts, camp.lost(), camp.rest());
         List<Integer> layers = layers(design);
+        int missing = 0;
+        boolean placed = hut.begun();
         if (hut.paid() > hut.done() && hut.done() < layers.size()) {
             int y = layers.get(hut.done());
-            int back = (int) design.stream().filter(piece -> piece.y() == y).count();
-            next = next.with(Map.of(wood(camp), back));
+            List<Piece> layer = design.stream().filter(piece -> piece.y() == y).toList();
+            List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), layer);
+            for (int i = 0; i < layer.size(); i++) {
+                Optional<String> there = ground.block(spots.get(i));
+                if (there.isEmpty()) {
+                    continue;
+                }
+                if (there.get().equals(layer.get(i).block())) {
+                    placed = true;
+                } else {
+                    missing++;
+                }
+            }
         }
-        return giveBack(next);
+        List<Hut> huts = new ArrayList<>(camp.huts());
+        huts.remove(hut);
+        Camp next = camp.housed(huts, camp.lost() + (placed ? 1 : 0), camp.rest());
+        return giveBack(missing == 0 ? next : next.with(Map.of(wood(camp), missing)));
     }
 
     private static String wood(Camp camp) {
@@ -248,7 +270,7 @@ public final class Builder {
         if (left > 0) {
             return Optional.empty();
         }
-        Hut paid = new Hut(hut.plot(), hut.layers(), hut.paid() + 1, hut.done());
+        Hut paid = new Hut(hut.plot(), hut.layers(), hut.paid() + 1, hut.done(), hut.begun());
         Camp next = camp.with(taken).housed(replaced(camp.huts(), hut, paid), camp.lost(), camp.rest());
         return camps.save(next) ? Optional.of(next) : Optional.empty();
     }

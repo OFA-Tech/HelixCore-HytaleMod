@@ -48,7 +48,7 @@ class JsonCampStoreTest {
                 List.of(debt),
                 List.of(planted),
                 List.of(new Plant(spot, "Plant_Grass_Lush")),
-                List.of(new Hut(1, 3, 2, 1)),
+                List.of(new Hut(1, 3, 1, 0, true)),
                 List.of(new Plant(spot, "Plant_Sapling_Oak")),
                 List.of(spot),
                 1,
