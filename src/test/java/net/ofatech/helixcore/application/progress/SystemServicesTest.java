@@ -615,6 +615,8 @@ class SystemServicesTest {
                 clock);
         summons.register(new Summon("demo:shadow-wolf", "Shadow Wolf", "Wolf", Optional.of("Wolf"), 2));
 
+        summons.joined(ANA);
+
         assertThat(summons.captureRecent(ANA).error().code()).isEqualTo("Summon.NothingToCapture");
         summons.onSignal(ANA, "kill:Sheep");
         assertThat(summons.captureRecent(ANA).error().code()).isEqualTo("Summon.NothingToCapture");

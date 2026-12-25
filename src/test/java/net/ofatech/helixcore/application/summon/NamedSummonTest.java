@@ -459,6 +459,7 @@ class NamedSummonTest {
     @Test
     void aKillWhoseCaptureFailsCanStillBeUsed() {
         summons.register("test", 0, new Summon("boar", "Boar", "Boar", java.util.Optional.of("Boar"), 1));
+        summons.joined(ANA);
         summons.onSignal(ANA, "kill:Boar");
         disk = false;
         assertThat(code(summons.captureRecent(ANA))).isEqualTo("Summon.NotSaved");
@@ -543,6 +544,18 @@ class NamedSummonTest {
         everySecond();
 
         assertThat(carried.get("partner:cat")).isEmpty();
+    }
+
+    @Test
+    void aKillHeardAfterSomebodyLeftIsNotKeptForThem() {
+        partnerOut();
+        summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf", java.util.Optional.of("Wolf_Black"), 2));
+        summons.forget(ANA);
+
+        summons.onSignal(ANA, "kill:Wolf_Black");
+        summons.joined(ANA);
+
+        assertThat(code(summons.captureRecent(ANA))).isEqualTo("Summon.NothingToCapture");
     }
 
     @Test

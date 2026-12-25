@@ -50,9 +50,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     private final Entries<Summon> summons;
     private final Map<PlayerId, Summon.State> states = new ConcurrentHashMap<>();
     // How often each player was forgotten, so that work begun before does not bring anything back.
-    private final Map<PlayerId, Long> departures = new ConcurrentHashMap<>();
-    // Only what belongs to somebody online is kept, and so settled every second.
-    private final java.util.Set<PlayerId> online = ConcurrentHashMap.newKeySet();
+    // Only what belongs to somebody online is kept, and so settled every second. The value is one per visit: work
+    // that began before a player left finds it gone, or another one after they came back.
+    private final Map<PlayerId, Object> online = new ConcurrentHashMap<>();
     private final Map<PlayerId, Kill> lastKills = new HashMap<>();
     private static final String PARTNER = "partner:";
     // "player|summon" of every owner carrying what a partner out gives, so it is given and taken once.
@@ -157,7 +157,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     // Holds no monitor: the energy, the powers and the warning may each wait for another world.
     private void settle(PlayerId player) {
-        long departed = departed(player);
+        Object departed = visit(player);
         if (!states.containsKey(player)) {
             return;
         }
@@ -182,7 +182,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
                 if (carrying.add(key)) {
                     powers.set(player, PARTNER + summon.id(), bond.gives());
                     // Forgotten, or taken back by another run, while it was on its way.
-                    if (departed(player) != departed || !carrying.contains(key)) {
+                    if (visit(player) != departed || !carrying.contains(key)) {
                         carrying.remove(key);
                         powers.set(player, PARTNER + summon.id(), List.of());
                     }
@@ -195,7 +195,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** Reads what a player owns, so that no world thread has to. */
     public void joined(PlayerId player) {
-        online.add(player);
+        online.put(player, new Object());
         state(player);
     }
 
@@ -205,7 +205,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     /** Called for every signal fired: remembers what a player killed last, so they can capture it. */
     public synchronized void onSignal(PlayerId player, String name) {
-        if (name.startsWith(KILL)) {
+        if (name.startsWith(KILL) && online.containsKey(player)) {
             lastKills.put(player, new Kill(name.substring(KILL.length()), clock.instant()));
         }
     }
@@ -249,9 +249,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
     public Result<Summon> captureRecent(PlayerId player) {
         Summon summon;
         Kill kill;
-        long departed;
+        Object departed;
         synchronized (this) {
-            departed = departed(player);
+            departed = visit(player);
             kill = lastKills.get(player);
             summon = kill == null || clock.instant().isAfter(kill.at().plusSeconds(CAPTURE_SECONDS))
                     ? null
@@ -274,7 +274,7 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (!given.isSuccess()) {
             synchronized (this) {
                 // Unless they left, or have killed something newer.
-                if (departed(player) == departed) {
+                if (visit(player) == departed) {
                     lastKills.putIfAbsent(player, kill);
                 }
             }
@@ -758,7 +758,6 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         List<String> gifts = new ArrayList<>();
         // Our own state first: whatever fails afterwards, they are forgotten.
         synchronized (this) {
-            departures.merge(player, 1L, Long::sum);
             online.remove(player);
             cancel(player);
             for (String key : List.copyOf(carrying)) {
@@ -783,8 +782,8 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         }
     }
 
-    private long departed(PlayerId player) {
-        return departures.getOrDefault(player, 0L);
+    private Object visit(PlayerId player) {
+        return online.get(player);
     }
 
     // Read outside the monitor. What is read after the player left is used, but not kept.
@@ -793,10 +792,10 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (known != null) {
             return known;
         }
-        long departed = departed(player);
+        Object departed = visit(player);
         Summon.State loaded = store.load(player);
         synchronized (this) {
-            if (departed(player) != departed || !online.contains(player)) {
+            if (visit(player) != departed || !online.containsKey(player)) {
                 return loaded;
             }
             Summon.State first = states.putIfAbsent(player, loaded);
