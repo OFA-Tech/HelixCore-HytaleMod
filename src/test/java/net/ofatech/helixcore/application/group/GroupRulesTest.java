@@ -152,6 +152,22 @@ class GroupRulesTest {
     }
 
     @Test
+    void anOwnerAwayTooLongLosesTheLeadToTheLongestStandingMember() {
+        pack(ANA);
+        joins(ANA, CY);
+        joins(ANA, BO);
+        groups.forget(ANA);
+
+        now = now.plus(Duration.ofDays(7)).minusSeconds(1);
+        groups.tick();
+        assertThat(groups.of(BO).orElseThrow().owner()).isEqualTo(ANA.value());
+        now = now.plusSeconds(1);
+        groups.tick();
+
+        assertThat(groups.of(BO).orElseThrow().owner()).isEqualTo(CY.value());
+    }
+
+    @Test
     void aNewRankKeepsTheTimeAMemberJoinedAndLeavingLosesIt() {
         pack(ANA);
         joins(ANA, CY);
