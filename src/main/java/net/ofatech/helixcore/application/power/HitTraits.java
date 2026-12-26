@@ -23,6 +23,27 @@ public final class HitTraits {
     public static final String FALL_IMMUNITY = "helixcore:fall-immunity";
     public static final String RESISTANCE = "helixcore:resistance-";
 
+    public static final String REFLECT = "helixcore:reflect";
+
+    /** One hit on a holder, and what the game can do about it. */
+    public interface Hit {
+        float amount();
+
+        void amount(float left);
+
+        /** Whether it was dealt by another who can be hit back. */
+        boolean fromAnother();
+
+        void turnBack(float back);
+
+        void duel();
+
+        void secondChance();
+
+        /** The hit did something. */
+        void hurt();
+    }
+
     private final ToDoubleBiFunction<UUID, String> traits;
     private final Function<UUID, Set<String>> tags;
 
@@ -52,6 +73,28 @@ public final class HitTraits {
     public float resisted(UUID holder, String cause, float damage) {
         double resistance = traits.applyAsDouble(holder, RESISTANCE + cause.toLowerCase(Locale.ROOT));
         return resistance == 0 ? damage : scaled(damage, -Math.min(1, resistance));
+    }
+
+    /**
+     * Everything done to a hit on its way in, in this order: what stops it whole, the resistance, what goes back,
+     * then the duel and the second chance, which judge what is left.
+     */
+    public void taken(UUID holder, String cause, Hit hit) {
+        if (untouched(holder, cause)) {
+            hit.amount(0);
+            return;
+        }
+        hit.amount(resisted(holder, cause, hit.amount()));
+        float back = reflected(traits.applyAsDouble(holder, REFLECT), hit.amount());
+        if (back > 0 && hit.fromAnother()) {
+            hit.amount(hit.amount() - back);
+            hit.turnBack(back);
+        }
+        hit.duel();
+        hit.secondChance();
+        if (hit.amount() > 0) {
+            hit.hurt();
+        }
     }
 
     /** Whether the hurt one's guard stops the whole hit. */

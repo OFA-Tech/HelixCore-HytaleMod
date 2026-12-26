@@ -123,4 +123,75 @@ class HitTraitsTest {
         org.assertj.core.api.Assertions.assertThat(HitTraits.mined(10, 0)).isEqualTo(10);
         org.assertj.core.api.Assertions.assertThat(HitTraits.mined(10, 0.5)).isEqualTo(15);
     }
+    // A hit of ten on HURT, with everything the pipeline does to it written down.
+    private java.util.List<String> taken(String cause, boolean fromAnother) {
+        java.util.List<String> done = new java.util.ArrayList<>();
+        hits.taken(HURT, cause, new HitTraits.Hit() {
+            private float amount = 10;
+
+            @Override
+            public float amount() {
+                return amount;
+            }
+
+            @Override
+            public void amount(float left) {
+                amount = left;
+                done.add("now " + left);
+            }
+
+            @Override
+            public boolean fromAnother() {
+                return fromAnother;
+            }
+
+            @Override
+            public void turnBack(float back) {
+                done.add("back " + back);
+            }
+
+            @Override
+            public void duel() {
+                done.add("duel " + amount);
+            }
+
+            @Override
+            public void secondChance() {
+                done.add("second chance " + amount);
+            }
+
+            @Override
+            public void hurt() {
+                done.add("hurt");
+            }
+        });
+        return done;
+    }
+
+    @Test
+    void aHitIsResistedThenReflectedThenJudgedByTheDuelThenByTheSecondChance() {
+        has(HURT, HitTraits.RESISTANCE + "fire", 0.2);
+        has(HURT, HitTraits.REFLECT, 0.25);
+
+        assertThat(taken("Fire", true))
+                .containsExactly("now 8.0", "now 6.0", "back 2.0", "duel 6.0", "second chance 6.0", "hurt");
+        assertThat(taken("Fire", false))
+                .as("nobody to turn it back on")
+                .containsExactly("now 8.0", "duel 8.0", "second chance 8.0", "hurt");
+    }
+
+    @Test
+    void aHitThatTouchesNothingAsksNeitherTheDuelNorTheSecondChance() {
+        has(HURT, HitTraits.INVULNERABLE, 1);
+        has(HURT, HitTraits.REFLECT, 0.5);
+
+        assertThat(taken("Fire", true)).containsExactly("now 0.0");
+    }
+
+    @Test
+    void aHitWithNothingLeftHurtsNobody() {
+        has(HURT, HitTraits.RESISTANCE + "fire", 1);
+
+        assertThat(taken("Fire", true)).containsExactly("now 0.0", "duel 0.0", "second chance 0.0");
+    }
 }

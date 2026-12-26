@@ -26,4 +26,42 @@ class TraitValuesTest {
         org.assertj.core.api.Assertions.assertThat(TraitValues.modifies(5)).isTrue();
         org.assertj.core.api.Assertions.assertThat(TraitValues.modifies(-5)).isTrue();
     }
+
+    private static java.util.List<String> moved(Map<String, Double> values) {
+        java.util.List<String> done = new java.util.ArrayList<>();
+        TraitValues.move(
+                new TraitValues.Movement() {
+                    private float base = 8;
+
+                    @Override
+                    public void allowFlight() {
+                        done.add("fly");
+                    }
+
+                    @Override
+                    public void putBack() {
+                        base = 5;
+                        done.add("put back");
+                    }
+
+                    @Override
+                    public float defaultSpeed() {
+                        return base;
+                    }
+
+                    @Override
+                    public void speed(float speed) {
+                        done.add("speed " + speed);
+                    }
+                },
+                values);
+        return done;
+    }
+
+    @Test
+    void theSpeedIsSetAfterTheSettingsArePutBackSoItIsNotLost() {
+        assertThat(moved(Map.of(TraitValues.MOVE_SPEED, 2.0))).containsExactly("put back", "speed 10.0");
+        assertThat(moved(Map.of(TraitValues.FLIGHT, 1.0, TraitValues.MOVE_SPEED, 2.0)))
+                .containsExactly("fly", "speed 16.0");
+    }
 }

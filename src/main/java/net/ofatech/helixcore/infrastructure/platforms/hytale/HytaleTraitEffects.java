@@ -83,22 +83,40 @@ public final class HytaleTraitEffects implements TraitEffects {
                         ? null
                         : store.getComponent(entity, EntityModule.get().getMovementManagerComponentType());
                 if (movement != null) {
-                    // Flight first: taking it away puts every movement setting back, speed included.
-                    if (TraitValues.flies(values)) {
-                        movement.getDefaultSettings().fly = FlyMode.Allowed;
-                        movement.getSettings().fly = FlyMode.Allowed;
-                    } else {
-                        movement.refreshDefaultSettings(entity, store);
-                        movement.applyDefaultSettings();
-                    }
-                    movement.getSettings().baseSpeed =
-                            TraitValues.speed(movement.getDefaultSettings().baseSpeed, values);
+                    TraitValues.move(settings(movement, entity, store), values);
                     movement.update(playerRef.getPacketHandler());
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not apply the traits of " + player.value(), e);
             }
         });
+    }
+
+    private static TraitValues.Movement settings(
+            MovementManager movement, Ref<EntityStore> entity, Store<EntityStore> store) {
+        return new TraitValues.Movement() {
+            @Override
+            public void allowFlight() {
+                movement.getDefaultSettings().fly = FlyMode.Allowed;
+                movement.getSettings().fly = FlyMode.Allowed;
+            }
+
+            @Override
+            public void putBack() {
+                movement.refreshDefaultSettings(entity, store);
+                movement.applyDefaultSettings();
+            }
+
+            @Override
+            public float defaultSpeed() {
+                return movement.getDefaultSettings().baseSpeed;
+            }
+
+            @Override
+            public void speed(float speed) {
+                movement.getSettings().baseSpeed = speed;
+            }
+        };
     }
 
     private static void max(EntityStatMap stats, int index, double bonus) {

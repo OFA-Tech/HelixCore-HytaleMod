@@ -34,7 +34,6 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -43,6 +42,7 @@ import java.util.function.ToDoubleBiFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.application.power.DarkVisionLights;
 import net.ofatech.helixcore.application.power.HitTraits;
 import net.ofatech.helixcore.application.power.SecondChance;
 import net.ofatech.helixcore.application.summon.Strikes;
@@ -69,7 +69,7 @@ public final class HytaleTraitSystems {
      * The part of each hit the holder turns back on whoever dealt it, from 0 to 0.9: a mirror. The holder
      * takes the rest. Capped under 1 so that two mirrors facing each other run down instead of going on forever.
      */
-    public static final String REFLECT = "helixcore:reflect";
+    public static final String REFLECT = HitTraits.REFLECT;
 
     /** Above zero: the holder cannot use abilities. */
     public static final String SILENCED = "helixcore:silenced";
@@ -171,29 +171,50 @@ public final class HytaleTraitSystems {
             if (uuid == null || cause == null || cause.getId() == null) {
                 return;
             }
-            if (judged.untouched(uuid, cause.getId())) {
-                damage.setAmount(0);
-                return;
-            }
-            damage.setAmount(judged.resisted(uuid, cause.getId(), damage.getAmount()));
-            float back = HitTraits.reflected(traits.applyAsDouble(uuid, REFLECT), damage.getAmount());
             Ref<EntityStore> me = chunk.getReferenceTo(index);
-            if (back > 0
-                    && damage.getSource() instanceof Damage.EntitySource source
-                    && source.getRef() != null
-                    && source.getRef().isValid()
-                    && !source.getRef().equals(me)) {
-                damage.setAmount(damage.getAmount() - back);
-                DamageSystems.executeDamage(
-                        source.getRef(),
-                        commands,
-                        new Damage(new Damage.EntitySource(me), damage.getDamageCauseIndex(), back));
-            }
-            duel(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), store, damage);
-            secondChance(uuid, chunk.getComponent(index, EntityStatMap.getComponentType()), damage);
-            if (damage.getAmount() > 0) {
-                hurt.accept(uuid);
-            }
+            EntityStatMap stats = chunk.getComponent(index, EntityStatMap.getComponentType());
+            judged.taken(uuid, cause.getId(), new HitTraits.Hit() {
+                @Override
+                public float amount() {
+                    return damage.getAmount();
+                }
+
+                @Override
+                public void amount(float left) {
+                    damage.setAmount(left);
+                }
+
+                @Override
+                public boolean fromAnother() {
+                    return damage.getSource() instanceof Damage.EntitySource source
+                            && source.getRef() != null
+                            && source.getRef().isValid()
+                            && !source.getRef().equals(me);
+                }
+
+                @Override
+                public void turnBack(float back) {
+                    DamageSystems.executeDamage(
+                            ((Damage.EntitySource) damage.getSource()).getRef(),
+                            commands,
+                            new Damage(new Damage.EntitySource(me), damage.getDamageCauseIndex(), back));
+                }
+
+                @Override
+                public void duel() {
+                    Taken.this.duel(uuid, stats, store, damage);
+                }
+
+                @Override
+                public void secondChance() {
+                    Taken.this.secondChance(uuid, stats, damage);
+                }
+
+                @Override
+                public void hurt() {
+                    hurt.accept(uuid);
+                }
+            });
         }
 
         private volatile java.util.function.Consumer<UUID> hurt = holder -> {};
@@ -294,7 +315,7 @@ public final class HytaleTraitSystems {
         private static final int EVERY_TICKS = 20;
 
         private final ToDoubleBiFunction<UUID, String> traits;
-        private final Set<UUID> lit = ConcurrentHashMap.newKeySet();
+        private final DarkVisionLights lights = new DarkVisionLights();
         private int tick;
 
         public DarkVision(ToDoubleBiFunction<UUID, String> traits) {
@@ -331,7 +352,7 @@ public final class HytaleTraitSystems {
             UUID uuid = player.getUuid();
             // A real light the player carries wins: sending ours would replace it for them.
             if (store.getComponent(entity, DynamicLight.getComponentType()) != null) {
-                lit.remove(uuid);
+                lights.ownLight(uuid);
                 return;
             }
             EntityTrackerSystems.Visible visible =
@@ -340,12 +361,11 @@ public final class HytaleTraitSystems {
             if (self == null || !self.visible.contains(entity)) {
                 return;
             }
-            if (traits.applyAsDouble(uuid, DARK_VISION) > 0) {
-                if (lit.add(uuid) || visible.newlyVisibleTo.containsKey(entity)) {
-                    self.queueUpdate(entity, new DynamicLightUpdate(LIGHT));
-                }
-            } else if (lit.remove(uuid)) {
-                self.queueRemove(entity, ComponentUpdateType.DynamicLight);
+            boolean sees = traits.applyAsDouble(uuid, DARK_VISION) > 0;
+            switch (lights.change(uuid, sees, visible.newlyVisibleTo.containsKey(entity))) {
+                case SEND -> self.queueUpdate(entity, new DynamicLightUpdate(LIGHT));
+                case REMOVE -> self.queueRemove(entity, ComponentUpdateType.DynamicLight);
+                case NONE -> {}
             }
         }
     }
