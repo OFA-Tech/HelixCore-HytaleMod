@@ -658,6 +658,14 @@ class JsonPacksTest {
         assertThat(full.holds(ANA, facts)).isFalse();
         day[0] = 24;
         assertThat(full.holds(ANA, facts)).as("the next round").isTrue();
+
+        calls.clear();
+        assertThat(packs.load("dark.json", """
+                {"needs": [{"energy": "blood", "drain": 1, "refill": 1, "when": "not:phase:my:moon,Full"}]}""")).isEmpty();
+        var notFull = only(net.ofatech.helixcore.domain.model.need.Need.class).met();
+        assertThat(notFull.holds(ANA, facts)).isFalse();
+        day[0] = 10;
+        assertThat(notFull.holds(ANA, facts)).isTrue();
     }
 
     @Test
@@ -739,6 +747,67 @@ class JsonPacksTest {
         assertThat(only(net.ofatech.helixcore.domain.model.ability.Ability.class)
                         .dailyUses())
                 .isEqualTo(3);
+    }
+
+    @Test
+    void anAbilityOfAPackKeepsItsWordsAndItsCastTime() {
+        assertThat(packs.load("cast.json", """
+                {"abilities": [{"id": "my:nova", "name": "Nova", "incantation": "Ignis", "castTime": 1.5,
+                  "onUse": [{"do": "xp", "amount": 1}]}]}""")).isEmpty();
+        ScriptedAbility ability = only(ScriptedAbility.class);
+
+        assertThat(ability.incantation()).isEqualTo("Ignis");
+        calls.clear();
+        ability.onUse(ANA, new AbilityUse(AbilityInstance.FRESH, AbilityUse.Kind.PRESSED, Optional.empty()));
+        assertThat(calls.getFirst().get(2)).isEqualTo(Duration.ofMillis(1500));
+    }
+
+    @Test
+    void aRaceOfAPackKeepsItsDescription() {
+        assertThat(packs.load("elf.json", """
+                {"races": [{"id": "my:elf", "name": "Elf", "description": "Tall and old.",
+                  "genes": {"my:eyes": {"fixed": ["grey", "grey"]}}}]}""")).isEmpty();
+
+        assertThat(only(Race.class).description()).isEqualTo("Tall and old.");
+    }
+
+    @Test
+    void aTraitOfAPackStacksAsItSaysAndAddsByDefault() {
+        assertThat(packs.load("traits.json", """
+                {"traits": [{"id": "my:health"}, {"id": "my:speed", "stacking": "multiply", "base": 1},
+                  {"id": "my:flight", "stacking": "max"}]}""")).isEmpty();
+
+        assertThat(calls.stream()
+                        .flatMap(List::stream)
+                        .filter(net.ofatech.helixcore.domain.model.power.Trait.class::isInstance)
+                        .map(net.ofatech.helixcore.domain.model.power.Trait.class::cast))
+                .extracting(trait -> trait.id() + " " + trait.stacking() + " " + trait.base())
+                .containsExactly("my:health ADD 0.0", "my:speed MULTIPLY 1.0", "my:flight MAX 0.0");
+    }
+
+    @Test
+    void aMarkReactionOfAPackKeepsItsMarksDamageStatusAndActions() {
+        assertThat(packs.load("steam.json", """
+                {"markReactions": [{"id": "my:steam", "marks": ["wet", "fire"], "damage": 4,
+                  "status": {"trait": "my:speed", "value": 0.5, "time": 3},
+                  "do": [{"do": "xp", "amount": 1}]}]}""")).isEmpty();
+        var reaction = only(net.ofatech.helixcore.domain.model.action.Reaction.class);
+
+        assertThat(reaction.marks()).containsExactlyInAnyOrder("wet", "fire");
+        assertThat(reaction.damage()).isEqualTo(4);
+        assertThat(reaction.status()).contains(new Action.Bonus("my:speed", 0.5, Duration.ofSeconds(3)));
+        assertThat(reaction.then()).hasSize(1);
+    }
+
+    @Test
+    void aNodeOfAPackCanNeedMastery() {
+        assertThat(packs.load("tree.json", """
+                {"trees": [{"id": "my:fists", "name": "Fists", "nodes": [{"id": "master", "name": "Master",
+                  "needs": [{"mastery": "my:jab", "min": 3, "label": "Jab mastery 3"}]}]}]}""")).isEmpty();
+
+        assertThat(only(SkillTree.class).nodes().getFirst().needs())
+                .containsExactly(new net.ofatech.helixcore.domain.model.progress.Requirement.Mastery(
+                        "my:jab", 3, "Jab mastery 3"));
     }
 
     private Action.If branch() {

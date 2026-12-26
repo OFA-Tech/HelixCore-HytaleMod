@@ -290,6 +290,14 @@ class PowerServiceTest {
     }
 
     @Test
+    void aMaxTraitTakesTheLargestOfItsSources() {
+        powers.set(ANA, "genes", List.of(new TraitBonus("demo:flight", 3)));
+        powers.set(ANA, "skills", List.of(new TraitBonus("demo:flight", 2)));
+
+        assertThat(powers.trait(ANA, "demo:flight")).isEqualTo(3);
+    }
+
+    @Test
     void abilitiesFromASourceAreUsableAndLeaveWithIt() {
         powers.set(ANA, "genes", List.of(new AbilityGrant("demo:mist"), new AbilityGrant("demo:bite")));
         powers.set(ANA, "skills", List.of(new AbilityGrant("demo:bite")));

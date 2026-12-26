@@ -1238,6 +1238,38 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aHasteTraitShortensTheCooldownsOfItsCategoryByNineTenthsAtMost() {
+        abilities.register(new net.ofatech.helixcore.domain.model.ability.Ability("demo:gust", Activation.PRESS) {
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {}
+
+            @Override
+            public String category() {
+                return "Storm";
+            }
+
+            @Override
+            public Duration cooldown(net.ofatech.helixcore.domain.model.ability.AbilityInstance instance) {
+                return Duration.ofSeconds(10);
+            }
+        });
+        abilities.grant(ANA, "demo:gust");
+        double[] haste = {0.5};
+        abilities.traits((player, trait) -> trait.equals("helixcore:haste:storm") ? haste[0] : 0);
+
+        assertThat(abilities.use(ANA, "demo:gust").isSuccess()).isTrue();
+        clock.advance(4000);
+        assertThat(abilities.use(ANA, "demo:gust").isSuccess()).isFalse();
+        clock.advance(1000);
+        haste[0] = 5;
+        assertThat(abilities.use(ANA, "demo:gust").isSuccess()).isTrue();
+        clock.advance(500);
+        assertThat(abilities.use(ANA, "demo:gust").isSuccess()).isFalse();
+        clock.advance(500);
+        assertThat(abilities.use(ANA, "demo:gust").isSuccess()).isTrue();
+    }
+
+    @Test
     void theRightWordsUseTheAbility() {
         abilities.register(new net.ofatech.helixcore.domain.model.ability.Ability("demo:fireball", Activation.PRESS) {
             @Override
