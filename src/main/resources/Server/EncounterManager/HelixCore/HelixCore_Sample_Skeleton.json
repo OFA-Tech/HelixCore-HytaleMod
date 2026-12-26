@@ -17,6 +17,21 @@
           "Sensor": { "Type": "State", "State": "Start" },
           "Instructions": [
             {
+              "$Comment": "After a reload the skeleton may already be in its second shape: never put it back in the first, or it would rise again.",
+              "Sensor": {
+                "Type": "Target",
+                "Range": 100,
+                "TargetSlot": "Boss",
+                "Filters": [
+                  { "Type": "NPCGroup", "IncludeGroups": [ "HelixCore_Sample_Skeleton_Phase_2" ] }
+                ]
+              },
+              "Actions": [
+                { "Type": "SetEncounterBossBar", "Name": "server.npcRoles.Skeleton_Elite.name" },
+                { "Type": "State", "State": "Phase_2" }
+              ]
+            },
+            {
               "$Comment": "After a reload the skeleton may still be there: go on with it instead of calling a second one.",
               "Sensor": { "Type": "Target", "Range": 100, "TargetSlot": "Boss" },
               "Actions": [ { "Type": "State", "State": "Phase_1" } ]

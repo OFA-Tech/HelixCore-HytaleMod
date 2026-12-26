@@ -135,6 +135,16 @@ A pack can make the creatures of an encounter grow with the players in it:
 The bonus is `base + perPoint * extra`, where `extra` is the players beyond the first, at most `most`. They are counted
 once for each creature, when it appears; who joins later changes nothing. Only roles that a pack registers in
 `creatures` hold traits, so only they grow.
+### After a restart
+
+An encounter that loads again starts over at its `StartState`. Creatures it spawned may still be there, so a file
+that spawns a boss must look for the old one first, or a second one comes. Lock the boss in a target slot with
+`Rebind`, and have the first state ask for it before it spawns. If the boss changes shape between phases, ask for the
+later shape first and go straight to that phase.
+
+`HelixCore_Sample_Skeleton` does this in its `Start` state: the changed skeleton goes to `Phase_2`, any other
+skeleton it kept goes to `Phase_1`, and only with neither does it spawn one.
+
 ### Starting and stopping
 
 Whoever has the permission `ofatech.helixcore.encounters` gets an Encounters tab in the hub: every installed encounter

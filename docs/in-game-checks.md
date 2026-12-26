@@ -36,7 +36,7 @@ All of this is built and none of it has been seen in a game.
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
 
-## One person, in one go (74)
+## One person, in one go (75)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -84,6 +84,7 @@ All of this is built and none of it has been seen in a game.
 | An encounter in another world can be stopped without a pause | From the hub in one world, stop an encounter that runs in another; the answer comes in chat | `HytaleEncounters.ask` |
 | Stopping removes the encounter and what it spawned | Stop the sample in each phase and see the skeleton go | `HytaleEncounters.stop` and `removeSpawned` |
 | The sample's file loads, changes phase at 20% health and pays once at the end | Look for errors about it in the log at start, then fight it to the end | `HelixCore_Sample_Skeleton.json`: compare it with Hytale's `Encounter_Skeleton_Elite` |
+| The sample goes on where it was after a restart | Start it, bring the skeleton below 20% health, restart the server and come back: it is still the changed one, does not rise again, and pays once | `HelixCore_Sample_Skeleton.json`, its `Start` state |
 | The accessories page says how many items wait, and the line fits | Move an item out with a full inventory so that it is kept, then open the page | Shorten the line, or give it its own label |
 | A late answer arrives once | Press Call in the hub, then close it, open accessories, or change world at once | Look at what `onDismiss` saw |
 | Adopt finds the creature you look at, and the tab lists the ones around you | On the All groups tab press Look around next to one boar, then with several near, and press Adopt twice | `HytaleAdopted.lookedAt` and `near` |

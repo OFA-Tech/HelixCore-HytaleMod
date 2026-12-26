@@ -42,6 +42,54 @@ class SampleEncounterTest {
     }
 
     @Test
+    void aRestartWithTheSkeletonAlreadyChangedGoesStraightToPhaseTwo() throws IOException {
+        JsonObject start = find(JsonParser.parseString(Files.readString(SAMPLE)), "Start");
+        JsonObject first = start.getAsJsonArray("Instructions").get(0).getAsJsonObject();
+        JsonObject sensor = first.getAsJsonObject("Sensor");
+
+        assertThat(first.getAsJsonArray("Actions").toString()).contains("Phase_2");
+        assertThat(sensor.get("TargetSlot").getAsString()).isEqualTo("Boss");
+        String group = sensor.getAsJsonArray("Filters")
+                .get(0)
+                .getAsJsonObject()
+                .getAsJsonArray("IncludeGroups")
+                .get(0)
+                .getAsString();
+        Path file = Path.of("src/main/resources/Server/NPC/Groups", group + ".json");
+        assertThat(file).exists();
+        assertThat(JsonParser.parseString(Files.readString(file))
+                        .getAsJsonObject()
+                        .get("IncludeRoles")
+                        .toString())
+                .isEqualTo("[\"Skeleton_Elite_Phase_2\"]");
+    }
+
+    /** The block of instructions the encounter runs while it is in this state. */
+    private static JsonObject find(JsonElement element, String state) {
+        if (element.isJsonObject()) {
+            JsonObject object = element.getAsJsonObject();
+            if (object.has("Sensor")
+                    && object.get("Sensor").toString().equals("{\"Type\":\"State\",\"State\":\"" + state + "\"}")) {
+                return object;
+            }
+            return object.entrySet().stream()
+                    .map(entry -> find(entry.getValue(), state))
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (element.isJsonArray()) {
+            for (JsonElement child : element.getAsJsonArray()) {
+                JsonObject found = find(child, state);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
     void everyPhaseIsReachedAndHandled() throws IOException {
         JsonObject sample = JsonParser.parseString(Files.readString(SAMPLE)).getAsJsonObject();
         entered.add(sample.get("StartState").getAsString());
