@@ -1110,18 +1110,37 @@ class CampDriverTest {
         assertThat(saved().members()).extracting(Member::rank).containsExactly("boss");
     }
 
-    @Test
-    void aModsKindCutsOnlyWithARankThatMay() {
-        TribeRank idler = new TribeRank("idler", Text.of("Idler"), 0, Set.of(), 0, Duration.ZERO, 0);
-        TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
-        kinds.register("mymod:kobold", new Ranks(List.of(idler, boss)), List.of());
+    // Both ranks may do the same, and no name is one of the built-in ones.
+    private BlockSpot koboldsAtATree(Set<TribeRank.Right> rights) {
+        TribeRank digger = new TribeRank("digger", Text.of("Digger"), 0, rights, 0, Duration.ZERO, 0);
+        TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, union(rights), 0, Duration.ZERO, 0);
+        kinds.register("mymod:kobold", new Ranks(List.of(digger, boss)), List.of());
         files.put(camp.id(), kobold());
         BlockSpot base = tree(5);
         found.add(base);
         for (int i = 0; i < 200; i++) {
             tick();
         }
+        return base;
+    }
 
-        assertThat(blocks).containsKey(base);
+    private static Set<TribeRank.Right> union(Set<TribeRank.Right> rights) {
+        Set<TribeRank.Right> all = new HashSet<>(rights);
+        all.add(TribeRank.Right.LEAD);
+        return all;
+    }
+
+    @Test
+    void aModsKindCutsWithARankThatMay() {
+        BlockSpot base = koboldsAtATree(Set.of(TribeRank.Right.CUT));
+
+        assertThat(blocks.get(base)).isNotEqualTo(WOOD);
+    }
+
+    @Test
+    void aModsKindDoesNotCutWithoutARankThatMay() {
+        BlockSpot base = koboldsAtATree(Set.of());
+
+        assertThat(blocks.get(base)).isEqualTo(WOOD);
     }
 }
