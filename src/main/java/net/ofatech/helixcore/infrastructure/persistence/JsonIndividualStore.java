@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -93,7 +94,7 @@ public final class JsonIndividualStore implements IndividualStore {
                     }
                 });
             });
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             whole = false;
             errors.accept("Could not list the creatures in " + folder, e);
         }
@@ -118,7 +119,7 @@ public final class JsonIndividualStore implements IndividualStore {
             return found.filter(file -> file.getFileName().toString().startsWith(id + JSON + ".broken-"))
                     .max(Path::compareTo)
                     .orElse(null);
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             errors.accept("Could not list the creatures in " + folder, e);
             return null;
         }

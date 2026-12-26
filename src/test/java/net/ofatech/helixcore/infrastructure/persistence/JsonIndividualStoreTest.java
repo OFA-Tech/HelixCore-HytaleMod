@@ -47,6 +47,25 @@ class JsonIndividualStoreTest {
         assertThat(store.whole()).isTrue();
     }
 
+    @Test
+    void aListingThatFailsHalfwayKeepsWhatItSawAndIsNotWhole() {
+        Individual seen = some("Rex");
+        assertThat(store().save(seen)).isTrue();
+        var store = new JsonIndividualStore(
+                file -> saves.file(file, JsonIndividualStore.FORMAT),
+                folder,
+                (message, error) -> {},
+                path -> java.util.stream.Stream.of(file(seen), folder).peek(found -> {
+                    if (found.equals(folder)) {
+                        throw new java.io.UncheckedIOException(new IOException("no"));
+                    }
+                }));
+
+        assertThat(org.junit.jupiter.api.Assertions.assertDoesNotThrow(store::load))
+                .containsExactly(seen);
+        assertThat(store.whole()).isFalse();
+    }
+
     private static Individual some(String name) {
         return new Individual(UUID.randomUUID(), UUID.randomUUID(), "wolf", name, null);
     }
