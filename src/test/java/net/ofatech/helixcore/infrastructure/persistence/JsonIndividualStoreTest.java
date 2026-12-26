@@ -36,6 +36,43 @@ class JsonIndividualStoreTest {
         return folder.resolve(individual.id() + ".json");
     }
 
+    // Every part a record of format 4 can have, spread over the three kinds of record.
+    private static List<Individual> formatFour() {
+        UUID player = new UUID(0, 1);
+        var lived = new Individual.Lived(
+                3,
+                new CreatureMemory(Map.of(
+                        new UUID(0, 9), new CreatureMemory.Row(0.5, -0.25, Instant.parse("2026-12-25T10:00:00Z")))));
+        Individual summon = new Individual(new UUID(1, 1), player, "wolf", "Rex", new UUID(2, 1), lived);
+        Individual dead = Individual.adopted(new UUID(1, 2), player, "Boar", lived, new UUID(2, 2), "default")
+                .named("Bo")
+                .died(Instant.parse("2026-12-25T11:00:00Z"));
+        Individual held = Individual.adopted(new UUID(1, 3), null, "Wolf_Black", lived, null, "default")
+                .heldBy("g1", player)
+                .tied(List.of(
+                        new Individual.Tie("parent", new UUID(1, 2), null),
+                        new Individual.Tie("mymod:rider", null, player)))
+                .noting(Map.of("mymod:saddle", "red"))
+                .revived(new UUID(2, 3))
+                .at(new UUID(2, 3), "default");
+        return List.of(summon, dead, held);
+    }
+
+    @Test
+    void theFilesWrittenByFormatFourAreReadSavedAndReadAgainWithNothingLost() throws IOException {
+        for (Individual one : formatFour()) {
+            String name = one.id() + ".json";
+            Files.copy(Path.of("src/test/resources/individuals-format-4", name), folder.resolve(name));
+        }
+        JsonIndividualStore store = store();
+
+        List<Individual> read = store.load();
+        assertThat(read).containsExactlyInAnyOrderElementsOf(formatFour());
+        read.forEach(one -> assertThat(store.save(one)).isTrue());
+        saves.restart();
+        assertThat(store().load()).containsExactlyInAnyOrderElementsOf(formatFour());
+    }
+
     @Test
     void levelAndMemoryComeBackAndAFileOfTheFirstVersionHasNone() throws IOException {
         var memory = new CreatureMemory(
