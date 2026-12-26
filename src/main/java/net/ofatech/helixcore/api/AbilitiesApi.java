@@ -126,6 +126,11 @@ public interface AbilitiesApi {
     Optional<String> locked(PlayerId player, String abilityId);
 
     /**
+     * The ability this player used last, whether or not they still have it. Kept only until they leave.
+     */
+    Optional<String> lastUsed(PlayerId player);
+
+    /**
      * @return the combo the player is part of the way through and can still go on with, for a HUD to show
      */
     Optional<net.ofatech.helixcore.domain.model.combo.ComboMatcher.Progress> comboProgress(PlayerId player);

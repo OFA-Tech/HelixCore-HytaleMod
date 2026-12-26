@@ -107,6 +107,52 @@ class WheelSessionTest {
     }
 
     @Test
+    void theCentreRepeatsTheLastPowerUsedWhereverItIs() {
+        assertThat(wheel.view().cells()).as("nothing used yet").noneMatch(cell -> cell.ring() == 3);
+
+        abilities.use(ANA, "magic:spark");
+        abilities.use(ANA, "magic:lunge");
+
+        Cell centre = wheel.view().cells().getLast();
+        assertThat(centre.ring()).isEqualTo(3);
+        assertThat(centre.label()).isEqualTo("Lunge");
+        assertThat(centre.action()).isEqualTo("use:magic:lunge");
+        assertThat(centre.assign()).isEqualTo("pick:magic:lunge");
+        assertThat(centre.x() + centre.width() / 2).isEqualTo(WheelSession.SIZE / 2);
+        assertThat(centre.y() + centre.height() / 2).isEqualTo(WheelSession.SIZE / 2);
+        // Another category is open, and the panel still tells of it.
+        assertThat(wheel.act(centre.hover()).detail().title()).isEqualTo("Lunge");
+    }
+
+    @Test
+    void aPowerTakenAwayLeavesTheCentreAndNothingSaysItsName() {
+        abilities.use(ANA, "magic:spark");
+        abilities.revoke(ANA, "magic:spark");
+
+        View open = wheel.view();
+
+        assertThat(open.cells()).noneMatch(cell -> cell.ring() == 3);
+        assertThat(labels(open)).noneMatch(label -> label.contains("Spark"));
+        assertThat(wheel.act("see:magic:spark").detail().title()).isEmpty();
+    }
+
+    @Test
+    void aLockedPowerShowsAsLockedWithItsReason() {
+        abilities.beforeUse((player, ability) -> ability.id().equals("blood:bite")
+                ? java.util.Optional.of("Only at night")
+                : java.util.Optional.empty());
+
+        View open = wheel.view();
+
+        assertThat(open.cells().get(2).badge()).isEqualTo("Lock");
+        assertThat(wheel.act("see:blood:bite").detail().state()).isEqualTo("Locked: Only at night");
+        wheel.act("cat:Magic");
+        assertThat(wheel.view().cells())
+                .filteredOn(cell -> cell.ring() == 2)
+                .allMatch(cell -> cell.badge().isEmpty());
+    }
+
+    @Test
     void anEmptyWheelSaysSo() {
         View view = new WheelSession(PlayerId.of(UUID.randomUUID()), abilities, Clock.systemUTC()).view();
 

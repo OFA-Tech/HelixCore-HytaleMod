@@ -22,7 +22,7 @@ import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 /**
  * One open skill wheel: what it shows and what each click does. Three rings, as in SupernaturalBloodlines: the
  * categories inside, the groups of the chosen category in the middle (only when it has more than one), the powers
- * of the chosen group outside, twelve to a page. It draws nothing; the platform draws the cells it returns and
+ * of the chosen group outside, twelve to a page. The centre repeats the last power used. It draws nothing; the platform draws the cells it returns and
  * sends back the action of the cell that was clicked.
  */
 public final class WheelSession {
@@ -34,9 +34,9 @@ public final class WheelSession {
     public static final int SIZE = 756;
 
     // The Skill Wheel W3 design at 3 pixels a texel: chips on the two inner rings, icon cells on the outer one.
-    private static final int[] RADIUS = {102, 207, 321};
-    private static final int[] WIDTH = {96, 132, 108};
-    private static final int[] HEIGHT = {36, 36, 108};
+    private static final int[] RADIUS = {102, 207, 321, 0};
+    private static final int[] WIDTH = {96, 132, 108, 108};
+    private static final int[] HEIGHT = {36, 36, 108, 108};
 
     /**
      * One clickable cell.
@@ -49,7 +49,7 @@ public final class WheelSession {
      * @param width the cell's width
      * @param height the cell's height
      * @param chosen whether this is the chosen category or group
-     * @param ring 0 for a category, 1 for a group, 2 for a power
+     * @param ring 0 for a category, 1 for a group, 2 for a power, 3 for the last power used, in the centre
      * @param hover what to send back when the mouse enters it, or empty
      * @param icon the power's picture as {@code Ability.icon()} gives it; empty if it has none
      * @param badge what the power is doing, short: {@code ON}, {@code 30s}, or empty
@@ -303,7 +303,27 @@ public final class WheelSession {
                     entry.ability().icon(),
                     badge(entry, now)));
         }
-        Detail detail = powers.stream()
+        List<Entry> all = tree.values().stream()
+                .flatMap(byGroup -> byGroup.values().stream())
+                .flatMap(byName -> byName.values().stream())
+                .toList();
+        // Only one the player still has: a power taken away is not named.
+        abilities
+                .lastUsed(player)
+                .flatMap(id -> all.stream()
+                        .filter(entry -> entry.ability().id().equals(id))
+                        .findFirst())
+                .ifPresent(entry -> cells.add(cell(
+                        3,
+                        0,
+                        1,
+                        label(entry, now),
+                        "use:" + entry.ability().id(),
+                        "pick:" + entry.ability().id(),
+                        false,
+                        entry.ability().icon(),
+                        badge(entry, now))));
+        Detail detail = all.stream()
                 .filter(entry -> entry.ability().id().equals(seen))
                 .findFirst()
                 .map(entry -> detail(entry, now))
@@ -412,7 +432,7 @@ public final class WheelSession {
         int x = (int) Math.round(SIZE / 2.0 + RADIUS[ring] * Math.sin(angle) - WIDTH[ring] / 2.0);
         int y = (int) Math.round(SIZE / 2.0 - RADIUS[ring] * Math.cos(angle) - HEIGHT[ring] / 2.0);
         // The two inner rings open on hover; a power shows itself in the side panel.
-        String hover = ring == 2 ? "see:" + action.substring(action.indexOf(':') + 1) : action;
+        String hover = ring >= 2 ? "see:" + action.substring(action.indexOf(':') + 1) : action;
         return new Cell(label, action, assign, x, y, WIDTH[ring], HEIGHT[ring], chosen, ring, hover, icon, badge);
     }
 }

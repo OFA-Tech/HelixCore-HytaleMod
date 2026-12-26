@@ -4,6 +4,7 @@
 
 ### Added
 
+- The centre of the skill wheel repeats the last power you used.
 - `/hx-lineage` and a card on the Character tab show who sired you and whom you sired. Admins see anyone's with
   `/hx-lineage-of`. The API has `sire` and `sired`.
 - A one-holder power can now allow several holders at once: `holders` in a data pack or in the API. One is still the

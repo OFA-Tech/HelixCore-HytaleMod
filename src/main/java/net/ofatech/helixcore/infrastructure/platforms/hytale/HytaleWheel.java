@@ -210,14 +210,14 @@ public final class HytaleWheel {
                 WheelSession.Cell cell = view.cells().get(index);
                 String row = CELLS + "[" + index + "]";
                 String button = row + " #Button";
-                commands.append(CELLS, look.layout(cell.ring() == 2 ? "WheelCell.ui" : "WheelChip.ui"));
+                commands.append(CELLS, look.layout(cell.ring() >= 2 ? "WheelCell.ui" : "WheelChip.ui"));
                 Anchor anchor = new Anchor();
                 anchor.setLeft(Value.of(cell.x()));
                 anchor.setTop(Value.of(cell.y()));
                 anchor.setWidth(Value.of(cell.width()));
                 anchor.setHeight(Value.of(cell.height()));
                 commands.setObject(row + ".Anchor", anchor);
-                if (cell.ring() == 2) {
+                if (cell.ring() >= 2) {
                     String icon = HytaleIcons.path(cell.icon(), 32);
                     commands.set(row + " #Icon.Visible", !icon.isEmpty());
                     if (!icon.isEmpty()) {

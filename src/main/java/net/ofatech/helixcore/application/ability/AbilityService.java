@@ -111,6 +111,8 @@ public final class AbilityService implements AbilitiesApi {
         volatile PlayerAbilities saved;
         /** What {@link #owned} said after the last change, for those who may not wait for the lock. */
         volatile Set<String> ownedNow;
+
+        volatile String lastUsed;
         /** Abilities given by a source such as genes or a skill tree; rebuilt by the source, never saved here. */
         final Map<String, Set<String>> sourced = new HashMap<>();
 
@@ -637,6 +639,7 @@ public final class AbilityService implements AbilitiesApi {
         AbilityInstance before = session.saved.instance(ability.id());
         AbilityInstance written = hastened(use.instance(), now, haste);
         change(player, session, session.saved.withInstance(ability.id(), written), after);
+        session.lastUsed = ability.id();
         InputRecord input = new InputRecord(ability.id(), now);
         Runnable onUse = () -> {
             try {
@@ -673,6 +676,11 @@ public final class AbilityService implements AbilitiesApi {
             combo(player, session, input, after);
         }
         return Result.success(use);
+    }
+
+    @Override
+    public Optional<String> lastUsed(PlayerId player) {
+        return Optional.ofNullable(session(player).lastUsed);
     }
 
     @Override
