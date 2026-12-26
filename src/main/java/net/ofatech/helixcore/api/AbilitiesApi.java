@@ -199,6 +199,14 @@ public interface AbilitiesApi {
     List<Ability> registered();
 
     /**
+     * What the screens and pickers show a player: {@link #registered()} without the ready-made powers HelixCore
+     * ships that the player does not own.
+     *
+     * @return the abilities to show the player, by id
+     */
+    List<Ability> listed(PlayerId player);
+
+    /**
      * Reads the scroll the player is holding, as {@code /hx-read} does: the scroll is used up and its ability
      * cast once.
      *

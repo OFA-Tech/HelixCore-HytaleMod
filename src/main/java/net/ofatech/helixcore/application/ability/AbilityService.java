@@ -96,6 +96,7 @@ public final class AbilityService implements AbilitiesApi {
             return false;
         }
     };
+    private final Set<Ability> unlisted = ConcurrentHashMap.newKeySet();
     private final Entries<Combo> combos;
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
@@ -157,6 +158,11 @@ public final class AbilityService implements AbilitiesApi {
         this.store = store;
         this.energy = energy;
         this.clock = clock;
+    }
+
+    /** Leaves this very ability off the lists of players who do not own it; a replacement of its id is listed. */
+    void listOnlyWhenOwned(Ability ability) {
+        unlisted.add(ability);
     }
 
     @Override
@@ -986,6 +992,13 @@ public final class AbilityService implements AbilitiesApi {
                 sessions.remove(player, session);
             }
         }
+    }
+
+    @Override
+    public List<Ability> listed(PlayerId player) {
+        return registered().stream()
+                .filter(ability -> !unlisted.contains(ability) || owns(player, ability.id()))
+                .toList();
     }
 
     @Override

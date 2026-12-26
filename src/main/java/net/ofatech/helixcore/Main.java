@@ -3300,7 +3300,8 @@ public final class Main extends JavaPlugin {
                 (player, command, argument) -> switch (argument) {
                     case "player", "to", "mother", "father" -> HytalePlayers.online();
                     case "ability" ->
-                        abilities.registered().stream().map(one -> one.id()).toList();
+                        net.ofatech.helixcore.application.runtime.HelixCommands.abilityPicks(
+                                abilities, player, command);
                     case "summon" ->
                         summons.registered().stream().map(one -> one.id()).toList();
                     case "tree" ->

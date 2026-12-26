@@ -72,6 +72,13 @@ public final class HelixCommands {
         this.progress = progress;
     }
 
+    /** The ids the command screen offers for an ability; grant and revoke keep the full list. */
+    public static List<String> abilityPicks(AbilitiesApi abilities, PlayerId player, String command) {
+        boolean all = command.equals("hx-grant") || command.equals("hx-revoke");
+        return (all ? abilities.registered() : abilities.listed(player))
+                .stream().map(Ability::id).toList();
+    }
+
     public void register(Registrar commands) {
         commands.add("hx-abilities", "Lists abilities, yours and your slots", null, List.of(), (player, args) -> {
             PlayerAbilities mine = abilities.of(player);
@@ -80,7 +87,7 @@ public final class HelixCommands {
                     Text.key("helixcore.command.abilities", "Abilities: {all} | yours: {yours} | slots: {slots}")
                             .with(
                                     "all",
-                                    abilities.registered().stream()
+                                    abilities.listed(player).stream()
                                             .map(Ability::id)
                                             .toList(),
                                     "yours",

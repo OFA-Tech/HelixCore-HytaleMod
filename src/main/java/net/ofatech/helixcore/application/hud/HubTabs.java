@@ -409,7 +409,7 @@ public final class HubTabs {
                 player -> {
                     PlayerAbilities mine = abilities.of(player);
                     List<Card> cards = new ArrayList<>();
-                    for (Ability ability : abilities.registered()) {
+                    for (Ability ability : abilities.listed(player)) {
                         boolean owned = mine.granted().contains(ability.id());
                         String slot = mine.slots().entrySet().stream()
                                 .filter(entry -> entry.getValue().equals(ability.id()))

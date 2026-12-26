@@ -10,6 +10,7 @@ import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.kit.ScriptedAbility;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.power.FrozenStays;
+import net.ofatech.helixcore.application.runtime.HelixCommands;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -113,6 +114,34 @@ class AbilitiesBuiltInsTest {
                 0,
                 new ScriptedAbility(actions, new ScriptedAbility.Spec("helixcore:night-eyes", Activation.PRESS)));
         assertThat(abilities.use(ANA, "helixcore:night-eyes").isSuccess()).isTrue();
+    }
+
+    @Test
+    void onlyABuiltInNobodyGaveIsLeftOffThePlayersLists() {
+        AbilityService abilities = service();
+        ActionsApi actions = nullActions();
+        AbilitiesBuiltIns.register(abilities, actions, facts());
+        abilities.register(
+                "mymod", 0, new ScriptedAbility(actions, new ScriptedAbility.Spec("mymod:other", Activation.PRESS)));
+        abilities.register(
+                "mypack",
+                0,
+                new ScriptedAbility(actions, new ScriptedAbility.Spec("helixcore:shove", Activation.PRESS)));
+
+        assertThat(abilities.listed(ANA))
+                .extracting(net.ofatech.helixcore.domain.model.ability.Ability::id)
+                .containsExactly("helixcore:shove", "mymod:other");
+
+        abilities.grant(ANA, "helixcore:leap");
+        assertThat(abilities.listed(ANA))
+                .extracting(net.ofatech.helixcore.domain.model.ability.Ability::id)
+                .containsExactly("helixcore:leap", "helixcore:shove", "mymod:other");
+
+        assertThat(HelixCommands.abilityPicks(abilities, ANA, "hx-use"))
+                .containsExactly("helixcore:leap", "helixcore:shove", "mymod:other");
+        assertThat(HelixCommands.abilityPicks(abilities, ANA, "hx-slot")).doesNotContain("helixcore:sense-life");
+        assertThat(HelixCommands.abilityPicks(abilities, ANA, "hx-revoke")).contains("helixcore:sense-life");
+        assertThat(HelixCommands.abilityPicks(abilities, ANA, "hx-grant")).contains("helixcore:sense-life");
     }
 
     private boolean night;
