@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (68)
+## One person, in one go (69)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
