@@ -760,6 +760,18 @@ class BuilderTest {
     private static final List<Piece> WIDE = List.of(
             new Piece(-7, 0, 0, "Big_Wall", 0), new Piece(7, 0, 0, "Big_Wall", 0), new Piece(0, 1, 0, "Big_Wall", 0));
 
+    @Test
+    void aClaimInTheNewPlotRefusesTheRebuildBeforeAnOutsideBlockIsTaken() {
+        List<Piece> old =
+                List.of(new Piece(7, 0, 0, WALL, 0), new Piece(0, 0, 0, WALL, 0), new Piece(0, 1, 0, WALL, 0));
+        claimed.add(Hut.spots(CENTRE, 0, old).get(1));
+
+        Camp camp = rebuilding(0, old, BIG);
+
+        Hut.spots(CENTRE, 0, old).forEach(spot -> assertThat(blocks).containsEntry(spot, WALL));
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 2, 2, true, ""));
+    }
+
     private Camp rebuilding(int plot, List<Piece> old, List<Piece> design) {
         return turns(started(plot, old), old, design, DESIGNS);
     }
