@@ -157,6 +157,21 @@ class PackKindsTest {
                 .containsExactly("b.json: reactions[0]: ACTION mymod:late");
     }
 
+    /** Promised to packs from the first release, see the addon extension design: these words are never renamed. */
+    @Test
+    void theWordsPromisedToPacksAreStillRead() {
+        assertThat(packs.load("a.json", """
+                {"reactions": [{"when": "death", "do": [{"do": "if",
+                    "when": ["is:mymod:text", {"is": "mymod:fields"}], "then": [{"do": "mymod:wave"}]}]}],
+                 "trees": [{"id": "my:tree", "name": "Tree", "nodes": [{"id": "a", "name": "A",
+                    "needs": [{"kind": "mymod:need", "label": "a need"}], "gives": [{"kind": "mymod:gift"}]}]}],
+                 "forms": [{"id": "my:wolf", "name": "Wolf", "gives": [], "keepOnLogout": "is:mymod:kept"}]}""")).isEmpty();
+
+        assertThat(packs.started((type, id, values) -> Optional.of(id)))
+                .map(problem -> problem.substring(problem.lastIndexOf(' ') + 1))
+                .contains("mymod:text", "mymod:fields", "mymod:need", "mymod:gift", "mymod:kept");
+    }
+
     private GeneTrigger.Condition when(String json) {
         registered.clear();
         assertThat(packs.load("a.json", trigger(json))).isEmpty();
