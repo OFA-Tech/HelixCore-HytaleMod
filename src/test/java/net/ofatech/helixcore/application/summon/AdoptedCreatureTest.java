@@ -367,6 +367,7 @@ class AdoptedCreatureTest {
         UUID id = embodied();
         UUID old = bodyOf(id);
         summons.embody(id, HOME, "Kobold");
+        assertThat(summons.member(old)).as("the body changed out of").isEmpty();
 
         summons.bodyLeft(old);
         summons.died(old);
