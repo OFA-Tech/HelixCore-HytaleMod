@@ -158,6 +158,7 @@ public final class CampDriver {
                 pending.remove(lived.id());
                 worked.remove(lived.id());
                 turns.remove(lived.id());
+                woods.forget(lived.id());
             }
         } else if (loaded) {
             lived.members().forEach(member -> settlers.embody(member.id(), lived.centre()));

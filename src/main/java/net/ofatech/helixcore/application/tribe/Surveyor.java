@@ -13,7 +13,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
@@ -38,13 +37,8 @@ public final class Surveyor {
     public static final int READS = 512;
     static final int WAIT = 200;
     static final int STALE = 100;
-    // How far down a column is followed to its ground.
-    static final int DEEPEST = 48;
+    static final int DEEPEST = Columns.DEEPEST;
     private static final int HALF_PLOT = 4;
-    private static final Pattern OVER_GROUND =
-            Pattern.compile("Empty|Fluid|Deco_Nest|Plant_.*|\\*?Wood_.+?_(Trunk|Branch|Roots)(_.*)?");
-
-    private record Column(int ground, String soil, String above, boolean placed) {}
 
     private static final class Tick {
         private long count;
@@ -166,7 +160,7 @@ public final class Surveyor {
     private Optional<List<Plant>> plants(Look look, String world, int x, int z) {
         for (List<int[]> plots = plots(); look.next < plots.size(); look.next++) {
             int[] at = plots.get(look.next);
-            Column column = column(world, x + at[0], z + at[1]);
+            Columns.Column column = column(world, x + at[0], z + at[1]);
             if (column == null) {
                 return Optional.empty();
             }
@@ -183,7 +177,7 @@ public final class Surveyor {
 
     private Optional<TribeLand.Survey> survey(Look look, String world, int x, int z) {
         if (look.level == null) {
-            Column centre = column(world, x, z);
+            Columns.Column centre = column(world, x, z);
             if (centre == null) {
                 return Optional.empty();
             }
@@ -192,7 +186,7 @@ public final class Surveyor {
         List<int[]> plots = plots();
         for (; look.next < plots.size() && look.soil && look.flat && !look.water; look.next++) {
             int[] at = plots.get(look.next);
-            Column column = column(world, x + at[0], z + at[1]);
+            Columns.Column column = column(world, x + at[0], z + at[1]);
             if (column == null) {
                 return Optional.empty();
             }
@@ -215,7 +209,7 @@ public final class Surveyor {
                             && !look.water;
                     look.checked++) {
                 int[] at = plots.get(look.checked);
-                Column column = column(world, x + at[0], z + at[1]);
+                Columns.Column column = column(world, x + at[0], z + at[1]);
                 if (column == null) {
                     return Optional.empty();
                 }
@@ -225,7 +219,7 @@ public final class Surveyor {
         return Optional.of(new TribeLand.Survey(look.level + 1, look.soil, look.flat, look.water, look.trees));
     }
 
-    private static void judge(Look look, Column column) {
+    private static void judge(Look look, Columns.Column column) {
         look.soil = column.soil().startsWith("Soil_") && !column.placed();
         look.flat = column.ground() == look.level;
         look.water = column.above().equals("Fluid");
@@ -234,7 +228,7 @@ public final class Surveyor {
     // False when the column has to be looked at again later.
     private boolean tree(Look look, String world, int x, int z) {
         if (look.scan == null) {
-            Column column = column(world, x, z);
+            Columns.Column column = column(world, x, z);
             if (column == null) {
                 return false;
             }
@@ -275,7 +269,7 @@ public final class Surveyor {
     }
 
     // Null when the tick's reads are spent or something cannot be read.
-    private Column column(String world, int x, int z) {
+    private Columns.Column column(String world, int x, int z) {
         if (left <= 0) {
             return null;
         }
@@ -284,26 +278,7 @@ public final class Surveyor {
             unreadable = true;
             return null;
         }
-        String above = null;
-        boolean placed = false;
-        for (int y = top.getAsInt(); y > top.getAsInt() - DEEPEST; y--) {
-            TreeScan.Block block = block(new BlockSpot(world, x, y, z));
-            if (block == null) {
-                return null;
-            }
-            String id = name(block);
-            if (!OVER_GROUND.matcher(id).matches()) {
-                if (above == null) {
-                    TreeScan.Block over = block(new BlockSpot(world, x, y + 1, z));
-                    above = over == null ? null : name(over);
-                }
-                return above == null ? null : new Column(y, id, above, placed);
-            }
-            placed |= block.deco();
-            above = id;
-        }
-        // No ground within reach: not soil, and no tree.
-        return new Column(top.getAsInt() - DEEPEST, "", "", placed);
+        return Columns.read(this::block, world, x, z, top.getAsInt());
     }
 
     private TreeScan.Block block(BlockSpot spot) {
@@ -313,11 +288,7 @@ public final class Surveyor {
         return block;
     }
 
-    private static String name(TreeScan.Block block) {
-        return block.id().startsWith("*") ? block.id().substring(1) : block.id();
-    }
-
-    private static List<int[]> plots() {
+    static List<int[]> plots() {
         BlockSpot nowhere = new BlockSpot("plot", 0, 0, 0);
         List<int[]> columns = new ArrayList<>();
         for (int plot = 0; plot < Hut.PLOTS; plot++) {
@@ -335,18 +306,22 @@ public final class Surveyor {
     private List<int[]> ring() {
         int reach = radius.getAsInt();
         if (reach != ringRadius) {
-            List<int[]> columns = new ArrayList<>();
-            for (int x = -reach; x <= reach; x++) {
-                for (int z = -reach; z <= reach; z++) {
-                    if (x * x + z * z <= reach * reach) {
-                        columns.add(new int[] {x, z});
-                    }
-                }
-            }
-            columns.sort(Comparator.comparingInt(c -> c[0] * c[0] + c[1] * c[1]));
-            ring = columns;
+            ring = ring(reach);
             ringRadius = reach;
         }
         return ring;
+    }
+
+    static List<int[]> ring(int reach) {
+        List<int[]> columns = new ArrayList<>();
+        for (int x = -reach; x <= reach; x++) {
+            for (int z = -reach; z <= reach; z++) {
+                if (x * x + z * z <= reach * reach) {
+                    columns.add(new int[] {x, z});
+                }
+            }
+        }
+        columns.sort(Comparator.comparingInt(c -> c[0] * c[0] + c[1] * c[1]));
+        return columns;
     }
 }

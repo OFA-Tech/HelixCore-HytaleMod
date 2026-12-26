@@ -2,6 +2,7 @@ package net.ofatech.helixcore.domain.ports;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
@@ -14,6 +15,9 @@ public interface CampWoods {
 
     /** The trees on the camp's hut plots; empty while that cannot be told. */
     Optional<List<Tree>> onPlots(Camp camp);
+
+    /** The camp is gone. */
+    default void forget(UUID camp) {}
 
     /** Another tree in reach to remember. */
     Optional<BlockSpot> find(Camp camp);

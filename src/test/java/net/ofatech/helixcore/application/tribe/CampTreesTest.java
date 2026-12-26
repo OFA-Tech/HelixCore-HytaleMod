@@ -1,0 +1,179 @@
+package net.ofatech.helixcore.application.tribe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.Piece;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
+import net.ofatech.helixcore.domain.model.tribe.TreeScan;
+import net.ofatech.helixcore.domain.ports.CampWoods;
+import org.junit.jupiter.api.Test;
+
+class CampTreesTest {
+
+    private static final BlockSpot CENTRE = new BlockSpot("default", 0, 1, 0);
+    private static final List<Piece> HUT = List.of(new Piece(0, 0, 0, "Cloth_Trork", 0));
+
+    private final Map<BlockSpot, TreeScan.Block> world = new HashMap<>();
+    private final Set<BlockSpot> claimed = new HashSet<>();
+    private final Set<String> unloaded = new HashSet<>();
+    private boolean claimsUnreadable;
+    private int radius = 24;
+    private int reads;
+    private final Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE);
+
+    private final CampTrees trees = new CampTrees(
+            spot -> {
+                reads++;
+                return unloaded.contains(column(spot.x(), spot.z())) ? null : at(spot);
+            },
+            (name, x, z) -> unloaded.contains(column(x, z)) ? OptionalInt.empty() : OptionalInt.of(top(x, z)),
+            TreeKind.standard(),
+            spot -> !claimed.contains(spot),
+            () -> claimsUnreadable,
+            () -> HUT,
+            () -> radius);
+
+    private static String column(int x, int z) {
+        return x + " " + z;
+    }
+
+    private TreeScan.Block at(BlockSpot spot) {
+        return spot.y() <= 0
+                ? new TreeScan.Block("Soil_Grass", false)
+                : world.getOrDefault(spot, new TreeScan.Block("Empty", false));
+    }
+
+    private int top(int x, int z) {
+        return world.keySet().stream()
+                .filter(spot -> spot.x() == x && spot.z() == z)
+                .mapToInt(BlockSpot::y)
+                .max()
+                .orElse(0);
+    }
+
+    private void put(int x, int y, int z, String id) {
+        world.put(new BlockSpot("default", x, y, z), new TreeScan.Block(id, false));
+    }
+
+    // A trunk of four with nine leaves.
+    private BlockSpot oak(int x, int z) {
+        for (int y = 1; y <= 4; y++) {
+            put(x, y, z, "Wood_Oak_Trunk");
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx != 0 || dz != 0) {
+                    put(x + dx, 4, z + dz, "Plant_Leaves_Oak");
+                }
+            }
+        }
+        put(x, 5, z, "Plant_Leaves_Oak");
+        return new BlockSpot("default", x, 1, z);
+    }
+
+    private <T> Optional<T> over(int ticks, java.util.function.Supplier<Optional<T>> ask) {
+        for (int i = 0; i < ticks; i++) {
+            trees.tick("default");
+            int before = reads;
+            Optional<T> answer = ask.get();
+            assertThat(reads - before).isLessThanOrEqualTo(CampTrees.READS + Columns.DEEPEST);
+            if (answer.isPresent()) {
+                return answer;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<List<CampWoods.Tree>> onPlots() {
+        return over(100, () -> trees.onPlots(camp));
+    }
+
+    @Test
+    void theTreesOnBothPlotsAreToldAndNoOther() {
+        BlockSpot east = oak(Hut.middle(CENTRE, 0).x(), 0);
+        BlockSpot west = oak(Hut.middle(CENTRE, 1).x(), 2);
+        oak(0, 20);
+
+        assertThat(onPlots().orElseThrow()).extracting(CampWoods.Tree::base).containsExactlyInAnyOrder(east, west);
+    }
+
+    @Test
+    void aFelledTreeIsNoLongerListedAndAGrownOneIsSeen() {
+        BlockSpot east = oak(7, 0);
+        assertThat(onPlots().orElseThrow()).hasSize(1);
+        put(east.x(), east.y(), east.z(), "Plant_Sapling_Oak");
+
+        trees.tick("default");
+        assertThat(trees.onPlots(camp).orElseThrow()).isEmpty();
+
+        // It grows again: the column is higher, so the old answer no longer holds.
+        world.clear();
+        assertThat(onPlots().orElseThrow()).isEmpty();
+        oak(7, 0);
+        assertThat(onPlots().orElseThrow()).hasSize(1);
+    }
+
+    @Test
+    void unloadedLandOrUnreadableClaimsTellNothing() {
+        oak(7, 0);
+        unloaded.add(column(-7, 0));
+        assertThat(onPlots()).isEmpty();
+        unloaded.clear();
+        claimsUnreadable = true;
+        assertThat(onPlots()).isEmpty();
+        assertThat(over(100, () -> trees.find(camp))).isEmpty();
+        claimsUnreadable = false;
+        assertThat(onPlots().orElseThrow()).hasSize(1);
+    }
+
+    @Test
+    void theNearestTreeNotYetRememberedIsFoundAndAClaimedOneIsNot() {
+        BlockSpot near = oak(0, 10);
+        BlockSpot far = oak(0, -18);
+
+        assertThat(over(200, () -> trees.find(camp))).contains(near);
+        Camp knows =
+                camp.working(new Camp.Work(camp.work().banked(), camp.work().sinceRound(), List.of(near)));
+        assertThat(over(200, () -> trees.find(knows))).contains(far);
+
+        claimed.add(near);
+        trees.forget(camp.id());
+        assertThat(over(200, () -> trees.find(camp))).contains(far);
+    }
+
+    @Test
+    void aWholeRingWithoutATreeIsNotSearchedAgainAtOnce() {
+        assertThat(over(300, () -> trees.find(camp))).isEmpty();
+        oak(0, 10);
+        assertThat(over(300, () -> trees.find(camp))).isEmpty();
+        for (int i = 0; i < CampTrees.RING_AGAIN; i++) {
+            trees.tick("default");
+        }
+        assertThat(over(300, () -> trees.find(camp))).isPresent();
+    }
+
+    @Test
+    void aSecondLookGivesTheTreeOrThatThereIsNone() {
+        BlockSpot base = oak(0, 10);
+
+        Optional<CampWoods.Tree> seen = over(100, () -> trees.look(camp, base)).orElseThrow();
+        assertThat(seen.orElseThrow().sapling()).isEqualTo("Plant_Sapling_Oak");
+        assertThat(seen.orElseThrow().cells()).hasSize(13);
+
+        put(1, 2, 10, "Wood_Softwood_Planks");
+        assertThat(over(100, () -> trees.look(camp, base))).contains(Optional.empty());
+        unloaded.add(column(0, 10));
+        assertThat(over(100, () -> trees.look(camp, base))).isEmpty();
+    }
+}

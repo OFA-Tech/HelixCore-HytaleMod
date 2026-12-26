@@ -26,7 +26,7 @@ public final class CampLife {
     public static final Duration FELLING = Duration.ofMinutes(10);
 
     private static final Duration ROUND = Duration.ofHours(1);
-    private static final int MOST_TREES = 32;
+    static final int MOST_TREES = 32;
     private static final int MOST_DEFENCES = 1000;
 
     private final CampStore camps;
