@@ -34,7 +34,6 @@ public final class Surveyor {
         OptionalInt top(String world, int x, int z);
     }
 
-    public static final int READS = 512;
     static final int WAIT = 200;
     static final int STALE = 100;
     static final int DEEPEST = Columns.DEEPEST;
@@ -42,7 +41,6 @@ public final class Surveyor {
 
     private static final class Tick {
         private long count;
-        private int left;
     }
 
     private static final class Look {
@@ -66,12 +64,14 @@ public final class Surveyor {
     private final Predicate<BlockSpot> free;
     private final BooleanSupplier claimsUnreadable;
     private final IntSupplier radius;
+    private final TickBudget budget;
     private final IntSupplier enough;
     private final Map<BlockSpot, Look> surveys = new HashMap<>();
     private final Map<BlockSpot, Look> planting = new HashMap<>();
     private final Map<String, Tick> worlds = new HashMap<>();
     // Of the call in progress: the reads left, and whether it met something it could not read.
     private int left;
+    private int lookups;
     private boolean unreadable;
     private List<int[]> ring = List.of();
     private int ringRadius;
@@ -83,13 +83,15 @@ public final class Surveyor {
             Predicate<BlockSpot> free,
             BooleanSupplier claimsUnreadable,
             IntSupplier radius,
-            IntSupplier enough) {
+            IntSupplier enough,
+            TickBudget budget) {
         this.blocks = blocks;
         this.tops = tops;
         this.kinds = List.copyOf(kinds);
         this.free = free;
         this.claimsUnreadable = claimsUnreadable;
         this.radius = radius;
+        this.budget = budget;
         this.enough = enough;
     }
 
@@ -97,7 +99,6 @@ public final class Surveyor {
     public synchronized void tick(String world) {
         Tick tick = worlds.computeIfAbsent(world, key -> new Tick());
         tick.count++;
-        tick.left = READS;
     }
 
     /** Whether the cell waits for land that could not be read. */
@@ -135,7 +136,12 @@ public final class Surveyor {
     private <T> Optional<T> slice(Map<BlockSpot, Look> looks, BlockSpot spot, Function<Look, Optional<T>> work) {
         Tick tick = worlds.get(spot.world());
         Look look = looks.get(spot);
-        if (tick == null || tick.left <= 0 || look != null && tick.count < look.notBefore) {
+        if (tick == null || look != null && tick.count < look.notBefore) {
+            return Optional.empty();
+        }
+        TickBudget.Grant grant = budget.take(spot.world(), TickBudget.User.SURVEY);
+        if (grant.reads <= 0 || grant.looks <= 0) {
+            budget.spent(spot.world(), TickBudget.User.SURVEY, grant);
             return Optional.empty();
         }
         if (look == null || look.notBefore > 0 || tick.count - look.at > STALE) {
@@ -143,10 +149,13 @@ public final class Surveyor {
             looks.put(spot, look);
         }
         look.at = tick.count;
-        left = tick.left;
+        left = grant.reads;
+        lookups = grant.looks;
         unreadable = false;
         Optional<T> done = work.apply(look);
-        tick.left = left;
+        grant.reads = left;
+        grant.looks = lookups;
+        budget.spent(spot.world(), TickBudget.User.SURVEY, grant);
         if (done.isPresent()) {
             looks.remove(spot);
         } else if (unreadable) {
@@ -251,7 +260,11 @@ public final class Surveyor {
                     plant -> false,
                     base);
         }
-        Optional<TreeScan.Result> result = left > 0 ? look.scan.step(left) : Optional.empty();
+        Optional<TreeScan.Result> result = Optional.empty();
+        if (left > 0 && lookups > 0) {
+            result = look.scan.step(left, lookups);
+            lookups -= look.scan.looked();
+        }
         if (result.isEmpty()) {
             return false;
         }
@@ -270,7 +283,7 @@ public final class Surveyor {
 
     // Null when the tick's reads are spent or something cannot be read.
     private Columns.Column column(String world, int x, int z) {
-        if (left <= 0) {
+        if (left <= 0 || lookups <= 0) {
             return null;
         }
         OptionalInt top = tops.top(world, x, z);
@@ -278,7 +291,15 @@ public final class Surveyor {
             unreadable = true;
             return null;
         }
-        return Columns.read(this::block, world, x, z, top.getAsInt());
+        return Columns.read(
+                at -> {
+                    lookups--;
+                    return block(at);
+                },
+                world,
+                x,
+                z,
+                top.getAsInt());
     }
 
     private TreeScan.Block block(BlockSpot spot) {

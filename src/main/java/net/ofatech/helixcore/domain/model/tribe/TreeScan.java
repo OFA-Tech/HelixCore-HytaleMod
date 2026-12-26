@@ -133,9 +133,14 @@ public final class TreeScan {
 
     /** Empty while there is more to do. */
     public Optional<Result> step(int reads) {
+        return step(reads, reads * LOOKS_PER_READ);
+    }
+
+    /** As {@link #step(int)}, with the most looks said too. */
+    public Optional<Result> step(int reads, int looks) {
         left = reads;
         looked = 0;
-        allowed = reads * LOOKS_PER_READ;
+        allowed = looks;
         try {
             while (result == null) {
                 advance();
@@ -148,7 +153,8 @@ public final class TreeScan {
         return Optional.of(result);
     }
 
-    int looked() {
+    /** The lookups of the last step, counting blocks read before. */
+    public int looked() {
         return looked;
     }
 

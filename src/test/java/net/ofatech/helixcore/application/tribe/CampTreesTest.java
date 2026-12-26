@@ -34,6 +34,8 @@ class CampTreesTest {
     private int asked;
     private final Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE);
 
+    private final TickBudget budget = new TickBudget();
+
     private final CampTrees trees = new CampTrees(
             spot -> {
                 reads++;
@@ -47,7 +49,8 @@ class CampTreesTest {
             },
             () -> claimsUnreadable,
             () -> HUT,
-            () -> radius);
+            () -> radius,
+            budget);
 
     private static String column(int x, int z) {
         return x + " " + z;
@@ -89,10 +92,10 @@ class CampTreesTest {
 
     private <T> Optional<T> over(int ticks, java.util.function.Supplier<Optional<T>> ask) {
         for (int i = 0; i < ticks; i++) {
-            trees.tick("default");
+            tick("default");
             int before = reads;
             Optional<T> answer = ask.get();
-            assertThat(reads - before).isLessThanOrEqualTo(CampTrees.READS + Columns.DEEPEST);
+            assertThat(reads - before).isLessThanOrEqualTo(TickBudget.READS + Columns.DEEPEST);
             if (answer.isPresent()) {
                 return answer;
             }
@@ -119,7 +122,7 @@ class CampTreesTest {
         assertThat(onPlots().orElseThrow()).hasSize(1);
         put(east.x(), east.y(), east.z(), "Plant_Sapling_Oak");
 
-        trees.tick("default");
+        tick("default");
         assertThat(trees.onPlots(camp).orElseThrow()).isEmpty();
 
         // It grows again: the column is higher, so the old answer no longer holds.
@@ -187,7 +190,7 @@ class CampTreesTest {
         oak(0, 10);
         assertThat(over(300, () -> trees.find(camp))).isEmpty();
         for (int i = 0; i < CampTrees.RING_AGAIN; i++) {
-            trees.tick("default");
+            tick("default");
         }
         assertThat(over(300, () -> trees.find(camp))).isPresent();
     }
@@ -235,9 +238,14 @@ class CampTreesTest {
         for (int i = 0; i < 10; i++) {
             bases.add(oak(i * 10, 10));
         }
-        trees.tick("default");
+        tick("default");
         bases.forEach(base -> trees.look(camp, base));
 
-        assertThat(reads).isLessThanOrEqualTo(CampTrees.READS + Columns.DEEPEST);
+        assertThat(reads).isLessThanOrEqualTo(TickBudget.READS + Columns.DEEPEST);
+    }
+
+    private void tick(String world) {
+        budget.tick(world);
+        trees.tick(world);
     }
 }

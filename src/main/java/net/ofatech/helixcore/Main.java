@@ -129,6 +129,7 @@ import net.ofatech.helixcore.application.tribe.Ground;
 import net.ofatech.helixcore.application.tribe.Lumber;
 import net.ofatech.helixcore.application.tribe.SurveyedLand;
 import net.ofatech.helixcore.application.tribe.Surveyor;
+import net.ofatech.helixcore.application.tribe.TickBudget;
 import net.ofatech.helixcore.application.tribe.TribeSettings;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -296,6 +297,7 @@ public final class Main extends JavaPlugin {
                 HytaleBlocks::id);
         Lumber lumber = new Lumber(camps, ground, rules);
         Builder builder = new Builder(camps, ground, rules);
+        TickBudget budget = new TickBudget();
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,
@@ -303,7 +305,8 @@ public final class Main extends JavaPlugin {
                 at -> !ground.offLimits(at),
                 ground::claimsUnreadable,
                 HytaleCamps::hut,
-                () -> rules.get().radius());
+                () -> rules.get().radius(),
+                budget);
         Surveyor surveyor = new Surveyor(
                 HytaleBlocks::block,
                 HytaleLand::top,
@@ -311,7 +314,8 @@ public final class Main extends JavaPlugin {
                 at -> !ground.offLimits(at),
                 ground::claimsUnreadable,
                 () -> rules.get().radius(),
-                () -> rules.get().trees());
+                () -> rules.get().trees(),
+                budget);
         Founding founding = new Founding(
                 new JsonCellStore(
                         saves.file("helixcore", getDataDirectory().resolve("tribe-cells.json"), JsonCellStore.FORMAT),
@@ -340,6 +344,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry()
                 .registerSystem(HytaleCamps.pass(
                         (world, elapsed) -> {
+                            budget.tick(world);
                             driver.tick(
                                     world,
                                     elapsed,

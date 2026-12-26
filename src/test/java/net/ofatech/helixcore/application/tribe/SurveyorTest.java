@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 import net.ofatech.helixcore.domain.model.tribe.TreeScan;
@@ -30,6 +31,8 @@ class SurveyorTest {
     private volatile boolean overlapped;
     private final java.util.concurrent.atomic.AtomicInteger inside = new java.util.concurrent.atomic.AtomicInteger();
 
+    private final TickBudget budget = new TickBudget();
+
     private final Surveyor surveyor = new Surveyor(
             this::block,
             (world, x, z) -> OptionalInt.of(top(x, z)),
@@ -40,7 +43,8 @@ class SurveyorTest {
             },
             () -> unreadableClaims,
             () -> 12,
-            () -> 2);
+            () -> 2,
+            budget);
 
     private static BlockSpot at(int x, int y, int z) {
         return new BlockSpot(WORLD, x, y, z);
@@ -83,11 +87,11 @@ class SurveyorTest {
 
     private TribeLand.Survey survey() {
         for (int tick = 0; tick < 1000; tick++) {
-            surveyor.tick(WORLD);
+            tick(WORLD);
             int before = reads;
             Optional<TribeLand.Survey> survey = surveyor.survey(WORLD, 0, 0);
             // A column already begun is finished, and a tree already begun takes what is left.
-            assertThat(reads - before).isLessThanOrEqualTo(Surveyor.READS + Surveyor.DEEPEST);
+            assertThat(reads - before).isLessThanOrEqualTo(TickBudget.READS + Surveyor.DEEPEST);
             if (survey.isPresent()) {
                 return survey.get();
             }
@@ -99,7 +103,7 @@ class SurveyorTest {
     void goodLandWithTreesIsSurveyedOverSeveralTicks() {
         oak(0, -8);
         oak(0, 8);
-        surveyor.tick(WORLD);
+        tick(WORLD);
         assertThat(surveyor.survey(WORLD, 0, 0)).isEmpty();
 
         assertThat(survey()).isEqualTo(new TribeLand.Survey(70, true, true, false, 2));
@@ -107,7 +111,7 @@ class SurveyorTest {
 
     @Test
     void oneTickIsSharedByAllCells() {
-        surveyor.tick(WORLD);
+        tick(WORLD);
         surveyor.survey(WORLD, 0, 0);
         int before = reads;
 
@@ -151,13 +155,13 @@ class SurveyorTest {
         oak(0, 8);
         unloaded = at(0, 70, -8);
         for (int tick = 0; tick < 100; tick++) {
-            surveyor.tick(WORLD);
+            tick(WORLD);
             assertThat(surveyor.survey(WORLD, 0, 0)).isEmpty();
         }
 
         unloaded = null;
         unreadableClaims = true;
-        surveyor.tick(WORLD);
+        tick(WORLD);
         assertThat(surveyor.survey(WORLD, 0, 0)).isEmpty();
 
         unreadableClaims = false;
@@ -172,7 +176,7 @@ class SurveyorTest {
         // Five from the middle of a plot, as far as the tent reaches, and one past that.
         blocks.put(at(2, 70, 0), "Plant_Grass_Lush");
         blocks.put(at(1, 70, 0), "Plant_Grass_Lush");
-        surveyor.tick(WORLD);
+        tick(WORLD);
 
         assertThat(surveyor.plants(WORLD, 0, 0))
                 .hasValueSatisfying(plants -> assertThat(plants)
@@ -185,7 +189,7 @@ class SurveyorTest {
     @Test
     void plantsWaitForTheWholeOfBothPlots() {
         unloaded = at(-7, 70, 0);
-        surveyor.tick(WORLD);
+        tick(WORLD);
         assertThat(surveyor.plants(WORLD, 0, 0)).isEmpty();
 
         unloaded = null;
@@ -195,7 +199,7 @@ class SurveyorTest {
 
     private void wait(int ticks) {
         for (int i = 0; i < ticks; i++) {
-            surveyor.tick(WORLD);
+            tick(WORLD);
         }
     }
 
@@ -207,7 +211,7 @@ class SurveyorTest {
         Optional<TribeLand.Survey> good = Optional.empty();
         int badReads = 0;
         for (int tick = 0; tick < Surveyor.WAIT; tick++) {
-            surveyor.tick(WORLD);
+            tick(WORLD);
             int before = reads;
             assertThat(surveyor.survey(WORLD, 0, 0)).isEmpty();
             badReads += surveyor.stuck(WORLD, 0, 0) ? reads - before : 0;
@@ -219,9 +223,9 @@ class SurveyorTest {
         assertThat(good).contains(new TribeLand.Survey(70, true, true, false, 2));
         assertThat(surveyor.stuck(WORLD, 0, 0)).isTrue();
         assertThat(surveyor.stuck(WORLD, 1000, 0)).isFalse();
-        assertThat(badReads).as("reads once it is known to be stuck").isLessThanOrEqualTo(Surveyor.READS);
+        assertThat(badReads).as("reads once it is known to be stuck").isLessThanOrEqualTo(TickBudget.READS);
         int before = reads;
-        surveyor.tick(WORLD);
+        tick(WORLD);
         surveyor.survey(WORLD, 0, 0);
         assertThat(reads).isEqualTo(before);
     }
@@ -230,7 +234,7 @@ class SurveyorTest {
     private void halfLook() {
         oak(0, -8);
         oak(0, 8);
-        surveyor.tick(WORLD);
+        tick(WORLD);
         assertThat(surveyor.survey(WORLD, 0, 0)).isEmpty();
     }
 
@@ -255,7 +259,7 @@ class SurveyorTest {
     void aLookLeftForLongStartsAgain() {
         oak(0, -8);
         oak(0, 8);
-        surveyor.tick(WORLD);
+        tick(WORLD);
         surveyor.survey(WORLD, 0, 0);
         int first = reads;
         wait(Surveyor.STALE + 1);
@@ -269,7 +273,7 @@ class SurveyorTest {
     void aDecidedCellKeepsNothing() {
         halfLook();
         unloaded = at(1007, 70, 0);
-        surveyor.tick(WORLD);
+        tick(WORLD);
         surveyor.plants(WORLD, 1000, 0);
         assertThat(surveyor.looks()).isEqualTo(2);
 
@@ -281,8 +285,8 @@ class SurveyorTest {
 
     @Test
     void eachWorldHasItsOwnReadsAndTwoThreadsNeverLookAtOnce() throws InterruptedException {
-        surveyor.tick("other");
-        surveyor.tick(WORLD);
+        tick("other");
+        tick(WORLD);
         surveyor.survey(WORLD, 0, 0);
         int before = reads;
         surveyor.survey("other", 0, 0);
@@ -293,7 +297,7 @@ class SurveyorTest {
         for (String world : List.of(WORLD, "other")) {
             threads.add(new Thread(() -> {
                 for (int i = 0; i < 20; i++) {
-                    surveyor.tick(world);
+                    tick(world);
                     surveyor.survey(world, 500, 0);
                 }
             }));
@@ -320,13 +324,68 @@ class SurveyorTest {
             }
         }
         for (int tick = 0; tick < 1000; tick++) {
-            surveyor.tick(WORLD);
+            tick(WORLD);
             int before = reads + asked;
             if (surveyor.survey(WORLD, 0, 0).isPresent()) {
                 break;
             }
-            assertThat(reads + asked - before).isLessThanOrEqualTo(Surveyor.READS + Surveyor.DEEPEST);
+            assertThat(reads + asked - before).isLessThanOrEqualTo(TickBudget.READS + Surveyor.DEEPEST);
         }
-        assertThat(asked).isGreaterThan(Surveyor.READS);
+        assertThat(asked).isGreaterThan(TickBudget.READS);
+    }
+
+    private void tick(String world) {
+        budget.tick(world);
+        surveyor.tick(world);
+    }
+
+    @Test
+    void treeSearchAndSurveyShareOneTickAndBothGetOn() {
+        var trees = new CampTrees(
+                this::block,
+                (world, x, z) -> OptionalInt.of(top(x, z)),
+                TreeKind.standard(),
+                spot -> true,
+                () -> false,
+                List::of,
+                () -> 48,
+                budget);
+        Camp camp = Camp.founded(java.util.UUID.randomUUID(), "trork", "trork", at(0, 70, 0));
+        oak(0, -8);
+        oak(0, 8);
+        boolean found = false;
+        boolean surveyed = false;
+        for (int tick = 0; tick < 2000 && !(found && surveyed); tick++) {
+            tick(WORLD);
+            trees.tick(WORLD);
+            int before = reads;
+            found |= trees.find(camp).isPresent();
+            int searched = reads - before;
+            surveyed |= surveyor.survey(WORLD, 0, 0).isPresent();
+            assertThat(reads - before).isLessThanOrEqualTo(TickBudget.READS + 2 * Surveyor.DEEPEST);
+            if (tick > 0 && !surveyed) {
+                assertThat(reads - before - searched).as("the survey's reads").isPositive();
+            }
+        }
+        assertThat(found).isTrue();
+        assertThat(surveyed).isTrue();
+    }
+
+    @Test
+    void lookupsOfBlocksReadBeforeCountAgainstTheTickToo() {
+        oak(0, -8);
+        int cached = 0;
+        for (int tick = 0; tick < 1000; tick++) {
+            tick(WORLD);
+            if (surveyor.survey(WORLD, 0, 0).isPresent()) {
+                break;
+            }
+            // Only the survey asks here, so this is what it left of the tick.
+            TickBudget.Grant left = budget.take(WORLD, TickBudget.User.SURVEY);
+            cached = Math.max(cached, (TickBudget.LOOKS - left.looks) - (TickBudget.READS - left.reads));
+            budget.spent(WORLD, TickBudget.User.SURVEY, left);
+        }
+
+        assertThat(cached).isPositive();
     }
 }
