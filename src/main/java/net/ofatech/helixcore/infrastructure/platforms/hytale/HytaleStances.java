@@ -8,6 +8,7 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.ofatech.helixcore.application.summon.Stances;
 import org.joml.Vector3d;
@@ -25,17 +26,34 @@ public final class HytaleStances {
 
     public void tick() {
         var ordered = stances.ordered();
-        if (ordered.isEmpty()) {
+        var ended = stances.ended();
+        if (ordered.isEmpty() && ended.isEmpty()) {
             return;
         }
         for (World world : Universe.get().getWorlds().values()) {
-            world.execute(() -> ordered.forEach(one -> {
-                try {
-                    hold(world, one);
-                } catch (RuntimeException e) {
-                    errors.accept("Could not hold a creature to its order in " + world.getName(), e);
-                }
-            }));
+            world.execute(() -> {
+                ordered.forEach(one -> guarded(world, () -> hold(world, one)));
+                ended.forEach(body -> guarded(world, () -> giveBack(world, body)));
+            });
+        }
+    }
+
+    private void guarded(World world, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            errors.accept("Could not hold a creature to its order in " + world.getName(), e);
+        }
+    }
+
+    private void giveBack(World world, UUID body) {
+        Ref<EntityStore> ref = world.getEntityStore().getRefFromUUID(body);
+        if (ref == null || !ref.isValid()) {
+            return;
+        }
+        NPCComponent npc = ref.getStore().getComponent(ref, NPCComponent.getComponentType());
+        if (npc != null) {
+            stances.giveBack(body, world.getName()).ifPresent(leash -> npc.setLeashPoint(vector(leash)));
         }
     }
 
@@ -50,6 +68,7 @@ public final class HytaleStances {
         if (at == null || npc == null) {
             return;
         }
+        stances.keep(one.body(), world.getName(), point(npc.getLeashPoint()));
         Ref<EntityStore> owner =
                 world.getEntityStore().getRefFromUUID(one.owner().value());
         TransformComponent there = owner == null || !owner.isValid()

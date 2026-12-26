@@ -521,6 +521,15 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                     .toList();
         }
         held.forEach(one -> apart(unsettling, one.id(), () -> settle(asked, one)));
+        // One who left the group, or lost the rank for its creatures, orders them no longer.
+        for (Stances.Ordered order : stances.ordered()) {
+            Optional<Individual> one = recordOf(order.body()).filter(found -> found.group() != null);
+            if (one.isPresent()
+                    && !asked.allowed(order.owner(), one.get().group(), Group.Permission.CREATURES)
+                            .isSuccess()) {
+                stances.end(order.body());
+            }
+        }
     }
 
     private void settle(GroupService asked, Individual one) {
@@ -823,12 +832,29 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }));
     }
 
+    private void end(UUID body) {
+        if (body != null) {
+            stances.end(body);
+        }
+    }
+
+    private void gone(UUID body) {
+        if (body != null) {
+            stances.gone(body);
+        }
+    }
+
     // With the monitor held. What was learnt meanwhile is newer than what the change carries.
     private void put(Individual next) {
         Individual old = records.get(next.id());
         if (old != null) {
             bodyRecords.remove(old.body());
             next = since(old, next);
+            if (!Objects.equals(old.body(), next.body())) {
+                gone(old.body());
+            } else if (!Objects.equals(old.owner(), next.owner()) || !Objects.equals(old.group(), next.group())) {
+                end(old.body());
+            }
         }
         records.put(next.id(), next);
         if (next.body() != null) {
@@ -1237,6 +1263,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     public void died(UUID body) {
         Individual dead;
         Executor on;
+        stances.gone(body);
         synchronized (this) {
             Individual found = records.get(bodyRecords.get(body));
             if (found == null && adopting.contains(body)) {
@@ -1683,6 +1710,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         Individual gone = records.remove(id);
         if (gone != null) {
             bodyRecords.remove(gone.body());
+            end(gone.body());
             if (gone.body() != null) {
                 members.remove(gone.body());
             }
@@ -2611,7 +2639,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         PlayerId owner = PlayerId.of(individual.owner());
         summoner.out(owner, individual.summonId()).stream()
                 .filter(body -> individual.id().equals(body.record()))
-                .forEach(body -> summoner.dismiss(owner, body.body()));
+                .forEach(body -> {
+                    stances.gone(body.body());
+                    summoner.dismiss(owner, body.body());
+                });
     }
 
     private Result<Individual> renamed(Turn turn, Individual found, String name) {
@@ -2705,7 +2736,18 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     @Override
     public void dismiss(PlayerId player) {
         cancel(player);
+        unorder(player);
         summoner.dismiss(player);
+    }
+
+    // Their summons' bodies go; an adopted creature stays, and so does its order.
+    private void unorder(PlayerId player) {
+        for (Stances.Ordered order : stances.ordered()) {
+            if (order.owner().equals(player)
+                    && recordOf(order.body()).filter(Individual::isAdopted).isEmpty()) {
+                stances.gone(order.body());
+            }
+        }
     }
 
     /** Like {@link #dismiss}, and says whether any body was out. */
@@ -2738,6 +2780,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             states.remove(player);
             lastKills.remove(player);
         }
+        unorder(player);
         guarded("send away the summons of " + player.value(), () -> summoner.dismiss(player));
         guarded("reset the summon orders of " + player.value(), () -> summoner.passive(player, false));
         gifts.forEach(id -> guarded(

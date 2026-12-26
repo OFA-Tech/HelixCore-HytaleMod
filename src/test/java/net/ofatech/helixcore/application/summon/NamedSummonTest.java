@@ -422,6 +422,26 @@ class NamedSummonTest {
     }
 
     @Test
+    void aBodyThatGoesTakesItsOrderWithIt() {
+        Individual one = wolfOut();
+        java.util.List<Runnable> ways = java.util.List.of(
+                () -> summons.sendAway(ANA, one.id()),
+                () -> summons.dismiss(ANA),
+                () -> summons.forget(ANA),
+                () -> summons.died(summons.find(one.id()).orElseThrow().body()));
+        for (int way = 0; way < ways.size(); way++) {
+            summons.call(ANA, one.id());
+            assertThat(summons.order(ANA, one.id(), Summon.Stance.STAY).isSuccess())
+                    .as("way %d", way)
+                    .isTrue();
+
+            ways.get(way).run();
+
+            assertThat(summons.stances().ordered()).as("way %d", way).isEmpty();
+        }
+    }
+
+    @Test
     void nobodyOrdersAnothersCreature() {
         Individual one = wolfOut();
 

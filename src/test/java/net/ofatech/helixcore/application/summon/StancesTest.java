@@ -25,6 +25,49 @@ class StancesTest {
     }
 
     @Test
+    void anOrderThatEndsGivesTheCreatureItsOldLeashBack() {
+        Point old = new Point(7, 8, 9);
+        stances.set(wolf, ana, STAY);
+        stances.keep(wolf, "home", old);
+        stances.set(wolf, ana, FOLLOW);
+        stances.keep(wolf, "home", spot);
+        assertThat(stances.ended()).as("still under an order").isEmpty();
+        assertThat(stances.giveBack(wolf, "home")).isEmpty();
+
+        stances.end(wolf);
+
+        assertThat(stances.of(wolf)).isEqualTo(NONE);
+        assertThat(stances.ended()).containsExactly(wolf);
+        assertThat(stances.giveBack(wolf, "home")).contains(old);
+        assertThat(stances.ended()).isEmpty();
+    }
+
+    @Test
+    void anOrderTakenBackGivesTheLeashBackToo() {
+        stances.set(wolf, ana, STAY);
+        stances.keep(wolf, "home", spot);
+
+        stances.set(wolf, ana, NONE);
+
+        assertThat(stances.giveBack(wolf, "home")).contains(spot);
+    }
+
+    @Test
+    void aLeashOfAnotherWorldOrOfABodyThatIsGoneIsDropped() {
+        stances.set(wolf, ana, STAY);
+        stances.keep(wolf, "home", spot);
+        stances.end(wolf);
+        assertThat(stances.giveBack(wolf, "cave")).isEmpty();
+        assertThat(stances.ended()).isEmpty();
+
+        stances.set(wolf, ana, STAY);
+        stances.keep(wolf, "home", spot);
+        stances.gone(wolf);
+        assertThat(stances.ordered()).isEmpty();
+        assertThat(stances.ended()).isEmpty();
+    }
+
+    @Test
     void anOrderIsKeptUntilItIsTakenBack() {
         stances.set(wolf, ana, STAY);
 

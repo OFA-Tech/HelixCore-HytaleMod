@@ -362,6 +362,70 @@ class AdoptedCreatureTest {
         assertThat(summons.stance(pet.id())).isEqualTo(net.ofatech.helixcore.domain.model.summon.Summon.Stance.FOLLOW);
     }
 
+    private void follows(PlayerId owner, Individual one) {
+        assertThat(summons.order(owner, one.id(), Summon.Stance.FOLLOW).isSuccess())
+                .isTrue();
+        assertThat(summons.stances().ordered()).hasSize(1);
+    }
+
+    @Test
+    void releasingOneEndsItsOrder() {
+        Individual pet = adopted(ANA);
+        follows(ANA, pet);
+
+        summons.release(ANA, pet.id());
+
+        assertThat(summons.stances().ordered()).isEmpty();
+    }
+
+    @Test
+    void givingOneAwayEndsTheOldOwnersOrder() {
+        Individual pet = adopted(ANA);
+        follows(ANA, pet);
+
+        assertThat(summons.give(pet.id(), IndividualsApi.Recipient.player(BO)).isSuccess())
+                .isTrue();
+
+        assertThat(summons.stances().ordered()).isEmpty();
+    }
+
+    @Test
+    void anAcceptedOfferEndsTheGiversOrder() {
+        offers();
+        Individual pet = adopted(ANA);
+        follows(ANA, pet);
+        summons.offer(ANA, pet.id(), IndividualsApi.Recipient.player(BO));
+
+        assertThat(summons.accept(BO, ANA).isSuccess()).isTrue();
+
+        assertThat(summons.stances().ordered()).isEmpty();
+    }
+
+    @Test
+    void aGroupThatEndsTakesTheOrderWithIt() {
+        Individual held = held();
+        follows(ANA, held);
+
+        groups.disband(ANA, clan);
+        summons.keep();
+
+        assertThat(summons.of(ANA)).extracting(Individual::id).contains(held.id());
+        assertThat(summons.stances().ordered())
+                .as("also for the one who inherits it")
+                .isEmpty();
+    }
+
+    @Test
+    void aMemberWhoLeavesNoLongerOrdersTheGroupsCreature() {
+        Individual held = held();
+        follows(BO, held);
+
+        groups.leave(BO, clan);
+        summons.keep();
+
+        assertThat(summons.stances().ordered()).isEmpty();
+    }
+
     @Test
     void anAdoptionThatFailsOrThrowsGivesItsHeldPlaceBack() {
         perPlayer = 1;

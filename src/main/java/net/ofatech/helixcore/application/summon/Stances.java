@@ -2,8 +2,11 @@ package net.ofatech.helixcore.application.summon;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 
@@ -36,8 +39,11 @@ public final class Stances {
     private static final double FOLLOWS = 12;
     private static final double STAYS = 2;
 
-    // shortcut: a body that goes away keeps its entry until restart, a few bytes per order given.
+    private record Leash(String world, Point at) {}
+
     private final Map<UUID, Held> held = new ConcurrentHashMap<>();
+    // shortcut: kept in memory, so a restart during an order leaves the creature leashed where the order put it.
+    private final Map<UUID, Leash> leashes = new ConcurrentHashMap<>();
 
     /** The order after this one, for a button that steps through those the creature can take. */
     public static Summon.Stance next(Summon.Stance stance, boolean adopted) {
@@ -69,6 +75,35 @@ public final class Stances {
                 .map(one -> new Ordered(
                         one.getKey(), one.getValue().owner(), one.getValue().stance()))
                 .toList();
+    }
+
+    /** Remembers where the creature was leashed before the first order touched it. */
+    public void keep(UUID body, String world, Point leash) {
+        leashes.putIfAbsent(body, new Leash(world, leash));
+    }
+
+    /** Bodies whose order is over and that are still to get their old leash back. */
+    public Set<UUID> ended() {
+        return leashes.keySet().stream().filter(body -> !held.containsKey(body)).collect(Collectors.toSet());
+    }
+
+    public Optional<Point> giveBack(UUID body, String world) {
+        if (held.containsKey(body)) {
+            return Optional.empty();
+        }
+        Leash old = leashes.remove(body);
+        return old != null && old.world().equals(world) ? Optional.of(old.at()) : Optional.empty();
+    }
+
+    /** The order is over: the creature was let go or changed hands. */
+    public void end(UUID body) {
+        held.remove(body);
+    }
+
+    /** The body itself is gone, so there is nothing to give back. */
+    public void gone(UUID body) {
+        held.remove(body);
+        leashes.remove(body);
     }
 
     /** Whether it goes after what its owner hits. */
