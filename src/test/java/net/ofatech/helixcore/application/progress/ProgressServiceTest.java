@@ -36,6 +36,78 @@ class ProgressServiceTest {
     private PowerService powers;
     private ProgressService progress;
 
+    private static Quest after(String id, String... requires) {
+        return new Quest(id, id, List.of(new Quest.Task("demo:fed", 1)), 0, List.of(), List.of(requires));
+    }
+
+    @Test
+    void aQuestStartsOnlyOnceTheQuestsItRequiresAreClaimed() {
+        progress.register(after("demo:second", "demo:first-hunt"));
+
+        var refused = progress.start(ANA, "demo:second");
+        assertThat(refused.error().code()).isEqualTo("Quests.NeedsOthers");
+        assertThat(refused.error().description()).isEqualTo("Claim First hunt first.");
+        assertThat(progress.quests(ANA).progress()).doesNotContainKey("demo:second");
+
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 3);
+        progress.signal(ANA, "ability:demo:pounce", 1);
+        assertThat(progress.start(ANA, "demo:second").isSuccess()).isFalse();
+        progress.claim(ANA, "demo:first-hunt");
+
+        assertThat(progress.start(ANA, "demo:second").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aQuestStartedBeforeItRequiredAnotherKeepsGoing() {
+        var old = progress.register("demo", 0, after("demo:second"));
+        progress.start(ANA, "demo:second");
+        old.close();
+        progress.register(after("demo:second", "demo:first-hunt"));
+
+        assertThat(progress.start(ANA, "demo:second").isSuccess()).isTrue();
+        progress.signal(ANA, "demo:fed", 1);
+        assertThat(progress.claim(ANA, "demo:second").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aRequiredQuestThatIsMissingOrGoesInACircleIsReported() {
+        assertThat(progress.questProblems()).isEmpty();
+        progress.register(after("demo:lost", "demo:nowhere"));
+        progress.register(after("demo:self", "demo:self"));
+        progress.register(after("demo:egg", "demo:hen"));
+        progress.register(after("demo:hen", "demo:egg"));
+        progress.register(after("demo:waits", "demo:hen"));
+
+        assertThat(progress.questProblems())
+                .hasSize(4)
+                .anyMatch(one -> one.startsWith("Quest demo:lost requires demo:nowhere,"))
+                .anyMatch(one -> one.startsWith("Quest demo:self requires itself"))
+                .anyMatch(one -> one.startsWith("Quest demo:egg requires itself"))
+                .anyMatch(one -> one.startsWith("Quest demo:hen requires itself"));
+        assertThat(progress.start(ANA, "demo:lost").error().description()).isEqualTo("Claim demo:nowhere first.");
+        assertThat(progress.start(ANA, "demo:egg").isSuccess()).isFalse();
+    }
+
+    @Test
+    void aRepeatingQuestIsGivenOnlyOnceWhatItRequiresWasClaimed() {
+        progress.register(after("demo:daily", "demo:first-hunt"));
+        progress.register(new net.ofatech.helixcore.domain.model.progress.Routine(
+                "demo:daily", java.time.Duration.ofHours(24), List.of()));
+        progress.load(ANA);
+
+        progress.tick();
+        assertThat(progress.quests(ANA).progress()).doesNotContainKey("demo:daily");
+
+        progress.start(ANA, "demo:first-hunt");
+        progress.signal(ANA, "demo:fed", 3);
+        progress.signal(ANA, "ability:demo:pounce", 1);
+        progress.claim(ANA, "demo:first-hunt");
+        progress.tick();
+
+        assertThat(progress.quests(ANA).progress()).containsKey("demo:daily");
+    }
+
     @BeforeEach
     void start() {
         abilities = new AbilityService(

@@ -517,7 +517,7 @@ class JsonPacksTest {
                     {"id": "howl", "name": "Howl", "cost": 2, "gives": [{"ability": "demo:howl"}]},
                     {"id": "alpha", "name": "Alpha", "requires": ["howl"], "gives": [{"trait": "demo:speed", "value": 1.2}]}
                   ]}],
-                  "quests": [{"id": "demo:hunt", "name": "Hunt", "skillPoints": 2,
+                  "quests": [{"id": "demo:hunt", "name": "Hunt", "skillPoints": 2, "requires": ["demo:first"],
                     "tasks": [{"signal": "ability:demo:howl", "target": 3}]}],
                   "forms": [{"id": "demo:wolf", "name": "Wolf", "lasts": 30, "cooldown": 60,
                     "gives": [{"look": "model", "value": "Wolf"}]}],
@@ -554,8 +554,13 @@ class JsonPacksTest {
                         "alpha", "Alpha", 1, Set.of("howl"), List.of(new TraitBonus("demo:speed", 1.2))));
 
         assertThat(only(Quest.class))
-                .isEqualTo(
-                        new Quest("demo:hunt", "Hunt", List.of(new Quest.Task("ability:demo:howl", 3)), 2, List.of()));
+                .isEqualTo(new Quest(
+                        "demo:hunt",
+                        "Hunt",
+                        List.of(new Quest.Task("ability:demo:howl", 3)),
+                        2,
+                        List.of(),
+                        List.of("demo:first")));
         assertThat(only(Form.class))
                 .isEqualTo(new Form(
                         "demo:wolf",

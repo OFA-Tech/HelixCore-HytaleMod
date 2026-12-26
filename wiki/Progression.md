@@ -101,6 +101,12 @@ A `Quest` has tasks, each a signal and a target count. `start` it, let signals c
 its skill points and what it gives for good. Claiming fires `quest:<id>`, which a [reaction](Actions-And-Kits) can
 pay further rewards on.
 
+A quest can name other quests in `requires`: it can only be started once their rewards are claimed, and the Quests
+tab and `/hx-quest-start` say which are missing. A quest already started keeps going. A repeating quest waits only
+before it first comes to a player. A required quest that repeats stops counting as claimed each time it starts over.
+A required quest that nobody registered, or a circle of them, is logged at server start and those quests cannot be
+started.
+
 ## Daily quests
 
 ```java

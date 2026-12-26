@@ -524,6 +524,18 @@ public final class HubTabs {
                                     body,
                                     Mark.DONE,
                                     say(player, Text.key("helixcore.hub.claimed", "Claimed"))));
+                        } else if (progress.missing(player, quest).isPresent()) {
+                            cards.add(Card.show(
+                                    Suit.GOLD,
+                                    quest.name(),
+                                    corner,
+                                    body + ". "
+                                            + say(
+                                                    player,
+                                                    progress.missing(player, quest)
+                                                            .get()),
+                                    Mark.LOCKED,
+                                    say(player, Text.key("helixcore.hub.locked", "Locked"))));
                         } else if (counts == null) {
                             cards.add(Card.press(
                                     Suit.GOLD,

@@ -76,7 +76,8 @@
 - One-holder powers: only one player holds each at a time.
 - Skill trees: a map of nodes bought with skill points.
 - Standings such as karma, which deeds move up and down and which can open or close skill nodes.
-- Quests and daily quests, with rewards, and a penalty for a daily one left unfinished.
+- Quests and daily quests, with rewards, and a penalty for a daily one left unfinished. A quest can require other
+  quests to be claimed before it starts (`requires`).
 - Training drills: small games on a page that pay an energy.
 - Travel to places you have found.
 - Encounters: admins start and stop the game's encounters, and packs can reward those who fight and make their

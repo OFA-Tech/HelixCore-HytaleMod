@@ -1190,7 +1190,13 @@ public final class JsonPacks implements PacksApi {
             JsonObject task = element.getAsJsonObject();
             tasks.add(new Quest.Task(text(task, "signal"), (int) number(task, "target", 1)));
         }
-        return new Quest(text(o, "id"), text(o, "name"), tasks, (int) number(o, "skillPoints", 0), gives(o));
+        return new Quest(
+                text(o, "id"),
+                text(o, "name"),
+                tasks,
+                (int) number(o, "skillPoints", 0),
+                gives(o),
+                texts(o, "requires"));
     }
 
     // No "when" is a need only consuming fills, such as food; with one, it fills where the condition holds.

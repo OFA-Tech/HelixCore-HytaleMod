@@ -3816,6 +3816,7 @@ public final class Main extends JavaPlugin {
         packsLater.set(packs);
         HelixCoreApi.Holder.publish(api);
         loadPacks(packs);
+        checkQuests = progress::questProblems;
         checkPacks = () -> {
             java.util.List<String> problems = new java.util.ArrayList<>(packs.started(kinds::problem));
             // MultiversalTale's table of dangers; empty without it, and then nothing can be said about an id.
@@ -3837,9 +3838,13 @@ public final class Main extends JavaPlugin {
     @Override
     protected void start() {
         checkPacks.get().forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
+        // Here, once every mod has registered its quests.
+        checkQuests.get().forEach(problem -> getLogger().at(Level.WARNING).log(problem));
     }
 
     private java.util.function.Supplier<java.util.List<String>> checkPacks = java.util.List::of;
+
+    private java.util.function.Supplier<java.util.List<String>> checkQuests = java.util.List::of;
 
     // MultiversalTale's season of a world, by name; for a server with no calendar of its own.
     private volatile java.util.function.Function<String, String> skySeason = world -> "";

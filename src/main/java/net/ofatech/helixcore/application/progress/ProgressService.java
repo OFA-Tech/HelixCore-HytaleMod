@@ -1,8 +1,11 @@
 package net.ofatech.helixcore.application.progress;
 
 import java.time.Clock;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -179,6 +183,10 @@ public final class ProgressService implements ProgressApi {
             return null;
         }
         Long started = state.started().get(quest.id());
+        // Only the first start waits for the required quests: one that repeats would lose them again.
+        if (started == null && missing(player, quest).isPresent()) {
+            return null;
+        }
         if (started != null && now - started < routine.period().toSeconds()) {
             return null;
         }
@@ -493,7 +501,69 @@ public final class ProgressService implements ProgressApi {
 
     @Override
     public synchronized Result<Quest> start(PlayerId player, String questId) {
-        return known(questId).onSuccess(quest -> saveQuests(player, quest.started(quests(player))));
+        return known(questId).flatMap(quest -> {
+            Optional<Text> missing = missing(player, quest);
+            if (missing.isPresent()) {
+                return Result.failure(Error.conflict("Quests.NeedsOthers", missing.get()));
+            }
+            saveQuests(player, quest.started(quests(player)));
+            return Result.success(quest);
+        });
+    }
+
+    /**
+     * @return which quests the player has to claim before they can start this one, in words; empty when none, and
+     *     for a quest already started or claimed
+     */
+    public Optional<Text> missing(PlayerId player, Quest quest) {
+        Quest.State state = quests(player);
+        if (state.progress().containsKey(quest.id()) || state.claimed().contains(quest.id())) {
+            return Optional.empty();
+        }
+        String names = quest.requires().stream()
+                .filter(id -> !state.claimed().contains(id))
+                .map(id -> quests.get(id) == null ? id : quests.get(id).name())
+                .collect(Collectors.joining(", "));
+        return names.isEmpty()
+                ? Optional.empty()
+                : Optional.of(Text.key("helixcore.refusal.quests_needs_others", "Claim {quests} first.")
+                        .with("quests", names));
+    }
+
+    /**
+     * @return what keeps a registered quest from ever being started: a required quest nobody registered, or a circle
+     */
+    public List<String> questProblems() {
+        List<String> problems = new ArrayList<>();
+        for (Quest quest : registeredQuests()) {
+            for (String id : quest.requires()) {
+                if (quests.get(id) == null) {
+                    problems.add("Quest " + quest.id() + " requires " + id
+                            + ", which no mod or pack has registered, so it cannot be started");
+                }
+            }
+            if (requiresItself(quest)) {
+                problems.add("Quest " + quest.id()
+                        + " requires itself through its required quests, so it cannot be started");
+            }
+        }
+        return problems;
+    }
+
+    private boolean requiresItself(Quest quest) {
+        Deque<String> next = new ArrayDeque<>(quest.requires());
+        Set<String> seen = new HashSet<>();
+        while (!next.isEmpty()) {
+            String id = next.pop();
+            if (id.equals(quest.id())) {
+                return true;
+            }
+            Quest required = quests.get(id);
+            if (seen.add(id) && required != null) {
+                next.addAll(required.requires());
+            }
+        }
+        return false;
     }
 
     @Override

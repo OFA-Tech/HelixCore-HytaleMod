@@ -143,6 +143,8 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
 - `SkillTree` nodes cost skill points, may require other nodes and give contributions. `addSkillPoints` pays.
 - A `Quest` has tasks, each a signal and a target count. `start` it, `signal` what happens, `claim` it when done
   for its skill points and what it gives for good. HelixCore itself fires `ability:<id>` and `combo:<id>`.
+- A `Quest`'s sixth argument, `requires`, lists quest ids that must be claimed first; `start` answers
+  `Quests.NeedsOthers` until they are.
 
 ## Levels, attributes and ranks (`api.levels()`)
 

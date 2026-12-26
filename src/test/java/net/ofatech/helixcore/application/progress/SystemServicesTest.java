@@ -107,6 +107,23 @@ class SystemServicesTest {
             clock);
 
     @Test
+    void theQuestTabLocksAQuestAndSaysWhichQuestToClaimFirst() {
+        progress.register(new Quest("test:hunt", "Hunt", List.of(new Quest.Task("kill", 2)), 1, List.of()));
+        progress.register(new Quest(
+                "test:feast", "Feast", List.of(new Quest.Task("eat", 1)), 1, List.of(), List.of("test:hunt")));
+        HubSession hub = new HubSession(ANA, List.of(HubTabs.quests(progress)));
+
+        HubSession.Card feast = hub.view().page().cards().stream()
+                .filter(card -> card.title().equals("Feast"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(feast.action()).isEmpty();
+        assertThat(feast.mark()).isEqualTo(HubSession.Mark.LOCKED);
+        assertThat(feast.body()).endsWith(". Claim Hunt first.");
+    }
+
+    @Test
     void theHubListsTreesAndClaimsAQuestWithoutACommand() {
         progress.register(new SkillTree(
                 "test:blood",

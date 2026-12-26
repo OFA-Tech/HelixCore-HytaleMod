@@ -279,6 +279,7 @@ refusal.skills_cannot_afford = Eso cuesta {amount} de {resource}.
 refusal.skills_missing_items_other = Eso necesita objetos que ya no tienes.
 refusal.skills_not_saved = No se ha podido guardar, así que no se ha hecho nada.
 refusal.quests_already_claimed = Ya has reclamado {name}.
+refusal.quests_needs_others = Antes, reclama: {quests}.
 refusal.quests_not_done = {name} todavía no está terminada.
 refusal.quests_unknown = No existe la misión {name}.
 refusal.shop_unknown = La tienda no vende {name}.
