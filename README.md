@@ -15,8 +15,6 @@ sensible order.
 - [Data packs: content as JSON](wiki/Data-Packs.md)
 - [First run: what to check, in order](docs/first-run.md)
 - [How the code is laid out](docs/architecture.md)
-- [The plan and its status](docs/PLAN.md)
-- [What the Hytale server allows](docs/phase0-findings.md)
 
 ## What it does
 
