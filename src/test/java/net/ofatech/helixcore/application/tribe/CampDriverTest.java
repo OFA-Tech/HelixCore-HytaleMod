@@ -113,6 +113,11 @@ class CampDriverTest {
     };
 
     private final Map<BlockSpot, String> blocks = new HashMap<>();
+    private int allowance = Integer.MAX_VALUE;
+    private int refusals;
+    // Which of two camps asked for a block: the one near the centre, or the far one.
+    private final Set<Boolean> builtThisTick = new HashSet<>();
+    private List<Piece> design = HUT;
 
     private final TribeGround ground = new TribeGround() {
         @Override
@@ -132,7 +137,19 @@ class CampDriverTest {
 
         @Override
         public Put put(BlockSpot at, String block, int rotation) {
-            return blocks.merge(at, block, (old, next) -> old).equals(block) ? Put.DONE : Put.OCCUPIED;
+            String there = blocks.get(at);
+            if (there != null) {
+                return there.equals(block) ? Put.DONE : Put.OCCUPIED;
+            }
+            // ControlCore answers Busy once a tick's changes are used up, which Ground turns into WAIT.
+            builtThisTick.add(at.x() < 250);
+            if (allowance <= 0) {
+                refusals++;
+                return Put.WAIT;
+            }
+            allowance--;
+            blocks.put(at, block);
+            return Put.DONE;
         }
     };
 
@@ -202,7 +219,7 @@ class CampDriverTest {
             builder,
             woods,
             Ranks.standard(),
-            () -> HUT,
+            () -> design,
             () -> rules,
             (message, error) -> logged.add(message));
 
@@ -721,5 +738,32 @@ class CampDriverTest {
         driver.placed(Hut.middle(CENTRE, 0), "Wood_Softwood_Planks");
 
         assertThat(saved().placed()).isEmpty();
+    }
+
+    @Test
+    void twoCampsBuildingKeepTheirWoodAndPlaceWhenTheTicksBlocksAreUsedUp() {
+        rules = rules.withHutLimit(1);
+        design = List.of(new Piece(0, 0, 0, WALL, 0), new Piece(1, 0, 0, WALL, 0), new Piece(0, 1, 0, WALL, 0));
+        BlockSpot farCentre = new BlockSpot("default", 500, 64, 0);
+        Camp near = camp.with(Map.of(WOOD, 10));
+        Camp far = Camp.founded(UUID.randomUUID(), "trork", "trork", farCentre).with(Map.of(WOOD, 10));
+        files.put(near.id(), near);
+        files.put(far.id(), far);
+
+        for (int i = 0; i < 40; i++) {
+            builtThisTick.clear();
+            allowance = 1;
+            tick();
+            assertThat(builtThisTick).hasSizeLessThanOrEqualTo(1);
+        }
+
+        assertThat(refusals).isPositive();
+        for (Camp each : files.values()) {
+            assertThat(each.huts()).singleElement().matches(Hut::finished);
+            assertThat(each.lost()).isZero();
+            assertThat(each.store()).containsEntry(WOOD, 7);
+            Hut.spots(each.centre(), 0, design)
+                    .forEach(spot -> assertThat(blocks).containsEntry(spot, WALL));
+        }
     }
 }
