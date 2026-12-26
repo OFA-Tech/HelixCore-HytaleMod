@@ -37,8 +37,9 @@ public final class ScienceCoreLink {
             rating = needs.rating(player, danger);
         }
         // ScienceCore tells nobody who stands by a source; this question, asked while one reaches, is the only sign,
-        // and carries no strength. Places are asked as cosmic, and the mod that owns them feeds the bonus itself.
-        if (rating.equals(Optional.of(Rating.STRONGER)) && !PLACES.equals(kind)) {
+        // and carries no strength. Places are asked as cosmic, and the
+        // mod that owns them feeds the general danger itself, but knows nothing of an entry for cosmic.
+        if (rating.equals(Optional.of(Rating.STRONGER)) && !(PLACES.equals(kind) && GENERAL.equals(danger))) {
             needs.exposed(player, danger, 1);
         }
         return rating.map(found -> switch (found) {

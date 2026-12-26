@@ -148,19 +148,24 @@ class ScienceCoreLinkTest {
         assertThat(factor(COSMIC)).contains(0.0);
         needs.tick();
         assertThat(sets).isEmpty();
+
+        needs.exposed(ANA_HERE, GENERAL, 0.5);
+        factor(COSMIC);
+        needs.tick();
+        assertThat(sets).as("the place's own strength").containsExactly(List.of(new TraitBonus("strength", 2)));
     }
 
     @Test
     void aStrongerKindFeedsWhileAnotherHarms() {
-        needs.register(new Stronger("starborn", GAMMA, List.of(new TraitBonus("speed", 2))));
+        needs.register(new Stronger("starborn", COSMIC, List.of(new TraitBonus("speed", 2))));
         traits.put("starborn", 1.0);
         is("weak", GENERAL);
         needs.load(ANA_HERE);
 
-        assertThat(factor("mymod:beta")).contains(2.0);
+        assertThat(factor(GAMMA)).contains(2.0);
         needs.tick();
         assertThat(sets).as("harm feeds nothing").isEmpty();
-        assertThat(factor(GAMMA)).contains(0.0);
+        assertThat(factor(COSMIC)).contains(0.0);
         needs.tick();
         assertThat(sets).containsExactly(List.of(new TraitBonus("speed", 2)));
     }
