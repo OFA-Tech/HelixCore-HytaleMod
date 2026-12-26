@@ -24,7 +24,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
-import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
@@ -43,6 +42,7 @@ public final class Founding {
     private static final int COLUMN = 32;
     static final int PER_CALL = 8;
     private static final Duration SAVE_AGAIN = Duration.ofMinutes(1);
+    private static final Duration ASK_AGAIN = Duration.ofMinutes(1);
     private static final Duration LOOK_FOR = Duration.ofMinutes(1);
     private static final String KIND = "trork";
 
@@ -62,10 +62,12 @@ public final class Founding {
     private Cells cells;
     // Set while the cells in memory are newer than the file.
     private boolean unsaved;
+    // Cells a mod's rule failed on, and when each is tried again.
+    private final Map<String, Instant> later = new HashMap<>();
     // After a failed save nothing is tried before this.
     private Instant retryAt;
     private final InstantSource time;
-    private final CampRule mods;
+    private final CampRules mods;
     private final BiConsumer<String, Throwable> errors;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
@@ -80,7 +82,7 @@ public final class Founding {
             Supplier<TribeRules> rules,
             InstantSource time,
             BiConsumer<String, Throwable> errors) {
-        this(store, camps, land, settlers, rules, time, errors, new CampRule() {});
+        this(store, camps, land, settlers, rules, time, errors, new CampRules((what, error) -> {}));
     }
 
     public Founding(
@@ -91,7 +93,7 @@ public final class Founding {
             Supplier<TribeRules> rules,
             InstantSource time,
             BiConsumer<String, Throwable> errors,
-            CampRule mods) {
+            CampRules mods) {
         this.mods = mods;
         this.store = store;
         this.camps = camps;
@@ -117,6 +119,7 @@ public final class Founding {
         TREES,
         CLAIM,
         REFUSED,
+        CHECK_FAILED,
         CREATURES,
         UNREADABLE,
         NOT_SAVED
@@ -291,8 +294,9 @@ public final class Founding {
         if (claimed.get()) {
             return Optional.of(Asked.CLAIM);
         }
-        if (!mods.mayFound(KIND, centre)) {
-            return Optional.of(Asked.REFUSED);
+        Optional<Boolean> allowed = mods.founding(KIND, centre);
+        if (!allowed.orElse(false)) {
+            return Optional.of(allowed.isPresent() ? Asked.REFUSED : Asked.CHECK_FAILED);
         }
         Optional<List<UUID>> room = settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
@@ -438,6 +442,13 @@ public final class Founding {
         if (waiting.plants() == null && fresh.contains(key)) {
             return true;
         }
+        Instant notBefore = later.get(key);
+        if (notBefore != null) {
+            if (time.instant().isBefore(notBefore)) {
+                return true;
+            }
+            later.remove(key);
+        }
         if (spawns.stream().anyMatch(spawn -> near(spawn, waiting, now.spawnGap()))
                 || others.size() >= now.campLimit()
                 || others.stream()
@@ -460,9 +471,14 @@ public final class Founding {
         if (claimed.isEmpty()) {
             return true;
         }
-        Optional<List<UUID>> room = claimed.get() || !mods.mayFound(KIND, centre)
-                ? Optional.empty()
-                : settlers.reserve(Math.min(now.members(), now.memberLimit()));
+        Optional<Boolean> allowed = claimed.get() ? Optional.of(false) : mods.founding(KIND, centre);
+        if (allowed.isEmpty()) {
+            // A mod that fails is not a no: the land waits, and is not asked about every tick.
+            later.put(key, time.instant().plus(ASK_AGAIN));
+            return true;
+        }
+        Optional<List<UUID>> room =
+                !allowed.get() ? Optional.empty() : settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
             refused.add(key);
             return true;

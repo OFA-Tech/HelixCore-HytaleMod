@@ -1296,6 +1296,7 @@ tribe.found_flat = O chão das cabanas não é plano.
 tribe.found_trees = Não há árvores suficientes por perto.
 tribe.found_claim = Há um terreno protegido ou uma casa perto demais.
 tribe.found_refused = Outro mod não permite um acampamento aqui.
+tribe.found_check_failed = A verificação de outro mod falhou. O registro do servidor diz mais.
 tribe.found_creatures = O servidor não tem espaço para tantas criaturas.
 tribe.found_unreadable = Não foi possível ler o terreno ou as proteções ao redor. Tente de novo.
 tribe.found_not_saved = Não foi possível salvar o acampamento. O registro do servidor diz mais.

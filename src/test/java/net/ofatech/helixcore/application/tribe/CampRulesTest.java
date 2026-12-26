@@ -48,4 +48,23 @@ class CampRulesTest {
                 .doesNotThrowAnyException();
         assertThat(logged).hasSize(1);
     }
+
+    @Test
+    void aFailedRuleIsNoAnswerForAFoundingButAnotherModsNoStillIs() {
+        rules.add(new CampRule() {
+            @Override
+            public boolean mayFound(String kind, BlockSpot centre) {
+                throw new IllegalStateException("mod");
+            }
+        });
+        assertThat(rules.founding("trork", SPOT)).isEmpty();
+
+        rules.add(new CampRule() {
+            @Override
+            public boolean mayFound(String kind, BlockSpot centre) {
+                return false;
+            }
+        });
+        assertThat(rules.founding("trork", SPOT)).contains(false);
+    }
 }

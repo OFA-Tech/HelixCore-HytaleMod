@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -60,6 +61,24 @@ class FoundingTest {
     private final List<String> logged = new ArrayList<>();
     private Integer surveyBreaks;
     private boolean forbidden;
+    private Predicate<BlockSpot> broken = at -> false;
+    private int ruleAsked;
+
+    private CampRules modRules() {
+        CampRules mods = new CampRules((what, error) -> logged.add(what));
+        mods.add(new CampRule() {
+            @Override
+            public boolean mayFound(String kind, BlockSpot centre) {
+                ruleAsked++;
+                if (broken.test(centre)) {
+                    throw new IllegalStateException("mod");
+                }
+                return !forbidden;
+            }
+        });
+        return mods;
+    }
+
     private int spawnReads;
 
     private final CellStore cellStore = new CellStore() {
@@ -210,12 +229,7 @@ class FoundingTest {
                 () -> rules,
                 () -> now,
                 (what, error) -> logged.add(what),
-                new CampRule() {
-                    @Override
-                    public boolean mayFound(String kind, BlockSpot centre) {
-                        return !forbidden;
-                    }
-                });
+                modRules());
     }
 
     // The column of the spot the seed picks for a cell.
@@ -888,5 +902,53 @@ class FoundingTest {
         assertThat(reserved).isEmpty();
         assertThat(file.decided()).hasSize(1);
         assertThat(file.waiting()).isEmpty();
+    }
+
+    @Test
+    void aRuleThatFailsLeavesTheLandWaitingAndAsksAgainAMinuteLater() {
+        broken = at -> true;
+        Founding founding = generated();
+        founding.attempt(WORLD);
+
+        assertThat(camps).isEmpty();
+        assertThat(file.decided()).isEmpty();
+        assertThat(file.waiting()).hasSize(1);
+
+        broken = at -> false;
+        now = now.plusSeconds(59);
+        founding.attempt(WORLD);
+        assertThat(ruleAsked).isEqualTo(1);
+
+        now = now.plusSeconds(1);
+        founding.attempt(WORLD);
+        assertThat(camps).hasSize(1);
+    }
+
+    @Test
+    void aCellWhoseRuleFailsDoesNotKeepAnotherFromItsTurn() {
+        broken = at -> at.x() == spotX(0);
+        Founding founding = founding();
+        generate(founding, 0);
+        generate(founding, 5);
+
+        founding.attempt(WORLD);
+        founding.attempt(WORLD);
+
+        assertThat(camps)
+                .singleElement()
+                .satisfies(camp -> assertThat(camp.centre().x()).isEqualTo(spotX(5)));
+        assertThat(file.waiting().values()).extracting(Cells.Waiting::x).containsExactly(spotX(0));
+    }
+
+    @Test
+    void aFailingRuleTellsTheAdminTheCheckFailed() {
+        broken = at -> true;
+        Founding founding = founding();
+
+        founding.foundHere(WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.CHECK_FAILED);
+        assertThat(camps).isEmpty();
     }
 }
