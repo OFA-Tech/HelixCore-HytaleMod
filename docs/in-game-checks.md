@@ -120,7 +120,7 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (47)
+## Needs a second player (53)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -138,6 +138,12 @@ All of this is built and none of it has been seen in a game.
 | A rival counts and pays the owner of a summon once | A second player fights your rival only through a summon until it is beaten for good; then another run where they hit it themselves too. They are paid once each time, and not for a group creature | `HytaleRivals.Blows` |
 | An encounter counts an owner who fights only through a summon | Start the sample encounter, let only your summon hit the boss while you stand within 40 blocks: you are paid once. Again from beyond 40 blocks: you are not | `HytaleEncounters.Fights` and `around`; the sensor may not hold the owner yet at the first hit |
 | Guard, bane and weakness judge a summon's hit with its owner's values | Hit a player who holds a guard with your summon, with and without pierce on you; then with a bane on you against their kind. A wild creature behaves as before | `HytaleTraitSystems.Dealt` and `HitTraits` |
+| A creature's arrow or area attack is remembered as its owner's | With a creature that has memory, hurt it only with your summon's arrow, then only with its area attack; look at what it remembers | `HytaleActors.Hits`: the damage source names no shooter; read it from the projectile |
+| A creature's arrow or area attack counts for its owner against their rival | A second player beats your rival only with a summon's arrow or area attack; they are paid once | `HytaleRivals.Blows`: the same |
+| A creature's arrow or area attack counts its owner into an encounter | Fight the sample boss only with your summon's arrow or area attack while you stand within 40 blocks: you are paid once | `HytaleEncounters.Fights`: the same |
+| A creature's arrow or area attack is judged by its owner's guard, bane and weakness | Hit a player who holds a guard with your summon's arrow and area attack, with and without pierce on you | `HytaleTraitSystems.Dealt`: the same |
+| A group's creature puts no player in a creature's memory | With a creature that has memory, hurt it only with a group's creature: it remembers no member of the group | `HytaleActors.Hits` found an owner for a group's creature |
+| A group's creature hits with its own values, not a member's | With pierce or a bane on a member, let the group's creature hit a player who holds a guard: it counts as a wild creature's hit | `HytaleTraitSystems.Dealt` took a member for the owner |
 | The Group tab, the group commands and the settings page work for real players | Follow the list in first-run.md | Depends on what fails |
 | Creatures of a scaled encounter grow with its players, keep that after a reload or a copy of the creature (a role change), and have full health when they appear | An `encounterScales` entry with max health; start the encounter with two players; leave the area and return | `HytaleEncounters.grow`. The count comes from Hytale's encounter members, which only some encounter files keep: if it stays 0, count the run's fighters or the players nearby. If health is not full, fill it after adding the trait |
 | Group rank permissions apply to commands and the tab alike | As a member without the rank, try to invite and to kick | The shared permission check in `GroupService` |
