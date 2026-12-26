@@ -64,7 +64,7 @@ public final class GeneChanges {
 
     /** Call once a second for each online player who carries any dose, and once more when it is gone. */
     public void second(PlayerId player, Sickness sickness) {
-        // The game and the genes are called outside the lock.
+        // The messages and the change itself happen outside the lock.
         step(player, sickness).run();
     }
 

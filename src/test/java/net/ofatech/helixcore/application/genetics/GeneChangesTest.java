@@ -119,24 +119,21 @@ class GeneChangesTest {
     }
 
     private GeneChanges restarted() {
-        return new GeneChanges(
-                genetics,
-                new JsonGeneExposureStore(data),
-                () -> on,
-                () -> 0.01,
-                () -> roll,
-                clock(),
-                new GeneChanges.Told() {
-                    @Override
-                    public void warn(PlayerId player) {
-                        told.add("warned");
-                    }
+        return changes(new JsonGeneExposureStore(data));
+    }
 
-                    @Override
-                    public void changed(PlayerId player, GeneticsService.GeneChanged change) {
-                        told.add("changed " + change.gene());
-                    }
-                });
+    private GeneChanges changes(net.ofatech.helixcore.domain.ports.GeneExposureStore store) {
+        return new GeneChanges(genetics, store, () -> on, () -> 0.01, () -> roll, clock(), new GeneChanges.Told() {
+            @Override
+            public void warn(PlayerId player) {
+                told.add("warned");
+            }
+
+            @Override
+            public void changed(PlayerId player, GeneticsService.GeneChanged change) {
+                told.add("changed " + change.gene());
+            }
+        });
     }
 
     private void seconds(int count, GeneChanges.Sickness sickness) {
@@ -262,6 +259,25 @@ class GeneChangesTest {
         seconds(1, WELL);
         seconds(601, ILL);
         assertThat(changed()).isTrue();
+    }
+
+    @Test
+    void nothingChangesWhenTheRollCannotBeSaved() {
+        changes = changes(new net.ofatech.helixcore.domain.ports.GeneExposureStore() {
+            @Override
+            public net.ofatech.helixcore.domain.model.genetics.GeneExposure load(PlayerId player) {
+                return net.ofatech.helixcore.domain.model.genetics.GeneExposure.NONE;
+            }
+
+            @Override
+            public boolean save(PlayerId player, net.ofatech.helixcore.domain.model.genetics.GeneExposure exposure) {
+                return false;
+            }
+        });
+
+        seconds(700, ILL);
+
+        assertThat(changed()).isFalse();
     }
 
     @Test
