@@ -114,6 +114,22 @@ class SurveyorTest {
     }
 
     @Test
+    void aSurveyBegunForANarrowerHutStartsAgainForAWiderOne() {
+        int[] first = Surveyor.plots(10).get(0);
+        blocks.put(at(first[0], 70, first[1]), "Fluid");
+        tick(WORLD);
+        assertThat(surveyor.survey(WORLD, 0, 0)).isEmpty();
+
+        Optional<TribeLand.Survey> done = Optional.empty();
+        for (int i = 0; i < 1000 && done.isEmpty(); i++) {
+            tick(WORLD);
+            done = surveyor.survey(WORLD, 0, 0, 10);
+        }
+
+        assertThat(done.orElseThrow().water()).isTrue();
+    }
+
+    @Test
     void oneTickIsSharedByAllCells() {
         tick(WORLD);
         surveyor.survey(WORLD, 0, 0);
