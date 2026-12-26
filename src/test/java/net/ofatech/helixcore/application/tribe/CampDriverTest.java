@@ -1320,6 +1320,19 @@ class CampDriverTest {
     }
 
     @Test
+    void aBlockPlacedOnARacesWiderPlotIsWrittenDown() {
+        prefabs.put(HOUSE, BURROW);
+        looks.register("mypack:kobold", "Kobold", HOUSE, "kobolds.json");
+        kobolds(List.of());
+        // Beyond the tent's plots, which end 12 from the centre.
+        BlockSpot far = new BlockSpot("default", CENTRE.x() + 18, CENTRE.y(), CENTRE.z());
+
+        driver.placed(far, "Wood_Softwood_Planks");
+
+        assertThat(saved().placed()).containsExactly(far);
+    }
+
+    @Test
     void aHutWhosePrefabIsMissingIsLeftAloneUntilItIsBack() {
         Hut standing = new Hut(0, 1, 1, 1, true, HOUSE);
         kobolds(List.of(standing));
