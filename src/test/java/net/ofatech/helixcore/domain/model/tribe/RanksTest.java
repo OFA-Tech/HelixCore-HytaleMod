@@ -56,6 +56,15 @@ class RanksTest {
     }
 
     @Test
+    void aPacksChiefDoesNotFallEvenWithAMeritNeed() {
+        var open = new TribeRank("worker", Text.of("Worker"), 0, Set.of(Right.CUT), 0, Duration.ZERO, 0);
+        var chief = new TribeRank("chief", Text.of("Chief"), 1, Set.of(Right.LEAD), 30, Duration.ZERO, 0);
+        var members = List.of(member(1, "chief", 1, 1, 0));
+
+        assertThat(held(new Ranks(List.of(open, chief)).review(members))).containsExactly("chief");
+    }
+
+    @Test
     void timeAddsUpMeritHalvesInThreeDaysAndEachDayGivesOne() {
         var after = ranks.age(List.of(member(1, "worker", 0, 0, 40)), Duration.ofHours(72))
                 .getFirst();
