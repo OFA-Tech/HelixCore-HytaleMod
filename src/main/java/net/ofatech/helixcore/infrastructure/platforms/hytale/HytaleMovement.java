@@ -100,6 +100,7 @@ public final class HytaleMovement implements MovementApi {
     private final Predicate<PlayerId> mayBreakBlocks;
     private final BlockChangesApi changes;
     private final Consumer<PlayerId> movementRestored;
+    private final Predicate<UUID> frozen;
     private final BiConsumer<String, Throwable> errors;
 
     /**
@@ -112,7 +113,9 @@ public final class HytaleMovement implements MovementApi {
             Predicate<PlayerId> mayBreakBlocks,
             BlockChangesApi changes,
             Consumer<PlayerId> movementRestored,
-            BiConsumer<String, Throwable> errors) {
+            BiConsumer<String, Throwable> errors,
+            Predicate<UUID> frozen) {
+        this.frozen = frozen;
         this.mayBreakBlocks = mayBreakBlocks;
         this.changes = changes;
         this.movementRestored = movementRestored;
@@ -241,11 +244,23 @@ public final class HytaleMovement implements MovementApi {
         ropes.remove(player.value());
     }
 
+    /** Puts a flying player's flight back after a freeze. */
+    public void thaw(PlayerId player) {
+        Flying flight = flying.get(player.value());
+        if (flight != null) {
+            fly(player, Optional.of(flight.flight));
+        }
+    }
+
     @Override
     public void fly(PlayerId player, Optional<Flight> flight) {
         if (flight.isPresent()) {
             flying.put(player.value(), new Flying(flight.get()));
         } else if (flying.remove(player.value()) == null) {
+            return;
+        }
+        // The flight stays on file, and thaw puts it on once the player may move.
+        if (frozen.test(player.value())) {
             return;
         }
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {

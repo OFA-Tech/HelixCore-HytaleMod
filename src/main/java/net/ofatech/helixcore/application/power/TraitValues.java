@@ -23,7 +23,10 @@ public final class TraitValues {
     private TraitValues() {}
 
     /** Flight first: taking it away puts every movement setting back, so the speed is set after it. */
-    public static void move(Movement movement, Map<String, Double> values) {
+    public static void move(Movement movement, Map<String, Double> values, boolean frozen) {
+        if (frozen) {
+            return;
+        }
         if (flies(values)) {
             movement.allowFlight();
         } else {

@@ -16,10 +16,12 @@ import net.ofatech.controlcore.api.ControlCoreApi;
 import net.ofatech.controlcore.api.Link;
 import net.ofatech.controlcore.api.PlayersApi;
 import net.ofatech.controlcore.api.SavesApi;
+import net.ofatech.controlcore.domain.event.ChangeRecorded;
 import net.ofatech.controlcore.domain.event.PlayerEnteredWorld;
 import net.ofatech.controlcore.domain.event.PlayerJoined;
 import net.ofatech.controlcore.domain.event.PlayerLeft;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.history.ChangeRecord;
 import net.ofatech.controlcore.domain.model.hud.HudElement;
 import net.ofatech.controlcore.domain.model.hud.ToastLevel;
 import net.ofatech.controlcore.domain.model.keys.GameAction;
@@ -98,6 +100,7 @@ import net.ofatech.helixcore.application.need.AgingService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
+import net.ofatech.helixcore.application.power.Frozen;
 import net.ofatech.helixcore.application.power.MeterService;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.application.power.UniqueService;
@@ -511,7 +514,15 @@ public final class Main extends JavaPlugin {
         };
         AbilityService abilities = new AbilityService(tables, abilityStore, abilityEnergy, clock);
         abilities.log(line -> getLogger().at(Level.WARNING).log(line));
-        PowerService powers = new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref));
+        // What gives a player their movement back, set once the flight exists.
+        var thawed = new AtomicReference<java.util.function.Consumer<UUID>>(player -> {});
+        Frozen frozen = new Frozen(
+                () -> controlCore.players().list(PlayersApi.Filter.FROZEN, "").stream()
+                        .map(player -> player.id().value())
+                        .toList(),
+                player -> thawed.get().accept(player));
+        PowerService powers =
+                new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref, frozen::holds));
         // Whom a creature's deeds count for; set once summons, records and groups exist.
         var owners = new AtomicReference<
                 java.util.function.BiFunction<
@@ -590,8 +601,20 @@ public final class Main extends JavaPlugin {
                 player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS),
                 controlCore.blockChanges(),
                 powers::reapply,
-                errors);
+                errors,
+                frozen::holds);
         getEntityStoreRegistry().registerSystem(movement.system());
+        thawed.set(player -> {
+            powers.reapply(PlayerId.of(player));
+            movement.thaw(PlayerId.of(player));
+        });
+        frozen.read();
+        // A freeze or unfreeze is recorded as a player change, whoever made it.
+        controlCore.events().subscribe(ChangeRecorded.class, recorded -> {
+            if (recorded.change().kind() == ChangeRecord.Kind.PLAYER) {
+                frozen.read();
+            }
+        });
         // Powered flight is its own source of fall immunity, so a flight kit needs no trait to be safe.
         ToDoubleBiFunction<UUID, String> trait =
                 (uuid, id) -> id.equals(HytaleTraitSystems.FALL_IMMUNITY) && movement.isFlying(uuid)
@@ -613,7 +636,8 @@ public final class Main extends JavaPlugin {
                 .registerSystem(new HytaleWallClimb(
                         trait,
                         uuid -> movement.isFlying(uuid)
-                                || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
+                                || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0,
+                        frozen::holds));
         HytaleFacts facts = new HytaleFacts();
         facts.kinds(kinds);
         GeneticsService genetics = new GeneticsService(

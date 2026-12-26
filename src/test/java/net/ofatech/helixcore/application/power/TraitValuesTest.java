@@ -20,6 +20,37 @@ class TraitValuesTest {
         assertThat(TraitValues.speed(5, Map.of(TraitValues.MOVE_SPEED, 2.0))).isEqualTo(10);
     }
 
+    @Test
+    void aFrozenPlayersMovementIsNotTouched() {
+        java.util.List<String> done = new java.util.ArrayList<>();
+        TraitValues.Movement movement = new TraitValues.Movement() {
+            @Override
+            public void allowFlight() {
+                done.add("fly");
+            }
+
+            @Override
+            public void putBack() {
+                done.add("put back");
+            }
+
+            @Override
+            public float defaultSpeed() {
+                return 5;
+            }
+
+            @Override
+            public void speed(float speed) {
+                done.add("speed");
+            }
+        };
+
+        TraitValues.move(movement, Map.of(TraitValues.MOVE_SPEED, 2.0), true);
+        TraitValues.move(movement, Map.of(TraitValues.FLIGHT, 1.0), true);
+
+        assertThat(done).isEmpty();
+    }
+
     @org.junit.jupiter.api.Test
     void onlyABonusOfNothingTakesTheModifierOff() {
         org.assertj.core.api.Assertions.assertThat(TraitValues.modifies(0)).isFalse();
@@ -54,7 +85,8 @@ class TraitValuesTest {
                         done.add("speed " + speed);
                     }
                 },
-                values);
+                values,
+                false);
         return done;
     }
 

@@ -51,6 +51,7 @@ public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> impl
 
     private final ToDoubleBiFunction<UUID, String> traits;
     private final Predicate<UUID> mayFly;
+    private final Predicate<UUID> frozen;
     // Players this system put in forced flight, the only ones whose flight it puts back.
     private final Set<UUID> stuck = ConcurrentHashMap.newKeySet();
 
@@ -58,7 +59,8 @@ public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> impl
      * @param traits a player's value of a trait
      * @param mayFly whether a player may fly for another reason, so leaving a wall keeps their flight
      */
-    public HytaleWallClimb(ToDoubleBiFunction<UUID, String> traits, Predicate<UUID> mayFly) {
+    public HytaleWallClimb(ToDoubleBiFunction<UUID, String> traits, Predicate<UUID> mayFly, Predicate<UUID> frozen) {
+        this.frozen = frozen;
         this.traits = traits;
         this.mayFly = mayFly;
     }
@@ -97,7 +99,8 @@ public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> impl
         MovementStatesComponent statesComponent =
                 store.getComponent(entity, MovementStatesComponent.getComponentType());
         MovementStates states = statesComponent == null ? null : statesComponent.getMovementStates();
-        Vector3d wall = climber && transform != null && states != null
+        // A frozen player sticks to no wall; one already on it is let go.
+        Vector3d wall = climber && !frozen.test(uuid) && transform != null && states != null
                 ? wallDirection(store.getExternalData().getWorld().getChunkStore(), store, entity, transform)
                 : null;
         boolean pressing = wall != null

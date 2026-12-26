@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.power.TraitValues;
 import net.ofatech.helixcore.domain.ports.TraitEffects;
@@ -37,23 +38,29 @@ public final class HytaleTraitEffects implements TraitEffects {
     private static final String MODIFIER = "HelixCore_Trait";
 
     private final BiConsumer<String, Throwable> errors;
+    private final Predicate<UUID> frozen;
     private final Function<UUID, Ref<EntityStore>> entities;
 
     /**
      * @param errors receives what went wrong while applying, so a stat problem never breaks what changed the trait
      */
-    public HytaleTraitEffects(BiConsumer<String, Throwable> errors) {
-        this(errors, id -> {
-            PlayerRef player = Universe.get().getPlayer(id);
-            return player == null ? null : player.getReference();
-        });
+    public HytaleTraitEffects(BiConsumer<String, Throwable> errors, Predicate<UUID> frozen) {
+        this(
+                errors,
+                id -> {
+                    PlayerRef player = Universe.get().getPlayer(id);
+                    return player == null ? null : player.getReference();
+                },
+                frozen);
     }
 
     /**
      * @param errors receives what went wrong while applying
      * @param entities finds a holder's entity, so NPCs that hold powers get their stat traits too
      */
-    public HytaleTraitEffects(BiConsumer<String, Throwable> errors, Function<UUID, Ref<EntityStore>> entities) {
+    public HytaleTraitEffects(
+            BiConsumer<String, Throwable> errors, Function<UUID, Ref<EntityStore>> entities, Predicate<UUID> frozen) {
+        this.frozen = frozen;
         this.errors = errors;
         this.entities = entities;
     }
@@ -83,7 +90,7 @@ public final class HytaleTraitEffects implements TraitEffects {
                         ? null
                         : store.getComponent(entity, EntityModule.get().getMovementManagerComponentType());
                 if (movement != null) {
-                    TraitValues.move(settings(movement, entity, store), values);
+                    TraitValues.move(settings(movement, entity, store), values, frozen.test(player.value()));
                     movement.update(playerRef.getPacketHandler());
                 }
             } catch (RuntimeException e) {
