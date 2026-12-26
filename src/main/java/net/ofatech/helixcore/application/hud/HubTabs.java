@@ -2528,9 +2528,7 @@ public final class HubTabs {
                                     ? say(player, Text.key("helixcore.hub.nothing_hunts", "Nothing hunts you."))
                                     : say(
                                             player,
-                                            Text.key(
-                                                    "helixcore.hub.rivals_remember",
-                                                    "Creatures that killed you, remember it and come back for you.")),
+                                            Text.key("helixcore.hub.rivals_remember", "Creatures that hunt you.")),
                             "",
                             "",
                             List.of(),

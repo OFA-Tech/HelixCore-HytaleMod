@@ -160,6 +160,7 @@ class RivalCommandsTest {
         Rival met = rivals.known.get(0).coming(NOW).out(new UUID(7, 7), 7, NOW);
         rivals.known.set(0, met.won(NOW));
 
+        assertThat(own.page(ANA).subtitle()).isEqualTo("Creatures that hunt you.");
         var cards = own.page(ANA).cards();
         assertThat(cards).hasSize(2);
         assertThat(cards.get(1).title()).isEqualTo("Grak the Tested");
