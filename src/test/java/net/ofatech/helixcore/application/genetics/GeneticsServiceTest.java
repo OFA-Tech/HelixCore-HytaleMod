@@ -166,8 +166,9 @@ class GeneticsServiceTest {
         genetics.assign(ANA, "demo:vampire", Map.of());
         assertThat(genetics.open(ANA)).isFalse();
         assertThat(genetics.irradiate(ANA)).isEmpty();
-        genetics.mutate(ANA, "demo:open", "a", "a");
         genetics.mutate(ANA, "demo:single", "only", "only");
+        assertThat(genetics.open(ANA)).isFalse();
+        genetics.mutate(ANA, "demo:open", "a", "a");
         var before = genetics.of(ANA).genome().pairs();
 
         assertThat(genetics.open(ANA)).isTrue();
