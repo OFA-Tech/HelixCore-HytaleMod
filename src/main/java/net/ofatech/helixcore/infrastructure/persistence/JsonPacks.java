@@ -1612,7 +1612,6 @@ public final class JsonPacks implements PacksApi {
         return actions;
     }
 
-    // One wrong entry is reported with where it is and does not stop the rest.
     // A factor below zero would turn the trait around: -0.3 is not "30 percent less", 0.7 is.
     private void refuseBelowZero(JsonElement element) {
         if (element.isJsonArray()) {
@@ -1635,6 +1634,7 @@ public final class JsonPacks implements PacksApi {
         o.entrySet().forEach(e -> refuseBelowZero(e.getValue()));
     }
 
+    // One wrong entry is reported with where it is and does not stop the rest.
     private void each(JsonObject pack, String key, String name, List<String> problems, Consumer<JsonObject> register) {
         JsonArray entries;
         try {

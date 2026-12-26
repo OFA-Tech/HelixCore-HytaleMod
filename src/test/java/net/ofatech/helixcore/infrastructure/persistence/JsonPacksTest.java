@@ -60,12 +60,11 @@ class JsonPacksTest {
             }
             calls.add(List.of(args));
             if (method.getReturnType() == java.util.Optional.class) {
-                return "helixcore:move-speed".equals(args[0])
-                        ? java.util.Optional.of(new net.ofatech.helixcore.domain.model.power.Trait(
-                                "helixcore:move-speed",
-                                net.ofatech.helixcore.domain.model.power.Trait.Stacking.MULTIPLY,
-                                1))
-                        : java.util.Optional.empty();
+                var stacking = "helixcore:move-speed".equals(args[0])
+                        ? net.ofatech.helixcore.domain.model.power.Trait.Stacking.MULTIPLY
+                        : net.ofatech.helixcore.domain.model.power.Trait.Stacking.ADD;
+                return java.util.Optional.of(
+                        new net.ofatech.helixcore.domain.model.power.Trait(String.valueOf(args[0]), stacking, 0));
             }
             return null;
         });
