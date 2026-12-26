@@ -287,11 +287,14 @@ public final class Main extends JavaPlugin {
             NoticeService notices) {
         TribeSettings rules = new TribeSettings(controlCore.settings());
         SavesApi saves = controlCore.saves();
-        JsonCampStore camps = new JsonCampStore(
-                file -> saves.file("helixcore", file, JsonCampStore.FORMAT),
-                getDataDirectory().resolve("tribes"),
-                errors,
-                clock);
+        net.ofatech.helixcore.application.tribe.CampNews camps = new net.ofatech.helixcore.application.tribe.CampNews(
+                new JsonCampStore(
+                        file -> saves.file("helixcore", file, JsonCampStore.FORMAT),
+                        getDataDirectory().resolve("tribes"),
+                        errors,
+                        clock),
+                listeners,
+                errors);
         Ground ground = new Ground(
                 controlCore.blockChanges(),
                 controlCore.claims(),

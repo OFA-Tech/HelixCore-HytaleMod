@@ -21,4 +21,7 @@ public interface CampStore {
     }
 
     boolean delete(UUID id);
+
+    /** The last members of a camp died; it is now being removed with them still listed. */
+    default void died(Camp camp, List<UUID> members) {}
 }

@@ -184,6 +184,7 @@ public final class CampDriver {
                     if (camp == null) {
                         return;
                     }
+                    camps.died(camp, dead);
                 }
             } else {
                 // The camp is saved without them before their records go.

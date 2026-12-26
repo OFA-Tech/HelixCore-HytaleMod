@@ -61,6 +61,7 @@ class CampDriverTest {
     private int writes;
     private final List<String> logged = new ArrayList<>();
 
+    private final List<UUID> toldDead = new java.util.ArrayList<>();
     private final CampStore store = new CampStore() {
         @Override
         public List<Camp> load() {
@@ -85,6 +86,11 @@ class CampDriverTest {
         public boolean delete(UUID id) {
             files.remove(id);
             return true;
+        }
+
+        @Override
+        public void died(Camp camp, List<UUID> members) {
+            toldDead.addAll(members);
         }
     };
 
@@ -307,6 +313,7 @@ class CampDriverTest {
         tick();
         tick();
         assertThat(saved().state()).isEqualTo(Camp.State.REMOVING);
+        assertThat(toldDead).containsExactlyInAnyOrder(CHIEF, SECOND);
 
         cannotDelete = false;
         tick();
