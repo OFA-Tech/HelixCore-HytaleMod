@@ -268,14 +268,19 @@ class CampTreesTest {
     @Test
     void whatTheSurveyUsedIsGoneForTheSearch() {
         BlockSpot base = oak(2, 0);
-        tick("default");
-        TickBudget.Grant survey = budget.take("default", TickBudget.User.SURVEY);
-        survey.reads = 0;
-        survey.looks = 0;
-        budget.spent("default", TickBudget.User.SURVEY, survey);
+        // All the reads gone, then all the looks: either one stops the search.
+        for (boolean reads : new boolean[] {true, false}) {
+            tick("default");
+            tick("default");
+            TickBudget.Grant survey = budget.take("default", TickBudget.User.SURVEY);
+            survey.reads = reads ? 0 : survey.reads;
+            survey.looks = reads ? survey.looks : 0;
+            budget.spent("default", TickBudget.User.SURVEY, survey);
 
-        assertThat(trees.find(camp)).isEmpty();
-        assertThat(trees.look(camp, base)).isEmpty();
+            assertThat(trees.find(camp)).isEmpty();
+            assertThat(trees.look(camp, base)).isEmpty();
+        }
+
         assertThat(reads).isZero();
     }
 }
