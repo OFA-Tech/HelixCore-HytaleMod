@@ -702,4 +702,58 @@ public final class ActionService implements ActionsApi {
             net.ofatech.helixcore.domain.model.action.Action.Target target, boolean actor, boolean living) {
         return living && (target == net.ofatech.helixcore.domain.model.action.Action.Target.SELF || !actor);
     }
+
+    /** One place of a camera shot, which looks at the player's head, and how long it takes to get there. */
+    public record Frame(double x, double y, double z, float seconds) {}
+
+    /** The places of a camera shot around {@code (x, y, z)}. */
+    public static java.util.List<Frame> shot(String shot, double x, double y, double z, double distance, long millis) {
+        double far = Math.max(1, distance);
+        float whole = Math.max(0.2f, millis / 1000f);
+        return switch (shot) {
+            case "orbit" ->
+                java.util.stream.IntStream.rangeClosed(0, 4)
+                        .mapToObj(step -> {
+                            double angle = Math.PI / 2 * step;
+                            return new Frame(x + Math.cos(angle) * far, y + 2, z + Math.sin(angle) * far, whole / 4);
+                        })
+                        .toList();
+            case "front" ->
+                java.util.List.of(
+                        new Frame(x + far, y + 1.8, z, whole / 2), new Frame(x + far / 2, y + 1.7, z, whole / 2));
+            case "above" ->
+                java.util.List.of(new Frame(x + 1, y + 2, z, whole / 2), new Frame(x + 1, y + 2 + far, z, whole / 2));
+            default -> throw new IllegalArgumentException("There is no shot " + shot);
+        };
+    }
+
+    /** The speed a launch gives: forward along the look, and up. */
+    public static double[] launch(double lookX, double lookY, double lookZ, double forward, double up) {
+        return new double[] {lookX * forward, lookY * forward + up, lookZ * forward};
+    }
+
+    /** A target standing where the actor stands has no way to be pushed. */
+    public static boolean pushes(double distance) {
+        return distance > 0.01;
+    }
+
+    /** A group member is reached up to the range, the edge included. */
+    public static boolean inRange(double distance, double range) {
+        return distance <= range;
+    }
+
+    /** A burst that comes to nothing hits nobody. */
+    public static boolean hurts(double burst) {
+        return burst > 0;
+    }
+
+    /** At least one item is given. */
+    public static int given(int quantity) {
+        return Math.max(1, quantity);
+    }
+
+    /** Marks react in the order of their ids, whatever order they were written in. */
+    public static <T> java.util.List<T> inOrder(java.util.Map<String, T> byId) {
+        return new java.util.ArrayList<>(new java.util.TreeMap<>(byId).values());
+    }
 }

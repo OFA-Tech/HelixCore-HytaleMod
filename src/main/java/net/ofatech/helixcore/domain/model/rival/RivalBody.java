@@ -57,4 +57,9 @@ public final class RivalBody {
     public static boolean spawnedFor(boolean campMember, boolean lineage, boolean rival) {
         return campMember || lineage || rival;
     }
+
+    /** A rival comes only for a living player outside an instance. */
+    public static boolean reachable(boolean dead, boolean instance) {
+        return !dead && !instance;
+    }
 }

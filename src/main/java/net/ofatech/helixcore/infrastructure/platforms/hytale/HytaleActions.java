@@ -291,10 +291,11 @@ public final class HytaleActions implements ActionWorld {
             case Action.Launch launch -> {
                 Velocity velocity = commands.getComponent(self, Velocity.getComponentType());
                 if (velocity != null) {
-                    Vector3d thrown = new Vector3d(
-                                    TargetUtil.getLook(self, commands).getDirection())
-                            .mul(launch.forward())
-                            .add(0, launch.up(), 0);
+                    Vector3d look =
+                            new Vector3d(TargetUtil.getLook(self, commands).getDirection());
+                    double[] speed = net.ofatech.helixcore.application.action.ActionService.launch(
+                            look.x, look.y, look.z, launch.forward(), launch.up());
+                    Vector3d thrown = new Vector3d(speed[0], speed[1], speed[2]);
                     velocity.addInstruction(thrown, null, ChangeVelocityType.Set);
                 }
             }
@@ -303,7 +304,8 @@ public final class HytaleActions implements ActionWorld {
                 for (Ref<EntityStore> target : targets(push.target(), push.range(), self, commands)) {
                     Velocity velocity = commands.getComponent(target, Velocity.getComponentType());
                     Vector3d away = new Vector3d(position(target, commands)).sub(from);
-                    if (velocity != null && away.length() > 0.01) {
+                    if (velocity != null
+                            && net.ofatech.helixcore.application.action.ActionService.pushes(away.length())) {
                         velocity.addInstruction(away.normalize(push.speed()), null, ChangeVelocityType.Add);
                     }
                 }
@@ -370,7 +372,10 @@ public final class HytaleActions implements ActionWorld {
                                 mark.max(),
                                 now,
                                 mark.lasts().toMillis());
-                        marks.react(new ArrayList<>(new java.util.TreeMap<>(reactions).values()), target, now)
+                        marks.react(
+                                        net.ofatech.helixcore.application.action.ActionService.inOrder(reactions),
+                                        target,
+                                        now)
                                 .ifPresent(reaction -> met.add(() -> happen(reaction, target, self, commands)));
                     }
                 }
@@ -442,7 +447,7 @@ public final class HytaleActions implements ActionWorld {
                     }
                     double amount = net.ofatech.helixcore.application.action.ActionService.burst(
                             burst.amount(), burst.perStack(), stacks);
-                    if (amount > 0) {
+                    if (net.ofatech.helixcore.application.action.ActionService.hurts(amount)) {
                         DamageSystems.executeDamage(
                                 target, commands, new Damage(new Damage.EntitySource(self), physical, (float) amount));
                     }
@@ -494,7 +499,8 @@ public final class HytaleActions implements ActionWorld {
                                 self,
                                 com.hypixel.hytale.server.core.inventory.InventoryComponent.HOTBAR_FIRST)
                         .addItemStack(new com.hypixel.hytale.server.core.inventory.ItemStack(
-                                give.itemId(), Math.max(1, give.quantity())));
+                                give.itemId(),
+                                net.ofatech.helixcore.application.action.ActionService.given(give.quantity())));
             }
             case Action.EnterInstance enter -> {
                 if (!com.hypixel.hytale.builtin.instances.InstancesPlugin.doesInstanceAssetExist(enter.instanceId())) {
@@ -569,28 +575,15 @@ public final class HytaleActions implements ActionWorld {
         var builder = new com.hypixel.hytale.server.core.modules.camera.CameraSequenceBuilder();
         var ease = com.hypixel.hytale.protocol.EasingType.QuadInOut;
         Vector3d head = new Vector3d(at.x, at.y + 1.6, at.z);
-        double far = Math.max(1, cinematic.distance());
-        float whole = Math.max(0.2f, cinematic.time().toMillis() / 1000f);
-        switch (cinematic.shot()) {
-            case "orbit" -> {
-                for (int step = 0; step <= 4; step++) {
-                    double angle = Math.PI / 2 * step;
-                    builder.keyframeLookingAt(
-                            new Vector3d(at.x + Math.cos(angle) * far, at.y + 2, at.z + Math.sin(angle) * far),
-                            head,
-                            whole / 4,
-                            ease);
-                }
-            }
-            case "front" -> {
-                builder.keyframeLookingAt(new Vector3d(at.x + far, at.y + 1.8, at.z), head, whole / 2, ease);
-                builder.keyframeLookingAt(new Vector3d(at.x + far / 2, at.y + 1.7, at.z), head, whole / 2, ease);
-            }
-            case "above" -> {
-                builder.keyframeLookingAt(new Vector3d(at.x + 1, at.y + 2, at.z), head, whole / 2, ease);
-                builder.keyframeLookingAt(new Vector3d(at.x + 1, at.y + 2 + far, at.z), head, whole / 2, ease);
-            }
-            default -> throw new IllegalArgumentException("There is no shot " + cinematic.shot());
+        for (net.ofatech.helixcore.application.action.ActionService.Frame frame :
+                net.ofatech.helixcore.application.action.ActionService.shot(
+                        cinematic.shot(),
+                        at.x,
+                        at.y,
+                        at.z,
+                        cinematic.distance(),
+                        cinematic.time().toMillis())) {
+            builder.keyframeLookingAt(new Vector3d(frame.x(), frame.y(), frame.z()), head, frame.seconds(), ease);
         }
         return builder;
     }
@@ -623,7 +616,9 @@ public final class HytaleActions implements ActionWorld {
                     TransformComponent place = other == null || other.getStore() != self.getStore()
                             ? null
                             : commands.getComponent(other, TransformComponent.getComponentType());
-                    if (place != null && place.getPosition().distance(here) <= range) {
+                    if (place != null
+                            && net.ofatech.helixcore.application.action.ActionService.inRange(
+                                    place.getPosition().distance(here), range)) {
                         found.add(other);
                     }
                 }

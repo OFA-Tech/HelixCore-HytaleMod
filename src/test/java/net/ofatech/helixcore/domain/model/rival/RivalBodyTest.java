@@ -67,4 +67,14 @@ class RivalBodyTest {
         org.assertj.core.api.Assertions.assertThat(RivalBody.spawnedFor(false, false, true))
                 .isTrue();
     }
+
+    @org.junit.jupiter.api.Test
+    void aRivalComesOnlyForALivingPlayerOutsideAnInstance() {
+        org.assertj.core.api.Assertions.assertThat(RivalBody.reachable(false, false))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(RivalBody.reachable(true, false))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(RivalBody.reachable(false, true))
+                .isFalse();
+    }
 }

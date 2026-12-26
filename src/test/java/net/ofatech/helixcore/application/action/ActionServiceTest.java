@@ -494,4 +494,37 @@ class ActionServiceTest {
 
         assertThat(calls).containsExactly("train demo:run");
     }
+
+    @org.junit.jupiter.api.Test
+    void theCameraShotsKeepTheirPlacesAndTimes() {
+        var orbit = ActionService.shot("orbit", 10, 20, 30, 5, 4000);
+        org.assertj.core.api.Assertions.assertThat(orbit).hasSize(5);
+        org.assertj.core.api.Assertions.assertThat(orbit.get(0)).isEqualTo(new ActionService.Frame(15, 22, 30, 1));
+        org.assertj.core.api.Assertions.assertThat(orbit.get(1).z())
+                .isCloseTo(35, org.assertj.core.data.Offset.offset(1e-9));
+        org.assertj.core.api.Assertions.assertThat(ActionService.shot("front", 10, 20, 30, 4, 2000))
+                .containsExactly(new ActionService.Frame(14, 21.8, 30, 1), new ActionService.Frame(12, 21.7, 30, 1));
+        // A distance under 1 and a time under 0.2 s are raised to those.
+        org.assertj.core.api.Assertions.assertThat(ActionService.shot("above", 10, 20, 30, 0, 0))
+                .containsExactly(new ActionService.Frame(11, 22, 30, 0.1f), new ActionService.Frame(11, 23, 30, 0.1f));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ActionService.shot("x", 0, 0, 0, 1, 1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void launchPushGroupBurstAndGiftKeepTheirNumbers() {
+        org.assertj.core.api.Assertions.assertThat(ActionService.launch(1, 0.5, 0, 4, 3))
+                .containsExactly(4, 5, 0);
+        org.assertj.core.api.Assertions.assertThat(ActionService.pushes(0.01)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(ActionService.pushes(0.02)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(ActionService.inRange(5, 5)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(ActionService.inRange(5.1, 5))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(ActionService.hurts(0)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(ActionService.hurts(0.5)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(ActionService.given(0)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(ActionService.given(3)).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(ActionService.inOrder(java.util.Map.of("b", 2, "a", 1, "c", 3)))
+                .containsExactly(1, 2, 3);
+    }
 }

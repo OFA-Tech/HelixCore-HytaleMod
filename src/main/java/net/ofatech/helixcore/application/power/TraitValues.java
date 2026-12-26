@@ -18,4 +18,9 @@ public final class TraitValues {
     public static float speed(float base, Map<String, Double> values) {
         return (float) (base * values.getOrDefault(MOVE_SPEED, 1.0));
     }
+
+    /** A bonus of nothing takes the modifier off; any other is added to the maximum. */
+    public static boolean modifies(double bonus) {
+        return bonus != 0;
+    }
 }

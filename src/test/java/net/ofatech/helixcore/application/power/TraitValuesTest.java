@@ -19,4 +19,11 @@ class TraitValuesTest {
         assertThat(TraitValues.speed(5, Map.of())).isEqualTo(5);
         assertThat(TraitValues.speed(5, Map.of(TraitValues.MOVE_SPEED, 2.0))).isEqualTo(10);
     }
+
+    @org.junit.jupiter.api.Test
+    void onlyABonusOfNothingTakesTheModifierOff() {
+        org.assertj.core.api.Assertions.assertThat(TraitValues.modifies(0)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(TraitValues.modifies(5)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(TraitValues.modifies(-5)).isTrue();
+    }
 }

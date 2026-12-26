@@ -76,7 +76,7 @@ class NpcServiceTest {
 
         @Override
         public boolean take(int amount) {
-            if (stuck || amount > count) {
+            if (stuck) {
                 return false;
             }
             count -= amount;
@@ -143,6 +143,14 @@ class NpcServiceTest {
         hand.stuck = true;
         npcs.usable("mymod", 0, "Baker", "Give", use -> use.take(1));
         assertThat(use()).isFalse();
+        assertThat(fired).isEmpty();
+    }
+
+    @Test
+    void takingMoreThanIsHeldTakesNothing() {
+        npcs.usable("mymod", 0, "Baker", "Give", use -> use.take(4));
+        assertThat(use()).isFalse();
+        assertThat(hand.count).isEqualTo(3);
         assertThat(fired).isEmpty();
     }
 

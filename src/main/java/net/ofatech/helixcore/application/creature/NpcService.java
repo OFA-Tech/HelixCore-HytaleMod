@@ -107,7 +107,7 @@ public final class NpcService implements NpcsApi {
                 return false;
             }
             Optional<String> item = hand.item();
-            if (item.isEmpty() || !hand.take(count)) {
+            if (item.isEmpty() || hand.count() < count || !hand.take(count)) {
                 return false;
             }
             taken = item.get();

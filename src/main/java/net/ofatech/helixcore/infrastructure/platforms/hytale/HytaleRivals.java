@@ -123,8 +123,8 @@ public final class HytaleRivals implements RivalWorld {
     public boolean reachable(PlayerId player) {
         return HytalePlayers.ask(
                 player,
-                (playerRef, entity, store, world) ->
-                        store.getComponent(entity, DeathComponent.getComponentType()) == null && !instance(world),
+                (playerRef, entity, store, world) -> RivalBody.reachable(
+                        store.getComponent(entity, DeathComponent.getComponentType()) != null, instance(world)),
                 false);
     }
 

@@ -241,10 +241,7 @@ public final class HytaleNpcs implements NpcWorld {
 
         @Override
         public boolean take(int count) {
-            return count() >= count
-                    && container
-                            .removeItemStackFromSlot(slot, count, true, true)
-                            .succeeded();
+            return container.removeItemStackFromSlot(slot, count, true, true).succeeded();
         }
     }
 

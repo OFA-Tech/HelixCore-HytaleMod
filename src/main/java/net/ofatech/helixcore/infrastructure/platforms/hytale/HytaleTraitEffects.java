@@ -105,7 +105,7 @@ public final class HytaleTraitEffects implements TraitEffects {
         if (index < 0 || index >= stats.size()) {
             return;
         }
-        if (bonus == 0) {
+        if (!TraitValues.modifies(bonus)) {
             stats.removeModifier(EntityStatMap.Predictable.SELF, index, MODIFIER);
         } else {
             stats.putModifier(
