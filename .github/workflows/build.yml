@@ -23,6 +23,13 @@ jobs:
                   ref: v0.22.0
                   path: ControlCore-HytaleMod
 
+            # The optional ScienceCore link compiles against this fixed commit.
+            - uses: actions/checkout@v6
+              with:
+                  repository: OFA-Tech/ScienceCore-HytaleMod
+                  ref: 6eb9983c8c026276f859864832b52c211edd0b2d
+                  path: ScienceCore-HytaleMod
+
             - uses: actions/setup-java@v5
               with:
                   distribution: temurin
