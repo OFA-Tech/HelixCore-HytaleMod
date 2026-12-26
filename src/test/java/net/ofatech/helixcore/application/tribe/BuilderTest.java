@@ -133,6 +133,23 @@ class BuilderTest {
     }
 
     @Test
+    void onlyAVillageBuildsNorthAndSouth() {
+        Camp two = camp(3).housed(List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 2, 2)), 0, Duration.ZERO);
+        assertThat(builder.plan(two, HUT, Set.of())).isEmpty();
+        assertThat(planned(two.grown(two.growth().toVillage())).huts().getLast().plot())
+                .isEqualTo(2);
+        Camp camp = camp(3);
+        blocks.put(on(0, 0, 0, 0), "Plant_Flower");
+        blocks.put(on(1, 0, 0, 0), "Plant_Flower");
+        assertThat(builder.plan(camp, HUT, Set.of())).isEmpty();
+        assertThat(planned(camp.grown(camp.growth().toVillage()))
+                        .huts()
+                        .getFirst()
+                        .plot())
+                .isEqualTo(2);
+    }
+
+    @Test
     void withoutTheWoodForAWholeLayerNothingIsPlaced() {
         Camp camp = built(planned(camp(1)));
 

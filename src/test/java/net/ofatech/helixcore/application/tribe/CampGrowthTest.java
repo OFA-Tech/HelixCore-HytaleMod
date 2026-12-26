@@ -265,6 +265,22 @@ class CampGrowthTest {
     }
 
     @Test
+    void aStoreFullOfOtherThingsStillTakesFood() {
+        Camp camp = camp(2, 1, 0);
+        for (int i = 0; i < 40; i++) {
+            camp = camp.with(Map.of("Wood_" + i + "_Trunk", 1));
+        }
+        assertThat(food(camp.with(Map.of(BERRY.food(), 2)))).isZero();
+        camp = camp(2, 1, 0);
+        for (int i = 0; i < 40; i++) {
+            camp = camp.with(Map.of("Thing_" + i, 5));
+        }
+        Camp fed = camp.with(Map.of(BERRY.food(), 2));
+        assertThat(food(fed)).isEqualTo(2);
+        assertThat(food(fed.with(Map.of("Wood_Oak_Trunk", 1)))).isEqualTo(2);
+    }
+
+    @Test
     void theNorthAndSouthPlotsTouchNoEastOrWestHut() {
         for (int reach : new int[] {5, 8}) {
             for (int side = 0; side < 2; side++) {

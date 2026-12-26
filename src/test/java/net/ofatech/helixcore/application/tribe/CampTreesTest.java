@@ -11,6 +11,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
@@ -134,6 +135,20 @@ class CampTreesTest {
         assertThat(over(100, () -> trees.onPlots(wide)).orElseThrow())
                 .extracting(CampWoods.Tree::base)
                 .containsExactly(far);
+    }
+
+    @Test
+    void berryBushesOnWildSoilAreNotedWhileTreesAreLookedFor() {
+        put(9, 1, 3, Bush.BERRY.block());
+        put(11, 1, 3, Bush.BERRY.ripe());
+        world.put(new BlockSpot("default", 13, 1, 3), new TreeScan.Block(Bush.BERRY.block(), false));
+        over(100, () -> Optional.<BlockSpot>empty());
+        for (int i = 0; i < 100; i++) {
+            tick("default");
+            trees.find(camp);
+        }
+
+        assertThat(trees.bushes(camp)).contains(new BlockSpot("default", 9, 1, 3), new BlockSpot("default", 11, 1, 3));
     }
 
     @Test

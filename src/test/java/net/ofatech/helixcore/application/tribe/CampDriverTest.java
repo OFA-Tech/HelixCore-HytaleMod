@@ -439,6 +439,19 @@ class CampDriverTest {
     }
 
     @Test
+    void aRemovedCampTakesTheRecordOfAHalfMadeMemberWithIt() {
+        UUID coming = UUID.randomUUID();
+        records.add(coming);
+        files.put(camp.id(), camp.grown(camp.growth().expecting(coming)).in(Camp.State.REMOVING));
+        for (int i = 0; i < 4; i++) {
+            tick();
+        }
+
+        assertThat(records).doesNotContain(coming);
+        assertThat(files).doesNotContainKey(camp.id());
+    }
+
+    @Test
     void theRecordStaysUntilTheCampIsSaved() {
         files.put(camp.id(), camp);
         died.add(SECOND);

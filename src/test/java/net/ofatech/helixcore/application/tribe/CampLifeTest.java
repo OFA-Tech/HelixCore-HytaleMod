@@ -147,6 +147,16 @@ class CampLifeTest {
     }
 
     @Test
+    void theWaitForAMemberRunsOnlyOnLoadedLandOfARunningCamp() {
+        assertThat(life.lived(camp(), HOUR, true).growth().sinceMember()).isEqualTo(HOUR);
+        assertThat(life.lived(camp(), HOUR, false).growth().sinceMember()).isZero();
+        assertThat(life.lived(camp().in(Camp.State.STOPPED), HOUR, true)
+                        .growth()
+                        .sinceMember())
+                .isZero();
+    }
+
+    @Test
     void aCampNotesAtMostThirtyTwoTreesEachOnce() {
         Camp camp = camp();
         for (int i = 0; i < 40; i++) {
