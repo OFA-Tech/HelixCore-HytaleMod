@@ -92,6 +92,23 @@ class ProgressServiceTest {
     }
 
     @Test
+    void aRepeatingQuestIsNotFirstGivenToWhoDoesNotMeetItsNeeds() {
+        var tasks = java.util.List.of(new Quest.Task("demo:fed", 1));
+        var need = new net.ofatech.helixcore.domain.model.progress.Requirement.Level(1);
+        progress.register(new Quest("demo:daily", "Daily", tasks, 0, List.of(), List.of(), List.of(need)));
+        progress.register(new net.ofatech.helixcore.domain.model.progress.Routine(
+                "demo:daily", java.time.Duration.ofHours(24), List.of()));
+        progress.load(ANA);
+
+        progress.tick();
+        assertThat(progress.quests(ANA).progress()).doesNotContainKey("demo:daily");
+
+        progress.register(new Quest("demo:daily", "Daily", tasks, 0, List.of()));
+        progress.tick();
+        assertThat(progress.quests(ANA).progress()).containsKey("demo:daily");
+    }
+
+    @Test
     void aRepeatingQuestIsGivenOnlyOnceWhatItRequiresWasClaimed() {
         progress.register(after("demo:daily", "demo:first-hunt"));
         progress.register(new net.ofatech.helixcore.domain.model.progress.Routine(

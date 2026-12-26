@@ -248,7 +248,7 @@ All of this is built and none of it has been seen in a game.
 
 | # | Do | Expect |
 |---|----|--------|
-| 1 | With a pack quest and offer needing `{"when": "night", "label": "night"}`, open the Quests and Shop tabs by day, and try `/hx-quest-start` and `/hx-buy` | Both listed locked, "Requires night"; nothing is paid |
+| 1 | With a pack quest and offer needing `{"when": "night", "label": "night"}`, open the Quests and Shop tabs by day, and try `/hx-quest-start` and `/hx-shop-buy` | Both listed locked, "Requires night"; nothing is paid |
 | 2 | At night start the quest and buy the offer, then wait for day | Both work at night; the started quest stays started |
 
 ## Race reset item
