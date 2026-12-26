@@ -2997,6 +2997,34 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void theAdminCommandRevivesOnlyTheDeadAlsoOneOfNobody() {
+        Individual one = adopted(null);
+        NameCommands names = names();
+        revival();
+        String which = one.id().toString();
+
+        assertThat(names.adminRevive(BO, which)).contains("no such creature");
+        assertThat(logged).noneMatch(line -> line.contains("revived"));
+
+        summons.died(one.body());
+        assertThat(names.adminRevive(BO, which)).contains("is alive again");
+        assertThat(summons.find(one.id()).orElseThrow().diedAt()).isNull();
+        assertThat(summons.find(one.id()).orElseThrow().unowned()).isTrue();
+        assertThat(logged).anyMatch(line -> line.contains("revived creature " + one.id()));
+    }
+
+    @Test
+    void theAdminCommandTakesANameInAnyLetterCase() {
+        Individual one = adopted(ANA);
+        summons.rename(ANA, one.id(), "Tusk");
+        summons.died(one.body());
+        revival();
+
+        assertThat(names().adminRevive(BO, "tUSK")).contains("is alive again");
+        assertThat(summons.find(one.id()).orElseThrow().diedAt()).isNull();
+    }
+
+    @Test
     void theCommandSaysThePriceAndPaysOnlyOnTheSecondUse() {
         Individual dead = dead();
         NameCommands names = names();
