@@ -40,6 +40,11 @@ public final class Tribes implements TribesApi {
     }
 
     @Override
+    public Subscription replace(String kind, Ranks ranks, List<TreeKind> trees) {
+        return kinds.replace(kind, ranks, trees);
+    }
+
+    @Override
     public List<Camp> camps() {
         return camps.load().stream()
                 .filter(camp -> camp.state() != Camp.State.FOUNDING)

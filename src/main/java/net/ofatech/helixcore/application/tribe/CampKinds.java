@@ -14,7 +14,17 @@ public final class CampKinds {
 
     public static final String TRORK = "trork";
 
-    private record Kind(Ranks ranks, List<TreeKind> trees) {}
+    // Compared by identity, so closing a replaced registration leaves the newer one, equal or not.
+    private static final class Kind {
+
+        private final Ranks ranks;
+        private final List<TreeKind> trees;
+
+        private Kind(Ranks ranks, List<TreeKind> trees) {
+            this.ranks = ranks;
+            this.trees = trees;
+        }
+    }
 
     private final Map<String, Kind> kinds = new ConcurrentHashMap<>();
 
@@ -32,6 +42,18 @@ public final class CampKinds {
         return () -> kinds.remove(id, kind);
     }
 
+    /** As {@link #register}, but takes over a taken id in one step: a reader never finds the kind gone. */
+    public Subscription replace(String id, Ranks ranks, List<TreeKind> trees) {
+        Guard.notNull(id, "id");
+        Guard.notNull(ranks, "ranks");
+        if (id.equals(TRORK)) {
+            throw new IllegalArgumentException("the built-in kind of camp cannot be replaced");
+        }
+        Kind kind = new Kind(ranks, List.copyOf(trees));
+        kinds.put(id, kind);
+        return () -> kinds.remove(id, kind);
+    }
+
     /** A camp of a kind that is not here lies dormant. */
     public boolean has(String id) {
         return kinds.containsKey(id);
@@ -40,16 +62,16 @@ public final class CampKinds {
     /** The built-in ranks stand in for a kind that is gone, so that its camps can still be read. */
     public Ranks ranks(String id) {
         Kind kind = kinds.get(id);
-        return kind == null ? Ranks.standard() : kind.ranks();
+        return kind == null ? Ranks.standard() : kind.ranks;
     }
 
     /** Empty once the kind is gone, for what must not fall back on the built-in ranks. */
     public Optional<Ranks> registered(String id) {
-        return Optional.ofNullable(kinds.get(id)).map(Kind::ranks);
+        return Optional.ofNullable(kinds.get(id)).map(kind -> kind.ranks);
     }
 
     public List<TreeKind> trees(String id) {
         Kind kind = kinds.get(id);
-        return kind == null ? List.of() : kind.trees();
+        return kind == null ? List.of() : kind.trees;
     }
 }

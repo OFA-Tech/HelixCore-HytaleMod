@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -26,6 +27,8 @@ class PackTribesTest {
             {"sapling": "Plant_Sapling_Oak", "woods": ["Wood_Oak_Trunk"], "leaves": ["Plant_Leaves_Oak"]}""";
 
     private final CampKinds kinds = new CampKinds();
+    // Whether the kind was there each time a pack changed it.
+    private final List<Boolean> there = new java.util.ArrayList<>();
 
     private final HelixCoreApi api = (HelixCoreApi) Proxy.newProxyInstance(
             getClass().getClassLoader(),
@@ -36,9 +39,12 @@ class PackTribesTest {
     @SuppressWarnings("unchecked")
     private TribesApi tribes() {
         return (TribesApi) Proxy.newProxyInstance(
-                getClass().getClassLoader(),
-                new Class<?>[] {TribesApi.class},
-                (proxy, method, args) -> kinds.register((String) args[0], (Ranks) args[1], (List<TreeKind>) args[2]));
+                getClass().getClassLoader(), new Class<?>[] {TribesApi.class}, (proxy, method, args) -> {
+                    there.add(kinds.has((String) args[0]));
+                    return method.getName().equals("replace")
+                            ? kinds.replace((String) args[0], (Ranks) args[1], (List<TreeKind>) args[2])
+                            : kinds.register((String) args[0], (Ranks) args[1], (List<TreeKind>) args[2]);
+                });
     }
 
     private static String kind(String id, String ranks) {
@@ -67,6 +73,27 @@ class PackTribesTest {
             assertThat(tree.woods()).containsExactly("Wood_Oak_Trunk");
             assertThat(tree.leaves()).containsExactly("Plant_Leaves_Oak");
         });
+    }
+
+    @Test
+    void aPackLoadedAgainNeverLeavesItsCampsWithoutTheKind() {
+        load(kind(KOBOLD, DIGGER + "," + BOSS));
+        load(kind(KOBOLD, DIGGER + "," + BOSS));
+
+        assertThat(there).containsExactly(false, true);
+        assertThat(kinds.has(KOBOLD)).isTrue();
+    }
+
+    @Test
+    void closingAReplacedKindLeavesTheNewOneAndTheBuiltInOneStays() {
+        Ranks ranks = Ranks.standard();
+        var old = kinds.register(KOBOLD, ranks, List.of());
+        kinds.replace(KOBOLD, ranks, List.of());
+        old.close();
+
+        assertThat(kinds.has(KOBOLD)).isTrue();
+        assertThatThrownBy(() -> kinds.replace(CampKinds.TRORK, ranks, List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

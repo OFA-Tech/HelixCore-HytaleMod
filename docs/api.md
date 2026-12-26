@@ -371,7 +371,7 @@ offer of the shop that fails while being given stays paid (`Shop.Failed`), becau
 
 ## Camps of creatures (`api.tribes()`)
 
-A camp is a group of creatures that gathers wood and builds huts. New land raises the built-in `trork` kind. A mod can register a kind of its own, with its ranks and the trees its camps may cut, ask for a camp, and stop, start, rank or remove camps. A camp whose kind is not registered lies dormant and is kept.
+A camp is a group of creatures that gathers wood and builds huts. New land raises the built-in `trork` kind. A mod can register a kind of its own, with its ranks and the trees its camps may cut, ask for a camp, and stop, start, rank or remove camps. A camp whose kind is not registered lies dormant and is kept. `replace` changes a kind of your own in one step; closing it and registering again would leave its camps without it for a moment.
 
 ```java
 TribeRank digger = new TribeRank(

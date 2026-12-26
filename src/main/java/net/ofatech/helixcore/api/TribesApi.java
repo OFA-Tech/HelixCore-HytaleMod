@@ -26,6 +26,15 @@ public interface TribesApi {
      */
     Subscription register(String kind, Ranks ranks, List<TreeKind> trees);
 
+    /**
+     * Changes a kind of your own, or adds it, in one step, so its camps are never without it. Closing the registration
+     * it replaced then does nothing.
+     *
+     * @return closing it takes the kind away
+     * @throws IllegalArgumentException for the built-in {@code trork}
+     */
+    Subscription replace(String kind, Ranks ranks, List<TreeKind> trees);
+
     /** Also empty while the saved camps cannot be read. */
     List<Camp> camps();
 

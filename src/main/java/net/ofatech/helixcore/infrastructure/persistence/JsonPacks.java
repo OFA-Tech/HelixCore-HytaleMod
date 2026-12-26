@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,7 +24,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.BestiaryApi;
@@ -1585,7 +1585,7 @@ public final class JsonPacks implements PacksApi {
     }
 
     // The kinds of camp packs added, so that a pack loaded again replaces its own. Guarded by this.
-    private final Map<String, Subscription> campKinds = new HashMap<>();
+    private final Set<String> campKinds = new HashSet<>();
 
     private synchronized void tribe(JsonObject o) {
         String id = text(o, "id");
@@ -1608,11 +1608,12 @@ public final class JsonPacks implements PacksApi {
                     text(tree, "sapling"), Set.copyOf(texts(tree, "woods")), Set.copyOf(texts(tree, "leaves"))));
         }
         Ranks checked = new Ranks(ranks);
-        Subscription before = campKinds.remove(id);
-        if (before != null) {
-            before.close();
+        if (campKinds.contains(id)) {
+            api.tribes().replace(id, checked, trees);
+        } else {
+            api.tribes().register(id, checked, trees);
+            campKinds.add(id);
         }
-        campKinds.put(id, api.tribes().register(id, checked, trees));
     }
 
     private static Set<TribeRank.Right> rights(JsonObject rank) {
