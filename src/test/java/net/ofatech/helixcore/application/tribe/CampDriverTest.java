@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.tribe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.within;
 
 import java.time.Duration;
@@ -634,9 +635,12 @@ class CampDriverTest {
             }
             return true;
         };
-        for (int i = 0; i < 4; i++) {
-            driver.tick("default", TICK, loaded, 10);
-        }
+        assertThatCode(() -> {
+                    for (int i = 0; i < 4; i++) {
+                        driver.tick("default", TICK, loaded, 10);
+                    }
+                })
+                .doesNotThrowAnyException();
 
         assertThat(embodied).contains(CHIEF).doesNotContain(other);
         assertThat(logged).hasSize(1);

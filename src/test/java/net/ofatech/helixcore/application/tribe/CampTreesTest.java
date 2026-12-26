@@ -30,6 +30,7 @@ class CampTreesTest {
     private boolean claimsUnreadable;
     private int radius = 24;
     private int reads;
+    private int asked;
     private final Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE);
 
     private final CampTrees trees = new CampTrees(
@@ -39,7 +40,10 @@ class CampTreesTest {
             },
             (name, x, z) -> unloaded.contains(column(x, z)) ? OptionalInt.empty() : OptionalInt.of(top(x, z)),
             TreeKind.standard(),
-            spot -> !claimed.contains(spot),
+            spot -> {
+                asked++;
+                return !claimed.contains(spot);
+            },
             () -> claimsUnreadable,
             () -> HUT,
             () -> radius);
@@ -121,7 +125,8 @@ class CampTreesTest {
         world.clear();
         assertThat(onPlots().orElseThrow()).isEmpty();
         oak(7, 0);
-        assertThat(onPlots().orElseThrow()).hasSize(1);
+        // Seen at once, not only when the answer is next renewed.
+        assertThat(over(5, () -> trees.onPlots(camp)).orElseThrow()).hasSize(1);
     }
 
     @Test
@@ -175,5 +180,40 @@ class CampTreesTest {
         assertThat(over(100, () -> trees.look(camp, base))).contains(Optional.empty());
         unloaded.add(column(0, 10));
         assertThat(over(100, () -> trees.look(camp, base))).isEmpty();
+    }
+
+    private Camp knowing(BlockSpot... bases) {
+        return camp.working(new Camp.Work(camp.work().banked(), camp.work().sinceRound(), List.of(bases)));
+    }
+
+    @Test
+    void aRememberedTreeIsNotExaminedAgain() {
+        Camp knows = knowing(oak(0, 10));
+
+        assertThat(over(300, () -> trees.find(knows))).isEmpty();
+        assertThat(asked).isZero();
+    }
+
+    @Test
+    void aRememberedTreeIsNotFoundAgainThroughItsOtherTrunkColumn() {
+        BlockSpot base = oak(-11, 0);
+        for (int y = 1; y <= 4; y++) {
+            put(-10, y, 0, "Wood_Oak_Trunk");
+        }
+        assertThat(over(100, () -> trees.look(camp, base)).orElseThrow()).isPresent();
+
+        assertThat(over(300, () -> trees.find(knowing(base)))).isEmpty();
+    }
+
+    @Test
+    void manySecondLooksShareOneTicksReads() {
+        List<BlockSpot> bases = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            bases.add(oak(i * 10, 10));
+        }
+        trees.tick("default");
+        bases.forEach(base -> trees.look(camp, base));
+
+        assertThat(reads).isLessThanOrEqualTo(CampTrees.READS + Columns.DEEPEST);
     }
 }
