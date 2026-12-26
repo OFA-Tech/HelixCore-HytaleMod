@@ -536,7 +536,11 @@ class HiddenMembershipTest {
             for (Path file :
                     files.filter(one -> one.toString().endsWith(".java")).toList()) {
                 String code = Files.readString(file);
-                assertThat(code).as(file.toString()).doesNotContain("setFormatter", "HistoryApi", ".history().record");
+                assertThat(code).as(file.toString()).doesNotContain("setFormatter");
+                // A gene change in History names a player and a gene, never a group.
+                if (!file.endsWith("GeneNews.java") && !file.endsWith("Main.java")) {
+                    assertThat(code).as(file.toString()).doesNotContain("HistoryApi", ".history().record");
+                }
                 if (!file.endsWith("HytaleEncounters.java")) {
                     assertThat(code).as(file.toString()).doesNotContain("new Nameplate(");
                 }

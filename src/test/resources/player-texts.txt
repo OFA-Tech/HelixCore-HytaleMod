@@ -14,6 +14,7 @@ application/creature/CreatureService.java 1
 application/creature/EncounterService.java 4
 application/creature/NpcService.java 2
 application/genetics/GeneticsService.java 3
+application/genetics/GeneChangeSettings.java 2
 application/group/BondService.java 3
 application/group/FactionCommands.java 5
 application/group/Factions.java 10
