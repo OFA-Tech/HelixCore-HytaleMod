@@ -16,11 +16,15 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.genetics.GeneSickness;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.need.Stronger;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.sciencecore.api.RadiationGuard;
 import net.ofatech.sciencecore.api.RadiationRating;
+import net.ofatech.sciencecore.api.ScienceCoreApi;
+import net.ofatech.sciencecore.api.ScienceCoreEvents;
+import net.ofatech.sciencecore.domain.event.Subscription;
 import org.junit.jupiter.api.Test;
 
 class ScienceCoreLinkTest {
@@ -57,6 +61,11 @@ class ScienceCoreLinkTest {
             (name, args) ->
                     name.equals("protectedFrom") && args[0].equals(PlayerId.of(BO)) && args[1].equals(ANA_HERE));
 
+    private ScienceCoreApi science() {
+        ScienceCoreEvents events = fake(ScienceCoreEvents.class, (name, args) -> (Subscription) () -> {});
+        return fake(ScienceCoreApi.class, (name, args) -> events);
+    }
+
     private final LinkContext context = new LinkContext() {
         @Override
         public <E extends DomainEvent> void subscribe(Class<E> type, Consumer<? super E> listener) {}
@@ -84,7 +93,7 @@ class ScienceCoreLinkTest {
 
     private Optional<Double> factor(String kind) {
         if (offered.isEmpty()) {
-            ScienceCoreLink.start(context, needs, groups);
+            ScienceCoreLink.start(context, needs, groups, science(), new GeneSickness(null));
         }
         return ((RadiationRating) offered.get(RadiationRating.class))
                 .factor(net.ofatech.sciencecore.domain.model.PlayerId.of(ANA), kind);
@@ -172,7 +181,7 @@ class ScienceCoreLinkTest {
 
     @Test
     void theGuardRefusesOnlyWhereGroupsProtectTheVictimFromTheOwner() {
-        ScienceCoreLink.start(context, needs, groups);
+        ScienceCoreLink.start(context, needs, groups, science(), new GeneSickness(null));
         var guard = (RadiationGuard) offered.get(RadiationGuard.class);
         var ana = net.ofatech.sciencecore.domain.model.PlayerId.of(ANA);
         var bo = net.ofatech.sciencecore.domain.model.PlayerId.of(BO);

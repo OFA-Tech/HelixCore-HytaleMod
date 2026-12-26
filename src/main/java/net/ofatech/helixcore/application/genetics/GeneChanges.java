@@ -62,7 +62,7 @@ public final class GeneChanges {
         this.told = told;
     }
 
-    /** Call once a second for each online player who carries any dose, and once more when it is gone. */
+    /** Call once a second for each online player, also without a dose: a roll can still be to come. */
     public void second(PlayerId player, Sickness sickness) {
         // The messages and the change itself happen outside the lock.
         step(player, sickness).run();
@@ -131,6 +131,11 @@ public final class GeneChanges {
     /** Medicine was taken. */
     public synchronized void medicine(PlayerId player) {
         prevent(player, of(player));
+    }
+
+    /** Whether the player was told their genes may change and nothing is decided yet. */
+    public synchronized boolean warned(PlayerId player) {
+        return on.getAsBoolean() && of(player).warned();
     }
 
     public synchronized void died(PlayerId player) {

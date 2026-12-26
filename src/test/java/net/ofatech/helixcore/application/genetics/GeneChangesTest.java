@@ -93,7 +93,11 @@ class GeneChangesTest {
                 facts,
                 new java.util.Random(5),
                 clock());
-        genetics.register(Gene.of("demo:open", new Allele("a", 0, List.of()), new Allele("b", 0, List.of()))
+        genetics.register(Gene.of(
+                        "demo:open",
+                        new Allele("a", 0, List.of()),
+                        new Allele("b", 0, List.of()),
+                        new Allele("c", 0, List.of()))
                 .openToRadiation());
         genetics.mutate(ANA, "demo:open", "a", "a");
         changes = restarted();
@@ -278,6 +282,42 @@ class GeneChangesTest {
         seconds(700, ILL);
 
         assertThat(changed()).isFalse();
+    }
+
+    @Test
+    void aGeneChangedOnPurposeAfterwardsIsNotPutBack() {
+        seconds(601, ILL);
+        genetics.mutate(ANA, "demo:open", "b", "b");
+
+        assertThat(genetics.restore(ANA).isFailure()).isTrue();
+        assertThat(genetics.of(ANA).genome().pairs().get("demo:open")).isEqualTo(new Pair("b", "b"));
+    }
+
+    @Test
+    void aPurposeThatChangesNothingKeepsTheOriginal() {
+        seconds(601, ILL);
+        Pair made = genetics.of(ANA).genome().pairs().get("demo:open");
+        genetics.mutate(ANA, "demo:open", made.first(), made.second());
+
+        assertThat(genetics.restore(ANA).isSuccess()).isTrue();
+        assertThat(changed()).isFalse();
+    }
+
+    @Test
+    void aGenePassedOnAfterwardsIsNotPutBack() {
+        PlayerId giver = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+        seconds(601, ILL);
+        Pair made = genetics.of(ANA).genome().pairs().get("demo:open");
+        // An allele the receiver does not carry, so passing it on must change the pair.
+        String other = made.first().equals("b") || made.second().equals("b") ? "c" : "b";
+        genetics.mutate(giver, "demo:open", other, other);
+        genetics.transmit(giver, ANA, List.of("demo:open"));
+        Pair passed = genetics.of(ANA).genome().pairs().get("demo:open");
+        assertThat(List.of(passed.first(), passed.second())).contains(other);
+
+        genetics.restore(ANA);
+
+        assertThat(genetics.of(ANA).genome().pairs().get("demo:open")).isEqualTo(passed);
     }
 
     @Test

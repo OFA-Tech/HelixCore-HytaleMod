@@ -104,6 +104,7 @@ infrastructure/platforms/hytale/HytaleAdopted.java 1
 infrastructure/platforms/hytale/HytaleCreatureMemory.java 1
 infrastructure/platforms/hytale/HytaleDrill.java 1
 infrastructure/platforms/hytale/HytaleEncounters.java 8
+infrastructure/platforms/hytale/HytaleGeneSickness.java 1
 infrastructure/platforms/hytale/HytaleHub.java 4
 infrastructure/platforms/hytale/HytaleIcons.java 1
 infrastructure/platforms/hytale/HytaleItemMoves.java 1

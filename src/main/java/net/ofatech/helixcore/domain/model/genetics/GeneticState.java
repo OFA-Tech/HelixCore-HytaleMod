@@ -3,6 +3,7 @@ package net.ofatech.helixcore.domain.model.genetics;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,8 +45,13 @@ public record GeneticState(
         this(genome, expression, revealed, sire, race, Map.of());
     }
 
+    /** A gene changed this way is wanted as it is now, so the cure forgets what it was before radiation. */
     public GeneticState withGenome(Genome next) {
-        return new GeneticState(next, expression, revealed, sire, race, originals);
+        Map<String, Genome.Pair> kept = new HashMap<>(originals);
+        kept.keySet()
+                .removeIf(gene ->
+                        !Objects.equals(genome.pairs().get(gene), next.pairs().get(gene)));
+        return new GeneticState(next, expression, revealed, sire, race, kept);
     }
 
     public GeneticState withExpression(String geneId, Expression state) {

@@ -619,7 +619,6 @@ public final class Main extends JavaPlugin {
         GeneticsService genetics =
                 new GeneticsService(tables, new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
         var geneSettings = new net.ofatech.helixcore.application.genetics.GeneChangeSettings(controlCore.settings());
-        // The sickness itself reaches this once ScienceCore says whether it was treated.
         var geneChanges = new net.ofatech.helixcore.application.genetics.GeneChanges(
                 genetics,
                 new net.ofatech.helixcore.infrastructure.persistence.JsonGeneExposureStore(data),
@@ -633,6 +632,10 @@ public final class Main extends JavaPlugin {
                         genetics::visibleGenes,
                         player -> nameOrId(player.value()),
                         why -> getLogger().atWarning().log("%s", why)));
+        var geneSickness = new net.ofatech.helixcore.application.genetics.GeneSickness(geneChanges);
+        getEntityStoreRegistry()
+                .registerSystem(new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleGeneSickness(
+                        geneSickness::second));
         getEntityStoreRegistry()
                 .registerSystem(
                         new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleGeneDeaths(geneChanges::died));
@@ -1411,7 +1414,7 @@ public final class Main extends JavaPlugin {
                         link -> {
                             try {
                                 net.ofatech.helixcore.infrastructure.platforms.sciencecore.ScienceCoreLink.start(
-                                        link, needs, groups);
+                                        link, needs, groups, geneSickness);
                             } catch (LinkageError e) {
                                 getLogger()
                                         .at(Level.WARNING)

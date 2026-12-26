@@ -5,9 +5,17 @@ import net.ofatech.controlcore.api.LinkContext;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.NeedsApi;
+import net.ofatech.helixcore.application.genetics.GeneChanges;
+import net.ofatech.helixcore.application.genetics.GeneSickness;
 import net.ofatech.helixcore.domain.model.need.Rating;
 import net.ofatech.sciencecore.api.RadiationGuard;
+import net.ofatech.sciencecore.api.RadiationNote;
 import net.ofatech.sciencecore.api.RadiationRating;
+import net.ofatech.sciencecore.api.ScienceCoreApi;
+import net.ofatech.sciencecore.domain.event.RadiationCleared;
+import net.ofatech.sciencecore.domain.event.RadiationTreated;
+import net.ofatech.sciencecore.domain.model.radiation.Dose;
+import net.ofatech.sciencecore.domain.model.radiation.Stage;
 
 /** What HelixCore tells ScienceCore. The only class that names its types: touch it only from the link's start. */
 public final class ScienceCoreLink {
@@ -19,7 +27,11 @@ public final class ScienceCoreLink {
 
     private ScienceCoreLink() {}
 
-    public static void start(LinkContext link, NeedsApi needs, GroupsApi groups) {
+    public static void start(LinkContext link, NeedsApi needs, GroupsApi groups, GeneSickness genes) {
+        start(link, needs, groups, ScienceCoreApi.get(), genes);
+    }
+
+    static void start(LinkContext link, NeedsApi needs, GroupsApi groups, ScienceCoreApi science, GeneSickness genes) {
         link.offer(RadiationRating.class, 0, (player, kind) -> factor(needs, PlayerId.of(player.value()), kind));
         link.offer(
                 RadiationGuard.class,
@@ -27,6 +39,37 @@ public final class ScienceCoreLink {
                 (victim, owner) -> owner.map(
                                 from -> !groups.protectedFrom(PlayerId.of(from.value()), PlayerId.of(victim.value())))
                         .orElse(true));
+        genes(link, science, genes);
+    }
+
+    private static void genes(LinkContext link, ScienceCoreApi science, GeneSickness genes) {
+        genes.doses(player -> {
+            var dose = science.radiation().dose(net.ofatech.sciencecore.domain.model.PlayerId.of(player.value()));
+            return dose.isFailure() ? Optional.empty() : Optional.of(sickness(dose.value()));
+        });
+        link.onStop(genes::noDoses);
+        link.onStop(science.events()
+                .subscribe(
+                        RadiationTreated.class,
+                        event -> link.run(
+                                () -> genes.treated(PlayerId.of(event.player().value()))))::close);
+        link.onStop(science.events()
+                .subscribe(
+                        RadiationCleared.class,
+                        event -> link.run(
+                                () -> genes.cleared(PlayerId.of(event.player().value()))))::close);
+        link.offer(
+                RadiationNote.class,
+                0,
+                player -> genes.warned(PlayerId.of(player.value()))
+                        ? Optional.of(net.ofatech.controlcore.domain.model.text.Text.key(
+                                "helixcore.genes.may_change", "Your genes may change. Medicine prevents it."))
+                        : Optional.empty());
+    }
+
+    private static GeneChanges.Sickness sickness(Dose dose) {
+        return new GeneChanges.Sickness(
+                dose.quick(), dose.stage() != Stage.NONE, dose.stage() == Stage.ILLNESS, false, dose.treated());
     }
 
     private static Optional<Double> factor(NeedsApi needs, PlayerId player, String kind) {

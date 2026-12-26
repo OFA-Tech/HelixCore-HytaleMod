@@ -5,7 +5,8 @@
 ### Added
 
 - An admin can let radiation change a gene (off by default), for genes whose author allows it (`radiation` in a
-  data pack), with `/hx-gene-restore` as the cure. The sickness that sets it off is not connected yet.
+  data pack), with `/hx-gene-restore` as the cure. It needs ScienceCore: its radiation sickness sets it off, medicine or an
+  admin's clear prevents it, and ScienceCore's dose screen shows the warning.
 - With ScienceCore installed, races change the radiation a body takes (immune, resistant, weak or stronger, for
   each kind of radiation), and groups count where an admin lets sources hurt only where PvP is on. ScienceCore is
   optional.
