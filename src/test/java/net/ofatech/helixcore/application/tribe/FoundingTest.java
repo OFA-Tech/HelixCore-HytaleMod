@@ -629,4 +629,14 @@ class FoundingTest {
         assertThat(camps).hasSize(1);
         assertThat(file.decided()).hasSize(1);
     }
+
+    @Test
+    void afterAFailedSaveTheSameCallTouchesNoMoreLand() {
+        campsFull = true;
+        Founding founding = generated();
+        generate(founding, 5);
+        founding.attempt(WORLD);
+
+        assertThat(campSaves).isEqualTo(1);
+    }
 }
