@@ -109,7 +109,7 @@ lists and text fields. Commands stay for the console.
 
 | Command | What it does |
 |---|---|
-| `/hx-read` | Reads the scroll you are holding; the "Read scroll" key does the same |
+| `/hx-read` | Reads the scroll you are holding, or uses a race reset item; the "Read scroll" key does the same |
 
 ### Training
 

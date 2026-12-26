@@ -80,6 +80,28 @@ public final class HytaleRacePicker {
     }
 
     public void open(PlayerId player, List<Race> races) {
+        show(player, races, done -> pick.apply(player, done), null);
+    }
+
+    /**
+     * The same page for a character starting over.
+     *
+     * @param done gives the player the race they confirmed and answers with one line to show them
+     * @param twice what makes Confirm be pressed twice
+     */
+    public void openReset(
+            PlayerId player,
+            List<Race> races,
+            java.util.function.Function<RacePick.Done, String> done,
+            net.ofatech.helixcore.application.Confirmations twice) {
+        show(player, races, done, twice);
+    }
+
+    private void show(
+            PlayerId player,
+            List<Race> races,
+            java.util.function.Function<RacePick.Done, String> finish,
+            net.ofatech.helixcore.application.Confirmations twice) {
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
             try {
                 Player component = store.getComponent(entity, Player.getComponentType());
@@ -91,10 +113,11 @@ public final class HytaleRacePicker {
                                     store,
                                     new Page(
                                             playerRef,
-                                            player,
                                             new RacePick(player, races, most.getAsInt())
                                                     .colouredBy(colours)
-                                                    .showing(previews)));
+                                                    .showing(previews)
+                                                    .resetting(twice),
+                                            finish));
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not open the race picker of " + playerRef.getUsername(), e);
@@ -105,14 +128,15 @@ public final class HytaleRacePicker {
 
     private final class Page extends InteractiveCustomUIPage<Event> {
 
-        private final PlayerId player;
         private final RacePick session;
         private final net.ofatech.helixcore.domain.model.hud.Theme look = theme.get();
 
-        Page(PlayerRef playerRef, PlayerId player, RacePick session) {
+        private final java.util.function.Function<RacePick.Done, String> finish;
+
+        Page(PlayerRef playerRef, RacePick session, java.util.function.Function<RacePick.Done, String> finish) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
-            this.player = player;
             this.session = session;
+            this.finish = finish;
         }
 
         @Override
@@ -139,7 +163,7 @@ public final class HytaleRacePicker {
                 }
                 Optional<RacePick.Done> done = session.click(event.option);
                 if (done.isPresent()) {
-                    playerRef.sendMessage(Message.raw(pick.apply(player, done.get())));
+                    playerRef.sendMessage(Message.raw(finish.apply(done.get())));
                     close();
                 } else {
                     UICommandBuilder commands = new UICommandBuilder();

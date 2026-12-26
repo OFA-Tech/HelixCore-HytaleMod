@@ -197,6 +197,13 @@ public final class JsonPacks implements PacksApi {
         this.discoveries = discoveries;
     }
 
+    private volatile java.util.function.Consumer<String> raceResets = item -> {};
+
+    /** @param raceResets makes an item one that sends whoever uses it back to the race page */
+    public void raceResets(java.util.function.Consumer<String> raceResets) {
+        this.raceResets = raceResets;
+    }
+
     /**
      * @param scrolls makes an item a scroll of an ability
      */
@@ -894,6 +901,7 @@ public final class JsonPacks implements PacksApi {
                 o -> api.aging().register(PACKS, 0, new Aging.OfItem(text(o, "item"), text(o, "becomes"), (int)
                         number(o, "days", 1))));
         each(pack, "scrolls", name, problems, o -> scrolls.accept(text(o, "item"), text(o, "ability")));
+        each(pack, "raceResets", name, problems, o -> raceResets.accept(text(o, "item")));
         each(pack, "waypoints", name, problems, o -> {
             Optional<Cost> fee = Optional.empty();
             if (o.has("fee")) {

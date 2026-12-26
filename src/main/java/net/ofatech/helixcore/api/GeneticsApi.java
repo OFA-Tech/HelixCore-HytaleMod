@@ -88,6 +88,15 @@ public interface GeneticsApi {
     Result<Genome> assign(PlayerId player, String raceId, Map<String, String> choices);
 
     /**
+     * Opens the race page for a player to start over: confirming a new race there replaces their race, genes and what
+     * those gave; level, skills, creatures, groups and items stay. Nothing is taken and nothing changes until then.
+     *
+     * @param player the player, in the game
+     * @return {@code Genetics.NoDna} for a character with no DNA yet
+     */
+    Result<Void> offerReset(PlayerId player);
+
+    /**
      * Switches a gene the character carries on or off for good, without changing their DNA.
      *
      * @param player the player

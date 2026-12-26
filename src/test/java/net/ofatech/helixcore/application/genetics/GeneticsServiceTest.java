@@ -122,6 +122,93 @@ class GeneticsServiceTest {
         genetics.register(new Race("demo:human", "Human", Map.of("demo:vampirism", new Race.Fixed("none", "none"))));
     }
 
+    private final Map<PlayerId, String> inHand = new java.util.HashMap<>();
+    private final java.util.List<String> taken = new java.util.ArrayList<>();
+    private final java.util.List<java.util.function.BooleanSupplier> pages = new java.util.ArrayList<>();
+    private boolean has = true;
+
+    private void resetItems() {
+        genetics.raceResetItem("Scroll_Of_Rebirth");
+        genetics.resets(
+                player -> java.util.Optional.ofNullable(inHand.get(player)),
+                (player, item) -> has && taken.add(item),
+                (player, pay) -> pages.add(pay));
+        inHand.put(ANA, "scroll_of_rebirth");
+    }
+
+    @Test
+    void theResetItemOpensThePageAndIsNotTakenForLooking() {
+        resetItems();
+        genetics.assign(ANA, "demo:vampire", Map.of());
+
+        assertThat(genetics.useReset(ANA))
+                .hasValueSatisfying(done -> assertThat(done.isSuccess()).isTrue());
+
+        assertThat(pages).hasSize(1);
+        assertThat(taken).isEmpty();
+        assertThat(genetics.of(ANA).race()).contains("demo:vampire");
+        inHand.put(ANA, "Stick");
+        assertThat(genetics.useReset(ANA)).isEmpty();
+        assertThat(pages).hasSize(1);
+    }
+
+    @Test
+    void theItemIsUsedUpOnlyWhenTheResetWorked() {
+        resetItems();
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        genetics.useReset(ANA);
+
+        assertThat(genetics.reset(ANA, List.of("demo:nope"), Map.of(), pages.getFirst())
+                        .error()
+                        .code())
+                .isEqualTo("Genetics.UnknownRace");
+        assertThat(taken).isEmpty();
+        has = false;
+        assertThat(genetics.reset(ANA, List.of("demo:human"), Map.of(), pages.getFirst())
+                        .error()
+                        .code())
+                .isEqualTo("Genetics.ResetItemGone");
+        assertThat(genetics.of(ANA).race()).contains("demo:vampire");
+        has = true;
+        assertThat(genetics.reset(ANA, List.of("demo:human"), Map.of(), pages.getFirst())
+                        .isSuccess())
+                .isTrue();
+
+        assertThat(taken).containsExactly("scroll_of_rebirth");
+        assertThat(genetics.of(ANA).race()).contains("demo:human");
+        assertThat(genetics.of(ANA).genome().pairs()).containsOnlyKeys("demo:vampirism");
+    }
+
+    @Test
+    void aResetDropsWhatTheOldGenesHadAndKeepsTheSire() {
+        resetItems();
+        genetics.assign(BO, "demo:vampire", Map.of());
+        genetics.transmit(BO, ANA, List.of("demo:vampirism"));
+        genetics.reveal(ANA, "demo:lycanthropy");
+        genetics.express(ANA, "demo:lycanthropy", Gene.Expression.ACTIVE);
+        assertThat(genetics.sire(ANA)).contains(BO);
+
+        genetics.reset(ANA, List.of("demo:human"), Map.of(), () -> true);
+
+        assertThat(genetics.sire(ANA)).contains(BO);
+        assertThat(genetics.of(ANA).revealed()).isEmpty();
+        assertThat(genetics.of(ANA).expression()).isEmpty();
+        assertThat(genetics.of(ANA).originals()).isEmpty();
+    }
+
+    @Test
+    void aCharacterWithNoDnaHasNothingToResetAndLosesNothing() {
+        resetItems();
+
+        assertThat(genetics.offerReset(ANA).error().code()).isEqualTo("Genetics.NoDna");
+        assertThat(genetics.reset(ANA, List.of("demo:human"), Map.of(), () -> taken.add("x"))
+                        .error()
+                        .code())
+                .isEqualTo("Genetics.NoDna");
+        assertThat(pages).isEmpty();
+        assertThat(taken).isEmpty();
+    }
+
     @Test
     void aRaceAlsoShowsWhatItsSpeciesIsSureToAdd() {
         genetics.register(new Species(

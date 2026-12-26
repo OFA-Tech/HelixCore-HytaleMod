@@ -4,6 +4,8 @@
 
 ### Added
 
+- A data pack can name a race reset item: used with `/hx-read`, it opens the race page, and confirming a new race
+  twice replaces race and genes and takes the item. Level, skills, creatures, groups and items stay.
 - Admins set what an attribute gives with every point in it, with `/hx-attribute-max` or the API, without editing
   the pack.
 - Another mod can carry data packs (races and everything else a pack holds) in its own `HelixCore/packs/` folder; they load at start.

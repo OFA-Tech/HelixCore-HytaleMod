@@ -471,6 +471,145 @@ public final class GeneticsService implements GeneticsApi {
         }
     }
 
+    private final Set<String> resetItems = ConcurrentHashMap.newKeySet();
+    private volatile java.util.function.Function<PlayerId, Optional<String>> inHand = player -> Optional.empty();
+    private volatile java.util.function.BiPredicate<PlayerId, String> takeItem = (player, item) -> false;
+    private volatile java.util.function.BiConsumer<PlayerId, java.util.function.BooleanSupplier> resetPage =
+            (player, pay) -> {};
+
+    /** @param itemId an item that sends whoever uses it back to the race page */
+    public void raceResetItem(String itemId) {
+        resetItems.add(itemId.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
+     * @param held the item in a player's hand
+     * @param take takes one of an item from a player, or answers false
+     * @param page shows a player the race page; what it is given is paid when a new race is confirmed
+     */
+    public void resets(
+            java.util.function.Function<PlayerId, Optional<String>> held,
+            java.util.function.BiPredicate<PlayerId, String> take,
+            java.util.function.BiConsumer<PlayerId, java.util.function.BooleanSupplier> page) {
+        inHand = held;
+        takeItem = take;
+        resetPage = page;
+    }
+
+    /**
+     * @return empty when the player holds no race reset item, else whether the page was opened
+     */
+    public Optional<Result<Void>> useReset(PlayerId player) {
+        return inHand.apply(player)
+                .filter(item -> resetItems.contains(item.toLowerCase(java.util.Locale.ROOT)))
+                .map(item -> openReset(player, () -> takeItem.test(player, item)));
+    }
+
+    @Override
+    public Result<Void> offerReset(PlayerId player) {
+        return openReset(player, () -> true);
+    }
+
+    private Result<Void> openReset(PlayerId player, java.util.function.BooleanSupplier pay) {
+        if (!hasDna(player)) {
+            return Result.failure(noDna());
+        }
+        resetPage.accept(player, pay);
+        return Result.success(null);
+    }
+
+    private synchronized boolean hasDna(PlayerId player) {
+        return !of(player).genome().pairs().isEmpty();
+    }
+
+    private static Error noDna() {
+        return Error.conflict(
+                "Genetics.NoDna",
+                Text.key("helixcore.refusal.genetics_no_dna", "Your character has no race yet, so nothing changed."));
+    }
+
+    /**
+     * Replaces a character's race and genes in one step, keeping who their sire is.
+     *
+     * @param pay takes what the reset costs; asked once, only when the new DNA could be made
+     * @return the new DNA, or why nothing changed
+     */
+    public Result<Genome> reset(
+            PlayerId player,
+            List<String> raceIds,
+            Map<String, String> choices,
+            java.util.function.BooleanSupplier pay) {
+        if (!hasDna(player)) {
+            return Result.failure(noDna());
+        }
+        Result<Genome> rolled = roll(raceIds, choices);
+        if (!rolled.isSuccess()) {
+            return rolled;
+        }
+        // Outside the lock: taking an item waits for the player's world.
+        if (!pay.getAsBoolean()) {
+            return Result.failure(Error.conflict(
+                    "Genetics.ResetItemGone",
+                    Text.key(
+                            "helixcore.refusal.genetics_reset_item_gone",
+                            "You no longer have the item, so nothing changed.")));
+        }
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                temporary.remove(player);
+                change(
+                        player,
+                        new GeneticState(
+                                rolled.value(),
+                                Map.of(),
+                                Set.of(),
+                                of(player).sire(),
+                                Optional.of(String.join("+", raceIds))));
+                return rolled;
+            }
+        }
+    }
+
+    private synchronized Result<Genome> roll(List<String> raceIds, Map<String, String> choices) {
+        List<Race> parents = new java.util.ArrayList<>();
+        for (String raceId : raceIds) {
+            Race race = raceId == null ? null : races.get(raceId);
+            if (race == null) {
+                return Result.failure(Error.notFound(
+                        "Genetics.UnknownRace",
+                        Text.key("helixcore.refusal.genetics_unknown_race", "There is no race {race}.")
+                                .with("race", raceId)));
+            }
+            parents.add(race);
+        }
+        return parents.size() == 1
+                ? Genomes.roll(parents.getFirst(), choices, random)
+                : Genomes.mixed(parents, choices, random);
+    }
+
+    /**
+     * {@link #reset}, answering with one line to show the player.
+     */
+    public String repick(
+            PlayerId player,
+            List<String> raceIds,
+            Map<String, String> choices,
+            java.util.function.BooleanSupplier pay) {
+        Result<Genome> done = reset(player, raceIds, choices, pay);
+        if (!done.isSuccess()) {
+            return Refusals.said(player, done.error());
+        }
+        String names =
+                raceIds.stream().map(id -> races.get(id).name()).collect(java.util.stream.Collectors.joining(", "));
+        return Refusals.said(
+                player,
+                raceIds.size() == 1
+                        ? Text.key("helixcore.answer.of_race", "You are now of the race {name}.")
+                                .with("name", names)
+                        : Text.key("helixcore.answer.blood_of", "Your blood is of {names}.")
+                                .with("names", names));
+    }
+
     /**
      * As {@link #pick(PlayerId, String, Map)}, for a character of one race or of several.
      *

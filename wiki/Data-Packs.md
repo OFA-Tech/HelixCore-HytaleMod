@@ -241,6 +241,10 @@ the action is skipped, the need is not met, what is given gives nothing, and the
 
 ## Other fields
 
+- `"raceResets": [{"item": "My_Item"}]` makes an item a race reset. Holding it, `/hx-read` or the "Read scroll"
+  key opens the race page. Confirming a new race (the button twice) takes one item and replaces the race, the genes
+  and what they gave; level, skills, creatures, groups, items and the sire stay. HelixCore ships no such item, recipe
+  or drop: your server decides who gets one.
 - `leveling.xp` maps a signal to the experience one of it is worth. `growth` multiplies the experience needed
   by each level. An attribute's bonus to a trait is `base + perPoint * points`: use `base` 1 for traits that
   multiply, such as move speed.

@@ -142,6 +142,16 @@ public final class RacePick {
     private BiFunction<String, Map<String, String>, Preview> previews =
             (race, picked) -> new Preview(Map.of(), List.of(), false);
 
+    /** Makes this a race reset: what is lost is said, and Confirm has to be pressed twice. */
+    public RacePick resetting(net.ofatech.helixcore.application.Confirmations twice) {
+        this.twice = twice;
+        return this;
+    }
+
+    private net.ofatech.helixcore.application.Confirmations twice;
+    // Confirm was pressed once on this pick.
+    private boolean asked;
+
     /** @param previews what a race gives, asked by race id and the alleles picked so far */
     public RacePick showing(BiFunction<String, Map<String, String>, Preview> previews) {
         this.previews = previews;
@@ -193,9 +203,13 @@ public final class RacePick {
                     blood.isEmpty()
                             ? Refusals.said(
                                     player,
-                                    Text.key(
-                                            "helixcore.race.intro",
-                                            "Your race decides the DNA you start with. What you become after that is up to you."))
+                                    twice != null
+                                            ? Text.key(
+                                                    "helixcore.race.reset_intro",
+                                                    "Choosing a new race makes you lose your old race, genes and what they gave. Level, skills, creatures, groups and items stay. Closing this page changes nothing and keeps the item.")
+                                            : Text.key(
+                                                    "helixcore.race.intro",
+                                                    "Your race decides the DNA you start with. What you become after that is up to you."))
                             : Refusals.said(
                                     player,
                                     Text.key(
@@ -223,7 +237,20 @@ public final class RacePick {
             }
             words.append(' ')
                     .append(Refusals.said(
-                            player, Text.key("helixcore.race.forever", "This cannot be changed afterwards.")));
+                            player,
+                            twice == null
+                                    ? Text.key("helixcore.race.forever", "This cannot be changed afterwards.")
+                                    : Text.key(
+                                            "helixcore.race.reset_lose",
+                                            "You will lose your old race, genes and what they gave.")));
+            if (asked) {
+                words.append(' ')
+                        .append(Refusals.said(
+                                player,
+                                Text.key(
+                                        "helixcore.race.reset_again",
+                                        "Press the button again within 30 seconds to do it.")));
+            }
             List<Option> options = new ArrayList<>();
             options.add(new Option(
                     CONFIRM,
@@ -263,10 +290,15 @@ public final class RacePick {
                     .orElse(null);
         } else if (pending().isEmpty()) {
             if (id.equals(CONFIRM)) {
+                if (twice != null && !twice.confirmed(player, names(",") + new java.util.TreeMap<>(choices))) {
+                    asked = true;
+                    return Optional.empty();
+                }
                 List<String> ids = new ArrayList<>(blood.stream().map(Race::id).toList());
                 ids.add(race.id());
                 return Optional.of(new Done(ids, Map.copyOf(choices)));
             }
+            asked = false;
             if (id.equals(MORE) && blood.size() + 1 < most) {
                 blood.add(race);
                 race = null;

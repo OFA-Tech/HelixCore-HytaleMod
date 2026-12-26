@@ -244,3 +244,11 @@ All of this is built and none of it has been seen in a game.
 | 1 | With points in an attribute, as admin run `/hx-attribute-max <attribute>`, then `/hx-attribute-max <attribute> --trait=<one listed> --value=<a much bigger number>` (also try it from the Actions tab) | The first lists each trait and its value at the maximum; the second takes effect at once on everyone in the game, in proportion to their points |
 | 2 | Restart the server, join, then run it with `--value=default` | The set value survived the restart; `default` goes back to the pack's |
 
+## Race reset item
+
+| # | Do | Expect |
+|---|----|--------|
+| 1 | With a pack naming a `raceResets` item, hold it and run `/hx-read` (also press the "Read scroll" key), then close the page | The race page opens saying what is lost; the item is still in the bag and nothing changed |
+| 2 | Open it again, pick a race, press "Become" once, then again | The first press asks again; the second changes race and traits, takes exactly one item; level, skills, creatures, groups and bag stay; a slot holding a lost ability refuses to cast |
+| 3 | Open the page, drop the item, then confirm twice | "You no longer have the item" and nothing changes |
+

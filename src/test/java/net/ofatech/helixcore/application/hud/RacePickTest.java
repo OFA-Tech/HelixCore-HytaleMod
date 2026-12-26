@@ -22,6 +22,26 @@ class RacePickTest {
             .withDescription("Tall and old.");
 
     @Test
+    void aResetSaysWhatIsLostAndAsksTwice() {
+        var clock = java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC);
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(HUMAN, ELF))
+                .resetting(new net.ofatech.helixcore.application.Confirmations(clock));
+
+        assertThat(pick.view().info()).contains("lose your old race, genes").contains("keeps the item");
+        pick.click("demo:human");
+        assertThat(pick.view().info()).contains("lose your old race, genes").doesNotContain("again within 30 seconds");
+        assertThat(pick.click(RacePick.CONFIRM)).isEmpty();
+        assertThat(pick.view().info()).contains("again within 30 seconds");
+
+        pick.click(RacePick.BACK);
+        pick.click("demo:elf");
+        pick.click("short");
+        pick.click("silver");
+        assertThat(pick.click(RacePick.CONFIRM)).as("another pick asks again").isEmpty();
+        assertThat(pick.click(RacePick.CONFIRM)).isPresent();
+    }
+
+    @Test
     void aRaceWithNothingToChooseIsStillAskedForOnceMore() {
         RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(HUMAN, ELF));
 

@@ -1068,6 +1068,12 @@ public final class Main extends JavaPlugin {
         facts.items(carried::count);
         actions.onTakeItem((player, take) -> carried.take(player, take.itemId(), take.quantity()));
         command("hx-read", "Reads the scroll you are holding", null, java.util.List.of(), (player, args) -> {
+            var reset = genetics.useReset(player);
+            if (reset.isPresent()) {
+                return reset.get().isSuccess()
+                        ? Refusals.said(player, Text.key("helixcore.command.opening_races", "Opening the race picker"))
+                        : Refusals.said(player, reset.get().error());
+            }
             var read = abilities.read(player);
             return read.isSuccess()
                     ? Refusals.said(
@@ -1082,6 +1088,9 @@ public final class Main extends JavaPlugin {
                         .displayName("Read scroll")
                         .describedAs("Reads the scroll you are holding; /hx-read does the same.")
                         .onPress(player -> {
+                            if (genetics.useReset(player).isPresent()) {
+                                return;
+                            }
                             var read = abilities.read(player);
                             if (read.isSuccess()) {
                                 controlCore
@@ -1760,6 +1769,16 @@ public final class Main extends JavaPlugin {
         HytaleRacePicker picker = new HytaleRacePicker(
                 (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
         picker.mixing(genetics::mixing);
+        var resetTwice = new net.ofatech.helixcore.application.Confirmations(java.time.Clock.systemUTC());
+        HytaleItems resetItems = new HytaleItems(errors);
+        genetics.resets(
+                resetItems::held,
+                (player, item) -> resetItems.take(player, item, 1),
+                (player, pay) -> picker.openReset(
+                        player,
+                        genetics.races(),
+                        done -> genetics.repick(player, done.raceIds(), done.choices(), pay),
+                        resetTwice));
         picker.showing((race, picked) -> net.ofatech.helixcore.application.hud.RacePick.preview(
                 genetics.gifts(race, picked),
                 powers::combined,
@@ -3894,6 +3913,7 @@ public final class Main extends JavaPlugin {
         };
         JsonPacks packs = new JsonPacks(api);
         packs.scrolls(abilities::scroll);
+        packs.raceResets(genetics::raceResetItem);
         packs.discoveries(discovery -> discoveriesLater.get().register(discovery));
         packs.calendars(calendar::use);
         facts.seasons(world -> calendar.season(world, () -> {
