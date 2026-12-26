@@ -419,6 +419,9 @@ class GeneticsServiceTest {
                 new Race("demo:wolfkin", "Wolfkin", Map.of("demo:lycanthropy", new Race.Fixed("wolf", "wolf"))));
         var both = List.of("demo:human", "demo:wolfkin");
 
+        assertThat(genetics.assignMixed(BO, List.of("demo:human", "demo:nope"), Map.of())
+                        .isSuccess())
+                .isFalse();
         assertThat(genetics.assignMixed(ANA, List.of("demo:human", "demo:nope"), Map.of())
                         .error()
                         .code())
