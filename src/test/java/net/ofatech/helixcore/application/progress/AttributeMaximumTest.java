@@ -225,4 +225,18 @@ class AttributeMaximumTest {
                 .isTrue();
         gives(2);
     }
+
+    @Test
+    void theCommandTakesOutAValueKeptForAPackThatIsNotLoaded() {
+        file.add(new Maximum("gone:might", "demo:speed", 9));
+        LevelService levels = server();
+
+        assertThat(levels.maximumCommand("gone:might", "demo:speed", "default").isSuccess())
+                .isTrue();
+        assertThat(file).isEmpty();
+        assertThat(levels.maximumCommand("gone:might", "demo:speed", "default")
+                        .error()
+                        .code())
+                .isEqualTo("Levels.UnknownAttribute");
+    }
 }

@@ -166,6 +166,17 @@ public final class LevelService implements LevelsApi {
      * @return the lines to tell the admin
      */
     public Result<List<Text>> maximumCommand(String attributeId, String traitId, String value) {
+        // Before the lookup: a value kept for a pack that is not loaded can still be taken out.
+        boolean clears = !traitId.isEmpty() && value.equalsIgnoreCase("default");
+        if (clears && (attributeId == null || !attributes.containsKey(attributeId))) {
+            var cleared = clearMaximum(attributeId, traitId);
+            return cleared.isSuccess()
+                    ? Result.success(List.of(Text.key(
+                                    "helixcore.command.attribute_max_cleared",
+                                    "The value set for {attribute}, {trait}, was removed.")
+                            .with("attribute", attributeId, "trait", traitId)))
+                    : Result.failure(cleared.error());
+        }
         var listed = maximums(attributeId);
         if (!listed.isSuccess()) {
             return Result.failure(listed.error());

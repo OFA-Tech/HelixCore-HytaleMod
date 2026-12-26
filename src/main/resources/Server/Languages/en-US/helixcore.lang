@@ -1385,6 +1385,7 @@ refusal.cannot_protect = An adopted creature does not fight for you, so it canno
 refusal.creature_not_here = It is not out here to hear you.
 refusal.call_wait = You can call it again in {seconds} seconds.
 command.attribute_max_line = {trait}: {value} at {max} points
+command.attribute_max_cleared = The value set for {attribute}, {trait}, was removed.
 command.attribute_max_set = {name} at {max} points now gives {trait}: {value}.
 refusal.levels_both_or_neither = Give both --trait and --value, or neither.
 refusal.levels_unknown_trait = {name} does not raise {trait}.
