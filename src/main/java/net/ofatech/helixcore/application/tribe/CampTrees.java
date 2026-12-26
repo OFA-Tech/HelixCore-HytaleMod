@@ -54,6 +54,8 @@ public final class CampTrees implements CampWoods {
         private final List<Tree> trees = new ArrayList<>();
         private int[] tops;
         private boolean done;
+        // Something could not be read, so this look can tell nothing.
+        private boolean unknown;
         private int uses;
     }
 
@@ -144,6 +146,9 @@ public final class CampTrees implements CampWoods {
             left = tick.left;
             look.done = read(camp, columns, look);
             tick.left = left;
+            if (look.unknown) {
+                plots.remove(camp.id());
+            }
             if (!look.done) {
                 return Optional.empty();
             }
@@ -187,7 +192,8 @@ public final class CampTrees implements CampWoods {
             if (slice.scan == null) {
                 int x = camp.centre().x() + around.get(slice.next)[0];
                 int z = camp.centre().z() + around.get(slice.next)[1];
-                BlockSpot base = trunkAt(camp.centre().world(), x, z);
+                Columns.Column column = column(camp.centre().world(), x, z);
+                BlockSpot base = column == null ? null : trunkAt(camp.centre().world(), x, z, column);
                 if (base == null || known.contains(base)) {
                     slice.next++;
                     continue;
@@ -238,7 +244,7 @@ public final class CampTrees implements CampWoods {
                 : Optional.of(Optional.ofNullable(result.get().tree()).map(CampTrees::tree));
     }
 
-    // False while there is more of the plots to read.
+    // False while there is more of the plots to read, or when something there cannot be read.
     private boolean read(Camp camp, List<int[]> columns, Plots look) {
         while (look.slice.next < columns.size()) {
             if (left <= 0) {
@@ -247,7 +253,12 @@ public final class CampTrees implements CampWoods {
             if (look.slice.scan == null) {
                 int x = camp.centre().x() + columns.get(look.slice.next)[0];
                 int z = camp.centre().z() + columns.get(look.slice.next)[1];
-                BlockSpot base = trunkAt(camp.centre().world(), x, z);
+                Columns.Column column = column(camp.centre().world(), x, z);
+                if (column == null) {
+                    look.unknown = true;
+                    return false;
+                }
+                BlockSpot base = trunkAt(camp.centre().world(), x, z, column);
                 if (base == null || look.seen.contains(base)) {
                     look.slice.next++;
                     continue;
@@ -260,6 +271,10 @@ public final class CampTrees implements CampWoods {
             }
             look.slice.scan = null;
             look.slice.next++;
+            if (result.get().unknown()) {
+                look.unknown = true;
+                return false;
+            }
             TreeScan.Tree tree = result.get().tree();
             if (tree != null && !look.seen.contains(tree.base())) {
                 look.trees.add(tree(tree));
@@ -269,13 +284,15 @@ public final class CampTrees implements CampWoods {
         return true;
     }
 
-    // Null when no trunk stands on soil in that column, or it cannot be read.
-    private BlockSpot trunkAt(String world, int x, int z) {
+    // Null when it cannot be read.
+    private Columns.Column column(String world, int x, int z) {
         OptionalInt top = tops.top(world, x, z);
-        Columns.Column column = top.isEmpty() ? null : Columns.read(this::counted, world, x, z, top.getAsInt());
-        return column == null
-                        || !column.above().contains("_Trunk")
-                        || !column.soil().startsWith("Soil_")
+        return top.isEmpty() ? null : Columns.read(this::counted, world, x, z, top.getAsInt());
+    }
+
+    // Null when no trunk stands on soil in that column.
+    private static BlockSpot trunkAt(String world, int x, int z, Columns.Column column) {
+        return !column.above().contains("_Trunk") || !column.soil().startsWith("Soil_")
                 ? null
                 : new BlockSpot(world, x, column.ground() + 1, z);
     }

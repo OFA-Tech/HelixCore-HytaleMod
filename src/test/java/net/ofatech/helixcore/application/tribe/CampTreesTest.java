@@ -27,6 +27,7 @@ class CampTreesTest {
     private final Map<BlockSpot, TreeScan.Block> world = new HashMap<>();
     private final Set<BlockSpot> claimed = new HashSet<>();
     private final Set<String> unloaded = new HashSet<>();
+    private final Set<BlockSpot> unreadable = new HashSet<>();
     private boolean claimsUnreadable;
     private int radius = 24;
     private int reads;
@@ -36,7 +37,7 @@ class CampTreesTest {
     private final CampTrees trees = new CampTrees(
             spot -> {
                 reads++;
-                return unloaded.contains(column(spot.x(), spot.z())) ? null : at(spot);
+                return unloaded.contains(column(spot.x(), spot.z())) || unreadable.contains(spot) ? null : at(spot);
             },
             (name, x, z) -> unloaded.contains(column(x, z)) ? OptionalInt.empty() : OptionalInt.of(top(x, z)),
             TreeKind.standard(),
@@ -139,6 +140,29 @@ class CampTreesTest {
         assertThat(onPlots()).isEmpty();
         assertThat(over(100, () -> trees.find(camp))).isEmpty();
         claimsUnreadable = false;
+        assertThat(onPlots().orElseThrow()).hasSize(1);
+    }
+
+    @Test
+    void aPlotColumnThatCannotBeReadIsNotTakenForOneWithoutATree() {
+        BlockSpot base = oak(7, 0);
+        unreadable.add(base);
+
+        assertThat(onPlots()).isEmpty();
+        unreadable.clear();
+        assertThat(onPlots().orElseThrow()).hasSize(1);
+    }
+
+    @Test
+    void aPlotTreeThatCannotBeReadWholeIsNotTakenForNone() {
+        // The last column of the plot, with a leaf past it that only the tree check reads.
+        int edge =
+                CENTRE.x() + Surveyor.plots().stream().mapToInt(c -> c[0]).max().orElseThrow();
+        oak(edge, 0);
+        unreadable.add(new BlockSpot("default", edge + 1, 4, 0));
+
+        assertThat(onPlots()).isEmpty();
+        unreadable.clear();
         assertThat(onPlots().orElseThrow()).hasSize(1);
     }
 
