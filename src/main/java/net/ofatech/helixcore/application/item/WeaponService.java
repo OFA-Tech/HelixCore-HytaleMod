@@ -80,8 +80,9 @@ public final class WeaponService implements WeaponsApi {
     /**
      * @return every registered weapon, in id order
      */
+    @Override
     public Collection<Weapon> registered() {
-        return weapons.values();
+        return List.copyOf(weapons.values());
     }
 
     /** Called for every signal fired: the weapons the player wields gain the experience it is worth. */
@@ -108,6 +109,7 @@ public final class WeaponService implements WeaponsApi {
      *
      * @return its experience afterwards; zero if there is no such weapon
      */
+    @Override
     public synchronized long grow(PlayerId player, String weaponId, long xp) {
         if (!weapons.containsKey(weaponId)) {
             return 0;

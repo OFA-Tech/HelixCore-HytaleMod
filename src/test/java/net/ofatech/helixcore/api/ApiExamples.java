@@ -559,4 +559,45 @@ final class ApiExamples {
             return false;
         }
     }
+
+    static void constructs(HelixCoreApi api, PlayerId player) {
+        // example: constructs
+        var saved = api.constructs().save(player, "Hammer", 3);
+        api.constructs().choose(player, "Hammer");
+        var kept = api.constructs().of(player);
+        api.constructs().delete(player, "Hammer");
+        // end
+    }
+
+    static void tracking(HelixCoreApi api, PlayerId player) {
+        // example: tracking
+        var tracked = api.tracking().track(player, "demo:hunt");
+        // end
+    }
+
+    static void byHand(HelixCoreApi api, PlayerId player) {
+        // example: byHand
+        api.weapons().grow(player, "demo:blade", 100);
+        var read = api.abilities().read(player);
+        api.abilities().refresh(player);
+        var selected = api.groups().select(player, "g1");
+        // end
+    }
+
+    static void registries(HelixCoreApi api) {
+        // example: registries
+        var abilities = api.abilities().registered();
+        var quests = api.progress().registeredQuests();
+        var trees = api.progress().trees();
+        var races = api.genetics().races();
+        var options = api.choices().registered();
+        var powers = api.uniques().registered();
+        var places = api.travel().registered();
+        var forms = api.forms().registered();
+        var energies = api.energies().registered();
+        var weapons = api.weapons().registered();
+        var standings = api.standings().registered();
+        var drills = api.training().drills();
+        // end
+    }
 }

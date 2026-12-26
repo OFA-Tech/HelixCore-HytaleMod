@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.progress;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -100,10 +101,11 @@ public final class TravelService implements TravelApi {
     /**
      * @return every registered place, in id order
      */
+    @Override
     public Collection<Waypoint> registered() {
         TreeMap<String, Waypoint> all = new TreeMap<>(waypoints.all());
         owned.get().forEach(place -> all.putIfAbsent(place.place().id(), place.place()));
-        return all.values();
+        return List.copyOf(all.values());
     }
 
     /**

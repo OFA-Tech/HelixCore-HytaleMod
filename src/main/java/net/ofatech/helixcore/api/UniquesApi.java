@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.List;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -47,4 +48,12 @@ public interface UniquesApi {
      * @return who holds the power now
      */
     Optional<PlayerId> holder(String uniqueId);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * whether anyone can claim one is not said here.
+     *
+     * @return every registered one-holder power
+     */
+    List<Unique> registered();
 }

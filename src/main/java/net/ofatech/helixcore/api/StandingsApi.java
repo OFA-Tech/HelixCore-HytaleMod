@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Collection;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -63,4 +64,12 @@ public interface StandingsApi {
      * @return the named range the player's value is in
      */
     Optional<Standing.Rank> rank(PlayerId player, String standingId);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * standings a player has no points in are in it.
+     *
+     * @return every registered standing
+     */
+    Collection<Standing> registered();
 }

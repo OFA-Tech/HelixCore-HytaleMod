@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.List;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.progress.Drill;
@@ -38,4 +39,12 @@ public interface TrainingApi {
      * @return false if there is no such drill
      */
     boolean open(PlayerId player, String drillId);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * whether a player may train one is not said here.
+     *
+     * @return every registered drill
+     */
+    List<Drill> drills();
 }

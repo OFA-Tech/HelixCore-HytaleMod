@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Collection;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
@@ -45,4 +46,12 @@ public interface TravelApi {
      *     {@code Travel.Fee} or {@code Travel.Failed}
      */
     Result<Waypoint> travel(PlayerId player, String waypointId);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * places a player has not found, and places that belong to other players, are in it.
+     *
+     * @return every registered place, by id
+     */
+    Collection<Waypoint> registered();
 }

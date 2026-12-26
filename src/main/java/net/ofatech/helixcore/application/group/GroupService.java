@@ -1638,6 +1638,7 @@ public final class GroupService implements GroupsApi {
      *
      * @return the group, or {@code Group.NotMember}
      */
+    @Override
     public synchronized Result<Group> select(PlayerId player, String groupId) {
         if (!isIn(player, groupId)) {
             return Result.failure(notIn());

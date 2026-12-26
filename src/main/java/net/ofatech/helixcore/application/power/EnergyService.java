@@ -61,8 +61,9 @@ public final class EnergyService implements Energy, EnergiesApi {
                 modId, priority, Guard.notNull(resource, "resource").id(), resource);
     }
 
+    @Override
     public Collection<Resource> registered() {
-        return resources.values();
+        return List.copyOf(resources.values());
     }
 
     @Override

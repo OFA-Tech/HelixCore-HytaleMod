@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -127,5 +128,20 @@ class ConstructServiceTest {
 
         assertThat(session.act(delete).notice()).contains("again");
         assertThat(saved.get(ANA).saved()).hasSize(1);
+    }
+
+    @Test
+    void anotherModSavesChoosesListsAndDeletes() {
+        net.ofatech.helixcore.api.ConstructsApi api = designs;
+        standing = List.of(new Blueprint.Cell(1, 0, 0));
+
+        assertThat(api.save(ANA, "Wall", 3).isSuccess()).isTrue();
+        api.save(ANA, "Gate", 3);
+        assertThat(api.choose(ANA, "wall").value().name()).isEqualTo("Wall");
+        assertThat(api.of(ANA).chosen()).isEqualTo("Wall");
+        assertThat(api.delete(ANA, "Gate").value().name()).isEqualTo("Gate");
+        assertThat(api.of(ANA).saved()).extracting(Blueprint::name).containsExactly("Wall");
+        assertThatThrownBy(() -> api.of(ANA).saved().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(api.delete(ANA, "Gate").error().code()).isEqualTo("Constructs.Unknown");
     }
 }

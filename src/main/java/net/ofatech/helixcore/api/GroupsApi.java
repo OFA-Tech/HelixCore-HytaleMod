@@ -490,4 +490,11 @@ public interface GroupsApi {
      * @return its level, from 1
      */
     int level(Group group);
+
+    /**
+     * Chooses which of the player's groups their group commands act on, as {@code /hx-group-select} does.
+     *
+     * @return the group, or {@code Group.NotMember}
+     */
+    Result<Group> select(PlayerId player, String groupId);
 }

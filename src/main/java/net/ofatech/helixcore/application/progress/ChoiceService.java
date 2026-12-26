@@ -51,8 +51,9 @@ public final class ChoiceService implements ChoicesApi {
         return choices.put(modId, priority, Guard.notNull(choice, "choice").id(), choice);
     }
 
+    @Override
     public Collection<Choice> registered() {
-        return choices.values();
+        return List.copyOf(choices.values());
     }
 
     @Override

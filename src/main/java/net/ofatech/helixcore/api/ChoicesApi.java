@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Collection;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
@@ -70,4 +71,12 @@ public interface ChoicesApi {
      * @return what they unlocked and what they chose in each group
      */
     Choice.State of(PlayerId player);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * options a player has not unlocked are in it.
+     *
+     * @return every registered option
+     */
+    Collection<Choice> registered();
 }

@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.progress;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,8 +50,9 @@ public final class StandingService implements StandingsApi {
     /**
      * @return every registered standing, in id order
      */
+    @Override
     public Collection<Standing> registered() {
-        return standings.values();
+        return List.copyOf(standings.values());
     }
 
     @Override

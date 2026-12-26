@@ -9,6 +9,9 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.TrackingApi;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
@@ -16,7 +19,7 @@ import net.ofatech.helixcore.domain.ports.StateStore;
  * The goal each player keeps on screen. {@link #tick} follows it, so that whatever changes it (a count, a claim, a
  * pack taken away, a contract ending) reaches the box without each of those having to say so.
  */
-public final class Tracker {
+public final class Tracker implements TrackingApi {
 
     private final Goals goals;
     private final GoalBox box;
@@ -38,30 +41,36 @@ public final class Tracker {
 
     /** The player's own press. */
     public synchronized String press(PlayerId player, String goalId) {
+        return said(player, show(player, goalId));
+    }
+
+    private synchronized Result<String> show(PlayerId player, String goalId) {
         Optional<Goal> goal = goals.find(player, goalId);
         if (goal.isEmpty()) {
-            return gone(player);
+            return Result.failure(gone());
         }
         String title = goal.get().title();
         try {
             box.show(player, goal.get());
         } catch (RuntimeException | LinkageError e) {
             errors.accept("ControlCore refused to track " + goalId, e);
-            return Refusals.said(
-                    player,
+            return Result.failure(Error.conflict(
+                    "Goals.Refused",
                     Text.key("helixcore.goal.refused", "{name} could not be put on your screen.")
-                            .with("name", title));
+                            .with("name", title)));
         }
         shown.put(player, goalId);
         saved.save(player, new TrackedGoal(goalId));
-        return Refusals.said(
-                player,
-                Text.key("helixcore.goal.tracked", "{name} is on your screen. The Home tab stops it.")
-                        .with("name", title));
+        return Result.success(title);
     }
 
     /** For the command: a goal by its id, a quest's id, or its name. */
     public String command(PlayerId player, String wanted) {
+        return said(player, track(player, wanted));
+    }
+
+    @Override
+    public Result<String> track(PlayerId player, String wanted) {
         List<Goal> mine = goals.of(player);
         List<Goal> found = mine.stream()
                 .filter(goal -> goal.id().equals(wanted) || goal.id().equals(Goals.QUEST + wanted))
@@ -72,16 +81,27 @@ public final class Tracker {
                     .toList();
         }
         if (found.size() > 1) {
-            return Refusals.said(
-                    player,
+            return Result.failure(Error.conflict(
+                    "Goals.Several",
                     Text.key("helixcore.goal.several", "More than one is called {name}. Use an id instead: {ids}.")
                             .with(
                                     "name",
                                     wanted,
                                     "ids",
-                                    found.stream().map(Goal::id).collect(Collectors.joining(", "))));
+                                    found.stream().map(Goal::id).collect(Collectors.joining(", ")))));
         }
-        return found.isEmpty() ? gone(player) : press(player, found.get(0).id());
+        return found.isEmpty()
+                ? Result.failure(gone())
+                : show(player, found.get(0).id());
+    }
+
+    private String said(PlayerId player, Result<String> done) {
+        return done.isSuccess()
+                ? Refusals.said(
+                        player,
+                        Text.key("helixcore.goal.tracked", "{name} is on your screen. The Home tab stops it.")
+                                .with("name", done.value()))
+                : Refusals.said(player, done.error());
     }
 
     /** What the command can be given: names, and ids where two have the same name. */
@@ -143,7 +163,7 @@ public final class Tracker {
         saved.save(player, TrackedGoal.NONE);
     }
 
-    private String gone(PlayerId player) {
-        return Refusals.said(player, Text.key("helixcore.goal.gone", "There is nothing like that to track."));
+    private static Error gone() {
+        return Error.notFound("Goals.Gone", Text.key("helixcore.goal.gone", "There is nothing like that to track."));
     }
 }

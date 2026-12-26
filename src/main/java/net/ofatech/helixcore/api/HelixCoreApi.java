@@ -227,6 +227,16 @@ public interface HelixCoreApi {
     BestiaryApi bestiary();
 
     /**
+     * @return the shapes players save and build
+     */
+    ConstructsApi constructs();
+
+    /**
+     * @return the quest or contract a player keeps on their screen
+     */
+    TrackingApi tracking();
+
+    /**
      * @return loading content written as JSON
      */
     PacksApi packs();

@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -183,4 +184,25 @@ public interface AbilitiesApi {
      * @return the player's granted abilities, their state and their slots
      */
     PlayerAbilities of(PlayerId player);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * abilities a player does not own or has not discovered are in it.
+     *
+     * @return every registered ability, by id
+     */
+    List<Ability> registered();
+
+    /**
+     * Reads the scroll the player is holding, as {@code /hx-read} does: the scroll is used up and its ability
+     * cast once.
+     *
+     * @return the ability, or why not, such as {@code Scrolls.None}
+     */
+    Result<Ability> read(PlayerId player);
+
+    /**
+     * Ends a player's cooldowns and daily limits, as {@code /hx-refresh} does. No right is asked for.
+     */
+    void refresh(PlayerId player);
 }

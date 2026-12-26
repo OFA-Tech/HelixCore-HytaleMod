@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.api;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -60,4 +61,12 @@ public interface FormsApi {
      * @return how long their form still holds; empty if they are in none or it holds until left
      */
     Optional<Duration> remaining(PlayerId player);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * forms a player cannot enter are in it.
+     *
+     * @return every registered form, by id
+     */
+    List<Form> registered();
 }

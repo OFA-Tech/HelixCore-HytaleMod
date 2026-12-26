@@ -50,6 +50,7 @@ public final class UniqueService implements UniquesApi {
         return uniques.put(modId, priority, unique.id(), unique);
     }
 
+    @Override
     public synchronized List<Unique> registered() {
         return List.copyOf(uniques.values());
     }

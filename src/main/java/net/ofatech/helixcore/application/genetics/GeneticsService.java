@@ -117,6 +117,7 @@ public final class GeneticsService implements GeneticsApi {
         triggers.add(Guard.notNull(trigger, "trigger"));
     }
 
+    @Override
     public List<Race> races() {
         return races.values().stream()
                 .sorted((a, b) -> a.name().compareTo(b.name()))

@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Collection;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
@@ -72,4 +73,20 @@ public interface WeaponsApi {
      * @return the experience and unlocked stages of the player's weapons
      */
     Weapon.State of(PlayerId player);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * stages a player has not unlocked are in it.
+     *
+     * @return every registered weapon
+     */
+    Collection<Weapon> registered();
+
+    /**
+     * Gives one of a player's weapons experience, as {@code /hx-weapon-xp} does. No right is asked for.
+     *
+     * @param xp how much; less than zero takes away, never below zero
+     * @return its experience afterwards; zero if there is no such weapon
+     */
+    long grow(PlayerId player, String weaponId, long xp);
 }

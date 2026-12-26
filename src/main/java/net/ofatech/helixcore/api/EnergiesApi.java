@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Collection;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.power.Resource;
@@ -46,4 +47,12 @@ public interface EnergiesApi {
      * @param amount how much to add
      */
     void add(PlayerId player, String resourceId, double amount);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * energies a player does not have are in it.
+     *
+     * @return every registered energy
+     */
+    Collection<Resource> registered();
 }

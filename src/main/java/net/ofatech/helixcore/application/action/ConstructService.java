@@ -9,6 +9,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.ConstructsApi;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.ports.ConstructWorld;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -17,7 +18,7 @@ import net.ofatech.helixcore.domain.ports.StateStore;
  * Keeps the constructs players designed. A player builds something out of any blocks, saves its shape as a
  * blueprint, chooses one, and their construct power rebuilds it out of the power's own block.
  */
-public final class ConstructService {
+public final class ConstructService implements ConstructsApi {
 
     private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N} _-]{1,32}");
 
@@ -38,6 +39,7 @@ public final class ConstructService {
      * @return the blueprint, or {@code Constructs.BadName}, {@code Constructs.BadSize}, {@code Constructs.Empty},
      *     {@code Constructs.TooLarge} or {@code Constructs.Full}
      */
+    @Override
     public Result<Blueprint> save(PlayerId player, String name, int size) {
         if (name == null || !NAME.matcher(name).matches()) {
             return Result.failure(Error.validation(
@@ -91,6 +93,7 @@ public final class ConstructService {
      * @return the blueprint that is now the one the player's construct power builds, or
      *     {@code Constructs.Unknown}
      */
+    @Override
     public synchronized Result<Blueprint> choose(PlayerId player, String name) {
         return of(player)
                 .find(name)
@@ -104,6 +107,7 @@ public final class ConstructService {
     /**
      * @return the blueprint that was deleted, or {@code Constructs.Unknown}
      */
+    @Override
     public synchronized Result<Blueprint> delete(PlayerId player, String name) {
         return of(player)
                 .find(name)
@@ -135,6 +139,7 @@ public final class ConstructService {
                                 "You have not chosen a construct; save or choose one first."))));
     }
 
+    @Override
     public Blueprint.State of(PlayerId player) {
         return states.computeIfAbsent(player, store::load);
     }

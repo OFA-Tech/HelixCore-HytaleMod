@@ -185,6 +185,7 @@ public final class AbilityService implements AbilitiesApi {
      *
      * @return the ability it held, or {@code Scrolls.None} if they hold no scroll
      */
+    @Override
     public Result<Ability> read(PlayerId player) {
         String held = inventory.held(player).orElse("");
         String abilityId = scrolls.get(held.toLowerCase(java.util.Locale.ROOT));
@@ -949,6 +950,7 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     /** Ends every cooldown and daily count of a player's abilities, for testing. */
+    @Override
     public void refresh(PlayerId player) {
         var done = onSession(player, (session, after) -> {
             PlayerAbilities next = session.saved;
@@ -978,6 +980,7 @@ public final class AbilityService implements AbilitiesApi {
         }
     }
 
+    @Override
     public List<Ability> registered() {
         return abilities.values().stream()
                 .sorted((a, b) -> a.id().compareTo(b.id()))

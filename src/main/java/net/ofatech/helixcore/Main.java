@@ -3551,6 +3551,16 @@ public final class Main extends JavaPlugin {
         var calendar = new net.ofatech.helixcore.application.world.CalendarService();
         HelixCoreApi api = new HelixCoreApi() {
             @Override
+            public net.ofatech.helixcore.api.ConstructsApi constructs() {
+                return designs;
+            }
+
+            @Override
+            public net.ofatech.helixcore.api.TrackingApi tracking() {
+                return tracker;
+            }
+
+            @Override
             public net.ofatech.helixcore.api.CalendarApi calendar() {
                 return calendar;
             }

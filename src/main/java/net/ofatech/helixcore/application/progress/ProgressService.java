@@ -209,12 +209,14 @@ public final class ProgressService implements ProgressApi {
         return quests.put(modId, priority, Guard.notNull(quest, "quest").id(), quest);
     }
 
+    @Override
     public Collection<SkillTree> trees() {
-        return trees.values();
+        return List.copyOf(trees.values());
     }
 
+    @Override
     public Collection<Quest> registeredQuests() {
-        return quests.values();
+        return List.copyOf(quests.values());
     }
 
     /**

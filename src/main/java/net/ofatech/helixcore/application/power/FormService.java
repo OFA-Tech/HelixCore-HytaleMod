@@ -85,6 +85,7 @@ public final class FormService implements FormsApi {
         return forms.put(modId, priority, Guard.notNull(form, "form").id(), form);
     }
 
+    @Override
     public List<Form> registered() {
         return forms.values().stream()
                 .sorted((a, b) -> a.id().compareTo(b.id()))

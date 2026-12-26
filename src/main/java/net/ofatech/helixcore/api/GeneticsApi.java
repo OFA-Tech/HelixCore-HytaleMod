@@ -207,4 +207,12 @@ public interface GeneticsApi {
      * @return the genes the player may be shown: the carried ones that are not dormant, plus revealed ones
      */
     Set<String> visibleGenes(PlayerId player);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * races a player cannot pick are in it.
+     *
+     * @return every registered race, by name
+     */
+    List<Race> races();
 }

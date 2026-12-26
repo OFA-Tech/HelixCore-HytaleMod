@@ -35,6 +35,8 @@
 - Other players and their creatures hurt your summons and adopted creatures only where PvP is on and the group rules
   allow the fight.
 - Mods can ask who answers for a creature, a player or a group, with `api.individuals().answererOf(entity)`.
+- Mods can give weapon experience, read the held scroll, end cooldowns, select a group, track a goal, work with
+  saved constructs (`api.constructs()`, `api.tracking()`) and list everything registered.
 - Admins can list and release the named and adopted creatures of players who are not online.
 - Every command that cannot be undone (kick, exile, hand-over, skill reset, revoke, ending a war, contract or rival
   and the like) now says what it would do and acts on the second use. So do changing race, taking a child's or

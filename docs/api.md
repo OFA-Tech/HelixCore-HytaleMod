@@ -287,6 +287,61 @@ var who = api.individuals().answererOf(entity);
 var leaveIt = api.individuals().keeps(entity);
 ```
 
+## Constructs (`api.constructs()`)
+
+The shapes players save and build. The calls are the ones behind `/hx-construct-save`, `-choose` and `-delete`, with
+the same limits and refusals. The commands ask before they replace or delete a saved construct; these calls do not.
+`save` reads the world, so the player has to be in one.
+
+```java
+var saved = api.constructs().save(player, "Hammer", 3);
+api.constructs().choose(player, "Hammer");
+var kept = api.constructs().of(player);
+api.constructs().delete(player, "Hammer");
+```
+
+## The tracked goal (`api.tracking()`)
+
+`track` puts a quest or contract of an online player on their screen, as `/hx-track` does. It takes the goal's id, a
+quest's id or its name.
+
+```java
+var tracked = api.tracking().track(player, "demo:hunt");
+```
+
+## What an admin command can do
+
+Experience for a weapon (`/hx-weapon-xp`), the held scroll (`/hx-read`), ending cooldowns and daily limits
+(`/hx-refresh`) and the group a player's commands act on (`/hx-group-select`). No right is asked for: your mod
+decides who may call them.
+
+```java
+api.weapons().grow(player, "demo:blade", 100);
+var read = api.abilities().read(player);
+api.abilities().refresh(player);
+var selected = api.groups().select(player, "g1");
+```
+
+## Everything registered
+
+Read-only copies of the full registries. They are not what a player may see: secret nodes, quests that cannot be
+started yet and places not yet found, other players' places included, are all in them.
+
+```java
+var abilities = api.abilities().registered();
+var quests = api.progress().registeredQuests();
+var trees = api.progress().trees();
+var races = api.genetics().races();
+var options = api.choices().registered();
+var powers = api.uniques().registered();
+var places = api.travel().registered();
+var forms = api.forms().registered();
+var energies = api.energies().registered();
+var weapons = api.weapons().registered();
+var standings = api.standings().registered();
+var drills = api.training().drills();
+```
+
 ## Spells of one's own (`api.spells()`)
 
 `elements(player)` and `shapes(player)` are the parts the player has learnt, `strongest(player)` how strong a spell they can

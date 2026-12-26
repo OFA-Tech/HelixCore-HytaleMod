@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.api;
 
+import java.util.Collection;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
@@ -141,4 +142,20 @@ public interface ProgressApi {
     Result<Quest> claim(PlayerId player, String questId);
 
     Quest.State quests(PlayerId player);
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * quests a player cannot start yet are in it.
+     *
+     * @return every registered quest
+     */
+    Collection<Quest> registeredQuests();
+
+    /**
+     * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:
+     * secret and locked nodes are in it.
+     *
+     * @return every registered skill tree
+     */
+    Collection<SkillTree> trees();
 }

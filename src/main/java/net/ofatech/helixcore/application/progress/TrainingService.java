@@ -49,6 +49,7 @@ public final class TrainingService implements TrainingApi {
         return drills.put(modId, priority, drill.id(), drill);
     }
 
+    @Override
     public List<Drill> drills() {
         synchronized (drills) {
             return List.copyOf(drills.values());

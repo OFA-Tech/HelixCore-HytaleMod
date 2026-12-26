@@ -243,4 +243,18 @@ class TrackerTest {
         assertThat(goals.find(ANA, "contract:" + world.ana + ":" + signed.id())).isPresent();
         assertThat(goals.of(ANA)).isEmpty();
     }
+
+    @Test
+    void anotherModTracksAGoalAndIsToldWhyNot() {
+        started();
+        net.ofatech.helixcore.api.TrackingApi api = tracker;
+
+        assertThat(api.track(ANA, "no such goal").error().code()).isEqualTo("Goals.Gone");
+        box.refuses = true;
+        assertThat(api.track(ANA, "Hunt").error().code()).isEqualTo("Goals.Refused");
+        box.refuses = false;
+        assertThat(api.track(ANA, "Hunt").value()).isEqualTo("Hunt");
+        assertThat(box.line(ANA)).isEqualTo("Fed 0/2");
+        assertThat(saved.get(ANA)).isEqualTo(new TrackedGoal(QUEST));
+    }
 }
