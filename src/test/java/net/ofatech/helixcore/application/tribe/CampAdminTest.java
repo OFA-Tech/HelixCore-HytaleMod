@@ -254,9 +254,8 @@ class CampAdminTest {
         Camp camp = admin.remove(camp()).orElseThrow();
         cannotDeleteMembers = true;
 
-        camp = admin.clearUp(camp, 16).orElseThrow();
-
-        assertThat(camp.members()).hasSize(1);
+        assertThat(admin.clearUp(camp, 16))
+                .hasValueSatisfying(left -> assertThat(left.members()).hasSize(1));
         assertThat(files).containsKey(camp.id());
     }
 
