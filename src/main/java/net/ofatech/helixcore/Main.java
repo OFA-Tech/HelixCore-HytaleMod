@@ -365,7 +365,10 @@ public final class Main extends JavaPlugin {
         campScreen =
                 new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard());
         campCommands(campScreen);
-        campCard = controlCore.hub().home().register("helixcore", 0, campCard(campScreen, places));
+        campCard = controlCore
+                .hub()
+                .home()
+                .register("helixcore", 0, net.ofatech.helixcore.application.tribe.CampHomeCard.of(campScreen, places));
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -4211,25 +4214,6 @@ public final class Main extends JavaPlugin {
     private net.ofatech.helixcore.application.tribe.CampCommands campScreen;
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
-
-    // The camp the player stands in, on the Home page.
-    private static net.ofatech.controlcore.domain.model.hub.HomeCard campCard(
-            net.ofatech.helixcore.application.tribe.CampCommands camps,
-            net.ofatech.helixcore.domain.ports.Places places) {
-        java.util.function.Function<
-                        PlayerId, java.util.Optional<net.ofatech.helixcore.application.tribe.CampCommands.Here>>
-                here = player ->
-                        places.where(player).flatMap(spot -> camps.here(player, spot.world(), spot.x(), spot.z()));
-        return net.ofatech.controlcore.domain.model.hub.HomeCard.of(
-                        "helixcore:tribe-camp",
-                        player -> here.apply(player)
-                                .map(camp -> net.ofatech.controlcore.domain.model.hub.HubElement.Card.of(
-                                        "helixcore:tribe-camp",
-                                        net.ofatech.controlcore.domain.model.text.Text.of(camp.title()),
-                                        net.ofatech.controlcore.domain.model.text.Text.of(camp.body())))
-                                .orElseThrow())
-                .onlyFor(player -> here.apply(player).isPresent());
-    }
 
     private void campCommands(net.ofatech.helixcore.application.tribe.CampCommands tribes) {
         tribes.words(HytalePlayers::words);

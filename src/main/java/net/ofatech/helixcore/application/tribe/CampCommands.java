@@ -63,6 +63,13 @@ public final class CampCommands {
                 .map(camp -> here(player, camp));
     }
 
+    /** For a card let through just before the camp ended or the player left. */
+    Here left(PlayerId player) {
+        return new Here(
+                say(player, Text.key("helixcore.tribe.here_gone_title", "Camp")),
+                say(player, Text.key("helixcore.tribe.here_gone", "You are no longer in a camp.")));
+    }
+
     private Here here(PlayerId player, Camp camp) {
         List<Seat> seats = row(player, camp).members();
         String store = camp.store().isEmpty()

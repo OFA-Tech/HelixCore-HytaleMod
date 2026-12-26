@@ -1282,3 +1282,5 @@ tribe.store_empty = empty
 tribe.here = Members: {members}. Store: {store}. Huts: {huts} built.
 tribe.here_building = Building: layer {layer} of {layers}.
 tribe.here_title = {kind} camp
+tribe.here_gone_title = Camp
+tribe.here_gone = You are no longer in a camp.

@@ -16,9 +16,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.controlcore.domain.model.hub.HomeCard;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Page;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
@@ -30,8 +32,10 @@ import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
+import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.CampWoods;
+import net.ofatech.helixcore.domain.ports.Places;
 import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 import org.junit.jupiter.api.Test;
@@ -976,5 +980,30 @@ class CampDriverTest {
                         .body())
                 .isEqualTo("Members: 1 Chief, 2 Worker. Store: 12 Wood Oak Trunk. "
                         + "Huts: 1 built. Building: layer 2 of 4.");
+    }
+
+    @Test
+    void theHomeCardStaysQuietWhenTheCampIsGoneBetweenItsTwoLooks() {
+        files.put(camp.id(), camp);
+        BlockSpot centre = camp.centre();
+        Home.Spot inside = new Home.Spot(centre.world(), centre.x(), centre.y(), centre.z());
+        AtomicReference<Home.Spot> at = new AtomicReference<>(inside);
+        HomeCard card = CampHomeCard.of(commands(), new Places() {
+            @Override
+            public Optional<Home.Spot> where(PlayerId player) {
+                return Optional.of(at.get());
+            }
+
+            @Override
+            public void move(PlayerId player, Home.Spot to) {}
+        });
+
+        assertThat(card.visibleTo().test(ADMIN)).isTrue();
+        assertThat(card.card().apply(ADMIN).title().fallbackText()).isEqualTo("Trork camp");
+        at.set(new Home.Spot(centre.world(), centre.x() + 100, centre.y(), centre.z()));
+
+        assertThat(card.visibleTo().test(ADMIN)).isFalse();
+        assertThatCode(() -> card.card().apply(ADMIN)).doesNotThrowAnyException();
+        assertThat(card.card().apply(ADMIN).body().fallbackText()).isEqualTo("You are no longer in a camp.");
     }
 }

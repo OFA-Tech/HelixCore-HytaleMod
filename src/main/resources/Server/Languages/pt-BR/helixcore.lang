@@ -1282,3 +1282,5 @@ tribe.store_empty = vazio
 tribe.here = Membros: {members}. Estoque: {store}. Cabanas prontas: {huts}.
 tribe.here_building = Em obra: camada {layer} de {layers}.
 tribe.here_title = Acampamento {kind}
+tribe.here_gone_title = Acampamento
+tribe.here_gone = Você não está mais em um acampamento.
