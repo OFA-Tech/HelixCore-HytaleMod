@@ -48,6 +48,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-quests` | Shows the quests and your progress |
 | `/hx-quest-start <quest>` | Starts a quest |
 | `/hx-quest-claim <quest>` | Claims a finished quest |
+| `/hx-track <goal>` | Keeps a quest under way, or a running contract of your group, on your screen. Give its name or id |
 | `/hx-shop` | Shows what the shop sells |
 | `/hx-shop-buy <offer>` | Buys something from the shop |
 

@@ -17,7 +17,7 @@
         "Hytale:EntityModule": "*",
         "Hytale:NPC": "*",
         "Hytale:EncounterManager": "*",
-        "OFATech:ControlCore": ">=0.27.0"
+        "OFATech:ControlCore": ">=0.29.0"
     },
     "OptionalDependencies": {
         

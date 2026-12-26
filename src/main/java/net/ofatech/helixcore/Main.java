@@ -216,7 +216,7 @@ import net.ofatech.helixcore.infrastructure.platforms.multiversaltale.Multiversa
 /** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
 public final class Main extends JavaPlugin {
 
-    private static final String CONTROLCORE_API = "2.11.0";
+    private static final String CONTROLCORE_API = "2.13.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
     private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
@@ -419,7 +419,7 @@ public final class Main extends JavaPlugin {
             getLogger()
                     .at(Level.SEVERE)
                     .log("HelixCore is off: it needs ControlCore API " + CONTROLCORE_API
-                            + " (ControlCore 0.27.0 or later), this server has " + controlCore.apiVersion() + ".");
+                            + " (ControlCore 0.28.0 or later), this server has " + controlCore.apiVersion() + ".");
             return;
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
@@ -3107,6 +3107,37 @@ public final class Main extends JavaPlugin {
                                 player,
                                 Text.key("helixcore.command.no_drill", "There is no drill {name}.")
                                         .with("name", args.get(0))));
+        net.ofatech.helixcore.application.tracking.Tracker tracker =
+                new net.ofatech.helixcore.application.tracking.Tracker(
+                        new net.ofatech.helixcore.application.tracking.Goals(
+                                progress,
+                                contractWords,
+                                groups::selectedId,
+                                (player, groupId) -> groups.all(player).stream()
+                                        .anyMatch(one -> one.id().equals(groupId))),
+                        new net.ofatech.helixcore.application.tracking.ControlCoreGoalBox(
+                                controlCore.hub().tracking()),
+                        new JsonStateStore<>(
+                                data,
+                                "tracked",
+                                net.ofatech.helixcore.application.tracking.TrackedGoal.class,
+                                net.ofatech.helixcore.application.tracking.TrackedGoal.NONE),
+                        errors);
+        fast.scheduleAtFixedRate(
+                guarded(
+                        "tracking",
+                        () -> tracker.tick(com.hypixel.hytale.server.core.universe.Universe.get().getPlayers().stream()
+                                .map(one -> PlayerId.of(one.getUuid()))
+                                .toList())),
+                1,
+                1,
+                java.util.concurrent.TimeUnit.SECONDS);
+        command(
+                "hx-track",
+                "Keeps a quest or a contract of yours on the screen",
+                null,
+                java.util.List.of("goal"),
+                (player, args) -> tracker.command(player, args.get(0)));
         AtomicReference<HytaleTree> treeLater = new AtomicReference<>();
         namedSummonCommands(nameCommands, groups);
         net.ofatech.helixcore.application.hud.CommandScreen.Choices picks =
@@ -3118,6 +3149,7 @@ public final class Main extends JavaPlugin {
                         summons.registered().stream().map(one -> one.id()).toList();
                     case "tree" ->
                         progress.trees().stream().map(one -> one.id()).toList();
+                    case "goal" -> tracker.names(player);
                     case "quest" ->
                         progress.registeredQuests().stream()
                                 .map(one -> one.id())
@@ -3175,11 +3207,18 @@ public final class Main extends JavaPlugin {
                             HubTabs.abilities(abilities),
                             HubTabs.traits(powers),
                             HubTabs.races(genetics, genetics::races),
-                            HubTabs.quests(progress),
+                            HubTabs.quests(progress, tracker),
                             HubTabs.shop(shop, energies),
                             HubTabs.groupCreatures(
-                                    HubTabs.group(
-                                            groups, contracts, contractWords, contractCommands, factions, Main::nameOf),
+                                    HubTabs.trackedContracts(
+                                            HubTabs.group(
+                                                    groups,
+                                                    contracts,
+                                                    contractWords,
+                                                    contractCommands,
+                                                    factions,
+                                                    Main::nameOf),
+                                            tracker),
                                     summons,
                                     nameCommands,
                                     groups),

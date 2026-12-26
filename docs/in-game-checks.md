@@ -39,6 +39,7 @@ All of this is built and none of it has been seen in a game.
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
+| Track puts a quest or contract in ControlCore's box, and it follows the count | Start a quest, press Track on the Quests tab, count one task up, claim it; do the same with a contract on the Group tab; stop one on the Home tab; restart the server with one tracked | `ControlCoreGoalBox` and `Tracker.tick` |
 | The Actions tab opens from the hub and no command has to be typed: topics, a command, Pick or a typed value, Run | Open the hub with Alt+H, press Actions, open Grant, pick an ability and Run; then use it from the Skill wheel | `CommandScreen` and the picks in `Main` |
 | The tab list scrolls when an admin has more tabs than fit, in all three looks | As an admin, scroll the rail to Actions and press it; change the look and do it again | `#Tabs` in each `Hub.ui` |
 | A command that asks twice is confirmed by pressing Run again, and a long answer shows on cards | Actions > Faction > "Faction accept" with an offer open; then Actions > Contract > "Contracts all" with several contracts | `CommandScreen` |

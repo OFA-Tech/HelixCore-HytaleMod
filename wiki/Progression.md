@@ -107,6 +107,12 @@ before it first comes to a player. A required quest that repeats stops counting 
 A required quest that nobody registered, or a circle of them, is logged at server start and those quests cannot be
 started.
 
+**Track** on a quest under way keeps it in a small box on your screen: its name, the first open task with its count,
+and a bar over all tasks. A running contract has the same button on the Group tab. There is one box, shared with other
+mods, so tracking something else replaces it. Stop it on the Home tab or with `/cc-untrack`. It comes back after a
+restart, and leaves when the quest is claimed or gone, or the contract ends. A daily quest that starts over before you
+claim it stays, counted from zero.
+
 ## Daily quests
 
 ```java

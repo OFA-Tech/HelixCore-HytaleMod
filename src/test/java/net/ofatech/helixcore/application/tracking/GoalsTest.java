@@ -4,7 +4,6 @@ import static net.ofatech.helixcore.application.contract.ContractWorld.ANA;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.List;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.TestTables;
@@ -26,24 +25,7 @@ class GoalsTest {
 
     private final ContractWorld world = new ContractWorld();
     private final ProgressService progress = progress();
-    private final Goals goals = new Goals(progress, world.words, player -> world.ana);
-    private final List<String> box = new ArrayList<>();
-    private final GoalBox shown = new GoalBox() {
-        @Override
-        public void show(PlayerId player, Goal goal) {
-            box.add("show " + goal.line());
-        }
-
-        @Override
-        public void update(PlayerId player, Goal goal) {
-            box.add("update " + goal.line());
-        }
-
-        @Override
-        public void end(PlayerId player, String goalId) {
-            box.add("end " + goalId);
-        }
-    };
+    private final Goals goals = new Goals(progress, world.words, player -> world.ana, (player, group) -> true);
 
     @Test
     void aStartedQuestIsTrackedByItsOpenTaskAndLeavesTheBoxOnceClaimed() {
@@ -56,21 +38,22 @@ class GoalsTest {
         assertThat(goals.of(ANA)).isEmpty();
         progress.start(ANA, "demo:hunt");
 
-        assertThat(goals.track(ANA, "quest:demo:hunt", shown)).isTrue();
+        assertThat(line()).isEqualTo("Fed 0/2");
         progress.count(ANA, "demo:fed", 5);
-        goals.refresh(ANA, "quest:demo:hunt", shown);
+        assertThat(line()).isEqualTo("Howl 0/1");
         progress.count(ANA, "demo:howl", 1);
-        goals.refresh(ANA, "quest:demo:hunt", shown);
+        assertThat(line()).isEqualTo("Ready to claim");
         assertThat(goals.of(ANA))
                 .singleElement()
                 .satisfies(
                         goal -> assertThat(List.of(goal.done(), goal.target())).containsExactly(3, 3));
         progress.claim(ANA, "demo:hunt");
-        goals.refresh(ANA, "quest:demo:hunt", shown);
 
-        assertThat(box)
-                .containsExactly("show Fed 0/2", "update Howl 0/1", "update Ready to claim", "end quest:demo:hunt");
-        assertThat(goals.track(ANA, "quest:demo:hunt", shown)).isFalse();
+        assertThat(goals.find(ANA, "quest:demo:hunt")).isEmpty();
+    }
+
+    private String line() {
+        return goals.find(ANA, "quest:demo:hunt").orElseThrow().line();
     }
 
     @Test
@@ -80,13 +63,13 @@ class GoalsTest {
 
         var peace = new ContractWorld();
         var signed = peace.signedPeace();
-        assertThat(new Goals(progress, peace.words, player -> peace.ana).of(ANA))
+        assertThat(new Goals(progress, peace.words, player -> peace.ana, (player, group) -> true).of(ANA))
                 .singleElement()
                 .satisfies(
                         goal -> assertThat(goal.action()).isEqualTo("track|contract:" + peace.ana + ":" + signed.id()));
     }
 
-    private static ProgressService progress() {
+    static ProgressService progress() {
         TestSaves saves = new TestSaves();
         PlayerValues data = saves.players();
         AbilityService abilities = new AbilityService(

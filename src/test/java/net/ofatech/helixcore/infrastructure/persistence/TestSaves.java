@@ -107,6 +107,11 @@ public final class TestSaves {
             public Map<PlayerId, Map<String, String>> all() {
                 return values;
             }
+
+            @Override
+            public java.util.Set<String> keys(PlayerId player) {
+                return java.util.Set.copyOf(of(player).keySet());
+            }
         };
         return new SavesService(new DiskSaveFiles(log), new GsonSaveText(), data, List::of, log);
     }

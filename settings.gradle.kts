@@ -15,20 +15,20 @@ plugins {
 
 rootProject.name = providers.gradleProperty("mod_name").get()
 
+// ScienceCore is built from a sibling copy too, for the optional link. The -hx folder is this mod's fixed copy, at the commit CI pins.
+listOf("../ScienceCore-HytaleMod-hx", "../ScienceCore-HytaleMod").map(::file).firstOrNull { it.isDirectory }?.let {
+    includeBuild(it) {
+        dependencySubstitution { substitute(module("net.ofatech:sciencecore")).using(project(":")) }
+    }
+}
+
 // Builds ControlCore from the sibling checkout: GitHub Packages asks for a login even to read a public package.
-// The -api-0.27 copy has the coming ControlCore version; GitHub's build has only the normal checkout.
-val controlCore = file("../ControlCore-HytaleMod-api-0.27").takeIf { it.isDirectory } ?: file("../ControlCore-HytaleMod")
+// The -api-hx folder is this mod's fixed copy, at 9122eb8d (0.29.0, API 2.16.0); GitHub's build has only the normal checkout.
+val controlCore = file("../ControlCore-HytaleMod-api-hx").takeIf { it.isDirectory } ?: file("../ControlCore-HytaleMod")
 if (controlCore.isDirectory) {
     includeBuild(controlCore) {
         dependencySubstitution {
             substitute(module("net.ofatech:controlcore")).using(project(":"))
         }
-    }
-}
-
-// ScienceCore the same way, for the optional link. The -hx folder is this mod's fixed copy, at 6eb9983.
-listOf("../ScienceCore-HytaleMod-hx", "../ScienceCore-HytaleMod").map(::file).firstOrNull { it.isDirectory }?.let {
-    includeBuild(it) {
-        dependencySubstitution { substitute(module("net.ofatech:sciencecore")).using(project(":")) }
     }
 }
