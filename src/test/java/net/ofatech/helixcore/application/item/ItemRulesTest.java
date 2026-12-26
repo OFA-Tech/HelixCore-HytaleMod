@@ -48,8 +48,12 @@ class ItemRulesTest {
     void everythingIsTakenOrNothing() {
         Bag bag = new Bag();
         assertThat(ItemRules.count(bag, "wood")).isEqualTo(3);
+        // A short take moves nothing at all, so a bag that would refuse a put-back loses nothing.
+        bag.full = true;
         assertThat(ItemRules.takeAll(bag, List.of(new ItemCost("wood", 2), new ItemCost("stone", 6)), lost::add))
                 .isFalse();
+        assertThat(lost).isEmpty();
+        bag.full = false;
         assertThat(bag.slots).containsExactly(new ItemCost("Wood", 3), new ItemCost("Stone", 5));
         assertThat(ItemRules.takeAll(bag, List.of(new ItemCost("wood", 2), new ItemCost("WOOD", 1)), lost::add))
                 .isTrue();
