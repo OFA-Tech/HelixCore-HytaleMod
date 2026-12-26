@@ -929,8 +929,10 @@ class FoundingTest {
         broken = at -> at.x() == spotX(0);
         Founding founding = founding();
         generate(founding, 0);
-        generate(founding, 5);
+        founding.attempt(WORLD);
 
+        // Queued behind the paused cell.
+        generate(founding, 5);
         founding.attempt(WORLD);
         founding.attempt(WORLD);
 
