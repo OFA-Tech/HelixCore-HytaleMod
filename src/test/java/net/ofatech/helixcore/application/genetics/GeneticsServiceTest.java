@@ -217,6 +217,8 @@ class GeneticsServiceTest {
         // assign and express settle nothing by themselves here: no listener is wired to the powers.
         assertThat(genetics.speciesSignal(ANA)).contains("species:demo:hybrid");
         assertThat(genetics.speciesSignal(ANA)).as("unchanged").isEmpty();
+        genetics.adopt(ANA, Genome.EMPTY);
+        assertThat(genetics.speciesSignal(ANA)).as("no species any more").isEmpty();
 
         genetics.arriving(BO, true);
         genetics.assign(BO, "demo:vampire", Map.of());

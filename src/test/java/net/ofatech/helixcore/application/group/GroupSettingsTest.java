@@ -113,7 +113,10 @@ class GroupSettingsTest {
         assertThat(creatures.reviveCost()).as("no item").isEmpty();
         values.put("helixcore:creature_revive_item", "Ore_Gold");
         values.put("helixcore:creature_revive_count", 0);
-        assertThat(creatures.reviveCost()).as("a count of nothing").isEmpty();
+        org.assertj.core.api.Assertions.assertThatCode(() -> assertThat(creatures.reviveCost())
+                        .as("a count of nothing")
+                        .isEmpty())
+                .doesNotThrowAnyException();
     }
 
     @Test
