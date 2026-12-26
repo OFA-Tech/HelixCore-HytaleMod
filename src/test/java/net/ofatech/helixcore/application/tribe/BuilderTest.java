@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
@@ -462,5 +463,24 @@ class BuilderTest {
         assertThat(camp.huts()).extracting(Hut::plot).containsExactly(0, 1);
         camp = built(built(camp));
         assertThat(builder.plan(camp, HUT, Set.of())).isEmpty();
+    }
+
+    @Test
+    void aModsNoPaysAndPlacesNothingAndTheHutWaits() {
+        List<Integer> asked = new java.util.ArrayList<>();
+        Builder refused = new Builder(store, ground, TribeRules::standard, new CampRule() {
+            @Override
+            public boolean mayBuild(Camp camp, int layer) {
+                asked.add(layer);
+                return false;
+            }
+        });
+        Camp camp = planned(camp(3));
+
+        Camp after = refused.work(camp, HUT, Set.of(), 16);
+
+        assertThat(asked).containsExactly(1);
+        assertThat(after).isEqualTo(camp);
+        assertThat(blocks).isEmpty();
     }
 }

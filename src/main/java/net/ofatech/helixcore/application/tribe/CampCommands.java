@@ -101,6 +101,7 @@ public final class CampCommands {
             case CLAIM -> Text.key("helixcore.tribe.found_claim", "A claim or a home is too close.");
             case CREATURES ->
                 Text.key("helixcore.tribe.found_creatures", "The server has no room for that many creatures.");
+            case REFUSED -> Text.key("helixcore.tribe.found_refused", "Another mod does not allow a camp here.");
             case UNREADABLE ->
                 Text.key("helixcore.tribe.found_unreadable", "The land or claims around could not be read. Try again.");
             case NOT_SAVED ->

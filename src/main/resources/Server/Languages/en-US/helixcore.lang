@@ -1295,6 +1295,7 @@ tribe.found_soil = The ground for the huts is not all natural soil.
 tribe.found_flat = The ground for the huts is not flat.
 tribe.found_trees = Not enough trees nearby.
 tribe.found_claim = A claim or a home is too close.
+tribe.found_refused = Another mod does not allow a camp here.
 tribe.found_creatures = The server has no room for that many creatures.
 tribe.found_unreadable = The land or claims around could not be read. Try again.
 tribe.found_not_saved = The camp could not be saved. The server log says more.

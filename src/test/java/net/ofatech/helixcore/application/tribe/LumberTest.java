@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -256,5 +257,19 @@ class LumberTest {
         assertThat(camp.aged(Duration.ofMinutes(4)).recent()).hasSize(1);
         assertThat(camp.aged(Duration.ofMinutes(4)).aged(Duration.ofMinutes(2)).recent())
                 .isEmpty();
+    }
+
+    @Test
+    void aModsNoLeavesTheTreeStandingWithNoDebt() {
+        grow();
+        Lumber refused = new Lumber(saved, world, TribeRules::standard, new CampRule() {
+            @Override
+            public boolean mayFell(Camp camp, BlockSpot base) {
+                return !base.equals(BASE);
+            }
+        });
+
+        assertThat(refused.fell(camp(), BASE, SAPLING, tree(), false)).isEmpty();
+        assertThat(saved.last).isNull();
     }
 }

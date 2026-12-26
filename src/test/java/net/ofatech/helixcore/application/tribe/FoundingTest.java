@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
@@ -58,6 +59,7 @@ class FoundingTest {
     private int loads;
     private final List<String> logged = new ArrayList<>();
     private Integer surveyBreaks;
+    private boolean forbidden;
     private int spawnReads;
 
     private final CellStore cellStore = new CellStore() {
@@ -201,7 +203,19 @@ class FoundingTest {
 
     private Founding founding() {
         return new Founding(
-                cellStore, campStore, land, settlers, () -> rules, () -> now, (what, error) -> logged.add(what));
+                cellStore,
+                campStore,
+                land,
+                settlers,
+                () -> rules,
+                () -> now,
+                (what, error) -> logged.add(what),
+                new CampRule() {
+                    @Override
+                    public boolean mayFound(String kind, BlockSpot centre) {
+                        return !forbidden;
+                    }
+                });
     }
 
     // The column of the spot the seed picks for a cell.
@@ -849,5 +863,30 @@ class FoundingTest {
         assertThat(camps).hasSize(1);
         assertThat(logged).hasSize(1);
         assertThat(founding.foundHere(WORLD, 500, 10, answers::add)).isTrue();
+    }
+
+    @Test
+    void aModsNoRefusesTheAdminWithItsReason() {
+        forbidden = true;
+        Founding founding = founding();
+
+        founding.foundHere(WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.REFUSED);
+        assertThat(camps).isEmpty();
+        assertThat(reserved).isEmpty();
+    }
+
+    @Test
+    void aModsNoDecidesNewLandForGood() {
+        forbidden = true;
+        Founding founding = generated();
+        founding.attempt(WORLD);
+
+        assertThat(camps).isEmpty();
+        assertThat(reserved).isEmpty();
+        assertThat(file.decided()).hasSize(1);
+        assertThat(file.waiting()).isEmpty();
     }
 }

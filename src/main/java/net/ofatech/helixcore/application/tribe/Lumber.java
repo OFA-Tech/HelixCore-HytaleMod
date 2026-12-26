@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
@@ -21,12 +22,19 @@ import net.ofatech.helixcore.domain.ports.TribeGround;
  */
 public final class Lumber {
 
+    private final CampRule mods;
+
     private final CampStore camps;
     private final TribeGround ground;
 
     private final Supplier<TribeRules> rules;
 
     public Lumber(CampStore camps, TribeGround ground, Supplier<TribeRules> rules) {
+        this(camps, ground, rules, new CampRule() {});
+    }
+
+    public Lumber(CampStore camps, TribeGround ground, Supplier<TribeRules> rules, CampRule mods) {
+        this.mods = mods;
         this.camps = camps;
         this.ground = ground;
         this.rules = rules;
@@ -37,7 +45,8 @@ public final class Lumber {
         if (!rules.get().runs(camp)
                 || ground.claimsUnreadable()
                 || !camp.debts().isEmpty()
-                || camp.woodFull() && !forHut) {
+                || camp.woodFull() && !forHut
+                || !mods.mayFell(camp, base)) {
             return Optional.empty();
         }
         Camp next = camp.owing(List.of(new Felling(base, sapling, cells, Duration.ZERO, false, forHut)), camp.recent());

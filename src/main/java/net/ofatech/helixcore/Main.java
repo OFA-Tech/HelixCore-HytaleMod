@@ -300,8 +300,10 @@ public final class Main extends JavaPlugin {
                 controlCore.claims(),
                 at -> homes.near(at.world(), at.x(), at.y(), at.z(), Ground.MARGIN),
                 HytaleBlocks::id);
-        Lumber lumber = new Lumber(camps, ground, rules);
-        Builder builder = new Builder(camps, ground, rules);
+        net.ofatech.helixcore.application.tribe.CampRules mods =
+                new net.ofatech.helixcore.application.tribe.CampRules(errors);
+        Lumber lumber = new Lumber(camps, ground, rules, mods);
+        Builder builder = new Builder(camps, ground, rules, mods);
         TickBudget budget = new TickBudget();
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
@@ -330,7 +332,8 @@ public final class Main extends JavaPlugin {
                 summons,
                 rules,
                 clock,
-                errors);
+                errors,
+                mods);
         getEventRegistry()
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,

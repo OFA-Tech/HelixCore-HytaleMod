@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
@@ -64,6 +65,7 @@ public final class Founding {
     // After a failed save nothing is tried before this.
     private Instant retryAt;
     private final InstantSource time;
+    private final CampRule mods;
     private final BiConsumer<String, Throwable> errors;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
@@ -78,6 +80,19 @@ public final class Founding {
             Supplier<TribeRules> rules,
             InstantSource time,
             BiConsumer<String, Throwable> errors) {
+        this(store, camps, land, settlers, rules, time, errors, new CampRule() {});
+    }
+
+    public Founding(
+            CellStore store,
+            CampStore camps,
+            TribeLand land,
+            Settlers settlers,
+            Supplier<TribeRules> rules,
+            InstantSource time,
+            BiConsumer<String, Throwable> errors,
+            CampRule mods) {
+        this.mods = mods;
         this.store = store;
         this.camps = camps;
         this.land = land;
@@ -101,6 +116,7 @@ public final class Founding {
         FLAT,
         TREES,
         CLAIM,
+        REFUSED,
         CREATURES,
         UNREADABLE,
         NOT_SAVED
@@ -275,6 +291,9 @@ public final class Founding {
         if (claimed.get()) {
             return Optional.of(Asked.CLAIM);
         }
+        if (!mods.mayFound(KIND, centre)) {
+            return Optional.of(Asked.REFUSED);
+        }
         Optional<List<UUID>> room = settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
             return Optional.of(Asked.CREATURES);
@@ -441,8 +460,9 @@ public final class Founding {
         if (claimed.isEmpty()) {
             return true;
         }
-        Optional<List<UUID>> room =
-                claimed.get() ? Optional.empty() : settlers.reserve(Math.min(now.members(), now.memberLimit()));
+        Optional<List<UUID>> room = claimed.get() || !mods.mayFound(KIND, centre)
+                ? Optional.empty()
+                : settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
             refused.add(key);
             return true;

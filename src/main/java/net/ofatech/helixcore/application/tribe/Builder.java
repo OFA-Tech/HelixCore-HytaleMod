@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
@@ -34,11 +35,17 @@ public final class Builder {
     }
 
     private final CampStore camps;
+    private final CampRule mods;
     private final TribeGround ground;
 
     private final Supplier<TribeRules> rules;
 
     public Builder(CampStore camps, TribeGround ground, Supplier<TribeRules> rules) {
+        this(camps, ground, rules, new CampRule() {});
+    }
+
+    public Builder(CampStore camps, TribeGround ground, Supplier<TribeRules> rules, CampRule mods) {
+        this.mods = mods;
         this.camps = camps;
         this.ground = ground;
         this.rules = rules;
@@ -139,6 +146,9 @@ public final class Builder {
                 if (plot != Plot.FREE) {
                     return plot == Plot.UNREAD ? camp : dropped(camp, hut, design);
                 }
+            }
+            if (!mods.mayBuild(camp, hut.done() + 1)) {
+                return camp;
             }
             Optional<Camp> paid = pay(camp, hut, layer.size() * TRUNKS_PER_BLOCK);
             if (paid.isEmpty()) {
