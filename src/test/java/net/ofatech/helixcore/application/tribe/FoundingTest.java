@@ -55,6 +55,8 @@ class FoundingTest {
     private final Set<Integer> unreadable = new java.util.HashSet<>();
     private final Set<Integer> looking = new java.util.HashSet<>();
     private int loads;
+    private final List<String> logged = new ArrayList<>();
+    private Integer surveyBreaks;
     private int spawnReads;
 
     private final CellStore cellStore = new CellStore() {
@@ -121,6 +123,9 @@ class FoundingTest {
                 throw new IllegalStateException(e);
             }
             surveyed.add(x);
+            if (Integer.valueOf(x).equals(surveyBreaks)) {
+                throw new IllegalStateException("guard");
+            }
             return loaded && !unreadable.contains(x) && !looking.contains(x) ? Optional.of(survey) : Optional.empty();
         }
 
@@ -194,7 +199,8 @@ class FoundingTest {
     };
 
     private Founding founding() {
-        return new Founding(cellStore, campStore, land, settlers, () -> rules, () -> now);
+        return new Founding(
+                cellStore, campStore, land, settlers, () -> rules, () -> now, (what, error) -> logged.add(what));
     }
 
     // The column of the spot the seed picks for a cell.
@@ -701,10 +707,12 @@ class FoundingTest {
     @Test
     void twoQuickPressesAskOnceAndNeverMakeASecondCamp() {
         Founding founding = founding();
+        List<Founding.Asked> second = new ArrayList<>();
 
         assertThat(founding.foundHere(WORLD, 10, 10, answers::add)).isTrue();
-        assertThat(founding.foundHere(WORLD, 11, 10, answers::add)).isFalse();
+        assertThat(founding.foundHere(WORLD, 11, 10, second::add)).isFalse();
         founding.attempt(WORLD);
+        assertThat(second).isEmpty();
         founding.attempt(WORLD);
         assertThat(founding.foundHere(WORLD, 11, 10, answers::add)).isTrue();
         founding.attempt(WORLD);
@@ -761,5 +769,84 @@ class FoundingTest {
         founding.attempt(WORLD);
 
         assertThat(surveyed.getFirst()).isEqualTo(10);
+    }
+
+    @Test
+    void waitingLandBehindAnotherInTheQueueIsSettledWithTheAdminCamp() {
+        Founding founding = founding();
+        founding.attempt(WORLD);
+        generate(founding, 5);
+        generate(founding, 0);
+        int[] blocker = Founding.spot(SEED, WORLD, 5, 0, rules.apart());
+        int[] near = Founding.spot(SEED, WORLD, 0, 0, rules.apart());
+        // The cell at the head of the queue keeps its turn, so the one behind it is never looked at.
+        looking.add(blocker[0]);
+
+        founding.foundHere(WORLD, near[0] + 5, near[1], answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.FOUNDED);
+        assertThat(file.waiting().values()).extracting(Cells.Waiting::x).containsExactly(blocker[0]);
+    }
+
+    @Test
+    void anErrorInTheAdminsLookEndsTheRequestAndLetsTheWaitingCellsGoOn() {
+        Founding founding = generated();
+        surveyBreaks = 10_000;
+        founding.foundHere(WORLD, 10_000, 10, answers::add);
+
+        founding.attempt(WORLD);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(logged).hasSize(1);
+        assertThat(forgotten).contains(10_000);
+        assertThat(camps).hasSize(1);
+        assertThat(founding.foundHere(WORLD, 10_000, 10, answers::add)).isTrue();
+    }
+
+    @Test
+    void anErrorAfterTheRoomWasReservedGivesItBack() {
+        Founding founding = founding();
+        crashSaving = true;
+        founding.foundHere(WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(reserved).isEmpty();
+        assertThat(camps).isEmpty();
+    }
+
+    @Test
+    void anErrorAfterTheCampWasSavedTakesItDownAndLeavesTheLandWaiting() {
+        loaded = false;
+        Founding founding = generated();
+        founding.attempt(WORLD);
+        Cells.Waiting waiting = file.waiting().values().iterator().next();
+        loaded = true;
+        looking.add(waiting.x());
+        settles = null;
+
+        founding.foundHere(WORLD, waiting.x() + 5, waiting.z(), answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(camps).isEmpty();
+        assertThat(reserved).isEmpty();
+        assertThat(file.waiting()).hasSize(1);
+    }
+
+    @Test
+    void anAnswerThatThrowsDoesNoHarm() {
+        Founding founding = founding();
+        founding.foundHere(WORLD, 10, 10, result -> {
+            throw new IllegalStateException("gone");
+        });
+
+        founding.attempt(WORLD);
+
+        assertThat(camps).hasSize(1);
+        assertThat(logged).hasSize(1);
+        assertThat(founding.foundHere(WORLD, 500, 10, answers::add)).isTrue();
     }
 }

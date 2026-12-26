@@ -18,6 +18,7 @@ import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -63,6 +64,7 @@ public final class Founding {
     // After a failed save nothing is tried before this.
     private Instant retryAt;
     private final InstantSource time;
+    private final BiConsumer<String, Throwable> errors;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
     // Worlds whose half-founded camps have been finished.
@@ -74,13 +76,15 @@ public final class Founding {
             TribeLand land,
             Settlers settlers,
             Supplier<TribeRules> rules,
-            InstantSource time) {
+            InstantSource time,
+            BiConsumer<String, Throwable> errors) {
         this.store = store;
         this.camps = camps;
         this.land = land;
         this.settlers = settlers;
         this.rules = rules;
         this.time = time;
+        this.errors = errors;
         cells = store.load().orElse(null);
     }
 
@@ -192,17 +196,31 @@ public final class Founding {
         if (request == null) {
             return () -> {};
         }
-        Optional<Asked> result = judge(world, request);
-        if (result.isEmpty()) {
-            if (time.instant().isBefore(request.until())) {
-                return () -> {};
+        Optional<Asked> result;
+        try {
+            result = judge(world, request);
+            if (result.isEmpty() && !time.instant().isBefore(request.until())) {
+                land.forget(world, request.x(), request.z());
+                result = Optional.of(Asked.UNREADABLE);
             }
+        } catch (Exception | LinkageError e) {
+            // A request left standing would fail again every tick and keep the waiting cells from their turns.
+            errors.accept("Could not found a camp an admin asked for in " + world, e);
             land.forget(world, request.x(), request.z());
             result = Optional.of(Asked.UNREADABLE);
         }
+        if (result.isEmpty()) {
+            return () -> {};
+        }
         asked.remove(world);
         Asked told = result.get();
-        return () -> request.answer().accept(told);
+        return () -> {
+            try {
+                request.answer().accept(told);
+            } catch (Exception | LinkageError e) {
+                errors.accept("Could not tell an admin how founding a camp ended", e);
+            }
+        };
     }
 
     // Empty while it cannot be told yet.
@@ -266,8 +284,31 @@ public final class Founding {
                 .filter(entry -> entry.getValue().world().equals(world) && near(centre, entry.getValue(), now.apart()))
                 .map(Map.Entry::getKey)
                 .toList();
-        // Old land has no list of wild plants: the camp builds into air only.
-        return Optional.of(found(around, centre, room.get(), List.of(), others) ? Asked.FOUNDED : Asked.NOT_SAVED);
+        Cells before = cells;
+        try {
+            // Old land has no list of wild plants: the camp builds into air only.
+            return Optional.of(found(around, centre, room.get(), List.of(), others) ? Asked.FOUNDED : Asked.NOT_SAVED);
+        } catch (Exception | LinkageError e) {
+            cells = before;
+            unsaved = true;
+            takeDown(room.get(), e);
+            throw e;
+        }
+    }
+
+    // Whatever was made before the error goes, and its room with it. What cannot go now is finished at the next start.
+    private void takeDown(List<UUID> ids, Throwable cause) {
+        try {
+            Optional<Camp> made = camps.load().stream()
+                    .filter(camp -> camp.members().stream().anyMatch(member -> ids.contains(member.id())))
+                    .findFirst();
+            if (made.isEmpty()
+                    || settlers.delete(ids) && camps.delete(made.get().id())) {
+                settlers.release(ids);
+            }
+        } catch (Exception | LinkageError e) {
+            cause.addSuppressed(e);
+        }
     }
 
     private static Optional<Asked> unfit(TribeLand.Survey ground, TribeRules now) {

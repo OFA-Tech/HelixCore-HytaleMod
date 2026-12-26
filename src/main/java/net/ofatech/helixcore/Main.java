@@ -326,7 +326,8 @@ public final class Main extends JavaPlugin {
                 new SurveyedLand(surveyor, ground, HytaleLand::spawns),
                 summons,
                 rules,
-                clock);
+                clock,
+                errors);
         getEventRegistry()
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,
