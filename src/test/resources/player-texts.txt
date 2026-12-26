@@ -59,7 +59,7 @@ domain/model/ability/Cost.java 1
 domain/model/ability/CustomSpell.java 5
 domain/model/ability/Discovery.java 2
 domain/model/ability/ItemCost.java 1
-domain/model/action/Action.java 2
+domain/model/action/Action.java 3
 domain/model/action/Reaction.java 2
 domain/model/action/Rite.java 7
 domain/model/combo/Combo.java 2

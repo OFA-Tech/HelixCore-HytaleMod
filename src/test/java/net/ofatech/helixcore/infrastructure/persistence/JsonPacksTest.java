@@ -120,7 +120,7 @@ class JsonPacksTest {
     @Test
     void aCinematicWithNoSuchShotIsRefusedWhenThePackLoads() {
         String pack = """
-                {"abilities": [{"id": "demo:cut", "name": "Cut", "actions": [
+                {"abilities": [{"id": "demo:cut", "name": "Cut", "onUse": [
                   {"do": "cinematic", "shot": "%s", "time": 2}]}]}
                 """;
 
