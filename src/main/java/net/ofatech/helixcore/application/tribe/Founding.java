@@ -58,6 +58,9 @@ public final class Founding {
     // Cells noted since the server started whose plants are not written down yet: only their plots are still as the
     // world made them.
     private final Set<String> fresh = new LinkedHashSet<>();
+    // What players put down, not yet matched to a cell; and the spots on plots whose plants are still unwritten.
+    private final Queue<BlockSpot> placements = new ConcurrentLinkedQueue<>();
+    private final Set<BlockSpot> touched = new HashSet<>();
     // The waiting cells of each world in the order of their turns.
     private final Map<String, Deque<String>> queues = new HashMap<>();
     private Cells cells;
@@ -149,6 +152,11 @@ public final class Founding {
         }
     }
 
+    /** A player put a block here: nothing there is a wild plant. On the world's thread; takes no lock. */
+    public void placed(BlockSpot at) {
+        placements.add(at);
+    }
+
     private void takeNotes() {
         Map<String, Cells.Waiting> waiting = new HashMap<>(cells.waiting());
         for (Map.Entry<String, Cells.Waiting> note = noted.poll(); note != null; note = noted.poll()) {
@@ -161,10 +169,43 @@ public final class Founding {
                 }
             }
         }
-        if (waiting.size() != cells.waiting().size()) {
+        for (BlockSpot at = placements.poll(); at != null; at = placements.poll()) {
+            takePlacement(waiting, at);
+        }
+        if (!waiting.equals(cells.waiting())) {
             cells = new Cells(cells.decided(), waiting);
             unsaved = true;
         }
+    }
+
+    private void takePlacement(Map<String, Cells.Waiting> waiting, BlockSpot at) {
+        for (Map.Entry<String, Cells.Waiting> entry : waiting.entrySet()) {
+            Cells.Waiting cell = entry.getValue();
+            if (!onPlot(cell, at)) {
+                continue;
+            }
+            if (cell.plants() == null) {
+                touched.add(at);
+            } else {
+                entry.setValue(new Cells.Waiting(
+                        cell.world(),
+                        cell.x(),
+                        cell.z(),
+                        cell.plants().stream()
+                                .filter(plant -> !plant.at().equals(at))
+                                .toList()));
+            }
+        }
+    }
+
+    private static boolean onPlot(Cells.Waiting cell, BlockSpot at) {
+        int x = at.x() - cell.x();
+        int z = at.z() - cell.z();
+        // The plots end well inside a column's width of the centre: most cells are ruled out without a search.
+        return cell.world().equals(at.world())
+                && Math.abs(x) < COLUMN
+                && Math.abs(z) < COLUMN
+                && Surveyor.plots().stream().anyMatch(column -> column[0] == x && column[1] == z);
     }
 
     private boolean write(Cells next) {
@@ -345,6 +386,7 @@ public final class Founding {
     private void turns(String world) {
         if (cells == null) {
             noted.clear();
+            placements.clear();
             return;
         }
         if (held()) {
@@ -408,7 +450,10 @@ public final class Founding {
             Cells.Waiting waiting = cells.waiting().get(key);
             Optional<List<Plant>> seen = land.plants(world, waiting.x(), waiting.z());
             if (seen.isPresent()) {
-                written.put(key, new Cells.Waiting(world, waiting.x(), waiting.z(), seen.get()));
+                List<Plant> wild = seen.get().stream()
+                        .filter(plant -> !touched.contains(plant.at()))
+                        .toList();
+                written.put(key, new Cells.Waiting(world, waiting.x(), waiting.z(), wild));
                 fresh.remove(key);
             } else if (land.stuck(world, waiting.x(), waiting.z())) {
                 fresh.remove(key);
@@ -416,6 +461,9 @@ public final class Founding {
             } else {
                 break;
             }
+        }
+        if (fresh.isEmpty()) {
+            touched.clear();
         }
         if (!written.isEmpty()) {
             Map<String, Cells.Waiting> next = new HashMap<>(cells.waiting());

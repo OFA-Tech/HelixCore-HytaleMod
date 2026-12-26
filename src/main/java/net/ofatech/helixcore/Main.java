@@ -372,7 +372,13 @@ public final class Main extends JavaPlugin {
                             founding.attempt(world);
                         },
                         errors));
-        getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
+        getEntityStoreRegistry()
+                .registerSystem(HytaleCamps.placed(
+                        (at, block) -> {
+                            founding.placed(at);
+                            driver.placed(at, block);
+                        },
+                        errors));
         campScreen = new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, kinds);
         tribes = new net.ofatech.helixcore.application.tribe.Tribes(kinds, camps, driver, campAdmin, founding, mods);
         campCommands(

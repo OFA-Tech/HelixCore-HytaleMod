@@ -353,6 +353,52 @@ class FoundingTest {
                 .satisfies(camp -> assertThat(camp.plants()).isEmpty());
     }
 
+    // A spot on a hut plot of the cell at 0, 0.
+    private static BlockSpot onPlot(int column) {
+        int[] centre = Founding.spot(SEED, WORLD, 0, 0, TribeRules.standard().apart());
+        int[] at = Surveyor.plots().get(column);
+        return new BlockSpot(WORLD, centre[0] + at[0], 70, centre[1] + at[1]);
+    }
+
+    @Test
+    void aPlantAPlayerPutsDownBeforeTheListIsWrittenIsNotWild() {
+        Plant theirs = new Plant(onPlot(0), "Plant_Flower_Common_Red");
+        Plant grown = new Plant(onPlot(1), "Plant_Grass_Lush");
+        wild.add(theirs);
+        wild.add(grown);
+        loaded = true;
+        Founding founding = generated();
+        founding.placed(theirs.at());
+        founding.attempt(WORLD);
+
+        assertThat(camps)
+                .singleElement()
+                .satisfies(camp -> assertThat(camp.plants()).containsExactly(grown));
+    }
+
+    @Test
+    void aPlantAPlayerPutsDownWhileTheCellWaitsIsNotWild() {
+        Plant theirs = new Plant(onPlot(0), "Plant_Flower_Common_Red");
+        Plant grown = new Plant(onPlot(1), "Plant_Grass_Lush");
+        wild.add(theirs);
+        wild.add(grown);
+        loaded = true;
+        claimed = null;
+        Founding founding = generated();
+        founding.attempt(WORLD);
+
+        founding.placed(theirs.at());
+        founding.attempt(WORLD);
+        claimed = false;
+        Founding after = founding();
+        after.attempt(WORLD);
+        after.attempt(WORLD);
+
+        assertThat(camps)
+                .singleElement()
+                .satisfies(camp -> assertThat(camp.plants()).containsExactly(grown));
+    }
+
     @Test
     void newLandOnlyTakesANoteUntilTheWorldThreadLooks() {
         generated();
