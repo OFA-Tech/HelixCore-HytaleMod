@@ -75,6 +75,8 @@ class SpeedFactorTest {
     void aPowerThatHoldsAPlayerStillGivesZeroAndNeverLess() {
         speed(0);
         assertThat(factors).containsExactly(Map.entry(OURS, 0.0));
+        // From a boost, so a value ControlCore refuses would leave the boost in force.
+        speed(2);
         speed(-0.3);
         assertThat(factors).containsExactly(Map.entry(OURS, 0.0));
     }
