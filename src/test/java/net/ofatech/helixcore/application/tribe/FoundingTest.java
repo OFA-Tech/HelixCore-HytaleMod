@@ -131,6 +131,16 @@ class FoundingTest {
 
     private final Settlers settlers = new Settlers() {
         @Override
+        public List<UUID> dead(UUID camp) {
+            return List.of();
+        }
+
+        @Override
+        public boolean embody(UUID id, BlockSpot home) {
+            return false;
+        }
+
+        @Override
         public Optional<List<UUID>> reserve(int count) {
             if (count > room) {
                 return Optional.empty();

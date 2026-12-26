@@ -453,6 +453,24 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aMembersDeathIsOnItsRecordUntilDeletedAlsoAfterARestart() {
+        List<UUID> ids = settled(2);
+        assertThat(summons.embody(ids.getFirst(), HOME)).isTrue();
+        UUID body = bodyOf(ids.getFirst());
+        summons.died(body);
+        start();
+
+        assertThat(summons.dead(CAMP.id())).containsExactly(ids.getFirst());
+        assertThat(summons.dead(UUID.randomUUID())).isEmpty();
+        removed.clear();
+        assertThat(summons.delete(summons.dead(CAMP.id()))).isTrue();
+        assertThat(summons.dead(CAMP.id())).isEmpty();
+        assertThat(files).containsOnlyKeys(ids.get(1));
+        // The corpse is the game's to clear.
+        assertThat(removed).isEmpty();
+    }
+
+    @Test
     void aCampsMembersAreSavedRecordsThatNoPlayerAndNoGroupOwns() {
         List<UUID> ids = settled(2);
 

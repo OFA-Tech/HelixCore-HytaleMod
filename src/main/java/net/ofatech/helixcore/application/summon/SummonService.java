@@ -1404,6 +1404,14 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return Result.success(true);
     }
 
+    @Override
+    public synchronized List<UUID> dead(UUID camp) {
+        return records.values().stream()
+                .filter(found -> camp.equals(found.camp()) && found.diedAt() != null)
+                .map(Individual::id)
+                .toList();
+    }
+
     /** Whether this body is a member of a tribe camp. */
     public synchronized boolean isMember(UUID body) {
         Individual found = records.get(bodyRecords.get(body));
@@ -1423,6 +1431,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
      *
      * @return whether it has a body in the world now
      */
+    @Override
     public boolean embody(UUID id, BlockSpot home) {
         Result<Boolean> answer = claimed(id, () -> Result.success(embodied(id, home)));
         return answer.isSuccess() && answer.value();
