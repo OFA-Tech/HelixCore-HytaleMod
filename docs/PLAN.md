@@ -30,7 +30,7 @@ plan never listed; [the README](../README.md) says what the mod does now. The ru
 Left out on purpose, with the reason:
 
 - **Held abilities, hold-to-open wheel, scroll for modes**: the server is not told about key releases or scrolling.
-- **Icons, cooldown sweeps, wheel themes, trails as art**: they need assets; the code shows text.
+- **A cooldown sweep and art for trails**: they need art HelixCore does not have; the HUD shows seconds as a number.
 - **Mining fortune and item magnet** (the last two AbilityAPI perks): fortune needs drop tables per block,
   the magnet moves item entities; neither was asked for.
 - **Covering other mods' keys and merging duplicate powers** (rule C of the wheel spec): no other power mod is
@@ -384,12 +384,12 @@ Appearance is part of the phenotype: derived from expressed genes, never stored 
 Source: `SupernaturalBloodlines-MinecraftMod/docs/superpowers/specs/2026-11-22-skill-wheel-design.md` and
 `2026-11-14-supernatural-hud-design.md`. Hytale has no client mods, so both are server-driven custom UI.
 
-**Slot HUD** (first pass built: text cells; see `HytaleSlotHud`)
+**Slot HUD** (built; not yet run in game; see `HytaleSlotHud`)
 
 - Six slots, as there. Each shows its keys, the ability's name, cooldown seconds, ON for a toggle, mastery.
 - Registered as a ControlCore HUD element, so players hide it with their other HUDs.
-- Still to do: icons (abilities need an icon field and art), a cooldown sweep instead of a number, theme art,
-  position tuning in game, and slot modes (their Caps Lock sets) if six slots prove too few.
+- A slot shows the ability's icon where it has one, and the theme's layout.
+- Still to do: a cooldown sweep instead of a number, position tuning in game, and slot modes (their Caps Lock sets) if six slots prove too few.
 
 **Skill wheel** (built; not yet run in game)
 
