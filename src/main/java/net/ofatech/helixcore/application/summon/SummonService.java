@@ -1008,9 +1008,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                     Whereabouts.State.HERE,
                     eyes == null ? null : eyes.of(body.get()).orElse(null));
         }
-        // Sending an adopted creature away forgets its world; a body left in a chunk keeps it.
+        // Sending an adopted creature away forgets its body; one left in an unloaded chunk keeps it.
         boolean somewhere = one.isAdopted()
-                ? one.body() != null && one.world() != null
+                ? one.body() != null
                 : summoner.out(PlayerId.of(one.owner()), one.summonId()).stream()
                         .anyMatch(out -> one.id().equals(out.record()));
         return new Whereabouts(somewhere ? Whereabouts.State.UNLOADED : Whereabouts.State.AWAY, null);

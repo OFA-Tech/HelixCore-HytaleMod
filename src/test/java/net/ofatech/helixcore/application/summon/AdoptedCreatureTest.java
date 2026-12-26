@@ -1156,6 +1156,8 @@ class AdoptedCreatureTest {
                 .contains("In an unloaded area.")
                 .doesNotContain("Health");
         assertThat(names.list(ANA)).contains("in an unloaded area.");
+        summons.watch(List.of(ANA));
+        assertThat(watched).isEmpty();
 
         loaded.add(body);
         summons.sendAway(ANA, one.id());
