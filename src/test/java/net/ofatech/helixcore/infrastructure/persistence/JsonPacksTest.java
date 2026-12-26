@@ -74,6 +74,15 @@ class JsonPacksTest {
     }
 
     @Test
+    void aPackSaysHowManyCanHoldAPower() {
+        assertThat(packs.load("uniques.json", """
+                {"uniques": [{"id": "demo:seat", "name": "Seat", "gives": [], "holders": 3}]}""")).isEmpty();
+
+        assertThat(only(net.ofatech.helixcore.domain.model.power.Unique.class).holders())
+                .isEqualTo(3);
+    }
+
+    @Test
     void aPackWritesASpeciesWithWhatItGivesRemovesAndScales() {
         assertThat(packs.load("species.json", """
                 {"species": [{"id": "demo:elf", "name": "Elf", "tags": ["elf", "fey"],

@@ -118,7 +118,7 @@ class OldSavesTest {
     void oldHoldersLoadAndADamagedLineIsReported() throws IOException {
         Path file = old("uniques.tsv", "demo:crown\t" + ANA + "\ndemo:sword\tnobody\ndemo:ring\t" + BO);
 
-        assertThat(uniques(file).load()).isEqualTo(Map.of("demo:crown", ANA, "demo:ring", BO));
+        assertThat(uniques(file).load()).isEqualTo(Map.of("demo:crown", List.of(ANA), "demo:ring", List.of(BO)));
         assertThat(problems).singleElement().asString().contains("demo:sword");
     }
 

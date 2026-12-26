@@ -654,7 +654,8 @@ public final class JsonPacks implements PacksApi {
                                         text(o, "name"),
                                         gives(o),
                                         o.has("takenByKill")
-                                                && o.get("takenByKill").getAsBoolean())));
+                                                && o.get("takenByKill").getAsBoolean(),
+                                        (int) number(o, "holders", 1))));
         if (pack.has("homes") && pack.get("homes").isJsonObject()) {
             try {
                 JsonObject o = pack.getAsJsonObject("homes");

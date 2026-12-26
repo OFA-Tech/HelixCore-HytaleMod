@@ -4,6 +4,8 @@
 
 ### Added
 
+- A one-holder power can now allow several holders at once: `holders` in a data pack or in the API. One is still the
+  default. Lowering the number takes it from nobody. After going back to an older HelixCore, only one holder is kept.
 - An item an ability or shop gives to a player with a full bag now drops at their feet instead of vanishing.
 - A bestiary chapter in ControlCore's Guide. A creature's page opens when it hurts you, you use it or you defeat it,
   and more shows once you defeat it. `/hx-bestiary` opens it. About 30 vanilla creatures are listed, data packs and

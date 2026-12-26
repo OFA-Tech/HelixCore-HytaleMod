@@ -2055,11 +2055,8 @@ public final class Main extends JavaPlugin {
                             .notifications()
                             .toast(player, "Power", Refusals.said(player, claimed.error()), ToastLevel.WARNING, 3);
                 }
-            } else if (action instanceof Action.Renounce renounce
-                    && uniques.holder(renounce.uniqueId())
-                            .filter(player::equals)
-                            .isPresent()) {
-                uniques.release(renounce.uniqueId());
+            } else if (action instanceof Action.Renounce renounce) {
+                uniques.release(player, renounce.uniqueId());
             }
         });
         controlCore
@@ -2077,10 +2074,11 @@ public final class Main extends JavaPlugin {
                                 player, Text.key("helixcore.command.no_uniques", "There are no one-holder powers."))
                         : uniques.registered().stream()
                                 .map(unique -> unique.name() + ": "
-                                        + uniques.holder(unique.id())
-                                                .map(holder -> nameOf(holder.value()))
-                                                .orElseGet(() -> Refusals.said(
-                                                        player, Text.key("helixcore.command.nobody", "nobody"))))
+                                        + (uniques.holders(unique.id()).isEmpty()
+                                                ? Refusals.said(player, Text.key("helixcore.command.nobody", "nobody"))
+                                                : uniques.holders(unique.id()).stream()
+                                                        .map(holder -> nameOf(holder.value()))
+                                                        .collect(java.util.stream.Collectors.joining(" + "))))
                                 .collect(java.util.stream.Collectors.joining(", ")));
         command(
                 "hx-unique-claim",

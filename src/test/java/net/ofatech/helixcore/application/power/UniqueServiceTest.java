@@ -24,18 +24,18 @@ class UniqueServiceTest {
     private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
     private static final Unique STONE = new Unique("stone", "Mind Stone", List.of(new TraitBonus("strength", 1)), true);
 
-    private final Map<String, UUID> saved = new HashMap<>();
+    private final Map<String, List<UUID>> saved = new HashMap<>();
     private final Map<String, List<Contribution>> carried = new HashMap<>();
     private final List<String> told = new ArrayList<>();
 
     private final UniqueStore store = new UniqueStore() {
         @Override
-        public Map<String, UUID> load() {
+        public Map<String, List<UUID>> load() {
             return Map.copyOf(saved);
         }
 
         @Override
-        public void save(Map<String, UUID> holders) {
+        public void save(Map<String, List<UUID>> holders) {
             saved.clear();
             saved.putAll(holders);
         }
@@ -56,6 +56,48 @@ class UniqueServiceTest {
                 TestTables.fresh(), store, powers, (player, title, body) -> told.add(player.value() + ": " + body));
         uniques.register(STONE);
         return uniques;
+    }
+
+    @Test
+    void severalHoldItUpToTheLimitAndALowerLimitTakesItFromNobody() {
+        PlayerId cy = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000003"));
+        UniqueService uniques = service();
+        uniques.register(new Unique("stone", "Mind Stone", STONE.gives(), true, 2));
+
+        assertThat(uniques.claim(ANA, "stone").isSuccess()).isTrue();
+        assertThat(uniques.claim(BO, "stone").isSuccess()).isTrue();
+        var third = uniques.claim(cy, "stone");
+        assertThat(third.isSuccess()).isFalse();
+        assertThat(third.error().code()).isEqualTo("Uniques.Held");
+        assertThat(uniques.holders("stone")).containsExactly(ANA, BO);
+        assertThat(uniques.holder("stone")).contains(ANA);
+        uniques.onKill(BO, ANA);
+        assertThat(uniques.holders("stone"))
+                .as("a killer who holds it takes nothing")
+                .containsExactly(ANA, BO);
+
+        uniques.register(STONE);
+        assertThat(uniques.claim(ANA, "stone").isSuccess()).as("still theirs").isTrue();
+        assertThat(uniques.claim(cy, "stone").isSuccess()).isFalse();
+        carried.clear();
+        uniques.load(BO);
+        assertThat(carried.get(BO.value() + "|unique:stone")).hasSize(1);
+
+        uniques.onKill(cy, ANA);
+        assertThat(uniques.holders("stone"))
+                .as("taken over, over the limit or not")
+                .containsExactly(BO, cy);
+        assertThat(uniques.release(ANA, "stone")).isFalse();
+        assertThat(uniques.release(BO, "stone")).isTrue();
+        assertThat(uniques.holders("stone")).containsExactly(cy);
+        assertThat(uniques.claim(ANA, "stone").isSuccess()).isFalse();
+
+        uniques.register(new Unique("stone", "Mind Stone", STONE.gives(), true, 2));
+        uniques.claim(ANA, "stone");
+        assertThat(service().holders("stone")).as("after a restart").containsExactly(cy, ANA);
+        assertThat(uniques.release("stone")).isTrue();
+        assertThat(uniques.holders("stone")).isEmpty();
+        assertThat(saved).isEmpty();
     }
 
     @Test

@@ -23,11 +23,11 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Unique;
 import net.ofatech.helixcore.domain.ports.UniqueStore;
 
-/** Who holds each one-holder power, and what holding it gives. */
+/** Who holds each limited power, and what holding it gives. */
 public final class UniqueService implements UniquesApi {
 
     private final Entries<Unique> uniques;
-    private final Map<String, UUID> holders = new HashMap<>();
+    private final Map<String, List<UUID>> holders = new HashMap<>();
     private final UniqueStore store;
     private final PowersApi powers;
     private final Warnings warnings;
@@ -42,7 +42,7 @@ public final class UniqueService implements UniquesApi {
         this.store = store;
         this.powers = powers;
         this.warnings = warnings;
-        holders.putAll(store.load());
+        store.load().forEach((id, held) -> holders.put(id, new ArrayList<>(held)));
     }
 
     @Override
@@ -66,14 +66,13 @@ public final class UniqueService implements UniquesApi {
                             Text.key("helixcore.refusal.uniques_unknown", "There is no power {name}.")
                                     .with("name", uniqueId)));
                 }
-                UUID holder = holders.get(uniqueId);
-                if (holder != null && !holder.equals(player.value())) {
-                    return Result.failure(Error.conflict(
-                            "Uniques.Held",
-                            Text.key("helixcore.refusal.uniques_held", "{name} already has a holder.")
-                                    .with("name", unique.name())));
-                }
-                if (holder == null) {
+                if (!holds(player, uniqueId)) {
+                    if (held(uniqueId).size() >= unique.holders()) {
+                        Text full = unique.holders() == 1
+                                ? Text.key("helixcore.refusal.uniques_held", "{name} already has a holder.")
+                                : Text.key("helixcore.refusal.uniques_full", "{name} has all the holders it can.");
+                        return Result.failure(Error.conflict("Uniques.Held", full.with("name", unique.name())));
+                    }
                     give(player, unique);
                 }
                 return Result.success(unique);
@@ -85,12 +84,23 @@ public final class UniqueService implements UniquesApi {
     public boolean release(String uniqueId) {
         try (var _ = Later.hold()) {
             synchronized (this) {
-                UUID holder = holders.remove(uniqueId);
-                if (holder == null) {
+                List<UUID> all = List.copyOf(held(uniqueId));
+                all.forEach(holder -> release(PlayerId.of(holder), uniqueId));
+                return !all.isEmpty();
+            }
+        }
+    }
+
+    @Override
+    public boolean release(PlayerId player, String uniqueId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                if (!holds(player, uniqueId)) {
                     return false;
                 }
-                store.save(Map.copyOf(holders));
-                PlayerId player = PlayerId.of(holder);
+                held(uniqueId).remove(player.value());
+                holders.values().removeIf(List::isEmpty);
+                save();
                 carry(player, uniqueId);
                 Unique unique = uniques.get(uniqueId);
                 Later.run(() -> warnings.post(
@@ -104,7 +114,12 @@ public final class UniqueService implements UniquesApi {
 
     @Override
     public synchronized Optional<PlayerId> holder(String uniqueId) {
-        return Optional.ofNullable(holders.get(uniqueId)).map(PlayerId::of);
+        return held(uniqueId).stream().findFirst().map(PlayerId::of);
+    }
+
+    @Override
+    public synchronized List<PlayerId> holders(String uniqueId) {
+        return held(uniqueId).stream().map(PlayerId::of).toList();
     }
 
     /** Called when one player kills another: the powers that are taken by a kill change hands. */
@@ -113,12 +128,15 @@ public final class UniqueService implements UniquesApi {
             synchronized (this) {
                 List<Unique> taken = new ArrayList<>();
                 for (Unique unique : uniques.values()) {
-                    if (unique.takenByKill() && victim.value().equals(holders.get(unique.id()))) {
+                    // A killer who already holds it takes nothing, and the victim keeps theirs.
+                    if (unique.takenByKill()
+                            && holds(victim, unique.id())
+                            && (killer.equals(victim) || !holds(killer, unique.id()))) {
                         taken.add(unique);
                     }
                 }
                 for (Unique unique : taken) {
-                    release(unique.id());
+                    release(victim, unique.id());
                     give(killer, unique);
                 }
             }
@@ -130,7 +148,7 @@ public final class UniqueService implements UniquesApi {
         try (var _ = Later.hold()) {
             synchronized (this) {
                 for (Unique unique : uniques.values()) {
-                    if (player.value().equals(holders.get(unique.id()))) {
+                    if (holds(player, unique.id())) {
                         carry(player, unique.id());
                     }
                 }
@@ -139,13 +157,31 @@ public final class UniqueService implements UniquesApi {
     }
 
     private void give(PlayerId player, Unique unique) {
-        holders.put(unique.id(), player.value());
-        store.save(Map.copyOf(holders));
+        holders.computeIfAbsent(unique.id(), id -> new ArrayList<>()).add(player.value());
+        save();
         carry(player, unique.id());
         Later.run(() -> warnings.post(
                 player,
                 unique.name(),
-                Refusals.said(player, Text.key("helixcore.answer.unique_yours", "It is yours, and yours alone."))));
+                Refusals.said(
+                        player,
+                        unique.holders() == 1
+                                ? Text.key("helixcore.answer.unique_yours", "It is yours, and yours alone.")
+                                : Text.key("helixcore.answer.unique_yours_shared", "It is yours."))));
+    }
+
+    private List<UUID> held(String uniqueId) {
+        return holders.getOrDefault(uniqueId, List.of());
+    }
+
+    private boolean holds(PlayerId player, String uniqueId) {
+        return held(uniqueId).contains(player.value());
+    }
+
+    private void save() {
+        Map<String, List<UUID>> copy = new HashMap<>();
+        holders.forEach((id, held) -> copy.put(id, List.copyOf(held)));
+        store.save(copy);
     }
 
     private static String source(String uniqueId) {
@@ -159,6 +195,6 @@ public final class UniqueService implements UniquesApi {
 
     private synchronized List<Contribution> gives(PlayerId player, String uniqueId) {
         Unique unique = uniques.get(uniqueId);
-        return unique != null && player.value().equals(holders.get(uniqueId)) ? unique.gives() : List.of();
+        return unique != null && holds(player, uniqueId) ? unique.gives() : List.of();
     }
 }

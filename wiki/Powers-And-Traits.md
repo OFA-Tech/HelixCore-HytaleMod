@@ -136,7 +136,9 @@ api.uniques().claim(player, "mymod:mind-stone");      // Uniques.Held if someone
 The last argument is `takenByKill`: a player who kills the holder becomes the holder. Holders are kept in
 `uniques.tsv` in the mod's data folder, so a restart changes nothing, and a holder who is offline keeps the
 power. Give one from an ability, a quest or an altar with the action `new Action.Claim(id)`, and let it go with
-`new Action.Renounce(id)`. In a pack: `"uniques": [{"id", "name", "gives": [...], "takenByKill": true}]` and the
+`new Action.Renounce(id)`. A power can allow several holders: add the number as the last argument of `Unique`, or
+`"holders": 3` in a pack. Lowering it takes the power from nobody; only new claims are refused.
+In a pack: `"uniques": [{"id", "name", "gives": [...], "takenByKill": true}]` and the
 actions `{"do": "claim", "unique": id}` and `{"do": "renounce", "unique": id}`. `/hx-uniques` shows who holds
 what.
 

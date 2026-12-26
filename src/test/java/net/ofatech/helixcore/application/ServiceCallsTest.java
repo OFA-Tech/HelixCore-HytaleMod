@@ -248,17 +248,16 @@ class ServiceCallsTest {
         choices.load(ANA);
         choices.clear(ANA, "class");
 
-        Map<String, UUID> holders = new HashMap<>();
         UniqueService uniques = new UniqueService(
                 TestTables.fresh(),
                 new UniqueStore() {
                     @Override
-                    public Map<String, UUID> load() {
-                        return Map.copyOf(holders);
+                    public Map<String, List<UUID>> load() {
+                        return Map.of();
                     }
 
                     @Override
-                    public void save(Map<String, UUID> all) {}
+                    public void save(Map<String, List<UUID>> all) {}
                 },
                 watched(PowersApi.class),
                 (player, title, body) -> Locks.note(broken, "warning " + body));

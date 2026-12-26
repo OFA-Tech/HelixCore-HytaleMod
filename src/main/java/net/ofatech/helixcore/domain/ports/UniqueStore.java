@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.domain.ports;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -7,9 +8,9 @@ import java.util.UUID;
 public interface UniqueStore {
 
     /**
-     * @return the holder of each held power, by the power's id
+     * @return the holders of each held power, by the power's id
      */
-    Map<String, UUID> load();
+    Map<String, List<UUID>> load();
 
-    void save(Map<String, UUID> holders);
+    void save(Map<String, List<UUID>> holders);
 }

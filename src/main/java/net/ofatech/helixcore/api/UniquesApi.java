@@ -31,23 +31,35 @@ public interface UniquesApi {
     Subscription register(String modId, int priority, Unique unique);
 
     /**
-     * Makes a player the holder.
+     * Makes a player a holder. A lowered limit takes the power from nobody; only new claims are refused.
      *
-     * @return the power, or {@code Uniques.Unknown}, or {@code Uniques.Held} if someone else holds it
+     * @return the power, or {@code Uniques.Unknown}, or {@code Uniques.Held} if it has all the holders it can
      */
     Result<Unique> claim(PlayerId player, String uniqueId);
 
     /**
-     * Lets a power go, so that anyone can claim it.
+     * Takes a power from everyone who holds it, so that it can be claimed again.
      *
      * @return whether it had a holder
      */
     boolean release(String uniqueId);
 
     /**
-     * @return who holds the power now
+     * Takes a power from one player; the others keep it.
+     *
+     * @return whether that player held it
+     */
+    boolean release(PlayerId player, String uniqueId);
+
+    /**
+     * @return who holds the power now; the earliest of them if several do
      */
     Optional<PlayerId> holder(String uniqueId);
+
+    /**
+     * @return everyone who holds the power now, earliest first
+     */
+    List<PlayerId> holders(String uniqueId);
 
     /**
      * <p>A read-only copy of everything registered. It is the full registry and not what a player may see:

@@ -113,7 +113,7 @@ class FileStoresTest {
         Files.writeString(file, saved);
 
         assertThat(new FileUniqueStore(saves.file(file, FileUniqueStore.FORMAT), file, errors).load())
-                .containsExactly(Map.entry("demo:ring", BO));
+                .containsExactly(Map.entry("demo:ring", List.of(BO)));
         assertThat(problems).hasSize(1);
         assertThat(folder.resolve("uniques.tsv.v0")).hasContent(saved);
     }
@@ -135,12 +135,12 @@ class FileStoresTest {
     void holdersSurviveAFailedSave() throws IOException {
         Path file = folder.resolve("uniques.tsv");
         FileUniqueStore store = new FileUniqueStore(saves.file(file, FileUniqueStore.FORMAT), file, errors);
-        store.save(Map.of("demo:crown", ANA));
+        store.save(Map.of("demo:crown", List.of(ANA, BO)));
         breakTheNextSaveOf(file);
 
         store.save(Map.of());
 
-        assertThat(store.load()).containsExactly(Map.entry("demo:crown", ANA));
+        assertThat(store.load()).containsExactly(Map.entry("demo:crown", List.of(ANA, BO)));
         assertThat(problems).hasSize(1);
     }
 }

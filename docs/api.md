@@ -1000,7 +1000,10 @@ var gone = api.travel().travel(player, "mypack:gate");
 
 ## Uniques (`api.uniques()`)
 
-Powers only one player on the server holds at a time. `claim` refuses with `Uniques.Held` while someone else has it, and `release` frees it.
+Powers that only so many players on the server hold at a time: one, unless the last argument of `Unique` says more.
+`claim` refuses with `Uniques.Held` when all places are taken. `release(uniqueId)` takes it from everyone and
+`release(player, uniqueId)` from one; `holders` lists who has it, and `holder` gives the earliest. Lowering the number
+takes it from nobody. A power taken by a kill passes from the victim to the killer, unless the killer already holds it.
 
 ```java
 api.uniques()

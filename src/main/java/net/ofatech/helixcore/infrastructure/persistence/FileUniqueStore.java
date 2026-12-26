@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +36,9 @@ public final class FileUniqueStore implements UniqueStore {
     }
 
     @Override
-    public Map<String, UUID> load() {
+    public Map<String, List<UUID>> load() {
         SavedJson.dropEmpty(file, errors);
-        Map<String, UUID> holders = new HashMap<>();
+        Map<String, List<UUID>> holders = new HashMap<>();
         JsonEntries.read(
                         save,
                         file,
@@ -49,14 +50,16 @@ public final class FileUniqueStore implements UniqueStore {
                             return held;
                         },
                         errors)
-                .forEach(held -> holders.put(held.name(), held.holder()));
+                // One entry for each holder of a power.
+                .forEach(held -> holders.computeIfAbsent(held.name(), name -> new ArrayList<>())
+                        .add(held.holder()));
         return holders;
     }
 
     @Override
-    public void save(Map<String, UUID> holders) {
+    public void save(Map<String, List<UUID>> holders) {
         List<Held> held = holders.entrySet().stream()
-                .map(entry -> new Held(entry.getKey(), entry.getValue()))
+                .flatMap(entry -> entry.getValue().stream().map(holder -> new Held(entry.getKey(), holder)))
                 .toList();
         SavedJson.write(save, GSON.toJson(held), "who holds what", file, errors);
     }
