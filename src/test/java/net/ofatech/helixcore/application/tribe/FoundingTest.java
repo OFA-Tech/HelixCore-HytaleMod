@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -397,6 +398,40 @@ class FoundingTest {
         assertThat(camps)
                 .singleElement()
                 .satisfies(camp -> assertThat(camp.plants()).containsExactly(grown));
+    }
+
+    // The handler runs on the game's chunk threads: it may look a number up, and nothing else.
+    @Test
+    void theNewLandHandlerCallsNothingButTheSettings() {
+        List<String> calls = new ArrayList<>();
+        Founding founding = new Founding(
+                counting(CellStore.class, calls),
+                counting(CampStore.class, calls),
+                counting(TribeLand.class, calls),
+                counting(Settlers.class, calls),
+                () -> {
+                    calls.add("rules");
+                    return rules;
+                },
+                counting(InstantSource.class, calls),
+                (what, error) -> calls.add(what),
+                modRules(),
+                kinds);
+        calls.clear();
+
+        for (int cell = 0; cell < 100; cell++) {
+            generate(founding, cell);
+        }
+
+        assertThat(calls).hasSize(100).containsOnly("rules");
+    }
+
+    private static <T> T counting(Class<T> port, List<String> calls) {
+        return port.cast(java.lang.reflect.Proxy.newProxyInstance(
+                port.getClassLoader(), new Class<?>[] {port}, (proxy, method, args) -> {
+                    calls.add(port.getSimpleName() + "." + method.getName());
+                    return method.getReturnType() == java.util.Optional.class ? java.util.Optional.empty() : null;
+                }));
     }
 
     @Test

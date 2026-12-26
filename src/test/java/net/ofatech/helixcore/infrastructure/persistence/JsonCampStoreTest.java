@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
@@ -26,6 +27,8 @@ import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JsonCampStoreTest {
 
@@ -63,6 +66,51 @@ class JsonCampStoreTest {
                 1,
                 Duration.ofHours(5),
                 new Camp.Work(Duration.ofMinutes(7), Duration.ofMinutes(20), List.of(spot)));
+    }
+
+    // A camp with a full creature group and many player placements. The design's budget is 1 s; the limit here is ten
+    // times that, so a busy machine does not fail it.
+    @ParameterizedTest
+    @ValueSource(ints = {30, 1000})
+    void loadingManyCampFilesStaysWellUnderTheLimit(int count) {
+        List<Member> members = IntStream.range(0, 32)
+                .mapToObj(i -> new Member(UUID.randomUUID(), "worker", Duration.ZERO, Duration.ZERO, 0))
+                .toList();
+        List<BlockSpot> placed = IntStream.range(0, 256)
+                .mapToObj(i -> new BlockSpot("default", i, 64, 0))
+                .toList();
+        JsonCampStore store = store();
+        store.load();
+        Camp like = camp();
+        for (int i = 0; i < count; i++) {
+            assertThat(store.save(new Camp(
+                            UUID.randomUUID(),
+                            like.kind(),
+                            like.race(),
+                            like.centre(),
+                            like.state(),
+                            members,
+                            like.store(),
+                            like.debts(),
+                            like.recent(),
+                            like.plants(),
+                            like.huts(),
+                            like.cleared(),
+                            placed,
+                            like.lost(),
+                            like.rest(),
+                            like.work())))
+                    .isTrue();
+        }
+        saves.restart();
+
+        long start = System.nanoTime();
+        List<Camp> loaded = store().load();
+        Duration took = Duration.ofNanos(System.nanoTime() - start);
+
+        System.out.println("loaded " + count + " camp files in " + took.toMillis() + " ms");
+        assertThat(loaded).hasSize(count);
+        assertThat(took).isLessThan(Duration.ofSeconds(10));
     }
 
     @Test
