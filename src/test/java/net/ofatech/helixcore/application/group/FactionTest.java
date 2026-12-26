@@ -286,12 +286,10 @@ class FactionTest {
 
     @Test
     void ofGroupsThatJoinedAtTheSameMomentTheLowestIdTakesTheLead() {
-        Map<String, Long> joined = new java.util.HashMap<>();
-        for (char id = 'a'; id <= 'z'; id++) {
-            joined.put(String.valueOf(id), 1L);
-        }
+        // A hash map hands out "p" before "o", so only the written rule picks "o".
+        Faction pact = new Faction("f", "Pact", "a", Map.of("a", 1L, "o", 1L, "p", 1L));
 
-        assertThat(new Faction("f", "Pact", "a", joined).without("a").lead()).isEqualTo("b");
+        assertThat(pact.without("a").lead()).isEqualTo("o");
     }
 
     @Test
