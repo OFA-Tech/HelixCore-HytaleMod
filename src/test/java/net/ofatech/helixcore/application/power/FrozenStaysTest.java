@@ -234,4 +234,30 @@ class FrozenStaysTest {
 
         assertThat(done).containsExactly("moved bo");
     }
+
+    @Test
+    void anAbilityThatMovesItsUserIsHeldBackFromAFrozenPlayer() {
+        var hook = net.ofatech.helixcore.api.kit.GrappleAbility.pull("demo:hook", moves, 30, 28);
+        var web = net.ofatech.helixcore.api.kit.GrappleAbility.swing("demo:web", moves, 30);
+        var dash = scripted("demo:dash", true);
+        var heal = scripted("demo:heal", false);
+
+        assertThat(stays.holdsBack(ana, hook)).contains(FrozenStays.FROZEN);
+        assertThat(stays.holdsBack(ana, web)).contains(FrozenStays.FROZEN);
+        assertThat(stays.holdsBack(ana, dash)).contains(FrozenStays.FROZEN);
+        assertThat(stays.holdsBack(ana, heal)).isEmpty();
+        assertThat(stays.holdsBack(PlayerId.of(java.util.UUID.randomUUID()), hook))
+                .isEmpty();
+    }
+
+    private static net.ofatech.helixcore.api.kit.ScriptedAbility scripted(String id, boolean moving) {
+        var spec = new net.ofatech.helixcore.api.kit.ScriptedAbility.Spec(
+                id, net.ofatech.helixcore.domain.model.ability.Activation.PRESS);
+        return new net.ofatech.helixcore.api.kit.ScriptedAbility(
+                (net.ofatech.helixcore.api.ActionsApi) java.lang.reflect.Proxy.newProxyInstance(
+                        FrozenStaysTest.class.getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.ActionsApi.class},
+                        (proxy, method, args) -> null),
+                spec.movesUser(moving));
+    }
 }

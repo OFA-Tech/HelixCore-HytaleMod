@@ -45,6 +45,11 @@ public class GrappleAbility extends Ability {
     }
 
     @Override
+    public boolean movesUser() {
+        return true;
+    }
+
+    @Override
     public void onUse(PlayerId player, AbilityUse use) {
         switch (use.kind()) {
             case PRESSED -> movement.pull(player, range, speed);

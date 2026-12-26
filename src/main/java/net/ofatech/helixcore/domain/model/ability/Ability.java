@@ -44,6 +44,16 @@ public abstract class Ability {
     }
 
     /**
+     * Whether a use moves the player who made it, as a hook or a dash does. A frozen player is refused such a
+     * use before anything is spent. An ability that does not say so is used as any other.
+     *
+     * @return by default false
+     */
+    public boolean movesUser() {
+        return false;
+    }
+
+    /**
      * Items each use takes from the player, next to its energy cost: reagents, ammunition, an offering.
      * Switching a toggle off costs nothing.
      *

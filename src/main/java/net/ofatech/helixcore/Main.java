@@ -929,6 +929,8 @@ public final class Main extends JavaPlugin {
                                 player, net.ofatech.helixcore.application.power.FrozenStays.FROZEN.message())),
                 clock);
         actionWorld.frozen(frozen::holds);
+        abilities.beforeUse((player, ability) ->
+                stays.holdsBack(player, ability).map(refusal -> Refusals.said(player, refusal.message())));
         ActionService actions = new ActionService(
                 stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);

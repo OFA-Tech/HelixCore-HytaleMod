@@ -829,6 +829,14 @@ class JsonPacksTest {
     }
 
     @Test
+    void anAbilityOfAPackSaysThatItMovesItsUser() {
+        assertThat(packs.load("moves.json", """
+                {"abilities": [{"id": "my:dash", "movesUser": true, "onUse": [{"do": "xp", "amount": 1}]}]}""")).isEmpty();
+
+        assertThat(only(ScriptedAbility.class).movesUser()).isTrue();
+    }
+
+    @Test
     void aRaceOfAPackKeepsItsDescription() {
         assertThat(packs.load("elf.json", """
                 {"races": [{"id": "my:elf", "name": "Elf", "description": "Tall and old.",

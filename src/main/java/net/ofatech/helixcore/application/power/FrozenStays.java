@@ -13,6 +13,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
@@ -110,6 +111,11 @@ public final class FrozenStays {
                 return moves.lookedAt(player, range);
             }
         };
+    }
+
+    /** Asked before a use is paid for. */
+    public Optional<Error> holdsBack(PlayerId player, Ability ability) {
+        return ability.movesUser() && stays(player) ? Optional.of(FROZEN) : Optional.empty();
     }
 
     /** A journey that is not begun is one whose fee is given back. */

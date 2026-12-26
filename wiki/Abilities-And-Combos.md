@@ -179,6 +179,13 @@ and with `Action.Target.SELF` only the caster's. The id is one of the game's cam
 `Server/Camera/CameraEffect/` in its assets) and the last number is how strong, 1 being as the game made it.
 In a pack: `{"do": "shake", "target": "around", "range": 8, "effect": "Battleaxe_Bash", "intensity": 1.5}`.
 
+## Moves and frozen players
+
+A frozen player cannot use an ability that moves them, and pays nothing for trying. The grapple kits say so
+themselves. Say it for your own: `.movesUser(true)` on a scripted ability (pack: `"movesUser": true`), or override
+`movesUser()` in an `Ability`. An ability that does not say so is used as any other, and HelixCore still moves no
+frozen player.
+
 ## Casting: wind-up, schools, haste
 
 - **Cast time**: `.castTime(Duration.ofSeconds(2))` on a scripted ability (pack: `"castTime": 2`) makes what

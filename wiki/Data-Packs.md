@@ -121,9 +121,10 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 
 A dodge is two of these on one ability: a throw backwards and a moment in which no blow counts. None ships by
 default. A timed trait is taken away once a second, so `"time": 1` protects for one to two seconds.
+`"movesUser": true` says that using it moves the player, so a frozen player is refused before anything is spent.
 
 ```json
-{"abilities": [{"id": "my:dodge", "name": "Dodge", "cooldown": 6, "onUse": [
+{"abilities": [{"id": "my:dodge", "name": "Dodge", "cooldown": 6, "movesUser": true, "onUse": [
   {"do": "launch", "forward": -12, "up": 3},
   {"do": "bonus", "trait": "helixcore:invulnerable", "value": 1, "time": 1}]}]}
 ```

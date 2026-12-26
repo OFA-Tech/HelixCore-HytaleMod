@@ -46,6 +46,7 @@ public final class ScriptedAbility extends Ability {
         private Optional<Cost> cost = Optional.empty();
         private double maxMastery;
         private Duration castTime = Duration.ZERO;
+        private boolean movesUser;
         private List<Action> onUse = List.of();
         private List<Action> onOff = List.of();
         private Charge charge = Charge.reaching(0);
@@ -116,6 +117,12 @@ public final class ScriptedAbility extends Ability {
          * @param value how long the ability takes to cast; being hurt in that time breaks it, and what it cost
          *     is not given back. See {@link ActionsApi#cast}
          */
+        /** Whether it moves its user, as {@link Ability#movesUser()} describes; by default not. */
+        public Spec movesUser(boolean value) {
+            movesUser = value;
+            return this;
+        }
+
         public Spec castTime(Duration value) {
             castTime = Guard.notNull(value, "castTime");
             return this;
@@ -234,6 +241,11 @@ public final class ScriptedAbility extends Ability {
     @Override
     public int dailyUses() {
         return spec.dailyUses;
+    }
+
+    @Override
+    public boolean movesUser() {
+        return spec.movesUser;
     }
 
     @Override
