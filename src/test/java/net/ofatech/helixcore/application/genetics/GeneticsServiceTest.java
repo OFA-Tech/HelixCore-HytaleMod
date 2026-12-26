@@ -129,7 +129,8 @@ class GeneticsServiceTest {
         genetics.register(Gene.of(
                 "demo:claws",
                 new Allele("sharp", 1, List.of(new AbilityGrant("demo:scratch"))),
-                new Allele("blunt", 0, List.of(new AbilityGrant("demo:knock")))));
+                new Allele("blunt", 0, List.of(new AbilityGrant("demo:knock"))),
+                new Allele("gold", 0, List.of(new AbilityGrant("demo:midas")))));
         genetics.register(Gene.of(
                 "demo:luck",
                 new Allele("good", 1, List.of(new AbilityGrant("demo:wish"))),
@@ -154,14 +155,16 @@ class GeneticsServiceTest {
         assertThat(genetics.gifts("demo:night", Map.of("demo:claws", "blunt")).gives())
                 .contains(new AbilityGrant("demo:knock"))
                 .doesNotContain(new AbilityGrant("demo:scratch"), new AbilityGrant("demo:secret"));
-        assertThat(genetics.gifts("demo:night", Map.of("demo:claws", "nope")).gives())
-                .doesNotContain(new AbilityGrant("demo:knock"), new AbilityGrant("demo:scratch"));
+        assertThat(genetics.gifts("demo:night", Map.of("demo:claws", "gold")).gives())
+                .as("not one of the options of this race")
+                .doesNotContain(new AbilityGrant("demo:midas"));
     }
 
     @Test
     void oneWayToFillAGeneIsSureAndAHiddenRollIsNotEvenHinted() {
         genetics.register(Gene.of("demo:sleeper", new Allele("on", 1, List.of()), new Allele("off", 0, List.of()))
                 .startingDormant());
+        genetics.register(Gene.of("demo:tail", new Allele("long", 1, List.of(new AbilityGrant("demo:swish")))));
         genetics.register(
                 "demo",
                 0,
@@ -171,10 +174,10 @@ class GeneticsServiceTest {
                         Map.of(
                                 "demo:vampirism", new Race.Rolled(Map.of("vampire", 1)),
                                 "demo:sleeper", new Race.Rolled(Map.of("on", 1, "off", 1)),
-                                "demo:lycanthropy", new Race.Chosen(List.of("wolf")))));
+                                "demo:tail", new Race.Chosen(List.of("long")))));
 
         var sure = genetics.gifts("demo:plain", Map.of());
-        assertThat(sure.gives()).contains(new AbilityGrant("demo:bite"));
+        assertThat(sure.gives()).contains(new AbilityGrant("demo:bite"), new AbilityGrant("demo:swish"));
         assertThat(sure.chance()).isFalse();
         assertThat(genetics.gifts("demo:nowhere", Map.of()).gives()).isEmpty();
     }
