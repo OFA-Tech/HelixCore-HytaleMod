@@ -3,9 +3,12 @@ package net.ofatech.helixcore.application.progress;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -25,6 +28,7 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Rank;
+import net.ofatech.helixcore.domain.ports.MaximumStore;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 public final class LevelService implements LevelsApi {
@@ -41,6 +45,9 @@ public final class LevelService implements LevelsApi {
     private final Map<PlayerId, Leveling.State> states = new ConcurrentHashMap<>();
     private final Departures departures = new Departures();
     private volatile Leveling leveling = Leveling.DEFAULT;
+    private final Map<String, Leveling.Maximum> maximums = new TreeMap<>();
+    private final Set<PlayerId> here = ConcurrentHashMap.newKeySet();
+    private MaximumStore maximumStore;
     private final Entries<Leveling.Milestone> milestones;
     private volatile java.util.function.BiPredicate<PlayerId, String> chosen = (player, choice) -> false;
 
@@ -85,6 +92,160 @@ public final class LevelService implements LevelsApi {
      */
     public void choices(java.util.function.BiPredicate<PlayerId, String> chosen) {
         this.chosen = chosen;
+    }
+
+    /** Where what admins set is kept; what is saved there applies from now. */
+    public synchronized void maximums(MaximumStore store) {
+        maximumStore = store;
+        store.load().forEach(one -> maximums.put(one.attributeId() + " " + one.traitId(), one));
+    }
+
+    @Override
+    public Result<Void> setMaximum(String attributeId, String traitId, double bonus) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
+                if (attribute == null) {
+                    return Result.failure(unknownAttribute(attributeId));
+                }
+                if (attribute.scales().stream()
+                        .noneMatch(scale -> scale.traitId().equals(traitId))) {
+                    return Result.failure(unknownTrait(attribute.name(), traitId));
+                }
+                if (!Double.isFinite(bonus)) {
+                    return Result.failure(badBonus());
+                }
+                var next = new TreeMap<>(maximums);
+                next.put(attributeId + " " + traitId, new Leveling.Maximum(attributeId, traitId, bonus));
+                return keep(next);
+            }
+        }
+    }
+
+    @Override
+    public Result<Void> clearMaximum(String attributeId, String traitId) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                var next = new TreeMap<>(maximums);
+                // Kept for a pack that is not loaded: it can still be taken out.
+                if (next.remove(attributeId + " " + traitId) != null) {
+                    return keep(next);
+                }
+                Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
+                if (attribute == null) {
+                    return Result.failure(unknownAttribute(attributeId));
+                }
+                return attribute.scales().stream()
+                                .anyMatch(scale -> scale.traitId().equals(traitId))
+                        ? Result.success(null)
+                        : Result.failure(unknownTrait(attribute.name(), traitId));
+            }
+        }
+    }
+
+    @Override
+    public synchronized Result<List<Leveling.Maximum>> maximums(String attributeId) {
+        Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
+        if (attribute == null) {
+            return Result.failure(unknownAttribute(attributeId));
+        }
+        Map<String, Double> set = setFor(attributeId);
+        return Result.success(attribute.scales().stream()
+                .map(scale -> new Leveling.Maximum(
+                        attributeId,
+                        scale.traitId(),
+                        set.getOrDefault(scale.traitId(), scale.base() + scale.perPoint() * attribute.max())))
+                .toList());
+    }
+
+    /**
+     * What {@code /hx-attribute-max} does: with no trait and value it lists, {@code default} goes back to the pack.
+     *
+     * @param traitId the trait, or empty
+     * @param value a number, {@code default}, or empty
+     * @return the lines to tell the admin
+     */
+    public Result<List<Text>> maximumCommand(String attributeId, String traitId, String value) {
+        var listed = maximums(attributeId);
+        if (!listed.isSuccess()) {
+            return Result.failure(listed.error());
+        }
+        Attribute attribute = attributes.get(attributeId);
+        if (traitId.isEmpty() && value.isEmpty()) {
+            return Result.success(listed.value().stream()
+                    .map(one -> Text.key("helixcore.command.attribute_max_line", "{trait}: {value} at {max} points")
+                            .with("trait", one.traitId(), "value", one.bonus(), "max", attribute.max()))
+                    .toList());
+        }
+        if (traitId.isEmpty() || value.isEmpty()) {
+            return Result.failure(Error.validation(
+                    "Levels.BothOrNeither",
+                    Text.key(
+                            "helixcore.refusal.levels_both_or_neither", "Give both --trait and --value, or neither.")));
+        }
+        Result<Void> done;
+        if (value.equalsIgnoreCase("default")) {
+            done = clearMaximum(attributeId, traitId);
+        } else {
+            double bonus;
+            try {
+                bonus = Double.parseDouble(value);
+            } catch (NumberFormatException e) {
+                return Result.failure(badBonus());
+            }
+            done = setMaximum(attributeId, traitId, bonus);
+        }
+        if (!done.isSuccess()) {
+            return Result.failure(done.error());
+        }
+        double now = maximums(attributeId).value().stream()
+                .filter(one -> one.traitId().equals(traitId))
+                .findFirst()
+                .orElseThrow()
+                .bonus();
+        return Result.success(List.of(
+                Text.key("helixcore.command.attribute_max_set", "{name} at {max} points now gives {trait}: {value}.")
+                        .with("name", attribute.name(), "max", attribute.max(), "trait", traitId, "value", now)));
+    }
+
+    private Map<String, Double> setFor(String attributeId) {
+        Map<String, Double> set = new HashMap<>();
+        maximums.values().stream()
+                .filter(one -> one.attributeId().equals(attributeId))
+                .forEach(one -> set.put(one.traitId(), one.bonus()));
+        return set;
+    }
+
+    // Saved first: what could not be saved does not apply.
+    private Result<Void> keep(Map<String, Leveling.Maximum> next) {
+        if (maximumStore != null && !maximumStore.save(List.copyOf(next.values()))) {
+            return Result.failure(Error.conflict(
+                    "Levels.NotSaved",
+                    Text.key("helixcore.refusal.levels_not_saved", "That could not be saved, so nothing changed.")));
+        }
+        maximums.clear();
+        maximums.putAll(next);
+        here.forEach(this::syncAttributes);
+        return Result.success(null);
+    }
+
+    private static Error unknownAttribute(String attributeId) {
+        return Error.notFound(
+                "Levels.UnknownAttribute",
+                Text.key("helixcore.refusal.levels_unknown_attribute", "There is no attribute {name}.")
+                        .with("name", attributeId));
+    }
+
+    private static Error unknownTrait(String attribute, String traitId) {
+        return Error.notFound(
+                "Levels.UnknownTrait",
+                Text.key("helixcore.refusal.levels_unknown_trait", "{name} does not raise {trait}.")
+                        .with("name", attribute, "trait", traitId));
+    }
+
+    private static Error badBonus() {
+        return Error.validation(
+                "Levels.BadBonus", Text.key("helixcore.refusal.levels_bad_bonus", "The value must be a number."));
     }
 
     public Collection<Attribute> attributes() {
@@ -154,10 +315,7 @@ public final class LevelService implements LevelsApi {
             synchronized (this) {
                 Attribute attribute = attributeId == null ? null : attributes.get(attributeId);
                 if (attribute == null) {
-                    return Result.failure(Error.notFound(
-                            "Levels.UnknownAttribute",
-                            Text.key("helixcore.refusal.levels_unknown_attribute", "There is no attribute {name}.")
-                                    .with("name", attributeId)));
+                    return Result.failure(unknownAttribute(attributeId));
                 }
                 return Leveling.spend(of(player), attribute, points).onSuccess(next -> {
                     save(player, next);
@@ -184,6 +342,7 @@ public final class LevelService implements LevelsApi {
     public void load(PlayerId player) {
         try (var _ = Later.hold()) {
             synchronized (this) {
+                here.add(player);
                 syncAttributes(player);
                 syncRank(player);
                 syncMilestones(player);
@@ -193,6 +352,7 @@ public final class LevelService implements LevelsApi {
 
     /** Drops what is kept in memory for a player who left. */
     public void forget(PlayerId player) {
+        here.remove(player);
         states.remove(player);
         departures.left(player);
     }
@@ -213,7 +373,8 @@ public final class LevelService implements LevelsApi {
     private synchronized List<Contribution> givesAttributes(PlayerId player) {
         List<Contribution> gives = new ArrayList<>();
         for (Attribute attribute : attributes()) {
-            gives.addAll(attribute.gives(of(player).attributes().getOrDefault(attribute.id(), 0)));
+            gives.addAll(
+                    attribute.gives(of(player).attributes().getOrDefault(attribute.id(), 0), setFor(attribute.id())));
         }
         return gives;
     }

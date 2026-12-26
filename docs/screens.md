@@ -180,4 +180,5 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-wars` | All groups | war cards | admin right | had |
 | `/hx-weapon-xp <weapon> <amount>` | Actions > Weapon | Choose "Weapon xp", fill in, Run | admin right | built |
 | `/hx-wheel` | Any tab | Skill wheel button (also its own key) |  | had |
+| `/hx-attribute-max <attribute>` | Actions > Attribute max | Choose "Attribute max", fill in, Run | admin right | built |
 | `/hx-xp <amount>` | Actions > Xp | Choose "Xp", fill in, Run | admin right | built |

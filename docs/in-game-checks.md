@@ -236,3 +236,11 @@ All of this is built and none of it has been seen in a game.
 - Gene changes: the panel shows the switch off under Genetics with its rival warning in all three languages; `/hx-gene-restore` answers from the console and the Actions tab, and the change is in History for an admin. With ScienceCore: a 2.5 Gy dose warns, in a message and on the dose screen; medicine, death and an admin's clear each prevent the change; creative mode stops the 10 minutes; leaving after the illness and coming back still ends in the roll. Known limit: an admin's clear made while HelixCore's ScienceCore link is switched off is not seen, so the roll still comes when the link is on again.
 - Quest prerequisites: the Quests tab shows the quest locked with the missing quest's name, `/hx-quest-start` says the same, claiming that quest unlocks it, and a pack with a missing required quest logs one warning at start.
 - Creature kinds: with a test mod's kind, an adopted body of its role shows the kind's name on the Summons tab and in commands; remove the mod and restart: the creature is listed with the reason, has no revive button, and works again when the mod is back; a kind naming a role the game lacks logs one warning at start.
+
+## Attribute values set by an admin
+
+| # | Do | Expect |
+|---|----|--------|
+| 1 | With points in an attribute, as admin run `/hx-attribute-max <attribute>`, then `/hx-attribute-max <attribute> --trait=<one listed> --value=<a much bigger number>` (also try it from the Actions tab) | The first lists each trait and its value at the maximum; the second takes effect at once on everyone in the game, in proportion to their points |
+| 2 | Restart the server, join, then run it with `--value=default` | The set value survived the restart; `default` goes back to the pack's |
+

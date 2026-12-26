@@ -117,6 +117,33 @@ public interface LevelsApi {
     Result<Leveling.State> spend(PlayerId player, String attributeId, int points);
 
     /**
+     * Sets what an attribute gives for one trait with every point in it. Kept in a file of HelixCore's; the pack or
+     * mod that registers the attribute is not changed. Players in the game get it at once.
+     *
+     * @param attributeId the attribute
+     * @param traitId one of the traits it raises
+     * @param bonus the bonus at its maximum
+     * @return {@code Levels.UnknownAttribute}, {@code Levels.UnknownTrait}, {@code Levels.BadBonus} or
+     *     {@code Levels.NotSaved} when refused
+     */
+    Result<Void> setMaximum(String attributeId, String traitId, double bonus);
+
+    /**
+     * Goes back to what the pack or mod says.
+     *
+     * @param attributeId the attribute
+     * @param traitId the trait
+     * @return {@code Levels.UnknownAttribute}, {@code Levels.UnknownTrait} or {@code Levels.NotSaved} when refused
+     */
+    Result<Void> clearMaximum(String attributeId, String traitId);
+
+    /**
+     * @param attributeId the attribute
+     * @return what each trait it raises gives at its maximum now, or {@code Levels.UnknownAttribute}
+     */
+    Result<java.util.List<Leveling.Maximum>> maximums(String attributeId);
+
+    /**
      * @param player the player
      * @return their level, experience and attribute points
      */

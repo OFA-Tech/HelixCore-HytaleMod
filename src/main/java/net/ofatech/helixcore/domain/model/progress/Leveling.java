@@ -46,6 +46,15 @@ public record Leveling(int maxLevel, long baseXp, double growth, int attributePo
     }
 
     /**
+     * What an admin set an attribute to give for one trait with every point in it.
+     *
+     * @param attributeId the attribute
+     * @param traitId one of the traits it raises
+     * @param bonus the bonus at the attribute's maximum
+     */
+    public record Maximum(String attributeId, String traitId, double bonus) {}
+
+    /**
      * Something a player puts points in, such as strength or agility.
      *
      * @param id unique id, for example {@code mymod:strength}
@@ -75,10 +84,24 @@ public record Leveling(int maxLevel, long baseXp, double growth, int attributePo
          * @return what they get for them; nothing for no points
          */
         public List<Contribution> gives(int points) {
+            return gives(points, Map.of());
+        }
+
+        /**
+         * @param points the points a player put in
+         * @param atMaximum the bonus an admin set for a trait with every point in; other traits follow the pack
+         * @return what they get for them
+         */
+        public List<Contribution> gives(int points, Map<String, Double> atMaximum) {
             List<Contribution> gives = new ArrayList<>();
             if (points > 0) {
                 for (Scaling scale : scales) {
-                    gives.add(new Contribution.TraitBonus(scale.traitId(), scale.base() + scale.perPoint() * points));
+                    Double set = atMaximum.get(scale.traitId());
+                    // A pack may lower its maximum under the points already spent: never more than the set value.
+                    double bonus = set == null
+                            ? scale.base() + scale.perPoint() * points
+                            : scale.base() + (set - scale.base()) * Math.min(points, max) / max;
+                    gives.add(new Contribution.TraitBonus(scale.traitId(), bonus));
                 }
             }
             return gives;

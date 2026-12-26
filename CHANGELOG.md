@@ -4,6 +4,8 @@
 
 ### Added
 
+- Admins set what an attribute gives with every point in it, with `/hx-attribute-max` or the API, without editing
+  the pack.
 - Another mod can carry data packs (races and everything else a pack holds) in its own `HelixCore/packs/` folder; they load at start.
 - The centre of the skill wheel repeats the last power you used.
 - `/hx-lineage` and a card on the Character tab show who sired you and whom you sired. Admins see anyone's with

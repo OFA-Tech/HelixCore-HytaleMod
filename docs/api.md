@@ -170,6 +170,10 @@ levels.register(new Leveling.Attribute(
 levels.register(new Leveling.Rank("mymod:rank-s", "S", 80, List.of()));
 ```
 
+An admin can set what an attribute gives with every point in it, without editing your pack: `/hx-attribute-max`, or
+`levels().setMaximum(attributeId, traitId, bonus)`, `clearMaximum` and `maximums(attributeId)`. The value wins over
+every registration and is kept in `attribute-maximums.json`.
+
 ## Classes, jobs and titles (`api.choices()`)
 
 A `Choice` is one option of a group a player holds one of at a time. `open` options can be chosen by anyone;

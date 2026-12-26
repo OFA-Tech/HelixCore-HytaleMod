@@ -745,6 +745,10 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "levels", Leveling.State.class, Leveling.State.EMPTY),
                 powers,
                 progress);
+        levels.maximums(new net.ofatech.helixcore.infrastructure.persistence.JsonMaximumStore(
+                saved(saves, "attribute-maximums.json", SavedJson.FORMAT),
+                getDataDirectory().resolve("attribute-maximums.json"),
+                errors));
         progress.onSignal(levels::onSignal);
         ChoiceService choices = new ChoiceService(
                 tables,
@@ -4170,6 +4174,21 @@ public final class Main extends JavaPlugin {
                                                     spent.value().points()))
                             : Refusals.said(player, spent.error());
                 });
+        register(new HxCommand(
+                        "hx-attribute-max",
+                        "Sets what an attribute gives at its maximum",
+                        HelixCommands.ADMIN,
+                        java.util.List.of("attribute"),
+                        java.util.List.of("trait", "value"),
+                        (player, args) -> {
+                            var done = levels.maximumCommand(args.get(0), args.get(1), args.get(2));
+                            return done.isSuccess()
+                                    ? done.value().stream()
+                                            .map(line -> Refusals.said(player, line))
+                                            .collect(java.util.stream.Collectors.joining(" | "))
+                                    : Refusals.said(player, done.error());
+                        })
+                .on(hubWork));
         command("hx-xp", "Gives you experience", HelixCommands.ADMIN, java.util.List.of("amount"), (player, args) -> {
             try {
                 return Refusals.said(

@@ -257,6 +257,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-gene-mutate <gene> <first> <second>` | Rewrites the two alleles of one of your genes |
 | `/hx-transmit <player> <gene>` | Passes one of your genes to another player, as a bite does. Use it twice within 30 seconds |
 | `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players. Use it twice within 30 seconds |
+| `/hx-attribute-max <attribute> [--trait=<trait> --value=<number or default>]` | Admin: shows or sets what an attribute gives with every point in it |
 | `/hx-xp <amount>` | Gives you experience |
 | `/hx-points <points>` | Gives you skill points |
 | `/hx-standing <standing> <amount>` | Moves one of your standings, such as karma |

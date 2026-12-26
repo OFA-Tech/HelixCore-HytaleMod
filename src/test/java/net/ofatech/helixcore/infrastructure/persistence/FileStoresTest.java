@@ -49,6 +49,28 @@ class FileStoresTest {
     }
 
     @Test
+    void attributeValuesAreKeptAndADamagedOneIsSkipped() throws IOException {
+        Path file = folder.resolve("attribute-maximums.json");
+        JsonMaximumStore store = new JsonMaximumStore(saves.file(file, SavedJson.FORMAT), file, errors);
+        var one = new net.ofatech.helixcore.domain.model.progress.Leveling.Maximum("demo:agility", "demo:speed", -0.5);
+        store.save(List.of(one));
+        assertThat(store.load()).containsExactly(one);
+        breakTheNextSaveOf(file);
+
+        assertThat(store.save(List.of())).isFalse();
+        assertThat(store.load()).containsExactly(one);
+
+        Path other = folder.resolve("damaged.json");
+        Files.writeString(
+                other,
+                "[{\"attributeId\": \"x\"}, "
+                        + "{\"attributeId\": \"demo:agility\", \"traitId\": \"demo:speed\", \"bonus\": -0.5}]");
+        assertThat(new JsonMaximumStore(saves.file(other, SavedJson.FORMAT), other, errors).load())
+                .containsExactly(one);
+        assertThat(problems).hasSize(2);
+    }
+
+    @Test
     void bondsSurviveAFailedSave() throws IOException {
         Path file = folder.resolve("bonds.json");
         JsonBondStore store = new JsonBondStore(saves.file(file, SavedJson.FORMAT), file, errors);
