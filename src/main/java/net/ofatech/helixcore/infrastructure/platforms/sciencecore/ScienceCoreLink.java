@@ -15,6 +15,8 @@ public final class ScienceCoreLink {
     // The danger id races already use for radiation. It counts for every kind a race says nothing about.
     private static final String GENERAL = "multiversaltale:radiation";
 
+    private static final String PLACES = "sciencecore:cosmic";
+
     private ScienceCoreLink() {}
 
     public static void start(LinkContext link, NeedsApi needs, GroupsApi groups) {
@@ -34,8 +36,9 @@ public final class ScienceCoreLink {
             danger = GENERAL;
             rating = needs.rating(player, danger);
         }
-        // ScienceCore asks each second a dose comes in, and tells no strength: a stronger race gets its whole bonus.
-        if (rating.equals(Optional.of(Rating.STRONGER))) {
+        // ScienceCore tells nobody who stands by a source; this question, asked while one reaches, is the only sign,
+        // and carries no strength. Places are asked as cosmic, and the mod that owns them feeds the bonus itself.
+        if (rating.equals(Optional.of(Rating.STRONGER)) && !PLACES.equals(kind)) {
             needs.exposed(player, danger, 1);
         }
         return rating.map(found -> switch (found) {

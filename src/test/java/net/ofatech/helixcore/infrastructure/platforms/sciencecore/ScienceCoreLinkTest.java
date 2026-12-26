@@ -124,7 +124,7 @@ class ScienceCoreLinkTest {
     }
 
     @Test
-    void aStrongerRaceTakesNoDoseAndGetsItsBonusOnceThroughBothMeters() {
+    void aStrongerRaceTakesNoDoseAndGetsItsBonusOnceBesideASource() {
         needs.register(new Stronger("sunborn", GENERAL, List.of(new TraitBonus("strength", 4))));
         traits.put("sunborn", 1.0);
         needs.load(ANA_HERE);
@@ -135,22 +135,32 @@ class ScienceCoreLinkTest {
 
         needs.exposed(ANA_HERE, GENERAL, 1);
         factor(GAMMA);
-        factor(COSMIC);
         needs.tick();
         assertThat(sets).as("nothing added by the second meter").hasSize(1);
     }
 
     @Test
+    void placesAreFedByTheModThatOwnsThemAndNotFromHere() {
+        needs.register(new Stronger("sunborn", GENERAL, List.of(new TraitBonus("strength", 4))));
+        traits.put("sunborn", 1.0);
+        needs.load(ANA_HERE);
+
+        assertThat(factor(COSMIC)).contains(0.0);
+        needs.tick();
+        assertThat(sets).isEmpty();
+    }
+
+    @Test
     void aStrongerKindFeedsWhileAnotherHarms() {
-        needs.register(new Stronger("starborn", COSMIC, List.of(new TraitBonus("speed", 2))));
+        needs.register(new Stronger("starborn", GAMMA, List.of(new TraitBonus("speed", 2))));
         traits.put("starborn", 1.0);
         is("weak", GENERAL);
         needs.load(ANA_HERE);
 
-        assertThat(factor(GAMMA)).contains(2.0);
+        assertThat(factor("mymod:beta")).contains(2.0);
         needs.tick();
         assertThat(sets).as("harm feeds nothing").isEmpty();
-        assertThat(factor(COSMIC)).contains(0.0);
+        assertThat(factor(GAMMA)).contains(0.0);
         needs.tick();
         assertThat(sets).containsExactly(List.of(new TraitBonus("speed", 2)));
     }
