@@ -69,6 +69,8 @@ public final class JsonCampStore implements CampStore {
     private final Listing listing;
     // Set while the folder cannot be listed: when to try again.
     private Instant listAgain;
+    // Set after a failed save, so that a lasting failure is reported once.
+    private boolean failing;
 
     public JsonCampStore(
             Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors, InstantSource time) {
@@ -94,6 +96,12 @@ public final class JsonCampStore implements CampStore {
             read();
         }
         return camps == null ? List.of() : List.copyOf(camps.values());
+    }
+
+    @Override
+    public synchronized boolean readable() {
+        load();
+        return camps != null;
     }
 
     private void read() {
@@ -147,9 +155,12 @@ public final class JsonCampStore implements CampStore {
     @Override
     public synchronized boolean save(Camp camp) {
         load();
-        if (camps == null
-                || broken.contains(camp.id())
-                || !SavedJson.write(save(camp.id()), GSON.toJson(camp), "a camp", file(camp.id()), errors)) {
+        if (camps == null || broken.contains(camp.id())) {
+            return false;
+        }
+        BiConsumer<String, Throwable> report = failing ? (message, error) -> {} : errors;
+        failing = !SavedJson.write(save(camp.id()), GSON.toJson(camp), "a camp", file(camp.id()), report);
+        if (failing) {
             return false;
         }
         camps.put(camp.id(), camp);

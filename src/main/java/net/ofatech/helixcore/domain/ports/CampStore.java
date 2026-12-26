@@ -8,6 +8,11 @@ public interface CampStore {
 
     List<Camp> load();
 
+    /** False while the camps cannot be listed: {@link #load} is then empty without meaning there are none. */
+    default boolean readable() {
+        return true;
+    }
+
     boolean save(Camp camp);
 
     /** Holds a camp's progress for {@link #load}; its file is written at its next save. */

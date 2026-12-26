@@ -196,6 +196,7 @@ class JsonCampStoreTest {
             assertThat(store.load()).isEmpty();
         }
         assertThat(store.save(camp)).isFalse();
+        assertThat(store.readable()).isFalse();
         assertThat(listings).hasValue(1);
 
         now.set(now.get().plus(JsonCampStore.LIST_AGAIN));
@@ -206,6 +207,31 @@ class JsonCampStoreTest {
         failing.set(false);
         now.set(now.get().plus(JsonCampStore.LIST_AGAIN));
         assertThat(store.load()).containsExactly(camp);
+        assertThat(store.readable()).isTrue();
+    }
+
+    @Test
+    void aSaveThatKeepsFailingIsReportedOnceUntilOneWorks() throws IOException {
+        List<String> reported = new ArrayList<>();
+        var store = new JsonCampStore(
+                file -> saves.file(file, JsonCampStore.FORMAT),
+                folder,
+                (message, error) -> reported.add(message),
+                Clock.systemUTC());
+        Camp camp = camp();
+        Camp other = camp();
+        store.load();
+        Path blocked = folder.resolve(camp.id() + ".json");
+        Files.createDirectories(blocked.resolve("in the way"));
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(store.save(camp)).isFalse();
+        }
+        assertThat(reported).hasSize(1);
+
+        assertThat(store.save(other)).isTrue();
+        assertThat(store.save(camp)).isFalse();
+        assertThat(reported).hasSize(2);
     }
 
     private static Save counting(Save save, AtomicInteger reads) {

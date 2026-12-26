@@ -1,6 +1,8 @@
 package net.ofatech.helixcore.application.tribe;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -36,6 +38,7 @@ public final class Founding {
 
     private static final int COLUMN = 32;
     static final int PER_CALL = 8;
+    private static final Duration SAVE_AGAIN = Duration.ofMinutes(1);
     private static final String KIND = "trork";
 
     private final CellStore store;
@@ -49,17 +52,29 @@ public final class Founding {
     // The waiting cells of each world in the order of their turns.
     private final Map<String, Deque<String>> queues = new HashMap<>();
     private Cells cells;
+    // Set while the cells in memory are newer than the file.
+    private boolean unsaved;
+    // After a failed save nothing is tried before this.
+    private Instant retryAt;
+    private final InstantSource time;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
     // Worlds whose half-founded camps have been finished.
     private final Set<String> finished = new HashSet<>();
 
-    public Founding(CellStore store, CampStore camps, TribeLand land, Settlers settlers, Supplier<TribeRules> rules) {
+    public Founding(
+            CellStore store,
+            CampStore camps,
+            TribeLand land,
+            Settlers settlers,
+            Supplier<TribeRules> rules,
+            InstantSource time) {
         this.store = store;
         this.camps = camps;
         this.land = land;
         this.settlers = settlers;
         this.rules = rules;
+        this.time = time;
         cells = store.load().orElse(null);
     }
 
@@ -102,8 +117,25 @@ public final class Founding {
         }
         if (waiting.size() != cells.waiting().size()) {
             cells = new Cells(cells.decided(), waiting);
-            store.save(cells);
+            unsaved = true;
         }
+    }
+
+    private boolean write(Cells next) {
+        if (store.save(next)) {
+            unsaved = false;
+            return true;
+        }
+        failed();
+        return false;
+    }
+
+    private void failed() {
+        retryAt = time.instant().plus(SAVE_AGAIN);
+    }
+
+    private boolean held() {
+        return retryAt != null && time.instant().isBefore(retryAt);
     }
 
     /**
@@ -115,14 +147,21 @@ public final class Founding {
             noted.clear();
             return;
         }
+        if (held()) {
+            return;
+        }
         takeNotes();
+        writePlants(world);
+        // An unlisted folder is not an empty one: nothing is decided or finished until the camps can be read.
+        if (unsaved && !write(cells) || !camps.readable()) {
+            return;
+        }
         if (finished.add(world)) {
             camps.load().stream()
                     .filter(camp -> camp.state() == Camp.State.FOUNDING
                             && camp.centre().world().equals(world))
                     .forEach(this::finish);
         }
-        writePlants(world);
         TribeRules now = rules.get();
         if (!now.progress() || !now.newCamps() || !now.allows(world)) {
             return;
@@ -134,7 +173,7 @@ public final class Founding {
         }
         List<Camp> others = new ArrayList<>(camps.load());
         List<String> refused = new ArrayList<>();
-        for (int turns = Math.min(PER_CALL, queue.size()); turns > 0; turns--) {
+        for (int turns = Math.min(PER_CALL, queue.size()); turns > 0 && !held(); turns--) {
             String key = queue.peek();
             Cells.Waiting waiting = cells.waiting().get(key);
             if (waiting != null && !attempt(key, waiting, now, spawns, others, refused)) {
@@ -182,7 +221,7 @@ public final class Founding {
             Map<String, Cells.Waiting> next = new HashMap<>(cells.waiting());
             next.putAll(written);
             cells = new Cells(cells.decided(), next);
-            store.save(cells);
+            unsaved = true;
         }
     }
 
@@ -233,6 +272,7 @@ public final class Founding {
 
     private void found(String key, BlockSpot centre, List<UUID> ids, List<Plant> plants, List<Camp> others) {
         // The cell is decided before the camp is made, so that the same land never gets a second one.
+        Cells before = cells;
         if (!decide(List.of(key))) {
             settlers.release(ids);
             return;
@@ -247,6 +287,10 @@ public final class Founding {
         // The camp is saved before its members, so that a crash in between is seen and finished.
         if (!camps.save(camp)) {
             settlers.release(ids);
+            // No camp was made, so the land waits again.
+            cells = before;
+            unsaved = true;
+            failed();
             return;
         }
         others.add(camp);
@@ -258,11 +302,13 @@ public final class Founding {
         if (settlers.settle(ids, camp)) {
             if (!camps.save(camp.in(Camp.State.RUNNING))) {
                 finished.remove(camp.centre().world());
+                failed();
             }
         } else if (settlers.delete(ids) && camps.delete(camp.id())) {
             settlers.release(ids);
         } else {
             finished.remove(camp.centre().world());
+            failed();
         }
     }
 
@@ -275,7 +321,7 @@ public final class Founding {
             gone.add(waiting.remove(key));
         }
         Cells next = new Cells(decided, waiting);
-        if (!store.save(next)) {
+        if (!write(next)) {
             return false;
         }
         cells = next;

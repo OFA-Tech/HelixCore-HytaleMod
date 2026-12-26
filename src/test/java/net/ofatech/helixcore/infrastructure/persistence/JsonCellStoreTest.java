@@ -51,4 +51,28 @@ class JsonCellStoreTest {
         assertThat(store.load()).isEmpty();
         assertThat(store.save(Cells.NONE)).isFalse();
     }
+
+    @Test
+    void aSaveThatKeepsFailingIsReportedOnceUntilOneWorks() throws IOException {
+        var reported = new java.util.ArrayList<String>();
+        var store = new JsonCellStore(
+                saves.file(folder.resolve("decided.json"), JsonCellStore.FORMAT),
+                (message, error) -> reported.add(message));
+        store.load();
+        Path blocked = folder.resolve("decided.json");
+        Files.createDirectories(blocked.resolve("in the way"));
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(store.save(Cells.NONE)).isFalse();
+        }
+        assertThat(reported).hasSize(1);
+
+        Files.delete(blocked.resolve("in the way"));
+        Files.delete(blocked);
+        assertThat(store.save(Cells.NONE)).isTrue();
+        Files.delete(blocked);
+        Files.createDirectories(blocked.resolve("in the way"));
+        assertThat(store.save(Cells.NONE)).isFalse();
+        assertThat(reported).hasSize(2);
+    }
 }

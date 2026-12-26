@@ -3,6 +3,8 @@ package net.ofatech.helixcore.application.tribe;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +30,11 @@ class FoundingTest {
 
     private Cells file = Cells.NONE;
     private boolean cellsFull;
+    private boolean campsFull;
+    private boolean campsUnlisted;
+    private int cellSaves;
+    private int campSaves;
+    private Instant now = Instant.parse("2026-12-26T00:00:00Z");
     private boolean cellsBroken;
     private final List<Camp> camps = new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -58,6 +65,7 @@ class FoundingTest {
 
         @Override
         public boolean save(Cells cells) {
+            cellSaves++;
             if (!cellsFull) {
                 file = cells;
                 order.add("cells " + cells.decided().size());
@@ -70,13 +78,22 @@ class FoundingTest {
         @Override
         public List<Camp> load() {
             loads++;
-            return List.copyOf(camps);
+            return campsUnlisted ? List.of() : List.copyOf(camps);
+        }
+
+        @Override
+        public boolean readable() {
+            return !campsUnlisted;
         }
 
         @Override
         public boolean save(Camp camp) {
             if (crashSaving) {
                 throw new IllegalStateException("crash");
+            }
+            campSaves++;
+            if (campsFull || campsUnlisted) {
+                return false;
             }
             order.add("camp");
             camps.removeIf(c -> c.id().equals(camp.id()));
@@ -177,7 +194,7 @@ class FoundingTest {
     };
 
     private Founding founding() {
-        return new Founding(cellStore, campStore, land, settlers, () -> rules);
+        return new Founding(cellStore, campStore, land, settlers, () -> rules, () -> now);
     }
 
     // The column of the spot the seed picks for a cell.
@@ -504,8 +521,8 @@ class FoundingTest {
         }
         founding.attempt(WORLD);
 
-        // The new notes, their plants, their refusals.
-        assertThat(order).containsExactly("cells 0", "cells 0", "cells " + Founding.PER_CALL);
+        // The new notes with their plants, then their refusals.
+        assertThat(order).containsExactly("cells 0", "cells " + Founding.PER_CALL);
     }
 
     @Test
@@ -517,7 +534,7 @@ class FoundingTest {
         assertThat(reserved).isEmpty();
 
         cellsFull = false;
-        founding.attempt(WORLD);
+        minutesPass(founding);
         assertThat(camps).hasSize(1);
 
         camps.clear();
@@ -526,5 +543,90 @@ class FoundingTest {
         generate(broken, 1);
         broken.attempt(WORLD);
         assertThat(camps).isEmpty();
+    }
+
+    private void minutesPass(Founding founding) {
+        now = now.plus(Duration.ofMinutes(1));
+        founding.attempt(WORLD);
+    }
+
+    private void ticks(Founding founding, int count) {
+        for (int i = 0; i < count; i++) {
+            founding.attempt(WORLD);
+        }
+    }
+
+    @Test
+    void whileTheCampsCannotBeListedNothingIsDecidedOrFinished() {
+        int[] spot = Founding.spot(SEED, WORLD, 0, 0, 200);
+        Camp half = Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -9000, 70, 0))
+                .in(Camp.State.FOUNDING);
+        camps.add(half);
+        campsUnlisted = true;
+        Founding founding = generated();
+        ticks(founding, 3);
+
+        assertThat(file.decided()).isEmpty();
+        assertThat(file.waiting()).hasSize(1);
+        assertThat(order).doesNotContain("members");
+
+        campsUnlisted = false;
+        founding.attempt(WORLD);
+        assertThat(camps).hasSize(2).allSatisfy(c -> assertThat(c.state()).isEqualTo(Camp.State.RUNNING));
+        assertThat(camps).anySatisfy(c -> assertThat(c.centre().x()).isEqualTo(spot[0]));
+    }
+
+    @Test
+    void aCellSaveThatKeepsFailingIsTriedOnceAMinute() {
+        claimed = true;
+        cellsFull = true;
+        Founding founding = generated();
+        ticks(founding, 100);
+        assertThat(cellSaves).isEqualTo(1);
+
+        minutesPass(founding);
+        ticks(founding, 100);
+        assertThat(cellSaves).isEqualTo(2);
+    }
+
+    @Test
+    void newLandThatCouldNotBeSavedIsSavedLater() {
+        loaded = false;
+        cellsFull = true;
+        Founding founding = generated();
+        founding.attempt(WORLD);
+
+        cellsFull = false;
+        minutesPass(founding);
+        assertThat(file.waiting()).hasSize(1);
+    }
+
+    @Test
+    void aHalfFoundedCampThatCannotBeSavedIsTriedOnceAMinute() {
+        camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -9000, 70, 0))
+                .in(Camp.State.FOUNDING));
+        campsFull = true;
+        Founding founding = founding();
+        ticks(founding, 100);
+        assertThat(campSaves).isEqualTo(1);
+
+        campsFull = false;
+        minutesPass(founding);
+        assertThat(camps).singleElement().satisfies(c -> assertThat(c.state()).isEqualTo(Camp.State.RUNNING));
+    }
+
+    @Test
+    void landWhoseCampCouldNotBeSavedWaitsAgain() {
+        campsFull = true;
+        Founding founding = generated();
+        ticks(founding, 100);
+        assertThat(camps).isEmpty();
+        assertThat(campSaves).isEqualTo(1);
+        assertThat(reserved).isEmpty();
+
+        campsFull = false;
+        minutesPass(founding);
+        assertThat(camps).hasSize(1);
+        assertThat(file.decided()).hasSize(1);
     }
 }

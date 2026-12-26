@@ -18,6 +18,8 @@ public final class JsonCellStore implements CellStore {
     private final Save save;
     private final BiConsumer<String, Throwable> errors;
     private boolean broken;
+    // Set after a failed save, so that a lasting failure is reported once.
+    private boolean failing;
 
     public JsonCellStore(Save save, BiConsumer<String, Throwable> errors) {
         this.save = save;
@@ -42,10 +44,15 @@ public final class JsonCellStore implements CellStore {
 
     @Override
     public synchronized boolean save(Cells cells) {
-        return !broken
-                && save.write(GSON.toJson(cells))
-                        .onFailure(error ->
-                                errors.accept("Could not save the camp cells", new IllegalStateException(error.code())))
-                        .isSuccess();
+        if (broken) {
+            return false;
+        }
+        var written = save.write(GSON.toJson(cells));
+        if (!failing) {
+            written.onFailure(
+                    error -> errors.accept("Could not save the camp cells", new IllegalStateException(error.code())));
+        }
+        failing = !written.isSuccess();
+        return !failing;
     }
 }
