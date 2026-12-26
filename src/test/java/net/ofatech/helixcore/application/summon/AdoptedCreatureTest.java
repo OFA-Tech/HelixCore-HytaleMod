@@ -403,7 +403,7 @@ class AdoptedCreatureTest {
         loaded.add(next);
         summons.embody(id, HOME);
         loaded.remove(next);
-        now = now.plusSeconds(20);
+        now = now.plusSeconds(10);
         assertThat(secondsUntilABody(id)).isEqualTo(30);
     }
 
