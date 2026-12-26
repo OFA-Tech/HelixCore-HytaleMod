@@ -628,7 +628,11 @@ public final class Main extends JavaPlugin {
                 new SecureRandom()::nextDouble,
                 clock,
                 new net.ofatech.helixcore.application.genetics.GeneNews(
-                        controlCore.notifications(), controlCore.history(), genetics::visibleGenes));
+                        controlCore.notifications(),
+                        controlCore.history(),
+                        genetics::visibleGenes,
+                        player -> nameOrId(player.value()),
+                        why -> getLogger().atWarning().log("%s", why)));
         getEntityStoreRegistry()
                 .registerSystem(
                         new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleGeneDeaths(geneChanges::died));

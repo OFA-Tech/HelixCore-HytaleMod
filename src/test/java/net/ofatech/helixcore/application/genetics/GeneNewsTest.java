@@ -51,6 +51,9 @@ class GeneNewsTest {
         });
     }
 
+    private final List<String> errors = new ArrayList<>();
+    private Result<Long> answer = Result.success(1L);
+
     private GeneNews news(Set<String> visible) {
         return new GeneNews(
                 proxy(NotificationsApi.class, (method, args) -> {
@@ -59,9 +62,11 @@ class GeneNewsTest {
                 }),
                 proxy(HistoryApi.class, (method, args) -> {
                     history.add(Arrays.asList(args));
-                    return Result.success(1L);
+                    return answer;
                 }),
-                player -> visible);
+                player -> visible,
+                player -> "Ana",
+                errors::add);
     }
 
     @Test
@@ -97,8 +102,11 @@ class GeneNewsTest {
         assertThat(messages).containsExactly("Radiation changed your gene demo:eyes.");
         assertThat(history).hasSize(1);
         List<Object> kept = history.getFirst();
-        assertThat(kept.get(1)).isEqualTo(Optional.of(ANA));
-        assertThat(kept.get(2)).isEqualTo("demo:eyes");
+        // ControlCore refuses any other shape of id, and no player did this.
+        assertThat(kept.get(0)).isEqualTo("OFATech:HelixCore");
+        assertThat(kept.get(1)).isEqualTo(Optional.empty());
+        assertThat(kept.get(2)).isEqualTo("Ana demo:eyes");
+        assertThat(errors).isEmpty();
         assertThat(((Text) kept.get(3)).toString()).contains("Radiation changed a gene");
         assertThat(kept.subList(4, 7)).containsExactly("a, a", "b, a", true);
     }
@@ -114,6 +122,22 @@ class GeneNewsTest {
                                 new net.ofatech.helixcore.domain.model.genetics.Genome.Pair("b", "a")));
 
         assertThat(messages).containsExactly("Radiation changed one of your hidden genes.");
-        assertThat(history.getFirst().get(2)).isEqualTo("demo:secret");
+        assertThat(history.getFirst().get(2)).isEqualTo("Ana demo:secret");
+    }
+
+    @Test
+    void aChangeHistoryRefusesIsLogged() {
+        answer = Result.failure(net.ofatech.controlcore.domain.result.Error.validation(
+                "History.TooMany", Text.of("Too many entries.")));
+
+        news(Set.of())
+                .changed(
+                        ANA,
+                        new GeneticsService.GeneChanged(
+                                "demo:eyes",
+                                new net.ofatech.helixcore.domain.model.genetics.Genome.Pair("a", "a"),
+                                new net.ofatech.helixcore.domain.model.genetics.Genome.Pair("b", "a")));
+
+        assertThat(errors).singleElement().asString().contains("History.TooMany");
     }
 }
