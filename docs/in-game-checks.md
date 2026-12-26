@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (65)
+## One person, in one go (67)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -104,6 +104,8 @@ All of this is built and none of it has been seen in a game.
 | A flier or climber walks up a wall, comes down crouching, sticks to neither and can fly afterwards only if allowed | A power with wall climb: walk into a wall, crouch, step off; check flight after, in adventure mode | `HytaleWallClimb`; the rules are `WallClimbRules` |
 | A grapple pulls and swings only when the rope is stretched, and flight and telekinesis feel right | An addon with a grapple on `api.movement()`; swing under a ledge and let go | `HytaleMovement`; the numbers are `MovementRules` |
 | The flight, speed and maximum stat traits apply, and come off when the power goes | Give and take away a race with each, also over a change of world and a death | `HytaleTraitEffects` |
+| Marks stack on a target, fade after their time and are spent by a burst | A pack with a `mark` and a `burst` action on a creature: burst after one and three marks, then after the time has passed; note the damage | `HytaleActions`, `Action.Mark` and `Action.Burst`; the rules are `Marks` |
+| A rite can be worked from a few steps away by looking at its centre | A pack with a rite and a `rite` action: use it looking at the built circle's centre, at another block, and from beyond the range | `HytaleActions`, `Action.WorkRite` |
 
 ## Needs a restart or a wait (6)
 
@@ -116,7 +118,7 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (46)
+## Needs a second player (47)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -166,6 +168,7 @@ All of this is built and none of it has been seen in a game.
 | A player's placements near a camp are written down | Place a plank on a hut plot and a sapling near a camp: the camp never clears or fells them. Cancel a placement with a claim: nothing breaks | HytaleCamps.placed reads PlaceBlockEvent's item block key and target block; check both name the block that appears |
 | A camp builds the Trork tent's own blocks on the ground | Watch a hut being built: it stands on the ground, neither sunk nor floating, turned blocks face right, beds, benches and crates are whole, no earth or rock is added | HytaleCamps.hut reads Trork_Tent_001 by PrefabStore: the anchor layer is the ground, filler cells are left out. 144 blocks in the 0.8.3 file |
 | Camp screens: the Home card and the rank field | Stand in a camp and open Home: the card names the camp, its members, store and huts; 20 blocks away it is gone. On All groups, type a rank on a member card and press Set rank | Camp state shows at once; the Home card is asked on a thread that can read the player's position |
+| A link reaches the one linked from anywhere in the same world, and only for its time | Link a player, walk far away and use an action with the target `linked`; try after the time, from another world, and on a holder with `helixcore:warded` | `HytaleActions`, `Action.Link`; the rules are `Links` |
 
 ## Needs another mod or pack (17)
 
