@@ -283,8 +283,8 @@ built-in.
 | `helixcore:water-sick` | Slower while swimming. |
 | `helixcore:frost-weak` | Takes more ice damage. |
 | `helixcore:fire-weak` | Takes more fire damage. |
-| `helixcore:moon-mad` | Stronger, and hurt more, on a full moon. |
+| `helixcore:moon-mad` | Stronger, and hurt more, on the night of a full moon. |
 | `helixcore:second-wind` | Heal yourself, on a long cooldown. |
 | `helixcore:leap` | Launch yourself forward and up; a frozen player is refused. |
 | `helixcore:shove` | Push away what is in front of you. |
-| `helixcore:night-eyes` | See in the dark at night. |
+| `helixcore:night-eyes` | See in the dark for 10 minutes; only usable at night. |

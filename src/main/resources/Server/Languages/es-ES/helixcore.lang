@@ -1064,6 +1064,7 @@ answer.blood_of = Tu sangre es de {names}.
 answer.seals = Se sella sola: no puedes mantenerla liberada.
 refusal.charge_lost = {name} se mantuvo demasiado tiempo.
 refusal.charge_short = {name} se soltó demasiado pronto.
+answer.only_at_night = Eso solo funciona de noche.
 answer.used_today = Usada {times} vez/veces hoy
 answer.cannot_keep = Ya no puedes mantenerlo a tu lado.
 refusal.accessory_no_room = {reason} Tu inventario está lleno: tu objeto se guarda y vuelve cuando haya sitio.

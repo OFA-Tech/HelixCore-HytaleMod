@@ -214,6 +214,10 @@ class WeaknessesBuiltInsTest {
 
         moonPhase = 0;
         needs.tick();
+        assertThat(carried.get(key)).isNullOrEmpty();
+
+        night = true;
+        needs.tick();
         assertThat(carried.get(key)).containsExactly(mad.toArray(new Contribution[0]));
 
         moonPhase = 1;

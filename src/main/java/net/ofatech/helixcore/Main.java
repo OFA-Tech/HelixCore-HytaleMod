@@ -952,7 +952,7 @@ public final class Main extends JavaPlugin {
                 stays.holdsBack(player, ability).map(refusal -> Refusals.said(player, refusal.message())));
         ActionService actions = new ActionService(
                 stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
-        AbilitiesBuiltIns.register(abilities, actions);
+        AbilitiesBuiltIns.register(abilities, actions, facts);
         progress.onPenalty(actions::run);
         progressLater.set(progress);
         actions.conditions(facts);

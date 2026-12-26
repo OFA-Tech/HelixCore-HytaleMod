@@ -15,6 +15,7 @@ import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.PlayerFacts;
 import org.junit.jupiter.api.Test;
 
 class AbilitiesBuiltInsTest {
@@ -25,7 +26,7 @@ class AbilitiesBuiltInsTest {
     void theBuiltInPowersAreRegisteredAndNobodyOwnsThem() {
         AbilityService abilities = service();
         ActionsApi actions = nullActions();
-        AbilitiesBuiltIns.register(abilities, actions);
+        AbilitiesBuiltIns.register(abilities, actions, facts());
 
         assertThat(abilities.find("helixcore:second-wind")).isPresent();
         assertThat(abilities.find("helixcore:leap")).isPresent();
@@ -74,7 +75,7 @@ class AbilitiesBuiltInsTest {
     void aPackWithTheSameIdReplacesTheBuiltIn() {
         AbilityService abilities = service();
         ActionsApi actions = nullActions();
-        AbilitiesBuiltIns.register(abilities, actions);
+        AbilitiesBuiltIns.register(abilities, actions, facts());
 
         assertThat(abilities.find("helixcore:leap").get().movesUser()).isTrue();
 
@@ -84,6 +85,32 @@ class AbilitiesBuiltInsTest {
                 new ScriptedAbility(
                         actions, new ScriptedAbility.Spec("helixcore:leap", Activation.PRESS).movesUser(false)));
         assertThat(abilities.find("helixcore:leap").get().movesUser()).isFalse();
+    }
+
+    @Test
+    void nightEyesWorksOnlyAtNightAndAPackReplacementIsNotHeldBack() {
+        AbilityService abilities = service();
+        ActionsApi actions = nullActions();
+        AbilitiesBuiltIns.register(abilities, actions, facts());
+        abilities.grant(ANA, "helixcore:night-eyes");
+
+        assertThat(abilities.use(ANA, "helixcore:night-eyes").error().code()).isEqualTo("Ability.Refused");
+        night = true;
+        assertThat(abilities.use(ANA, "helixcore:night-eyes").isSuccess()).isTrue();
+
+        night = false;
+        abilities.register(
+                "mypack",
+                0,
+                new ScriptedAbility(actions, new ScriptedAbility.Spec("helixcore:night-eyes", Activation.PRESS)));
+        assertThat(abilities.use(ANA, "helixcore:night-eyes").isSuccess()).isTrue();
+    }
+
+    private boolean night;
+
+    private PlayerFacts facts() {
+        return (PlayerFacts) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PlayerFacts.class}, (proxy, method, args) -> night);
     }
 
     private AbilityService service() {
@@ -115,7 +142,7 @@ class AbilitiesBuiltInsTest {
     private ScriptedAbility serviceFind(String id) {
         AbilityService abilities = service();
         ActionsApi actions = nullActions();
-        AbilitiesBuiltIns.register(abilities, actions);
+        AbilitiesBuiltIns.register(abilities, actions, facts());
         return (ScriptedAbility) abilities.find(id).orElseThrow(() -> new AssertionError("missing " + id));
     }
 

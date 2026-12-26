@@ -268,9 +268,9 @@ All of this is built and none of it has been seen in a game.
 | `helixcore:water-sick` slows you while swimming | Grant the weakness and swim; move speed is 0.7 | Check the move speed trait while swimming |
 | `helixcore:frost-weak` makes ice damage hurt more | Grant the weakness and take ice damage; more damage lands | Check the damage cause id |
 | `helixcore:fire-weak` makes fire damage hurt more | Grant the weakness and take fire damage; more damage lands | Check the damage cause id |
-| `helixcore:moon-mad` makes you stronger and hurt more at the full moon | Grant it at the full moon; your hits do a quarter more, and a sword hit on you does a quarter more | Check the full moon phase number and the damage causes |
+| `helixcore:moon-mad` makes you stronger and hurt more at the full moon | Grant it on a full moon night, and look again by day; your hits do a quarter more, and a sword hit on you does a quarter more | Check the full moon phase number and the damage causes |
 | `helixcore:second-wind` heals you on a long cooldown | Use it; health returns, then the ability is on cooldown | Check the heal action |
 | `helixcore:leap` launches you forward and up and is refused while frozen | Use it; you move, and a frozen player is refused | Check that the power declares it moves its user |
 | `helixcore:shove` pushes what is in front of you | Use it looking at a target; they are pushed back | Check the push action and its range |
-| `helixcore:night-eyes` gives dark vision at night | Use it at night; you can see in the dark | Check the dark vision trait |
+| `helixcore:night-eyes` gives dark vision at night | Use it at night; you can see in the dark. By day it says it only works at night | Check the dark vision trait |
 

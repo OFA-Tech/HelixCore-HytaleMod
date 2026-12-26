@@ -1064,6 +1064,7 @@ answer.blood_of = Your blood is of {names}.
 answer.seals = It seals itself: you cannot keep it released.
 refusal.charge_lost = {name} was held too long.
 refusal.charge_short = {name} was let go too soon.
+answer.only_at_night = That only works at night.
 answer.used_today = Used {times} time(s) today
 answer.cannot_keep = You cannot keep it at your side any longer.
 refusal.accessory_no_room = {reason} Your inventory is full: your item is kept and comes back when there is room.

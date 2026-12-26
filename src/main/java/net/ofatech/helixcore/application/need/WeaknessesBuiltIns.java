@@ -76,8 +76,8 @@ public final class WeaknessesBuiltIns {
                 new Weakness(
                         "helixcore:moon-mad",
                         "Moon-mad",
-                        GeneTrigger.Condition.moonPhase(FULL_MOON),
-                        "The full moon makes you stronger and hurt more.",
+                        GeneTrigger.Condition.moonPhase(FULL_MOON).and(GeneTrigger.Condition.atNight()),
+                        "The full moon night makes you stronger and hurt more.",
                         List.of(),
                         List.of(
                                 new TraitBonus("helixcore:strength", 0.25),
