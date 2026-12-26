@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
@@ -46,6 +48,7 @@ class CampDriverTest {
     private boolean cannotDelete;
     private boolean loaded = true;
     private int writes;
+    private final List<String> logged = new ArrayList<>();
 
     private final CampStore store = new CampStore() {
         @Override
@@ -191,7 +194,8 @@ class CampDriverTest {
             woods,
             Ranks.standard(),
             () -> HUT,
-            () -> rules);
+            () -> rules,
+            (message, error) -> logged.add(message));
 
     private final Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE)
             .settled(
@@ -616,5 +620,48 @@ class CampDriverTest {
         assertThat(embodied).isEmpty();
         one.run();
         assertThat(embodied).containsExactly(CHIEF, SECOND);
+    }
+
+    @Test
+    void anErrorStopsOnlyThatCampsTurnAndIsReportedOnce() {
+        UUID other = otherCamp(500);
+        Camp bad = files.values().iterator().next();
+        files.put(camp.id(), camp);
+        AtomicBoolean broken = new AtomicBoolean(true);
+        Predicate<Camp> loaded = c -> {
+            if (broken.get() && c.id().equals(bad.id())) {
+                throw new IllegalStateException("broken");
+            }
+            return true;
+        };
+        for (int i = 0; i < 4; i++) {
+            driver.tick("default", TICK, loaded, 10);
+        }
+
+        assertThat(embodied).contains(CHIEF).doesNotContain(other);
+        assertThat(logged).hasSize(1);
+
+        // After a clean turn a new error is news again.
+        broken.set(false);
+        driver.tick("default", TICK, loaded, 10);
+        driver.tick("default", TICK, loaded, 10);
+        assertThat(embodied).contains(other);
+        broken.set(true);
+        driver.tick("default", TICK, loaded, 10);
+        driver.tick("default", TICK, loaded, 10);
+        assertThat(logged).hasSize(2);
+    }
+
+    @Test
+    void nothingIsKeptAboutACampThatIsGone() {
+        files.put(camp.id(), camp);
+        tick();
+        assertThat(driver.remembered()).isPositive();
+
+        files.put(camp.id(), camp.in(Camp.State.REMOVING));
+        ticks(3);
+
+        assertThat(files).isEmpty();
+        assertThat(driver.remembered()).isZero();
     }
 }

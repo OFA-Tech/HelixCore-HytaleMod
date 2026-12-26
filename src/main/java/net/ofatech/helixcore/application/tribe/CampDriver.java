@@ -3,11 +3,13 @@ package net.ofatech.helixcore.application.tribe;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -53,6 +55,10 @@ public final class CampDriver {
     private final Map<UUID, Duration> turns = new HashMap<>();
     private final Map<String, Integer> next = new HashMap<>();
 
+    // Camps whose last turn failed: reported once, until one goes well.
+    private final Set<UUID> failed = new HashSet<>();
+    private final BiConsumer<String, Throwable> errors;
+
     private record Pending(Duration time, boolean loaded, boolean runs) {}
 
     public CampDriver(
@@ -65,7 +71,9 @@ public final class CampDriver {
             CampWoods woods,
             Ranks ranks,
             Supplier<List<Piece>> design,
-            Supplier<TribeRules> rules) {
+            Supplier<TribeRules> rules,
+            BiConsumer<String, Throwable> errors) {
+        this.errors = errors;
         this.camps = camps;
         this.settlers = settlers;
         this.life = life;
@@ -95,13 +103,24 @@ public final class CampDriver {
         for (int i = 0; i < Math.min(here.size(), MOST_A_TICK); i++) {
             Camp camp = here.get(at++ % here.size());
             Duration last = turns.put(camp.id(), now);
-            boolean near = loaded.test(camp);
-            tick(camp, last == null ? elapsed : now.minus(last), near, blocks);
-            if (near || camp.state() == Camp.State.REMOVING) {
-                break;
+            try {
+                boolean near = loaded.test(camp);
+                tick(camp, last == null ? elapsed : now.minus(last), near, blocks);
+                failed.remove(camp.id());
+                if (near || camp.state() == Camp.State.REMOVING) {
+                    break;
+                }
+            } catch (RuntimeException | LinkageError e) {
+                if (failed.add(camp.id())) {
+                    errors.accept("A turn of the camp " + camp.id() + " failed; it is tried again", e);
+                }
             }
         }
         next.put(world, here.isEmpty() ? 0 : at % here.size());
+    }
+
+    int remembered() {
+        return turns.size() + pending.size() + worked.size() + failed.size();
     }
 
     private void tick(Camp camp, Duration elapsed, boolean loaded, int blocks) {
@@ -137,6 +156,8 @@ public final class CampDriver {
         if (lived.state() == Camp.State.REMOVING) {
             if (admin.clearUp(lived, blocks).isEmpty()) {
                 pending.remove(lived.id());
+                worked.remove(lived.id());
+                turns.remove(lived.id());
             }
         } else if (loaded) {
             lived.members().forEach(member -> settlers.embody(member.id(), lived.centre()));

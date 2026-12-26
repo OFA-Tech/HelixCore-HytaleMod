@@ -217,4 +217,20 @@ class JsonCampStoreTest {
                     return method.invoke(save, args);
                 });
     }
+
+    @Test
+    void savingOrKeepingACampDoesNotMoveItInTheList() {
+        JsonCampStore store = store();
+        store.load();
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Camp camp = camp();
+            ids.add(camp.id());
+            assertThat(store.save(camp)).isTrue();
+        }
+        store.save(store.load().get(3));
+        store.keep(store.load().get(7).stored(Map.of("wood", 1)));
+
+        assertThat(store.load()).extracting(Camp::id).containsExactlyElementsOf(ids);
+    }
 }
