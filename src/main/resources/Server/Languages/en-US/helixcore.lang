@@ -1266,3 +1266,4 @@ tribe.ranked = That member is now {rank}.
 tribe.no_number = No camp has that number; list the camps again.
 tribe.gone = That camp is not there to change.
 tribe.unsaved = That could not be saved; try again.
+tribe.member_gone = That member is gone; list the camps again.

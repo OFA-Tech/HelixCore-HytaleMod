@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.tribe;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import java.time.Duration;
@@ -825,5 +826,34 @@ class CampDriverTest {
                 .isEqualTo("There is no rank king. Ranks: worker, warrior, elder, chief.");
         assertThat(commands.rank(ADMIN, "1", "2", "chief")).isEqualTo("That member is now Chief.");
         assertThat(saved().members()).extracting(Member::rank).containsExactly("elder", "chief");
+    }
+
+    @Test
+    void aMemberNumberMeansWhoeverWasShownUnderIt() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+        commands.list(ADMIN);
+        files.put(camp.id(), camp.settled(List.of(camp.members().get(1)), List.of()));
+
+        assertThat(commands.rank(ADMIN, "1", "1", "elder")).isEqualTo("That member is gone; list the camps again.");
+        assertThat(saved().members()).extracting(Member::rank).containsExactly("worker");
+        assertThat(commands.rank(ADMIN, "1", "2", "elder")).isEqualTo("That member is now Elder.");
+        assertThat(saved().members()).extracting(Member::id, Member::rank).containsExactly(tuple(SECOND, "elder"));
+    }
+
+    @Test
+    void aWrongNumberOrRankOnlyAnswers() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+        commands.list(ADMIN);
+
+        assertThatCode(() -> {
+                    assertThat(commands.stop(ADMIN, "2")).isEqualTo("No camp has that number; list the camps again.");
+                    assertThat(commands.rank(ADMIN, "1", "0", "elder"))
+                            .isEqualTo("That camp has no member with that number.");
+                    assertThat(commands.rank(ADMIN, "1", "1", "king")).startsWith("There is no rank king.");
+                    assertThat(commands.start(ADMIN, "1")).isEqualTo("The camp is not stopped.");
+                })
+                .doesNotThrowAnyException();
     }
 }

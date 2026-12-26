@@ -1266,3 +1266,4 @@ tribe.ranked = Ese miembro ahora es {rank}.
 tribe.no_number = Ningún campamento tiene ese número; vuelve a listar los campamentos.
 tribe.gone = Ese campamento no está disponible para cambiarlo.
 tribe.unsaved = No se pudo guardar; inténtalo de nuevo.
+tribe.member_gone = Ese miembro ya no está; vuelve a listar los campamentos.

@@ -24,8 +24,10 @@ public final class CampCommands {
     private final CampStore camps;
     private final Ranks ranks;
     private volatile BiFunction<PlayerId, Text, String> words = (player, text) -> text.fallbackText();
-    /** The camps each admin was last shown, in the order of their numbers. */
-    private final Map<PlayerId, List<UUID>> shown = new ConcurrentHashMap<>();
+    // What each admin was last shown, in the order of the numbers: a number keeps its meaning when a camp changes.
+    private final Map<PlayerId, List<Shown>> shown = new ConcurrentHashMap<>();
+
+    private record Shown(UUID camp, List<UUID> members) {}
 
     public CampCommands(CampDriver driver, CampAdmin admin, CampStore camps, Ranks ranks) {
         this.driver = driver;
@@ -44,7 +46,13 @@ public final class CampCommands {
             return say(by, Text.key("helixcore.tribe.unreadable", "The camps cannot be read; see the server log."));
         }
         List<Camp> all = camps.load();
-        shown.put(by, all.stream().map(Camp::id).toList());
+        shown.put(
+                by,
+                all.stream()
+                        .map(camp -> new Shown(
+                                camp.id(),
+                                camp.members().stream().map(Member::id).toList()))
+                        .toList());
         if (all.isEmpty()) {
             return say(by, Text.key("helixcore.tribe.none", "There are no camps."));
         }
@@ -116,38 +124,52 @@ public final class CampCommands {
         Optional<TribeRank> wanted = ranks.ranks().stream()
                 .filter(r -> r.id().equalsIgnoreCase(rank))
                 .findFirst();
-        return numbered(by, number, camp -> {
-            int at = index(member);
-            if (at < 0 || at >= camp.members().size()) {
-                return Text.key("helixcore.tribe.no_member", "That camp has no member with that number.");
-            }
-            if (wanted.isEmpty()) {
-                return Text.key("helixcore.tribe.no_rank", "There is no rank {name}. Ranks: {ranks}.")
-                        .with(
-                                "name",
-                                rank,
-                                "ranks",
-                                ranks.ranks().stream().map(TribeRank::id).collect(Collectors.joining(", ")));
-            }
-            Member chosen = camp.members().get(at);
-            Camp next = camp.settled(
-                    ranks.set(camp.members(), chosen.id(), wanted.get().id()), camp.plants());
-            return saved(
-                    camps.save(next) ? Optional.of(next) : Optional.empty(),
-                    Text.key("helixcore.tribe.ranked", "That member is now {rank}.")
-                            .with("rank", say(by, wanted.get().name())));
-        });
+        List<Shown> listed = shown.getOrDefault(by, List.of());
+        return numbered(
+                by,
+                number,
+                camp -> {
+                    List<UUID> members = listed.get(index(number)).members();
+                    int at = index(member);
+                    if (at < 0 || at >= members.size()) {
+                        return Text.key("helixcore.tribe.no_member", "That camp has no member with that number.");
+                    }
+                    UUID chosen = members.get(at);
+                    if (camp.members().stream().noneMatch(m -> m.id().equals(chosen))) {
+                        return Text.key("helixcore.tribe.member_gone", "That member is gone; list the camps again.");
+                    }
+                    if (wanted.isEmpty()) {
+                        return Text.key("helixcore.tribe.no_rank", "There is no rank {name}. Ranks: {ranks}.")
+                                .with(
+                                        "name",
+                                        rank,
+                                        "ranks",
+                                        ranks.ranks().stream()
+                                                .map(TribeRank::id)
+                                                .collect(Collectors.joining(", ")));
+                    }
+                    Camp next = camp.settled(
+                            ranks.set(camp.members(), chosen, wanted.get().id()), camp.plants());
+                    return saved(
+                            camps.save(next) ? Optional.of(next) : Optional.empty(),
+                            Text.key("helixcore.tribe.ranked", "That member is now {rank}.")
+                                    .with("rank", say(by, wanted.get().name())));
+                },
+                listed);
     }
 
     private String numbered(PlayerId by, String number, Function<Camp, Text> action) {
-        List<UUID> listed = shown.getOrDefault(by, List.of());
+        return numbered(by, number, action, shown.getOrDefault(by, List.of()));
+    }
+
+    private String numbered(PlayerId by, String number, Function<Camp, Text> action, List<Shown> listed) {
         int at = index(number);
         if (at < 0 || at >= listed.size()) {
             return say(by, Text.key("helixcore.tribe.no_number", "No camp has that number; list the camps again."));
         }
         return say(
                 by,
-                driver.change(listed.get(at), action)
+                driver.change(listed.get(at).camp(), action)
                         .orElseGet(() -> Text.key("helixcore.tribe.gone", "That camp is not there to change.")));
     }
 
