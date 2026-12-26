@@ -334,7 +334,8 @@ public final class Main extends JavaPlugin {
                 rules,
                 clock,
                 errors,
-                mods);
+                mods,
+                kinds);
         getEventRegistry()
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,

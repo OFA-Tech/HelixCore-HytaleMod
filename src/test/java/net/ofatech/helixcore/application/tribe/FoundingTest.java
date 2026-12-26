@@ -13,11 +13,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
+import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.CellStore;
@@ -62,6 +66,7 @@ class FoundingTest {
     private final List<String> logged = new ArrayList<>();
     private Integer surveyBreaks;
     private boolean forbidden;
+    private final CampKinds kinds = new CampKinds();
     private Predicate<BlockSpot> broken = at -> false;
     private int ruleAsked;
 
@@ -230,7 +235,8 @@ class FoundingTest {
                 () -> rules,
                 () -> now,
                 (what, error) -> logged.add(what),
-                modRules());
+                modRules(),
+                kinds);
     }
 
     // The column of the spot the seed picks for a cell.
@@ -958,10 +964,46 @@ class FoundingTest {
     @Test
     void aModsKindIsFoundedUnderItsOwnName() {
         Founding founding = founding();
+        kinds.register("mymod:kobold", kobolds(), List.of());
 
         founding.foundHere("mymod:kobold", WORLD, 10, 10, answers::add);
         founding.attempt(WORLD);
 
         assertThat(camps).singleElement().extracting(Camp::kind).isEqualTo("mymod:kobold");
+    }
+
+    // "chief" is a middle rank here, so writing the built-in names would show.
+    private static Ranks kobolds() {
+        return new Ranks(List.of(
+                new TribeRank("digger", Text.of("Digger"), 0, Set.of(), 0, Duration.ZERO, 0),
+                new TribeRank("chief", Text.of("Foreman"), 0, Set.of(), 5, Duration.ZERO, 0),
+                new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0)));
+    }
+
+    @Test
+    void aNewCampStartsInTheTopAndBottomRanksOfItsOwnKind() {
+        Founding founding = founding();
+        kinds.register("mymod:kobold", kobolds(), List.of());
+
+        founding.foundHere("mymod:kobold", WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        List<String> ranks =
+                camps.getFirst().members().stream().map(Member::rank).toList();
+        assertThat(ranks.getFirst()).isEqualTo("boss");
+        assertThat(ranks.subList(1, ranks.size())).isNotEmpty().containsOnly("digger");
+    }
+
+    @Test
+    void aKindTakenAwayBeforeTheFoundingGivesNoCamp() {
+        Founding founding = founding();
+        var registered = kinds.register("mymod:kobold", kobolds(), List.of());
+
+        founding.foundHere("mymod:kobold", WORLD, 10, 10, answers::add);
+        registered.close();
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(FoundingAnswer.KIND_GONE);
+        assertThat(camps).isEmpty();
     }
 }

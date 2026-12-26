@@ -15,6 +15,7 @@ public enum FoundingAnswer {
     CLAIM,
     REFUSED,
     CHECK_FAILED,
+    KIND_GONE,
     CREATURES,
     UNREADABLE,
     NOT_SAVED

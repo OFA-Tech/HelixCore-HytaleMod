@@ -105,6 +105,7 @@ public final class CampCommands {
             case REFUSED -> Text.key("helixcore.tribe.found_refused", "Another mod does not allow a camp here.");
             case CHECK_FAILED ->
                 Text.key("helixcore.tribe.found_check_failed", "Another mod's check failed. The server log says more.");
+            case KIND_GONE -> Text.key("helixcore.tribe.dormant", "That camp's mod is not loaded.");
             case UNREADABLE ->
                 Text.key("helixcore.tribe.found_unreadable", "The land or claims around could not be read. Try again.");
             case NOT_SAVED ->

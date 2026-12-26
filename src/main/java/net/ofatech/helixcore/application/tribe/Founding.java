@@ -28,6 +28,7 @@ import net.ofatech.helixcore.domain.model.tribe.Cells;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.CellStore;
@@ -68,6 +69,7 @@ public final class Founding {
     private Instant retryAt;
     private final InstantSource time;
     private final CampRules mods;
+    private final CampKinds kinds;
     private final BiConsumer<String, Throwable> errors;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
@@ -82,7 +84,7 @@ public final class Founding {
             Supplier<TribeRules> rules,
             InstantSource time,
             BiConsumer<String, Throwable> errors) {
-        this(store, camps, land, settlers, rules, time, errors, new CampRules((what, error) -> {}));
+        this(store, camps, land, settlers, rules, time, errors, new CampRules((what, error) -> {}), new CampKinds());
     }
 
     public Founding(
@@ -93,8 +95,10 @@ public final class Founding {
             Supplier<TribeRules> rules,
             InstantSource time,
             BiConsumer<String, Throwable> errors,
-            CampRules mods) {
+            CampRules mods,
+            CampKinds kinds) {
         this.mods = mods;
+        this.kinds = kinds;
         this.store = store;
         this.camps = camps;
         this.land = land;
@@ -282,6 +286,10 @@ public final class Founding {
         if (!allowed.orElse(false)) {
             return Optional.of(allowed.isPresent() ? FoundingAnswer.REFUSED : FoundingAnswer.CHECK_FAILED);
         }
+        Optional<Ranks> ranks = kinds.registered(request.kind());
+        if (ranks.isEmpty()) {
+            return Optional.of(FoundingAnswer.KIND_GONE);
+        }
         Optional<List<UUID>> room = settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
             return Optional.of(FoundingAnswer.CREATURES);
@@ -295,7 +303,7 @@ public final class Founding {
         try {
             // Old land has no list of wild plants: the camp builds into air only.
             return Optional.of(
-                    found(request.kind(), around, centre, room.get(), List.of(), others)
+                    found(request.kind(), ranks.get(), around, centre, room.get(), List.of(), others)
                             ? FoundingAnswer.FOUNDED
                             : FoundingAnswer.NOT_SAVED);
         } catch (Exception | LinkageError e) {
@@ -473,6 +481,7 @@ public final class Founding {
         // Plants never written down, because the server stopped first, are none.
         found(
                 CampKinds.TRORK,
+                kinds.ranks(CampKinds.TRORK),
                 List.of(key),
                 centre,
                 room.get(),
@@ -482,16 +491,24 @@ public final class Founding {
     }
 
     private boolean found(
-            String kind, List<String> keys, BlockSpot centre, List<UUID> ids, List<Plant> plants, List<Camp> others) {
+            String kind,
+            Ranks ranks,
+            List<String> keys,
+            BlockSpot centre,
+            List<UUID> ids,
+            List<Plant> plants,
+            List<Camp> others) {
         // The cell is decided before the camp is made, so that the same land never gets a second one.
         Cells before = cells;
         if (!keys.isEmpty() && !decide(keys)) {
             settlers.release(ids);
             return false;
         }
+        String chief = ranks.ranks().getLast().id();
+        String newcomer = ranks.ranks().getFirst().id();
         List<Member> members = ids.stream()
                 .map(id ->
-                        new Member(id, id.equals(ids.getFirst()) ? "chief" : "worker", Duration.ZERO, Duration.ZERO, 0))
+                        new Member(id, id.equals(ids.getFirst()) ? chief : newcomer, Duration.ZERO, Duration.ZERO, 0))
                 .toList();
         Camp camp = Camp.founded(UUID.randomUUID(), kind, CampKinds.TRORK, centre)
                 .settled(members, plants)

@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.tribe;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -40,6 +41,11 @@ public final class CampKinds {
     public Ranks ranks(String id) {
         Kind kind = kinds.get(id);
         return kind == null ? Ranks.standard() : kind.ranks();
+    }
+
+    /** Empty once the kind is gone, for what must not fall back on the built-in ranks. */
+    public Optional<Ranks> registered(String id) {
+        return Optional.ofNullable(kinds.get(id)).map(Kind::ranks);
     }
 
     public List<TreeKind> trees(String id) {
