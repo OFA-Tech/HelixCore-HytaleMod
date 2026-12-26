@@ -295,7 +295,10 @@ public final class RivalService implements RivalsApi {
 
     private CompletableFuture<Optional<Rival>> become(PlayerId player, Killer killer, boolean roll) {
         // Asked before the lock: these take other services' locks.
-        if (!facts.online(player) || facts.level(player) < LEAST_LEVEL || facts.dueling(player)) {
+        if (facts.member(killer.body())
+                || !facts.online(player)
+                || facts.level(player) < LEAST_LEVEL
+                || facts.dueling(player)) {
             return nothing();
         }
         synchronized (this) {

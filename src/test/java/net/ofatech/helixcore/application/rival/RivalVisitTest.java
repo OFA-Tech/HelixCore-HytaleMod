@@ -77,6 +77,7 @@ class RivalVisitTest {
     private final List<What> changes = new ArrayList<>();
     private final List<Map<String, String>> looks = new ArrayList<>();
     private final Set<UUID> loaded = new HashSet<>();
+    private final Set<UUID> members = new HashSet<>();
     private RivalService rivals;
     private final List<String> locked = new ArrayList<>();
     private Runnable meanwhile = () -> {};
@@ -157,6 +158,11 @@ class RivalVisitTest {
                     @Override
                     public boolean fighting(PlayerId player) {
                         return fighting.contains(player);
+                    }
+
+                    @Override
+                    public boolean member(UUID creature) {
+                        return members.contains(creature);
                     }
 
                     @Override
@@ -1106,6 +1112,35 @@ class RivalVisitTest {
         UUID body = arrived();
         loaded.add(body);
         assertThat(rivals.make(PlayerId.of(body), CY)).as("a rival's own body").isCompletedWithValue(false);
+    }
+
+    @Test
+    void aCampMemberThatKillsSomeoneDoesNotBecomeTheirRival() {
+        UUID wolf = new UUID(7, 7);
+        members.add(wolf);
+        roll = 0;
+
+        assertThat(rivals.killed(BO, killer(wolf)).join()).isEmpty();
+        assertThat(rivals.of(BO)).isEmpty();
+
+        members.clear();
+        assertThat(rivals.killed(BO, killer(wolf)).join())
+                .as("the same creature, in no camp")
+                .isPresent();
+    }
+
+    @Test
+    void aModCannotMakeARivalOfACampMember() {
+        UUID wolf = new UUID(7, 7);
+        loaded.add(wolf);
+        members.add(wolf);
+
+        assertThat(rivals.make(PlayerId.of(wolf), BO)).isCompletedWithValue(false);
+        assertThat(rivals.of(BO)).isEmpty();
+        assertThat(loaded).as("its body stays where it is").containsExactly(wolf);
+
+        members.clear();
+        assertThat(rivals.make(PlayerId.of(wolf), BO)).isCompletedWithValue(true);
     }
 
     @Test

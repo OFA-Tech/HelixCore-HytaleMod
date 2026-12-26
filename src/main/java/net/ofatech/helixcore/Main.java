@@ -2423,6 +2423,11 @@ public final class Main extends JavaPlugin {
                     }
 
                     @Override
+                    public boolean member(UUID creature) {
+                        return summons.isMember(creature);
+                    }
+
+                    @Override
                     public boolean nearHome(PlayerId player) {
                         return places.where(player)
                                 .filter(spot -> homes.of(player).stream().anyMatch(home -> home.near(spot, 32)))
@@ -2452,6 +2457,7 @@ public final class Main extends JavaPlugin {
                 actors::ref,
                 encounterWorld::casts,
                 creatureOwner,
+                summonWorld,
                 errors);
         rivals.world(rivalWorld);
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);

@@ -97,6 +97,11 @@ class RivalServiceTest {
                     }
 
                     @Override
+                    public boolean member(UUID creature) {
+                        return false;
+                    }
+
+                    @Override
                     public boolean nearHome(PlayerId player) {
                         return false;
                     }

@@ -85,6 +85,7 @@ public final class HytaleRivals implements RivalWorld {
 
     // Whom a creature that is not a player strikes for, or null.
     private final java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
+    private final ComponentType<EntityStore, HytaleSummons.Mark> summoned;
 
     /**
      * @param levels the level of a creature; empty for an NPC HelixCore does not follow
@@ -98,7 +99,9 @@ public final class HytaleRivals implements RivalWorld {
             Function<UUID, Ref<EntityStore>> creatures,
             Predicate<String> cast,
             java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner,
+            HytaleSummons summonWorld,
             BiConsumer<String, Throwable> errors) {
+        summoned = summonWorld.mark();
         this.owner = owner;
         type = registry.registerComponent(Mark.class, "HelixCore_Rival", Mark.CODEC);
         this.rivals = rivals;
@@ -488,7 +491,10 @@ public final class HytaleRivals implements RivalWorld {
 
     private Killer killer(Ref<EntityStore> entity, NPCComponent npc, UUID id, int level, Store<EntityStore> store) {
         // Hytale gives a lineage only to what an encounter spawns; HelixCore gives one to what a player calls.
-        boolean spawnedFor = store.getComponent(entity, SpawnLineage.getComponentType()) != null
+        // A camp member's mark holds while its record cannot be read, when the service cannot tell.
+        HytaleSummons.Mark body = store.getComponent(entity, summoned);
+        boolean spawnedFor = (body != null && body.member)
+                || store.getComponent(entity, SpawnLineage.getComponentType()) != null
                 || store.getComponent(entity, type) != null;
         return Killer.of(
                 id,
