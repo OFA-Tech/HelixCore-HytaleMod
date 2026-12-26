@@ -176,3 +176,4 @@ All of this is built and none of it has been seen in a game.
   them and nobody who speaks them has read them.
 - Tribes, camp pass: with the largest camps (2 huts, 32 members) on loaded land, one tick's camp pass stays under
   1 ms with real block reads and body spawns.
+- Tribes: `/hx-tribe-found` on open, flat land with trees answers with a notice a moment later and the camp stands at your feet; pressed twice quickly it makes one camp.

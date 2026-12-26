@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -15,6 +16,7 @@ import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
+import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.CampStore;
 
 /** What the tribe commands do, and what they answer. */
@@ -61,6 +63,49 @@ public final class CampCommands {
                         && Math.abs(z - camp.centre().z()) <= HERE)
                 .findFirst()
                 .map(camp -> here(player, camp));
+    }
+
+    /** Asks for a camp where the admin stands; how it went is told later. */
+    public String found(PlayerId admin, Optional<Home.Spot> at, Founding founding, BiConsumer<PlayerId, String> later) {
+        if (at.isEmpty()) {
+            return say(admin, Text.key("helixcore.tribe.found_nowhere", "You are in no world."));
+        }
+        Home.Spot spot = at.get();
+        boolean taken = founding.foundHere(
+                spot.world(),
+                (int) Math.floor(spot.x()),
+                (int) Math.floor(spot.z()),
+                result -> later.accept(admin, say(admin, said(result))));
+        return say(
+                admin,
+                taken
+                        ? Text.key("helixcore.tribe.found_looking", "Looking at the land here. The answer will follow.")
+                        : Text.key(
+                                "helixcore.tribe.found_busy",
+                                "The last place asked for in this world is still being looked at."));
+    }
+
+    private static Text said(Founding.Asked result) {
+        return switch (result) {
+            case FOUNDED -> Text.key("helixcore.tribe.found_done", "A Trork camp now stands there.");
+            case PROGRESS_STOPPED ->
+                Text.key("helixcore.tribe.found_stopped", "Tribe progress is stopped on this server.");
+            case WORLD -> Text.key("helixcore.tribe.found_world", "Camps are not allowed in this world.");
+            case SPAWN -> Text.key("helixcore.tribe.found_spawn", "Too close to the world spawn.");
+            case LIMIT -> Text.key("helixcore.tribe.found_limit", "The server already has as many camps as it allows.");
+            case NEAR_CAMP -> Text.key("helixcore.tribe.found_near", "Another camp is too close.");
+            case WATER -> Text.key("helixcore.tribe.found_water", "There is water where the huts would go.");
+            case SOIL -> Text.key("helixcore.tribe.found_soil", "The ground for the huts is not all natural soil.");
+            case FLAT -> Text.key("helixcore.tribe.found_flat", "The ground for the huts is not flat.");
+            case TREES -> Text.key("helixcore.tribe.found_trees", "Not enough trees nearby.");
+            case CLAIM -> Text.key("helixcore.tribe.found_claim", "A claim or a home is too close.");
+            case CREATURES ->
+                Text.key("helixcore.tribe.found_creatures", "The server has no room for that many creatures.");
+            case UNREADABLE ->
+                Text.key("helixcore.tribe.found_unreadable", "The land or claims around could not be read. Try again.");
+            case NOT_SAVED ->
+                Text.key("helixcore.tribe.found_not_saved", "The camp could not be saved. The server log says more.");
+        };
     }
 
     /** For a card let through just before the camp ended or the player left. */

@@ -161,6 +161,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-tribe-list` | All groups | camp cards | admin right | built |
 | `/hx-tribe-rank <camp> <member> <rank>` | All groups | Set rank (member card) | admin right | built |
 | `/hx-tribe-remove <number>` | All groups | Remove (twice) | admin right | built |
+| `/hx-tribe-found` | Actions | tribe, Tribe found, Run | admin right | built |
 | `/hx-tribe-start <number>` | All groups | Start | admin right | built |
 | `/hx-tribe-stop <number>` | All groups | Stop | admin right | built |
 | `/hx-unequip <slot> <number>` | Actions > Unequip | Choose "Unequip", fill in, Run |  | built |

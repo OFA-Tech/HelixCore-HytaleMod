@@ -639,4 +639,117 @@ class FoundingTest {
 
         assertThat(campSaves).isEqualTo(1);
     }
+
+    private final List<Founding.Asked> answers = new ArrayList<>();
+
+    private Founding.Asked asked(int x) {
+        Founding founding = founding();
+        founding.foundHere(WORLD, x, 10, answers::add);
+        founding.attempt(WORLD);
+        return answers.getLast();
+    }
+
+    @Test
+    void anAdminFoundsOnOldLandWithAirOnlyEvenWithNewCampsOff() {
+        rules = rules.withNewCamps(false);
+        wild.add(new Plant(new BlockSpot(WORLD, 1, 70, 1), "Plant_Grass"));
+
+        assertThat(asked(10)).isEqualTo(Founding.Asked.FOUNDED);
+
+        assertThat(camps).singleElement().satisfies(camp -> {
+            assertThat(camp.plants()).isEmpty();
+            assertThat(camp.members()).hasSize(4);
+            assertThat(camp.state()).isEqualTo(Camp.State.RUNNING);
+            assertThat(camp.centre()).isEqualTo(new BlockSpot(WORLD, 10, 70, 10));
+        });
+    }
+
+    @Test
+    void anAdminIsToldWhyNoCampWasFounded() {
+        rules = rules.withProgress(false);
+        assertThat(asked(10)).isEqualTo(Founding.Asked.PROGRESS_STOPPED);
+        rules = TribeRules.standard().withWorlds(Set.of("other"));
+        assertThat(asked(10)).isEqualTo(Founding.Asked.WORLD);
+        rules = TribeRules.standard();
+        spawnX = 10;
+        assertThat(asked(10)).isEqualTo(Founding.Asked.SPAWN);
+        spawnX = 100_000;
+        rules = rules.withCampLimit(0);
+        assertThat(asked(10)).isEqualTo(Founding.Asked.LIMIT);
+        rules = TribeRules.standard();
+        survey = new TribeLand.Survey(70, true, true, true, 5);
+        assertThat(asked(10)).isEqualTo(Founding.Asked.WATER);
+        survey = new TribeLand.Survey(70, false, true, false, 5);
+        assertThat(asked(10)).isEqualTo(Founding.Asked.SOIL);
+        survey = new TribeLand.Survey(70, true, false, false, 5);
+        assertThat(asked(10)).isEqualTo(Founding.Asked.FLAT);
+        survey = new TribeLand.Survey(70, true, true, false, 1);
+        assertThat(asked(10)).isEqualTo(Founding.Asked.TREES);
+        survey = new TribeLand.Survey(70, true, true, false, 5);
+        claimed = true;
+        assertThat(asked(10)).isEqualTo(Founding.Asked.CLAIM);
+        claimed = false;
+        room = 0;
+        assertThat(asked(10)).isEqualTo(Founding.Asked.CREATURES);
+        room = 100;
+        campsFull = true;
+        assertThat(asked(10)).isEqualTo(Founding.Asked.NOT_SAVED);
+        assertThat(camps).isEmpty();
+        assertThat(reserved).isEmpty();
+    }
+
+    @Test
+    void twoQuickPressesAskOnceAndNeverMakeASecondCamp() {
+        Founding founding = founding();
+
+        assertThat(founding.foundHere(WORLD, 10, 10, answers::add)).isTrue();
+        assertThat(founding.foundHere(WORLD, 11, 10, answers::add)).isFalse();
+        founding.attempt(WORLD);
+        founding.attempt(WORLD);
+        assertThat(founding.foundHere(WORLD, 11, 10, answers::add)).isTrue();
+        founding.attempt(WORLD);
+
+        assertThat(camps).hasSize(1);
+        assertThat(answers).containsExactly(Founding.Asked.FOUNDED, Founding.Asked.NEAR_CAMP);
+    }
+
+    @Test
+    void anAdminCampSettlesTheWaitingLandAroundIt() {
+        loaded = false;
+        Founding founding = generated();
+        founding.attempt(WORLD);
+        assertThat(file.waiting()).hasSize(1);
+        Cells.Waiting waiting = file.waiting().values().iterator().next();
+        loaded = true;
+        unreadable.add(waiting.x());
+
+        founding.foundHere(WORLD, waiting.x() + 5, waiting.z(), answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.FOUNDED);
+        assertThat(file.waiting()).isEmpty();
+        camps.clear();
+        unreadable.clear();
+        generate(founding, 0);
+        founding.attempt(WORLD);
+        assertThat(camps).isEmpty();
+    }
+
+    @Test
+    void landThatStaysUnreadIsGivenUpAfterAMinute() {
+        looking.add(10);
+        Founding founding = founding();
+        founding.foundHere(WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+        now = now.plusSeconds(59);
+        founding.attempt(WORLD);
+        assertThat(answers).isEmpty();
+
+        now = now.plusSeconds(1);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(forgotten).containsExactly(10);
+        assertThat(camps).isEmpty();
+    }
 }

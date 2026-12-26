@@ -283,7 +283,8 @@ public final class Main extends JavaPlugin {
             SummonService summons,
             Clock clock,
             BiConsumer<String, Throwable> errors,
-            net.ofatech.helixcore.domain.ports.Places places) {
+            net.ofatech.helixcore.domain.ports.Places places,
+            NoticeService notices) {
         TribeSettings rules = new TribeSettings(controlCore.settings());
         SavesApi saves = controlCore.saves();
         JsonCampStore camps = new JsonCampStore(
@@ -364,7 +365,12 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
         campScreen =
                 new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard());
-        campCommands(campScreen);
+        campCommands(
+                campScreen,
+                founding,
+                places,
+                (admin, said) -> notices.post(
+                        admin, Refusals.said(admin, Text.key("helixcore.tribe.found_title", "Camp")), said));
         campCard = controlCore
                 .hub()
                 .home()
@@ -2560,7 +2566,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
-        tribeCamps(controlCore, homes, summons, clock, errors, places);
+        tribeCamps(controlCore, homes, summons, clock, errors, places, notices);
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
                 "aging",
@@ -4215,8 +4221,18 @@ public final class Main extends JavaPlugin {
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
 
-    private void campCommands(net.ofatech.helixcore.application.tribe.CampCommands tribes) {
+    private void campCommands(
+            net.ofatech.helixcore.application.tribe.CampCommands tribes,
+            net.ofatech.helixcore.application.tribe.Founding founding,
+            net.ofatech.helixcore.domain.ports.Places places,
+            java.util.function.BiConsumer<PlayerId, String> later) {
         tribes.words(HytalePlayers::words);
+        command(
+                "hx-tribe-found",
+                "Founds a tribe camp where you stand",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> tribes.found(admin, places.where(admin), founding, later));
         command(
                 "hx-tribe-list",
                 "Lists every tribe camp and its members with numbers",

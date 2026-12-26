@@ -16,7 +16,9 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
@@ -39,7 +41,11 @@ public final class Founding {
     private static final int COLUMN = 32;
     static final int PER_CALL = 8;
     private static final Duration SAVE_AGAIN = Duration.ofMinutes(1);
+    private static final Duration LOOK_FOR = Duration.ofMinutes(1);
     private static final String KIND = "trork";
+
+    // At most one a world.
+    private final Map<String, Request> asked = new ConcurrentHashMap<>();
 
     private final CellStore store;
     private final CampStore camps;
@@ -76,6 +82,35 @@ public final class Founding {
         this.rules = rules;
         this.time = time;
         cells = store.load().orElse(null);
+    }
+
+    /** How an admin's request to found a camp ended. */
+    public enum Asked {
+        FOUNDED,
+        PROGRESS_STOPPED,
+        WORLD,
+        SPAWN,
+        LIMIT,
+        NEAR_CAMP,
+        WATER,
+        SOIL,
+        FLAT,
+        TREES,
+        CLAIM,
+        CREATURES,
+        UNREADABLE,
+        NOT_SAVED
+    }
+
+    private record Request(int x, int z, Instant until, Consumer<Asked> answer) {}
+
+    /**
+     * An admin's wish for a camp on land of any age. The next attempts look at it and answer, on the world's thread.
+     *
+     * @return false while the world's last request is still being looked at
+     */
+    public boolean foundHere(String world, int x, int z, Consumer<Asked> answer) {
+        return asked.putIfAbsent(world, new Request(x, z, time.instant().plus(LOOK_FOR), answer)) == null;
     }
 
     public static int[] spot(long seed, String world, int cellX, int cellZ, int apart) {
@@ -142,7 +177,113 @@ public final class Founding {
      * Looks at a few waiting cells of the world. Call on its world thread, once each tick. A cell keeps its turn while
      * its look goes on, and goes to the back once it is blocked.
      */
-    public synchronized void attempt(String world) {
+    public void attempt(String world) {
+        Runnable answer;
+        synchronized (this) {
+            // The admin's look goes first, so that waiting cells cannot take the tick's reads from it.
+            answer = answerAsked(world);
+            turns(world);
+        }
+        answer.run();
+    }
+
+    private Runnable answerAsked(String world) {
+        Request request = asked.get(world);
+        if (request == null) {
+            return () -> {};
+        }
+        Optional<Asked> result = judge(world, request);
+        if (result.isEmpty()) {
+            if (time.instant().isBefore(request.until())) {
+                return () -> {};
+            }
+            land.forget(world, request.x(), request.z());
+            result = Optional.of(Asked.UNREADABLE);
+        }
+        asked.remove(world);
+        Asked told = result.get();
+        return () -> request.answer().accept(told);
+    }
+
+    // Empty while it cannot be told yet.
+    private Optional<Asked> judge(String world, Request request) {
+        if (cells == null) {
+            return Optional.of(Asked.UNREADABLE);
+        }
+        if (held()) {
+            return Optional.of(Asked.NOT_SAVED);
+        }
+        takeNotes();
+        if (!camps.readable()) {
+            return Optional.empty();
+        }
+        TribeRules now = rules.get();
+        if (!now.progress()) {
+            return Optional.of(Asked.PROGRESS_STOPPED);
+        }
+        if (!now.allows(world)) {
+            return Optional.of(Asked.WORLD);
+        }
+        List<BlockSpot> spawns = land.spawns(world);
+        if (spawns.isEmpty()) {
+            return Optional.empty();
+        }
+        Cells.Waiting here = new Cells.Waiting(world, request.x(), request.z(), List.of());
+        List<Camp> others = new ArrayList<>(camps.load());
+        if (spawns.stream().anyMatch(spawn -> near(spawn, here, now.spawnGap()))) {
+            return Optional.of(Asked.SPAWN);
+        }
+        if (others.size() >= now.campLimit()) {
+            return Optional.of(Asked.LIMIT);
+        }
+        if (others.stream()
+                .anyMatch(camp -> camp.centre().world().equals(world) && near(camp.centre(), here, now.apart()))) {
+            return Optional.of(Asked.NEAR_CAMP);
+        }
+        Optional<TribeLand.Survey> survey = land.survey(world, here.x(), here.z());
+        if (survey.isEmpty()) {
+            return land.stuck(world, here.x(), here.z()) ? Optional.of(Asked.UNREADABLE) : Optional.empty();
+        }
+        TribeLand.Survey ground = survey.get();
+        Optional<Asked> unfit = unfit(ground, now);
+        if (unfit.isPresent()) {
+            return unfit;
+        }
+        BlockSpot centre = new BlockSpot(world, here.x(), ground.y(), here.z());
+        Optional<Boolean> claimed = land.claimed(centre, TribeRules.CLAIM_MARGIN);
+        if (claimed.isEmpty()) {
+            return Optional.empty();
+        }
+        if (claimed.get()) {
+            return Optional.of(Asked.CLAIM);
+        }
+        Optional<List<UUID>> room = settlers.reserve(Math.min(now.members(), now.memberLimit()));
+        if (room.isEmpty()) {
+            return Optional.of(Asked.CREATURES);
+        }
+        // Waiting land this near could only be refused now; settled, it stays without a camp if this one is removed.
+        List<String> around = cells.waiting().entrySet().stream()
+                .filter(entry -> entry.getValue().world().equals(world) && near(centre, entry.getValue(), now.apart()))
+                .map(Map.Entry::getKey)
+                .toList();
+        // Old land has no list of wild plants: the camp builds into air only.
+        return Optional.of(found(around, centre, room.get(), List.of(), others) ? Asked.FOUNDED : Asked.NOT_SAVED);
+    }
+
+    private static Optional<Asked> unfit(TribeLand.Survey ground, TribeRules now) {
+        if (ground.water()) {
+            return Optional.of(Asked.WATER);
+        }
+        if (!ground.soil()) {
+            return Optional.of(Asked.SOIL);
+        }
+        if (!ground.flat()) {
+            return Optional.of(Asked.FLAT);
+        }
+        return ground.trees() < now.trees() ? Optional.of(Asked.TREES) : Optional.empty();
+    }
+
+    private void turns(String world) {
         if (cells == null) {
             noted.clear();
             return;
@@ -250,7 +391,7 @@ public final class Founding {
             return land.stuck(world, waiting.x(), waiting.z());
         }
         TribeLand.Survey ground = survey.get();
-        if (!ground.soil() || !ground.flat() || ground.water() || ground.trees() < now.trees()) {
+        if (unfit(ground, now).isPresent()) {
             refused.add(key);
             return true;
         }
@@ -266,16 +407,16 @@ public final class Founding {
             return true;
         }
         // Plants never written down, because the server stopped first, are none.
-        found(key, centre, room.get(), waiting.plants() == null ? List.of() : waiting.plants(), others);
+        found(List.of(key), centre, room.get(), waiting.plants() == null ? List.of() : waiting.plants(), others);
         return true;
     }
 
-    private void found(String key, BlockSpot centre, List<UUID> ids, List<Plant> plants, List<Camp> others) {
+    private boolean found(List<String> keys, BlockSpot centre, List<UUID> ids, List<Plant> plants, List<Camp> others) {
         // The cell is decided before the camp is made, so that the same land never gets a second one.
         Cells before = cells;
-        if (!decide(List.of(key))) {
+        if (!keys.isEmpty() && !decide(keys)) {
             settlers.release(ids);
-            return;
+            return false;
         }
         List<Member> members = ids.stream()
                 .map(id ->
@@ -291,25 +432,29 @@ public final class Founding {
             cells = before;
             unsaved = true;
             failed();
-            return;
+            return false;
         }
         others.add(camp);
-        finish(camp);
+        return finish(camp);
     }
 
-    private void finish(Camp camp) {
+    // False when the camp had to be taken down again.
+    private boolean finish(Camp camp) {
         List<UUID> ids = camp.members().stream().map(Member::id).toList();
         if (settlers.settle(ids, camp)) {
             if (!camps.save(camp.in(Camp.State.RUNNING))) {
                 finished.remove(camp.centre().world());
                 failed();
             }
-        } else if (settlers.delete(ids) && camps.delete(camp.id())) {
+            return true;
+        }
+        if (settlers.delete(ids) && camps.delete(camp.id())) {
             settlers.release(ids);
         } else {
             finished.remove(camp.centre().world());
             failed();
         }
+        return false;
     }
 
     private boolean decide(List<String> keys) {
