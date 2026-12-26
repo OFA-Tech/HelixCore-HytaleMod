@@ -113,9 +113,23 @@ public final class Lumber {
             } else if (ground.put(felling.base(), felling.sapling(), 0) == TribeGround.Put.WAIT) {
                 return open(camp, felling, cells);
             }
+            if (felling.forHut()) {
+                // The camp's own sapling stands on its plot, so it may be cleared and owed again like a wild plant.
+                camp = camp.settled(camp.members(), withPlant(camp.plants(), felling.base(), felling.sapling()));
+            }
         }
         return closed(
                 camp, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false, felling.forHut()));
+    }
+
+    private static List<Plant> withPlant(List<Plant> plants, BlockSpot at, String block) {
+        Plant plant = new Plant(at, block);
+        if (plants.contains(plant)) {
+            return plants;
+        }
+        List<Plant> next = new ArrayList<>(plants);
+        next.add(plant);
+        return next;
     }
 
     private static Camp open(Camp camp, Felling felling, List<Felling.Cell> cells) {

@@ -112,6 +112,7 @@ class CampAdminTest {
         @Override
         public boolean delete(List<UUID> ids) {
             if (!cannotDeleteMembers) {
+                // As the port says: an id with no record left counts as deleted.
                 deletedMembers.addAll(ids);
             }
             return !cannotDeleteMembers;
@@ -257,6 +258,77 @@ class CampAdminTest {
 
         assertThat(camp.members()).hasSize(1);
         assertThat(files).containsKey(camp.id());
+    }
+
+    @Test
+    void removalGoesOnWhenACrashAskedForTheSameMembersTwice() {
+        unloaded = true;
+        Camp camp =
+                admin.remove(camp().clearing(List.of(new Plant(CENTRE, GRASS)))).orElseThrow();
+        cannotSave = true;
+        admin.clearUp(camp, 16);
+        assertThat(deletedMembers).containsExactly(new UUID(0, 1));
+
+        cannotSave = false;
+        unloaded = false;
+        Camp reloaded = files.get(camp.id()).restarted();
+        assertThat(reloaded.members()).hasSize(1);
+
+        assertThat(admin.clearUp(reloaded, 16)).isEmpty();
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void aHutStoppedHalfWayIsFinishedAfterwards() {
+        for (boolean all : new boolean[] {true, false}) {
+            for (boolean restart : new boolean[] {false, true}) {
+                for (boolean felledFirst : new boolean[] {true, false}) {
+                    stoppedHalfWay(all, restart, felledFirst);
+                }
+            }
+        }
+    }
+
+    /** @param felledFirst the plot's tree is down before the stop, or the stop comes while it is being felled */
+    private void stoppedHalfWay(boolean all, boolean restart, boolean felledFirst) {
+        String which = "all " + all + ", restart " + restart + ", felled first " + felledFirst;
+        rules = TribeRules.standard();
+        blocks.clear();
+        files.clear();
+        List<BlockSpot> spots = Hut.spots(CENTRE, 0, HUT);
+        BlockSpot tree = spots.get(1);
+        BlockSpot grass = spots.get(2);
+        blocks.put(tree, WOOD);
+        blocks.put(grass, GRASS);
+        Camp camp = camp().settled(camp().members(), List.of(new Plant(grass, GRASS)));
+        camp = builder.plan(camp, HUT, Set.of(tree)).orElseThrow();
+        camp = lumber.fell(camp, tree, SAPLING, List.of(Felling.Cell.of(tree, WOOD)), true)
+                .orElseThrow();
+        if (felledFirst) {
+            camp = lumber.work(camp, 16);
+            camp = builder.work(camp, HUT, Set.of(), 1);
+        }
+
+        camp = stopped(all, camp);
+        camp = builder.work(lumber.work(camp, 16), HUT, Set.of(), 16);
+        assertThat(blocks).as(which).containsEntry(tree, SAPLING).containsEntry(grass, GRASS);
+        assertThat(camp.cleared()).as(which).isEmpty();
+        if (restart) {
+            store.save(camp);
+            camp = files.get(camp.id()).restarted();
+        }
+        rules = TribeRules.standard();
+        camp = all ? camp : admin.start(camp).orElseThrow();
+        for (int pass = 0; pass < 4; pass++) {
+            camp = builder.work(lumber.work(camp, 16), HUT, Set.of(), 16);
+        }
+
+        assertThat(camp.huts()).as(which).singleElement().matches(Hut::finished);
+        assertThat(camp.lost()).as(which).isZero();
+        assertThat(camp.cleared()).as(which).isEmpty();
+        assertThat(spots).as(which).allSatisfy(at -> assertThat(blocks).containsEntry(at, WALL));
+        // Three in store and one felled, three paid.
+        assertThat(camp.store()).as(which).containsEntry(WOOD, 1);
     }
 
     @Test

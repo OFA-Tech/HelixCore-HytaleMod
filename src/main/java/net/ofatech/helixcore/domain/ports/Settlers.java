@@ -18,7 +18,8 @@ public interface Settlers {
 
     /**
      * Deletes the records and memories and removes the bodies without death or drops, one in unloaded land when it
-     * loads. False if it could not be saved.
+     * loads. False if it could not be saved. An id with no record counts as deleted: after a crash the same ids are
+     * asked for again.
      */
     boolean delete(List<UUID> ids);
 }
