@@ -397,6 +397,8 @@ api.tribes().rule(new CampRule() {
 
 A `CampRule` has a say before a founding, a felling and a hut layer. A founding a rule says no to is refused for good: that land never gets a camp. A rule that throws does not allow the step either, but the land keeps waiting and is asked about again later. `mayFell` and `mayBuild` are asked again on the camp's later turns, so a no there only holds the camp back while you keep saying it.
 
+`registerLook(race, role, prefab, from)` gives the camps of a race their own body role and hut prefab, and `look(race)` says what they get now. The race ids are those of the players' races, and `register` and `replace` take one. Register while your mod loads: camps wait for the server to finish booting, and a look registered after that changes their bodies when their turn comes. Calling `registerLook` again also makes HelixCore look for a prefab it could not find.
+
 Listeners hear about camps founded and ended, members joining, dying and changing rank, trees felled and huts finished. They run on a thread of their own, after the change is saved.
 
 ## Calendar (`api.calendar()`)

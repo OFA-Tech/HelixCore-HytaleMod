@@ -174,7 +174,20 @@ The first rank is where everyone starts, so it has no `holders`, `merit` or `ser
 `holders` 1 and the right `LEAD`. The rights are `LEAD`, `CUT`, `BUILD`, `PLANT` and `GUARD`. `merit` and
 `servedHours` are what it takes to rise to a rank, and `pace` is how much faster the camp works for each member
 holding it. New land only raises the game's Trork camps: a camp of a pack's kind is founded by a mod, through the API.
-Its members and huts look like a Trork camp's.
+Its members and huts look like a Trork camp's, unless the kind names a `race` that has a look of its own.
+
+`campRaces` gives the camps of a race their own members and huts. The id is the race's, the same one players'
+races use; a kind points at it with `"race"`.
+
+```json
+{"campRaces": [{"id": "mypack:kobold", "body": "Kobold", "hut": "Npc/Kobold/House.prefab.json"}]}
+```
+
+With that, add `"race": "mypack:kobold"` to the kind above. `body` is the name of an NPC role and `hut` a prefab
+under `Server/Prefabs` in any asset pack, reaching at most 10 blocks from its middle. Leave either out to keep the
+Trork's. One the game does not have is logged once with the pack's name, and the Trork's is used. A hut costs one
+trunk per block, and keeps the prefab it was planned with: while that prefab is missing, its camp neither cuts nor
+builds.
 
 ## Kinds from other mods
 

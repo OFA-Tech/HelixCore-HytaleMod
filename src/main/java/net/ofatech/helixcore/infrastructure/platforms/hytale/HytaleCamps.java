@@ -23,10 +23,8 @@ import com.hypixel.hytale.server.npc.NPCPlugin;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
@@ -168,17 +166,11 @@ public final class HytaleCamps {
         return NPCPlugin.get().getIndex(role) >= 0;
     }
 
-    private static final Map<String, List<Piece>> PREFABS = new ConcurrentHashMap<>();
-
-    /** A hut's blocks, empty when the game has no such prefab or nothing in it can be built. */
+    /** A hut's blocks from any asset pack, empty when there is no such prefab or nothing in it can be built. */
     public static Optional<List<Piece>> prefab(String name) {
-        List<Piece> known = PREFABS.get(name);
-        if (known != null) {
-            return Optional.of(known);
-        }
         List<Piece> built;
         try {
-            BlockSelection prefab = PrefabStore.get().getAssetPrefab(name);
+            BlockSelection prefab = PrefabStore.get().getAssetPrefabFromAnyPack(name);
             if (prefab == null) {
                 return Optional.empty();
             }
@@ -201,10 +193,6 @@ public final class HytaleCamps {
             // A missing or broken file: the caller falls back and says which pack asked for it.
             return Optional.empty();
         }
-        if (built.isEmpty()) {
-            return Optional.empty();
-        }
-        PREFABS.put(name, built);
-        return Optional.of(built);
+        return built.isEmpty() ? Optional.empty() : Optional.of(built);
     }
 }

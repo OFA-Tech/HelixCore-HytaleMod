@@ -22,11 +22,50 @@ class CampLooksTest {
     private final List<String> roles = new ArrayList<>(List.of(BODY));
     private final Map<String, List<Piece>> prefabs = new HashMap<>(Map.of(HOUSE, BURROW));
     private final List<String> reported = new ArrayList<>();
+    private int lookups;
+    private boolean booted = true;
     private final CampLooks looks = new CampLooks(
             roles::contains,
-            prefab -> Optional.ofNullable(prefabs.get(prefab)),
+            prefab -> {
+                lookups++;
+                return Optional.ofNullable(prefabs.get(prefab));
+            },
             () -> TENT,
-            (message, cause) -> reported.add(message));
+            (message, cause) -> reported.add(message),
+            () -> booted);
+
+    @Test
+    void aPrefabIsLookedUpOnceWhetherItIsThereOrNotUntilALookIsRegisteredAgain() {
+        looks.register(KOBOLD, null, "Late.prefab.json", "kobolds.json");
+        for (int i = 0; i < 3; i++) {
+            looks.prefab(KOBOLD);
+            looks.design("Late.prefab.json");
+        }
+        assertThat(lookups).isEqualTo(1);
+
+        prefabs.put("Late.prefab.json", BURROW);
+        looks.register(KOBOLD, null, "Late.prefab.json", "kobolds.json");
+
+        assertThat(looks.prefab(KOBOLD)).isEqualTo("Late.prefab.json");
+        looks.prefab(KOBOLD);
+        assertThat(lookups).isEqualTo(2);
+    }
+
+    @Test
+    void whatIsMissingBeforeTheServerHasBootedIsNotRememberedOrReported() {
+        booted = false;
+        looks.register(KOBOLD, "Late", "Late.prefab.json", "kobolds.json");
+        looks.role(KOBOLD);
+        looks.prefab(KOBOLD);
+        assertThat(reported).isEmpty();
+
+        booted = true;
+        roles.add("Late");
+        prefabs.put("Late.prefab.json", BURROW);
+
+        assertThat(looks.role(KOBOLD)).isEqualTo("Late");
+        assertThat(looks.prefab(KOBOLD)).isEqualTo("Late.prefab.json");
+    }
 
     @Test
     void aRaceGivesItsOwnBodyAndHut() {

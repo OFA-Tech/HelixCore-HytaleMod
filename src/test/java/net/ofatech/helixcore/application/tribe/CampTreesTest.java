@@ -37,6 +37,12 @@ class CampTreesTest {
 
     private final TickBudget budget = new TickBudget();
 
+    private final CampLooks looks = new CampLooks(
+            role -> true,
+            name -> Optional.of(List.of(new Piece(10, 0, 0, "Cloth_Trork", 0))),
+            () -> HUT,
+            (message, cause) -> {});
+
     private final CampTrees trees = new CampTrees(
             spot -> {
                 reads++;
@@ -52,7 +58,7 @@ class CampTreesTest {
                 return !claimed.contains(spot);
             },
             () -> claimsUnreadable,
-            () -> HUT,
+            looks,
             () -> radius,
             budget);
 
@@ -118,6 +124,16 @@ class CampTreesTest {
         oak(0, 20);
 
         assertThat(onPlots().orElseThrow()).extracting(CampWoods.Tree::base).containsExactlyInAnyOrder(east, west);
+    }
+
+    @Test
+    void theTreesOnTheWiderPlotsOfAWiderHutAreTold() {
+        BlockSpot far = oak(18, 0);
+        Camp wide = camp.housed(List.of(new Hut(0, 1, 1, 1, true, "House")), 0, camp.rest());
+
+        assertThat(over(100, () -> trees.onPlots(wide)).orElseThrow())
+                .extracting(CampWoods.Tree::base)
+                .containsExactly(far);
     }
 
     @Test

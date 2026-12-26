@@ -201,6 +201,25 @@ class SurveyorTest {
         assertThat(surveyor.plants(WORLD, 0, 0)).contains(List.of());
     }
 
+    @Test
+    void aWiderDesignNeedsMoreOfTheLandAndAHalfDoneLookStartsAgain() {
+        // Far enough out to lie on a plot of reach 10 and on none of the tent's.
+        blocks.put(at(18, 70, 0), "Plant_Grass_Lush");
+        oak(0, -20);
+        oak(0, 20);
+        assertThat(survey().trees()).isZero();
+
+        tick(WORLD);
+        surveyor.survey(WORLD, 1000, 0, 5);
+        unloaded = at(1018, 70, 0);
+        Optional<TribeLand.Survey> wide = Optional.empty();
+        for (int i = 0; i < 200; i++) {
+            tick(WORLD);
+            wide = surveyor.survey(WORLD, 1000, 0, 10);
+            assertThat(wide).isEmpty();
+        }
+    }
+
     private void wait(int ticks) {
         for (int i = 0; i < ticks; i++) {
             tick(WORLD);

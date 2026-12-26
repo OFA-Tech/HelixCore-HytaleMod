@@ -348,6 +348,35 @@ class AdoptedCreatureTest {
         return id;
     }
 
+    @Test
+    void aMembersBodyIsMadeAgainWhenItsCampNowHasAnotherRole() {
+        UUID id = embodied();
+        UUID old = bodyOf(id);
+
+        assertThat(summons.embody(id, HOME, "Kobold")).isTrue();
+
+        assertThat(bodyOf(id)).isNotEqualTo(old);
+        assertThat(loaded).containsExactly(bodyOf(id));
+        assertThat(files.get(id).role()).isEqualTo("Kobold");
+        assertThat(summons.embody(id, HOME, "Kobold")).isTrue();
+        assertThat(loaded).containsExactly(bodyOf(id));
+    }
+
+    @Test
+    void theBodyAMemberChangedOutOfIsNoDeathHoweverTheGameReportsIt() {
+        UUID id = embodied();
+        UUID old = bodyOf(id);
+        summons.embody(id, HOME, "Kobold");
+
+        summons.bodyLeft(old);
+        summons.died(old);
+        assertThat(files.get(id).diedAt()).isNull();
+        assertThat(summons.adoptedArrived(old, id, HOME.world(), true)).isEqualTo(SummonService.Fate.REMOVE);
+
+        summons.died(bodyOf(id));
+        assertThat(files.get(id).diedAt()).isNotNull();
+    }
+
     /** Asks every ten seconds, as the camp's timer does, and says when it first has a body. */
     private int secondsUntilABody(UUID member) {
         for (int waited = 0; waited <= 120; waited += 10) {

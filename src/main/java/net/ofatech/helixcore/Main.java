@@ -307,7 +307,11 @@ public final class Main extends JavaPlugin {
         net.ofatech.helixcore.application.tribe.CampKinds kinds =
                 new net.ofatech.helixcore.application.tribe.CampKinds();
         net.ofatech.helixcore.application.tribe.CampLooks looks = new net.ofatech.helixcore.application.tribe.CampLooks(
-                HytaleCamps::hasRole, HytaleCamps::prefab, HytaleCamps::hut, errors);
+                HytaleCamps::hasRole,
+                HytaleCamps::prefab,
+                HytaleCamps::hut,
+                errors,
+                () -> com.hypixel.hytale.server.core.HytaleServer.get().isBooted());
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,
@@ -360,6 +364,11 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry()
                 .registerSystem(HytaleCamps.pass(
                         (world, elapsed) -> {
+                            // Another mod may still be giving its races a look, and a body would be swapped twice.
+                            if (!com.hypixel.hytale.server.core.HytaleServer.get()
+                                    .isBooted()) {
+                                return;
+                            }
                             budget.tick(world);
                             driver.tick(
                                     world,

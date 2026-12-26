@@ -1092,6 +1092,17 @@ class FoundingTest {
     }
 
     @Test
+    void aNewCampTakesTheRaceOfItsKind() {
+        Founding founding = founding();
+        kinds.register("mymod:kobold", kobolds(), List.of(), "mymod:kobolds");
+
+        founding.foundHere("mymod:kobold", WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(camps).singleElement().extracting(Camp::race).isEqualTo("mymod:kobolds");
+    }
+
+    @Test
     void aKindTakenAwayBeforeTheFoundingGivesNoCamp() {
         Founding founding = founding();
         var registered = kinds.register("mymod:kobold", kobolds(), List.of());

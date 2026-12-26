@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -44,6 +45,9 @@ public final class CampLooks {
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
     private final Set<String> noBody = ConcurrentHashMap.newKeySet();
     private final Set<String> noHut = ConcurrentHashMap.newKeySet();
+    // Misses too: camps ask on every turn and on every block placed.
+    private final Map<String, Optional<List<Piece>>> designs = new ConcurrentHashMap<>();
+    private final BooleanSupplier booted;
     private final Predicate<String> hasRole;
     private final Function<String, Optional<List<Piece>>> prefabs;
     private final Supplier<List<Piece>> tent;
@@ -54,6 +58,17 @@ public final class CampLooks {
             Function<String, Optional<List<Piece>>> prefabs,
             Supplier<List<Piece>> tent,
             BiConsumer<String, Throwable> errors) {
+        this(hasRole, prefabs, tent, errors, () -> true);
+    }
+
+    /** @param booted until then the game may not have its assets, so nothing found missing is remembered */
+    public CampLooks(
+            Predicate<String> hasRole,
+            Function<String, Optional<List<Piece>>> prefabs,
+            Supplier<List<Piece>> tent,
+            BiConsumer<String, Throwable> errors,
+            BooleanSupplier booted) {
+        this.booted = booted;
         this.hasRole = hasRole;
         this.prefabs = prefabs;
         this.tent = tent;
@@ -79,6 +94,7 @@ public final class CampLooks {
         looks.put(race, look);
         noBody.remove(race);
         noHut.remove(race);
+        designs.clear();
         return () -> looks.remove(race, look);
     }
 
@@ -90,7 +106,7 @@ public final class CampLooks {
         if (hasRole.test(look.role)) {
             return look.role;
         }
-        if (noBody.add(race)) {
+        if (booted.getAsBoolean() && noBody.add(race)) {
             errors.accept(
                     "Camps of " + race + " keep the Trork body: " + look.from + " names a role the game does not have, "
                             + look.role,
@@ -108,7 +124,7 @@ public final class CampLooks {
         if (design(look.prefab).isPresent()) {
             return look.prefab;
         }
-        if (noHut.add(race)) {
+        if (booted.getAsBoolean() && noHut.add(race)) {
             errors.accept(
                     "Camps of " + race + " keep the Trork tent: " + look.from
                             + " names a hut prefab that is missing, empty or too wide, " + look.prefab,
@@ -122,6 +138,15 @@ public final class CampLooks {
         if (prefab.equals(TENT)) {
             return Optional.of(tent.get());
         }
-        return prefabs.apply(prefab).filter(pieces -> !pieces.isEmpty() && Hut.reach(pieces) <= WIDEST);
+        Optional<List<Piece>> known = designs.get(prefab);
+        if (known != null) {
+            return known;
+        }
+        Optional<List<Piece>> found =
+                prefabs.apply(prefab).filter(pieces -> !pieces.isEmpty() && Hut.reach(pieces) <= WIDEST);
+        if (found.isPresent() || booted.getAsBoolean()) {
+            designs.put(prefab, found);
+        }
+        return found;
     }
 }
