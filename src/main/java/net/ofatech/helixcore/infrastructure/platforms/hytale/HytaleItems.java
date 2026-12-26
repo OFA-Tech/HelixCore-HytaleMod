@@ -120,31 +120,14 @@ public final class HytaleItems implements PlayerItems {
         return HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
-                    int turned = 0;
                     try {
                         ItemContainer all =
                                 InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                        for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
-                            ItemStack stack = all.getItemStack(slot);
-                            var rule = ItemStack.isEmpty(stack)
-                                    ? null
-                                    : rules.get(stack.getItemId().toLowerCase(java.util.Locale.ROOT));
-                            if (rule == null) {
-                                continue;
-                            }
-                            Long since = stack.getFromMetadataOrNull(SINCE, com.hypixel.hytale.codec.Codec.LONG);
-                            if (since == null) {
-                                all.setItemStackForSlot(
-                                        slot, stack.withMetadata(SINCE, com.hypixel.hytale.codec.Codec.LONG, today));
-                            } else if (ItemRules.turned(since, today, rule.days())) {
-                                all.setItemStackForSlot(slot, new ItemStack(rule.becomes(), stack.getQuantity()));
-                                turned++;
-                            }
-                        }
+                        return all == null ? 0 : ItemRules.age(ageing(all), rules, today);
                     } catch (RuntimeException e) {
                         errors.accept("Could not age the items of " + playerRef.getUsername(), e);
+                        return 0;
                     }
-                    return turned;
                 },
                 0);
     }
@@ -267,6 +250,38 @@ public final class HytaleItems implements PlayerItems {
                     }
                 },
                 Optional.empty());
+    }
+
+    private static ItemRules.Ageing ageing(ItemContainer all) {
+        ItemRules.Slots slots = slots(all);
+        return new ItemRules.Ageing() {
+            @Override
+            public int size() {
+                return slots.size();
+            }
+
+            @Override
+            public Optional<ItemCost> at(int slot) {
+                return slots.at(slot);
+            }
+
+            @Override
+            public Long since(int slot) {
+                return all.getItemStack((short) slot).getFromMetadataOrNull(SINCE, com.hypixel.hytale.codec.Codec.LONG);
+            }
+
+            @Override
+            public void date(int slot, long day) {
+                all.setItemStackForSlot(
+                        (short) slot,
+                        all.getItemStack((short) slot).withMetadata(SINCE, com.hypixel.hytale.codec.Codec.LONG, day));
+            }
+
+            @Override
+            public void become(int slot, String itemId, int count) {
+                all.setItemStackForSlot((short) slot, new ItemStack(itemId, count));
+            }
+        };
     }
 
     private static ItemRules.Slots slots(ItemContainer all) {

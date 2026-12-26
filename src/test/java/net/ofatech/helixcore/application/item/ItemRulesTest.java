@@ -7,9 +7,70 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
+import net.ofatech.helixcore.domain.model.need.Aging;
 import org.junit.jupiter.api.Test;
 
 class ItemRulesTest {
+    private static class Shelf implements ItemRules.Ageing {
+        final java.util.List<String> done = new java.util.ArrayList<>();
+        private final ItemCost stack;
+        private final Long since;
+
+        Shelf(ItemCost stack, Long since) {
+            this.stack = stack;
+            this.since = since;
+        }
+
+        @Override
+        public int size() {
+            return 2;
+        }
+
+        @Override
+        public java.util.Optional<ItemCost> at(int slot) {
+            return slot == 0 ? java.util.Optional.empty() : java.util.Optional.of(stack);
+        }
+
+        @Override
+        public Long since(int slot) {
+            return since;
+        }
+
+        @Override
+        public void date(int slot, long day) {
+            done.add("date " + slot + " " + day);
+        }
+
+        @Override
+        public void become(int slot, String itemId, int count) {
+            done.add("become " + slot + " " + itemId + " " + count);
+        }
+    }
+
+    private static final java.util.Map<String, Aging.OfItem> MILK =
+            java.util.Map.of("milk", new Aging.OfItem("Milk", "Cheese", 3));
+
+    @Test
+    void anAgedStackTurnsWholeOnItsDayAndNotTheDayBefore() {
+        Shelf before = new Shelf(new ItemCost("Milk", 5), 10L);
+        assertThat(ItemRules.age(before, MILK, 12)).isZero();
+        assertThat(before.done).isEmpty();
+
+        Shelf due = new Shelf(new ItemCost("Milk", 5), 10L);
+        assertThat(ItemRules.age(due, MILK, 13)).isEqualTo(1);
+        assertThat(due.done).containsExactly("become 1 Cheese 5");
+    }
+
+    @Test
+    void anItemWithNoDateIsDatedAndOneThatDoesNotAgeIsLeftAlone() {
+        Shelf fresh = new Shelf(new ItemCost("MILK", 2), null);
+        assertThat(ItemRules.age(fresh, MILK, 13)).isZero();
+        assertThat(fresh.done).containsExactly("date 1 13");
+
+        Shelf stone = new Shelf(new ItemCost("Stone", 2), 1L);
+        assertThat(ItemRules.age(stone, MILK, 13)).isZero();
+        assertThat(stone.done).isEmpty();
+    }
 
     @org.junit.jupiter.api.Test
     void whatABagHasNoRoomForIsDroppedOnceAndOnlyThat() {

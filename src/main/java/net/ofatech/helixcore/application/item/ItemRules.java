@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
+import net.ofatech.helixcore.domain.model.need.Aging;
 
 /** How items are counted, taken and aged, apart from the game's containers. */
 public final class ItemRules {
@@ -25,7 +26,48 @@ public final class ItemRules {
         Optional<BooleanSupplier> remove(int slot, int count);
     }
 
+    /** What ageing does to an inventory. */
+    public interface Ageing {
+        int size();
+
+        /** The item in a slot; empty for an empty slot. */
+        Optional<ItemCost> at(int slot);
+
+        /** The day the item in a slot was first carried; {@code null} before it has one. */
+        Long since(int slot);
+
+        void date(int slot, long day);
+
+        void become(int slot, String itemId, int count);
+    }
+
     private ItemRules() {}
+
+    /**
+     * Dates what is newly carried and turns what has been carried long enough, the whole stack at once.
+     *
+     * @param rules by item id in lower case
+     * @return how many stacks turned
+     */
+    public static int age(Ageing items, Map<String, Aging.OfItem> rules, long today) {
+        int turned = 0;
+        for (int slot = 0; slot < items.size(); slot++) {
+            Optional<ItemCost> stack = items.at(slot);
+            Aging.OfItem rule = stack.map(one -> rules.get(one.itemId().toLowerCase(Locale.ROOT)))
+                    .orElse(null);
+            if (rule == null) {
+                continue;
+            }
+            Long since = items.since(slot);
+            if (since == null) {
+                items.date(slot, today);
+            } else if (turned(since, today, rule.days())) {
+                items.become(slot, rule.becomes(), stack.get().count());
+                turned++;
+            }
+        }
+        return turned;
+    }
 
     /** Puts a stack away and drops what {@code store} hands back as not fitting, so none of it is lost. */
     public static <S> void handOut(S stack, UnaryOperator<S> store, Predicate<S> empty, Consumer<S> drop) {
