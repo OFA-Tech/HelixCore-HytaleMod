@@ -18,6 +18,7 @@ import net.ofatech.helixcore.domain.model.tribe.TribeRank.Right;
 public record Ranks(List<TribeRank> ranks) {
 
     private static final double MERIT_HALF_LIFE_HOURS = 72;
+    private static final double MERIT_PER_DEED = 1;
 
     public Ranks {
         ranks = List.copyOf(ranks);
@@ -112,6 +113,15 @@ public record Ranks(List<TribeRank> ranks) {
                         m.inRank().plus(elapsed),
                         m.inCamp().plus(elapsed),
                         m.merit() * kept + hours / 24))
+                .toList();
+    }
+
+    /** A deed of the camp's own life, by this member. */
+    public List<Member> earned(List<Member> members, UUID id) {
+        return members.stream()
+                .map(m -> m.id().equals(id)
+                        ? new Member(m.id(), m.rank(), m.inRank(), m.inCamp(), m.merit() + MERIT_PER_DEED)
+                        : m)
                 .toList();
     }
 

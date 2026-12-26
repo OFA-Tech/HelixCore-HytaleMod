@@ -21,6 +21,7 @@ import net.ofatech.helixcore.domain.ports.TribeGround;
 public final class Builder {
 
     public static final Duration REPLACED_EVERY = Duration.ofHours(6);
+    private static final int TRUNKS_PER_BLOCK = 1;
     private static final String AIR = "Empty";
 
     private enum Plot {
@@ -105,7 +106,7 @@ public final class Builder {
                     return plot == Plot.UNREAD ? camp : dropped(camp, hut, design);
                 }
             }
-            Optional<Camp> paid = pay(camp, hut, layer.size());
+            Optional<Camp> paid = pay(camp, hut, layer.size() * TRUNKS_PER_BLOCK);
             if (paid.isEmpty()) {
                 return camp;
             }
@@ -241,7 +242,7 @@ public final class Builder {
         List<Hut> huts = new ArrayList<>(camp.huts());
         huts.remove(hut);
         Camp next = camp.housed(huts, camp.lost() + (placed ? 1 : 0), camp.rest());
-        return giveBack(missing == 0 ? next : next.with(Map.of(wood(camp), missing)));
+        return giveBack(missing == 0 ? next : next.with(Map.of(wood(camp), missing * TRUNKS_PER_BLOCK)));
     }
 
     private static String wood(Camp camp) {

@@ -52,7 +52,8 @@ class JsonCampStoreTest {
                 List.of(new Plant(spot, "Plant_Sapling_Oak")),
                 List.of(spot),
                 1,
-                Duration.ofHours(5));
+                Duration.ofHours(5),
+                new Camp.Work(Duration.ofMinutes(7), Duration.ofMinutes(20), List.of(spot)));
     }
 
     @Test

@@ -83,8 +83,13 @@ public final class CreatureHarm<R> {
         if (one.equals(owner)) {
             return false;
         }
-        boolean aPlayers = one.isPresent() || saved(body).map(Individual::group).isPresent();
-        return aPlayers && (!pvp.getAsBoolean() || spared(player, ref, body, owner.get()));
+        return playersOwn(player, ref, body) && (!pvp.getAsBoolean() || spared(player, ref, body, owner.get()));
+    }
+
+    /** Whether this is a player, their creature or a group's creature; the arguments are those of {@link #answers}. */
+    public boolean playersOwn(UUID player, R ref, UUID body) {
+        return answers(player, ref, body).isPresent()
+                || saved(body).map(Individual::group).isPresent();
     }
 
     private Optional<Individual> saved(UUID body) {

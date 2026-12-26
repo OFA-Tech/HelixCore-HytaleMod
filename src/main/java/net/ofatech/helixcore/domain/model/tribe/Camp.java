@@ -23,6 +23,7 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param placed where a player was seen placing something; over {@link #MOST_PLACED} no plant is cleared any more
  * @param lost huts dropped for being mostly gone and not yet replaced
  * @param rest running time left before another lost hut may be replaced
+ * @param work what it has done and saved up over its running time
  */
 public record Camp(
         UUID id,
@@ -39,12 +40,29 @@ public record Camp(
         List<Plant> cleared,
         List<BlockSpot> placed,
         int lost,
-        Duration rest) {
+        Duration rest,
+        Work work) {
 
     public enum State {
         RUNNING,
         STOPPED,
         REMOVING
+    }
+
+    /**
+     * @param sinceRound running time since the last rank round
+     * @param banked work time saved while its land was not loaded
+     * @param trees bases of trees noted while the land was loaded
+     */
+    public record Work(Duration sinceRound, Duration banked, List<BlockSpot> trees) {
+
+        public static final Work NONE = new Work(Duration.ZERO, Duration.ZERO, List.of());
+
+        public Work {
+            Guard.notNull(sinceRound, "sinceRound");
+            Guard.notNull(banked, "banked");
+            trees = List.copyOf(trees);
+        }
     }
 
     public static final int STORE_KINDS = 16;
@@ -67,6 +85,7 @@ public record Camp(
         huts = List.copyOf(huts);
         cleared = List.copyOf(cleared);
         placed = List.copyOf(placed);
+        Guard.notNull(work, "work");
     }
 
     public static Camp founded(UUID id, String kind, String race, BlockSpot centre) {
@@ -85,17 +104,20 @@ public record Camp(
                 List.of(),
                 List.of(),
                 0,
-                Duration.ZERO);
+                Duration.ZERO,
+                Work.NONE);
     }
 
     public Camp in(State next) {
         return new Camp(
-                id, kind, race, centre, next, members, store, debts, recent, plants, huts, cleared, placed, lost, rest);
+                id, kind, race, centre, next, members, store, debts, recent, plants, huts, cleared, placed, lost, rest,
+                work);
     }
 
     public Camp stored(Map<String, Integer> next) {
         return new Camp(
-                id, kind, race, centre, state, members, next, debts, recent, plants, huts, cleared, placed, lost, rest);
+                id, kind, race, centre, state, members, next, debts, recent, plants, huts, cleared, placed, lost, rest,
+                work);
     }
 
     public Camp owing(List<Felling> nextDebts, List<Felling> nextRecent) {
@@ -114,23 +136,26 @@ public record Camp(
                 cleared,
                 placed,
                 lost,
-                rest);
+                rest,
+                work);
     }
 
     public Camp settled(List<Member> next, List<Plant> wild) {
         return new Camp(
-                id, kind, race, centre, state, next, store, debts, recent, wild, huts, cleared, placed, lost, rest);
+                id, kind, race, centre, state, next, store, debts, recent, wild, huts, cleared, placed, lost, rest,
+                work);
     }
 
     public Camp housed(List<Hut> next, int nextLost, Duration nextRest) {
         return new Camp(
                 id, kind, race, centre, state, members, store, debts, recent, plants, next, cleared, placed, nextLost,
-                nextRest);
+                nextRest, work);
     }
 
     public Camp clearing(List<Plant> next) {
         return new Camp(
-                id, kind, race, centre, state, members, store, debts, recent, plants, huts, next, placed, lost, rest);
+                id, kind, race, centre, state, members, store, debts, recent, plants, huts, next, placed, lost, rest,
+                work);
     }
 
     /** A player placed something there. */
@@ -141,7 +166,14 @@ public record Camp(
         List<BlockSpot> next = new ArrayList<>(placed);
         next.add(at);
         return new Camp(
-                id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, next, lost, rest);
+                id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, next, lost, rest,
+                work);
+    }
+
+    public Camp working(Work next) {
+        return new Camp(
+                id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, placed, lost, rest,
+                next);
     }
 
     public Optional<Hut> building() {

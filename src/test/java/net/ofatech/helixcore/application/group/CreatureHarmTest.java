@@ -70,6 +70,20 @@ class CreatureHarmTest {
                 groups);
     }
 
+    @Test
+    void aPlayerTheirCreaturesAndAGroupsCreatureArePlayersOwnAndAWildOneIsNot() {
+        assertThat(harm.playersOwn(ANA.value(), null, null)).isTrue();
+        summoner = ANA;
+        assertThat(harm.playersOwn(null, "summon", null)).isTrue();
+        summoner = null;
+        assertThat(harm.playersOwn(null, "wolf", BODY)).isFalse();
+
+        record = creature(ANA);
+        assertThat(harm.playersOwn(null, "wolf", BODY)).isTrue();
+        record = creature((PlayerId) null).heldBy(group(BO, "clan", "Ash"), BO.value());
+        assertThat(harm.playersOwn(null, "wolf", BODY)).isTrue();
+    }
+
     private String group(PlayerId owner, String type, String name) {
         return groups.create(owner, type, name).value().id();
     }
