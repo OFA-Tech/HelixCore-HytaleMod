@@ -342,6 +342,26 @@ class WarTest {
     }
 
     @Test
+    void theMainGroupDecidesForAPlayerInBothGroupsOfAWar() {
+        warningHours = 0;
+        join(ANA, ana, DEE);
+        join(CY, cy, DEE);
+        ally(CY, cy, BO, bo);
+        assertThat(groups.war(CY, cy, ana).isSuccess()).isTrue();
+
+        assertThat(groups.harm(CY, DEE)).isEqualTo(HarmRule.WAR);
+        assertThat(groups.harm(DEE, CY)).isEqualTo(HarmRule.WAR);
+        assertThat(groups.harm(ANA, DEE)).isEqualTo(HarmRule.SHARED_GROUP);
+        assertThat(groups.harm(DEE, BO)).as("an ally of the other group").isEqualTo(HarmRule.SERVER_RULES);
+
+        groups.mainByAdmin(DEE, cy);
+
+        assertThat(groups.harm(ANA, DEE)).isEqualTo(HarmRule.WAR);
+        assertThat(groups.harm(CY, DEE)).isEqualTo(HarmRule.SHARED_GROUP);
+        assertThat(groups.harm(DEE, BO)).isEqualTo(HarmRule.ALLIED);
+    }
+
+    @Test
     void theMainGroupIsLockedFromTheDeclarationOn() {
         String second = groups.create(ANA, "clan", "Ana Second").value().id();
         groups.war(CY, cy, second);
