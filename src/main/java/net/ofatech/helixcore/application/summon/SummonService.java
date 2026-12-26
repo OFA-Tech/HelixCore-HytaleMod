@@ -1234,6 +1234,23 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return Fate.KEEP;
     }
 
+    /**
+     * The game gave a live body another role, as taming or growing up does. A camp's member keeps its camp's, and
+     * {@code Empty_Role} is only what a ridden creature wears.
+     */
+    public synchronized void adoptedRole(UUID body, String role) {
+        Individual found = records.get(bodyRecords.get(body));
+        if (found != null
+                && found.isAdopted()
+                && found.camp() == null
+                && !"Empty_Role".equals(role)
+                && !role.equals(found.role())) {
+            records.put(found.id(), found.as(role));
+            unwritten.add(found.id());
+            written.remove(found.id());
+        }
+    }
+
     /** The record whose live body this is. */
     public synchronized Optional<Individual> recordOf(UUID body) {
         return Optional.ofNullable(records.get(bodyRecords.get(body)));

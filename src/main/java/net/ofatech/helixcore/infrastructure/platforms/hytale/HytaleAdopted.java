@@ -437,6 +437,10 @@ public final class HytaleAdopted implements WildCreatures {
                     });
                 case KEEP -> {
                     summons.adoptedMoved(body, world);
+                    NPCComponent npc = commands.getComponent(ref, NPCComponent.getComponentType());
+                    if (npc != null) {
+                        summons.adoptedRole(body, role(ref, npc, store));
+                    }
                     if (mark == null) {
                         summons.recordOf(body).ifPresent(found -> claim(body, found.id()));
                     } else {

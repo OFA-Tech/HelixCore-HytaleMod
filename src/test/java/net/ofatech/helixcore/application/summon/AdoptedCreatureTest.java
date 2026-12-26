@@ -350,6 +350,36 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aCreatureTheGameTurnedIntoAnotherOneComesBackAsThatOne() {
+        Individual one = adopted(ANA);
+
+        summons.adoptedRole(one.body(), "Tamed_Boar");
+
+        summons.sendAway(ANA, one.id());
+        assertThat(summons.call(ANA, one.id()).isSuccess()).isTrue();
+        assertThat(files.get(one.id()).role()).isEqualTo("Tamed_Boar");
+    }
+
+    @Test
+    void theRoleOfARiddenCreatureIsNeverSaved() {
+        Individual one = adopted(ANA);
+
+        summons.adoptedRole(one.body(), "Empty_Role");
+
+        summons.sendAway(ANA, one.id());
+        assertThat(files.get(one.id()).role()).isEqualTo("Boar");
+    }
+
+    @Test
+    void aCampsMemberKeepsTheRoleItsCampGaveIt() {
+        UUID id = embodied();
+
+        summons.adoptedRole(bodyOf(id), "Tamed_Boar");
+
+        assertThat(summons.find(id).orElseThrow().role()).isEqualTo("Trork_Unarmed");
+    }
+
+    @Test
     void anAdoptedCreatureTakesOrdersButWillNotGuard() {
         Individual pet = adopted(ANA);
 

@@ -34,7 +34,7 @@ All of this is built and none of it has been seen in a game.
 | A summon in a world that closes is not lost | Call a summon in an instance or a second world, close that world, then call it again elsewhere; one body comes | `Bodies` and the world-removed handler in `Main` |
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
-| Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
+| Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse. Then send the tamed one away and call it: a tamed horse comes, not a wild one | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
 
 ## One person, in one go (75)
 
