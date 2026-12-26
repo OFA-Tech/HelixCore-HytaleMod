@@ -273,7 +273,7 @@ public final class HytaleTraitSystems {
             PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
             double haste = player == null ? 0 : traits.applyAsDouble(player.getUuid(), MINING_HASTE);
             if (haste != 0) {
-                event.setDamage(HitTraits.scaled(event.getDamage(), haste));
+                event.setDamage(HitTraits.mined(event.getDamage(), haste));
             }
         }
 

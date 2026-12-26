@@ -117,4 +117,10 @@ class HitTraitsTest {
         assertThat(HitTraits.reflected(0, 100)).isZero();
         assertThat(HitTraits.reflected(-1, 100)).isZero();
     }
+
+    @org.junit.jupiter.api.Test
+    void miningHasteAddsItsPartToTheBlockDamage() {
+        org.assertj.core.api.Assertions.assertThat(HitTraits.mined(10, 0)).isEqualTo(10);
+        org.assertj.core.api.Assertions.assertThat(HitTraits.mined(10, 0.5)).isEqualTo(15);
+    }
 }

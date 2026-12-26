@@ -88,4 +88,9 @@ public final class HitTraits {
         }
         return more;
     }
+
+    /** What a block takes from a player with so much mining haste. */
+    public static float mined(float damage, double haste) {
+        return haste == 0 ? damage : scaled(damage, haste);
+    }
 }

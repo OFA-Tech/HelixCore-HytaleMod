@@ -686,4 +686,20 @@ public final class ActionService implements ActionsApi {
     public static boolean healedAnother(float before, float after, UUID healer, UUID healed) {
         return after > before && healer != null && healed != null && !healer.equals(healed);
     }
+
+    /** The damage of a burst that took so many stacks of its mark. */
+    public static double burst(double amount, double perStack, int stacks) {
+        return amount + perStack * stacks;
+    }
+
+    /**
+     * Whether an entity an action found is one it acts on: living, and the actor only when the actor is the aim.
+     *
+     * @param actor whether it is the one acting
+     * @param living whether it has stats, as dropped items and projectiles do not
+     */
+    public static boolean reaches(
+            net.ofatech.helixcore.domain.model.action.Action.Target target, boolean actor, boolean living) {
+        return living && (target == net.ofatech.helixcore.domain.model.action.Action.Target.SELF || !actor);
+    }
 }

@@ -440,7 +440,8 @@ public final class HytaleActions implements ActionWorld {
                     synchronized (marks) {
                         stacks = marks.take(owner, burst.markId(), target, System.currentTimeMillis());
                     }
-                    double amount = burst.amount() + burst.perStack() * stacks;
+                    double amount = net.ofatech.helixcore.application.action.ActionService.burst(
+                            burst.amount(), burst.perStack(), stacks);
                     if (amount > 0) {
                         DamageSystems.executeDamage(
                                 target, commands, new Damage(new Damage.EntitySource(self), physical, (float) amount));
@@ -630,8 +631,10 @@ public final class HytaleActions implements ActionWorld {
         }
         found.removeIf(entity -> entity == null
                 || !entity.isValid()
-                || (target != Target.SELF && entity.equals(self))
-                || commands.getComponent(entity, EntityStatMap.getComponentType()) == null);
+                || !net.ofatech.helixcore.application.action.ActionService.reaches(
+                        target,
+                        entity.equals(self),
+                        commands.getComponent(entity, EntityStatMap.getComponentType()) != null));
         return found;
     }
 }

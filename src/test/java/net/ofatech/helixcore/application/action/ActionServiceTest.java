@@ -465,4 +465,24 @@ class ActionServiceTest {
         actions.tick();
         assertThat(calls).singleElement().asString().startsWith("set ").doesNotContain("demo:howl");
     }
+
+    @org.junit.jupiter.api.Test
+    void aBurstAddsItsShareForEachStack() {
+        org.assertj.core.api.Assertions.assertThat(ActionService.burst(2, 3, 0)).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThat(ActionService.burst(2, 3, 4)).isEqualTo(14);
+    }
+
+    @org.junit.jupiter.api.Test
+    void anActionReachesLivingThingsAndTheActorOnlyWhenAimedAtThem() {
+        var self = net.ofatech.helixcore.domain.model.action.Action.Target.SELF;
+        var around = net.ofatech.helixcore.domain.model.action.Action.Target.AROUND;
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(self, true, true))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, true))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, true, true))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, false))
+                .isFalse();
+    }
 }
