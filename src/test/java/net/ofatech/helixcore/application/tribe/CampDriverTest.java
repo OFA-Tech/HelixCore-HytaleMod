@@ -699,10 +699,15 @@ class CampDriverTest {
         driver.placed(away, "Wood_Softwood_Planks");
         assertThat(saved().placed()).containsExactly(onPlot);
 
+        // The tent reaches five blocks from the middle of its plot.
+        BlockSpot edge = new BlockSpot("default", onPlot.x(), onPlot.y(), onPlot.z() + 5);
+        driver.placed(edge, "Wood_Softwood_Planks");
+        assertThat(saved().placed()).containsExactly(onPlot, edge);
+
         driver.placed(away, "Plant_Sapling_Oak");
         driver.placed(far, "Plant_Sapling_Oak");
         driver.placed(new BlockSpot("other", away.x(), away.y(), away.z()), "Plant_Sapling_Oak");
-        assertThat(saved().placed()).containsExactly(onPlot, away);
+        assertThat(saved().placed()).containsExactly(onPlot, edge, away);
 
         int before = writes;
         driver.placed(onPlot, "Wood_Softwood_Planks");

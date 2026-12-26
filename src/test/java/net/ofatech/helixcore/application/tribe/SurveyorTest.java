@@ -169,13 +169,16 @@ class SurveyorTest {
         blocks.put(at(3, 70, 0), "Plant_Grass_Lush");
         blocks.put(at(-11, 70, 4), "Plant_Flower_Common_Red");
         blocks.put(at(7, 70, 0), "Plant_Sapling_Oak");
+        // Five from the middle of a plot, as far as the tent reaches, and one past that.
         blocks.put(at(2, 70, 0), "Plant_Grass_Lush");
+        blocks.put(at(1, 70, 0), "Plant_Grass_Lush");
         surveyor.tick(WORLD);
 
         assertThat(surveyor.plants(WORLD, 0, 0))
                 .hasValueSatisfying(plants -> assertThat(plants)
                         .containsExactlyInAnyOrder(
                                 new Plant(at(3, 70, 0), "Plant_Grass_Lush"),
+                                new Plant(at(2, 70, 0), "Plant_Grass_Lush"),
                                 new Plant(at(-11, 70, 4), "Plant_Flower_Common_Red")));
     }
 

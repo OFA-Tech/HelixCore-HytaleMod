@@ -119,6 +119,14 @@ import net.ofatech.helixcore.application.runtime.Versions;
 import net.ofatech.helixcore.application.summon.Bodies;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.application.summon.SummonSettings;
+import net.ofatech.helixcore.application.tribe.Builder;
+import net.ofatech.helixcore.application.tribe.CampAdmin;
+import net.ofatech.helixcore.application.tribe.CampDriver;
+import net.ofatech.helixcore.application.tribe.CampLife;
+import net.ofatech.helixcore.application.tribe.CampTrees;
+import net.ofatech.helixcore.application.tribe.Ground;
+import net.ofatech.helixcore.application.tribe.Lumber;
+import net.ofatech.helixcore.application.tribe.TribeSettings;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -144,6 +152,7 @@ import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.rival.RivalChoice;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -153,6 +162,7 @@ import net.ofatech.helixcore.infrastructure.persistence.FileForgottenStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonCampStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonConstructStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonContractStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
@@ -171,6 +181,8 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActions;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleActors;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAdopted;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleAppearance;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleBlocks;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleCamps;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleConstructs;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleCreatureMemory;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleDrill;
@@ -181,6 +193,7 @@ import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHomes;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleHub;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItemMoves;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleItems;
+import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleLand;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleMovement;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleNotice;
 import net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePlayers;
@@ -256,6 +269,63 @@ public final class Main extends JavaPlugin {
                 getLogger().at(java.util.logging.Level.WARNING).withCause(e).log("The " + name + " tick failed");
             }
         };
+    }
+
+    // The camps' pass. Nothing founds a camp yet, so it runs over none.
+    private void tribeCamps(
+            ControlCoreApi controlCore,
+            HomeService homes,
+            SummonService summons,
+            Clock clock,
+            BiConsumer<String, Throwable> errors) {
+        TribeSettings rules = new TribeSettings(controlCore.settings());
+        SavesApi saves = controlCore.saves();
+        JsonCampStore camps = new JsonCampStore(
+                file -> saves.file("helixcore", file, JsonCampStore.FORMAT),
+                getDataDirectory().resolve("tribes"),
+                errors,
+                clock);
+        Ground ground = new Ground(
+                controlCore.blockChanges(),
+                controlCore.claims(),
+                at -> homes.near(at.world(), at.x(), at.y(), at.z(), Ground.MARGIN),
+                HytaleBlocks::id);
+        Lumber lumber = new Lumber(camps, ground, rules);
+        Builder builder = new Builder(camps, ground, rules);
+        CampTrees trees = new CampTrees(
+                HytaleBlocks::block,
+                HytaleLand::top,
+                net.ofatech.helixcore.domain.model.tribe.TreeKind.standard(),
+                at -> !ground.offLimits(at),
+                ground::claimsUnreadable,
+                HytaleCamps::hut,
+                () -> rules.get().radius());
+        CampDriver driver = new CampDriver(
+                camps,
+                summons,
+                new CampLife(camps, Ranks.standard(), lumber, rules),
+                new CampAdmin(camps, summons, lumber, builder),
+                lumber,
+                builder,
+                trees,
+                Ranks.standard(),
+                HytaleCamps::hut,
+                rules,
+                errors);
+        getEntityStoreRegistry()
+                .registerSystem(HytaleCamps.pass(
+                        (world, elapsed) -> driver.tick(
+                                world,
+                                elapsed,
+                                camp -> HytaleLand.top(
+                                                world,
+                                                camp.centre().x(),
+                                                camp.centre().z())
+                                        .isPresent(),
+                                // The design's budget for one camp in a second, and ControlCore's for one tick.
+                                16),
+                        errors));
+        getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -2447,6 +2517,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
+        tribeCamps(controlCore, homes, summons, clock, errors);
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
                 "aging",

@@ -22,7 +22,7 @@ import net.ofatech.helixcore.domain.ports.TribeGround;
  */
 public final class Ground implements TribeGround {
 
-    private static final int MARGIN = 32;
+    public static final int MARGIN = 32;
     private static final BlockActor CAMP = BlockActor.nature("helixcore");
 
     private final BlockChangesApi changes;

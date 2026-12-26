@@ -38,7 +38,7 @@ public final class Surveyor {
     static final int WAIT = 200;
     static final int STALE = 100;
     static final int DEEPEST = Columns.DEEPEST;
-    private static final int HALF_PLOT = 4;
+    private static final int HALF_PLOT = 5;
 
     private static final class Tick {
         private long count;
