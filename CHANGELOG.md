@@ -4,6 +4,9 @@
 
 ### Added
 
+- Quests and shop offers can need what a skill node needs, and any condition a power can use, such as night. Unmet
+  ones are listed locked with the reason; a started quest and a bought item are never taken back. In code this is
+  the new `Requirement.When`, so a mod's `switch` over `Requirement` needs a `default`.
 - A data pack can name a race reset item: used with `/hx-read`, it opens the race page, and confirming a new race
   twice replaces race and genes and takes the item. Level, skills, creatures, groups and items stay.
 - Admins set what an attribute gives with every point in it, with `/hx-attribute-max` or the API, without editing

@@ -18,9 +18,27 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
  * @param skillPoints skill points paid when claimed
  * @param gives what the player has for good once claimed
  * @param requires ids of the quests whose reward must be claimed before this one can be started
+ * @param needs what the player must be to start it
  */
 public record Quest(
-        String id, String name, List<Task> tasks, int skillPoints, List<Contribution> gives, List<String> requires) {
+        String id,
+        String name,
+        List<Task> tasks,
+        int skillPoints,
+        List<Contribution> gives,
+        List<String> requires,
+        List<Requirement> needs) {
+
+    /** A quest that only waits for other quests. */
+    public Quest(
+            String id,
+            String name,
+            List<Task> tasks,
+            int skillPoints,
+            List<Contribution> gives,
+            List<String> requires) {
+        this(id, name, tasks, skillPoints, gives, requires, List.of());
+    }
 
     /** A quest anyone can start. */
     public Quest(String id, String name, List<Task> tasks, int skillPoints, List<Contribution> gives) {
@@ -65,6 +83,7 @@ public record Quest(
         tasks = List.copyOf(Guard.notNull(tasks, "tasks"));
         gives = List.copyOf(Guard.notNull(gives, "gives"));
         requires = Guard.notNull(requires, "requires").stream().distinct().toList();
+        needs = List.copyOf(Guard.notNull(needs, "needs"));
         if (tasks.isEmpty() || skillPoints < 0) {
             throw new DomainException("Quest " + id + " needs a task and cannot pay negative skill points");
         }

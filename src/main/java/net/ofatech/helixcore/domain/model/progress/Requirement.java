@@ -3,6 +3,7 @@ package net.ofatech.helixcore.domain.model.progress;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.kind.Values;
 
 /**
@@ -83,10 +84,41 @@ public sealed interface Requirement {
         }
 
         /**
+         * @return whether a condition of powers holds for the player now; empty where nobody can tell
+         */
+        default Optional<Boolean> holds(GeneTrigger.Condition condition) {
+            return Optional.empty();
+        }
+
+        /**
          * @return what the player is told about a requirement of an addon; empty if it is met
          */
         default Optional<String> unmet(Custom need) {
             return Optional.of(need.text());
+        }
+    }
+
+    /**
+     * Any condition powers can use, such as night or a place. One nobody can answer is not met.
+     *
+     * @param condition the condition
+     * @param label what players read, such as {@code night}
+     */
+    record When(GeneTrigger.Condition condition, String label) implements Requirement {
+
+        public When {
+            Guard.notNull(condition, "condition");
+            Guard.notBlank(label, "label");
+        }
+
+        @Override
+        public Optional<String> unmet(Facts facts) {
+            return facts.holds(condition).orElse(false) ? Optional.empty() : Optional.of(text());
+        }
+
+        @Override
+        public Text words() {
+            return Text.key("helixcore.requirement.requires", "Requires {what}").with("what", label);
         }
     }
 

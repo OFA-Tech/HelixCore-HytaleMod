@@ -152,6 +152,9 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
   for its skill points and what it gives for good. HelixCore itself fires `ability:<id>` and `combo:<id>`.
 - A `Quest`'s sixth argument, `requires`, lists quest ids that must be claimed first; `start` answers
   `Quests.NeedsOthers` until they are.
+- A `Quest`'s seventh argument and an `Offer`'s fifth, `needs`, list requirements like a skill node's.
+  `Requirement.When(condition, label)` takes any `GeneTrigger.Condition`; one nobody can answer is not met.
+  `start` answers `Quests.Requirement` and a purchase `Shop.Requirement`, before anything is paid.
 
 ## Levels, attributes and ranks (`api.levels()`)
 

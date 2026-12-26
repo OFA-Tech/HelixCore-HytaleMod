@@ -95,7 +95,8 @@ A charged ability has `"activation": "charge"`, `"charge": {"tiers": [{"after": 
 "cost": 1}], "fizzleBefore": 0, "cancelAfter": 0}`, `"onCharge"` (actions on the first press) and `"onTiers"` (a
 list of action lists, one for each tier). A meter is `{"energy": id, "gains": {"hit": 5}, "decay": 4,
 "decayAfter": 6, "thresholds": [{"at": 0.5, "notice": text, "onReach": [actions], "gives": [...]}]}` under
-`"meters"`. A weapon is `{"id", "name", "item", "xpFrom": {"kill": 10}, "stages": [{"name", "xp", "needs",
+`"meters"`. Quests, offers, skill nodes and weapon stages take `"needs"`; `{"when": "night", "label": "night"}` there takes
+any condition powers use. A weapon is `{"id", "name", "item", "xpFrom": {"kill": 10}, "stages": [{"name", "xp", "needs",
 "gives", "upkeep": {"energy", "amount"}, "notice"}]}` under `"weapons"`, with the actions `evolve`, `release` and
 `seal`, each taking `"weapon": id`.
 

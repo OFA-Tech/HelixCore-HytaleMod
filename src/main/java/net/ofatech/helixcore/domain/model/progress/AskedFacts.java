@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.progress.Requirement.Custom;
 import net.ofatech.helixcore.domain.model.progress.Requirement.Facts;
 
@@ -45,6 +46,12 @@ public final class AskedFacts implements Facts {
             return (T) answers.computeIfAbsent(question, key -> ask.apply(asking));
         }
         return (T) answers.getOrDefault(question, unasked);
+    }
+
+    @Override
+    public Optional<Boolean> holds(GeneTrigger.Condition condition) {
+        // By the condition itself, not its text: a lambda has no name of its own.
+        return answer("holds#" + System.identityHashCode(condition), facts -> facts.holds(condition), Optional.empty());
     }
 
     @Override

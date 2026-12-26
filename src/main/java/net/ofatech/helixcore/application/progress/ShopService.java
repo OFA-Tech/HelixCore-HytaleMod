@@ -15,6 +15,7 @@ import net.ofatech.helixcore.application.Purchase;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.progress.Offer;
+import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.ports.Energy;
 
 public final class ShopService implements ShopApi {
@@ -47,6 +48,25 @@ public final class ShopService implements ShopApi {
         this.log = log;
     }
 
+    /** @param facts who a player is, for offers that need more than the price */
+    public void requirements(java.util.function.Function<PlayerId, Requirement.Facts> facts) {
+        requirements = facts;
+    }
+
+    private volatile java.util.function.Function<PlayerId, Requirement.Facts> requirements =
+            player -> Requirement.Facts.NONE;
+
+    /** @return why the player may not buy this now, in words; empty when they may */
+    public java.util.Optional<Text> missing(PlayerId player, Offer offer) {
+        if (offer.needs().isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        Requirement.Facts facts = requirements.apply(player);
+        return offer.needs().stream()
+                .flatMap(need -> need.unmet(facts).map(need::why).stream())
+                .findFirst();
+    }
+
     @Override
     public Subscription register(String modId, int priority, Offer offer) {
         return offers.put(modId, priority, Guard.notNull(offer, "offer").id(), offer);
@@ -72,6 +92,10 @@ public final class ShopService implements ShopApi {
                     "Shop.Busy", Text.key("helixcore.refusal.shop_busy", "Your last purchase is still being made.")));
         }
         try {
+            var missing = missing(player, offer);
+            if (missing.isPresent()) {
+                return Result.failure(Error.conflict("Shop.Requirement", missing.get()));
+            }
             return sell(player, offer);
         } finally {
             buyers.remove(player);

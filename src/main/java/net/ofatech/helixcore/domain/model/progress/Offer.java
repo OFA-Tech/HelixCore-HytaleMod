@@ -12,13 +12,20 @@ import net.ofatech.helixcore.domain.model.action.Action;
  * @param name the name players see
  * @param price what it costs
  * @param gives what happens for the buyer, for example an item given or an option unlocked
+ * @param needs what the buyer must be at the moment of buying
  */
-public record Offer(String id, String name, Cost price, List<Action> gives) {
+public record Offer(String id, String name, Cost price, List<Action> gives, List<Requirement> needs) {
+
+    /** An offer anyone who can pay may buy. */
+    public Offer(String id, String name, Cost price, List<Action> gives) {
+        this(id, name, price, gives, List.of());
+    }
 
     public Offer {
         Guard.notBlank(id, "id");
         Guard.notBlank(name, "name");
         Guard.notNull(price, "price");
         gives = List.copyOf(Guard.notNull(gives, "gives"));
+        needs = List.copyOf(Guard.notNull(needs, "needs"));
     }
 }

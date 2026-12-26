@@ -812,6 +812,12 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public java.util.Optional<Boolean> holds(
+                    net.ofatech.helixcore.domain.model.genetics.GeneTrigger.Condition condition) {
+                return condition.ask(player, facts);
+            }
+
+            @Override
             public boolean owns(String treeId, String nodeId) {
                 return progress.tree(treeId)
                         .map(tree -> tree.rank(progress.skills(player), nodeId) > 0)
@@ -1381,6 +1387,7 @@ public final class Main extends JavaPlugin {
         ShopService shop =
                 new ShopService(tables, energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
         shop.log(line -> getLogger().at(Level.WARNING).log(line));
+        shop.requirements(progress::facts);
 
         NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
 

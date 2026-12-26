@@ -164,7 +164,12 @@ public final class ProgressService implements ProgressApi {
         for (PlayerId player : List.copyOf(routineStates.keySet())) {
             for (Routine routine : routines.values()) {
                 Quest quest = quests.get(routine.questId());
-                Boolean failed = quest == null ? null : restart(player, routine, quest, now);
+                // Asked before the lock, and only for a quest not given yet: a given one is never held back.
+                boolean held = quest != null
+                        && !quest.needs().isEmpty()
+                        && waits(player, quest)
+                        && unmetNeed(player, quest).isPresent();
+                Boolean failed = quest == null || held ? null : restart(player, routine, quest, now);
                 if (failed != null) {
                     syncQuests(player);
                     if (failed) {
@@ -176,6 +181,11 @@ public final class ProgressService implements ProgressApi {
         }
     }
 
+    private synchronized boolean waits(PlayerId player, Quest quest) {
+        Routine.State state = routineStates.get(player);
+        return state != null && state.started().get(quest.id()) == null;
+    }
+
     // Null when nothing started over; true when it did unfinished, so the player owes the penalty.
     private synchronized Boolean restart(PlayerId player, Routine routine, Quest quest, long now) {
         Routine.State state = routineStates.get(player);
@@ -184,7 +194,7 @@ public final class ProgressService implements ProgressApi {
         }
         Long started = state.started().get(quest.id());
         // Only the first start waits for the required quests: one that repeats would lose them again.
-        if (started == null && missing(player, quest).isPresent()) {
+        if (started == null && claimFirst(player, quest).isPresent()) {
             return null;
         }
         if (started != null && now - started < routine.period().toSeconds()) {
@@ -502,26 +512,53 @@ public final class ProgressService implements ProgressApi {
     }
 
     @Override
-    public synchronized Result<Quest> start(PlayerId player, String questId) {
+    public Result<Quest> start(PlayerId player, String questId) {
         return known(questId).flatMap(quest -> {
-            Optional<Text> missing = missing(player, quest);
-            if (missing.isPresent()) {
-                return Result.failure(Error.conflict("Quests.NeedsOthers", missing.get()));
+            Optional<Text> unmet = unmetNeed(player, quest);
+            synchronized (this) {
+                Optional<Text> others = claimFirst(player, quest);
+                if (others.isPresent()) {
+                    return Result.failure(Error.conflict("Quests.NeedsOthers", others.get()));
+                }
+                if (unmet.isPresent() && !begun(player, quest)) {
+                    return Result.failure(Error.conflict("Quests.Requirement", unmet.get()));
+                }
+                saveQuests(player, quest.started(quests(player)));
+                return Result.success(quest);
             }
-            saveQuests(player, quest.started(quests(player)));
-            return Result.success(quest);
         });
     }
 
     /**
-     * @return which quests the player has to claim before they can start this one, in words; empty when none, and
-     *     for a quest already started or claimed
+     * Asks who the player is, which may wait for their world: call it without the lock.
+     *
+     * @return what keeps the player from starting this quest, in words: the quests to claim first, else the first
+     *     need they do not meet; empty when nothing does, and for a quest already started or claimed
      */
     public Optional<Text> missing(PlayerId player, Quest quest) {
+        return claimFirst(player, quest).or(() -> begun(player, quest) ? Optional.empty() : unmetNeed(player, quest));
+    }
+
+    private boolean begun(PlayerId player, Quest quest) {
         Quest.State state = quests(player);
-        if (state.progress().containsKey(quest.id()) || state.claimed().contains(quest.id())) {
+        return state.progress().containsKey(quest.id()) || state.claimed().contains(quest.id());
+    }
+
+    private Optional<Text> unmetNeed(PlayerId player, Quest quest) {
+        if (quest.needs().isEmpty()) {
             return Optional.empty();
         }
+        Requirement.Facts facts = facts(player);
+        return quest.needs().stream()
+                .flatMap(need -> need.unmet(facts).map(need::why).stream())
+                .findFirst();
+    }
+
+    private Optional<Text> claimFirst(PlayerId player, Quest quest) {
+        if (begun(player, quest)) {
+            return Optional.empty();
+        }
+        Quest.State state = quests(player);
         String names = quest.requires().stream()
                 .filter(id -> !state.claimed().contains(id))
                 .map(id -> quests.get(id) == null ? id : quests.get(id).name())

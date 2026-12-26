@@ -951,4 +951,20 @@ class JsonPacksTest {
         assertThat(packs.load("demo.json", "{\"mixedRaces\": \"two\"}"))
                 .containsExactly("demo.json: mixedRaces: must be a whole number");
     }
+
+    @Test
+    void aQuestAndAnOfferCanNeedAConditionOfPowers() {
+        var problems = packs.load("when.json", """
+                {"quests": [{"id": "demo:owl", "name": "Owl", "tasks": [{"signal": "demo:fed"}],
+                    "needs": [{"when": "night", "label": "night"}]}],
+                 "offers": [{"id": "demo:lamp", "name": "Lamp", "price": {"energy": "gold", "amount": 5},
+                    "gives": [], "needs": [{"when": "night", "label": "night"}]}]}
+                """);
+
+        assertThat(problems).isEmpty();
+        assertThat(only(net.ofatech.helixcore.domain.model.progress.Quest.class).needs())
+                .hasSize(1);
+        assertThat(only(net.ofatech.helixcore.domain.model.progress.Offer.class).needs())
+                .hasSize(1);
+    }
 }

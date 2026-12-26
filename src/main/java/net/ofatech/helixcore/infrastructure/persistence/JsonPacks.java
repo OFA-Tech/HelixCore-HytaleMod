@@ -538,7 +538,8 @@ public final class JsonPacks implements PacksApi {
                                     text(o, "id"),
                                     text(o, "name"),
                                     new Cost(text(price, "energy"), number(price, "amount")),
-                                    actions(o, "gives")));
+                                    actions(o, "gives"),
+                                    needs(o)));
         });
         each(
                 pack,
@@ -1156,7 +1157,7 @@ public final class JsonPacks implements PacksApi {
         return new Race(text(o, "id"), text(o, "name"), loci, text(o, "description", ""));
     }
 
-    private static SkillTree tree(JsonObject o) {
+    private SkillTree tree(JsonObject o) {
         List<SkillTree.Node> nodes = new ArrayList<>();
         for (JsonElement element : array(o, "nodes")) {
             JsonObject node = element.getAsJsonObject();
@@ -1188,11 +1189,13 @@ public final class JsonPacks implements PacksApi {
         return new SkillTree(text(o, "id"), text(o, "name"), nodes, text(o, "ability", ""));
     }
 
-    private static List<Requirement> needs(JsonObject node) {
+    private List<Requirement> needs(JsonObject node) {
         List<Requirement> needs = new ArrayList<>();
         for (JsonElement element : array(node, "needs")) {
             JsonObject n = element.getAsJsonObject();
-            if (n.has("kind")) {
+            if (n.has("when")) {
+                needs.add(new Requirement.When(when(n, this::condition), text(n, "label")));
+            } else if (n.has("kind")) {
                 needs.add(new Requirement.Custom(
                         text(n, "kind"), PackKinds.values(n, "kind", "label"), text(n, "label")));
             } else if (n.has("level")) {
@@ -1217,13 +1220,13 @@ public final class JsonPacks implements PacksApi {
                 needs.add(new Requirement.Mastery(text(n, "mastery"), number(n, "min", 1), text(n, "label")));
             } else {
                 throw new DomainException(
-                        "a need must have level, standing, trait, choice, mastery, aged, flag or node");
+                        "a need must have when, level, standing, trait, choice, mastery, aged, flag or node");
             }
         }
         return needs;
     }
 
-    private static Quest quest(JsonObject o) {
+    private Quest quest(JsonObject o) {
         List<Quest.Task> tasks = new ArrayList<>();
         for (JsonElement element : array(o, "tasks")) {
             JsonObject task = element.getAsJsonObject();
@@ -1235,7 +1238,8 @@ public final class JsonPacks implements PacksApi {
                 tasks,
                 (int) number(o, "skillPoints", 0),
                 gives(o),
-                texts(o, "requires"));
+                texts(o, "requires"),
+                needs(o));
     }
 
     // No "when" is a need only consuming fills, such as food; with one, it fills where the condition holds.

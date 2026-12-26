@@ -659,7 +659,11 @@ public final class HubTabs {
                                 .findFirst()
                                 .orElse(label(offer.price().resource()));
                         String corner = (long) offer.price().amount() + " " + currency;
-                        if (energies.available(player, offer.price().resource())
+                        var unmet = shop.missing(player, offer);
+                        if (unmet.isPresent()) {
+                            cards.add(Card.show(
+                                    Suit.RED, offer.name(), corner, "", Mark.LOCKED, say(player, unmet.get())));
+                        } else if (energies.available(player, offer.price().resource())
                                 >= offer.price().amount()) {
                             cards.add(Card.press(
                                     Suit.RED,

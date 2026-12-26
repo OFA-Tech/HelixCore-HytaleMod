@@ -244,6 +244,13 @@ All of this is built and none of it has been seen in a game.
 | 1 | With points in an attribute, as admin run `/hx-attribute-max <attribute>`, then `/hx-attribute-max <attribute> --trait=<one listed> --value=<a much bigger number>` (also try it from the Actions tab) | The first lists each trait and its value at the maximum; the second takes effect at once on everyone in the game, in proportion to their points |
 | 2 | Restart the server, join, then run it with `--value=default` | The set value survived the restart; `default` goes back to the pack's |
 
+## Quests and offers with a condition
+
+| # | Do | Expect |
+|---|----|--------|
+| 1 | With a pack quest and offer needing `{"when": "night", "label": "night"}`, open the Quests and Shop tabs by day, and try `/hx-quest-start` and `/hx-buy` | Both listed locked, "Requires night"; nothing is paid |
+| 2 | At night start the quest and buy the offer, then wait for day | Both work at night; the started quest stays started |
+
 ## Race reset item
 
 | # | Do | Expect |
