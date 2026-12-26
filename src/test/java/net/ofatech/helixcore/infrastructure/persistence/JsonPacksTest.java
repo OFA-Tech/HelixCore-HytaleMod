@@ -963,8 +963,10 @@ class JsonPacksTest {
 
         assertThat(problems).isEmpty();
         assertThat(only(net.ofatech.helixcore.domain.model.progress.Quest.class).needs())
+                .allMatch(one -> one instanceof net.ofatech.helixcore.domain.model.progress.Requirement.When)
                 .hasSize(1);
         assertThat(only(net.ofatech.helixcore.domain.model.progress.Offer.class).needs())
+                .allMatch(one -> one instanceof net.ofatech.helixcore.domain.model.progress.Requirement.When)
                 .hasSize(1);
     }
 }
