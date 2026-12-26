@@ -327,6 +327,49 @@ class AdoptedCreatureTest {
         return summons.adopt(boar(), owner).value();
     }
 
+    private void failsThenThrows(java.util.function.Supplier<net.ofatech.controlcore.domain.result.Result<?>> change) {
+        disk = false;
+        assertThat(change.get().error().code()).isEqualTo("Individual.NotSaved");
+        disk = true;
+        duringSave = () -> {
+            throw new IllegalStateException("thrown");
+        };
+        assertThatThrownBy(change::get).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void anAdoptionThatFailsOrThrowsGivesItsHeldPlaceBack() {
+        perPlayer = 1;
+        server = 1;
+        UUID boar = boar();
+
+        failsThenThrows(() -> summons.adopt(boar, ANA));
+
+        assertThat(summons.adopt(boar, ANA).isSuccess()).isTrue();
+    }
+
+    @Test
+    void aGiftThatFailsOrThrowsGivesTheReceiversPlaceBack() {
+        Individual pet = adopted(ANA);
+        perPlayer = 1;
+        IndividualsApi.Recipient bo = IndividualsApi.Recipient.player(BO);
+
+        failsThenThrows(() -> summons.give(pet.id(), bo));
+
+        assertThat(summons.give(pet.id(), bo).isSuccess()).isTrue();
+    }
+
+    @Test
+    void aRevivalThatFailsOrThrowsGivesItsHeldPlaceBack() {
+        Individual pet = adopted(ANA);
+        summons.died(pet.body());
+        perPlayer = 1;
+
+        failsThenThrows(() -> summons.revive(pet.id()));
+
+        assertThat(summons.revive(pet.id()).isSuccess()).isTrue();
+    }
+
     private static final Camp CAMP =
             Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot("orbis", 1, 70, 2));
 

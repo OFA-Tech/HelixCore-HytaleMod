@@ -394,6 +394,23 @@ class NamedSummonTest {
         }
     }
 
+    @Test
+    void aNamingThatFailsOrThrowsGivesItsHeldPlaceBack() {
+        own(3);
+        perPlayer = 1;
+        server = 1;
+        disk = false;
+        assertThat(code(summons.name(ANA, "wolf", "Rex"))).isEqualTo("Individual.NotSaved");
+        disk = true;
+        duringSave = () -> {
+            throw new IllegalStateException("thrown");
+        };
+        assertThatThrownBy(() -> summons.name(ANA, "wolf", "Rex")).isInstanceOf(IllegalStateException.class);
+        duringSave = () -> {};
+
+        assertThat(summons.name(ANA, "wolf", "Rex").isSuccess()).isTrue();
+    }
+
     private Individual named(String name) {
         return summons.name(ANA, "wolf", name).value();
     }
