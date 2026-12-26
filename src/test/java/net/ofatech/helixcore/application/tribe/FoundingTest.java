@@ -470,6 +470,20 @@ class FoundingTest {
     }
 
     @Test
+    void oneCallSavesTheCellsOnceForAllItsPlantsAndOnceForAllItsRefusals() {
+        rules = rules.withCampLimit(1);
+        camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -9000, 70, 0)));
+        Founding founding = founding();
+        for (int cell = 0; cell < Founding.PER_CALL; cell++) {
+            generate(founding, cell * 3);
+        }
+        founding.attempt(WORLD);
+
+        // The new notes, their plants, their refusals.
+        assertThat(order).containsExactly("cells 0", "cells 0", "cells " + Founding.PER_CALL);
+    }
+
+    @Test
     void nothingIsFoundedWhenTheCellsCannotBeSavedOrRead() {
         Founding founding = generated();
         cellsFull = true;

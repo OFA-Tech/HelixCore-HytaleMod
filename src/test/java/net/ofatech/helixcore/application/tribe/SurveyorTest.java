@@ -310,10 +310,10 @@ class SurveyorTest {
         }
         for (int x = -3; x <= 3; x++) {
             for (int z = -10; z <= -6; z++) {
-                for (int y = 74; y <= 88; y++) {
+                for (int y = 74; y <= 110; y++) {
                     blocks.put(at(x, y, z), "Wood_Oak_Trunk");
                 }
-                blocks.put(at(x, 89, z), "Plant_Leaves_Oak");
+                blocks.put(at(x, 111, z), "Plant_Leaves_Oak");
             }
         }
         for (int tick = 0; tick < 1000; tick++) {
