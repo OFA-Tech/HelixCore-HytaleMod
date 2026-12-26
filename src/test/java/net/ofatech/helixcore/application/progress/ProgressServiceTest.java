@@ -45,6 +45,7 @@ class ProgressServiceTest {
         progress.register(after("demo:second", "demo:first-hunt"));
 
         var refused = progress.start(ANA, "demo:second");
+        assertThat(refused.isSuccess()).isFalse();
         assertThat(refused.error().code()).isEqualTo("Quests.NeedsOthers");
         assertThat(refused.error().description()).isEqualTo("Claim First hunt first.");
         assertThat(progress.quests(ANA).progress()).doesNotContainKey("demo:second");
@@ -85,6 +86,7 @@ class ProgressServiceTest {
                 .anyMatch(one -> one.startsWith("Quest demo:self requires itself"))
                 .anyMatch(one -> one.startsWith("Quest demo:egg requires itself"))
                 .anyMatch(one -> one.startsWith("Quest demo:hen requires itself"));
+        assertThat(progress.start(ANA, "demo:lost").isSuccess()).isFalse();
         assertThat(progress.start(ANA, "demo:lost").error().description()).isEqualTo("Claim demo:nowhere first.");
         assertThat(progress.start(ANA, "demo:egg").isSuccess()).isFalse();
     }
