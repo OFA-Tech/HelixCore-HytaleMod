@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.tribe;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -203,8 +205,14 @@ public final class Builder {
     }
 
     /** As {@link #work(Camp, List, Set, int)}, for a hut rebuilt over the blocks of {@code old}. */
-    public Camp work(Camp camp, List<Piece> design, List<Piece> old, Set<BlockSpot> trees, int blocks) {
-        return build(camp, design, old, trees, blocks);
+    public Camp work(
+            Camp camp,
+            List<Piece> design,
+            List<Piece> old,
+            Function<Hut, Optional<List<Piece>>> designs,
+            Set<BlockSpot> trees,
+            int blocks) {
+        return build(camp, design, old, designs, trees, blocks);
     }
 
     /**
@@ -214,10 +222,16 @@ public final class Builder {
      * @param blocks how many blocks it may change
      */
     public Camp work(Camp camp, List<Piece> design, Set<BlockSpot> trees, int blocks) {
-        return build(camp, design, List.of(), trees, blocks);
+        return build(camp, design, List.of(), hut -> Optional.empty(), trees, blocks);
     }
 
-    private Camp build(Camp camp, List<Piece> design, List<Piece> old, Set<BlockSpot> trees, int blocks) {
+    private Camp build(
+            Camp camp,
+            List<Piece> design,
+            List<Piece> old,
+            Function<Hut, Optional<List<Piece>>> designs,
+            Set<BlockSpot> trees,
+            int blocks) {
         if (ground.claimsUnreadable()) {
             return camp;
         }
@@ -230,26 +244,38 @@ public final class Builder {
         }
         Hut hut = building.get();
         List<Integer> layers = layers(design);
-        if (layers.size() != hut.layers()) {
+        boolean changed = layers.size() != hut.layers();
+        if (changed && (hut.was() == null || !hut.begun())) {
             return dropped(camp, hut, design, old);
         }
         if (hut.was() != null) {
-            // What the old hut has inside the new one's plot comes down first, and its wood comes back.
+            // What the old hut has and the new one does not use comes down first, and its wood comes back.
             int reach = Hut.reach(design);
             BlockSpot middle = Hut.middle(camp.centre(), hut.plot(), reach);
             Set<Plant> kept = new HashSet<>();
             addWalls(kept, camp, hut.plot(), design);
+            for (Hut other : camp.huts()) {
+                if (other.plot() != hut.plot()) {
+                    addWalls(kept, camp, other.plot(), designs.apply(other).orElse(List.of()));
+                }
+            }
             List<BlockSpot> before = Hut.spots(camp.centre(), hut.plot(), old);
+            Predicate<BlockSpot> inPlot =
+                    at -> Math.abs(at.x() - middle.x()) <= reach && Math.abs(at.z() - middle.z()) <= reach;
+            // Inside the new plot first, so a claim there refuses the rebuild before anything is broken.
+            List<Integer> order = IntStream.range(0, before.size())
+                    .boxed()
+                    .sorted(Comparator.comparing(i -> !inPlot.test(before.get(i))))
+                    .toList();
+            // Past this many, a block a player placed can no longer be told from the camp's own.
+            boolean unsure = camp.placed().size() >= Camp.MOST_PLACED;
             int broken = 0;
             boolean waits = false;
             boolean forbidden = false;
-            for (int i = 0; i < before.size() && !waits && !forbidden; i++) {
-                BlockSpot at = before.get(i);
-                String block = old.get(i).block();
-                if (Math.abs(at.x() - middle.x()) > reach
-                        || Math.abs(at.z() - middle.z()) > reach
-                        || kept.contains(new Plant(at, block))
-                        || camp.placed().contains(at)) {
+            for (int n = 0; n < order.size() && !unsure && !waits && !forbidden; n++) {
+                BlockSpot at = before.get(order.get(n));
+                String block = old.get(order.get(n)).block();
+                if (kept.contains(new Plant(at, block)) || camp.placed().contains(at)) {
                     continue;
                 }
                 Optional<String> there = ground.block(at);
@@ -264,7 +290,8 @@ public final class Builder {
                     case TribeGround.Cut.Taken taken -> broken++;
                     case TribeGround.Cut.Gone gone -> {}
                     case TribeGround.Cut.Wait wait -> waits = true;
-                    case TribeGround.Cut.Forbidden no -> forbidden = true;
+                    // Once begun, or outside the new plot, a claimed block just stays.
+                    case TribeGround.Cut.Forbidden no -> forbidden = !hut.begun() && broken == 0 && inPlot.test(at);
                 }
             }
             if (broken > 0) {
@@ -283,6 +310,9 @@ public final class Builder {
             if (waits) {
                 return camp;
             }
+        }
+        if (changed) {
+            return dropped(camp, hut, design, old);
         }
         int y = layers.get(hut.done());
         List<Piece> layer = design.stream().filter(piece -> piece.y() == y).toList();

@@ -215,7 +215,9 @@ A race can also give its camps bigger huts to learn:
 A camp learns 1 for each tree felled and each hut layer built, times `learningSpeed`, and a tenth faster for each design
 it already knows, at most half as fast again. At `knowledge` it builds with that design, and rebuilds its finished huts
 with it on the same side of the camp, one at a time, at most one every 6 hours. `beds` is how many members that hut
-houses; the village limit still counts. An old hut is left as it is while anything but its own blocks or wild plants
+houses; the village limit still counts. A rebuild takes down every old block the new design does not use, also outside
+the new hut, and its wood goes back to the store. A block a player placed or changed, another hut's block and a block in
+a claim stay. An old hut is left as it is while anything but its own blocks or wild plants
 stands where the new one would go. No huts are listed by default, and the built-in Trorks keep their tent.
 
 ## Kinds from other mods

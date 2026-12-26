@@ -372,7 +372,7 @@ public final class CampDriver {
                 .collect(Collectors.toSet());
         Camp next = old.isEmpty()
                 ? builder.work(camp, design, trees, blocks)
-                : builder.work(camp, design, old, trees, blocks);
+                : builder.work(camp, design, old, hut -> looks.design(hut.prefab()), trees, blocks);
         if (built(camp, next)) {
             next = finished(next, Right.BUILD);
         }

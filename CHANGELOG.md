@@ -34,6 +34,7 @@
   16 members.
 - Tribe camps learn from their own felling and building, and rebuild their huts bigger when a pack or mod gives their
   race bigger designs, with `campRaces` or `api.tribes().registerHuts`. The camp card on Home shows what a camp knows.
+  A rebuild takes down the old hut's blocks it does not use, and leaves what players placed, changed or claimed.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,
   with `campRaces` in a data pack or `api.tribes().registerLook`.
 - `/hx-tribe-found --kind=id` founds a camp of any loaded kind. A kind can ask to be raised on new land too, with
