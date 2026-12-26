@@ -41,7 +41,7 @@ public final class TraitValues {
 
     /** The speed for a base speed: the trait is a factor, and without it the speed is the base. */
     public static float speed(float base, Map<String, Double> values) {
-        return (float) (base * values.getOrDefault(MOVE_SPEED, 1.0));
+        return (float) Math.max(0, base * values.getOrDefault(MOVE_SPEED, 1.0));
     }
 
     /** A bonus of nothing takes the modifier off; any other is added to the maximum. */

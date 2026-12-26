@@ -96,4 +96,12 @@ class TraitValuesTest {
         assertThat(moved(Map.of(TraitValues.FLIGHT, 1.0, TraitValues.MOVE_SPEED, 2.0)))
                 .containsExactly("fly", "speed 16.0");
     }
+
+    @org.junit.jupiter.api.Test
+    void speedIsNeverBelowZero() {
+        assertThat(TraitValues.speed(5, java.util.Map.of(TraitValues.MOVE_SPEED, -0.3)))
+                .isZero();
+        assertThat(TraitValues.speed(5, java.util.Map.of(TraitValues.MOVE_SPEED, 0.0)))
+                .isZero();
+    }
 }

@@ -59,6 +59,14 @@ class JsonPacksTest {
                 return recorder(method.getReturnType());
             }
             calls.add(List.of(args));
+            if (method.getReturnType() == java.util.Optional.class) {
+                return "helixcore:move-speed".equals(args[0])
+                        ? java.util.Optional.of(new net.ofatech.helixcore.domain.model.power.Trait(
+                                "helixcore:move-speed",
+                                net.ofatech.helixcore.domain.model.power.Trait.Stacking.MULTIPLY,
+                                1))
+                        : java.util.Optional.empty();
+            }
             return null;
         });
     }
@@ -129,6 +137,23 @@ class JsonPacksTest {
                 .singleElement()
                 .asString()
                 .contains("orbt", "orbit, front or above");
+    }
+
+    @Test
+    void aValueBelowZeroOnAMultipliedTraitIsRefusedWhenThePackLoads() {
+        String pack = """
+                {"species": [{"id": "demo:sick", "name": "Sick", "tags": ["sick"], "gives": [
+                  {"trait": "%s", "value": %s}]}]}
+                """;
+
+        assertThat(packs.load("root.json", pack.formatted("helixcore:move-speed", "0")))
+                .isEmpty();
+        assertThat(packs.load("weak.json", pack.formatted("helixcore:strength", "-0.3")))
+                .isEmpty();
+        assertThat(packs.load("sick.json", pack.formatted("helixcore:move-speed", "-0.3")))
+                .singleElement()
+                .asString()
+                .contains("helixcore:move-speed", "-0.3");
     }
 
     @Test

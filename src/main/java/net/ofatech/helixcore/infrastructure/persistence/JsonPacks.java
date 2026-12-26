@@ -1613,6 +1613,28 @@ public final class JsonPacks implements PacksApi {
     }
 
     // One wrong entry is reported with where it is and does not stop the rest.
+    // A factor below zero would turn the trait around: -0.3 is not "30 percent less", 0.7 is.
+    private void refuseBelowZero(JsonElement element) {
+        if (element.isJsonArray()) {
+            element.getAsJsonArray().forEach(this::refuseBelowZero);
+        }
+        if (!element.isJsonObject()) {
+            return;
+        }
+        JsonObject o = element.getAsJsonObject();
+        if (o.has("trait") && o.has("value") && number(o, "value") < 0) {
+            boolean factor = api.powers()
+                    .find(text(o, "trait"))
+                    .filter(trait -> trait.stacking() == Trait.Stacking.MULTIPLY)
+                    .isPresent();
+            if (factor) {
+                throw new net.ofatech.controlcore.domain.guard.DomainException(
+                        text(o, "trait") + " is multiplied, so it cannot be " + o.get("value") + "; 0.7 is 30% less");
+            }
+        }
+        o.entrySet().forEach(e -> refuseBelowZero(e.getValue()));
+    }
+
     private void each(JsonObject pack, String key, String name, List<String> problems, Consumer<JsonObject> register) {
         JsonArray entries;
         try {
@@ -1624,6 +1646,7 @@ public final class JsonPacks implements PacksApi {
         for (int index = 0; index < entries.size(); index++) {
             try {
                 JsonObject entry = entries.get(index).getAsJsonObject();
+                refuseBelowZero(entry);
                 register.accept(entry);
                 uses(name + ": " + key + "[" + index + "]", entry, problems);
             } catch (RuntimeException e) {

@@ -199,7 +199,7 @@ An `Affliction` gets worse with time until it is cured: a venom, a curse, an inf
 afflictions.register(new Affliction("mymod:venom", "Venom", List.of(
         new Affliction.Stage("Bitten", Duration.ZERO, "You were bitten.", List.of(), List.of(), false),
         new Affliction.Stage("Sick", Duration.ofMinutes(5), "The venom spreads.",
-                List.of(new Contribution.TraitBonus("helixcore:move-speed", -0.3)), List.of(), false),
+                List.of(new Contribution.TraitBonus("helixcore:move-speed", 0.7)), List.of(), false),
         new Affliction.Stage("Dying", Duration.ofMinutes(10), "",
                 List.of(), List.of(new Action.Damage(Action.Target.SELF, 0, 999)), true))));
 
@@ -256,7 +256,7 @@ wherever a condition is taken: gene triggers and needs.
 "afflictions": [{"id": "mypack:venom", "name": "Venom", "stages": [
   {"name": "Bitten", "after": 0, "warning": "You were bitten."},
   {"name": "Sick", "after": 300, "warning": "The venom spreads.",
-   "gives": [{"trait": "helixcore:move-speed", "value": -0.3}]},
+   "gives": [{"trait": "helixcore:move-speed", "value": 0.7}]},
   {"name": "Dying", "after": 600, "ends": true, "onEnter": [{"do": "damage", "target": "self", "amount": 999}]}]}]
 ```
 

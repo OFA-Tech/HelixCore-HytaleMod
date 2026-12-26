@@ -31,7 +31,7 @@ A trait is a number every holder has, summed from all sources.
 | Trait | Effect |
 |---|---|
 | `helixcore:max-health`, `max-mana`, `max-stamina` | added to the stat's maximum |
-| `helixcore:move-speed` | multiplies speed |
+| `helixcore:move-speed` | multiplies speed: 0.7 is 30% slower, 0 roots; a pack cannot give less than 0 |
 | `helixcore:strength` | damage dealt times one plus it |
 | `helixcore:flight`, `fall-immunity`, `water-breathing`, `dark-vision` | on above zero |
 | `helixcore:wall-climb` | walk into a wall to go up, crouch to go down |
