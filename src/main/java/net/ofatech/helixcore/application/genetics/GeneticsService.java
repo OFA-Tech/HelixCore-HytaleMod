@@ -520,6 +520,11 @@ public final class GeneticsService implements GeneticsApi {
         return returning ? Optional.empty() : Optional.of(id);
     }
 
+    /** Settles what the player is, and gives the signal to fire if they just became a species. */
+    public Optional<String> speciesSignal(PlayerId player) {
+        return settle(player).filter(id -> !id.isEmpty()).map(id -> "species:" + id);
+    }
+
     @Override
     public synchronized Set<String> visibleGenes(PlayerId player) {
         Set<String> visible = new TreeSet<>(of(player).revealed());

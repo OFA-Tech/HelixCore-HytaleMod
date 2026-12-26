@@ -208,6 +208,24 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void becomingASpeciesSignalsItOnceAndNeverWhileArriving() {
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        genetics.settle(ANA);
+        genetics.express(ANA, "demo:lycanthropy", Expression.ACTIVE);
+        genetics.arriving(ANA, false);
+
+        // assign and express settle nothing by themselves here: no listener is wired to the powers.
+        assertThat(genetics.speciesSignal(ANA)).contains("species:demo:hybrid");
+        assertThat(genetics.speciesSignal(ANA)).as("unchanged").isEmpty();
+
+        genetics.arriving(BO, true);
+        genetics.assign(BO, "demo:vampire", Map.of());
+        assertThat(genetics.speciesSignal(BO)).as("arriving").isEmpty();
+        genetics.arriving(BO, false);
+        assertThat(genetics.speciesSignal(BO)).as("already known").isEmpty();
+    }
+
+    @Test
     void aTemporaryExpressionEndsByItself() {
         genetics.assign(ANA, "demo:vampire", Map.of());
 

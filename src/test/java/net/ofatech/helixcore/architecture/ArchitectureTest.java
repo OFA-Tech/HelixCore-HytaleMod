@@ -45,6 +45,13 @@ class ArchitectureTest {
 
     // ScienceCore is optional: a class that names its types elsewhere would stop HelixCore loading without it.
     @ArchTest
+    static final ArchRule nothingRunsAsTheConsole = noClasses()
+            .should()
+            .dependOnClassesThat()
+            .haveSimpleName("ConsoleSender")
+            .because("a player's pick must never run a command with the console's permissions");
+
+    @ArchTest
     static final ArchRule onlyItsLinkNamesScienceCore = noClasses()
             .that()
             .resideOutsideOfPackage(ROOT + ".infrastructure.platforms.sciencecore..")

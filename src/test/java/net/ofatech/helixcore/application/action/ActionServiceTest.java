@@ -115,6 +115,82 @@ class ActionServiceTest {
     }
 
     @Test
+    void aRepeatRunsAtOnceAndThenOnItsBeat() {
+        List<Duration> delays = new ArrayList<>();
+        List<Runnable> waiting = new ArrayList<>();
+        actions.later((delay, work) -> {
+            delays.add(delay);
+            waiting.add(work);
+        });
+        Action xp = new Action.Xp(5);
+
+        actions.run(ANA, List.of(new Action.Repeat(3, Duration.ofSeconds(2), List.of(xp))));
+
+        assertThat(calls).containsExactly("addXp [5]");
+        assertThat(delays).containsExactly(Duration.ofSeconds(2), Duration.ofSeconds(4));
+        waiting.forEach(Runnable::run);
+        assertThat(calls).containsExactly("addXp [5]", "addXp [5]", "addXp [5]");
+    }
+
+    @Test
+    void aFlagGoesToWhoKeepsFlagsAndNotToTheWorld() {
+        List<String> set = new ArrayList<>();
+        actions.onFlag((player, flag) -> set.add(player.equals(ANA) + " " + flag.name() + " " + flag.on()));
+
+        actions.run(ANA, List.of(new Action.Flag("demo:oath", true), new Action.Flag("demo:oath", false)));
+
+        assertThat(set).containsExactly("true demo:oath true", "true demo:oath false");
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    void healBurstAndEffectReachTheWorldAsWritten() {
+        Action heal = new Action.Heal(Target.SELF, 0, 4);
+        Action burst = new Action.Burst(Target.AROUND, 5, "demo:ember", 2, 1);
+        Action effect = new Action.Effect(Target.AROUND, 4, "Lucky", Duration.ofSeconds(5));
+
+        actions.run(ANA, List.of(heal, burst, effect));
+
+        assertThat(calls).containsExactly("world " + heal, "world " + burst, "world " + effect);
+    }
+
+    @Test
+    void aStrongerCastHealsAndBurstsForMoreAndLeavesEffectsAlone() {
+        List<Action> done = new ArrayList<>();
+        PowersApi twice = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {PowersApi.class},
+                (proxy, method, args) -> args[1].equals(ActionService.POWER + "fire") ? 1.0 : 0.0);
+        ActionService strong = new ActionService(
+                (player, action) -> done.add(action),
+                twice,
+                recorder(EnergiesApi.class),
+                recorder(FormsApi.class),
+                recorder(ProgressApi.class),
+                recorder(LevelsApi.class),
+                recorder(ChoicesApi.class),
+                recorder(net.ofatech.helixcore.api.SummonsApi.class),
+                (message, error) -> problems.add(error.getMessage()),
+                java.time.Clock.systemUTC());
+        Action effect = new Action.Effect(Target.SELF, 0, "Lucky", Duration.ofSeconds(5));
+
+        strong.cast(
+                ANA,
+                "Fire",
+                Duration.ZERO,
+                List.of(
+                        new Action.Heal(Target.SELF, 0, 4),
+                        new Action.Burst(Target.AROUND, 5, "demo:ember", 2, 1),
+                        effect));
+
+        assertThat(done)
+                .containsExactly(
+                        new Action.Heal(Target.SELF, 0, 8),
+                        new Action.Burst(Target.AROUND, 5, "demo:ember", 4, 2),
+                        effect);
+    }
+
+    @Test
     void aTimedBonusIsGivenAndTakenAwayWhenItsTimeIsUp() {
         actions.run(ANA, List.of(new Action.Bonus("demo:speed", 1.5, Duration.ofSeconds(4))));
         assertThat(calls).containsExactly("set [bonus:demo:speed, [" + new TraitBonus("demo:speed", 1.5) + "]]");

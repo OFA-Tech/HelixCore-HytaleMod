@@ -1249,39 +1249,9 @@ public final class Main extends JavaPlugin {
         actionWorld.companions(id -> groups.companions(PlayerId.of(id)));
         actionWorld.regards((creature, player, change) ->
                 memories.change(PlayerId.of(creature), PlayerId.of(player), change.familiarity(), change.regard()));
-        java.util.function.BiFunction<PlayerId, String, String> infoCard = (player, name) -> HytalePlayers.byName(name)
-                .map(other -> {
-                    StringBuilder card = new StringBuilder(name);
-                    card.append(": ")
-                            .append(genetics.species(other)
-                                    .map(net.ofatech.helixcore.domain.model.genetics.Species::name)
-                                    .orElseGet(() -> Refusals.said(
-                                            player, Text.key("helixcore.command.of_no_species", "of no species"))));
-                    card.append(", ")
-                            .append(Refusals.said(
-                                    player,
-                                    Text.key("helixcore.command.card_level", "level {level}")
-                                            .with("level", levels.of(other).level())));
-                    groups.of(other)
-                            .ifPresent(group -> card.append(", ")
-                                    .append(Refusals.said(
-                                            player,
-                                            Text.key("helixcore.command.card_group", "of {group}")
-                                                    .with("group", group.name()))));
-                    for (var standing : standings.registered()) {
-                        standings
-                                .rank(other, standing.id())
-                                .ifPresent(rank -> card.append(", ")
-                                        .append(standing.name())
-                                        .append(": ")
-                                        .append(rank.name()));
-                    }
-                    return card.append(".").toString();
-                })
-                .orElseGet(() -> Refusals.said(
-                        player,
-                        Text.key("helixcore.command.not_online", "There is no player {name} online.")
-                                .with("name", name)));
+        java.util.function.BiFunction<PlayerId, String, String> infoCard =
+                net.ofatech.helixcore.application.hud.InfoCard.of(
+                        HytalePlayers::byName, genetics, levels, groups, standings, standings::registered);
         command(
                 "hx-info",
                 "Tells what a player online is: race, level, group and standings",
@@ -1695,9 +1665,8 @@ public final class Main extends JavaPlugin {
         picker.colouredBy((gene, allele) ->
                 net.ofatech.helixcore.application.hud.RacePick.colourOf(genetics.gives(gene, allele)));
         // A species gives its own gifts; what a player is can change whenever what they have does.
-        powers.onChange(player -> genetics.settle(player)
-                .filter(id -> !id.isEmpty())
-                .ifPresent(id -> progress.signal(player, "species:" + id, 1)));
+        powers.onChange(
+                player -> genetics.speciesSignal(player).ifPresent(signal -> progress.signal(player, signal, 1)));
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
             PlayerId player = entered.player().id();

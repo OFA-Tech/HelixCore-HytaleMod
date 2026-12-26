@@ -98,6 +98,25 @@ class GroupSettingsTest {
     }
 
     @Test
+    void reviveSettingsHaveDefaultsAndNothingToPayMakesItFree() {
+        var creatures = new net.ofatech.helixcore.application.summon.SummonSettings(settings());
+
+        assertThat(values)
+                .containsEntry("helixcore:creature_revive_minutes", 10)
+                .containsEntry("helixcore:creature_revive_item", "Ingredient_Life_Essence")
+                .containsEntry("helixcore:creature_revive_count", 20);
+        assertThat(creatures.reviveWait()).isEqualTo(java.time.Duration.ofMinutes(10));
+        assertThat(creatures.reviveCost())
+                .contains(new net.ofatech.helixcore.domain.model.ability.ItemCost("Ingredient_Life_Essence", 20));
+
+        values.put("helixcore:creature_revive_item", "  ");
+        assertThat(creatures.reviveCost()).as("no item").isEmpty();
+        values.put("helixcore:creature_revive_item", "Ore_Gold");
+        values.put("helixcore:creature_revive_count", 0);
+        assertThat(creatures.reviveCost()).as("a count of nothing").isEmpty();
+    }
+
+    @Test
     void theControlCoreAskedForIsTheOneBuiltAgainst() throws java.io.IOException {
         var built = new java.util.Properties();
         try (var in = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("gradle.properties"))) {
