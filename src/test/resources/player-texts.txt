@@ -88,6 +88,7 @@ domain/model/need/Need.java 2
 domain/model/power/Form.java 2
 domain/model/power/Meter.java 3
 domain/model/power/Resource.java 2
+domain/model/power/SwatchColour.java 2
 domain/model/progress/AskedFacts.java 9
 domain/model/progress/Drill.java 8
 domain/model/progress/Leveling.java 4
