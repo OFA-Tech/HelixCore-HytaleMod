@@ -942,4 +942,39 @@ class CampDriverTest {
         assertThat(tab.slow(ADMIN, stop.action(), "", "")).isEmpty();
         assertThat(saved().state()).isEqualTo(Camp.State.RUNNING);
     }
+
+    @Test
+    void theHomeCardTellsOfTheCampThePlayerStandsIn() {
+        files.put(camp.id(), camp.settled(camp.members(), camp.plants()));
+        CampCommands commands = commands();
+        String world = camp.centre().world();
+        double x = camp.centre().x();
+        double z = camp.centre().z();
+
+        CampCommands.Here here = commands.here(ADMIN, world, x + 16, z - 16).orElseThrow();
+        assertThat(here.title()).isEqualTo("Trork camp");
+        assertThat(here.body()).isEqualTo("Members: 1 Chief, 2 Worker. Store: empty. Huts: 0 built.");
+        assertThat(commands.here(ADMIN, world, x + 17, z)).isEmpty();
+        assertThat(commands.here(ADMIN, world, x, z - 17)).isEmpty();
+        assertThat(commands.here(ADMIN, "elsewhere", x, z)).isEmpty();
+    }
+
+    @Test
+    void theHomeCardShowsTheStoreAndTheHutBeingBuilt() {
+        files.put(
+                camp.id(),
+                camp.stored(java.util.Map.of("Wood_Oak_Trunk", 12))
+                        .housed(List.of(new Hut(0, 4, 4, 4), new Hut(1, 4, 2, 1)), 0, java.time.Duration.ZERO));
+
+        assertThat(commands()
+                        .here(
+                                ADMIN,
+                                camp.centre().world(),
+                                camp.centre().x(),
+                                camp.centre().z())
+                        .orElseThrow()
+                        .body())
+                .isEqualTo("Members: 1 Chief, 2 Worker. Store: 12 Wood Oak Trunk. "
+                        + "Huts: 1 built. Building: layer 2 of 4.");
+    }
 }

@@ -1278,3 +1278,7 @@ hub.camp_remove = Remove camp at {x}, {y}, {z}
 hub.camp_remove_stakes = Its members and store are gone for good. Its huts stay.
 hub.camp_remove_button = Remove
 hub.one_moment = One moment.
+tribe.store_empty = empty
+tribe.here = Members: {members}. Store: {store}. Huts: {huts} built.
+tribe.here_building = Building: layer {layer} of {layers}.
+tribe.here_title = {kind} camp

@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -45,6 +46,62 @@ public final class CampCommands {
 
     /** A member of a camp, by the name of its rank. */
     public record Seat(UUID id, String rank) {}
+
+    /** What the Home page says of a camp. */
+    public record Here(String title, String body) {}
+
+    private static final int HERE = 16;
+
+    /** The camp a player at this spot stands in, if any. */
+    public Optional<Here> here(PlayerId player, String world, double x, double z) {
+        return camps.load().stream()
+                .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
+                .filter(camp -> camp.centre().world().equals(world)
+                        && Math.abs(x - camp.centre().x()) <= HERE
+                        && Math.abs(z - camp.centre().z()) <= HERE)
+                .findFirst()
+                .map(camp -> here(player, camp));
+    }
+
+    private Here here(PlayerId player, Camp camp) {
+        List<Seat> seats = row(player, camp).members();
+        String store = camp.store().isEmpty()
+                ? say(player, Text.key("helixcore.tribe.store_empty", "empty"))
+                : camp.store().entrySet().stream()
+                        .map(item -> item.getValue() + " " + item.getKey().replace('_', ' '))
+                        .sorted()
+                        .collect(Collectors.joining(", "));
+        String body = say(
+                player,
+                Text.key("helixcore.tribe.here", "Members: {members}. Store: {store}. Huts: {huts} built.")
+                        .with(
+                                "members",
+                                        IntStream.range(0, seats.size())
+                                                .mapToObj(m -> (m + 1) + " "
+                                                        + seats.get(m).rank())
+                                                .collect(Collectors.joining(", ")),
+                                "store", store,
+                                "huts",
+                                        camp.huts().stream()
+                                                .filter(Hut::finished)
+                                                .count()));
+        for (Hut hut : camp.huts()) {
+            if (!hut.finished()) {
+                body += " "
+                        + say(
+                                player,
+                                Text.key("helixcore.tribe.here_building", "Building: layer {layer} of {layers}.")
+                                        .with("layer", hut.done() + 1, "layers", hut.layers()));
+            }
+        }
+        String kind = camp.kind().substring(camp.kind().lastIndexOf(':') + 1);
+        return new Here(
+                say(
+                        player,
+                        Text.key("helixcore.tribe.here_title", "{kind} camp")
+                                .with("kind", Character.toUpperCase(kind.charAt(0)) + kind.substring(1))),
+                body);
+    }
 
     /** Every camp, as this admin reads it. */
     public List<Row> rows(PlayerId by) {

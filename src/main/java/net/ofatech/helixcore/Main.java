@@ -282,7 +282,8 @@ public final class Main extends JavaPlugin {
             HomeService homes,
             SummonService summons,
             Clock clock,
-            BiConsumer<String, Throwable> errors) {
+            BiConsumer<String, Throwable> errors,
+            net.ofatech.helixcore.domain.ports.Places places) {
         TribeSettings rules = new TribeSettings(controlCore.settings());
         SavesApi saves = controlCore.saves();
         JsonCampStore camps = new JsonCampStore(
@@ -364,6 +365,7 @@ public final class Main extends JavaPlugin {
         campScreen =
                 new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard());
         campCommands(campScreen);
+        campCard = controlCore.hub().home().register("helixcore", 0, campCard(campScreen, places));
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -2555,7 +2557,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
-        tribeCamps(controlCore, homes, summons, clock, errors);
+        tribeCamps(controlCore, homes, summons, clock, errors, places);
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
                 "aging",
@@ -3718,6 +3720,9 @@ public final class Main extends JavaPlugin {
 
     @Override
     protected void shutdown() {
+        if (campCard != null) {
+            campCard.close();
+        }
         fast.shutdownNow();
         // Presses already being saved are finished while the saves still work.
         hubWork.shutdown();
@@ -4204,6 +4209,27 @@ public final class Main extends JavaPlugin {
     }
 
     private net.ofatech.helixcore.application.tribe.CampCommands campScreen;
+
+    private net.ofatech.controlcore.domain.event.Subscription campCard;
+
+    // The camp the player stands in, on the Home page.
+    private static net.ofatech.controlcore.domain.model.hub.HomeCard campCard(
+            net.ofatech.helixcore.application.tribe.CampCommands camps,
+            net.ofatech.helixcore.domain.ports.Places places) {
+        java.util.function.Function<
+                        PlayerId, java.util.Optional<net.ofatech.helixcore.application.tribe.CampCommands.Here>>
+                here = player ->
+                        places.where(player).flatMap(spot -> camps.here(player, spot.world(), spot.x(), spot.z()));
+        return net.ofatech.controlcore.domain.model.hub.HomeCard.of(
+                        "helixcore:tribe-camp",
+                        player -> here.apply(player)
+                                .map(camp -> net.ofatech.controlcore.domain.model.hub.HubElement.Card.of(
+                                        "helixcore:tribe-camp",
+                                        net.ofatech.controlcore.domain.model.text.Text.of(camp.title()),
+                                        net.ofatech.controlcore.domain.model.text.Text.of(camp.body())))
+                                .orElseThrow())
+                .onlyFor(player -> here.apply(player).isPresent());
+    }
 
     private void campCommands(net.ofatech.helixcore.application.tribe.CampCommands tribes) {
         tribes.words(HytalePlayers::words);

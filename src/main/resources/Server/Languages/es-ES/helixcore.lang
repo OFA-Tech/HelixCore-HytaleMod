@@ -1278,3 +1278,7 @@ hub.camp_remove = Eliminar el campamento en {x}, {y}, {z}
 hub.camp_remove_stakes = Sus miembros y su almacén desaparecen para siempre. Las cabañas se quedan.
 hub.camp_remove_button = Eliminar
 hub.one_moment = Un momento.
+tribe.store_empty = vacío
+tribe.here = Miembros: {members}. Almacén: {store}. Cabañas terminadas: {huts}.
+tribe.here_building = En obra: capa {layer} de {layers}.
+tribe.here_title = Campamento {kind}

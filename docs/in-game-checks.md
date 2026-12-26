@@ -148,6 +148,7 @@ All of this is built and none of it has been seen in a game.
 | The camps' pass runs once a tick on each world | Play with a camp on loaded land: it cuts, builds and keeps its members; an admin stop halts it; the log shows no tribe error | HytaleCamps.pass is a TickingSystem that queues the pass with world.execute; check it ticks, also in a world with no player |
 | A player's placements near a camp are written down | Place a plank on a hut plot and a sapling near a camp: the camp never clears or fells them. Cancel a placement with a claim: nothing breaks | HytaleCamps.placed reads PlaceBlockEvent's item block key and target block; check both name the block that appears |
 | A camp builds the Trork tent's own blocks on the ground | Watch a hut being built: it stands on the ground, neither sunk nor floating, turned blocks face right, beds, benches and crates are whole, no earth or rock is added | HytaleCamps.hut reads Trork_Tent_001 by PrefabStore: the anchor layer is the ground, filler cells are left out. 144 blocks in the 0.8.3 file |
+| Camp screens: the Home card and the rank field | Stand in a camp and open Home: the card names the camp, its members, store and huts; 20 blocks away it is gone. On All groups, type a rank on a member card and press Set rank | Camp state shows at once; the Home card is asked on a thread that can read the player's position |
 
 ## Needs another mod or pack (13)
 
