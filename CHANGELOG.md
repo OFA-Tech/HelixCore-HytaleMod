@@ -122,6 +122,8 @@
 ### Fixed
 
 - A paid move to an instance, or back, that does not happen now gives the price back.
+- A data pack that names a cinematic shot other than `orbit`, `front` or `above` is now refused when it loads,
+  instead of failing when the ability is used.
 - A bed break or bed placement that a land claim or another mod refuses no longer ends or changes a home.
 - `/hx-group-leave`, `/hx-group-disband`, `/hx-group-neutral` and `/hx-group-unally` ask before they act, as the
   Group tab does.
