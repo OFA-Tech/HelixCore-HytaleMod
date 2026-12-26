@@ -269,3 +269,22 @@ the action is skipped, the need is not met, what is given gives nothing, and the
 
 A race also takes `"description"`: a sentence or two shown on the last step of the race page, where the player
 is asked once more before the race becomes theirs for good.
+
+## Ready-made weaknesses and powers
+
+HelixCore ships ready-made weaknesses and powers under its own `helixcore:` ids. Nobody has any of them unless a
+content pack or an addon grants one, so they change no one's play. A pack that registers the same id replaces the
+built-in.
+
+| Id | What it does |
+|---|---|
+| `helixcore:sunburn` | Hurt over time while standing in sunlight. |
+| `helixcore:night-frail` | Less strength at night. |
+| `helixcore:water-sick` | Slower while swimming. |
+| `helixcore:frost-weak` | Takes more ice damage. |
+| `helixcore:fire-weak` | Takes more fire damage. |
+| `helixcore:moon-mad` | Stronger, and hurt more, on a full moon. |
+| `helixcore:second-wind` | Heal yourself, on a long cooldown. |
+| `helixcore:leap` | Launch yourself forward and up; a frozen player is refused. |
+| `helixcore:shove` | Push away what is in front of you. |
+| `helixcore:night-eyes` | See in the dark at night. |

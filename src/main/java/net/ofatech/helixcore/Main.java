@@ -59,6 +59,7 @@ import net.ofatech.helixcore.api.WeaponsApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.ability.AbilitiesBuiltIns;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.ability.DiscoveryService;
 import net.ofatech.helixcore.application.ability.FlightPowers;
@@ -98,6 +99,7 @@ import net.ofatech.helixcore.application.kind.KindsService;
 import net.ofatech.helixcore.application.need.AfflictionService;
 import net.ofatech.helixcore.application.need.AgingService;
 import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.application.need.WeaknessesBuiltIns;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.application.power.FormService;
 import net.ofatech.helixcore.application.power.Frozen;
@@ -950,6 +952,7 @@ public final class Main extends JavaPlugin {
                 stays.holdsBack(player, ability).map(refusal -> Refusals.said(player, refusal.message())));
         ActionService actions = new ActionService(
                 stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
+        AbilitiesBuiltIns.register(abilities, actions);
         progress.onPenalty(actions::run);
         progressLater.set(progress);
         actions.conditions(facts);
@@ -1443,6 +1446,7 @@ public final class Main extends JavaPlugin {
 
         NeedService needs = new NeedService(tables, energies, powers, facts, actions::run, notices::post);
         needsLater.set(needs);
+        WeaknessesBuiltIns.register(needs);
         multiversalTale = controlCore
                 .links()
                 .register(new Link(

@@ -259,3 +259,18 @@ All of this is built and none of it has been seen in a game.
 | 2 | Open it again, pick a race, press "Become" once, then again | The first press asks again; the second changes race and traits, takes exactly one item; level, skills, creatures, groups and bag stay; a slot holding a lost ability refuses to cast |
 | 3 | Open the page, drop the item, then confirm twice | "You no longer have the item" and nothing changes |
 
+## Weaknesses and powers (10)
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| `helixcore:sunburn` hurts every second in sunlight | Grant the weakness and stand in sunlight; health drops each second | Check the sunlight test and the weakness grant |
+| `helixcore:night-frail` lowers strength at night | Grant the weakness at night; your hits do a quarter less than by day | Check the strength trait and the night test |
+| `helixcore:water-sick` slows you while swimming | Grant the weakness and swim; move speed is 0.7 | Check the move speed trait while swimming |
+| `helixcore:frost-weak` makes ice damage hurt more | Grant the weakness and take ice damage; more damage lands | Check the damage cause id |
+| `helixcore:fire-weak` makes fire damage hurt more | Grant the weakness and take fire damage; more damage lands | Check the damage cause id |
+| `helixcore:moon-mad` makes you stronger and hurt more at the full moon | Grant it at the full moon; your hits do a quarter more, and a sword hit on you does a quarter more | Check the full moon phase number and the damage causes |
+| `helixcore:second-wind` heals you on a long cooldown | Use it; health returns, then the ability is on cooldown | Check the heal action |
+| `helixcore:leap` launches you forward and up and is refused while frozen | Use it; you move, and a frozen player is refused | Check that the power declares it moves its user |
+| `helixcore:shove` pushes what is in front of you | Use it looking at a target; they are pushed back | Check the push action and its range |
+| `helixcore:night-eyes` gives dark vision at night | Use it at night; you can see in the dark | Check the dark vision trait |
+

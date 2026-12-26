@@ -4,6 +4,7 @@
 
 ### Added
 
+- HelixCore ships six ready-made weaknesses (`sunburn`, `night-frail`, `water-sick`, `frost-weak`, `fire-weak`, `moon-mad`) and four powers (`second-wind`, `leap`, `shove`, `night-eyes`) under `helixcore:` ids. Nobody has any of them unless a content pack or an addon grants one, so they change no one's play; a pack with the same id replaces a built-in.
 - Quests and shop offers can need what a skill node needs, and any condition a power can use, such as night. Unmet
   ones are listed locked with the reason; a started quest and a bought item are never taken back. In code this is
   the new `Requirement.When`, so a mod's `switch` over `Requirement` needs a `default`.

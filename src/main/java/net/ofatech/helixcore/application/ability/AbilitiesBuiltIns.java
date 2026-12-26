@@ -1,0 +1,63 @@
+package net.ofatech.helixcore.application.ability;
+
+import java.time.Duration;
+import java.util.List;
+import net.ofatech.helixcore.api.AbilitiesApi;
+import net.ofatech.helixcore.api.ActionsApi;
+import net.ofatech.helixcore.api.kit.ScriptedAbility;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.domain.model.ability.Activation;
+import net.ofatech.helixcore.domain.model.action.Action;
+
+/**
+ * Ready-made powers HelixCore ships under its own ids. Nobody has them unless a content pack or an addon grants
+ * one, so they change no one's play. A pack with the same id replaces a built-in.
+ */
+public final class AbilitiesBuiltIns {
+
+    private AbilitiesBuiltIns() {}
+
+    public static void register(AbilitiesApi abilities, ActionsApi actions) {
+        abilities.register(
+                "helixcore",
+                Entries.BUILT_IN,
+                new ScriptedAbility(
+                        actions,
+                        new ScriptedAbility.Spec("helixcore:second-wind", Activation.PRESS)
+                                .name("Second Wind")
+                                .description("Heal yourself, ready again after a long cooldown.")
+                                .cooldown(Duration.ofSeconds(300))
+                                .onUse(List.of(new Action.Heal(Action.Target.SELF, 0, 20)))));
+        abilities.register(
+                "helixcore",
+                Entries.BUILT_IN,
+                new ScriptedAbility(
+                        actions,
+                        new ScriptedAbility.Spec("helixcore:leap", Activation.PRESS)
+                                .name("Leap")
+                                .description("Launch yourself forward and up.")
+                                .cooldown(Duration.ofSeconds(10))
+                                .movesUser(true)
+                                .onUse(List.of(new Action.Launch(15, 8)))));
+        abilities.register(
+                "helixcore",
+                Entries.BUILT_IN,
+                new ScriptedAbility(
+                        actions,
+                        new ScriptedAbility.Spec("helixcore:shove", Activation.PRESS)
+                                .name("Shove")
+                                .description("Push away what is in front of you.")
+                                .cooldown(Duration.ofSeconds(8))
+                                .onUse(List.of(new Action.Push(Action.Target.LOOKED_AT, 6, 12)))));
+        abilities.register(
+                "helixcore",
+                Entries.BUILT_IN,
+                new ScriptedAbility(
+                        actions,
+                        new ScriptedAbility.Spec("helixcore:night-eyes", Activation.PRESS)
+                                .name("Night Eyes")
+                                .description("See in the dark at night.")
+                                .onUse(List.of(
+                                        new Action.Bonus("helixcore:dark-vision", 1, Duration.ofSeconds(600))))));
+    }
+}
