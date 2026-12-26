@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (59)
+## One person, in one go (64)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -98,6 +98,11 @@ All of this is built and none of it has been seen in a game.
 | Telekinesis lifts a creature, holds it in front and throws it | A pack or addon with a grab and a hurl ability; switch on looking at a creature, look around, switch off | `HytaleMovement.grab` and `hurl` |
 | A theme another mod chooses is used from the next redraw | With an addon that calls `theme`, open the hub | `Main`, the one line behind `HelixCoreApi.theme` |
 | A construct fills only air, goes when its time ends, and also goes after its chunk was unloaded or the server restarted | Build a wall against a block, walk far away past the time and come back; build another and restart the server | `HytaleConstructs`, the world calls behind the `Constructs` ledger |
+| A launch throws the actor the way they look, and a push throws targets away from the actor | A pack or addon with a `launch` and a `push` action; use each looking level and looking up | `HytaleActions`, the two velocity calls; the numbers are `ActionService.launch` and `pushes` |
+| A cinematic shot plays, and lasts as long as the pack asks | Run `orbit`, `front` and `above` with a time of 4 s and count. `orbit` has five places of 1 s each, so it may last 5 s | `ActionService.shot` |
+| An item an action gives lands in the bag | Run a give-item action with room in the bag, then with a full bag, and note what happens to the item | `HytaleActions`, `Action.GiveItem` |
+| A grapple pulls and swings only when the rope is stretched, and flight and telekinesis feel right | An addon with a grapple on `api.movement()`; swing under a ledge and let go | `HytaleMovement`; the numbers are `MovementRules` |
+| The flight, speed and maximum stat traits apply, and come off when the power goes | Give and take away a race with each, also over a change of world and a death | `HytaleTraitEffects` |
 
 ## Needs a restart or a wait (6)
 

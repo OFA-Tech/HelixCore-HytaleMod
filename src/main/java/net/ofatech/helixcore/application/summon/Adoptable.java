@@ -57,6 +57,11 @@ public final class Adoptable {
         return mark != null && seen == mark ? Arrival.MOVED : loaded ? Arrival.LOADED : Arrival.NEW;
     }
 
+    /** A revived creature leaves no loot, also once it was set free. */
+    public static boolean dropsNothing(boolean revived, boolean freedAfterRevival) {
+        return revived || freedAfterRevival;
+    }
+
     /** Whether a spawn lineage is one HelixCore gave, and so one that a release takes away. */
     public static boolean ourLineage(String lineage) {
         return lineage != null && lineage.startsWith(LINEAGE);

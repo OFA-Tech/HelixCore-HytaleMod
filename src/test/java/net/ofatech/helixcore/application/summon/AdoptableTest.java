@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test;
 /** What the game's adapter refuses before a creature can be adopted. */
 class AdoptableTest {
 
+    @org.junit.jupiter.api.Test
+    void aRevivedCreatureDropsNothingAlsoOnceItWasSetFree() {
+        org.assertj.core.api.Assertions.assertThat(Adoptable.dropsNothing(false, false))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(Adoptable.dropsNothing(true, false))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(Adoptable.dropsNothing(false, true))
+                .isTrue();
+    }
+
     private static String code(String role, boolean dead, boolean summon, boolean inEncounter) {
         return Adoptable.refusal(role, dead, summon, inEncounter)
                 .map(Error::code)

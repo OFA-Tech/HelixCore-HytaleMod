@@ -476,7 +476,8 @@ public final class HytaleAdopted implements WildCreatures {
             }
             try {
                 HytaleSummons.Mark mark = store.getComponent(ref, type);
-                if (npc.getRole() != null && (summons.dropsNothing(id.getUuid()) || mark != null && mark.barren)) {
+                if (npc.getRole() != null
+                        && Adoptable.dropsNothing(summons.dropsNothing(id.getUuid()), mark != null && mark.barren)) {
                     // What Hytale's own drop system sets once it has dropped, so it drops nothing now.
                     npc.getRole().setDeathItemsDropped();
                 }
