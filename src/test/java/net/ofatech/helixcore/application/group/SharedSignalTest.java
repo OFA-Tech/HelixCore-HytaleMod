@@ -44,6 +44,12 @@ class SharedSignalTest {
         signals.listen("mymod", "kill", event -> told.add(event.player()));
         List<PlayerId> counted = new ArrayList<>();
         progress.onSignal((player, signal, amount) -> counted.add(player));
+        List<PlayerId> paid = new ArrayList<>();
+        progress.onExperience((player, signal, amount) -> {
+            if (signal.equals("kill")) {
+                paid.add(player);
+            }
+        });
 
         GroupService groups = new GroupService(
                 TestTables.fresh(),
@@ -55,6 +61,7 @@ class SharedSignalTest {
         groups.follow(progress);
         progress.register(new Quest("my:hunt", "Hunt", List.of(new Quest.Task("kill", 5)), 0, List.of()));
         groups.share("kill", 48);
+        groups.reward("kill", 5);
         groups.load(ANA);
         groups.load(BO);
         groups.create(ANA, "pack", "Night Pack");
@@ -68,6 +75,20 @@ class SharedSignalTest {
         assertThat(counted).containsExactlyInAnyOrder(ANA, BO);
         assertThat(told).containsExactly(ANA);
         assertThat(progress.quests(BO).progress().get("my:hunt")).containsEntry("kill", 1);
+        assertThat(paid).containsExactlyInAnyOrder(ANA, BO);
+        long xp = groups.of(ANA).orElseThrow().xp();
+        assertThat(xp).isPositive();
+
+        counted.clear();
+        paid.clear();
+        told.clear();
+        progress.signal(ANA, "kill", 1, SignalService.Details.NONE, false);
+
+        assertThat(counted).containsExactlyInAnyOrder(ANA, BO);
+        assertThat(told).containsExactly(ANA);
+        assertThat(progress.quests(BO).progress().get("my:hunt")).containsEntry("kill", 2);
+        assertThat(paid).isEmpty();
+        assertThat(groups.of(ANA).orElseThrow().xp()).isEqualTo(xp);
     }
 
     private static <T> T unused(Class<T> type) {

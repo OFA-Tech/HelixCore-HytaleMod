@@ -107,6 +107,20 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 "label": text}` or `{"flag": name, "label": text}` (a flag of the server). The action
 `{"do": "standing", "id": "mypack:karma", "amount": -10}` moves a standing.
 
+## Area hunters
+
+An area is a whole world. For example, this pack gives `den` creatures levels 10–20 and allows a wolf to
+visit strong players:
+
+```json
+{"areas": [{"world":"den", "lowest":10, "highest":20, "hunters":["Wolf"]}]}
+```
+
+Omit `hunters` or leave it empty for no visits. List HelixCore-registered NPC roles with combat behavior.
+The level of other creatures is unaffected by a hunter's arrival. An admin's area range takes precedence,
+while the list of roles still comes from the pack. The Hunter level margin and Hunter cooldown are in
+ControlCore's server settings.
+
 ## What `gives` can hold
 
 | Entry | Gives |

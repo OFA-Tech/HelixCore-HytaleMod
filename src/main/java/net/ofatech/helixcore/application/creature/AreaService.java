@@ -10,6 +10,10 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.api.Save;
+import net.ofatech.controlcore.api.Setting;
+import net.ofatech.controlcore.api.SettingsApi;
+import net.ofatech.controlcore.domain.model.settings.SettingDefinition;
+import net.ofatech.controlcore.domain.model.settings.SettingType;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
@@ -30,16 +34,36 @@ public final class AreaService implements AreasApi {
     private final BiConsumer<String, Throwable> errors;
     private final Map<String, Area> packs = new TreeMap<>();
     private final Map<String, Area> admins = new TreeMap<>();
+    private final Map<String, List<String>> hunterOverrides = new TreeMap<>();
+    private final Setting<Integer> hunterLevelMargin;
+    private final Setting<Integer> hunterCooldownMinutes;
 
-    public AreaService(Save save, BiConsumer<String, Throwable> errors) {
+    public AreaService(Save save, BiConsumer<String, Throwable> errors, SettingsApi settings) {
         this.save = save;
         this.errors = errors;
+        hunterLevelMargin = settings.register(SettingDefinition.server(
+                                "helixcore", "hunter_level_margin", SettingType.integer(1, Integer.MAX_VALUE), 10)
+                        .named(Text.key("helixcore.settings.hunter_level_margin", "Hunter level margin"))
+                        .describedAs(Text.key(
+                                "helixcore.settings.hunter_level_margin_about",
+                                "How many levels above an area's maximum draw its hunters."))
+                        .inCategory(Text.key("helixcore.settings.hunters", "Hunters")))
+                .value();
+        hunterCooldownMinutes = settings.register(SettingDefinition.server(
+                                "helixcore", "hunter_cooldown_minutes", SettingType.integer(1, Integer.MAX_VALUE), 30)
+                        .named(Text.key("helixcore.settings.hunter_cooldown_minutes", "Hunter cooldown in minutes"))
+                        .describedAs(Text.key(
+                                "helixcore.settings.hunter_cooldown_minutes_about",
+                                "The minimum time between attempts to send a hunter to the same player."))
+                        .inCategory(Text.key("helixcore.settings.hunters", "Hunters")))
+                .value();
         admins.putAll(load());
     }
 
     /** A pack gives a world a level range while its packs load; the last pack to name a world wins. */
     public synchronized void packArea(Area area) {
         packs.put(area.world(), area);
+        hunterOverrides.remove(area.world());
     }
 
     @Override
@@ -49,6 +73,39 @@ public final class AreaService implements AreasApi {
         }
         Area admin = admins.get(world);
         return Optional.ofNullable(admin == null ? packs.get(world) : admin);
+    }
+
+    @Override
+    public synchronized List<String> hunterRoles(String world) {
+        Area pack = world == null ? null : packs.get(world);
+        return pack == null ? List.of() : hunterOverrides.getOrDefault(world, pack.hunters());
+    }
+
+    @Override
+    public synchronized Result<Void> setHunterRoles(String world, List<String> roles) {
+        Area pack = world == null ? null : packs.get(world);
+        if (pack == null
+                || pack.hunters().isEmpty()
+                || roles == null
+                || !pack.hunters().containsAll(roles)) {
+            return Result.failure(Error.validation(
+                    "Areas.HunterRolesNotInPack",
+                    Text.key(
+                            "helixcore.refusal.hunter_roles_not_in_pack",
+                            "Only roles listed by this area's pack can hunt here.")));
+        }
+        hunterOverrides.put(world, roles.stream().distinct().toList());
+        return Result.success(null);
+    }
+
+    @Override
+    public Setting<Integer> hunterLevelMargin() {
+        return hunterLevelMargin;
+    }
+
+    @Override
+    public Setting<Integer> hunterCooldownMinutes() {
+        return hunterCooldownMinutes;
     }
 
     @Override

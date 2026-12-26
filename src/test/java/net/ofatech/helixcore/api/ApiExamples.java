@@ -419,6 +419,12 @@ final class ApiExamples {
         var range = areas.area("world");
         areas.setArea("world", 1, 20);
         areas.removeArea("world");
+        var hunters = areas.hunterRoles("world");
+        areas.setHunterRoles("world", List.of("Wolf"));
+        var margin = areas.hunterLevelMargin().get();
+        areas.hunterLevelMargin().set(10);
+        var cooldown = areas.hunterCooldownMinutes().get();
+        areas.hunterCooldownMinutes().set(30);
         // end
     }
 

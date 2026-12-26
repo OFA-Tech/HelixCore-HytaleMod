@@ -1,6 +1,8 @@
 package net.ofatech.helixcore.api;
 
+import java.util.List;
 import java.util.Optional;
+import net.ofatech.controlcore.api.Setting;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.creature.Area;
 
@@ -34,4 +36,26 @@ public interface AreasApi {
      * @return {@code Areas.NotSaved} when it could not be kept
      */
     Result<Void> removeArea(String world);
+
+    /**
+     * @param world a world's name
+     * @return the effective list of hunter roles, empty when the pack has not opted in
+     */
+    List<String> hunterRoles(String world);
+
+    /**
+     * Replaces the hunter list until restart or until a pack redefines the area. Only pack-listed roles can be
+     * used. An empty list turns off visits there.
+     *
+     * @param world a world's name
+     * @param roles the pack-listed roles to allow
+     * @return {@code Areas.HunterRolesNotInPack} when the world or a role was not opted in by its pack
+     */
+    Result<Void> setHunterRoles(String world, List<String> roles);
+
+    /** @return the writable server setting for how many levels above the area's maximum count as strong */
+    Setting<Integer> hunterLevelMargin();
+
+    /** @return the writable server setting for the minimum minutes between attempts for one player */
+    Setting<Integer> hunterCooldownMinutes();
 }

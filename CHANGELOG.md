@@ -4,6 +4,11 @@
 
 ### Added
 
+- Packs can list `hunters` in an area. A player at least 10 levels above the area's maximum may draw one
+  registered hunter at their level. It targets that player and fights back if attacked. Visits stay out of
+  protected land; players below the threshold get no HelixCore kill XP or standard NPC death drops.
+  The margin and 30-minute cooldown are editable server settings, also exposed through `api.areas()`.
+
 - Actions have a `CREATURES_AROUND` target (`creatures-around` in a pack): the creatures in range, never a player.
   A mod's `switch` over `Action.Target` needs it or a `default`.
 - A ready-made power is on your Abilities tab, in `/hx-abilities` and in the ability pickers only once you own it

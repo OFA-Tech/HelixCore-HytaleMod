@@ -188,10 +188,22 @@ var areas = api.areas();
 var range = areas.area("world");
 areas.setArea("world", 1, 20);
 areas.removeArea("world");
+var hunters = areas.hunterRoles("world");
+areas.setHunterRoles("world", List.of("Wolf"));
+var margin = areas.hunterLevelMargin().get();
+areas.hunterLevelMargin().set(10);
+var cooldown = areas.hunterCooldownMinutes().get();
+areas.hunterCooldownMinutes().set(30);
 ```
 
 An admin sets or removes the range with `/hx-area` and `/hx-area-remove`. The admin's area wins over a pack's;
 removing it brings the pack's back. Admin areas are kept in `areas.json`.
+
+The pack opts in with `hunters` on an `areas` entry. An admin range changes the level threshold without
+changing the hunter list. `hunterRoles` reads the effective list; `setHunterRoles` can choose a subset of
+the pack's list, or pass an empty list to stop new visits. These list changes last until restart or the
+pack redefines the area. Only roles registered with HelixCore can spawn. The two server settings are
+also editable in ControlCore's settings screen.
 
 ## Classes, jobs and titles (`api.choices()`)
 

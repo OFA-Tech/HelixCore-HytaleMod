@@ -498,7 +498,7 @@ public final class JsonPacks implements PacksApi {
         });
         each(pack, "areas", name, problems, o -> {
             int lowest = (int) number(o, "lowest", 1);
-            areas.accept(new Area(text(o, "world"), lowest, (int) number(o, "highest", lowest)));
+            areas.accept(new Area(text(o, "world"), lowest, (int) number(o, "highest", lowest), texts(o, "hunters")));
         });
         each(
                 pack,

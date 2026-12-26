@@ -80,6 +80,7 @@ import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.creature.EncounterCommands;
 import net.ofatech.helixcore.application.creature.EncounterService;
+import net.ofatech.helixcore.application.creature.HunterVisits;
 import net.ofatech.helixcore.application.duel.DuelService;
 import net.ofatech.helixcore.application.genetics.GeneticsService;
 import net.ofatech.helixcore.application.group.BondService;
@@ -453,7 +454,9 @@ public final class Main extends JavaPlugin {
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
         // The level range of a world: packs give one while they load, an admin sets or removes one with a command.
-        AreaService areas = new AreaService(saved(saves, "areas.json", SavedJson.FORMAT), errors);
+        AreaService areas =
+                new AreaService(saved(saves, "areas.json", SavedJson.FORMAT), errors, controlCore.settings());
+        HunterVisits hunters = new HunterVisits(new JsonStateStore<>(data, "hunter-visit", Long.class, Long.MIN_VALUE));
         command(
                 "hx-area",
                 "Sets the level range of a world",
@@ -797,7 +800,7 @@ public final class Main extends JavaPlugin {
                 saved(saves, "attribute-maximums.json", SavedJson.FORMAT),
                 getDataDirectory().resolve("attribute-maximums.json"),
                 errors));
-        progress.onSignal(levels::onSignal);
+        progress.onExperience(levels::onSignal);
         ChoiceService choices = new ChoiceService(
                 tables,
                 new JsonStateStore<>(data, "choices", Choice.State.class, Choice.State.EMPTY),
@@ -954,6 +957,11 @@ public final class Main extends JavaPlugin {
                 });
         AtomicReference<UniqueService> uniquesLater = new AtomicReference<>();
         AtomicReference<ContractService> contractsLater = new AtomicReference<>();
+        java.util.function.BiPredicate<PlayerId, UUID> hunterRewards = (player, body) -> hunters.rewards(
+                body,
+                () -> levels.of(player).level(),
+                visit -> areas.area(visit.world()).map(area -> area.highest()).orElse(visit.highest()),
+                () -> areas.hunterLevelMargin().get());
         HytaleSummons.Kills kills = new HytaleSummons.Kills(
                 (killer, victim, what, details) -> {
                     PlayerId player = PlayerId.of(killer);
@@ -963,9 +971,10 @@ public final class Main extends JavaPlugin {
                     if (victim != null && what.equals("player") && contractsLater.get() != null) {
                         contractsLater.get().killed(player, PlayerId.of(victim));
                     }
-                    progress.signal(player, "kill", 1, details);
+                    boolean experience = hunterRewards.test(player, victim);
+                    progress.signal(player, "kill", 1, details, experience);
                     if (!what.isEmpty()) {
-                        progress.signal(player, "kill:" + what, 1, details);
+                        progress.signal(player, "kill:" + what, 1, details, experience);
                     }
                     // Worth experience by the level of what died, for creatures that have one.
                     if (victim != null) {
@@ -974,7 +983,7 @@ public final class Main extends JavaPlugin {
                         creaturesLater
                                 .get()
                                 .level(PlayerId.of(victim))
-                                .ifPresent(level -> progress.signal(player, "kill-level", level, details));
+                                .ifPresent(level -> progress.signal(player, "kill-level", level, details, experience));
                     }
                 },
                 (dead, details) -> {
@@ -1564,7 +1573,7 @@ public final class Main extends JavaPlugin {
                 progress::facts,
                 notices::post);
         weapons.log(line -> getLogger().at(Level.WARNING).log(line));
-        progress.onSignal(weapons::onSignal);
+        progress.onExperience(weapons::onSignal);
         actions.onWeapon((player, action) -> {
             if (action instanceof Action.Evolve evolve) {
                 weapons.evolve(player, evolve.weaponId());
@@ -2685,13 +2694,20 @@ public final class Main extends JavaPlugin {
                 creatureOwner,
                 summonWorld,
                 controlCore.claims(),
+                hunters,
+                hunterRewards,
+                frozen::holds,
                 errors);
         rivals.world(rivalWorld);
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;
         rivals.follow(memories);
         HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors);
-        summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));
+        summons.wild(
+                adopted,
+                body -> homes.isResident(body)
+                        || rivals.isBody(body)
+                        || hunters.visit(body).isPresent());
         summons.offers(
                 (player, giver) -> controlCore.messages().ignored(player).contains(giver),
                 (to, giver, creature) -> notices.post(
@@ -2748,6 +2764,10 @@ public final class Main extends JavaPlugin {
             rivals.warnAbout(rivalWorld::risky);
         });
         creatures.ownLevels(creature -> {
+            var hunting = hunters.visit(creature.value());
+            if (hunting.isPresent()) {
+                return java.util.OptionalInt.of(hunting.get().level());
+            }
             var kept = summons.level(creature.value());
             return kept.isPresent() ? kept : rivals.level(creature.value());
         });
@@ -2766,14 +2786,36 @@ public final class Main extends JavaPlugin {
             rivals.healed(PlayerId.of(healer), PlayerId.of(healed));
         });
         ticks.put("rivals", () -> rivals.tick(onWorld));
-        controlCore
-                .events()
-                .subscribe(PlayerLeft.class, left -> rivals.left(left.player().id()));
-        controlCore
-                .events()
-                .subscribe(
-                        PlayerEnteredWorld.class,
-                        entered -> rivals.left(entered.player().id()));
+        java.util.concurrent.atomic.AtomicLong lastHunterRoll =
+                new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
+        ticks.put("hunters", () -> {
+            var now = clock.instant();
+            long minute = Math.floorDiv(now.getEpochSecond(), 60);
+            boolean roll = lastHunterRoll.getAndSet(minute) != minute;
+            for (var online :
+                    com.hypixel.hytale.server.core.universe.Universe.get().getPlayers()) {
+                PlayerId player = PlayerId.of(online.getUuid());
+                if (roll || hunters.watching(player)) {
+                    onWorld.accept(
+                            player,
+                            () -> rivalWorld.hunt(
+                                    player,
+                                    areas,
+                                    who -> levels.of(who).level(),
+                                    creatures::known,
+                                    roll,
+                                    clock.instant()));
+                }
+            }
+        });
+        controlCore.events().subscribe(PlayerLeft.class, left -> {
+            rivals.left(left.player().id());
+            rivalWorld.hunterLeft(left.player().id());
+        });
+        controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
+            rivals.left(entered.player().id());
+            rivalWorld.hunterLeft(entered.player().id());
+        });
         facts.homes(player -> homes.standing(player).name().toLowerCase(java.util.Locale.ROOT));
         HytaleHomes.Listener homeBlocks = new HytaleHomes.Listener() {
             // What each player was last told about each bed, so that sleeping in it says nothing new.

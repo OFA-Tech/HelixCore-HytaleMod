@@ -102,7 +102,8 @@ public final class GroupService implements GroupsApi {
     private final ThreadLocal<String> echoing = new ThreadLocal<>();
     private volatile Leveling leveling = Leveling.DEFAULT;
     private volatile List<Contribution> loners = List.of();
-    private volatile Echo echo = (player, signal, amount) -> {};
+    private volatile net.ofatech.helixcore.application.progress.ProgressService.ExperienceSignalListener echo =
+            (player, signal, amount, experience) -> {};
     private volatile GroupLimits limits = GroupLimits.DEFAULT;
     private volatile WarRules warRules = WarRules.DEFAULT;
     private volatile BiConsumer<PlayerId, String> waitingTeller = (player, text) -> {};
@@ -207,13 +208,13 @@ public final class GroupService implements GroupsApi {
      * @param echo fires a signal for a player, so shared signals reach the members near whoever earned them
      */
     public void echo(Echo echo) {
-        this.echo = echo;
+        this.echo = (player, signal, amount, experience) -> echo.fire(player, signal, amount);
     }
 
     public void follow(net.ofatech.helixcore.application.progress.ProgressService progress) {
-        progress.onSignal(this::onSignal);
+        progress.onSignalWithExperience(this::onSignal);
         // Counted only: a copy counts for quests and experience, but other mods must not hear it as done.
-        echo(progress::count);
+        echo = progress::count;
     }
 
     @Override
@@ -266,6 +267,10 @@ public final class GroupService implements GroupsApi {
      * copy passed on earns experience only when it reaches someone with the same main group.
      */
     public void onSignal(PlayerId player, String signal, int amount) {
+        onSignal(player, signal, amount, true);
+    }
+
+    private void onSignal(PlayerId player, String signal, int amount, boolean experience) {
         if (amount < 1) {
             return;
         }
@@ -279,7 +284,7 @@ public final class GroupService implements GroupsApi {
                 // Who waits out a war has no main group, but still shares with the members of their groups.
                 mainId = mainId(player);
                 Long xp = rewards.get(signal);
-                if (group != null && xp != null && (cause == null || cause.equals(mainId))) {
+                if (experience && group != null && xp != null && (cause == null || cause.equals(mainId))) {
                     int before = level(group);
                     Group next = group.withXp(xp * amount);
                     put(next);
@@ -305,7 +310,7 @@ public final class GroupService implements GroupsApi {
         Set<UUID> near = nearby.near(player.value(), others, radius);
         echoing.set(mainId);
         try {
-            near.forEach(member -> echo.fire(PlayerId.of(member), signal, amount));
+            near.forEach(member -> echo.heard(PlayerId.of(member), signal, amount, experience));
         } finally {
             echoing.remove();
         }

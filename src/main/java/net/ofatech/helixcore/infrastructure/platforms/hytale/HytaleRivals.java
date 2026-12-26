@@ -23,6 +23,7 @@ import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.component.system.StoreSystem;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.asset.type.attitude.Attitude;
+import com.hypixel.hytale.server.core.asset.type.gameplay.DeathConfig;
 import com.hypixel.hytale.server.core.asset.type.model.config.Model;
 import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
@@ -38,6 +39,7 @@ import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
@@ -52,6 +54,7 @@ import com.hypixel.hytale.server.spawning.ISpawnableWithModel;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import com.hypixel.hytale.server.spawning.SpawnTestResult;
 import com.hypixel.hytale.server.spawning.SpawningContext;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,11 +66,15 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.api.ClaimsApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.api.AreasApi;
+import net.ofatech.helixcore.application.creature.HunterVisits;
 import net.ofatech.helixcore.application.rival.RivalService;
 import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.model.rival.Killer;
@@ -91,6 +98,9 @@ public final class HytaleRivals implements RivalWorld {
     // Whom a creature that is not a player strikes for, or null.
     private final java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner;
     private final ComponentType<EntityStore, HytaleSummons.Mark> summoned;
+    private final HunterVisits hunters;
+    private final BiPredicate<PlayerId, UUID> hunterRewards;
+    private final Predicate<UUID> frozen;
 
     /**
      * @param levels the level of a creature; empty for an NPC HelixCore does not follow
@@ -106,6 +116,9 @@ public final class HytaleRivals implements RivalWorld {
             java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner,
             HytaleSummons summonWorld,
             ClaimsApi claims,
+            HunterVisits hunters,
+            BiPredicate<PlayerId, UUID> hunterRewards,
+            Predicate<UUID> frozen,
             BiConsumer<String, Throwable> errors) {
         summoned = summonWorld.mark();
         this.owner = owner;
@@ -115,6 +128,9 @@ public final class HytaleRivals implements RivalWorld {
         this.creatures = creatures;
         this.cast = cast;
         this.claims = claims;
+        this.hunters = hunters;
+        this.hunterRewards = hunterRewards;
+        this.frozen = frozen;
         this.errors = errors;
     }
 
@@ -122,7 +138,7 @@ public final class HytaleRivals implements RivalWorld {
      * @return the systems that follow rivals and their fights; register each once
      */
     public List<ISystem<EntityStore>> systems() {
-        return List.of(new Deaths(), new Tracker(), new Blows(), new Attitudes());
+        return List.of(new Deaths(), new Tracker(), new Blows(), new Attitudes(), new HunterDrops());
     }
 
     @Override
@@ -163,10 +179,101 @@ public final class HytaleRivals implements RivalWorld {
 
     @Override
     public boolean appear(Rival rival, UUID body, String name, Map<String, String> look) {
-        return HytalePlayers.ask(
-                rival.player(),
+        return appear(rival.player(), rival.role(), body, new Mark(rival.id().toString()), name, look);
+    }
+
+    /** Runs on the player's world thread. Existing visits are checked even between rolls. */
+    public void hunt(
+            PlayerId player,
+            AreasApi areas,
+            ToIntFunction<PlayerId> level,
+            Predicate<String> known,
+            boolean roll,
+            Instant now) {
+        HytalePlayers.ask(
+                player,
                 (playerRef, entity, store, world) -> {
-                    int role = NPCPlugin.get().getIndex(rival.role());
+                    String where = world.getName();
+                    var area = areas.area(where);
+                    List<String> roles = area.isPresent() ? areas.hunterRoles(where) : List.of();
+                    boolean reachable = RivalBody.reachable(
+                            store.getComponent(entity, DeathComponent.getComponentType()) != null, instance(world));
+                    boolean sheltered = sheltered(player, entity, store);
+                    boolean held = frozen.test(player.value());
+                    hunters.retire(player, where, reachable, sheltered, held, now)
+                            .ifPresent(this::remove);
+                    if (roll && !roles.isEmpty()) {
+                        hunters.start(
+                                        player,
+                                        where,
+                                        level.applyAsInt(player),
+                                        area.orElseThrow().highest(),
+                                        areas.hunterLevelMargin().get(),
+                                        areas.hunterCooldownMinutes().get(),
+                                        roles,
+                                        known,
+                                        reachable,
+                                        sheltered,
+                                        held,
+                                        ThreadLocalRandom.current().nextDouble(),
+                                        now)
+                                .ifPresent(visit -> {
+                                    boolean appeared = false;
+                                    try {
+                                        appeared = hunters.hunts(visit.body(), player.value())
+                                                && appear(
+                                                        player,
+                                                        visit.role(),
+                                                        visit.body(),
+                                                        new Mark(Mark.HUNTER),
+                                                        null,
+                                                        Map.of());
+                                    } finally {
+                                        if (!appeared) {
+                                            if (bodies.containsKey(visit.body())) {
+                                                hunterLeft(player);
+                                            } else {
+                                                hunters.removed(visit.body());
+                                            }
+                                        }
+                                    }
+                                });
+                    }
+                    return null;
+                },
+                null);
+    }
+
+    /** Ends the player's hunt; its body is removed on its own world thread. */
+    public void hunterLeft(PlayerId player) {
+        hunters.leave(player).ifPresent(this::remove);
+    }
+
+    private boolean sheltered(PlayerId player, Ref<EntityStore> entity, Store<EntityStore> store) {
+        TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
+        return at == null
+                || sheltered(
+                        player,
+                        store.getExternalData().getWorld(),
+                        at.getPosition().x(),
+                        at.getPosition().z());
+    }
+
+    private boolean appear(
+            PlayerId pursued, String roleName, UUID body, Mark mark, String name, Map<String, String> look) {
+        return HytalePlayers.ask(
+                pursued,
+                (playerRef, entity, store, world) -> {
+                    if (mark.hunter()
+                            && (frozen.test(pursued.value())
+                                    || sheltered(pursued, entity, store)
+                                    || !hunters.hunts(body, pursued.value())
+                                    || hunters.visit(body)
+                                            .filter(visit -> visit.world().equals(world.getName()))
+                                            .isEmpty())) {
+                        return false;
+                    }
+                    int role = NPCPlugin.get().getIndex(roleName);
                     var builder = role < 0 ? null : NPCPlugin.get().tryGetCachedValidRole(role);
                     TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
                     if (at == null || !(builder instanceof ISpawnableWithModel kind) || !builder.isSpawnable()) {
@@ -179,10 +286,11 @@ public final class HytaleRivals implements RivalWorld {
                         }
                         Vector3d player = new Vector3d(at.getPosition());
                         return RivalBody.appear(player.x, player.z, ThreadLocalRandom.current()::nextDouble, (x, z) -> {
-                            if (sheltered(rival.player(), world, x, z)
+                            if (sheltered(pursued, world, x, z)
                                     || !spot.set(world, x, player.y, z)
                                     || spot.canSpawn() != SpawnTestResult.TEST_OK
-                                    || spot.getModel() == null) {
+                                    || spot.getModel() == null
+                                    || mark.hunter() && sheltered(pursued, world, spot.xSpawn, spot.zSpawn)) {
                                 return false;
                             }
                             return NPCPlugin.get()
@@ -196,11 +304,14 @@ public final class HytaleRivals implements RivalWorld {
                                                         holder.putComponent(
                                                                 UUIDComponent.getComponentType(),
                                                                 new UUIDComponent(body));
-                                                        holder.putComponent(
-                                                                type,
-                                                                new Mark(rival.id()
-                                                                        .toString()));
-                                                        DisplayNameSupport.setDisplayName(holder, name);
+                                                        holder.putComponent(type, mark);
+                                                        if (mark.hunter()) {
+                                                            holder.ensureComponent(store.getRegistry()
+                                                                    .getNonSerializedComponentType());
+                                                        }
+                                                        if (name != null) {
+                                                            DisplayNameSupport.setDisplayName(holder, name);
+                                                        }
                                                     },
                                                     (npc, ref, into) -> goFor(ref, entity, into))
                                     != null;
@@ -316,7 +427,12 @@ public final class HytaleRivals implements RivalWorld {
             // Later, because a store cannot be changed while its systems run, and a blow is heard in one.
             store.getExternalData().getWorld().execute(() -> {
                 if (entity.isValid()) {
-                    store.removeEntity(entity, RemoveReason.REMOVE);
+                    Mark mark = store.getComponent(entity, type);
+                    if (mark == null
+                            || !mark.hunter()
+                            || store.getComponent(entity, DeathComponent.getComponentType()) == null) {
+                        store.removeEntity(entity, RemoveReason.REMOVE);
+                    }
                 }
             });
         } catch (RuntimeException e) {
@@ -328,6 +444,7 @@ public final class HytaleRivals implements RivalWorld {
     /** Says on a body which rival it is, so one left from an earlier visit is known when it loads. */
     private static final class Mark implements Component<EntityStore> {
 
+        static final String HUNTER = "hunter";
         static final BuilderCodec<Mark> CODEC = BuilderCodec.builder(Mark.class, Mark::new)
                 .append(
                         new KeyedCodec<>("Rival", Codec.STRING),
@@ -342,6 +459,10 @@ public final class HytaleRivals implements RivalWorld {
 
         Mark(String rival) {
             this.rival = rival;
+        }
+
+        boolean hunter() {
+            return HUNTER.equals(rival);
         }
 
         UUID id() {
@@ -376,11 +497,22 @@ public final class HytaleRivals implements RivalWorld {
                 @Nonnull CommandBuffer<EntityStore> commands) {
             Mark mark = commands.getComponent(ref, type);
             UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
-            if (mark != null && id != null && rivals.belongs(mark.id(), id.getUuid())) {
-                bodies.put(id.getUuid(), ref);
-            } else {
-                commands.tryRemoveEntity(ref, RemoveReason.REMOVE);
+            if (mark != null && id != null) {
+                UUID body = id.getUuid();
+                boolean belongs = mark.hunter()
+                        ? hunters.visit(body)
+                                .filter(visit ->
+                                        hunters.hunts(body, visit.player().value()))
+                                .isPresent()
+                        : rivals.belongs(mark.id(), body);
+                if (belongs && bodies.putIfAbsent(body, ref) == null) {
+                    return;
+                }
+                if (mark.hunter() && !belongs && !bodies.containsKey(body)) {
+                    hunters.removed(body);
+                }
             }
+            commands.tryRemoveEntity(ref, RemoveReason.REMOVE);
         }
 
         @Override
@@ -390,8 +522,13 @@ public final class HytaleRivals implements RivalWorld {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
             UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
-            if (id != null && bodies.remove(id.getUuid()) != null && reason == RemoveReason.REMOVE) {
-                rivals.removed(id.getUuid());
+            if (id != null && bodies.remove(id.getUuid(), ref)) {
+                Mark mark = store.getComponent(ref, type);
+                if (mark != null && mark.hunter()) {
+                    hunters.removed(id.getUuid());
+                } else if (reason == RemoveReason.REMOVE) {
+                    rivals.removed(id.getUuid());
+                }
             }
         }
     }
@@ -433,8 +570,16 @@ public final class HytaleRivals implements RivalWorld {
             boolean known = from != null && from.isValid();
             UUIDComponent id = chunk.getComponent(index, UUIDComponent.getComponentType());
             PlayerRef victim = chunk.getComponent(index, PlayerRef.getComponentType());
+            Ref<EntityStore> target = chunk.getReferenceTo(index);
+            Mark sourceMark = known ? store.getComponent(from, type) : null;
+            if (sourceMark != null
+                    && sourceMark.hunter()
+                    && !hunterMayStrike(uuid(from, store), from, target, victim, id, store)) {
+                damage.setCancelled(true);
+                return;
+            }
             if (victim != null) {
-                UUIDComponent hitter = known && store.getComponent(from, type) != null
+                UUIDComponent hitter = sourceMark != null && !sourceMark.hunter()
                         ? store.getComponent(from, UUIDComponent.getComponentType())
                         : null;
                 if (hitter != null) {
@@ -447,7 +592,20 @@ public final class HytaleRivals implements RivalWorld {
                 }
                 return;
             }
-            if (id == null || chunk.getComponent(index, type) == null) {
+            Mark mark = chunk.getComponent(index, type);
+            if (id == null || mark == null) {
+                return;
+            }
+            if (mark.hunter()) {
+                UUID attacker = known ? uuid(from, store) : null;
+                if (attacker != null && !target.equals(from)) {
+                    hunters.struck(id.getUuid(), attacker);
+                    store.getExternalData().getWorld().execute(() -> {
+                        if (target.isValid() && from.isValid() && hunters.hunts(id.getUuid(), attacker)) {
+                            goFor(target, from, store);
+                        }
+                    });
+                }
                 return;
             }
             EntityStatValue health =
@@ -474,6 +632,43 @@ public final class HytaleRivals implements RivalWorld {
         }
     }
 
+    private static UUID uuid(Ref<EntityStore> ref, Store<EntityStore> store) {
+        UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+        return id == null ? null : id.getUuid();
+    }
+
+    private boolean hunterMayStrike(
+            UUID hunter,
+            Ref<EntityStore> from,
+            Ref<EntityStore> target,
+            PlayerRef victim,
+            UUIDComponent id,
+            Store<EntityStore> store) {
+        UUID other = victim == null ? id == null ? null : id.getUuid() : victim.getUuid();
+        if (other == null || !hunters.hunts(hunter, other)) {
+            return false;
+        }
+        var visit = hunters.visit(hunter).orElse(null);
+        if (visit == null) {
+            return false;
+        }
+        PlayerRef pursued = Universe.get().getPlayer(visit.player().value());
+        Ref<EntityStore> pursuedBody = pursued == null ? null : pursued.getReference();
+        if (pursuedBody == null
+                || !pursuedBody.isValid()
+                || pursuedBody.getStore() != store
+                || store.getComponent(pursuedBody, DeathComponent.getComponentType()) != null) {
+            return false;
+        }
+        return hunters.mayStrike(
+                hunter,
+                other,
+                sheltered(visit.player(), pursuedBody, store)
+                        || sheltered(visit.player(), from, store)
+                        || sheltered(victim == null ? visit.player() : PlayerId.of(other), target, store),
+                frozen.test(visit.player().value()));
+    }
+
     private final class Attitudes extends StoreSystem<EntityStore> {
 
         // Before creature memory (50 after scripted overrides): a rivalry does not fade as a grudge does.
@@ -484,9 +679,21 @@ public final class HytaleRivals implements RivalWorld {
             store.getResource(Blackboard.getResourceType())
                     .getView(AttitudeView.class, 0)
                     .registerProvider(PRIORITY, (creature, role, target, accessor) -> {
-                        PlayerRef player = accessor.getComponent(creature, type) == null
-                                ? null
-                                : accessor.getComponent(target, PlayerRef.getComponentType());
+                        Mark mark = accessor.getComponent(creature, type);
+                        if (mark == null) {
+                            return null;
+                        }
+                        PlayerRef player = accessor.getComponent(target, PlayerRef.getComponentType());
+                        if (mark.hunter()) {
+                            UUIDComponent hunter = accessor.getComponent(creature, UUIDComponent.getComponentType());
+                            UUIDComponent other = player == null
+                                    ? accessor.getComponent(target, UUIDComponent.getComponentType())
+                                    : null;
+                            UUID candidate = player == null ? other == null ? null : other.getUuid() : player.getUuid();
+                            return hunter != null && candidate != null && hunters.hunts(hunter.getUuid(), candidate)
+                                    ? Attitude.HOSTILE
+                                    : Attitude.IGNORE;
+                        }
                         UUIDComponent id = player == null
                                 ? null
                                 : accessor.getComponent(creature, UUIDComponent.getComponentType());
@@ -520,6 +727,9 @@ public final class HytaleRivals implements RivalWorld {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands) {
             PlayerRef dead = store.getComponent(ref, PlayerRef.getComponentType());
+            if (dead != null) {
+                hunterLeft(PlayerId.of(dead.getUuid()));
+            }
             Damage death = component.getDeathInfo();
             if (dead == null || death == null || !(death.getSource() instanceof Damage.EntitySource source)) {
                 return;
@@ -542,6 +752,40 @@ public final class HytaleRivals implements RivalWorld {
                         .thenAccept(made -> made.ifPresent(rival -> takeOut(killer, store)));
             } catch (RuntimeException e) {
                 errors.accept("Could not make a rival of what killed " + dead.getUsername(), e);
+            }
+        }
+    }
+
+    private final class HunterDrops extends DeathSystems.OnDeathSystem {
+
+        @Nonnull
+        @Override
+        public Query<EntityStore> getQuery() {
+            return type;
+        }
+
+        @Override
+        public void onComponentAdded(
+                @Nonnull Ref<EntityStore> ref,
+                @Nonnull DeathComponent component,
+                @Nonnull Store<EntityStore> store,
+                @Nonnull CommandBuffer<EntityStore> commands) {
+            Mark mark = store.getComponent(ref, type);
+            Damage death = component.getDeathInfo();
+            if (mark == null
+                    || !mark.hunter()
+                    || death == null
+                    || !(death.getSource() instanceof Damage.EntitySource source)) {
+                return;
+            }
+            Ref<EntityStore> from = source.getRef();
+            if (from == null || !from.isValid()) {
+                return;
+            }
+            PlayerRef player = store.getComponent(from, PlayerRef.getComponentType());
+            UUID killer = player == null ? owner.apply(from, store) : player.getUuid();
+            if (killer != null && !hunterRewards.test(PlayerId.of(killer), uuid(ref, store))) {
+                component.setItemsLossMode(DeathConfig.ItemsLossMode.NONE);
             }
         }
     }

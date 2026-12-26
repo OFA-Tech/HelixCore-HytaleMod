@@ -56,7 +56,7 @@ public final class ProgressService implements ProgressApi {
     private final Clock clock;
     private final Entries<Routine> routines;
     private final Map<PlayerId, Routine.State> routineStates = new ConcurrentHashMap<>();
-    private final List<SignalListener> listeners = new CopyOnWriteArrayList<>();
+    private final List<ExperienceSignalListener> listeners = new CopyOnWriteArrayList<>();
     private volatile Teller teller = (player, signal, amount, details) -> {};
     private volatile BiConsumer<PlayerId, List<Action>> penalties = (player, actions) -> {};
     private volatile Function<PlayerId, Requirement.Facts> requirements = player -> Requirement.Facts.NONE;
@@ -76,6 +76,12 @@ public final class ProgressService implements ProgressApi {
     @FunctionalInterface
     public interface SignalListener {
         void heard(PlayerId player, String signal, int amount);
+    }
+
+    /** Hears the signal and whether it may award experience. */
+    @FunctionalInterface
+    public interface ExperienceSignalListener {
+        void heard(PlayerId player, String signal, int amount, boolean experience);
     }
 
     /** Passes a signal on, once everything here has counted it. */
@@ -140,6 +146,20 @@ public final class ProgressService implements ProgressApi {
      * @param listener called after every signal, on the thread that fired it
      */
     public void onSignal(SignalListener listener) {
+        listeners.add((player, signal, amount, experience) -> listener.heard(player, signal, amount));
+    }
+
+    /** @param listener hears only signals allowed to award experience */
+    public void onExperience(SignalListener listener) {
+        listeners.add((player, signal, amount, experience) -> {
+            if (experience) {
+                listener.heard(player, signal, amount);
+            }
+        });
+    }
+
+    /** @param listener hears every signal, including whether it can award experience */
+    public void onSignalWithExperience(ExperienceSignalListener listener) {
         listeners.add(listener);
     }
 
@@ -612,12 +632,22 @@ public final class ProgressService implements ProgressApi {
 
     /** Counts a signal, and then tells the code of other mods, with what more is known about it. */
     public void signal(PlayerId player, String signal, int amount, SignalService.Details details) {
-        count(player, signal, amount);
+        signal(player, signal, amount, details, true);
+    }
+
+    /** Fires a signal that may count for quests without awarding built-in experience. */
+    public void signal(PlayerId player, String signal, int amount, SignalService.Details details, boolean experience) {
+        count(player, signal, amount, experience);
         teller.tell(player, signal, amount, details);
     }
 
     /** Counts a signal without telling the code of other mods. */
     public void count(PlayerId player, String signal, int amount) {
+        count(player, signal, amount, true);
+    }
+
+    /** Counts a signal without telling other mods, preserving its eligibility for experience. */
+    public void count(PlayerId player, String signal, int amount, boolean experience) {
         synchronized (this) {
             Quest.State before = quests(player);
             Quest.State next = before;
@@ -630,7 +660,7 @@ public final class ProgressService implements ProgressApi {
         }
         // Outside the lock: a listener may wait for the player's world or call another service, and a thread
         // that signals meanwhile must not wait behind it.
-        listeners.forEach(listener -> listener.heard(player, signal, amount));
+        listeners.forEach(listener -> listener.heard(player, signal, amount, experience));
     }
 
     @Override

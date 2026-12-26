@@ -101,7 +101,7 @@ class ApiDocTest {
     private static Object stub(Class<?> type) {
         return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
             Class<?> result = method.getReturnType();
-            if (result.getName().endsWith("Api")) {
+            if (result.getName().endsWith("Api") || result == net.ofatech.controlcore.api.Setting.class) {
                 return stub(result);
             }
             if (result == boolean.class) {

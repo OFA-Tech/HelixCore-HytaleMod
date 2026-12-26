@@ -35,10 +35,13 @@ class CreatureOwnerWiringTest {
     }
 
     @Test
-    void mainTellsAdoptingWhichBodiesAreTownspeopleOrRivals() throws IOException {
+    void mainTellsAdoptingWhichBodiesAreTownspeopleRivalsOrHunters() throws IOException {
         String main = Files.readString(Path.of("src/main/java/net/ofatech/helixcore/Main.java"))
                 .replaceAll("\\s+", " ");
 
-        assertThat(main).contains("summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));");
+        assertThat(main)
+                .containsPattern(
+                        "summons\\.wild\\(\\s*adopted,\\s*body -> homes\\.isResident\\(body\\) \\|\\| rivals\\.isBody\\(body\\)"
+                                + " \\|\\| hunters\\.visit\\(body\\)\\.isPresent\\(\\)\\);");
     }
 }

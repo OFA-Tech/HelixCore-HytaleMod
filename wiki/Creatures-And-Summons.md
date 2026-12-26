@@ -74,6 +74,14 @@ memory.forget(playerId);                        // every creature, also those no
 Only creatures in the world can be read or changed; for others there is nothing to read and a change does nothing.
 `/hx-creatures-forget <player>` does the same as `forget`.
 
+## Hunters
+
+In areas whose pack lists hunters, players at least 10 levels above the area's highest level may draw one
+extra creature at their own level. It comes for that player, but can fight back against others who hit it.
+It won't come for a frozen player or attack at a protected spawn or in someone else's claim. Visits last up
+to four minutes, with at least 30 minutes between attempts by default. A killer below the area's hunter
+threshold gets no HelixCore kill XP or standard NPC death drops for it.
+
 ## Rivals
 
 A creature of a pack with a `rival` entry can become the rival of the player it beats and come back for them.
