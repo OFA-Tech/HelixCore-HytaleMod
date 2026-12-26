@@ -430,6 +430,9 @@ class FoundingTest {
         return port.cast(java.lang.reflect.Proxy.newProxyInstance(
                 port.getClassLoader(), new Class<?>[] {port}, (proxy, method, args) -> {
                     calls.add(port.getSimpleName() + "." + method.getName());
+                    if (method.getReturnType() == boolean.class) {
+                        return false;
+                    }
                     return method.getReturnType() == java.util.Optional.class ? java.util.Optional.empty() : null;
                 }));
     }
