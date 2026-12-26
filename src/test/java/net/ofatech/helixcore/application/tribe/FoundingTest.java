@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.tribe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
@@ -795,7 +796,7 @@ class FoundingTest {
         surveyBreaks = 10_000;
         founding.foundHere(WORLD, 10_000, 10, answers::add);
 
-        founding.attempt(WORLD);
+        assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
         founding.attempt(WORLD);
 
         assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
@@ -810,7 +811,7 @@ class FoundingTest {
         Founding founding = founding();
         crashSaving = true;
         founding.foundHere(WORLD, 10, 10, answers::add);
-        founding.attempt(WORLD);
+        assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
 
         assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
         assertThat(reserved).isEmpty();
@@ -828,7 +829,7 @@ class FoundingTest {
         settles = null;
 
         founding.foundHere(WORLD, waiting.x() + 5, waiting.z(), answers::add);
-        founding.attempt(WORLD);
+        assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
 
         assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
         assertThat(camps).isEmpty();
@@ -843,7 +844,7 @@ class FoundingTest {
             throw new IllegalStateException("gone");
         });
 
-        founding.attempt(WORLD);
+        assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
 
         assertThat(camps).hasSize(1);
         assertThat(logged).hasSize(1);
