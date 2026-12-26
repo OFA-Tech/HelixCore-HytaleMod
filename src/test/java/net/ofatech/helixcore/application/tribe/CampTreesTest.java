@@ -124,7 +124,7 @@ class CampTreesTest {
         // It grows again: the column is higher, so the old answer no longer holds.
         world.clear();
         assertThat(onPlots().orElseThrow()).isEmpty();
-        oak(7, 0);
+        oak(-7, 0);
         // Seen at once, not only when the answer is next renewed.
         assertThat(over(5, () -> trees.onPlots(camp)).orElseThrow()).hasSize(1);
     }
