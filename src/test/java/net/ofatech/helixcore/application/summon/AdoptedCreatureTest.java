@@ -2540,6 +2540,39 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void anHeirAtTheLimitStillGetsAnEndedGroupsCreaturesAndGainsNoMoreUntilAPlaceIsFree() {
+        Individual held = held();
+        Individual own = mine();
+        Individual dead = adopted(ANA);
+        summons.died(dead.body());
+        loaded.remove(dead.body());
+        now = now.plusSeconds(600);
+        Individual gift = adopted(BO);
+        assertThat(code(summons.offer(BO, gift.id(), to(ANA)))).isEmpty();
+        summons.give(ANA, "wolf");
+        perPlayer = 1;
+        essence.put(ANA, 50);
+        revival();
+
+        groups.disband(ANA, clan);
+        summons.keep();
+
+        assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
+        assertThat(code(summons.name(ANA, "wolf", "Rex"))).isEqualTo("Individual.Full");
+        assertThat(code(summons.adopt(boar(), ANA))).isEqualTo("Individual.Full");
+        assertThat(code(summons.accept(ANA, BO))).isEqualTo("Individual.Full");
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.Full");
+        assertThat(essence.get(ANA)).isEqualTo(50);
+        // Summoning does not ask about the limit.
+        assertThat(code(summons.call(ANA, "wolf"))).isEmpty();
+
+        assertThat(code(summons.release(ANA, own.id()))).isEmpty();
+        assertThat(code(summons.adopt(boar(), ANA))).isEqualTo("Individual.Full");
+        assertThat(code(summons.release(ANA, held.id()))).isEmpty();
+        assertThat(code(summons.adopt(boar(), ANA))).isEmpty();
+    }
+
+    @Test
     void anAdminOrAModRevivesAtOnceAndForNothing() {
         Individual one = adopted(ANA);
         summons.died(one.body());
