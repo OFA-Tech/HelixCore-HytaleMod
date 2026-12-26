@@ -4,6 +4,7 @@
 
 ### Added
 
+- An item an ability or shop gives to a player with a full bag now drops at their feet instead of vanishing.
 - A bestiary chapter in ControlCore's Guide. A creature's page opens when it hurts you, you use it or you defeat it,
   and more shows once you defeat it. `/hx-bestiary` opens it. About 30 vanilla creatures are listed, data packs and
   mods add more, and admins unlock or lock entries with `/hx-bestiary-grant` and `/hx-bestiary-reset`.

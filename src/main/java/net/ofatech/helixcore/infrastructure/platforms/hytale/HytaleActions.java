@@ -494,13 +494,15 @@ public final class HytaleActions implements ActionWorld {
                         == null) {
                     throw new IllegalArgumentException("The game has no item " + give.itemId());
                 }
-                com.hypixel.hytale.server.core.inventory.InventoryComponent.getCombined(
-                                commands,
-                                self,
-                                com.hypixel.hytale.server.core.inventory.InventoryComponent.HOTBAR_FIRST)
-                        .addItemStack(new com.hypixel.hytale.server.core.inventory.ItemStack(
+                var bag = com.hypixel.hytale.server.core.inventory.InventoryComponent.getCombined(
+                        commands, self, com.hypixel.hytale.server.core.inventory.InventoryComponent.HOTBAR_FIRST);
+                net.ofatech.helixcore.application.item.ItemRules.handOut(
+                        new com.hypixel.hytale.server.core.inventory.ItemStack(
                                 give.itemId(),
-                                net.ofatech.helixcore.application.action.ActionService.given(give.quantity())));
+                                net.ofatech.helixcore.application.action.ActionService.given(give.quantity())),
+                        stack -> bag.addItemStack(stack).getRemainder(),
+                        left -> com.hypixel.hytale.server.core.inventory.ItemStack.isEmpty(left),
+                        rest -> dropAtFeet(self, rest, commands));
             }
             case Action.EnterInstance enter -> {
                 if (!com.hypixel.hytale.builtin.instances.InstancesPlugin.doesInstanceAssetExist(enter.instanceId())) {
@@ -631,5 +633,26 @@ public final class HytaleActions implements ActionWorld {
                         entity.equals(self),
                         commands.getComponent(entity, EntityStatMap.getComponentType()) != null));
         return found;
+    }
+
+    /** Not the game's own drop: that one reads as the player dropping it, and another mod may refuse it. */
+    private static void dropAtFeet(
+            Ref<EntityStore> self,
+            com.hypixel.hytale.server.core.inventory.ItemStack stack,
+            CommandBuffer<EntityStore> commands) {
+        var drop = com.hypixel.hytale.server.core.modules.entity.item.ItemComponent.generateItemDrop(
+                commands,
+                stack,
+                new Vector3d(position(self, commands)),
+                com.hypixel.hytale.math.vector.Rotation3f.IDENTITY,
+                0,
+                0,
+                0);
+        if (drop != null) {
+            drop.getComponent(com.hypixel.hytale.server.core.modules.entity.item.ItemComponent.getComponentType())
+                    .setPickupDelay(
+                            com.hypixel.hytale.server.core.modules.entity.item.ItemComponent.PICKUP_DELAY_DROPPED);
+            commands.addEntity(drop, com.hypixel.hytale.component.AddReason.SPAWN);
+        }
     }
 }

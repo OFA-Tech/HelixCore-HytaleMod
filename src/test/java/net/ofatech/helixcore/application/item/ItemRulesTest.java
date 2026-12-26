@@ -11,6 +11,25 @@ import org.junit.jupiter.api.Test;
 
 class ItemRulesTest {
 
+    @org.junit.jupiter.api.Test
+    void whatABagHasNoRoomForIsDroppedOnceAndOnlyThat() {
+        for (int room : new int[] {0, 2, 5, 9}) {
+            var held = new java.util.concurrent.atomic.AtomicInteger();
+            var dropped = new java.util.ArrayList<Integer>();
+            ItemRules.handOut(
+                    5,
+                    count -> {
+                        held.addAndGet(Math.min(room, count));
+                        return count - Math.min(room, count);
+                    },
+                    rest -> rest == 0,
+                    dropped::add);
+            org.assertj.core.api.Assertions.assertThat(held.get()).isEqualTo(Math.min(room, 5));
+            org.assertj.core.api.Assertions.assertThat(dropped)
+                    .isEqualTo(room < 5 ? java.util.List.of(5 - room) : java.util.List.of());
+        }
+    }
+
     private static class Bag implements ItemRules.Slots {
         final List<ItemCost> slots = new ArrayList<>(List.of(new ItemCost("Wood", 3), new ItemCost("Stone", 5)));
         int stuck = -1;

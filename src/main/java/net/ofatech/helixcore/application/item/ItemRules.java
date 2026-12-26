@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 
 /** How items are counted, taken and aged, apart from the game's containers. */
@@ -24,6 +26,14 @@ public final class ItemRules {
     }
 
     private ItemRules() {}
+
+    /** Puts a stack away and drops what {@code store} hands back as not fitting, so none of it is lost. */
+    public static <S> void handOut(S stack, UnaryOperator<S> store, Predicate<S> empty, Consumer<S> drop) {
+        S rest = store.apply(stack);
+        if (!empty.test(rest)) {
+            drop.accept(rest);
+        }
+    }
 
     public static int count(Slots slots, String itemId) {
         int found = 0;
