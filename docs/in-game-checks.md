@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (67)
+## One person, in one go (68)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -62,6 +62,7 @@ All of this is built and none of it has been seen in a game.
 | A creature's killing blow on a player names the creature as its source, also with an arrow or a spell | Switch rivals on, use a kind with chance 1, and die to it at level 5 or higher, once in melee and once from afar | `HytaleRivals.Deaths`: read the shooter from the projectile |
 | Bosses are named in an installed encounter's file, or have "boss" in their role's name or folder; tamed animals have "tamed" there. Hytale has no mark for either | Compare the list of roles with the bosses and tamed animals in the game | `Killer.of`: add the missing names, or let a pack mark a role |
 | A dungeon world has an instance configuration, so no rival is made there | Die in a dungeon to a kind with chance 1 | `HytaleRivals.killer`: go by the world's name |
+| A rival does not come while its player is dead | Get the warning that a rival is coming, die, and stay on the death screen past the time it was due: no body appears, not at your corpse either | `HytaleRivals.reachable`: ask the game whether the player is dead some other way |
 | A rival finds a place 24 to 40 blocks away, shows its name and walks to its player | Let one arrive in open land, in a cave and in a town | `HytaleRivals.appear`: 12 to 16 blocks |
 | The Rivals tab, the All rivals tab and the four rival commands work | With rivals on, open both tabs, send a rival, switch "Rivals may hunt me" off while it is out, and end it | `HubTabs.rivals`, `RivalCommands` |
 | A scar shows as another entry of one of the model's random attachment sets | Give a kind a scar with a `slot` and `attachment` its model has, let the rival escape from that damage and return | `HytaleRivals.scarred`: leave the look alone, the title still tells |
