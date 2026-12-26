@@ -3,6 +3,9 @@ package net.ofatech.helixcore.application.action;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
+import java.util.UUID;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /** The numbers of ropes, flight and telekinesis; speeds are blocks per second. */
 public final class MovementRules {
@@ -19,6 +22,24 @@ public final class MovementRules {
     private static final long IMPACT_WINDOW_MILLIS = 3000;
 
     private MovementRules() {}
+
+    /**
+     * Whether a push, a rope or a hold may move this body.
+     *
+     * @param player the body's player; {@code null} for a creature
+     */
+    public static boolean movable(UUID player, Predicate<UUID> frozen) {
+        return player == null || !frozen.test(player);
+    }
+
+    /**
+     * Whether telekinesis takes what the player looks at.
+     *
+     * @param other the target's player; {@code null} for a creature
+     */
+    public static boolean grabs(boolean found, boolean self, UUID holder, UUID other, BiPredicate<UUID, UUID> spared) {
+        return found && !self && (other == null || !spared.test(holder, other));
+    }
 
     public static boolean hardLanding(double fallSpeed, double landingRadius) {
         return fallSpeed >= HARD_LANDING && landingRadius > 0;

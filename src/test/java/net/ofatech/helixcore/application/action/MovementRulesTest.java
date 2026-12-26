@@ -3,9 +3,32 @@ package net.ofatech.helixcore.application.action;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
+import java.util.UUID;
+import java.util.function.BiPredicate;
 import org.junit.jupiter.api.Test;
 
 class MovementRulesTest {
+
+    @Test
+    void aFrozenPlayerIsNotMovedButACreatureAndAFreePlayerAre() {
+        UUID ana = UUID.randomUUID();
+        assertThat(MovementRules.movable(ana, ana::equals)).isFalse();
+        assertThat(MovementRules.movable(UUID.randomUUID(), ana::equals)).isTrue();
+        assertThat(MovementRules.movable(null, player -> true)).isTrue();
+    }
+
+    @Test
+    void aGrabNeedsSomebodyElseWhoIsNotSpared() {
+        UUID ana = UUID.randomUUID();
+        UUID bo = UUID.randomUUID();
+        BiPredicate<UUID, UUID> spared = (holder, target) -> holder.equals(ana) && target.equals(bo);
+
+        assertThat(MovementRules.grabs(true, false, ana, null, spared)).isTrue();
+        assertThat(MovementRules.grabs(true, false, bo, ana, spared)).isTrue();
+        assertThat(MovementRules.grabs(true, false, ana, bo, spared)).isFalse();
+        assertThat(MovementRules.grabs(true, true, ana, null, spared)).isFalse();
+        assertThat(MovementRules.grabs(false, false, ana, null, spared)).isFalse();
+    }
 
     @Test
     void landingAndBreakingNeedSpeed() {

@@ -158,10 +158,12 @@ public final class HytaleMovement implements MovementApi {
                     PlayerRef other = target == null || !target.isValid()
                             ? null
                             : store.getComponent(target, PlayerRef.getComponentType());
-                    if (target == null
-                            || !target.isValid()
-                            || target.equals(entity)
-                            || (other != null && spared.test(player.value(), other.getUuid()))) {
+                    if (!MovementRules.grabs(
+                            target != null && target.isValid(),
+                            target != null && target.equals(entity),
+                            player.value(),
+                            other == null ? null : other.getUuid(),
+                            spared)) {
                         held.remove(player.value());
                         return false;
                     }
@@ -371,7 +373,7 @@ public final class HytaleMovement implements MovementApi {
                 return;
             }
             try {
-                if (rope != null && !frozen.test(player.getUuid())) {
+                if (rope != null && MovementRules.movable(player.getUuid(), frozen)) {
                     hold(rope, transform, velocity);
                 }
                 if (flight != null) {
@@ -403,7 +405,7 @@ public final class HytaleMovement implements MovementApi {
                     return;
                 }
                 PlayerRef lifted = commands.getComponent(target, PlayerRef.getComponentType());
-                if (lifted != null && frozen.test(lifted.getUuid())) {
+                if (lifted != null && !MovementRules.movable(lifted.getUuid(), frozen)) {
                     held.remove(player.getUuid());
                     return;
                 }

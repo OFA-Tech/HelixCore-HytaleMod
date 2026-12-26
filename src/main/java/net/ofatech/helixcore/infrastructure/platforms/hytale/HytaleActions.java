@@ -326,7 +326,7 @@ public final class HytaleActions implements ActionWorld {
                     Vector3d away = new Vector3d(position(target, commands)).sub(from);
                     UUID pushed = playerId(target, commands);
                     if (velocity != null
-                            && (pushed == null || !frozen.test(pushed))
+                            && net.ofatech.helixcore.application.action.MovementRules.movable(pushed, frozen)
                             && net.ofatech.helixcore.application.action.ActionService.pushes(away.length())) {
                         velocity.addInstruction(away.normalize(push.speed()), null, ChangeVelocityType.Add);
                     }
