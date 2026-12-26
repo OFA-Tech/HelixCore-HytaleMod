@@ -485,4 +485,13 @@ class ActionServiceTest {
         org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, false))
                 .isFalse();
     }
+
+    @Test
+    void theTrainActionOpensItsDrill() {
+        actions.onTraining((player, drill) -> calls.add("train " + drill));
+
+        actions.run(ANA, List.of(new Action.Train("demo:run")));
+
+        assertThat(calls).containsExactly("train demo:run");
+    }
 }

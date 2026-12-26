@@ -90,4 +90,26 @@ class TrainingServiceTest {
     void aDrillNobodyRegisteredIsRefused() {
         assertThat(training.open(ANA, "my:none")).isFalse();
     }
+
+    @Test
+    void anOpenedDrillReachesThePlayerAndPaysWhenItsPlayEnds() {
+        var shown = new ArrayList<net.ofatech.helixcore.application.hud.DrillSession>();
+        training.onOpen((player, session) -> shown.add(session));
+        training.register(
+                "my", 0, new Drill("my:keys", "Keys", Drill.Kind.SEQUENCE, 1, 2, Duration.ofMinutes(1), "chi", 2));
+
+        assertThat(training.open(ANA, "my:keys")).isTrue();
+        var session = shown.getFirst();
+        while (!session.view().over()) {
+            String glyph = session.view().track().stream()
+                    .filter(net.ofatech.helixcore.application.hud.DrillSession.Cell::marker)
+                    .findFirst()
+                    .orElseThrow()
+                    .glyph();
+            session.act("key|" + (Integer.parseInt(glyph) - 1));
+        }
+
+        assertThat(signals).containsExactly("training 2", "training:my:keys 2");
+        assertThat(energies.summary(ANA)).isEqualTo("Chi 4/100");
+    }
 }
