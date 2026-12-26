@@ -443,6 +443,7 @@ class GeneticsServiceTest {
         genetics.assign(ANA, "demo:open", Map.of("demo:vampirism", "vampire"));
         Genome before = genetics.of(ANA).genome();
 
+        assertThat(genetics.reroll(ANA, "demo:vampirism").isSuccess()).isFalse();
         assertThat(genetics.reroll(ANA, "demo:vampirism").error().code()).isEqualTo("Genetics.NotRolled");
         assertThat(genetics.of(ANA).genome()).isEqualTo(before);
     }
