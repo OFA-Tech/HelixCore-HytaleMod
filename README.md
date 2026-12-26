@@ -40,6 +40,9 @@ sensible order.
 | NPCs with powers | A creature template gives every NPC of a role a level, traits, abilities and tactics for using them in a fight |
 | Reactions | Actions that run when a signal fires: quest rewards, death penalties, loot |
 | Summons | Creatures a player captures from kills or is given, owns, and calls to their side |
+| Named and adopted creatures | Summons that keep their name, and creatures of the world made someone's: a player's or a group's |
+| Personal rivals | A creature that beats a player gets a name, comes back and grows stronger; off until an admin switches it on |
+| Tribes | Camps in new land that cut trees, replant and build huts, with ranks; packs and mods can add kinds |
 | Progress | Skill trees bought with skill points; quests counted by signals |
 | Kits | Grappling hook (pull or swing), powered flight (block breaking, hard landings), passing genes to who you look at |
 | Factions, wars and contracts | Groups that can go to war join into factions, declare wars and sign contracts such as non-aggression |
