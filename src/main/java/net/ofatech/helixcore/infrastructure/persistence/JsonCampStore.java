@@ -9,8 +9,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +24,11 @@ import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.ports.CampStore;
 
-/** One file per camp, {@code tribes/<id>.json}. A file that cannot be read, or is newer, is never written or deleted. */
+/**
+ * One file per camp, {@code tribes/<id>.json}. A file that cannot be read, or is newer, is never written or deleted.
+ *
+ * <p>The files are read once; from then on this is the one list of camps, changed by what is saved and deleted here.
+ */
 public final class JsonCampStore implements CampStore {
 
     public static final SaveFormat FORMAT = SaveFormat.version(1);
@@ -51,6 +55,8 @@ public final class JsonCampStore implements CampStore {
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Set<UUID> broken = new HashSet<>();
+    // Null until the files have been listed.
+    private Map<UUID, Camp> camps;
 
     public JsonCampStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
         this.files = files;
@@ -60,10 +66,18 @@ public final class JsonCampStore implements CampStore {
 
     @Override
     public synchronized List<Camp> load() {
+        if (camps == null) {
+            read();
+        }
+        return camps == null ? List.of() : List.copyOf(camps.values());
+    }
+
+    private void read() {
         broken.clear();
-        List<Camp> read = new ArrayList<>();
+        Map<UUID, Camp> read = new LinkedHashMap<>();
         if (!Files.isDirectory(folder)) {
-            return read;
+            camps = read;
+            return;
         }
         try (Stream<Path> found = Files.list(folder)) {
             found.forEach(file -> {
@@ -81,13 +95,14 @@ public final class JsonCampStore implements CampStore {
                 if (camp == null) {
                     broken.add(id);
                 } else {
-                    read.add(camp);
+                    read.put(id, camp);
                 }
             });
         } catch (IOException e) {
             errors.accept("Could not list the camps in " + folder, e);
+            return;
         }
-        return read;
+        camps = read;
     }
 
     private Camp read(UUID id) {
@@ -103,18 +118,26 @@ public final class JsonCampStore implements CampStore {
 
     @Override
     public synchronized boolean save(Camp camp) {
-        return !broken.contains(camp.id())
-                && SavedJson.write(save(camp.id()), GSON.toJson(camp), "a camp", file(camp.id()), errors);
+        load();
+        if (camps == null
+                || broken.contains(camp.id())
+                || !SavedJson.write(save(camp.id()), GSON.toJson(camp), "a camp", file(camp.id()), errors)) {
+            return false;
+        }
+        camps.put(camp.id(), camp);
+        return true;
     }
 
     @Override
     public synchronized boolean delete(UUID id) {
-        if (broken.contains(id)) {
+        load();
+        if (camps == null || broken.contains(id)) {
             return false;
         }
         try {
             Files.deleteIfExists(file(id));
             saves.remove(id);
+            camps.remove(id);
             return true;
         } catch (IOException e) {
             errors.accept("Could not delete " + file(id), e);

@@ -3,12 +3,16 @@ package net.ofatech.helixcore.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -100,5 +104,57 @@ class JsonCampStoreTest {
         assertThat(store.delete(camp.id())).isTrue();
         saves.restart();
         assertThat(store().load()).isEmpty();
+    }
+
+    @Test
+    void theCampsAreReadFromDiskOnceAndThenFollowSavesAndDeletes() throws IOException {
+        Camp first = camp();
+        Camp second = camp();
+        JsonCampStore before = store();
+        before.save(first);
+        before.save(second);
+        Files.writeString(folder.resolve(UUID.randomUUID() + ".json"), "{\"id\":");
+        saves.restart();
+        var reads = new AtomicInteger();
+        List<String> reported = new ArrayList<>();
+        var store = new JsonCampStore(
+                file -> counting(saves.file(file, JsonCampStore.FORMAT), reads),
+                folder,
+                (message, error) -> reported.add(message));
+
+        for (int tick = 0; tick < 100; tick++) {
+            assertThat(store.load()).containsExactlyInAnyOrder(first, second);
+        }
+        assertThat(reads).hasValue(3);
+        assertThat(reported).hasSize(1);
+
+        Camp third = camp();
+        Camp changed = first.in(Camp.State.RUNNING);
+        assertThat(store.save(third)).isTrue();
+        assertThat(store.save(changed)).isTrue();
+        assertThat(store.delete(second.id())).isTrue();
+        assertThat(store.load()).containsExactlyInAnyOrder(changed, third);
+        // The new camp's file was never read.
+        assertThat(reads).hasValue(3);
+    }
+
+    @Test
+    void aDamagedFileIsNotWrittenOverByASaveThatComesBeforeTheFirstLoad() throws IOException {
+        UUID id = UUID.randomUUID();
+        Files.writeString(folder.resolve(id + ".json"), "{\"id\":");
+
+        assertThat(store().save(Camp.founded(id, "trork", "trork", camp().centre())))
+                .isFalse();
+        assertThat(store().delete(id)).isFalse();
+    }
+
+    private static Save counting(Save save, AtomicInteger reads) {
+        return (Save) Proxy.newProxyInstance(
+                Save.class.getClassLoader(), new Class<?>[] {Save.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("read")) {
+                        reads.incrementAndGet();
+                    }
+                    return method.invoke(save, args);
+                });
     }
 }
