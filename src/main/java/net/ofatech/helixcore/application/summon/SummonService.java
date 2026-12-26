@@ -95,6 +95,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     // release. Taken before this monitor, never with it held.
     private final Object files = new Object();
     private final Map<UUID, UUID> bodyRecords = new HashMap<>();
+    // The camp members among them, by body: read without the monitor, since every hit on the server asks.
+    private final Map<UUID, Settlers.Of> members = new ConcurrentHashMap<>();
     // Records that learnt something their file does not have, and when each was last written for that.
     private final java.util.Set<UUID> unwritten = new java.util.LinkedHashSet<>();
     private final Map<UUID, Instant> written = new HashMap<>();
@@ -813,6 +815,12 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         records.put(next.id(), next);
         if (next.body() != null) {
             bodyRecords.put(next.body(), next.id());
+            if (next.camp() != null) {
+                members.put(next.body(), new Settlers.Of(next.camp(), next.id()));
+            }
+        }
+        if (old != null && old.body() != null && !old.body().equals(next.body())) {
+            members.remove(old.body());
         }
     }
 
@@ -1419,11 +1427,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     @Override
-    public synchronized Optional<Settlers.Of> member(UUID body) {
-        Individual found = records.get(bodyRecords.get(body));
-        return found == null || found.camp() == null
-                ? Optional.empty()
-                : Optional.of(new Settlers.Of(found.camp(), found.id()));
+    public Optional<Settlers.Of> member(UUID body) {
+        return Optional.ofNullable(members.get(body));
     }
 
     @Override
@@ -1493,6 +1498,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         Individual gone = records.remove(id);
         if (gone != null) {
             bodyRecords.remove(gone.body());
+            if (gone.body() != null) {
+                members.remove(gone.body());
+            }
         }
         unwritten.remove(id);
         written.remove(id);

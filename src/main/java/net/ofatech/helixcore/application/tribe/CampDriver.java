@@ -101,7 +101,7 @@ public final class CampDriver {
      * @param hurtPlayer whether the one hurt is a player
      */
     public void struck(UUID attacker, UUID hurt, boolean hurtPlayer) {
-        // Almost every hit has no camp member in it: two look-ups, and no lock.
+        // Almost every hit has no camp member in it: two look-ups that take no lock.
         Settlers.Of victim = settlers.member(hurt).orElse(null);
         Settlers.Of by = settlers.member(attacker).orElse(null);
         if (victim == null && by == null

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
@@ -374,6 +376,28 @@ class AdoptedCreatureTest {
                 .as("nobody answers for a camp member")
                 .isFalse();
         assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void onlyACampMembersBodyIsAMemberAndOnlyWhileItHasARecord() {
+        Individual pet = adopted(ANA);
+        assertThat(summons.member(pet.body())).as("an adopted creature").isEmpty();
+
+        UUID id = embodied();
+        UUID body = bodyOf(id);
+        assertThat(summons.delete(List.of(id))).isTrue();
+        assertThat(summons.member(body)).as("deleted").isEmpty();
+    }
+
+    // Asked for every hit on the server, from every world's thread.
+    @Test
+    void askingWhetherABodyIsAMemberTakesNoLock() {
+        UUID id = embodied();
+        UUID body = bodyOf(id);
+        synchronized (summons) {
+            assertThat(CompletableFuture.supplyAsync(() -> summons.member(body)))
+                    .succeedsWithin(Duration.ofSeconds(5));
+        }
     }
 
     @Test
