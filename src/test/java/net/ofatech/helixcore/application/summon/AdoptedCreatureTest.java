@@ -427,6 +427,20 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aMemberWhoLosesTheRankNoLongerOrdersTheGroupsCreature() {
+        Individual held = held();
+        follows(BO, held);
+        summons.keep();
+        assertThat(summons.stances().ordered()).as("while they hold the rank").hasSize(1);
+
+        assertThat(groups.promote(ANA, clan, BO, false).isSuccess()).isTrue();
+        summons.keep();
+
+        assertThat(groups.find(clan).orElseThrow().members()).contains(BO.value());
+        assertThat(summons.stances().ordered()).isEmpty();
+    }
+
+    @Test
     void anAdoptionThatFailsOrThrowsGivesItsHeldPlaceBack() {
         perPlayer = 1;
         server = 1;
