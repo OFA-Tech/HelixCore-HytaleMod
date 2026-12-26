@@ -752,4 +752,14 @@ class FoundingTest {
         assertThat(forgotten).containsExactly(10);
         assertThat(camps).isEmpty();
     }
+
+    @Test
+    void theAdminsLookGoesBeforeTheWaitingCells() {
+        Founding founding = generated();
+        founding.foundHere(WORLD, 10, 10, answers::add);
+
+        founding.attempt(WORLD);
+
+        assertThat(surveyed.getFirst()).isEqualTo(10);
+    }
 }
