@@ -153,6 +153,24 @@ class WheelSessionTest {
     }
 
     @Test
+    void theModeButtonSwitchesThePowerBeingShown() {
+        abilities.register(new Ability("blood:claw", Activation.PRESS) {
+            @Override
+            public List<String> modes() {
+                return List.of("Single", "Chain");
+            }
+        });
+        abilities.grant(ANA, "blood:claw");
+        assertThat(wheel.act("see:blood:claw").detail().mode()).isEqualTo("Single");
+
+        View next = wheel.act("mode:blood:claw");
+
+        assertThat(next.detail().mode()).isEqualTo("Chain");
+        assertThat(next.info()).isEqualTo("Claw is now in the mode Chain.");
+        assertThat(wheel.act("mode:blood:bite").info()).isEqualTo("Bite has only one mode.");
+    }
+
+    @Test
     void anEmptyWheelSaysSo() {
         View view = new WheelSession(PlayerId.of(UUID.randomUUID()), abilities, Clock.systemUTC()).view();
 

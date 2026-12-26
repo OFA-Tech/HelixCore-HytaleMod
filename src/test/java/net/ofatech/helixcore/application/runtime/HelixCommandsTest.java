@@ -48,6 +48,7 @@ class HelixCommandsTest {
 
     private final Map<String, BiFunction<PlayerId, List<String>, String>> handlers = new HashMap<>();
     private final Map<String, String> permissions = new HashMap<>();
+    private AbilityService abilities;
 
     private static <T> StateStore<T> memory(T empty) {
         Map<PlayerId, T> saved = new HashMap<>();
@@ -89,7 +90,7 @@ class HelixCommandsTest {
                 (player, resource) -> powersLater[0].deniedEnergies(player).contains(resource),
                 Clock.systemUTC());
         StateStore<PlayerAbilities> abilityState = memory(PlayerAbilities.EMPTY);
-        AbilityService abilities = new AbilityService(
+        abilities = new AbilityService(
                 TestTables.fresh(),
                 new AbilityStore() {
                     @Override
@@ -173,6 +174,25 @@ class HelixCommandsTest {
                     handlers.put(name, handler);
                     permissions.put(name, permission);
                 });
+    }
+
+    @Test
+    void theModeCommandGoesRoundTheModesOfAnOwnedAbility() {
+        abilities.register(new Ability("demo:bolt", Activation.PRESS) {
+            @Override
+            public List<String> modes() {
+                return List.of("Single", "Chain");
+            }
+        });
+        abilities.register(new Ability("demo:jab", Activation.PRESS) {});
+        assertThat(run("hx-mode", "demo:bolt")).as("not owned yet").isEqualTo("You do not have the ability demo:bolt.");
+
+        run("hx-grant", "demo:bolt");
+        run("hx-grant", "demo:jab");
+
+        assertThat(run("hx-mode", "demo:bolt")).isEqualTo("demo:bolt is now in the mode Chain");
+        assertThat(run("hx-mode", "demo:bolt")).isEqualTo("demo:bolt is now in the mode Single");
+        assertThat(run("hx-mode", "demo:jab")).isEqualTo("Jab has only one mode.");
     }
 
     @Test
