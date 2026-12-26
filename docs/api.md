@@ -17,13 +17,13 @@ call for radiation.
 ```kotlin
 dependencies {
     compileOnly("net.ofatech:helixcore:0.1.0")
-    compileOnly("net.ofatech:controlcore:0.28.0")
+    compileOnly("net.ofatech:controlcore:0.29.0")
     vineImplementation("net.ofatech:helixcore:0.1.0")     // loads it in your dev server
-    vineImplementation("net.ofatech:controlcore:0.28.0")
+    vineImplementation("net.ofatech:controlcore:0.29.0")
 }
 ```
 
-Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.28.0` in `Dependencies`. HelixCore publishes its API
+Manifest: `OFATech:HelixCore=*` and `OFATech:ControlCore=>=0.29.0` in `Dependencies`. HelixCore publishes its API
 during its own `setup()`; use it from yours:
 
 ```java
@@ -623,7 +623,10 @@ api.bestiary()
                         List.of()));
 ```
 
-The id is `mod:key` of at most 48 characters, an entry has at most 40 parts and there are at most 500 entries; past a
+Players read the entries in the Bestiary chapter of ControlCore's Guide, which shows nothing of an entry they have not
+met. Do not register HelixCore's entries with the Guide yourself.
+
+The id is `mod:key` of at most 48 characters (letters, digits, `_` and `-`; the key may also have dots), an entry has at most 40 parts and there are at most 500 entries; past a
 limit `register` throws `IllegalArgumentException`. A role counts for one entry: another mod's wins over HelixCore's.
 
 `entries()` lists them, `of(player)` says what a player knows, `mark` and `reset` change it (also for an offline

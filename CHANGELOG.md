@@ -4,6 +4,10 @@
 
 ### Added
 
+- A bestiary chapter in ControlCore's Guide. A creature's page opens when it hurts you, you use it or you defeat it,
+  and more shows once you defeat it. `/hx-bestiary` opens it. About 30 vanilla creatures are listed, data packs and
+  mods add more, and admins unlock or lock entries with `/hx-bestiary-grant` and `/hx-bestiary-reset`.
+
 - An admin can let radiation change a gene (off by default), for genes whose author allows it (`radiation` in a
   data pack), with `/hx-gene-restore` as the cure. It needs ScienceCore: its radiation sickness sets it off, medicine or an
   admin's clear prevents it, and ScienceCore's dose screen shows the warning.
@@ -110,9 +114,9 @@
 - Rivals are saved in the background, so hitting or healing near one no longer waits for the disk. A rival that dies is paid out once its end is saved.
 - A mode can no longer be changed from the session of a player who has just left.
 - Evolving a weapon checks again that the skill node it needs is still owned.
-- HelixCore needs ControlCore 0.28.0 (not released yet) or later, so a late second disconnect no longer drops what
+- HelixCore needs ControlCore 0.29.0 (not released yet) or later, so a late second disconnect no longer drops what
   a player who rejoined has. With an older ControlCore the server starts without HelixCore, and its log says that
-  the dependency `OFATech:ControlCore` does not satisfy `>=0.28.0`.
+  the dependency `OFATech:ControlCore` does not satisfy `>=0.29.0`.
 - A rival appears, and the creature that became one is taken away, only once the rival is saved. While it cannot be
   saved, neither happens and the player is told.
 - A player who gets no reward for a rival beaten for good, because they had a rival reward less than 20 hours ago, is

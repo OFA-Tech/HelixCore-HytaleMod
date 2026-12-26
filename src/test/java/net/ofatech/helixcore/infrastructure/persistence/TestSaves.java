@@ -22,6 +22,7 @@ public final class TestSaves {
     final List<PlayerId> refused = new ArrayList<>();
 
     private final Map<PlayerId, Map<String, String>> values = new HashMap<>();
+    private PlayerData data;
     private SavesService saves = start();
 
     /** Forgets everything but what was saved, as a server restart does. */
@@ -32,6 +33,14 @@ public final class TestSaves {
     public PlayerValues players() {
         return new PlayerValues(
                 (player, key) -> saves.player(player, "helixcore", key, SavedJson.FORMAT), refused::add);
+    }
+
+    public SavesService service() {
+        return saves;
+    }
+
+    public PlayerData data() {
+        return data;
     }
 
     Save file(Path file, SaveFormat format) {
@@ -77,7 +86,7 @@ public final class TestSaves {
             @Override
             public void error(String message, Throwable cause) {}
         };
-        PlayerData data = new PlayerData() {
+        data = new PlayerData() {
             @Override
             public Optional<String> get(PlayerId player, String key) {
                 return Optional.ofNullable(of(player).get(key));

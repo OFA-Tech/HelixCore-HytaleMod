@@ -11,7 +11,7 @@
 
 **HelixCore** is a framework that lets other mods, or plain JSON data packs, give players powers, abilities, combos, genetics, skill trees and quests.
 
-> **In development.** HelixCore builds and starts on Hytale 0.8.3, but it has not been played through yet. Expect bugs and changes. It needs [ControlCore](https://www.curseforge.com/hytale/mods/control-core) 0.28.0 or newer (not released yet).
+> **In development.** HelixCore builds and starts on Hytale 0.8.3, but it has not been played through yet. Expect bugs and changes. It needs [ControlCore](https://www.curseforge.com/hytale/mods/control-core) 0.29.0 or newer (not released yet).
 
 HelixCore ships **no content of its own**: you will see little until a content mod or a data pack is loaded.
 

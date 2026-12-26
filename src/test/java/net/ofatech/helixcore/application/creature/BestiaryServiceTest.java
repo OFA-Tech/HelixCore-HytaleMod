@@ -61,6 +61,15 @@ class BestiaryServiceTest {
     }
 
     @Test
+    void anIdTheGuideCouldNotTakeOrTellApartIsRefused() {
+        for (String id : List.of("mo.d:cow", "mod:co/w", "mod:vaca-é")) {
+            assertThatThrownBy(() -> bestiary.register("mod", 0, entry(id, "Cow")))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        bestiary.register("mod", 0, entry("My_Mod:Cow.d-1", "Cow"));
+    }
+
+    @Test
     void meetingThenDefeatingNeverGoesBackAndSignalsEachStepOnce() {
         bestiary.register("mod", 0, entry("mod:cow", "Cow", "Cow_Calf"));
 

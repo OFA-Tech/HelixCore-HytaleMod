@@ -20,6 +20,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-construct-delete <name>` | Deletes one of your saved constructs. Use it twice within 30 seconds |
 | `/hx-wheel` | Opens the wheel of all your powers |
 | `/hx-hub` | Opens your character page: level, skills, quests, shop, group and summons |
+| `/hx-bestiary [--entry=id]` | Opens the bestiary in the Guide at an entry; without one, says where to find it |
 | `/hx-status` | Shows your species, traits and energies |
 | `/hx-spell <element> <shape> <strength>` | Composes your own spell from parts you have learnt |
 | `/hx-spell-parts` | Lists the spell parts you have learnt |

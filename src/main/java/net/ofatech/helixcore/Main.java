@@ -216,7 +216,7 @@ import net.ofatech.helixcore.infrastructure.platforms.multiversaltale.Multiversa
 /** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
 public final class Main extends JavaPlugin {
 
-    private static final String CONTROLCORE_API = "2.13.0";
+    private static final String CONTROLCORE_API = "2.16.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
     private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
@@ -419,7 +419,7 @@ public final class Main extends JavaPlugin {
             getLogger()
                     .at(Level.SEVERE)
                     .log("HelixCore is off: it needs ControlCore API " + CONTROLCORE_API
-                            + " (ControlCore 0.28.0 or later), this server has " + controlCore.apiVersion() + ".");
+                            + " (ControlCore 0.29.0 or later), this server has " + controlCore.apiVersion() + ".");
             return;
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
@@ -665,6 +665,8 @@ public final class Main extends JavaPlugin {
                 errors);
         net.ofatech.helixcore.application.creature.BestiaryBuiltIns.register(bestiary);
         bestiaryAtStop = bestiary;
+        var bestiaryGuide = new net.ofatech.helixcore.application.creature.ControlCoreBestiaryGuide(
+                controlCore.guide(), bestiary, errors);
         ProgressService progress = new ProgressService(
                 tables,
                 new JsonStateStore<>(data, "skills", SkillTree.State.class, SkillTree.State.EMPTY),
@@ -1539,6 +1541,7 @@ public final class Main extends JavaPlugin {
 
         // Sources keep their own state and give it again when the player comes back.
         controlCore.events().subscribe(PlayerJoined.class, joined -> {
+            bestiaryGuide.joined(joined.player().id());
             forms.joined(joined.player().id());
             genetics.load(joined.player().id());
             progress.load(joined.player().id());
@@ -2093,6 +2096,13 @@ public final class Main extends JavaPlugin {
                                             .with("name", claimed.value().name()))
                             : Refusals.said(player, claimed.error());
                 });
+        register(new HxCommand(
+                "hx-bestiary",
+                "Opens the bestiary in the Guide, at an entry if you name one",
+                null,
+                java.util.List.of(),
+                java.util.List.of("entry"),
+                (player, args) -> bestiaryGuide.open(player, args.get(0))));
         command(
                 "hx-bestiary-grant",
                 "Unlocks a bestiary entry, or all of them, for a player",
@@ -3132,6 +3142,8 @@ public final class Main extends JavaPlugin {
                 1,
                 1,
                 java.util.concurrent.TimeUnit.SECONDS);
+        fast.scheduleAtFixedRate(
+                guarded("bestiary guide", bestiaryGuide::refresh), 1, 1, java.util.concurrent.TimeUnit.SECONDS);
         command(
                 "hx-track",
                 "Keeps a quest or a contract of yours on the screen",

@@ -82,6 +82,11 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 }
 
+// A test builds ControlCore's real Guide, whose class names an annotation that is not on our path.
+tasks.named<JavaCompile>("compileTestJava") {
+    options.compilerArgs.add("-Xlint:-classfile")
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-processing"))

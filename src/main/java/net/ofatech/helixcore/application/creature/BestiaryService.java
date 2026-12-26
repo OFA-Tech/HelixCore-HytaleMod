@@ -29,7 +29,8 @@ public final class BestiaryService implements BestiaryApi {
     private static final int ENTRIES = 500;
     private static final int ID_LENGTH = 48;
     private static final int PARTS = 40;
-    private static final Pattern ID = Pattern.compile("[^:\\s]+:[^:\\s]+");
+    // What the Guide takes; no dot in the mod part, so its keys tell two entries apart.
+    private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9_.-]+");
 
     private final Entries<Entry> table;
     private final StateStore<State> store;
