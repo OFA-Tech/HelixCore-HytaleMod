@@ -126,6 +126,8 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
 
 - A `Gene` has alleles; each allele has a dominance and the contributions it gives while it shows. A character
   carries two alleles per gene. The more dominant shows; equal ones, or a gene made `asCodominant()`, show both.
+- A gene made `openToRadiation()` (`"radiation": true` in a data pack) may be changed by a radiation sickness, if the
+  admin switched that on. No other gene is ever changed that way.
 - Expression is `ACTIVE`, `DORMANT` or `SUPPRESSED`. A gene made `startingDormant()` gives nothing and is hidden
   from the player until revealed. `express` changes it for good, `expressFor` for a while, and a `GeneTrigger`
   changes it while a condition holds (`atNight()`, `inSunlight()`, `healthBelow(0.3)`, `inZone(ids...)`).

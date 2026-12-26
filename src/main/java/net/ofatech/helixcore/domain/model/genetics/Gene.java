@@ -14,8 +14,13 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
  * @param alleles the variants this gene can have
  * @param codominant whether two different alleles both show (as in blood types); otherwise the more dominant wins
  * @param initial the expression a character starts with; {@code DORMANT} for genes that must be awakened
+ * @param radiation whether its author lets radiation change it; off unless said
  */
-public record Gene(String id, List<Allele> alleles, boolean codominant, Expression initial) {
+public record Gene(String id, List<Allele> alleles, boolean codominant, Expression initial, boolean radiation) {
+
+    public Gene(String id, List<Allele> alleles, boolean codominant, Expression initial) {
+        this(id, alleles, codominant, initial, false);
+    }
 
     /**
      * One variant of a gene.
@@ -58,11 +63,15 @@ public record Gene(String id, List<Allele> alleles, boolean codominant, Expressi
     }
 
     public Gene asCodominant() {
-        return new Gene(id, alleles, true, initial);
+        return new Gene(id, alleles, true, initial, radiation);
     }
 
     public Gene startingDormant() {
-        return new Gene(id, alleles, codominant, Expression.DORMANT);
+        return new Gene(id, alleles, codominant, Expression.DORMANT, radiation);
+    }
+
+    public Gene openToRadiation() {
+        return new Gene(id, alleles, codominant, initial, true);
     }
 
     public Optional<Allele> allele(String alleleId) {

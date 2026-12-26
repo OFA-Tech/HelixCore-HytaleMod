@@ -52,7 +52,7 @@ Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.
   "combos":   [{"id": "mypack:finisher", "result": "mypack:shockwave", "steps": [
                  {"ability": "mypack:jab", "within": 0.6},
                  {"ability": "mypack:kick", "within": 0.6, "perfect": [0.25, 0.45]}]}],
-  "genes":    [{"id": "mypack:lycanthropy", "dormant": true, "codominant": false, "alleles": [
+  "genes":    [{"id": "mypack:lycanthropy", "dormant": true, "codominant": false, "radiation": false, "alleles": [
                  {"id": "wolf", "dominance": 1, "gives": [{"species": "werewolf"}]},
                  {"id": "none"}]}],
   "triggers": [{"gene": "mypack:lycanthropy", "state": "active", "when": "night"}],

@@ -1090,7 +1090,8 @@ public final class JsonPacks implements PacksApi {
                 text(o, "id"),
                 alleles,
                 flag(o, "codominant"),
-                flag(o, "dormant") ? Gene.Expression.DORMANT : Gene.Expression.ACTIVE);
+                flag(o, "dormant") ? Gene.Expression.DORMANT : Gene.Expression.ACTIVE,
+                flag(o, "radiation"));
     }
 
     private static Race race(JsonObject o) {

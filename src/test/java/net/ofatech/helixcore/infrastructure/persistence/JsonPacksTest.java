@@ -477,6 +477,26 @@ class JsonPacksTest {
     }
 
     @Test
+    void radiationMayChangeOnlyAGeneWhoseAuthorSaysSo() {
+        assertThat(packs.load("demo.json", """
+                {"genes": [{"id": "demo:plain", "alleles": [{"id": "a"}]},
+                           {"id": "demo:open", "radiation": true, "alleles": [{"id": "a"}]}]}
+                """)).isEmpty();
+
+        assertThat(calls.stream()
+                        .flatMap(List::stream)
+                        .filter(Gene.class::isInstance)
+                        .map(Gene.class::cast)
+                        .filter(Gene::radiation)
+                        .map(Gene::id))
+                .containsExactly("demo:open");
+        assertThat(Gene.of("g", new Gene.Allele("a", 0, List.of())).radiation()).isFalse();
+        var open = Gene.of("g", new Gene.Allele("a", 0, List.of())).openToRadiation();
+        assertThat(open.asCodominant().radiation() && open.startingDormant().radiation())
+                .isTrue();
+    }
+
+    @Test
     void theRestOfAPackReadsAsItsModel() {
         packs.load("demo.json", """
                 {
