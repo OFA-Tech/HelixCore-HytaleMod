@@ -219,7 +219,7 @@ import net.ofatech.helixcore.infrastructure.platforms.multiversaltale.Multiversa
 /** Plugin entry point: builds the services by hand and connects them to ControlCore and Hytale. */
 public final class Main extends JavaPlugin {
 
-    private static final String CONTROLCORE_API = "2.16.0";
+    private static final String CONTROLCORE_API = "2.19.0";
     private static final String FLIGHT_BREAKS_BLOCKS = "ofatech.helixcore.flight.break";
     private static final String CONSTRUCTS = "ofatech.helixcore.construct";
     private static final String ENCOUNTERS = "ofatech.helixcore.encounters";
@@ -524,8 +524,10 @@ public final class Main extends JavaPlugin {
                         .toList(),
                 player -> thawed.get().accept(player),
                 player -> caught.get().accept(player));
-        PowerService powers =
-                new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref, frozen::holds));
+        PowerService powers = new PowerService(
+                tables,
+                abilities,
+                new HytaleTraitEffects(errors, actors::ref, frozen::holds, controlCore.playerMovement()));
         // Whom a creature's deeds count for; set once summons, records and groups exist.
         var owners = new AtomicReference<
                 java.util.function.BiFunction<
@@ -604,6 +606,7 @@ public final class Main extends JavaPlugin {
                 player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS),
                 controlCore.blockChanges(),
                 powers::reapply,
+                controlCore.playerMovement()::refresh,
                 errors,
                 frozen::holds);
         getEntityStoreRegistry().registerSystem(movement.system());

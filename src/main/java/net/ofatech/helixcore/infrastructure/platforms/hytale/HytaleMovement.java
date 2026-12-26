@@ -100,6 +100,7 @@ public final class HytaleMovement implements MovementApi {
     private final Predicate<PlayerId> mayBreakBlocks;
     private final BlockChangesApi changes;
     private final Consumer<PlayerId> movementRestored;
+    private final Consumer<PlayerId> speedReset;
     private final Predicate<UUID> frozen;
     private final BiConsumer<String, Throwable> errors;
 
@@ -107,18 +108,21 @@ public final class HytaleMovement implements MovementApi {
      * @param mayBreakBlocks whether a player's flight may break blocks on this server
      * @param movementRestored called after flight ended and the player's movement went back to the game's
      *     defaults, so whatever else changes movement can apply itself again
+     * @param speedReset has ControlCore write speed and jump again after the settings went back to the defaults
      * @param errors receives what went wrong
      */
     public HytaleMovement(
             Predicate<PlayerId> mayBreakBlocks,
             BlockChangesApi changes,
             Consumer<PlayerId> movementRestored,
+            Consumer<PlayerId> speedReset,
             BiConsumer<String, Throwable> errors,
             Predicate<UUID> frozen) {
         this.frozen = frozen;
         this.mayBreakBlocks = mayBreakBlocks;
         this.changes = changes;
         this.movementRestored = movementRestored;
+        this.speedReset = speedReset;
         this.errors = errors;
     }
 
@@ -288,6 +292,8 @@ public final class HytaleMovement implements MovementApi {
                     movement.getSettings().verticalFlySpeed *= speed;
                 }
                 movement.update(playerRef.getPacketHandler());
+                // In the same world task as the reset.
+                speedReset.accept(player);
                 if (flight.isEmpty()) {
                     movementRestored.accept(player);
                 }

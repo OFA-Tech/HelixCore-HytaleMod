@@ -10,20 +10,20 @@ import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntitySta
 import com.hypixel.hytale.server.core.modules.entitystats.modifier.Modifier;
 import com.hypixel.hytale.server.core.modules.entitystats.modifier.StaticModifier;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
-import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.ofatech.controlcore.api.PlayerMovementApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.power.TraitValues;
 import net.ofatech.helixcore.domain.ports.TraitEffects;
 
 /**
  * Applies HelixCore's own traits to the game: maximum health, mana and stamina as one named stat modifier each,
- * and movement speed through the movement settings. The way to do both follows AbilityAPI (CC0).
+ * and movement speed as a factor handed to ControlCore. The stat modifiers follow AbilityAPI (CC0).
  */
 public final class HytaleTraitEffects implements TraitEffects {
 
@@ -40,29 +40,22 @@ public final class HytaleTraitEffects implements TraitEffects {
     private final BiConsumer<String, Throwable> errors;
     private final Predicate<UUID> frozen;
     private final Function<UUID, Ref<EntityStore>> entities;
+    private final PlayerMovementApi speeds;
 
     /**
      * @param errors receives what went wrong while applying, so a stat problem never breaks what changed the trait
-     */
-    public HytaleTraitEffects(BiConsumer<String, Throwable> errors, Predicate<UUID> frozen) {
-        this(
-                errors,
-                id -> {
-                    PlayerRef player = Universe.get().getPlayer(id);
-                    return player == null ? null : player.getReference();
-                },
-                frozen);
-    }
-
-    /**
-     * @param errors receives what went wrong while applying
      * @param entities finds a holder's entity, so NPCs that hold powers get their stat traits too
+     * @param speeds ControlCore's, the only writer of speed and jump
      */
     public HytaleTraitEffects(
-            BiConsumer<String, Throwable> errors, Function<UUID, Ref<EntityStore>> entities, Predicate<UUID> frozen) {
+            BiConsumer<String, Throwable> errors,
+            Function<UUID, Ref<EntityStore>> entities,
+            Predicate<UUID> frozen,
+            PlayerMovementApi speeds) {
         this.frozen = frozen;
         this.errors = errors;
         this.entities = entities;
+        this.speeds = speeds;
     }
 
     @Override
@@ -89,8 +82,14 @@ public final class HytaleTraitEffects implements TraitEffects {
                 MovementManager movement = playerRef == null
                         ? null
                         : store.getComponent(entity, EntityModule.get().getMovementManagerComponentType());
+                if (playerRef != null) {
+                    TraitValues.boost(speeds, player, values)
+                            .ifPresent(code -> errors.accept(
+                                    "ControlCore refused the speed of " + player.value(),
+                                    new IllegalStateException(code)));
+                }
                 if (movement != null) {
-                    TraitValues.move(settings(movement, entity, store), values, frozen.test(player.value()));
+                    TraitValues.move(settings(movement, player, entity, store), values, frozen.test(player.value()));
                     movement.update(playerRef.getPacketHandler());
                 }
             } catch (RuntimeException e) {
@@ -99,8 +98,8 @@ public final class HytaleTraitEffects implements TraitEffects {
         });
     }
 
-    private static TraitValues.Movement settings(
-            MovementManager movement, Ref<EntityStore> entity, Store<EntityStore> store) {
+    private TraitValues.Movement settings(
+            MovementManager movement, PlayerId player, Ref<EntityStore> entity, Store<EntityStore> store) {
         return new TraitValues.Movement() {
             @Override
             public void allowFlight() {
@@ -115,13 +114,8 @@ public final class HytaleTraitEffects implements TraitEffects {
             }
 
             @Override
-            public float defaultSpeed() {
-                return movement.getDefaultSettings().baseSpeed;
-            }
-
-            @Override
-            public void speed(float speed) {
-                movement.getSettings().baseSpeed = speed;
+            public void refresh() {
+                speeds.refresh(player);
             }
         };
     }

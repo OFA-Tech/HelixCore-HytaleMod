@@ -129,6 +129,8 @@
 
 ### Fixed
 
+- Speed traits and an admin's speed or jump setting no longer overwrite each other: ControlCore writes both, and
+  HelixCore gives it one factor. All speed traits together reach five times at most. Needs ControlCore API 2.19.0.
 - A speed is never below zero. A data pack that gives a negative value to a multiplied trait, such as
   `helixcore:move-speed`, is refused when it loads; the wiki examples now use 0.7 for 30% slower.
 - A frozen player is no longer moved by HelixCore: their own pull, rope, thrust, travel and instance moves do

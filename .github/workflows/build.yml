@@ -21,7 +21,7 @@ jobs:
             - uses: actions/checkout@v6
               with:
                   repository: OFA-Tech/ControlCore-HytaleMod
-                  ref: 9122eb8d60b93d2f271bddb992b3c2aa9d2a4227
+                  ref: 6486cafb8b8c3212d158b1bc98774b4b499ab2d3
                   path: ControlCore-HytaleMod
 
             # The optional ScienceCore link compiles against this fixed commit.
