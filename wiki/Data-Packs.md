@@ -286,5 +286,6 @@ built-in.
 | `helixcore:moon-mad` | Stronger, and hurt more, on the night of a full moon. |
 | `helixcore:second-wind` | Heal yourself, on a long cooldown. |
 | `helixcore:leap` | Launch yourself forward and up; a frozen player is refused. |
+| `helixcore:sense-life` | Marks creatures near you for a few seconds, never players. Everybody who can see a marked creature sees the mark. |
 | `helixcore:shove` | Push away what is in front of you. |
 | `helixcore:night-eyes` | See in the dark for 10 minutes; only usable at night. |

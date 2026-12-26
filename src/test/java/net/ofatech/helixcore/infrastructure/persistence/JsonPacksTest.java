@@ -175,6 +175,18 @@ class JsonPacksTest {
     }
 
     @Test
+    void aPackTargetsTheCreaturesAroundAndAnUnknownTargetIsReported() {
+        assertThat(packs.load("creatures.json", """
+                {"reactions": [{"when": "demo:go", "do": [
+                  {"do": "damage", "target": "creatures-around", "range": 2, "amount": 3}]}]}""")).isEmpty();
+        assertThat(only(List.class).toArray()).containsExactly(new Action.Damage(Target.CREATURES_AROUND, 2, 3));
+
+        assertThat(packs.load("wrong.json", """
+                {"reactions": [{"when": "demo:go", "do": [
+                  {"do": "damage", "target": "monsters-around", "range": 2, "amount": 3}]}]}""")).singleElement().asString().contains("MONSTERS_AROUND");
+    }
+
+    @Test
     void aPackWritesALevelMilestone() {
         assertThat(packs.load("miles.json", """
                 {"milestones": [{"id": "demo:ten", "minLevel": 10, "choice": "demo:mage",

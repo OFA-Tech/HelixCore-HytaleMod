@@ -36,10 +36,11 @@ All of this is built and none of it has been seen in a game.
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse. Then send the tamed one away and call it: a tamed horse comes, not a wild one | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
 
-## One person, in one go (79)
+## One person, in one go (80)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
+| `helixcore:sense-life` shows particles on creatures in range only, for everybody who can see them, without hurting or angering them | Grant it, stand near creatures and a second player, and use it: each creature shows particles for about 6 seconds, neither player does, nothing turns hostile, and the second player sees the particles too | `ActionService.reaches`, `HytaleActions`, the effect `Bear_Voidtaken_Charge_VFX` |
 | A spawn point refills after an adoption | Adopt a creature from a spawn marker and one from a beacon, wait out the respawn time: each point spawns a new one, the adopted one stays when you walk away and back, and no warning is logged. Adopting a Trork companion wolf is refused with the reason | `HytaleAdopted.leaveSpawnPoint`, `Adoptable` |
 | No rival arrives or attacks on protected land | Stand in a server claim, then another player's claim, then your own, while a rival is due or out (`/hx-rival-send`): it stays away from the first two, one that is out leaves when you walk in, and it comes as usual in your own | `RivalBody.sheltered`, `HytaleRivals` |
 | Track puts a quest or contract in ControlCore's box, and it follows the count | Start a quest, press Track on the Quests tab, count one task up, claim it; do the same with a contract on the Group tab; stop one on the Home tab; restart the server with one tracked | `ControlCoreGoalBox` and `Tracker.tick` |

@@ -680,7 +680,8 @@ never dropped: it stays in its slot when the inventory is full. What a player ca
 
 An `Action` is one thing an ability does, as data: `Damage`, `Heal`, `Effect`, `Launch`, `Push`, `Projectile`,
 `Particles`, `Sound`, `Animation`, `AddEnergy`, `Bonus`, `EnterForm`, `LeaveForm`, `Signal` and others (see `Action`). Those with a target
-reach `SELF`, the living thing `LOOKED_AT`, every living thing `AROUND` the player, the other members of their `GROUP` in
+reach `SELF`, the living thing `LOOKED_AT`, every living thing `AROUND` the player, only the creatures
+around them (`CREATURES_AROUND`, never a player), the other members of their `GROUP` in
 range, or those `LINKED` to them. `ScriptedAbility` is an
 ability made only of actions:
 

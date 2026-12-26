@@ -5,7 +5,8 @@
 ## Actions
 
 An `Action` is one thing that happens, written as data instead of code. Actions with a target reach `SELF`, the
-living thing `LOOKED_AT`, every living thing `AROUND` the holder, or the other members of their `GROUP` in range.
+living thing `LOOKED_AT`, every living thing `AROUND` the holder, only the creatures around them (`CREATURES_AROUND`,
+`creatures-around` in a pack; never a player), or the other members of their `GROUP` in range.
 
 | Action | Does |
 |---|---|

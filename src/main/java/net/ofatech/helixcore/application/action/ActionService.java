@@ -722,10 +722,16 @@ public final class ActionService implements ActionsApi {
      *
      * @param actor whether it is the one acting
      * @param living whether it has stats, as dropped items and projectiles do not
+     * @param player whether it is a player
      */
     public static boolean reaches(
-            net.ofatech.helixcore.domain.model.action.Action.Target target, boolean actor, boolean living) {
-        return living && (target == net.ofatech.helixcore.domain.model.action.Action.Target.SELF || !actor);
+            net.ofatech.helixcore.domain.model.action.Action.Target target,
+            boolean actor,
+            boolean living,
+            boolean player) {
+        return living
+                && (target == net.ofatech.helixcore.domain.model.action.Action.Target.SELF || !actor)
+                && !(player && target == net.ofatech.helixcore.domain.model.action.Action.Target.CREATURES_AROUND);
     }
 
     /** One place of a camera shot, which looks at the player's head, and how long it takes to get there. */

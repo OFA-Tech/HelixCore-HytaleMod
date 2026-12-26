@@ -64,6 +64,22 @@ public final class AbilitiesBuiltIns {
                         .name(Text.key("helixcore.ability.night_eyes.name", "Night Eyes"))
                         .description(Text.key("helixcore.ability.night_eyes.description", "See in the dark at night."))
                         .onUse(List.of(new Action.Bonus("helixcore:dark-vision", 1, Duration.ofSeconds(600)))));
+        abilities.register(
+                "helixcore",
+                Entries.BUILT_IN,
+                new ScriptedAbility(
+                        actions,
+                        new ScriptedAbility.Spec("helixcore:sense-life", Activation.PRESS)
+                                .name(Text.key("helixcore.ability.sense_life.name", "Sense Life"))
+                                .description(Text.key(
+                                        "helixcore.ability.sense_life.description",
+                                        "Marks creatures near you for a few seconds."))
+                                .cooldown(Duration.ofSeconds(20))
+                                .onUse(List.of(new Action.Effect(
+                                        Action.Target.CREATURES_AROUND,
+                                        8,
+                                        "Bear_Voidtaken_Charge_VFX",
+                                        Duration.ofSeconds(6))))));
         // Held against this instance, so a pack that replaces the id sets its own rule.
         abilities.register("helixcore", Entries.BUILT_IN, nightEyes);
         abilities.beforeUse((player, ability) -> ability == nightEyes && !facts.night(player)

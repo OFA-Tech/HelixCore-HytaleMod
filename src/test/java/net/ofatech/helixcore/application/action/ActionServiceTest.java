@@ -565,13 +565,24 @@ class ActionServiceTest {
     void anActionReachesLivingThingsAndTheActorOnlyWhenAimedAtThem() {
         var self = net.ofatech.helixcore.domain.model.action.Action.Target.SELF;
         var around = net.ofatech.helixcore.domain.model.action.Action.Target.AROUND;
-        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(self, true, true))
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(self, true, true, false))
                 .isTrue();
-        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, true))
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, true, false))
                 .isTrue();
-        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, true, true))
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, true, true, false))
                 .isFalse();
-        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, false))
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(around, false, false, false))
+                .isFalse();
+    }
+
+    @Test
+    void creaturesAroundReachesCreaturesAndNeverAPlayerOrTheUser() {
+        var creatures = net.ofatech.helixcore.domain.model.action.Action.Target.CREATURES_AROUND;
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(creatures, false, true, false))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(creatures, false, true, true))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(ActionService.reaches(creatures, true, true, true))
                 .isFalse();
     }
 

@@ -72,6 +72,15 @@ class AbilitiesBuiltInsTest {
     }
 
     @Test
+    void senseLifeMarksCreaturesAndNotPlayers() {
+        ScriptedAbility senseLife = serviceFind("helixcore:sense-life");
+        assertThat(senseLife.cooldown(null)).isEqualTo(Duration.ofSeconds(20));
+        assertThat(senseLife.uses().get(0))
+                .containsExactly(new Action.Effect(
+                        Action.Target.CREATURES_AROUND, 8, "Bear_Voidtaken_Charge_VFX", Duration.ofSeconds(6)));
+    }
+
+    @Test
     void aPackWithTheSameIdReplacesTheBuiltIn() {
         AbilityService abilities = service();
         ActionsApi actions = nullActions();

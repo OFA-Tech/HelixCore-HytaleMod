@@ -16,6 +16,8 @@ public sealed interface Action {
         LOOKED_AT,
         /** Every living thing within the action's range of the player, the player excluded. */
         AROUND,
+        /** Every living creature within the action's range of the player; never a player. */
+        CREATURES_AROUND,
         /** The other members of the player's group within the action's range; never the player. */
         GROUP,
         /**

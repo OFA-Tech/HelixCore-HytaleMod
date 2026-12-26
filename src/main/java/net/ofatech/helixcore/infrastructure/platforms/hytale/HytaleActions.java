@@ -623,7 +623,8 @@ public final class HytaleActions implements ActionWorld {
                     found.add(looked);
                 }
             }
-            case AROUND -> found.addAll(TargetUtil.getAllEntitiesInSphere(position(self, commands), range, commands));
+            case AROUND, CREATURES_AROUND ->
+                found.addAll(TargetUtil.getAllEntitiesInSphere(position(self, commands), range, commands));
             case LINKED -> {
                 UUID id = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
                 if (id != null) {
@@ -653,7 +654,8 @@ public final class HytaleActions implements ActionWorld {
                 || !net.ofatech.helixcore.application.action.ActionService.reaches(
                         target,
                         entity.equals(self),
-                        commands.getComponent(entity, EntityStatMap.getComponentType()) != null));
+                        commands.getComponent(entity, EntityStatMap.getComponentType()) != null,
+                        commands.getComponent(entity, PlayerRef.getComponentType()) != null));
         return found;
     }
 
