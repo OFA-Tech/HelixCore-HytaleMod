@@ -124,7 +124,7 @@ public final class Founding {
         }
         writePlants(world);
         TribeRules now = rules.get();
-        if (!now.newCamps() || !now.allows(world)) {
+        if (!now.progress() || !now.newCamps() || !now.allows(world)) {
             return;
         }
         Deque<String> queue = queues.computeIfAbsent(world, this::waitingIn);

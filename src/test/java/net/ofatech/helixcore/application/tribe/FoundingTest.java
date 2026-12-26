@@ -422,6 +422,21 @@ class FoundingTest {
         assertThat(file).isEqualTo(Cells.NONE);
     }
 
+    @Test
+    void whileProgressIsStoppedNoCampIsFoundedAndTheLandStillWaits() {
+        rules = rules.withProgress(false);
+        Founding founding = generated();
+        founding.attempt(WORLD);
+
+        assertThat(camps).isEmpty();
+        assertThat(file.waiting()).hasSize(1);
+        assertThat(file.decided()).isEmpty();
+
+        rules = rules.withProgress(true);
+        founding.attempt(WORLD);
+        assertThat(camps).hasSize(1);
+    }
+
     private static int spotX(int cellX) {
         return Founding.spot(SEED, WORLD, cellX, 0, TribeRules.standard().apart())[0];
     }

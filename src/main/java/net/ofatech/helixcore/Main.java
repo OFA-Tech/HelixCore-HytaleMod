@@ -124,8 +124,11 @@ import net.ofatech.helixcore.application.tribe.CampAdmin;
 import net.ofatech.helixcore.application.tribe.CampDriver;
 import net.ofatech.helixcore.application.tribe.CampLife;
 import net.ofatech.helixcore.application.tribe.CampTrees;
+import net.ofatech.helixcore.application.tribe.Founding;
 import net.ofatech.helixcore.application.tribe.Ground;
 import net.ofatech.helixcore.application.tribe.Lumber;
+import net.ofatech.helixcore.application.tribe.SurveyedLand;
+import net.ofatech.helixcore.application.tribe.Surveyor;
 import net.ofatech.helixcore.application.tribe.TribeSettings;
 import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -163,6 +166,7 @@ import net.ofatech.helixcore.infrastructure.persistence.FileUniqueStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonAbilityStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonBondStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonCampStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonCellStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonConstructStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonContractStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGeneticsStore;
@@ -271,7 +275,7 @@ public final class Main extends JavaPlugin {
         };
     }
 
-    // The camps' pass. Nothing founds a camp yet, so it runs over none.
+    // Founding on new land and the camps' pass.
     private void tribeCamps(
             ControlCoreApi controlCore,
             HomeService homes,
@@ -300,6 +304,26 @@ public final class Main extends JavaPlugin {
                 ground::claimsUnreadable,
                 HytaleCamps::hut,
                 () -> rules.get().radius());
+        Surveyor surveyor = new Surveyor(
+                HytaleBlocks::block,
+                HytaleLand::top,
+                net.ofatech.helixcore.domain.model.tribe.TreeKind.standard(),
+                at -> !ground.offLimits(at),
+                ground::claimsUnreadable,
+                () -> rules.get().radius(),
+                () -> rules.get().trees());
+        Founding founding = new Founding(
+                new JsonCellStore(
+                        saves.file("helixcore", getDataDirectory().resolve("tribe-cells.json"), JsonCellStore.FORMAT),
+                        errors),
+                camps,
+                new SurveyedLand(surveyor, ground, HytaleLand::spawns),
+                summons,
+                rules);
+        getEventRegistry()
+                .registerGlobal(
+                        com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,
+                        event -> HytaleLand.generated(founding, event));
         CampDriver driver = new CampDriver(
                 camps,
                 summons,
@@ -314,16 +338,20 @@ public final class Main extends JavaPlugin {
                 errors);
         getEntityStoreRegistry()
                 .registerSystem(HytaleCamps.pass(
-                        (world, elapsed) -> driver.tick(
-                                world,
-                                elapsed,
-                                camp -> HytaleLand.top(
-                                                world,
-                                                camp.centre().x(),
-                                                camp.centre().z())
-                                        .isPresent(),
-                                // The design's budget for one camp in a second, and ControlCore's for one tick.
-                                16),
+                        (world, elapsed) -> {
+                            driver.tick(
+                                    world,
+                                    elapsed,
+                                    camp -> HytaleLand.top(
+                                                    world,
+                                                    camp.centre().x(),
+                                                    camp.centre().z())
+                                            .isPresent(),
+                                    // The design's budget for one camp in a second, and ControlCore's for one tick.
+                                    16);
+                            surveyor.tick(world);
+                            founding.attempt(world);
+                        },
                         errors));
         getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
     }
