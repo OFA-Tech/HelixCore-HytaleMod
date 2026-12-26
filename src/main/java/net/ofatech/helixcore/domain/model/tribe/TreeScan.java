@@ -262,11 +262,13 @@ public final class TreeScan {
                     Block block = at(beside);
                     if (!reach.containsKey(beside)
                             && of.leaves().contains(name(block))
-                            && !block.deco()
-                            && !placed.test(beside)
                             && sides(beside).stream()
                                     .noneMatch(other -> !wood.contains(other)
                                             && WOOD.matcher(at(other).id()).matches())) {
+                        if (block.deco() || placed.test(beside)) {
+                            result = Result.NONE;
+                            return;
+                        }
                         reach.put(beside, steps);
                         next.add(beside);
                     }

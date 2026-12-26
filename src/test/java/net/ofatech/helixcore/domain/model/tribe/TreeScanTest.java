@@ -126,6 +126,18 @@ class TreeScanTest {
     }
 
     @Test
+    void aTreeWithAHandPlacedLeafIsLeftAlone() {
+        oak();
+        world.put(at(1, 4, 0), new TreeScan.Block("Plant_Leaves_Oak", true));
+        put(0, 6, 0, "Plant_Leaves_Oak");
+        rejected("marked by the game");
+
+        oak();
+        placed.add(at(1, 4, 0));
+        rejected("seen placed");
+    }
+
+    @Test
     void aSaplingAPlayerPlantedStaysTheirs() {
         oak();
         placed.add(at(0, 1, 0));
