@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,6 +36,13 @@ public final class CampDriver {
     private static final Duration SAVE_EVERY = Duration.ofMinutes(1);
     private static final int MOST_A_TICK = 8;
     private static final Duration TURN = Duration.ofSeconds(1);
+    // A creature that hurt a member is attacking the camp for this long after its last hit.
+    private static final Duration ATTACKING = Duration.ofSeconds(30);
+    private static final int MOST_ATTACKS = 1000;
+
+    private record Attack(UUID camp, UUID creature) {}
+
+    private final Map<Attack, Duration> attacks = new LinkedHashMap<>();
 
     private final CampStore camps;
     private final Settlers settlers;
@@ -85,6 +93,63 @@ public final class CampDriver {
         this.kinds = kinds;
         this.design = design;
         this.rules = rules;
+    }
+
+    /**
+     * A hit that did damage, told on the thread of the world it happened in.
+     *
+     * @param hurtPlayer whether the one hurt is a player
+     */
+    public void struck(UUID attacker, UUID hurt, boolean hurtPlayer) {
+        // Almost every hit has no camp member in it: two look-ups, and no lock.
+        Settlers.Of victim = settlers.member(hurt).orElse(null);
+        Settlers.Of by = settlers.member(attacker).orElse(null);
+        if (victim == null && by == null
+                || victim != null && by != null && victim.camp().equals(by.camp())) {
+            return;
+        }
+        synchronized (this) {
+            if (victim != null) {
+                standing(victim.camp()).ifPresent(camp -> attacked(camp, attacker));
+            }
+            if (by != null) {
+                standing(by.camp()).filter(camp -> attacking(camp, hurt)).ifPresent(camp -> {
+                    Camp after = life.defended(camp, by.member(), hurt, true, hurtPlayer || settlers.answeredFor(hurt));
+                    if (after != camp) {
+                        camps.keep(after);
+                    }
+                });
+            }
+        }
+    }
+
+    private Optional<Camp> standing(UUID id) {
+        return camps.load().stream()
+                .filter(camp -> camp.id().equals(id))
+                .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
+                .filter(camp -> kinds.has(camp.kind()))
+                .findFirst();
+    }
+
+    private void attacked(Camp camp, UUID attacker) {
+        Attack attack = new Attack(camp.id(), attacker);
+        attacks.remove(attack);
+        attacks.put(attack, now(camp));
+        if (attacks.size() > MOST_ATTACKS) {
+            attacks.remove(attacks.keySet().iterator().next());
+        }
+        camp.members().stream()
+                .filter(member -> kinds.ranks(camp.kind()).may(member, Right.GUARD))
+                .forEach(member -> settlers.aim(member.id(), attacker));
+    }
+
+    private boolean attacking(Camp camp, UUID creature) {
+        Duration last = attacks.get(new Attack(camp.id(), creature));
+        return last != null && now(camp).minus(last).compareTo(ATTACKING) <= 0;
+    }
+
+    private Duration now(Camp camp) {
+        return clock.getOrDefault(camp.centre().world(), Duration.ZERO);
     }
 
     /**

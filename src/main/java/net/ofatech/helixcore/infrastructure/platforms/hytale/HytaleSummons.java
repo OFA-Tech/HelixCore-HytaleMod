@@ -64,7 +64,7 @@ import org.joml.Vector3d;
 public final class HytaleSummons implements Summoner {
 
     // The target slot spawn beacons use to aim NPCs at a player.
-    private static final String TARGET_SLOT = "LockedTarget";
+    static final String TARGET_SLOT = "LockedTarget";
 
     // Leash and shared damage of each kind of summon, as its bond says.
     private final Map<String, double[]> bonds = new ConcurrentHashMap<>();

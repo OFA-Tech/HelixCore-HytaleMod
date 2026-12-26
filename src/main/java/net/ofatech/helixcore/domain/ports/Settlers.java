@@ -28,6 +28,18 @@ public interface Settlers {
      */
     boolean embody(UUID id, BlockSpot home);
 
+    /** A camp member: its camp and its record. */
+    record Of(UUID camp, UUID member) {}
+
+    /** Which camp member this body is; empty for any other. */
+    Optional<Of> member(UUID body);
+
+    /** Whether a player or a group answers for the creature with this body. */
+    boolean answeredFor(UUID body);
+
+    /** Points a member's loaded body at what it should fight. */
+    void aim(UUID member, UUID target);
+
     /**
      * Deletes the records and memories and removes the bodies without death or drops, one in unloaded land when it
      * loads. False if it could not be saved. An id with no record counts as deleted: after a crash the same ids are

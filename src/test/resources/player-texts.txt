@@ -1,4 +1,4 @@
-Main.java 185
+Main.java 184
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityService.java 8
@@ -99,7 +99,7 @@ domain/model/world/HomeRules.java 13
 infrastructure/platforms/hytale/HxCommand.java 1
 infrastructure/platforms/hytale/HytaleAccessories.java 4
 infrastructure/platforms/hytale/HytaleActions.java 4
-infrastructure/platforms/hytale/HytaleAdopted.java 6
+infrastructure/platforms/hytale/HytaleAdopted.java 1
 infrastructure/platforms/hytale/HytaleCreatureMemory.java 1
 infrastructure/platforms/hytale/HytaleDrill.java 1
 infrastructure/platforms/hytale/HytaleEncounters.java 8
@@ -111,7 +111,7 @@ infrastructure/platforms/hytale/HytaleRacePicker.java 4
 infrastructure/platforms/hytale/HytaleRivals.java 1
 infrastructure/platforms/hytale/HytaleSignals.java 5
 infrastructure/platforms/hytale/HytaleSlotHud.java 2
-infrastructure/platforms/hytale/HytaleSummons.java 8
+infrastructure/platforms/hytale/HytaleSummons.java 6
 infrastructure/platforms/hytale/HytaleTraitSystems.java 1
 infrastructure/platforms/hytale/HytaleTravel.java 1
 infrastructure/platforms/hytale/HytaleTree.java 4

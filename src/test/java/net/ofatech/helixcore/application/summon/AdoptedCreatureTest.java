@@ -30,6 +30,7 @@ import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
+import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
@@ -45,6 +46,8 @@ class AdoptedCreatureTest {
     private final Map<PlayerId, Summon.State> states = new HashMap<>();
     private final Map<UUID, WildCreatures.Wild> standing = new HashMap<>();
     private final Set<UUID> loaded = new HashSet<>();
+    private final List<String> homes = new ArrayList<>();
+    private final List<String> aims = new ArrayList<>();
     private final Map<UUID, UUID> marks = new HashMap<>();
     private final Map<UUID, Individual.Lived> givenBack = new HashMap<>();
     private final List<UUID> removed = new ArrayList<>();
@@ -120,6 +123,18 @@ class AdoptedCreatureTest {
             if (claims) {
                 marks.put(body, record);
             }
+        }
+
+        @Override
+        public void home(UUID body, BlockSpot at) {
+            asked("home");
+            homes.add(body + " " + at.x());
+        }
+
+        @Override
+        public void aim(UUID body, UUID target) {
+            asked("aim");
+            aims.add(body + ">" + target);
         }
 
         @Override
@@ -340,6 +355,25 @@ class AdoptedCreatureTest {
             now = now.plusSeconds(10);
         }
         return -1;
+    }
+
+    @Test
+    void aMembersLoadedBodyIsSentHomeAndPointedAtItsAttacker() {
+        UUID id = embodied();
+        UUID body = bodyOf(id);
+        homes.clear();
+        summons.embody(id, HOME);
+        UUID wolf = UUID.randomUUID();
+        summons.aim(id, wolf);
+
+        assertThat(homes).containsExactly(body + " " + HOME.x());
+        assertThat(aims).containsExactly(body + ">" + wolf);
+        assertThat(summons.member(body).map(Settlers.Of::member)).contains(id);
+        assertThat(summons.member(wolf)).isEmpty();
+        assertThat(summons.answeredFor(body))
+                .as("nobody answers for a camp member")
+                .isFalse();
+        assertThat(calledUnderLock).isEmpty();
     }
 
     @Test

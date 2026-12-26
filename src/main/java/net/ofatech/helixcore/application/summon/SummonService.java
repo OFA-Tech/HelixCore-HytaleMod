@@ -1418,6 +1418,24 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return found != null && found.camp() != null;
     }
 
+    @Override
+    public synchronized Optional<Settlers.Of> member(UUID body) {
+        Individual found = records.get(bodyRecords.get(body));
+        return found == null || found.camp() == null
+                ? Optional.empty()
+                : Optional.of(new Settlers.Of(found.camp(), found.id()));
+    }
+
+    @Override
+    public boolean answeredFor(UUID body) {
+        return answererOf(body).isPresent();
+    }
+
+    @Override
+    public void aim(UUID member, UUID target) {
+        find(member).map(Individual::body).ifPresent(body -> wild.aim(body, target));
+    }
+
     // A body that is not loaded may only be late: it is made again once asked for this long without a break.
     private static final Duration LOST_AFTER = Duration.ofSeconds(30);
 
@@ -1443,6 +1461,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             return false;
         }
         if (wild.loaded(found.body())) {
+            wild.home(found.body(), home);
             synchronized (this) {
                 missing.remove(id);
             }

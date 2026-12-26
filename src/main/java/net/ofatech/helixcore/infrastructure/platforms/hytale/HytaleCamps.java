@@ -2,12 +2,18 @@ package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
 import com.hypixel.hytale.component.system.tick.TickingSystem;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.event.events.ecs.PlaceBlockEvent;
+import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
+import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
 import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -16,6 +22,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
@@ -52,6 +59,61 @@ public final class HytaleCamps {
                         }
                     }
                 });
+            }
+        };
+    }
+
+    /** A hit between two entities that did damage: their ids, and whether the one hurt is a player. */
+    public interface Struck {
+        void accept(UUID attacker, UUID hurt, boolean hurtPlayer);
+    }
+
+    public static DamageEventSystem struck(Struck listener, BiConsumer<String, Throwable> errors) {
+        return new DamageEventSystem() {
+            private final AtomicBoolean failed = new AtomicBoolean();
+
+            @Nullable
+            @Override
+            public SystemGroup<EntityStore> getGroup() {
+                DamageModule damage = DamageModule.get();
+                return damage == null ? null : damage.getInspectDamageGroup();
+            }
+
+            @Override
+            public Query<EntityStore> getQuery() {
+                return UUIDComponent.getComponentType();
+            }
+
+            @Override
+            public void handle(
+                    int index,
+                    @Nonnull ArchetypeChunk<EntityStore> chunk,
+                    @Nonnull Store<EntityStore> store,
+                    @Nonnull CommandBuffer<EntityStore> commands,
+                    @Nonnull Damage damage) {
+                if (damage.isCancelled()
+                        || damage.getAmount() <= 0
+                        || !(damage.getSource() instanceof Damage.EntitySource source)) {
+                    return;
+                }
+                Ref<EntityStore> attacker = source.getRef();
+                UUIDComponent by = attacker == null || !attacker.isValid()
+                        ? null
+                        : store.getComponent(attacker, UUIDComponent.getComponentType());
+                UUIDComponent hurt = chunk.getComponent(index, UUIDComponent.getComponentType());
+                if (by == null || hurt == null) {
+                    return;
+                }
+                try {
+                    listener.accept(
+                            by.getUuid(),
+                            hurt.getUuid(),
+                            chunk.getComponent(index, PlayerRef.getComponentType()) != null);
+                } catch (RuntimeException | LinkageError e) {
+                    if (!failed.getAndSet(true)) {
+                        errors.accept("The tribe camps could not follow a hit", e);
+                    }
+                }
             }
         };
     }

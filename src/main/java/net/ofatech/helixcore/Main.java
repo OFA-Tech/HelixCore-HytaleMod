@@ -353,6 +353,7 @@ public final class Main extends JavaPlugin {
                 HytaleCamps::hut,
                 rules,
                 errors);
+        getEntityStoreRegistry().registerSystem(HytaleCamps.struck(driver::struck, errors));
         getEntityStoreRegistry()
                 .registerSystem(HytaleCamps.pass(
                         (world, elapsed) -> {

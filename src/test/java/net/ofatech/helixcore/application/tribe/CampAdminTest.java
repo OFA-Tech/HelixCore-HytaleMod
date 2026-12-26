@@ -96,6 +96,19 @@ class CampAdminTest {
 
     private final Settlers settlers = new Settlers() {
         @Override
+        public Optional<Of> member(UUID body) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean answeredFor(UUID body) {
+            return false;
+        }
+
+        @Override
+        public void aim(UUID member, UUID target) {}
+
+        @Override
         public List<UUID> dead(UUID camp) {
             return List.of();
         }

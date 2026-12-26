@@ -24,6 +24,7 @@ import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.components.SpawnBeaconReference;
 import com.hypixel.hytale.server.npc.components.SpawnMarkerReference;
 import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
+import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.time.Duration;
 import java.util.HashMap;
@@ -239,6 +240,26 @@ public final class HytaleAdopted implements WildCreatures {
                     }
                 },
                 Optional.empty());
+    }
+
+    @Override
+    public void home(UUID body, BlockSpot at) {
+        later(body, "bring a camp member home", (ref, store) -> {
+            NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
+            if (npc != null) {
+                npc.setLeashPoint(new org.joml.Vector3d(at.x() + 0.5, at.y(), at.z() + 0.5));
+            }
+        });
+    }
+
+    @Override
+    public void aim(UUID body, UUID target) {
+        later(body, "point a camp member at its attacker", (ref, store) -> {
+            Ref<EntityStore> at = store.getExternalData().getRefFromUUID(target);
+            if (at != null && at.isValid() && !at.equals(ref)) {
+                MarkedEntitySupport.get(ref, store).setMarkedEntity(HytaleSummons.TARGET_SLOT, at);
+            }
+        });
     }
 
     @Override

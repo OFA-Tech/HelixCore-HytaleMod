@@ -97,7 +97,25 @@ class CampDriverTest {
         }
     };
 
+    private final Set<UUID> answered = new HashSet<>();
+    private final List<String> aimed = new ArrayList<>();
+
     private final Settlers settlers = new Settlers() {
+        @Override
+        public Optional<Of> member(UUID body) {
+            return records.contains(body) ? Optional.of(new Of(camp.id(), body)) : Optional.empty();
+        }
+
+        @Override
+        public boolean answeredFor(UUID body) {
+            return answered.contains(body);
+        }
+
+        @Override
+        public void aim(UUID member, UUID target) {
+            aimed.add(member.getLeastSignificantBits() + ">" + target.getLeastSignificantBits());
+        }
+
         @Override
         public Optional<List<UUID>> reserve(int count) {
             return Optional.empty();
@@ -256,6 +274,101 @@ class CampDriverTest {
 
     private Camp saved() {
         return files.get(camp.id());
+    }
+
+    private static final UUID GUARD = new UUID(0, 3);
+    private static final UUID WOLF = new UUID(9, 9);
+
+    private void guarded(Camp.State state) {
+        records.add(GUARD);
+        List<Member> members = new ArrayList<>(camp.members());
+        members.add(new Member(GUARD, "warrior", Duration.ZERO, Duration.ZERO, 0));
+        files.put(camp.id(), camp.settled(members, List.of()).in(state));
+        tick();
+        aimed.clear();
+    }
+
+    private double merit(UUID id) {
+        return saved().members().stream()
+                .filter(member -> member.id().equals(id))
+                .findFirst()
+                .orElseThrow()
+                .merit();
+    }
+
+    @Test
+    void warriorsGoAfterWhoeverHurtsAMember() {
+        guarded(Camp.State.RUNNING);
+        driver.struck(WOLF, SECOND, false);
+
+        assertThat(aimed).containsExactly("3>9");
+    }
+
+    @Test
+    void hittingACreatureThatAttacksTheCampGivesOneMeritPerMember() {
+        guarded(Camp.State.RUNNING);
+        double chief = merit(CHIEF);
+        double guard = merit(GUARD);
+        driver.struck(WOLF, SECOND, false);
+        driver.struck(CHIEF, WOLF, false);
+        driver.struck(CHIEF, WOLF, false);
+        driver.struck(GUARD, WOLF, false);
+
+        assertThat(merit(CHIEF)).isEqualTo(chief + 1);
+        assertThat(merit(GUARD)).isEqualTo(guard + 1);
+    }
+
+    @Test
+    void aCreatureThatHasNotAttackedLatelyGivesNoMerit() {
+        guarded(Camp.State.RUNNING);
+        double chief = merit(CHIEF);
+        driver.struck(CHIEF, WOLF, false);
+        assertThat(merit(CHIEF)).as("never attacked").isEqualTo(chief);
+
+        driver.struck(WOLF, SECOND, false);
+        for (int i = 0; i < 4; i++) {
+            tick();
+        }
+        chief = merit(CHIEF);
+        driver.struck(CHIEF, WOLF, false);
+        assertThat(merit(CHIEF)).as("40 s ago").isEqualTo(chief);
+    }
+
+    @Test
+    void aPlayerAndAPlayersCreatureAreFoughtButGiveNoMerit() {
+        guarded(Camp.State.RUNNING);
+        double chief = merit(CHIEF);
+        UUID player = new UUID(0, 7);
+        driver.struck(player, SECOND, false);
+        driver.struck(CHIEF, player, true);
+        answered.add(WOLF);
+        driver.struck(WOLF, SECOND, false);
+        driver.struck(CHIEF, WOLF, false);
+
+        assertThat(merit(CHIEF)).isEqualTo(chief);
+        assertThat(aimed).containsExactly("3>7", "3>9");
+    }
+
+    @Test
+    void membersOfOneCampAreNotAttackersOfEachOther() {
+        guarded(Camp.State.RUNNING);
+        double chief = merit(CHIEF);
+        driver.struck(CHIEF, SECOND, false);
+        driver.struck(SECOND, CHIEF, false);
+
+        assertThat(aimed).isEmpty();
+        assertThat(merit(CHIEF)).isEqualTo(chief);
+    }
+
+    @Test
+    void aStoppedCampFightsBackAndEarnsNothing() {
+        guarded(Camp.State.STOPPED);
+        double chief = merit(CHIEF);
+        driver.struck(WOLF, SECOND, false);
+        driver.struck(CHIEF, WOLF, false);
+
+        assertThat(aimed).containsExactly("3>9");
+        assertThat(merit(CHIEF)).isEqualTo(chief);
     }
 
     @Test
