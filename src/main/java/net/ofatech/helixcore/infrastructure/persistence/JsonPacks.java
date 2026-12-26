@@ -1662,6 +1662,9 @@ public final class JsonPacks implements PacksApi {
             api.tribes().register(id, checked, trees, race);
             campKinds.add(id);
         }
+        if (o.has("newLand") && o.get("newLand").getAsBoolean()) {
+            api.tribes().newLand(id, true);
+        }
     }
 
     private static Set<TribeRank.Right> rights(JsonObject rank) {

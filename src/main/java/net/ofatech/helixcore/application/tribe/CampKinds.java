@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
@@ -21,6 +22,7 @@ public final class CampKinds {
         private final List<TreeKind> trees;
 
         private final String race;
+        private volatile boolean newLand;
 
         private Kind(Ranks ranks, List<TreeKind> trees, String race) {
             this.race = Guard.notBlank(race, "race");
@@ -63,6 +65,28 @@ public final class CampKinds {
         Kind kind = new Kind(ranks, List.copyOf(trees), race);
         kinds.put(id, kind);
         return () -> kinds.remove(id, kind);
+    }
+
+    public boolean newLand(String id, boolean found) {
+        if (id.equals(TRORK)) {
+            throw new IllegalArgumentException("new land always raises the built-in kind of camp");
+        }
+        Kind kind = kinds.get(id);
+        if (kind != null) {
+            kind.newLand = found;
+        }
+        return kind != null;
+    }
+
+    /** The kinds new land raises: the built-in one, and those that asked for it. */
+    public List<String> onNewLand() {
+        return Stream.concat(
+                        Stream.of(TRORK),
+                        kinds.entrySet().stream()
+                                .filter(kind -> kind.getValue().newLand)
+                                .map(Map.Entry::getKey)
+                                .sorted())
+                .toList();
     }
 
     /** A camp of a kind that is not here lies dormant. */

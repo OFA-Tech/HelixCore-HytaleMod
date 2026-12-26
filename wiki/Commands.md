@@ -299,7 +299,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-tribe-start <number>` | Lets a stopped camp go on |
 | `/hx-tribe-remove <number>` | Removes a camp for good, with its members and store. Its huts stay. Use it twice within 30 seconds |
 | `/hx-tribe-rank <camp> <member> <rank>` | Sets a member's rank: `worker`, `warrior`, `elder` or `chief`. A new chief moves the old one down |
-| `/hx-tribe-found` | Founds a camp where you stand, on land of any age, and tells you later how it went. It refuses what new land would refuse, and its huts only go into air |
+| `/hx-tribe-found [--kind=id]` | Founds a camp where you stand, on land of any age, and tells you later how it went. Without `--kind` it is a Trork camp; with it, any kind that is loaded. It refuses what new land would refuse, and its huts only go into air |
 
 ## Keys
 

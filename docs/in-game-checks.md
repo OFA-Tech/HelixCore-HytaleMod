@@ -193,8 +193,9 @@ All of this is built and none of it has been seen in a game.
 | Camp screens: the Home card and the rank field | Stand in a camp and open Home: the card names the camp, its members, store and huts; 20 blocks away it is gone. On All groups, type a rank on a member card and press Set rank | Camp state shows at once; the Home card is asked on a thread that can read the player's position |
 | A link reaches the one linked from anywhere in the same world, and only for its time | Link a player, walk far away and use an action with the target `linked`; try after the time, from another world, and on a holder with `helixcore:warded` | `HytaleActions`, `Action.Link`; the rules are `Links` |
 
-## Needs another mod or pack (17)
+## Needs another mod or pack (18)
 
+- Tribes: with a pack kind that has `"newLand": true`, `/hx-tribe-found --kind=<id>` makes its camp with its own huts, and walking into new land finds both Trork camps and camps of that kind.
 | Assumed | How to check | If it is wrong |
 |---|---|---|
 | An addon's trait effect runs when the trait changes, and again after the player changes worlds, dies or rejoins | A small test mod whose effect sends a chat line; set a trait with Actions > Trait, change worlds, die, leave and join | `HytaleActors.inWorld`, and the call to `powers.reapply` in `Main`. We apply again on entering a world; if coming back after death does not count as that, also call `powers.reapply` on `RespawnEvent` |

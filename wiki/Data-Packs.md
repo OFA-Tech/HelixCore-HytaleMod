@@ -186,7 +186,9 @@ replanted with.
 The first rank is where everyone starts, so it has no `holders`, `merit` or `servedHours`. The last is the one chief:
 `holders` 1 and the right `LEAD`. The rights are `LEAD`, `CUT`, `BUILD`, `PLANT` and `GUARD`. `merit` and
 `servedHours` are what it takes to rise to a rank, and `pace` is how much faster the camp works for each member
-holding it. New land only raises the game's Trork camps: a camp of a pack's kind is founded by a mod, through the API.
+holding it. New land raises the game's Trork camps. A kind with `"newLand": true` is raised on new land too, picked evenly
+among the Trork and the kinds that ask. Without it, a camp of the kind is founded by an admin with
+`/hx-tribe-found --kind=mypack:kobold`, or by a mod through the API.
 Its members and huts look like a Trork camp's, unless the kind names a `race` that has a look of its own.
 
 `campRaces` gives the camps of a race their own members and huts. The id is the race's, the same one players'

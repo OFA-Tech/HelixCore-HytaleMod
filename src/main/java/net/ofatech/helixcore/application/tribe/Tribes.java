@@ -63,6 +63,11 @@ public final class Tribes implements TribesApi {
     }
 
     @Override
+    public boolean newLand(String kind, boolean found) {
+        return kinds.newLand(kind, found);
+    }
+
+    @Override
     public Subscription registerLook(String race, String role, String prefab, String from) {
         return looks.register(race, role, prefab, from);
     }

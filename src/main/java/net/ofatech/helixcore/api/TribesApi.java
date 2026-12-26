@@ -16,8 +16,8 @@ import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 public interface TribesApi {
 
     /**
-     * Adds a kind of camp. Its camps lie dormant, and are kept, while the kind is not registered. New land only ever
-     * raises the built-in {@code trork} kind.
+     * Adds a kind of camp. Its camps lie dormant, and are kept, while the kind is not registered. New land
+     * raises it only after {@link #newLand}.
      *
      * @param kind an id of your mod's own, such as {@code mymod:kobold}
      * @param trees the trees its camps may cut
@@ -40,6 +40,15 @@ public interface TribesApi {
 
     /** As {@link #replace(String, Ranks, List)}, for a kind whose camps are of this race. */
     Subscription replace(String kind, Ranks ranks, List<TreeKind> trees, String race);
+
+    /**
+     * Whether new land raises camps of a kind of your own too. It is off until asked for, and again after
+     * {@code replace}. New land picks evenly among {@code trork} and the kinds that asked.
+     *
+     * @return false if the kind is not registered
+     * @throws IllegalArgumentException for the built-in {@code trork}, which new land always raises
+     */
+    boolean newLand(String kind, boolean found);
 
     /**
      * What the camps of a race look like.

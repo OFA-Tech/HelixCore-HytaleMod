@@ -44,6 +44,9 @@ class PackTribesTest {
         return (TribesApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {TribesApi.class}, (proxy, method, args) -> {
                     there.add(kinds.has((String) args[0]));
+                    if (method.getName().equals("newLand")) {
+                        return kinds.newLand((String) args[0], (boolean) args[1]);
+                    }
                     if (method.getName().equals("registerLook")) {
                         return looks.register((String) args[0], (String) args[1], (String) args[2], (String) args[3]);
                     }
@@ -102,6 +105,18 @@ class PackTribesTest {
         assertThat(kinds.has(KOBOLD)).isTrue();
         assertThatThrownBy(() -> kinds.replace(CampKinds.TRORK, ranks, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aKindFoundsOnNewLandOnlyWhenItsPackAsks() {
+        load(kind(KOBOLD, DIGGER + "," + BOSS));
+        assertThat(kinds.onNewLand()).containsExactly(CampKinds.TRORK);
+
+        load(kind(KOBOLD, DIGGER + "," + BOSS).replaceFirst("\\{", "{\"newLand\": true, "));
+        assertThat(kinds.onNewLand()).containsExactly(CampKinds.TRORK, KOBOLD);
+
+        load(kind(KOBOLD, DIGGER + "," + BOSS));
+        assertThat(kinds.onNewLand()).containsExactly(CampKinds.TRORK);
     }
 
     @Test

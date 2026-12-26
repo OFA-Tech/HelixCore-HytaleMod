@@ -4493,12 +4493,13 @@ public final class Main extends JavaPlugin {
             net.ofatech.helixcore.domain.ports.Places places,
             java.util.function.BiConsumer<PlayerId, String> later) {
         tribes.words(HytalePlayers::words);
-        command(
+        register(new HxCommand(
                 "hx-tribe-found",
                 "Founds a tribe camp where you stand",
                 HelixCommands.ADMIN,
                 java.util.List.of(),
-                (admin, args) -> tribes.found(admin, places.where(admin), founding, later));
+                java.util.List.of("kind"),
+                (admin, args) -> tribes.found(admin, args.get(0), places.where(admin), founding, later)));
         command(
                 "hx-tribe-list",
                 "Lists every tribe camp and its members with numbers",

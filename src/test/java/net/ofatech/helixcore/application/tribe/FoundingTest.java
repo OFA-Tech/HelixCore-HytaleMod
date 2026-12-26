@@ -22,6 +22,7 @@ import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -777,6 +778,33 @@ class FoundingTest {
         founding.attempt(WORLD);
 
         assertThat(campSaves).isEqualTo(1);
+    }
+
+    private Set<String> raised() {
+        Founding founding = founding();
+        for (int cell = 0; cell < 6; cell++) {
+            generate(founding, cell);
+        }
+        for (int i = 0; i < 6; i++) {
+            founding.attempt(WORLD);
+        }
+        assertThat(camps).hasSizeGreaterThan(3);
+        return camps.stream().map(Camp::kind).collect(java.util.stream.Collectors.toSet());
+    }
+
+    @Test
+    void newLandRaisesOnlyTrorkWhenNoKindAsks() {
+        kinds.register("mymod:kobold", Ranks.standard(), TreeKind.standard());
+
+        assertThat(raised()).containsExactly(CampKinds.TRORK);
+    }
+
+    @Test
+    void newLandAlsoRaisesAKindThatAsks() {
+        kinds.register("mymod:kobold", Ranks.standard(), TreeKind.standard());
+        assertThat(kinds.newLand("mymod:kobold", true)).isTrue();
+
+        assertThat(raised()).containsExactlyInAnyOrder(CampKinds.TRORK, "mymod:kobold");
     }
 
     private final List<FoundingAnswer> answers = new ArrayList<>();

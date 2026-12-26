@@ -31,6 +31,8 @@
   `api.tribes()`.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,
   with `campRaces` in a data pack or `api.tribes().registerLook`.
+- `/hx-tribe-found --kind=id` founds a camp of any loaded kind. A kind can ask to be raised on new land too, with
+  `newLand` in its data pack or `api.tribes().newLand`.
 - Quest tracker: **Track** on a quest under way, or on a running contract on the Group tab, keeps it in a box on your
   screen with what to do next. One goal at a time, shared with other mods; the Home tab stops it. Also `/hx-track`.
 - Personal rivals: a creature that beats a player can get a name, come back and grow stronger. Off until an admin

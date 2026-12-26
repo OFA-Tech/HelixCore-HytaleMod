@@ -67,17 +67,36 @@ public final class CampCommands {
                 .map(camp -> here(player, camp));
     }
 
-    /** Asks for a camp where the admin stands; how it went is told later. */
-    public String found(PlayerId admin, Optional<Home.Spot> at, Founding founding, BiConsumer<PlayerId, String> later) {
+    /** Asks for a camp of a kind where the admin stands; how it went is told later. */
+    public String found(
+            PlayerId admin,
+            String kind,
+            Optional<Home.Spot> at,
+            Founding founding,
+            BiConsumer<PlayerId, String> later) {
+        String asked = kind.isBlank() ? CampKinds.TRORK : kind.strip();
+        if (!kinds.has(asked)) {
+            return say(
+                    admin,
+                    Text.key("helixcore.tribe.found_kind", "There is no kind of camp {kind}.")
+                            .with("kind", asked));
+        }
         if (at.isEmpty()) {
             return say(admin, Text.key("helixcore.tribe.found_nowhere", "You are in no world."));
         }
         Home.Spot spot = at.get();
         boolean taken = founding.foundHere(
+                asked,
                 spot.world(),
                 (int) Math.floor(spot.x()),
                 (int) Math.floor(spot.z()),
-                result -> later.accept(admin, say(admin, said(result))));
+                result -> later.accept(
+                        admin,
+                        say(
+                                admin,
+                                result == FoundingAnswer.FOUNDED && !asked.equals(CampKinds.TRORK)
+                                        ? Text.key("helixcore.tribe.found_done_other", "A camp now stands there.")
+                                        : said(result))));
         return say(
                 admin,
                 taken

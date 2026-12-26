@@ -517,7 +517,8 @@ public final class Founding {
             refused.add(key);
             return true;
         }
-        Optional<TribeLand.Survey> survey = land.survey(world, waiting.x(), waiting.z());
+        String kind = raisedOn(waiting);
+        Optional<TribeLand.Survey> survey = land.survey(world, waiting.x(), waiting.z(), reach(kind));
         if (survey.isEmpty()) {
             return land.stuck(world, waiting.x(), waiting.z());
         }
@@ -531,7 +532,7 @@ public final class Founding {
         if (claimed.isEmpty()) {
             return true;
         }
-        Optional<Boolean> allowed = claimed.get() ? Optional.of(false) : mods.founding(CampKinds.TRORK, centre);
+        Optional<Boolean> allowed = claimed.get() ? Optional.of(false) : mods.founding(kind, centre);
         if (allowed.isEmpty()) {
             // A mod that fails is not a no: the land waits, and is not asked about every tick.
             later.put(key, time.instant().plus(ASK_AGAIN));
@@ -545,14 +546,21 @@ public final class Founding {
         }
         // Plants never written down, because the server stopped first, are none.
         found(
-                CampKinds.TRORK,
-                kinds.ranks(CampKinds.TRORK),
+                kind,
+                kinds.ranks(kind),
                 List.of(key),
                 centre,
                 room.get(),
                 waiting.plants() == null ? List.of() : waiting.plants(),
                 others);
         return true;
+    }
+
+    // The seed already chose the spot, so the spot picks the kind, the same at every look.
+    private String raisedOn(Cells.Waiting waiting) {
+        List<String> asking = kinds.onNewLand();
+        long mix = waiting.world().hashCode() ^ waiting.x() * 0x9E3779B97F4A7C15L ^ waiting.z() * 0xC2B2AE3D27D4EB4FL;
+        return asking.get(new SplittableRandom(mix).nextInt(asking.size()));
     }
 
     // How far the huts of a kind's camps reach from their plots' middles.

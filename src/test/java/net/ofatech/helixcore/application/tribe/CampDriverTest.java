@@ -925,6 +925,22 @@ class CampDriverTest {
 
     private static final PlayerId ADMIN = PlayerId.of(new UUID(9, 9));
 
+    @Test
+    void anAdminAsksForAKindByItsIdAndAnUnknownOneIsSaid() {
+        List<String> later = new java.util.ArrayList<>();
+
+        assertThatCode(() -> assertThat(commands()
+                                .found(
+                                        net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID()),
+                                        "mymod:nothing",
+                                        java.util.Optional.of(new net.ofatech.helixcore.domain.model.world.Home.Spot(
+                                                "default", 1, 70, 1)),
+                                        null,
+                                        (who, said) -> later.add(said)))
+                        .contains("mymod:nothing"))
+                .doesNotThrowAnyException();
+    }
+
     private CampCommands commands() {
         return new CampCommands(driver, new CampAdmin(store, settlers, lumber, builder), store, new CampKinds());
     }
