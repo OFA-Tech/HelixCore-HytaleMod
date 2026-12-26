@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
@@ -2805,6 +2806,86 @@ class AdoptedCreatureTest {
         assertThat(code(summons.give(cys.id(), to(ANA)))).isEmpty();
 
         assertThat(meanwhile).containsExactly("Individual.Full", "Individual.Full", "Individual.Full");
+    }
+
+    @Test
+    void aPlaceJustFilledIsCountedOnce() {
+        revival();
+        List<UUID> dead = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            Individual one = adopted(ANA);
+            summons.died(one.body());
+            loaded.remove(one.body());
+            dead.add(one.id());
+        }
+        summons.give(ANA, "wolf");
+        Individual bos = adopted(BO);
+        perPlayer = 2;
+        List<String> meanwhile = new ArrayList<>();
+        // An admin's revival takes no turn, so it can happen inside the player's own change.
+        List<UUID> revived = new ArrayList<>();
+        Runnable second = () -> {
+            revived.add(dead.removeFirst());
+            meanwhile.add(code(summons.revive(revived.getLast())));
+        };
+        Consumer<UUID> freeBoth = own -> {
+            assertThat(code(summons.release(ANA, own))).isEmpty();
+            assertThat(code(summons.release(ANA, revived.getLast()))).isEmpty();
+        };
+
+        summons.onceKept = second;
+        freeBoth.accept(summons.adopt(boar(), ANA).value().id());
+        summons.onceKept = second;
+        freeBoth.accept(summons.name(ANA, "wolf", "Rex").value().id());
+        summons.onceKept = second;
+        assertThat(code(summons.give(bos.id(), to(ANA)))).isEmpty();
+
+        assertThat(meanwhile).containsExactly("", "", "");
+    }
+
+    @Test
+    void aPlaceJustFilledByARevivalIsCountedOnce() {
+        Individual dead = adopted(ANA);
+        summons.died(dead.body());
+        loaded.remove(dead.body());
+        revival();
+        Individual cys = adopted(CY);
+        perPlayer = 2;
+        List<String> meanwhile = new ArrayList<>();
+        summons.onceKept = () -> meanwhile.add(code(summons.give(cys.id(), to(ANA))));
+
+        assertThat(code(summons.revive(dead.id()))).isEmpty();
+
+        assertThat(meanwhile).containsExactly("");
+    }
+
+    @Test
+    void aPlaceJustFilledIsCountedOnceAgainstTheServerLimit() {
+        server = 2;
+        List<String> meanwhile = new ArrayList<>();
+        Runnable another = () -> meanwhile.add(code(summons.adopt(boar(), CY)));
+
+        summons.onceKept = another;
+        assertThat(code(summons.adopt(boar(), ANA))).as("adopted").isEmpty();
+        assertThat(meanwhile).as("after an adoption").containsExactly("");
+
+        server = 4;
+        List<UUID> ids = summons.reserve(1).orElseThrow();
+        summons.onceKept = another;
+        assertThat(summons.settle(ids, CAMP)).isTrue();
+        assertThat(meanwhile).as("after a camp member").containsExactly("", "");
+    }
+
+    @Test
+    void aGiftToWhoAlreadyHasTheCreatureIsRefused() {
+        held();
+        Individual mine = adopted(ANA);
+
+        assertThat(code(summons.give(mine.id(), to(ANA)))).isEqualTo("Individual.AlreadyTheirs");
+        assertThat(code(summons.offer(ANA, mine.id(), to(ANA)))).isEqualTo("Individual.AlreadyTheirs");
+        var group = IndividualsApi.Recipient.group(clan);
+        assertThat(code(summons.give(mine.id(), group))).isEmpty();
+        assertThat(code(summons.give(mine.id(), group))).isEqualTo("Individual.AlreadyTheirs");
     }
 
     @Test

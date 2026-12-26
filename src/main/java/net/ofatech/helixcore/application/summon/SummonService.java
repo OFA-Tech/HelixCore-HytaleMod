@@ -108,6 +108,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     // A change to what a player owns holds their turn instead, and a second one is refused meanwhile.
     private final Map<PlayerId, Turn> turns = new HashMap<>();
     private int naming;
+    // For tests: runs once, straight after the next record is saved and put, with no monitor held.
+    Runnable onceKept = () -> {};
     private IntSupplier perPlayer;
     private IntSupplier perServer;
     private Executor news;
@@ -638,6 +640,11 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     // A change made by a player or admin: written at once, with what was learnt up to now, and then kept.
     private boolean save(Individual next) {
+        return save(next, () -> {});
+    }
+
+    // placed runs in the same block as the put: a held place is given back there and never counts twice.
+    private boolean save(Individual next, Runnable placed) {
         synchronized (files) {
             Individual whole;
             synchronized (this) {
@@ -652,9 +659,13 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
             synchronized (this) {
                 put(whole);
+                placed.run();
             }
-            return true;
         }
+        Runnable then = onceKept;
+        onceKept = () -> {};
+        then.run();
+        return true;
     }
 
     // With the monitor held. A tie goes only when the other record is certainly gone, not merely unreadable.
@@ -1009,13 +1020,16 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 naming++;
                 reserve(owner, 1);
             }
+            Runnable giveBack = once(() -> {
+                naming--;
+                reserve(owner, -1);
+            });
             boolean saved = false;
             try {
-                saved = save(made);
+                saved = save(made, giveBack);
             } finally {
                 synchronized (this) {
-                    naming--;
-                    reserve(owner, -1);
+                    giveBack.run();
                 }
             }
             if (!saved) {
@@ -1367,12 +1381,15 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             naming++;
             reserve(owner, 1);
         }
+        Runnable free = once(() -> {
+            naming--;
+            reserve(owner, -1);
+        });
         try {
-            return save(made) ? Result.success(made) : notSaved();
+            return save(made, free) ? Result.success(made) : notSaved();
         } finally {
             synchronized (this) {
-                naming--;
-                reserve(owner, -1);
+                free.run();
             }
         }
     }
@@ -1470,10 +1487,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         for (UUID id : missing) {
             Individual made = Individual.settled(
                     id, camp.id(), TribeRules.MEMBER_ROLE, camp.centre().world());
-            if (!save(made)) {
+            if (!save(made, () -> unhold(id))) {
                 return false;
             }
-            unhold(id);
             tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made));
         }
         return true;
@@ -1795,18 +1811,19 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
             reserve(place, 1);
         }
+        Runnable free = once(() -> reserve(place, -1));
         Individual next;
         try {
             if (cost != null && held.applyAsInt(beside, cost.itemId()) < cost.count()) {
                 return cannotPay(cost);
             }
             next = dead.revived(UUID.randomUUID());
-            if (!save(next)) {
+            if (!save(next, free)) {
                 return notSaved();
             }
         } finally {
             synchronized (this) {
-                reserve(place, -1);
+                free.run();
             }
         }
         if (cost != null && !take.test(beside, cost)) {
@@ -2289,6 +2306,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
             reserve(place, 1);
         }
+        Runnable free = once(() -> reserve(place, -1));
         try {
             Group into = group == null ? null : groups.find(group).orElse(null);
             if (group != null && into == null) {
@@ -2299,12 +2317,12 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             Individual next = group == null
                     ? found.ownedBy(to.player() == null ? null : to.player().value())
                     : found.heldBy(group, into.owner());
-            if (!save(next)) {
+            if (!save(next, free)) {
                 return notSaved();
             }
         } finally {
             synchronized (this) {
-                reserve(place, -1);
+                free.run();
             }
         }
         Individual now;
@@ -2314,6 +2332,17 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
         turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, now);
         return Result.success(now);
+    }
+
+    // Run with the monitor held; only the first run counts.
+    private static Runnable once(Runnable giveBack) {
+        boolean[] done = {false};
+        return () -> {
+            if (!done[0]) {
+                done[0] = true;
+                giveBack.run();
+            }
+        };
     }
 
     // With the monitor held. Nobody's creature takes no place.
