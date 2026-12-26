@@ -98,6 +98,18 @@
   creatures grow with the number of players.
 - Rites: draw a pattern of blocks and use its centre to work it.
 - Constructs: powers build blocks that vanish again, and players can save shapes of their own.
+- Abilities that are pressed or toggled, with cooldowns, energy costs and mastery, used with keys from the slots.
+- Powers, given by genes, skill nodes, quests and other mods, and traits such as health, speed, flight, wall climbing
+  and resistance or weakness per damage cause.
+- Genetics: two alleles per gene with dominance, races picked by a new character, expression that can change, passing
+  genes on, mutation and heirs. Looks recolour or change parts of the body.
+- Items and accessories give powers while held, worn or put in the extra accessory slots.
+- Levels, attribute points, ranks, classes and titles, and a shop.
+- Groups (party, clan and more) with ranks, invitations, alliances and perks, and contracts between players and groups.
+- Bonds between two players.
+- Summons you capture or are given, and creatures of the game that fight with powers of their own.
+- Reactions: things that happen on a signal, such as a quest reward or a death penalty.
+- Data packs: abilities, races and the rest written as JSON files, without Java.
 
 ### Fixed
 

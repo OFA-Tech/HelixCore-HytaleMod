@@ -3,7 +3,7 @@
 Working name `HelixCore` (mod id `HelixCore`, group `OFATech`, package `net.ofatech.helixcore`),
 in a new repo at `D:\Development\OFA-TECH\HytaleMod\HelixCore-HytaleMod`.
 
-## Status (2026-12-25)
+## Status (2026-12-26)
 
 The phases in the table below are written, with the exceptions listed under it. Much has been added since that this
 plan never listed; [the README](../README.md) says what the mod does now. The rules and services are covered by tests;
@@ -14,12 +14,12 @@ plan never listed; [the README](../README.md) says what the mod does now. The ru
 | 0 findings; 1 ControlCore API 2.6.0 (branch `feat/api-2.6-helixcore-foundations`) | yes | yes | no |
 | 2 skeleton (services wired by hand in `Main`, no copied injector) | yes | yes | no |
 | 3 abilities, six slots, Mana, custom energies, energy denial | yes | yes | no |
-| 3a traits: stacking, max health/mana/stamina, move speed, flight, fall immunity, water breathing, strength, resistance per damage cause, second chance, mining haste, dark vision, wall climb | yes | stacking only | no |
+| 3a traits: stacking, max health/mana/stamina, move speed, flight, fall immunity, water breathing, strength, resistance per damage cause, second chance, mining haste, dark vision, wall climb | yes | the rules; not the Hytale side | no |
 | 3b combos | yes | yes | no |
-| 3c kits: grapple (pull, swing), powered flight with block breaking and hard landings, transmission by looking; particles | yes | no (all Hytale code) | no |
+| 3c kits: grapple (pull, swing), powered flight with block breaking and hard landings, transmission by looking; particles | yes | the movement numbers; not the Hytale side | no |
 | 4 skill trees and skill points | yes | yes | no |
 | 5 genetics: alleles, dominance, expression (permanent, timed, triggered), species, races, transmission, mutation, heirs | yes | yes | no |
-| 5b appearance: looks recolour or replace skin parts, scale | yes | the part rule only | no |
+| 5b appearance: looks recolour or replace skin parts, scale | yes | the look rules; not the Hytale side | no |
 | 6 quests and signals | yes | yes | no |
 | 7 / 7b slot HUD with an energy line, skill wheel, race picker with allele choice | yes | HUD, wheel and picker logic | no |
 | 8 README, author guide ([api.md](api.md)), publishing setup (the demo was removed) | yes | builds | no |
@@ -52,6 +52,10 @@ Left out on purpose, with the reason:
 - **Translations**: partly done. Refusals and many notices are in en-US, pt-BR and es-ES; other texts are English.
 
 ## Context
+
+Everything from here down is the plan as written before the code. Names, numbers, commands and versions have changed
+since (six ability slots, not four; ControlCore 0.29.0; `/hx-...` commands). For what the code does now, see
+[architecture.md](architecture.md), [api.md](api.md) and [screens.md](screens.md).
 
 We want a reusable Hytale framework that lets other mods give players powers, abilities, skill
 trees, races with genetics, and quests. Inspirations: Palladium, Tensura/ManasCore and our own

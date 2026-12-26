@@ -14,6 +14,7 @@ sensible order.
 - [Using HelixCore from your mod](docs/api.md)
 - [Data packs: content as JSON](wiki/Data-Packs.md)
 - [First run: what to check, in order](docs/first-run.md)
+- [How the code is laid out](docs/architecture.md)
 - [The plan and its status](docs/PLAN.md)
 - [What the Hytale server allows](docs/phase0-findings.md)
 
@@ -26,7 +27,7 @@ sensible order.
 | Powers | Sources (genes, skill nodes, quests, your mod) give abilities, trait bonuses, species tags, energies and looks. What a player has is always the sum of their sources |
 | Traits | Max health, mana and stamina, move speed, flight, fall immunity, water breathing, strength, second chance, mining haste, dark vision, wall climb, resistance or weakness per damage cause; your own |
 | Energies | The game's Mana, plus registered ones (blood, rage...) with regeneration or drain; sources give or deny them |
-| Genetics | Two alleles per gene with dominance; expression changed for good, for a while or by a trigger (night, sunlight, low health, zone); species from tags; race presets; transmission, mutation, heirs; radiation can change a gene (off by default, needs ScienceCore) |
+| Genetics | Two alleles per gene with dominance; expression changed for good, for a while or by a trigger (night, sunlight, low health, zone); species from tags; race presets; transmission, mutation, heirs; who sired whom; radiation can change a gene (off by default, needs ScienceCore) |
 | Appearance | Looks recolour or replace parts of the player's skin and change their size |
 | Forms | Shapes a player takes for a while, with an optional time limit and cooldown; a form can change the whole body to another of the game's models |
 | Items and accessories | An item gives powers while held, worn as armour or in an accessory slot. Accessory slots (rings, necklace, whatever a mod registers) are extra equipment slots every player has |
@@ -40,7 +41,10 @@ sensible order.
 | NPCs with powers | A creature template gives every NPC of a role a level, traits, abilities and tactics for using them in a fight |
 | Reactions | Actions that run when a signal fires: quest rewards, death penalties, loot |
 | Summons | Creatures a player captures from kills or is given, owns, and calls to their side |
-| Named and adopted creatures | Summons that keep their name, and creatures of the world made someone's: a player's or a group's; other mods can add kinds |
+| Named and adopted creatures | Summons that keep their name, and creatures of the world made someone's: a player's or a group's; a dead adopted one can be revived; other mods can add kinds |
+| Bestiary | A chapter in ControlCore's Guide that opens creature by creature as you meet and defeat them |
+| One-holder powers | Powers that only one player, or a set number, holds at a time |
+| Quest tracker | One quest or contract kept on screen with what to do next |
 | Personal rivals | A creature that beats a player gets a name, comes back and grows stronger; off until an admin switches it on |
 | Tribes | Camps in new land that cut trees, replant and build huts, with ranks; packs and mods can add kinds |
 | Progress | Skill trees bought with skill points; quests counted by signals, which can require other quests first |
