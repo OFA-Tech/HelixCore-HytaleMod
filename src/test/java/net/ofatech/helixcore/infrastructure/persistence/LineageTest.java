@@ -92,4 +92,14 @@ class LineageTest {
         assertThat(LineageText.of(ANA, ANA, genetics, () -> Map.of(BO, "Bo", CY, "Cy"), 1))
                 .isEqualTo("Sired by Cy. Sired: Bo and 1 more.");
     }
+
+    @Test
+    void anOfflinePlayerIsFoundByNameWhateverItsCase() {
+        Map<PlayerId, String> names = Map.of(ANA, "Ana", BO, "Bo");
+
+        assertThat(net.ofatech.helixcore.application.PlayerArguments.known("bO", names))
+                .contains(BO);
+        assertThat(net.ofatech.helixcore.application.PlayerArguments.known("Cy", names))
+                .isEmpty();
+    }
 }

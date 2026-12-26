@@ -1282,7 +1282,11 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("player"),
                 (admin, args) -> {
-                    PlayerId whose = byNameOrId(args.get(0));
+                    PlayerId whose = net.ofatech.helixcore.application.PlayerArguments.byNameOrId(
+                            args.get(0),
+                            name -> HytalePlayers.byName(name)
+                                    .or(() -> net.ofatech.helixcore.application.PlayerArguments.known(
+                                            name, playerNames.get())));
                     return whose == null ? nobody(admin, args.get(0)) : lineage(admin, whose, genetics, playerNames);
                 });
         command(
