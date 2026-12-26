@@ -82,6 +82,9 @@ public final class TreeScan {
     private final Function<BlockSpot, Block> site;
     private final Predicate<BlockSpot> free;
     private final Predicate<BlockSpot> placed;
+    private final Predicate<Plant> built;
+    private final Predicate<Plant> planted;
+    private boolean leaning;
     private final BlockSpot start;
     private final Map<BlockSpot, Block> read = new HashMap<>();
     private int left;
@@ -108,17 +111,23 @@ public final class TreeScan {
      * @param site the block at a spot, or null when it cannot be read
      * @param free whether a spot is outside claims and homes and their margin
      * @param placed whether a player was seen placing something there
+     * @param built whether a block is one of the camp's own walls; never cut, and only the camp's tree may touch it
+     * @param planted whether the camp planted that sapling at that spot
      */
     public TreeScan(
             List<TreeKind> kinds,
             Function<BlockSpot, Block> site,
             Predicate<BlockSpot> free,
             Predicate<BlockSpot> placed,
+            Predicate<Plant> built,
+            Predicate<Plant> planted,
             BlockSpot start) {
         this.kinds = List.copyOf(kinds);
         this.site = site;
         this.free = free;
         this.placed = placed;
+        this.built = built;
+        this.planted = planted;
         this.start = start;
     }
 
@@ -193,7 +202,7 @@ public final class TreeScan {
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dz = -1; dz <= 1; dz++) {
                         BlockSpot beside = offset(spot, dx, dy, dz);
-                        if (woodOf(at(beside), candidates) && wood.add(beside)) {
+                        if (woodOf(at(beside), candidates) && !wall(beside) && wood.add(beside)) {
                             next.add(beside);
                         }
                     }
@@ -213,10 +222,14 @@ public final class TreeScan {
         for (; index < spots.size(); index++) {
             turn();
             for (BlockSpot beside : sides(spots.get(index))) {
-                if (!wood.contains(beside) && !natural(name(at(beside)))) {
+                if (wood.contains(beside) || natural(name(at(beside)))) {
+                    continue;
+                }
+                if (!wall(beside)) {
                     result = Result.NONE;
                     return;
                 }
+                leaning = true;
             }
         }
         go(Phase.STANDING);
@@ -262,6 +275,7 @@ public final class TreeScan {
                     Block block = at(beside);
                     if (!reach.containsKey(beside)
                             && of.leaves().contains(name(block))
+                            && !wall(beside)
                             && sides(beside).stream()
                                     .noneMatch(other -> !wood.contains(other)
                                             && WOOD.matcher(at(other).id()).matches())) {
@@ -301,6 +315,10 @@ public final class TreeScan {
                 return;
             }
         }
+        if (leaning && standing.stream().noneMatch(spot -> planted.test(new Plant(spot, kind.sapling())))) {
+            result = Result.NONE;
+            return;
+        }
         // Leaves first, then the wood from the top down.
         List<BlockSpot> order = new ArrayList<>(leaves);
         order.addAll(wood.stream()
@@ -321,6 +339,10 @@ public final class TreeScan {
             cells.add(Felling.Cell.of(spot, at(spot).id()));
         }
         result = new Result(new Tree(base, kind.sapling(), List.copyOf(cells)), false);
+    }
+
+    private boolean wall(BlockSpot spot) {
+        return built.test(new Plant(spot, at(spot).id()));
     }
 
     private Block at(BlockSpot spot) {

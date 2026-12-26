@@ -314,6 +314,38 @@ class BuilderTest {
     }
 
     @Test
+    void theCampsWallsAreTheDesignsBlocksOnItsHutsThatNoPlayerPlaced() {
+        Camp camp = stood(camp(0));
+        Plant first = new Plant(on(0, 0, 0, 0), WALL);
+        Plant second = new Plant(on(0, 1, 0, 0), WALL);
+
+        assertThat(Builder.walls(camp, HUT))
+                .contains(first, second)
+                .hasSize(3)
+                .doesNotContain(new Plant(on(1, 0, 0, 0), WALL), new Plant(on(0, 0, 0, 0), GRASS));
+        assertThat(Builder.walls(camp.noted(first.at()), HUT)).hasSize(2).doesNotContain(first);
+        for (int i = 0; i < Camp.MOST_PLACED; i++) {
+            camp = camp.noted(new BlockSpot("default", i, 0, 0));
+        }
+        assertThat(Builder.walls(camp, HUT))
+                .as("placements no longer all recorded")
+                .isEmpty();
+    }
+
+    @Test
+    void aTreeThatMustStayOnAPlotGivesThePlotUpAndTheOtherIsTaken() {
+        Camp camp = planned(camp(3));
+        blocks.put(on(0, 0, 0, 0), WOOD);
+
+        camp = built(camp);
+
+        assertThat(camp.huts()).isEmpty();
+        assertThat(camp.store()).containsEntry(WOOD, 3);
+        assertThat(planned(camp).huts()).containsExactly(new Hut(1, 2, 0, 0));
+        assertThat(blocks).containsEntry(on(0, 0, 0, 0), WOOD);
+    }
+
+    @Test
     void aHutUnderHalfIsDroppedAndOnlyOneIsReplacedInSixHours() {
         Camp camp = stood(camp(9));
         blocks.put(on(0, 0, 0, 0), WALL);

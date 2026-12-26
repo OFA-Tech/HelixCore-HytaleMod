@@ -17,6 +17,8 @@ class TreeScanTest {
     private final Set<BlockSpot> placed = new HashSet<>();
     private final Set<BlockSpot> unloaded = new HashSet<>();
     private int reads;
+    private final Set<Plant> built = new HashSet<>();
+    private final Set<Plant> planted = new HashSet<>();
 
     private static BlockSpot at(int x, int y, int z) {
         return new BlockSpot("default", x, y, z);
@@ -57,6 +59,8 @@ class TreeScanTest {
                 },
                 spot -> !claimed.contains(spot),
                 placed::contains,
+                built::contains,
+                planted::contains,
                 at(0, 2, 0));
     }
 
@@ -164,6 +168,42 @@ class TreeScanTest {
         put(0, 2, 1, "Soil_Dirt");
 
         assertThat(result().tree()).isNotNull();
+    }
+
+    private void wall(int x, int y, int z, String id) {
+        put(x, y, z, id);
+        built.add(new Plant(at(x, y, z), id));
+    }
+
+    @Test
+    void theCampsOwnTreeMayLeanOnTheCampsOwnWall() {
+        oak();
+        wall(1, 2, 0, "Cloth_Trork");
+        rejected("an ordinary tree beside the same wall");
+        planted.add(new Plant(at(0, 1, 0), "Plant_Sapling_Birch"));
+        rejected("another sapling was planted there");
+        planted.add(new Plant(at(0, 1, 0), "Plant_Sapling_Oak"));
+
+        assertThat(result().tree().cells())
+                .hasSize(13)
+                .extracting(Felling.Cell::at)
+                .doesNotContain(at(1, 2, 0));
+        put(-1, 2, 0, "Cloth_Trork");
+        rejected("a block the camp did not build");
+    }
+
+    @Test
+    void aWallOfWoodIsNeverCut() {
+        oak();
+        planted.add(new Plant(at(0, 1, 0), "Plant_Sapling_Oak"));
+        wall(1, 2, 0, "Wood_Oak_Trunk");
+
+        assertThat(result().tree().cells())
+                .hasSize(13)
+                .extracting(Felling.Cell::at)
+                .doesNotContain(at(1, 2, 0));
+        wall(1, 4, 0, "Plant_Leaves_Oak");
+        assertThat(result().tree().cells()).extracting(Felling.Cell::at).doesNotContain(at(1, 2, 0), at(1, 4, 0));
     }
 
     @Test

@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.tribe;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,6 +41,26 @@ public final class Builder {
         this.camps = camps;
         this.ground = ground;
         this.rules = rules;
+    }
+
+    /**
+     * The blocks that count as the camp's own walls: the design's blocks on its huts where no player was seen placing
+     * one. None once placements are no longer all recorded.
+     */
+    public static Set<Plant> walls(Camp camp, List<Piece> design) {
+        Set<Plant> walls = new HashSet<>();
+        if (camp.placed().size() >= Camp.MOST_PLACED) {
+            return walls;
+        }
+        for (Hut hut : camp.huts()) {
+            List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), design);
+            for (int i = 0; i < spots.size(); i++) {
+                if (!camp.placed().contains(spots.get(i))) {
+                    walls.add(new Plant(spots.get(i), design.get(i).block()));
+                }
+            }
+        }
+        return walls;
     }
 
     /**
