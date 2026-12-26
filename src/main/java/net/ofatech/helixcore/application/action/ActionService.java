@@ -225,7 +225,7 @@ public final class ActionService implements ActionsApi {
         summoning = executor;
     }
 
-    /** Told when a paid summon, dismissal or capture did not happen. */
+    /** Told when a paid summon, dismissal, capture or move to or from an instance did not happen. */
     public interface Refused {
         /** @param why the refusal; {@code null} when there is nothing to say */
         void tell(PlayerId player, Error why, boolean givenBack);
@@ -243,7 +243,10 @@ public final class ActionService implements ActionsApi {
     private volatile Refused refused = (player, why, givenBack) -> {};
     private volatile java.util.function.Predicate<PlayerId> dismisses;
 
-    // What a paid run turned out to do. Its summon actions run one after another, so nothing here is shared.
+    private static final Error NOT_STARTED = Error.failure(
+            "Instance.NotStarted", Text.key("helixcore.refusal.instance_not_started", "That place did not open."));
+
+    // What a paid run turned out to do. Summons answer on their own thread and instances on a world's.
     private final class Bought {
 
         private final PlayerId player;
@@ -256,19 +259,19 @@ public final class ActionService implements ActionsApi {
         Bought(PlayerId player, List<Action> actions, Purchase.Paid paid) {
             this.player = player;
             this.paid = paid;
-            left = (int) actions.stream().filter(ActionService::summons).count();
+            left = (int) actions.stream().filter(ActionService::answersLater).count();
             if (left > 0) {
                 paid.defer();
             }
             happened = actions.size() > left;
         }
 
-        void did() {
+        synchronized void did() {
             happened = true;
             settle();
         }
 
-        void didNot(Error reason) {
+        synchronized void didNot(Error reason) {
             nothing = true;
             why = reason == null ? why : reason;
             settle();
@@ -291,8 +294,28 @@ public final class ActionService implements ActionsApi {
         }
     }
 
-    private static boolean summons(Action action) {
-        return action instanceof Action.Summon || action instanceof Action.Dismiss || action instanceof Action.Capture;
+    // Whether an action says only later if it happened.
+    private static boolean answersLater(Action action) {
+        return action instanceof Action.Summon
+                || action instanceof Action.Dismiss
+                || action instanceof Action.Capture
+                || action instanceof Action.EnterInstance
+                || action instanceof Action.LeaveInstance;
+    }
+
+    private void instance(PlayerId player, Action action, Bought bought) {
+        world.instance(player, action, started -> {
+            // Off the world's thread, where giving a price back belongs.
+            if (bought != null) {
+                summon(player, () -> {
+                    if (started) {
+                        bought.did();
+                    } else {
+                        bought.didNot(NOT_STARTED);
+                    }
+                });
+            }
+        });
     }
 
     private void summon(PlayerId player, Bought bought, Supplier<Result<?>> work) {
@@ -361,7 +384,7 @@ public final class ActionService implements ActionsApi {
         Bought bought = paid == null ? null : new Bought(player, actions, paid);
         if (!present.test(player)) {
             if (bought != null) {
-                actions.stream().filter(ActionService::summons).forEach(action -> bought.didNot(null));
+                actions.stream().filter(ActionService::answersLater).forEach(action -> bought.didNot(null));
             }
             return;
         }
@@ -415,6 +438,8 @@ public final class ActionService implements ActionsApi {
                     case Action.Custom custom -> customs.accept(player, custom);
                     case Action.Respec respec -> progress.respec(player, respec.treeId());
                     case Action.Reveal reveal -> progress.reveal(player, reveal.treeId(), reveal.nodeId());
+                    case Action.EnterInstance enter -> instance(player, enter, bought);
+                    case Action.LeaveInstance leave -> instance(player, leave, bought);
                     default -> world.run(player, action);
                 }
             } catch (RuntimeException e) {
@@ -509,8 +534,8 @@ public final class ActionService implements ActionsApi {
             Purchase.resume(paid, () -> run(player, scaled));
             return;
         }
-        // A summon at the end of the wind-up settles the purchase then.
-        boolean unsettled = paid != null && scaled.stream().anyMatch(ActionService::summons);
+        // What answers later at the end of the wind-up settles the purchase then.
+        boolean unsettled = paid != null && scaled.stream().anyMatch(ActionService::answersLater);
         if (unsettled) {
             paid.defer();
         }

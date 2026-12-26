@@ -120,6 +120,8 @@
 
 ### Fixed
 
+- A paid move to an instance, or back, that does not happen now gives the price back.
+
 - A bed break or bed placement that a land claim or another mod refuses no longer ends or changes a home.
 - `/hx-group-leave`, `/hx-group-disband`, `/hx-group-neutral` and `/hx-group-unally` ask before they act, as the
   Group tab does.

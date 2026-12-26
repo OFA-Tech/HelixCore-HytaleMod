@@ -244,6 +244,7 @@ class ActionServiceTest {
 
     private final List<String> told = new ArrayList<>();
     private boolean anyOut;
+    private final List<java.util.function.Consumer<Boolean>> started = new ArrayList<>();
 
     private ActionService paying(net.ofatech.controlcore.domain.result.Result<?> answer, RuntimeException fails) {
         var summons = (net.ofatech.helixcore.api.SummonsApi) Proxy.newProxyInstance(
@@ -258,7 +259,20 @@ class ActionServiceTest {
                             : answer;
                 });
         ActionService service = new ActionService(
-                (player, action) -> calls.add("world " + action),
+                new net.ofatech.helixcore.domain.ports.ActionWorld() {
+                    @Override
+                    public void run(net.ofatech.controlcore.domain.model.PlayerId player, Action action) {
+                        calls.add("world " + action);
+                    }
+
+                    @Override
+                    public void instance(
+                            net.ofatech.controlcore.domain.model.PlayerId player,
+                            Action action,
+                            java.util.function.Consumer<Boolean> done) {
+                        started.add(done);
+                    }
+                },
                 (PowersApi) Proxy.newProxyInstance(
                         getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> 0.0),
                 recorder(EnergiesApi.class),
@@ -357,6 +371,63 @@ class ActionServiceTest {
 
         waiting.forEach(Runnable::run);
 
+        assertThat(given[0]).isEqualTo(1);
+    }
+
+    private void answer(boolean opened) {
+        started.forEach(done -> done.accept(opened));
+        started.clear();
+    }
+
+    @Test
+    void anInstanceThatDoesNotStartCostsNothing() {
+        ActionService service = paying(NO, null);
+        for (Action action : List.of(new Action.EnterInstance("demo:realm"), new Action.LeaveInstance())) {
+            int before = told.size();
+            int[] given = {0};
+            int[] stood = {0};
+            net.ofatech.helixcore.application.Purchase.during(
+                    () -> given[0]++, () -> stood[0]++, () -> service.run(ANA, List.of(action)));
+            assertThat(stood[0]).as("waits for the game").isZero();
+            answer(false);
+            assertThat(given[0]).as(action.toString()).isEqualTo(1);
+            assertThat(stood[0]).isZero();
+            assertThat(told.subList(before, told.size())).containsExactly("Instance.NotStarted given back");
+        }
+    }
+
+    @Test
+    void anInstanceThatStartsOrComesWithSomethingElseIsPaidFor() {
+        ActionService service = paying(NO, null);
+        assertThat(bought(service, new Action.EnterInstance("demo:realm"))).isZero();
+        answer(true);
+        assertThat(told).isEmpty();
+        int[] given = {0};
+        net.ofatech.helixcore.application.Purchase.during(
+                () -> given[0]++,
+                () -> {},
+                () -> service.run(ANA, List.of(new Action.EnterInstance("demo:realm"), new Action.Xp(5))));
+        answer(false);
+        assertThat(given[0]).isZero();
+        assertThat(told).containsExactly("Instance.NotStarted kept");
+        service.run(ANA, List.of(new Action.EnterInstance("demo:realm")));
+        answer(false);
+        assertThat(told).as("an unpaid one is nobody's refund").hasSize(1);
+    }
+
+    @Test
+    void aCastThatEndsInAnInstanceThatDoesNotStartGivesThePriceBack() {
+        ActionService service = paying(NO, null);
+        List<Runnable> waiting = new ArrayList<>();
+        service.later((delay, work) -> waiting.add(work));
+        int[] given = {0};
+        net.ofatech.helixcore.application.Purchase.during(
+                () -> given[0]++,
+                () -> {},
+                () -> service.cast(
+                        ANA, "demo", Duration.ofSeconds(1), List.of(new Action.EnterInstance("demo:realm"))));
+        waiting.forEach(Runnable::run);
+        answer(false);
         assertThat(given[0]).isEqualTo(1);
     }
 

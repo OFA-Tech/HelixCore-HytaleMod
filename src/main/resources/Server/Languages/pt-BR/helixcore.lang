@@ -104,6 +104,7 @@ refusal.summon_nothing = Não há nada aqui para capturar.
 refusal.summon_nothing_out = Você não tem nenhuma invocação fora.
 refusal.paid_back = O que você pagou foi devolvido.
 refusal.paid_kept = Você recebeu parte do que pagou, então o preço não volta.
+refusal.instance_not_started = Esse lugar não abriu.
 refusal.summon_unknown = Não existe a invocação {id}.
 refusal.wars_unread = Uma guerra salva não pode ser lida; um administrador precisa consertá-la primeiro.
 creature.reset_warning = Isto tira o nome {name} desse {kind} para sempre.

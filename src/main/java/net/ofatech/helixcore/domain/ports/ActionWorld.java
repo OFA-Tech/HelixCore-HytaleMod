@@ -13,4 +13,14 @@ public interface ActionWorld {
      *     {@code EnterInstance} or {@code LeaveInstance}; others are ignored
      */
     void run(PlayerId player, Action action);
+
+    /**
+     * Carries out an {@code EnterInstance} or {@code LeaveInstance}.
+     *
+     * @param done hears once, on any thread, whether it got under way
+     */
+    default void instance(PlayerId player, Action action, java.util.function.Consumer<Boolean> done) {
+        run(player, action);
+        done.accept(true);
+    }
 }

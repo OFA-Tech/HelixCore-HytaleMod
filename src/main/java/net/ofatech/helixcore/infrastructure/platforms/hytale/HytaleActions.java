@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.Later;
@@ -54,7 +55,7 @@ import org.joml.Vector3d;
  */
 public final class HytaleActions implements ActionWorld {
 
-    private final Map<UUID, Queue<Action>> waiting = new ConcurrentHashMap<>();
+    private final Map<UUID, Queue<Waiting>> waiting = new ConcurrentHashMap<>();
     private final BiConsumer<String, Throwable> errors;
     // The marks holders placed on targets; every use is inside synchronized (marks).
     private final Marks<Ref<EntityStore>> marks = new Marks<>();
@@ -159,9 +160,17 @@ public final class HytaleActions implements ActionWorld {
 
     @Override
     public void run(PlayerId player, Action action) {
-        waiting.computeIfAbsent(player.value(), id -> new ConcurrentLinkedQueue<>())
-                .add(action);
+        instance(player, action, started -> {});
     }
+
+    @Override
+    public void instance(PlayerId player, Action action, Consumer<Boolean> done) {
+        waiting.computeIfAbsent(player.value(), id -> new ConcurrentLinkedQueue<>())
+                .add(new Waiting(action, done));
+    }
+
+    // {@code done} is only listened to for the instance actions.
+    private record Waiting(Action action, Consumer<Boolean> done) {}
 
     /**
      * @param companions the other online members of a holder's group, for actions that reach the group
@@ -172,7 +181,10 @@ public final class HytaleActions implements ActionWorld {
 
     /** Drops the actions still waiting for a player who left, and the marks they placed. */
     public void forget(PlayerId player) {
-        waiting.remove(player.value());
+        Queue<Waiting> dropped = waiting.remove(player.value());
+        if (dropped != null) {
+            dropped.forEach(one -> one.done().accept(false));
+        }
         links.forget(player.value());
         synchronized (marks) {
             marks.forget(player.value().toString());
@@ -215,21 +227,23 @@ public final class HytaleActions implements ActionWorld {
             Ref<EntityStore> entity = chunk.getReferenceTo(index);
             PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
             UUID id = player != null ? player.getUuid() : actors == null ? null : actors.idOf(entity, store);
-            Queue<Action> queue = id == null ? null : waiting.get(id);
+            Queue<Waiting> queue = id == null ? null : waiting.get(id);
             if (queue == null || entity == null || !entity.isValid()) {
                 return;
             }
-            for (Action action = queue.poll(); action != null; action = queue.poll()) {
+            for (Waiting one = queue.poll(); one != null; one = queue.poll()) {
                 try {
-                    act(action, entity, commands);
+                    act(one.action(), entity, commands, one.done());
                 } catch (RuntimeException e) {
-                    errors.accept("Could not run " + action + " for " + id, e);
+                    errors.accept("Could not run " + one.action() + " for " + id, e);
+                    one.done().accept(false);
                 }
             }
         }
     }
 
-    private void act(Action action, Ref<EntityStore> self, CommandBuffer<EntityStore> commands) {
+    private void act(
+            Action action, Ref<EntityStore> self, CommandBuffer<EntityStore> commands, Consumer<Boolean> done) {
         switch (action) {
             case Action.Damage damage -> {
                 // Looked up by id: the constant for it is deprecated in the server.
@@ -508,18 +522,18 @@ public final class HytaleActions implements ActionWorld {
                 if (!com.hypixel.hytale.builtin.instances.InstancesPlugin.doesInstanceAssetExist(enter.instanceId())) {
                     throw new IllegalArgumentException("The game has no instance " + enter.instanceId());
                 }
+                var spawned = com.hypixel.hytale.builtin.instances.InstancesPlugin.get()
+                        .spawnInstance(
+                                enter.instanceId(),
+                                commands.getExternalData().getWorld(),
+                                new Transform(position(self, commands)));
                 com.hypixel.hytale.builtin.instances.InstancesPlugin.teleportPlayerToLoadingInstance(
-                        self,
-                        commands,
-                        com.hypixel.hytale.builtin.instances.InstancesPlugin.get()
-                                .spawnInstance(
-                                        enter.instanceId(),
-                                        commands.getExternalData().getWorld(),
-                                        new Transform(position(self, commands))),
-                        null);
+                        self, commands, spawned, null);
+                spawned.whenComplete((world, failed) -> done.accept(failed == null && world != null));
             }
             case Action.LeaveInstance leave ->
-                com.hypixel.hytale.builtin.instances.InstancesPlugin.exitInstance(self, commands);
+                com.hypixel.hytale.builtin.instances.InstancesPlugin.exitInstance(self, commands)
+                        .whenComplete((nothing, failed) -> done.accept(failed == null));
             default -> {
                 // The rest is done by the services, not in the world.
             }
