@@ -64,6 +64,22 @@ class GroundTest {
     }
 
     @Test
+    void newLandCountsAsClaimedNearAClaimOrAHomeAndWaitsWhileClaimsCannotBeRead() {
+        SurveyedLand land = new SurveyedLand(null, ground, world -> List.of());
+        assertThat(land.claimed(AT, 32)).contains(false);
+
+        home = AT;
+        assertThat(land.claimed(AT, 32)).contains(true);
+
+        home = null;
+        claimed.add(new int[] {4, 3});
+        assertThat(land.claimed(AT, 32)).contains(true);
+
+        claimsProblem = "unreadable";
+        assertThat(land.claimed(AT, 32)).isEmpty();
+    }
+
+    @Test
     void anotherBlockIsNotCut() {
         assertThat(ground.cut(AT, "Wood_Ash_Trunk")).isInstanceOf(TribeGround.Cut.Gone.class);
         assertThat(actors).isEmpty();

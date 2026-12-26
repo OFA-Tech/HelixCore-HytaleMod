@@ -130,6 +130,18 @@ class HomeServiceTest {
     }
 
     @Test
+    void aCampKeepsItsDistanceFromEveryHome() {
+        HomeService homes = service();
+        blocks.put("Furniture_Wood_Door", 1);
+        blocks.put("Deco_Wall_Torch", 2);
+        assertThat(homes.settle(VLAD, "world", 0, 64, 0).isSuccess()).isTrue();
+
+        assertThat(homes.near("world", 34, 64, 0, 32)).isTrue();
+        assertThat(homes.near("world", 35, 64, 0, 32)).isFalse();
+        assertThat(homes.near("other", 0, 64, 0, 32)).isFalse();
+    }
+
+    @Test
     void aBedMakesAClosedRoomAHomeAndRoomsBehindItsDoorsAreTheSameHouse() {
         HomeService homes = service();
 

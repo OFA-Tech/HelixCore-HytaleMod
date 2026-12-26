@@ -44,6 +44,7 @@ public record Camp(
         Work work) {
 
     public enum State {
+        FOUNDING,
         RUNNING,
         STOPPED,
         REMOVING

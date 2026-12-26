@@ -4,11 +4,13 @@ import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
+import com.hypixel.hytale.server.core.asset.type.fluid.Fluid;
 import com.hypixel.hytale.server.core.blocktype.component.BlockPhysics;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.chunk.ChunkColumn;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.FluidSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
@@ -34,6 +36,7 @@ public final class HytaleBlocks {
             return read(
                     chunks.getStore().getComponent(section, BlockSection.getComponentType()),
                     chunks.getStore().getComponent(section, BlockPhysics.getComponentType()),
+                    chunks.getStore().getComponent(section, FluidSection.getComponentType()),
                     at);
         }
         Holder<ChunkStore> parked = parked(chunks, at);
@@ -42,6 +45,7 @@ public final class HytaleBlocks {
                 : read(
                         parked.getComponent(BlockSection.getComponentType()),
                         parked.getComponent(BlockPhysics.getComponentType()),
+                        parked.getComponent(FluidSection.getComponentType()),
                         at);
     }
 
@@ -59,11 +63,17 @@ public final class HytaleBlocks {
         return parked == null || y < 0 || y >= parked.length ? null : parked[y];
     }
 
-    private static TreeScan.Block read(BlockSection blocks, BlockPhysics physics, BlockSpot at) {
+    // Water is a layer of its own: a flooded empty cell is read as Fluid, not as air.
+    private static TreeScan.Block read(BlockSection blocks, BlockPhysics physics, FluidSection fluids, BlockSpot at) {
         BlockType type = blocks == null ? null : BlockType.getAssetMap().getAsset(blocks.get(at.x(), at.y(), at.z()));
-        return type == null
-                ? null
-                : new TreeScan.Block(type.getId(), physics != null && physics.isDeco(at.x(), at.y(), at.z()));
+        if (type == null) {
+            return null;
+        }
+        boolean flooded = type.getId().equals(BlockType.EMPTY_KEY)
+                && fluids != null
+                && fluids.getFluidId(at.x(), at.y(), at.z()) != Fluid.EMPTY_ID;
+        return new TreeScan.Block(
+                flooded ? "Fluid" : type.getId(), physics != null && physics.isDeco(at.x(), at.y(), at.z()));
     }
 
     public static Optional<String> id(BlockSpot at) {

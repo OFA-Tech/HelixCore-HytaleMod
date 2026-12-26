@@ -130,6 +130,14 @@ class TreeScanTest {
     }
 
     @Test
+    void aTreeAtTheWatersEdgeIsStillATree() {
+        oak();
+        put(1, 1, 0, "Fluid");
+
+        assertThat(result().tree()).isNotNull();
+    }
+
+    @Test
     void aTreeWithAHandPlacedLeafIsLeftAlone() {
         oak();
         world.put(at(1, 4, 0), new TreeScan.Block("Plant_Leaves_Oak", true));

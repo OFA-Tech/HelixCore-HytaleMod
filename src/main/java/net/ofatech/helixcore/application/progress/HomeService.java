@@ -210,6 +210,12 @@ public final class HomeService implements HomesApi {
         return any;
     }
 
+    /** Whether anyone's home is within so many blocks of a block. */
+    public synchronized boolean near(String world, int x, int y, int z, int blocks) {
+        Home.Spot spot = new Home.Spot(world, x, y, z);
+        return homes.values().stream().anyMatch(home -> home.near(spot, blocks));
+    }
+
     /** Whether this entity is a townsperson who moved into a home. */
     public synchronized boolean isResident(UUID entity) {
         return homes.values().stream().anyMatch(home -> home.residents().containsValue(entity.toString()));

@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.tribe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,7 @@ class FoundingTest {
     private Cells file = Cells.NONE;
     private boolean cellsFull;
     private boolean cellsBroken;
-    private final List<Camp> camps = new ArrayList<>();
+    private final List<Camp> camps = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private boolean loaded = true;
     private Boolean claimed = false;
@@ -38,6 +39,10 @@ class FoundingTest {
     private int room = 100;
     private final List<UUID> reserved = new ArrayList<>();
     private final List<String> order = new ArrayList<>();
+
+    private boolean crashSaving;
+    private Boolean settles = true;
+    private int slow;
 
     private final CellStore cellStore = new CellStore() {
         @Override
@@ -63,6 +68,9 @@ class FoundingTest {
 
         @Override
         public boolean save(Camp camp) {
+            if (crashSaving) {
+                throw new IllegalStateException("crash");
+            }
             order.add("camp");
             camps.removeIf(c -> c.id().equals(camp.id()));
             camps.add(camp);
@@ -83,6 +91,11 @@ class FoundingTest {
 
         @Override
         public Optional<Survey> survey(String world, int x, int z) {
+            try {
+                Thread.sleep(slow);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
             return loaded ? Optional.of(survey) : Optional.empty();
         }
 
@@ -92,8 +105,8 @@ class FoundingTest {
         }
 
         @Override
-        public Optional<BlockSpot> spawn(String world) {
-            return Optional.of(new BlockSpot(world, spawnX, 64, 0));
+        public List<BlockSpot> spawns(String world) {
+            return List.of(new BlockSpot(world, 100_000, 64, 100_000), new BlockSpot(world, spawnX, 64, 0));
         }
     };
 
@@ -114,8 +127,11 @@ class FoundingTest {
 
         @Override
         public boolean settle(List<UUID> ids, Camp camp) {
+            if (settles == null) {
+                throw new IllegalStateException("crash");
+            }
             order.add("members");
-            return true;
+            return settles;
         }
 
         @Override
@@ -126,6 +142,7 @@ class FoundingTest {
 
         @Override
         public boolean delete(List<UUID> ids) {
+            order.add("deleted");
             return true;
         }
     };
@@ -173,7 +190,7 @@ class FoundingTest {
             assertThat(camp.members()).extracting(m -> m.rank()).containsExactly("chief", "worker", "worker", "worker");
             assertThat(camp.centre().y()).isEqualTo(70);
         });
-        assertThat(order).containsSubsequence("cells 1", "members", "camp");
+        assertThat(order).containsSubsequence("cells 1", "camp", "members", "camp");
         assertThat(file.waiting()).isEmpty();
     }
 
@@ -233,6 +250,83 @@ class FoundingTest {
         assertThat(camps)
                 .singleElement()
                 .satisfies(camp -> assertThat(camp.plants()).isEmpty());
+    }
+
+    @Test
+    void newLandOnlyTakesANoteUntilTheWorldThreadLooks() {
+        generated();
+
+        assertThat(order).isEmpty();
+        assertThat(file).isEqualTo(Cells.NONE);
+    }
+
+    @Test
+    void aFoundingCutShortAfterItsCampIsSavedIsFinishedAtTheNextStart() {
+        settles = null;
+        assertThatThrownBy(() -> generated().attempt(WORLD)).hasMessage("crash");
+        assertThat(camps).extracting(Camp::state).containsExactly(Camp.State.FOUNDING);
+
+        settles = true;
+        Founding after = founding();
+        generate(after, 0);
+        after.attempt(WORLD);
+        after.attempt(WORLD);
+
+        assertThat(camps).extracting(Camp::state).containsExactly(Camp.State.RUNNING);
+        assertThat(order.stream().filter("members"::equals)).hasSize(1);
+    }
+
+    @Test
+    void aCrashBeforeTheCampIsSavedLeavesNothingAndNeverASecondTry() {
+        crashSaving = true;
+        assertThatThrownBy(() -> generated().attempt(WORLD)).hasMessage("crash");
+
+        crashSaving = false;
+        Founding after = founding();
+        generate(after, 0);
+        after.attempt(WORLD);
+
+        assertThat(camps).isEmpty();
+        assertThat(order).doesNotContain("members");
+        assertThat(file.decided()).hasSize(1);
+    }
+
+    @Test
+    void membersThatCannotBeSavedLeaveNoHalfCamp() {
+        settles = false;
+        generated().attempt(WORLD);
+
+        assertThat(camps).isEmpty();
+        assertThat(reserved).isEmpty();
+        assertThat(order).contains("deleted");
+    }
+
+    private void atOnce(Founding founding, String... worlds) {
+        slow = 100;
+        List<Thread> threads = new ArrayList<>();
+        for (String world : worlds) {
+            threads.add(new Thread(() -> founding.attempt(world)));
+        }
+        threads.forEach(Thread::start);
+        for (Thread thread : threads) {
+            try {
+                thread.join();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @Test
+    void theCampLimitHoldsWhenTwoWorldsFoundAtOnce() {
+        rules = rules.withWorlds(Set.of(WORLD, "other")).withCampLimit(1);
+        Founding founding = generated();
+        generateIn(founding, "other");
+
+        atOnce(founding, WORLD, "other");
+
+        assertThat(camps).hasSize(1);
+        assertThat(file.decided()).hasSize(2);
     }
 
     private void decidedWithoutACamp(String why) {

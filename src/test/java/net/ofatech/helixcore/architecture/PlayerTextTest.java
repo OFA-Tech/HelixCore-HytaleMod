@@ -33,7 +33,9 @@ class PlayerTextTest {
             "application/creature/BestiaryBuiltIns.java",
             "domain/model/tribe/TreeKind.java",
             "domain/model/tribe/TreeScan.java",
-            "application/tribe/Builder.java");
+            "application/tribe/Builder.java",
+            "application/tribe/Surveyor.java",
+            "infrastructure/platforms/hytale/HytaleBlocks.java");
 
     private static final Pattern COMMENT = Pattern.compile("(?s)/\\*.*?\\*/|(?m)^\\s*//[^\\n]*$");
     private static final Pattern KEYED =

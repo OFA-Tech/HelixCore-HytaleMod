@@ -376,6 +376,7 @@ public final class TreeScan {
 
     private static boolean natural(String id) {
         return id.equals("Empty")
+                || id.equals("Fluid")
                 || id.equals("Deco_Nest")
                 || id.startsWith("Plant_") && !id.startsWith("Plant_Sapling") && !id.startsWith("Plant_Seeds")
                 || GROUND.matcher(id).matches();

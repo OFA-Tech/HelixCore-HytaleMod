@@ -6,9 +6,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -38,6 +40,10 @@ public final class Founding {
     // Cells noted since the server started: only their plots are still as the world made them.
     private final Set<String> fresh = new HashSet<>();
     private Cells cells;
+    // New land not yet looked at; filled by the game's chunk threads.
+    private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
+    // Worlds whose half-founded camps have been finished.
+    private final Set<String> finished = new HashSet<>();
 
     public Founding(CellStore store, CampStore camps, TribeLand land, Settlers settlers, Supplier<TribeRules> rules) {
         this.store = store;
@@ -54,26 +60,31 @@ public final class Founding {
         return new int[] {cellX * apart + random.nextInt(apart), cellZ * apart + random.nextInt(apart)};
     }
 
-    /** A column was just generated. Only takes note, so it may be called off the world thread. */
-    public synchronized void generated(String world, long seed, int chunkX, int chunkZ) {
+    /** A column was just generated. Takes no lock, reads and saves nothing, so any thread may call it. */
+    public void generated(String world, long seed, int chunkX, int chunkZ) {
         TribeRules now = rules.get();
-        if (cells == null || !now.newCamps() || !now.allows(world)) {
+        if (!now.newCamps() || !now.allows(world)) {
             return;
         }
-        Map<String, Cells.Waiting> waiting = new HashMap<>(cells.waiting());
         for (int x : new int[] {chunkX * COLUMN, chunkX * COLUMN + COLUMN - 1}) {
             for (int z : new int[] {chunkZ * COLUMN, chunkZ * COLUMN + COLUMN - 1}) {
                 int cellX = Math.floorDiv(x, now.apart());
                 int cellZ = Math.floorDiv(z, now.apart());
                 int[] spot = spot(seed, world, cellX, cellZ, now.apart());
                 String key = world + ":" + cellX + ":" + cellZ;
-                if (Math.floorDiv(spot[0], COLUMN) == chunkX
-                        && Math.floorDiv(spot[1], COLUMN) == chunkZ
-                        && !cells.decided().contains(key)
-                        && !waiting.containsKey(key)) {
-                    waiting.put(key, new Cells.Waiting(world, spot[0], spot[1], null));
-                    fresh.add(key);
+                if (Math.floorDiv(spot[0], COLUMN) == chunkX && Math.floorDiv(spot[1], COLUMN) == chunkZ) {
+                    noted.add(Map.entry(key, new Cells.Waiting(world, spot[0], spot[1], null)));
                 }
+            }
+        }
+    }
+
+    private void takeNotes() {
+        Map<String, Cells.Waiting> waiting = new HashMap<>(cells.waiting());
+        for (Map.Entry<String, Cells.Waiting> note = noted.poll(); note != null; note = noted.poll()) {
+            if (!cells.decided().contains(note.getKey())
+                    && waiting.putIfAbsent(note.getKey(), note.getValue()) == null) {
+                fresh.add(note.getKey());
             }
         }
         if (waiting.size() != cells.waiting().size()) {
@@ -85,7 +96,15 @@ public final class Founding {
     /** Looks again at every waiting cell of the world. Call on its world thread. */
     public synchronized void attempt(String world) {
         if (cells == null) {
+            noted.clear();
             return;
+        }
+        takeNotes();
+        if (finished.add(world)) {
+            camps.load().stream()
+                    .filter(camp -> camp.state() == Camp.State.FOUNDING
+                            && camp.centre().world().equals(world))
+                    .forEach(this::finish);
         }
         for (Map.Entry<String, Cells.Waiting> entry :
                 Map.copyOf(cells.waiting()).entrySet()) {
@@ -114,12 +133,12 @@ public final class Founding {
         if (!now.newCamps() || !now.allows(world)) {
             return;
         }
-        Optional<BlockSpot> spawn = land.spawn(world);
-        if (spawn.isEmpty()) {
+        List<BlockSpot> spawns = land.spawns(world);
+        if (spawns.isEmpty()) {
             return;
         }
         List<Camp> others = camps.load();
-        if (near(spawn.get(), waiting, now.spawnGap())
+        if (spawns.stream().anyMatch(spawn -> near(spawn, waiting, now.spawnGap()))
                 || others.size() >= now.campLimit()
                 || others.stream()
                         .anyMatch(camp ->
@@ -160,9 +179,27 @@ public final class Founding {
                 .map(id ->
                         new Member(id, id.equals(ids.getFirst()) ? "chief" : "worker", Duration.ZERO, Duration.ZERO, 0))
                 .toList();
-        Camp camp = Camp.founded(UUID.randomUUID(), KIND, KIND, centre).settled(members, plants);
-        if (!settlers.settle(ids, camp) || !camps.save(camp)) {
+        Camp camp = Camp.founded(UUID.randomUUID(), KIND, KIND, centre)
+                .settled(members, plants)
+                .in(Camp.State.FOUNDING);
+        // The camp is saved before its members, so that a crash in between is seen and finished.
+        if (!camps.save(camp)) {
             settlers.release(ids);
+            return;
+        }
+        finish(camp);
+    }
+
+    private void finish(Camp camp) {
+        List<UUID> ids = camp.members().stream().map(Member::id).toList();
+        if (settlers.settle(ids, camp)) {
+            if (!camps.save(camp.in(Camp.State.RUNNING))) {
+                finished.remove(camp.centre().world());
+            }
+        } else if (settlers.delete(ids) && camps.delete(camp.id())) {
+            settlers.release(ids);
+        } else {
+            finished.remove(camp.centre().world());
         }
     }
 

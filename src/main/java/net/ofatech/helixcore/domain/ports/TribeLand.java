@@ -26,5 +26,6 @@ public interface TribeLand {
     /** Whether a claim or a home is within the margin. */
     Optional<Boolean> claimed(BlockSpot at, int margin);
 
-    Optional<BlockSpot> spawn(String world);
+    /** The world's spawn points; none when they cannot be read. */
+    List<BlockSpot> spawns(String world);
 }
