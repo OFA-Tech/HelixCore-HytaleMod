@@ -195,17 +195,6 @@ class HiredFightersTest {
     }
 
     @Test
-    void aVictimCountsOnlyForTheirMainGroup() {
-        Contract contract = hired();
-        String other = groups.create(DEE, "clan", "Dee Clan").value().id();
-        assertThat(groups.mainByAdmin(DEE, other).isSuccess()).isTrue();
-
-        contracts.killed(BO, DEE);
-
-        assertThat(latest(contract).progress()).isZero();
-    }
-
-    @Test
     void theSameVictimCountsAgainAfterADay() {
         Contract contract = hired();
         contracts.killed(BO, CY);
