@@ -122,6 +122,62 @@ class ScreensTest {
         assertThat(levels.of(ANA).attributes()).containsEntry("demo:agility", 3);
     }
 
+    @Test
+    void spendingSeveralPointsAtOnceTakesTwoPressesAndOnePointTakesOne() {
+        Map<PlayerId, Leveling.State> saved = new HashMap<>();
+        LevelService levels = new LevelService(
+                TestTables.fresh(),
+                new StateStore<>() {
+                    @Override
+                    public Leveling.State load(PlayerId player) {
+                        return saved.getOrDefault(player, Leveling.State.EMPTY);
+                    }
+
+                    @Override
+                    public void save(PlayerId player, Leveling.State state) {
+                        saved.put(player, state);
+                    }
+                },
+                stub(PowersApi.class, Map.of()),
+                stub(ProgressApi.class, Map.of()));
+        levels.configure(new Leveling(3, 100, 2, 3, 1));
+        levels.register(new Attribute("demo:agility", "Agility", 10, List.of()));
+        levels.load(ANA);
+        levels.addXp(ANA, 100_000);
+        int points = levels.of(ANA).points();
+        HubSession.Tab real = HubTabs.character(levels, null, null, null, null, null, null, null);
+        HubSession hub = new HubSession(ANA, List.of(new HubSession.Tab() {
+            @Override
+            public String id() {
+                return real.id();
+            }
+
+            @Override
+            public String name() {
+                return real.name();
+            }
+
+            @Override
+            public HubSession.Page page(PlayerId player) {
+                return new HubSession.Page("", "", "", "", List.of(), HubTabs.attributeCards(levels, player));
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return real.act(player, action);
+            }
+        }));
+        hub.act("attr|demo:agility");
+        assertThat(levels.of(ANA).points()).isEqualTo(points - 1);
+
+        HubSession.Card all = HubTabs.attributeCards(levels, ANA).get(1);
+        assertThat(all.body()).contains((points - 1) + " points", "Agility");
+        hub.act(all.action());
+        assertThat(levels.of(ANA).points()).isEqualTo(points - 1);
+        hub.act(all.action());
+        assertThat(levels.of(ANA).points()).isZero();
+    }
+
     private static Ability named(String id, String name) {
         return new Ability(id, Activation.PRESS) {
             @Override

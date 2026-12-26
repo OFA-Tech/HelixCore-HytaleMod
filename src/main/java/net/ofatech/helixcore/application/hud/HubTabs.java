@@ -103,6 +103,57 @@ public final class HubTabs {
         }
     }
 
+    static List<Card> attributeCards(LevelService levels, PlayerId player) {
+        Leveling.State state = levels.of(player);
+        List<Card> cards = new ArrayList<>();
+        for (Leveling.Attribute attribute : levels.attributes()) {
+            int value = state.attributes().getOrDefault(attribute.id(), 0);
+            boolean full = value >= attribute.max();
+            String corner = value + "/" + attribute.max();
+            if (state.points() > 0 && !full) {
+                cards.add(Card.press(
+                        Suit.RED,
+                        attribute.name(),
+                        corner,
+                        say(
+                                player,
+                                Text.key("helixcore.hub.points_to_spend", "{number} point(s) to spend")
+                                        .with("number", state.points())),
+                        Mark.LIVE,
+                        "+1",
+                        "attr|" + attribute.id()));
+                int most = Math.min(state.points(), attribute.max() - value);
+                if (most > 1) {
+                    // Pressed twice: attribute points cannot be taken back.
+                    cards.add(new Card(
+                            Suit.RED,
+                            attribute.name(),
+                            corner,
+                            say(
+                                    player,
+                                    Text.key("helixcore.hub.spend_at_once", "Spends {number} points on {name}.")
+                                            .with("number", most, "name", attribute.name())),
+                            Mark.PLAIN,
+                            "",
+                            "+" + most,
+                            "attr|" + attribute.id() + "|" + most,
+                            true));
+                }
+            } else {
+                cards.add(Card.show(
+                        Suit.RED,
+                        attribute.name(),
+                        corner,
+                        "",
+                        Mark.PLAIN,
+                        full
+                                ? say(player, Text.key("helixcore.hub.at_maximum", "At its maximum"))
+                                : say(player, Text.key("helixcore.hub.no_points", "No points to spend"))));
+            }
+        }
+        return cards;
+    }
+
     /** Level, rank, attributes, standings such as karma, genes, and classes or titles. */
     public static Tab character(
             LevelService levels,
@@ -134,46 +185,7 @@ public final class HubTabs {
                             say(player, Text.key("helixcore.hub.experience", "Experience")), state.xp(), toNext));
                     bars.addAll(energies.bars(player));
 
-                    List<Card> cards = new ArrayList<>();
-                    for (Leveling.Attribute attribute : levels.attributes()) {
-                        int value = state.attributes().getOrDefault(attribute.id(), 0);
-                        boolean full = value >= attribute.max();
-                        String corner = value + "/" + attribute.max();
-                        if (state.points() > 0 && !full) {
-                            cards.add(Card.press(
-                                    Suit.RED,
-                                    attribute.name(),
-                                    corner,
-                                    say(
-                                            player,
-                                            Text.key("helixcore.hub.points_to_spend", "{number} point(s) to spend")
-                                                    .with("number", state.points())),
-                                    Mark.LIVE,
-                                    "+1",
-                                    "attr|" + attribute.id()));
-                            int most = Math.min(state.points(), attribute.max() - value);
-                            if (most > 1) {
-                                cards.add(Card.press(
-                                        Suit.RED,
-                                        attribute.name(),
-                                        corner,
-                                        say(player, Text.key("helixcore.hub.spend_at_once", "Spend them at once.")),
-                                        Mark.PLAIN,
-                                        "+" + most,
-                                        "attr|" + attribute.id() + "|" + most));
-                            }
-                        } else {
-                            cards.add(Card.show(
-                                    Suit.RED,
-                                    attribute.name(),
-                                    corner,
-                                    "",
-                                    Mark.PLAIN,
-                                    full
-                                            ? say(player, Text.key("helixcore.hub.at_maximum", "At its maximum"))
-                                            : say(player, Text.key("helixcore.hub.no_points", "No points to spend"))));
-                        }
-                    }
+                    List<Card> cards = new ArrayList<>(attributeCards(levels, player));
                     aging.current(player)
                             .forEach((name, age) -> cards.add(Card.show(
                                     Suit.GOLD,
