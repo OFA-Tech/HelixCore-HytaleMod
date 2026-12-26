@@ -138,6 +138,9 @@ All of this is built and none of it has been seen in a game.
 | The Group tab's creature cards fit and act | A leader and a member without `CREATURES` open the tab with several creatures | `HubTabs.groupCreatures` |
 | A given creature that is out follows its new owner | Give one during a call and during a change of world | `HytaleAdopted` |
 | A breaking flight breaks nothing inside another player's claim or at a protected spawn | No shipped power breaks blocks: use a small mod whose flight breaks blocks, and give the flier ofatech.helixcore.flight.break without admin rights. Fly fast into a wall in another player's claim, then into one at the protected spawn, then into one in open land: only the last breaks | HytaleMovement: ask ControlCore's block-change and claims services before performBlockBreak |
+| A tribe camp reads blocks only where the land is already loaded, and can still read a whole tree (no camp is connected yet: check once the tribe driver exists) | Stand by a camp, then walk far away. Look at which trees it cuts near you and far off, and at tall trees whose crown reaches empty air high up: they are cut too, and nothing new loads because of the camp | Hytale 0.8.3 loads land in cube sections and may hold none for plain air; if tall trees are never readable, HytaleBlocks must tell an empty section of a loaded column from an unloaded one |
+| A trunk or leaf a player placed by hand keeps its tree standing (tribe camps, once connected) | Place one trunk block on a grown tree, and one leaf on another, near a camp: the camp cuts neither tree | Record where players place blocks and pass it to the tree check |
+| The tree check takes under 1 ms per step on real land (tribe camps) | Time TreeScan steps of 512 reads on a real world with trees near 2000 blocks, claims on: report the slowest step and the total | Lower the reads per step |
 
 ## Needs another mod or pack (13)
 

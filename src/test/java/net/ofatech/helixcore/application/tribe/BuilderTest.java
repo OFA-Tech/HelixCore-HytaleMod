@@ -289,6 +289,31 @@ class BuilderTest {
     }
 
     @Test
+    void aPlotSaplingGrownDuringAStopIsFelledAgainAndTheHutFinished() {
+        BlockSpot base = on(0, 0, 0, 0);
+        BlockSpot above = on(0, 0, 1, 0);
+        blocks.put(base, WOOD);
+        Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
+        Lumber lumber = new Lumber(store, ground, TribeRules::standard);
+        camp = lumber.fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
+                .orElseThrow();
+        camp = lumber.work(camp.in(Camp.State.STOPPED), 16);
+        blocks.put(base, WOOD);
+        blocks.put(above, WOOD);
+        camp = camp.in(Camp.State.RUNNING);
+
+        assertThat(builder.work(camp, HUT, Set.of(base, above), 16)).isEqualTo(camp);
+        camp = lumber.fell(
+                        camp, base, SAPLING, List.of(Felling.Cell.of(above, WOOD), Felling.Cell.of(base, WOOD)), true)
+                .orElseThrow();
+        camp = built(built(lumber.work(camp, 16)));
+
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 2, 2));
+        assertThat(blocks).containsEntry(base, WALL).containsEntry(above, WALL);
+        assertThat(camp.cleared()).isEmpty();
+    }
+
+    @Test
     void aHutUnderHalfIsDroppedAndOnlyOneIsReplacedInSixHours() {
         Camp camp = stood(camp(9));
         blocks.put(on(0, 0, 0, 0), WALL);

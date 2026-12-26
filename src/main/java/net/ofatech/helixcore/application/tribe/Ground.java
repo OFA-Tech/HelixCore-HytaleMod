@@ -112,7 +112,8 @@ public final class Ground implements TribeGround {
         };
     }
 
-    private boolean offLimits(BlockSpot at) {
+    /** Whether a claim or a home is within the margin. Ask only while claims are readable. */
+    public boolean offLimits(BlockSpot at) {
         for (int x = -MARGIN; x <= MARGIN; x += ChunkSpot.SIZE) {
             for (int z = -MARGIN; z <= MARGIN; z += ChunkSpot.SIZE) {
                 if (claims.at(at.world(), at.x() + x, at.z() + z).isPresent()) {
