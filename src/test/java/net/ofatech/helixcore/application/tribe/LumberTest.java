@@ -177,7 +177,7 @@ class LumberTest {
         Camp camp = started();
         assertThat(lumber.fell(camp, BASE, SAPLING, tree(), false)).isEmpty();
 
-        Camp full = camp().stored(Map.of("wood", Camp.STORE_EACH));
+        Camp full = camp().stored(Map.of("Wood_Oak_Trunk", Camp.STORE_EACH));
         assertThat(lumber.fell(full, BASE, SAPLING, tree(), false)).isEmpty();
     }
 

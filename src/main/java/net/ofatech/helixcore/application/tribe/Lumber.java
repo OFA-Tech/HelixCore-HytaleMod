@@ -37,7 +37,7 @@ public final class Lumber {
         if (!rules.get().runs(camp)
                 || ground.claimsUnreadable()
                 || !camp.debts().isEmpty()
-                || camp.storeFull()) {
+                || camp.woodFull() && !forHut) {
             return Optional.empty();
         }
         Camp next = camp.owing(List.of(new Felling(base, sapling, cells, Duration.ZERO, false, forHut)), camp.recent());

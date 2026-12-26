@@ -504,4 +504,65 @@ class CampDriverTest {
 
         assertThat(blocks.get(spot)).isEqualTo(WOOD);
     }
+
+    private Camp stocked(Map<String, Integer> store) {
+        return camp.stored(store).working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of()));
+    }
+
+    private BlockSpot plotTree(int plot) {
+        BlockSpot spot = Hut.spots(CENTRE, plot, HUT).getFirst();
+        blocks.put(spot, WOOD);
+        onPlot.add(spot);
+        standing.put(spot, new CampWoods.Tree(spot, SAPLING, List.of(Felling.Cell.of(spot, WOOD))));
+        return spot;
+    }
+
+    @Test
+    void aStoreFullOfSomethingElseStillFellsAndBuilds() {
+        rules = rules.withHutLimit(1);
+        Map<String, Integer> store = new HashMap<>(Map.of("Ingredient_Fibre", Camp.STORE_EACH));
+        for (int i = 1; i < Camp.STORE_KINDS; i++) {
+            store.put("Ingredient_" + i, i + 1);
+        }
+        files.put(camp.id(), stocked(store));
+        BlockSpot base = tree(10);
+        found.add(base);
+        ticks(5);
+
+        assertThat(blocks.get(base)).isEqualTo(SAPLING);
+        // The new trunk took the place of the smallest of the others.
+        assertThat(saved().store()).doesNotContainKey("Ingredient_1").containsKey("Ingredient_2");
+        assertThat(saved().huts()).singleElement().matches(Hut::finished);
+    }
+
+    @Test
+    void aFullWoodStoreStillFellsTheTreeOnThePlotOfItsHut() {
+        rules = rules.withHutLimit(1);
+        BlockSpot spot = plotTree(0);
+        files.put(camp.id(), stocked(Map.of(WOOD, Camp.STORE_EACH)));
+        ticks(10);
+
+        assertThat(saved().huts()).singleElement().matches(Hut::finished);
+        assertThat(blocks.get(spot)).isEqualTo(WALL);
+    }
+
+    @Test
+    void aFullWoodStoreDoesNotFellAnywhereElse() {
+        BlockSpot base = tree(10);
+        found.add(base);
+        files.put(camp.id(), stocked(Map.of(WOOD, Camp.STORE_EACH)));
+        ticks(100);
+
+        assertThat(blocks.get(base)).isEqualTo(WOOD);
+
+        // A hut under way on one plot does not let the tree on the other one be felled.
+        rules = rules.withHutLimit(1);
+        BlockSpot other = plotTree(1);
+        // The hut is paid from the amber first, so the oak stays full.
+        files.put(camp.id(), stocked(Map.of("Wood_Amber_Trunk", 10, WOOD, Camp.STORE_EACH)));
+        ticks(10);
+
+        assertThat(saved().huts()).singleElement().matches(Hut::finished);
+        assertThat(blocks.get(other)).isEqualTo(WOOD);
+    }
 }

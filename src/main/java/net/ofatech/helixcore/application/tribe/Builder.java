@@ -13,6 +13,7 @@ import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.model.tribe.TreeScan;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
@@ -283,21 +284,19 @@ public final class Builder {
 
     private static String wood(Camp camp) {
         return camp.store().keySet().stream()
-                .filter(Builder::isWood)
+                .filter(TreeScan::isTrunk)
                 .sorted()
                 .findFirst()
                 .orElse("Wood_Oak_Trunk");
     }
 
-    private static boolean isWood(String item) {
-        return item.startsWith("Wood_") && item.contains("Trunk");
-    }
-
     private Optional<Camp> pay(Camp camp, Hut hut, int wood) {
         Map<String, Integer> taken = new java.util.HashMap<>();
         int left = wood;
-        for (String item :
-                camp.store().keySet().stream().filter(Builder::isWood).sorted().toList()) {
+        for (String item : camp.store().keySet().stream()
+                .filter(TreeScan::isTrunk)
+                .sorted()
+                .toList()) {
             int some = Math.min(left, camp.store().get(item));
             if (some > 0) {
                 taken.put(item, -some);

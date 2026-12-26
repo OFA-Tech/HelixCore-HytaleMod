@@ -181,11 +181,15 @@ public record Camp(
         return huts.stream().filter(hut -> !hut.finished()).findFirst();
     }
 
-    public boolean storeFull() {
-        return store.size() >= STORE_KINDS || store.values().stream().anyMatch(count -> count >= STORE_EACH);
+    /** Only trunks stop the felling: the camp spends nothing else, so anything else would stop it for good. */
+    public boolean woodFull() {
+        return store.entrySet().stream().anyMatch(e -> TreeScan.isTrunk(e.getKey()) && e.getValue() >= STORE_EACH);
     }
 
-    /** Adds to the store, or takes from it with a negative count. What does not fit is lost. */
+    /**
+     * Adds to the store, or takes from it with a negative count. What does not fit is lost; a new kind of trunk pushes out
+     * the smallest thing that is not wood.
+     */
     public Camp with(Map<String, Integer> items) {
         Map<String, Integer> next = new HashMap<>(store);
         items.forEach((item, count) -> {
@@ -194,6 +198,15 @@ public record Camp(
                 next.remove(item);
             } else if (next.containsKey(item) || next.size() < STORE_KINDS) {
                 next.put(item, sum);
+            } else if (TreeScan.isTrunk(item)) {
+                next.entrySet().stream()
+                        .filter(e -> !TreeScan.isTrunk(e.getKey()))
+                        .min(Map.Entry.<String, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                        .map(Map.Entry::getKey)
+                        .ifPresent(out -> {
+                            next.remove(out);
+                            next.put(item, sum);
+                        });
             }
         });
         return stored(next);

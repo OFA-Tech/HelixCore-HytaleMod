@@ -177,8 +177,9 @@ public final class CampDriver {
         if (!ready || member(next, Right.CUT).isEmpty()) {
             return next;
         }
-        if (next.building().isPresent() && plots.filter(list -> !list.isEmpty()).isPresent()) {
-            return fell(next, plots.get().getFirst(), true);
+        Optional<CampWoods.Tree> inTheWay = inTheWay(next, plots.orElse(List.of()));
+        if (inTheWay.isPresent()) {
+            return fell(next, inTheWay.get(), true);
         }
         for (BlockSpot base : next.work().trees()) {
             Optional<Optional<CampWoods.Tree>> seen = woods.look(next, base);
@@ -191,6 +192,16 @@ public final class CampDriver {
             next = life.noTree(next, base);
         }
         return next;
+    }
+
+    // A tree on the plot of the hut being built.
+    private Optional<CampWoods.Tree> inTheWay(Camp camp, List<CampWoods.Tree> plots) {
+        return camp.building().flatMap(hut -> {
+            Set<BlockSpot> spots = Set.copyOf(Hut.spots(camp.centre(), hut.plot(), design.get()));
+            return plots.stream()
+                    .filter(tree -> tree.cells().stream().anyMatch(cell -> spots.contains(cell.at())))
+                    .findFirst();
+        });
     }
 
     private static boolean saved(Camp camp) {

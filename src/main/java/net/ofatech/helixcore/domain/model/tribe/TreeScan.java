@@ -379,6 +379,10 @@ public final class TreeScan {
         return wood.matches() && kinds.stream().anyMatch(k -> k.woods().contains(wood.group(1)));
     }
 
+    public static boolean isTrunk(String item) {
+        return item.startsWith("Wood_") && item.contains("Trunk");
+    }
+
     private static boolean natural(String id) {
         return id.equals("Empty")
                 || id.equals("Fluid")
