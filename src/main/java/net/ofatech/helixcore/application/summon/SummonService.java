@@ -817,6 +817,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             bodyRecords.put(next.body(), next.id());
             if (next.camp() != null) {
                 members.put(next.body(), new Settlers.Of(next.camp(), next.id()));
+            } else {
+                members.remove(next.body());
             }
         }
         if (old != null && old.body() != null && !old.body().equals(next.body())) {
