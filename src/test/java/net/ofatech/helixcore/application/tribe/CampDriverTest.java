@@ -459,4 +459,49 @@ class CampDriverTest {
 
         assertThat(saved().huts()).isEmpty();
     }
+
+    @Test
+    void aHutUnderWayIsNotGivenUpWhileThePlotsTreesAreUnknown() {
+        rules = rules.withHutLimit(1);
+        BlockSpot spot = Hut.spots(CENTRE, 0, HUT).getFirst();
+        blocks.put(spot, WOOD);
+        onPlot.add(spot);
+        standing.put(spot, new CampWoods.Tree(spot, SAPLING, List.of(Felling.Cell.of(spot, WOOD))));
+        files.put(camp.id(), camp);
+        tick();
+        assertThat(saved().huts()).hasSize(1);
+        plotsUnknown = true;
+        ticks(3);
+
+        assertThat(saved().huts()).hasSize(1);
+    }
+
+    @Test
+    void theNextTreeTakesAnotherTenMinutes() {
+        BlockSpot first = tree(10);
+        BlockSpot second = tree(12);
+        found.addAll(List.of(first, second));
+        files.put(camp.id(), camp);
+        ticks(100);
+
+        assertThat(saved().store()).containsEntry(WOOD, 2);
+        assertThat(blocks.get(second)).isEqualTo(WOOD);
+    }
+
+    @Test
+    void savedUpTimeDoesNotPayForATreeThatCannotBeRemembered() {
+        rules = rules.withHutLimit(1);
+        BlockSpot spot = Hut.spots(CENTRE, 0, HUT).getFirst();
+        blocks.put(spot, WOOD);
+        onPlot.add(spot);
+        standing.put(spot, new CampWoods.Tree(spot, SAPLING, List.of(Felling.Cell.of(spot, WOOD))));
+        List<BlockSpot> full = new ArrayList<>();
+        for (int x = 0; x < 32; x++) {
+            full.add(new BlockSpot("default", x, 64, 40));
+        }
+        files.put(camp.id(), camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING, full)));
+        ticks(3);
+
+        assertThat(blocks.get(spot)).isEqualTo(WOOD);
+    }
 }
