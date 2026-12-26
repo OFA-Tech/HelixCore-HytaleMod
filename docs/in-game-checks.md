@@ -170,4 +170,5 @@ All of this is built and none of it has been seen in a game.
 
 - A native speaker checks the Portuguese and Spanish texts in `Server/Languages/*/helixcore.lang`; the builder wrote
   them and nobody who speaks them has read them.
-| Tribes: camp pass | With the largest camps (2 huts, 32 members) on loaded land, one tick's camp pass stays under 1 ms with real block reads and body spawns. |
+- Tribes, camp pass: with the largest camps (2 huts, 32 members) on loaded land, one tick's camp pass stays under
+  1 ms with real block reads and body spawns.
