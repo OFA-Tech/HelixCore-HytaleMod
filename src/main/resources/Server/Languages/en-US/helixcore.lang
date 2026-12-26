@@ -137,6 +137,7 @@ refusal.creature_field = That cannot be kept: the key is mymod:name, at most 16 
 refusal.creature_no_offer = There is no offer to accept.
 refusal.creature_taken = That one cannot be adopted.
 refusal.creature_in_encounter = It is part of an encounter that is still running.
+refusal.creature_leaves = Its kind wanders off by itself, so it cannot be adopted.
 refusal.creature_not_there = That creature is not here any more.
 creature.listed_dead = {name} ({kind}), dead.
 creature.body_lost = {name} will come back as a new {kind}: what this one carries is lost.

@@ -45,6 +45,14 @@ class AdoptableTest {
     }
 
     @Test
+    void aKindThatLeavesOnItsOwnCannotBeAdopted() {
+        for (String role : java.util.List.of("Wolf_Trork_Hunter", "Spider_Cave_Spiderling", "Risen_Knight")) {
+            assertThat(code(role, false, false, false)).as(role).isEqualTo("Individual.Leaves");
+        }
+        assertThat(code("Spider_Cave", false, false, false)).isEmpty();
+    }
+
+    @Test
     void anyOtherLivingCreatureCanBe() {
         assertThat(code("Deer", false, false, false)).isEmpty();
     }

@@ -13,9 +13,11 @@ import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.entity.reference.InvalidatablePersistentRef;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
+import com.hypixel.hytale.server.core.modules.time.WorldTimeResource;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -28,6 +30,8 @@ import com.hypixel.hytale.server.npc.components.SpawnMarkerReference;
 import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
 import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
+import com.hypixel.hytale.server.spawning.beacons.LegacySpawnBeaconComponent;
+import com.hypixel.hytale.server.spawning.spawnmarkers.SpawnMarkerEntity;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -197,9 +201,47 @@ public final class HytaleAdopted implements WildCreatures {
         if (npc != null) {
             npc.setSpawnConfiguration(com.hypixel.hytale.assetstore.map.AssetMapWithIndexes.NOT_FOUND);
         }
+        leaveSpawnPoint(ref, store);
         store.tryRemoveComponent(ref, SpawnMarkerReference.getComponentType());
         store.tryRemoveComponent(ref, SpawnBeaconReference.getComponentType());
         store.tryRemoveComponent(ref, FlockMembership.getComponentType());
+    }
+
+    // Hytale does this only when the creature is removed (SpawnReferenceSystems), so it is repeated here.
+    private static void leaveSpawnPoint(Ref<EntityStore> ref, Store<EntityStore> store) {
+        SpawnBeaconReference fromBeacon = store.getComponent(ref, SpawnBeaconReference.getComponentType());
+        Ref<EntityStore> beacon =
+                fromBeacon == null ? null : fromBeacon.getReference().getEntity(store);
+        if (beacon != null) {
+            LegacySpawnBeaconComponent spawner =
+                    store.getComponent(beacon, LegacySpawnBeaconComponent.getComponentType());
+            if (spawner != null && spawner.getSpawnController() != null) {
+                spawner.getSpawnController().notifyNPCRemoval(ref, store);
+            }
+        }
+        SpawnMarkerReference fromMarker = store.getComponent(ref, SpawnMarkerReference.getComponentType());
+        Ref<EntityStore> point =
+                fromMarker == null ? null : fromMarker.getReference().getEntity(store);
+        SpawnMarkerEntity marker =
+                point == null ? null : store.getComponent(point, SpawnMarkerEntity.getComponentType());
+        UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+        if (marker == null || id == null) {
+            return;
+        }
+        int left = Math.max(0, marker.decrementAndGetSpawnCount());
+        if (marker.getCachedMarker().getDeactivationDistance() > 0) {
+            var others = java.util.Arrays.stream(marker.getNpcReferences())
+                    .filter(other -> !id.getUuid().equals(other.getUuid()))
+                    .toArray(InvalidatablePersistentRef[]::new);
+            marker.setNpcReferences(others);
+            left = others.length;
+        }
+        marker.setSpawnCount(left);
+        SpawnMarkerEntity.markForSaving(point, store);
+        if (left == 0) {
+            marker.completeSpawnedNpcRemoval(
+                    store.getResource(WorldTimeResource.getResourceType()).getGameTime());
+        }
     }
 
     @Override

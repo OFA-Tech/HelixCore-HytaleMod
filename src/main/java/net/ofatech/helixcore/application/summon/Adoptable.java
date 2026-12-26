@@ -1,11 +1,31 @@
 package net.ofatech.helixcore.application.summon;
 
 import java.util.Optional;
+import java.util.Set;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 
 /** Which bodies of the world can be adopted. The game's adapter reads the facts; the answer is here. */
 public final class Adoptable {
+
+    // Hytale 0.8.3's roles that despawn by themselves; adopting one would lose it.
+    // shortcut: a mod's role that despawns is not known here; read the role files if that comes up.
+    private static final Set<String> LEAVES = Set.of(
+            "Bear_Voidtaken_Tentacle_Marker",
+            "Dungeon_Goblin_Food_Carrier",
+            "Dungeon_Goblin_Shroom_Carrier",
+            "Edible_Goblin_Scrapper",
+            "Edible_Rat",
+            "Goblin_Pilot",
+            "Goblin_Scientist",
+            "Risen_Gunner",
+            "Risen_Knight",
+            "Spider_Cave_Spiderling",
+            "Test_Pet_Lantern",
+            "Wolf_Outlander_Priest",
+            "Wolf_Outlander_Sorcerer",
+            "Wolf_Trork_Hunter",
+            "Wolf_Trork_Shaman");
 
     private Adoptable() {}
 
@@ -17,6 +37,13 @@ public final class Adoptable {
     public static Optional<Error> refusal(String role, boolean dead, boolean summon, boolean inEncounter) {
         if (role == null || dead) {
             return Optional.of(notThere());
+        }
+        if (LEAVES.contains(role)) {
+            return Optional.of(Error.conflict(
+                    "Individual.Leaves",
+                    Text.key(
+                            "helixcore.refusal.creature_leaves",
+                            "Its kind wanders off by itself, so it cannot be adopted.")));
         }
         if (summon) {
             return Optional.of(Error.conflict(

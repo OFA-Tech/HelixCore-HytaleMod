@@ -133,6 +133,8 @@
 - A rival no longer arrives at or attacks a player at a protected spawn (a server claim) or in another player's
   claim; one already there leaves. In a player's own claim rivals come as before.
 - Your summons no longer turn on a summon that hit you when your group's rules forbid you to harm its owner.
+- Adopting a creature frees its place at its spawn point, so the point can spawn again. Kinds that leave on
+  their own, such as Trork companion wolves, cave spiderlings and risen knights, can no longer be adopted.
 - A paid move to an instance, or back, that does not happen now gives the price back.
 - A data pack that names a cinematic shot other than `orbit`, `front` or `above` is now refused when it loads,
   instead of failing when the ability is used.

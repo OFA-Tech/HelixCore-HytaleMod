@@ -137,6 +137,7 @@ refusal.creature_field = Eso no se puede guardar: la clave es mymod:nombre, como
 refusal.creature_no_offer = No hay ninguna oferta que aceptar.
 refusal.creature_taken = Ese no se puede adoptar.
 refusal.creature_in_encounter = Es parte de un encuentro que sigue en curso.
+refusal.creature_leaves = Su especie se marcha sola, así que no se puede adoptar.
 refusal.creature_not_there = Esa criatura ya no está aquí.
 creature.listed_dead = {name} ({kind}), muerto.
 creature.body_lost = {name} volverá como un {kind} nuevo: lo que este lleva se pierde.
