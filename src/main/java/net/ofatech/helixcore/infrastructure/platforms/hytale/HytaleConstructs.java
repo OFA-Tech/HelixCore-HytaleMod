@@ -141,7 +141,7 @@ public final class HytaleConstructs implements ConstructWorld {
 
     @Override
     public void build(PlayerId player, List<Blueprint.Cell> cells, String blockId, Duration lasts) {
-        Duration stays = lasts.compareTo(Action.Construct.LONGEST) > 0 ? Action.Construct.LONGEST : lasts;
+        Duration stays = Constructs.stays(lasts);
         place(
                 player,
                 (forwardX, forwardZ) -> cells.stream()
@@ -161,17 +161,11 @@ public final class HytaleConstructs implements ConstructWorld {
                     if (stand == null) {
                         return cells;
                     }
-                    int half = size / 2;
-                    for (int ahead = 2; ahead < 2 + size; ahead++) {
-                        for (int up = 0; up < size; up++) {
-                            for (int right = -half; right < size - half; right++) {
-                                Blueprint.Cell cell = new Blueprint.Cell(ahead, up, right);
-                                int[] at = cell.placed(stand.forwardX(), stand.forwardZ());
-                                if (block(world, stand.x() + at[0], stand.y() + at[1], stand.z() + at[2])
-                                        != BlockType.EMPTY_ID) {
-                                    cells.add(cell);
-                                }
-                            }
+                    for (Blueprint.Cell cell : Constructs.scanned(size)) {
+                        int[] at = cell.placed(stand.forwardX(), stand.forwardZ());
+                        if (block(world, stand.x() + at[0], stand.y() + at[1], stand.z() + at[2])
+                                != BlockType.EMPTY_ID) {
+                            cells.add(cell);
                         }
                     }
                     return cells;
@@ -219,13 +213,13 @@ public final class HytaleConstructs implements ConstructWorld {
         }
         Vector3d look = new Vector3d(TargetUtil.getLook(entity, store).getDirection());
         // A construct is laid out along the compass direction the player mostly faces.
-        boolean alongX = Math.abs(look.x) >= Math.abs(look.z);
+        int[] forward = Constructs.facing(look.x, look.z);
         return new Stand(
                 (int) Math.floor(transform.getPosition().x),
                 (int) Math.floor(transform.getPosition().y),
                 (int) Math.floor(transform.getPosition().z),
-                alongX ? (look.x >= 0 ? 1 : -1) : 0,
-                alongX ? 0 : (look.z >= 0 ? 1 : -1));
+                forward[0],
+                forward[1]);
     }
 
     static int block(World world, int x, int y, int z) {

@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.power.TraitValues;
 import net.ofatech.helixcore.domain.ports.TraitEffects;
 
 /**
@@ -28,10 +29,10 @@ public final class HytaleTraitEffects implements TraitEffects {
     public static final String MAX_HEALTH = "helixcore:max-health";
     public static final String MAX_MANA = "helixcore:max-mana";
     public static final String MAX_STAMINA = "helixcore:max-stamina";
-    public static final String MOVE_SPEED = "helixcore:move-speed";
+    public static final String MOVE_SPEED = TraitValues.MOVE_SPEED;
 
     /** Above zero: the player may fly as in creative mode. */
-    public static final String FLIGHT = "helixcore:flight";
+    public static final String FLIGHT = TraitValues.FLIGHT;
 
     private static final String MODIFIER = "HelixCore_Trait";
 
@@ -83,15 +84,15 @@ public final class HytaleTraitEffects implements TraitEffects {
                         : store.getComponent(entity, EntityModule.get().getMovementManagerComponentType());
                 if (movement != null) {
                     // Flight first: taking it away puts every movement setting back, speed included.
-                    if (values.getOrDefault(FLIGHT, 0.0) > 0) {
+                    if (TraitValues.flies(values)) {
                         movement.getDefaultSettings().fly = FlyMode.Allowed;
                         movement.getSettings().fly = FlyMode.Allowed;
                     } else {
                         movement.refreshDefaultSettings(entity, store);
                         movement.applyDefaultSettings();
                     }
-                    double speed = values.getOrDefault(MOVE_SPEED, 1.0);
-                    movement.getSettings().baseSpeed = (float) (movement.getDefaultSettings().baseSpeed * speed);
+                    movement.getSettings().baseSpeed =
+                            TraitValues.speed(movement.getDefaultSettings().baseSpeed, values);
                     movement.update(playerRef.getPacketHandler());
                 }
             } catch (RuntimeException e) {

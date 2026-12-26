@@ -201,4 +201,30 @@ public final class Constructs<W> {
             going.remove(block);
         }
     }
+
+    /** The compass direction, as x and z steps, that a look mostly points in. */
+    public static int[] facing(double lookX, double lookZ) {
+        boolean alongX = Math.abs(lookX) >= Math.abs(lookZ);
+        return new int[] {alongX ? (lookX >= 0 ? 1 : -1) : 0, alongX ? 0 : (lookZ >= 0 ? 1 : -1)};
+    }
+
+    /** The cells a scan of this size reads: a box two blocks ahead, level with the feet and centred. */
+    public static java.util.List<net.ofatech.helixcore.domain.model.action.Blueprint.Cell> scanned(int size) {
+        var cells = new java.util.ArrayList<net.ofatech.helixcore.domain.model.action.Blueprint.Cell>();
+        int half = size / 2;
+        for (int ahead = 2; ahead < 2 + size; ahead++) {
+            for (int up = 0; up < size; up++) {
+                for (int right = -half; right < size - half; right++) {
+                    cells.add(new net.ofatech.helixcore.domain.model.action.Blueprint.Cell(ahead, up, right));
+                }
+            }
+        }
+        return cells;
+    }
+
+    /** How long a construct of a player's own shape stays: what was asked, up to the longest. */
+    public static java.time.Duration stays(java.time.Duration asked) {
+        java.time.Duration longest = net.ofatech.helixcore.domain.model.action.Action.Construct.LONGEST;
+        return asked.compareTo(longest) > 0 ? longest : asked;
+    }
 }
