@@ -32,7 +32,8 @@ public record Assisting(Predicate<UUID> passive, BiPredicate<UUID, UUID> spared)
         return hurt != null
                 && !passive.test(hurt)
                 && !hurt.equals(attackersOwner)
-                && (attacker == null || !spared.test(hurt, attacker));
+                && (attacker == null || !spared.test(hurt, attacker))
+                && (attackersOwner == null || !spared.test(hurt, attackersOwner));
     }
 
     /**

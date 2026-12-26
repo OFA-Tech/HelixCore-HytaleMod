@@ -69,7 +69,8 @@ class AssistingTest {
     void theyDefendTheirOwnerButNotAgainstSomeoneTheOwnerMayNotHarm() {
         assertThat(assisting.defends(ANA, null, null)).isTrue();
         assertThat(assisting.defends(ANA, ENEMY, null)).isTrue();
-        assertThat(assisting.defends(ANA, null, MATE)).isTrue();
+        assertThat(assisting.defends(ANA, null, ENEMY)).isTrue();
+        assertThat(assisting.defends(ANA, null, MATE)).isFalse();
         assertThat(assisting.defends(ANA, MATE, null)).isFalse();
         assertThat(assisting.defends(ANA, null, ANA)).isFalse();
         assertThat(assisting.defends(QUIET, ENEMY, null)).isFalse();
