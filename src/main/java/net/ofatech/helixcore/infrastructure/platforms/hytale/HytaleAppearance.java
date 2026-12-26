@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.power.Looks;
 import net.ofatech.helixcore.domain.model.power.SkinPart;
 
 /**
@@ -22,10 +23,10 @@ import net.ofatech.helixcore.domain.model.power.SkinPart;
 public final class HytaleAppearance {
 
     /** The feature for the model's size; its value is a number, 1 being normal. */
-    public static final String SCALE = "scale";
+    public static final String SCALE = Looks.SCALE;
 
     /** The feature for the whole body; its value is the id of one of the game's models, for example a wolf's. */
-    public static final String MODEL = "model";
+    public static final String MODEL = Looks.MODEL;
 
     private final Map<PlayerId, PlayerSkin> chosen = new ConcurrentHashMap<>();
     private final BiConsumer<String, Throwable> errors;
@@ -42,7 +43,7 @@ public final class HytaleAppearance {
      * @param looks the value of each feature now; features not named go back to what the player chose
      */
     public void apply(PlayerId player, Map<String, String> looks) {
-        if (looks.isEmpty() && !chosen.containsKey(player)) {
+        if (Looks.nothing(looks, chosen.containsKey(player))) {
             return;
         }
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
@@ -54,14 +55,10 @@ public final class HytaleAppearance {
                 PlayerSkin live = component.getPlayerSkin();
                 PlayerSkin original = chosen.computeIfAbsent(player, id -> new PlayerSkin(live));
                 PlayerSkin next = new PlayerSkin(original);
-                float scale = 1;
-                for (Map.Entry<String, String> look : looks.entrySet()) {
-                    if (look.getKey().equals(SCALE)) {
-                        scale = Float.parseFloat(look.getValue());
-                    } else if (!look.getKey().equals(MODEL)) {
-                        Field part = PlayerSkin.class.getField(look.getKey());
-                        part.set(next, SkinPart.apply((String) part.get(original), look.getValue()));
-                    }
+                float scale = Looks.scale(looks);
+                for (Map.Entry<String, String> look : Looks.parts(looks).entrySet()) {
+                    Field part = PlayerSkin.class.getField(look.getKey());
+                    part.set(next, SkinPart.apply((String) part.get(original), look.getValue()));
                 }
                 CosmeticsModule cosmetics = CosmeticsModule.get();
                 cosmetics.validateSkin(next);

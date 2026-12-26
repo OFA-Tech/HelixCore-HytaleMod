@@ -21,6 +21,14 @@ class StrikesTest {
     }
 
     @Test
+    void aHealOrACancelledHitIsNoHit() {
+        assertThat(Strikes.counts(false, 1)).isTrue();
+        assertThat(Strikes.counts(false, 0)).isFalse();
+        assertThat(Strikes.counts(false, -1)).isFalse();
+        assertThat(Strikes.counts(true, 1)).isFalse();
+    }
+
+    @Test
     void aKillIsAPlayersOrACreaturesKillOfAPlayerOrNeither() {
         assertThat(Strikes.kill(true, true, false, false)).isEqualTo(Kill.BY_A_PLAYER);
         assertThat(Strikes.kill(true, true, false, true)).isEqualTo(Kill.BY_A_PLAYER);

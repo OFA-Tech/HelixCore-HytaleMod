@@ -29,6 +29,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.contract.MoveSteps;
+import net.ofatech.helixcore.application.item.ItemRules;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.ItemMover;
 
@@ -70,7 +71,7 @@ public final class HytaleItemMoves implements ItemMover {
                     return Result.success(new Stack(
                             new Stored(part.getItemId(), HytaleItems.encode(part)),
                             part.getQuantity(),
-                            !part.isUnbreakable() && part.getDurability() < part.getMaxDurability()));
+                            ItemRules.used(part.isUnbreakable(), part.getDurability(), part.getMaxDurability())));
                 },
                 nothingHeld());
     }
@@ -81,9 +82,11 @@ public final class HytaleItemMoves implements ItemMover {
             InventoryComponent.Hotbar hotbar = hand(store, entity);
             ItemStack held = hotbar == null ? null : hotbar.getActiveItem();
             if (ItemStack.isEmpty(held)
-                    || held.getQuantity() < exactly.count()
-                    || !HytaleItems.encode(held.withQuantity(exactly.count()))
-                            .equals(exactly.item().data())) {
+                    || !ItemRules.stillHeld(
+                            held.getQuantity(),
+                            exactly.count(),
+                            () -> HytaleItems.encode(held.withQuantity(exactly.count()))
+                                    .equals(exactly.item().data()))) {
                 return null;
             }
             short slot = hotbar.getActiveSlot();

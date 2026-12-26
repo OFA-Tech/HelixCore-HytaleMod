@@ -79,6 +79,15 @@ public final class ItemRules {
         return done;
     }
 
+    public static boolean used(boolean unbreakable, double durability, double most) {
+        return !unbreakable && durability < most;
+    }
+
+    /** Whether the stack in hand still holds what was looked at. {@code same} is asked only if there is enough. */
+    public static boolean stillHeld(int inHand, int wanted, BooleanSupplier same) {
+        return inHand >= wanted && same.getAsBoolean();
+    }
+
     /** Whether an item first carried on one day has turned by another. */
     public static boolean turned(long since, long today, long days) {
         return today - since >= days;

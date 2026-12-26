@@ -75,6 +75,21 @@ class ItemRulesTest {
     }
 
     @Test
+    void onlyABreakableItemThatLostDurabilityIsUsed() {
+        assertThat(ItemRules.used(false, 9, 10)).isTrue();
+        assertThat(ItemRules.used(false, 10, 10)).isFalse();
+        assertThat(ItemRules.used(true, 9, 10)).isFalse();
+    }
+
+    @Test
+    void aStackIsStillHeldWhenThereIsEnoughOfTheSameOne() {
+        assertThat(ItemRules.stillHeld(3, 3, () -> true)).isTrue();
+        assertThat(ItemRules.stillHeld(4, 3, () -> true)).isTrue();
+        assertThat(ItemRules.stillHeld(2, 3, () -> true)).isFalse();
+        assertThat(ItemRules.stillHeld(3, 3, () -> false)).isFalse();
+    }
+
+    @Test
     void anItemTurnsOnItsLastDay() {
         assertThat(ItemRules.turned(10, 12, 3)).isFalse();
         assertThat(ItemRules.turned(10, 13, 3)).isTrue();
