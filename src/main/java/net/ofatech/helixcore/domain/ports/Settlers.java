@@ -33,6 +33,16 @@ public interface Settlers {
         return embody(id, home);
     }
 
+    /** The body of a creature of this role nearby that nobody owns, named or tied; empty if there is none. */
+    default Optional<UUID> wanderer(BlockSpot centre, String role, int radius) {
+        return Optional.empty();
+    }
+
+    /** As {@link #settle}, for a member that already has this body. */
+    default boolean settle(UUID id, Camp camp, UUID body) {
+        return settle(List.of(id), camp);
+    }
+
     /** A camp member: its camp and its record. */
     record Of(UUID camp, UUID member) {}
 

@@ -1593,6 +1593,45 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     @Override
+    public Optional<UUID> wanderer(BlockSpot centre, String role, int radius) {
+        return wild.wanderers(centre, role, radius).stream()
+                .filter(body -> !taken(body) && answererOf(body).isEmpty())
+                .filter(body -> preview(body).isSuccess())
+                .findFirst();
+    }
+
+    private synchronized boolean taken(UUID body) {
+        return bodyRecords.containsKey(body) || adopting.contains(body);
+    }
+
+    @Override
+    public boolean settle(UUID id, Camp camp, UUID body) {
+        // Its own role, so that the camp does not take it for a body to be replaced.
+        Result<WildCreatures.Wild> seen = preview(body);
+        if (!seen.isSuccess()) {
+            return false;
+        }
+        synchronized (this) {
+            if (records.containsKey(id)) {
+                return true;
+            }
+            if (taken(body) || !hold(List.of(id))) {
+                return false;
+            }
+        }
+        Individual made = Individual.settled(
+                        id, camp.id(), seen.value().role(), camp.centre().world())
+                .at(body, camp.centre().world());
+        if (!save(made, () -> unhold(id))) {
+            unhold(id);
+            return false;
+        }
+        wild.enlist(body, id);
+        tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made));
+        return true;
+    }
+
+    @Override
     public boolean delete(List<UUID> ids) {
         boolean all = true;
         for (UUID id : ids) {

@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
@@ -27,6 +28,7 @@ import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.CampWoods;
 import net.ofatech.helixcore.domain.ports.Settlers;
+import net.ofatech.helixcore.domain.ports.TribeGround;
 
 /**
  * Runs the founded camps of one world: the dead leave, time passes, members get bodies and removed camps are cleared up.
@@ -51,6 +53,7 @@ public final class CampDriver {
     private final CampAdmin admin;
     private final Lumber lumber;
     private final Builder builder;
+    private final CampGrowth growth;
     private final CampWoods woods;
     private final CampKinds kinds;
     private final CampLooks looks;
@@ -81,9 +84,22 @@ public final class CampDriver {
             CampWoods woods,
             CampKinds kinds,
             Supplier<List<Piece>> design,
+            TribeGround ground,
             Supplier<TribeRules> rules,
             BiConsumer<String, Throwable> errors) {
-        this(camps, settlers, life, admin, lumber, builder, woods, kinds, CampLooks.trork(design), rules, errors);
+        this(
+                camps,
+                settlers,
+                life,
+                admin,
+                lumber,
+                builder,
+                woods,
+                kinds,
+                CampLooks.trork(design),
+                ground,
+                rules,
+                errors);
     }
 
     public CampDriver(
@@ -96,6 +112,7 @@ public final class CampDriver {
             CampWoods woods,
             CampKinds kinds,
             CampLooks looks,
+            TribeGround ground,
             Supplier<TribeRules> rules,
             BiConsumer<String, Throwable> errors) {
         this.errors = errors;
@@ -105,6 +122,7 @@ public final class CampDriver {
         this.admin = admin;
         this.lumber = lumber;
         this.builder = builder;
+        this.growth = new CampGrowth(camps, settlers, ground, lumber, kinds, looks, rules);
         this.woods = woods;
         this.kinds = kinds;
         this.looks = looks;
@@ -289,17 +307,23 @@ public final class CampDriver {
         }
         Camp lived = lived(camp, elapsed, loaded, lost);
         if (lived.state() == Camp.State.REMOVING) {
+            UUID coming = lived.growth().arriving();
+            if (coming != null && !settlers.delete(List.of(coming))) {
+                return;
+            }
             if (admin.clearUp(lived, blocks).isEmpty()) {
                 pending.remove(lived.id());
                 worked.remove(lived.id());
                 turns.remove(lived.id());
                 woods.forget(lived.id());
+                growth.forget(lived.id());
             }
         } else if (loaded) {
+            Camp grown = growth.grow(lived);
             String role = looks.role(lived.race());
-            lived.members().forEach(member -> settlers.embody(member.id(), lived.centre(), role));
-            Camp worked = work(lived, elapsed, blocks);
-            if (!worked.equals(lived)) {
+            grown.members().forEach(member -> settlers.embody(member.id(), grown.centre(), role));
+            Camp worked = work(grown, elapsed, blocks);
+            if (!worked.equals(grown)) {
                 camps.keep(worked);
             }
         } else {
@@ -322,7 +346,8 @@ public final class CampDriver {
             Camp next = lumber.work(camp, blocks);
             boolean felled = !camp.debts().getFirst().counted()
                     && next.debts().size() < camp.debts().size()
-                    && next.recent().getLast().sapling() != null;
+                    && next.recent().getLast().sapling() != null
+                    && !Bush.BERRY.block().equals(next.recent().getLast().sapling());
             return felled ? finished(next, Right.CUT) : next;
         }
         // Without the design of a hut it has, the camp cannot tell its walls from a tree: it neither cuts nor builds.
@@ -352,6 +377,7 @@ public final class CampDriver {
             next = builder.plan(next, design, trees, prefab).orElse(next);
         }
         Optional<BlockSpot> found = woods.find(next);
+        next = growth.note(next, woods.bushes(next));
         if (found.isPresent()) {
             next = life.note(next, found.get());
         }
@@ -363,6 +389,10 @@ public final class CampDriver {
         Optional<CampWoods.Tree> inTheWay = inTheWay(next, plots.orElse(List.of()));
         if (inTheWay.isPresent()) {
             return fell(next, inTheWay.get(), true);
+        }
+        Optional<Camp> picked = growth.pick(next);
+        if (picked.isPresent()) {
+            return paid(picked.get());
         }
         for (BlockSpot base : next.work().trees()) {
             Optional<Optional<CampWoods.Tree>> seen = woods.look(next, base);
@@ -386,6 +416,18 @@ public final class CampDriver {
                     .filter(tree -> tree.cells().stream().anyMatch(cell -> spots.contains(cell.at())))
                     .findFirst();
         });
+    }
+
+    // A picking takes the work time of a felling, saved time first.
+    private Camp paid(Camp camp) {
+        if (saved(camp)) {
+            return camp.working(new Camp.Work(
+                    camp.work().sinceRound(),
+                    camp.work().banked().minus(CampLife.FELLING),
+                    camp.work().trees()));
+        }
+        worked.remove(camp.id());
+        return camp;
     }
 
     private static boolean saved(Camp camp) {

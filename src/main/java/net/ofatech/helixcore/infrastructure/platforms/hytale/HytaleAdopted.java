@@ -33,6 +33,7 @@ import com.hypixel.hytale.server.spawning.SpawnLineage;
 import com.hypixel.hytale.server.spawning.beacons.LegacySpawnBeaconComponent;
 import com.hypixel.hytale.server.spawning.spawnmarkers.SpawnMarkerEntity;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -312,6 +313,37 @@ public final class HytaleAdopted implements WildCreatures {
             if (at != null && at.isValid() && !at.equals(ref)) {
                 MarkedEntitySupport.get(ref, store).setMarkedEntity(HytaleSummons.TARGET_SLOT, at);
             }
+        });
+    }
+
+    @Override
+    public List<UUID> wanderers(BlockSpot centre, String role, int radius) {
+        World world = Universe.get().getWorld(centre.world());
+        int index = NPCPlugin.get().getIndex(role);
+        if (world == null || !world.isInThread() || index < 0) {
+            return List.of();
+        }
+        Store<EntityStore> store = world.getEntityStore().getStore();
+        var middle = new org.joml.Vector3d(centre.x() + 0.5, centre.y(), centre.z() + 0.5);
+        List<UUID> found = new ArrayList<>();
+        for (Ref<EntityStore> other : TargetUtil.getAllEntitiesInSphere(middle, radius, store)) {
+            NPCComponent npc = store.getComponent(other, NPCComponent.getComponentType());
+            UUIDComponent id = store.getComponent(other, UUIDComponent.getComponentType());
+            if (npc != null && id != null && npc.getRoleIndex() == index && store.getComponent(other, type) == null) {
+                found.add(id.getUuid());
+            }
+        }
+        return found;
+    }
+
+    @Override
+    public void enlist(UUID body, UUID record) {
+        later(body, "mark a creature that joined a camp", (ref, store) -> {
+            HytaleSummons.Mark mark = new HytaleSummons.Mark(body, record, true);
+            mark.member = true;
+            store.putComponent(ref, type, mark);
+            memory.clear(ref, store);
+            settle(ref, store);
         });
     }
 

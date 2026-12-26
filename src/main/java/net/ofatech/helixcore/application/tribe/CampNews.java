@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampChange;
 import net.ofatech.helixcore.domain.model.tribe.CampChange.What;
@@ -113,7 +114,8 @@ public final class CampNews implements CampStore {
             ranks.keySet().forEach(member -> tell(now, What.MEMBER_DIED, member, null));
         }
         for (Felling felling : now.recent()) {
-            if (was.debts().stream().anyMatch(debt -> debt.base().equals(felling.base()) && !debt.counted())
+            if (!Bush.BERRY.block().equals(felling.sapling())
+                    && was.debts().stream().anyMatch(debt -> debt.base().equals(felling.base()) && !debt.counted())
                     && now.debts().stream().noneMatch(debt -> debt.base().equals(felling.base()))
                     && felling.cells().stream().anyMatch(cell -> !cell.got().isEmpty())) {
                 tell(now, What.TREE_FELLED, null, felling.base());

@@ -27,6 +27,9 @@
 - Constructs and breaking flight now ask ControlCore before changing a block, so claims and other mods that guard
   land are respected. Before, constructs could be built inside someone else's claim.
 - Tribes: camps with a chief and members appear in new land, cut real trees, plant saplings again and build huts.
+- Tribe camps grow: they pick ripe berry bushes, gain a member for 10 berries at most every 30 minutes (a wild
+  creature of their own kind nearby joins first), and with 2 huts and 8 members become villages of up to 4 huts and
+  16 members.
   On by default. Admins list, found, stop, start and remove them (`/hx-tribe-list` and the hub), and other mods use
   `api.tribes()`.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,

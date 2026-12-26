@@ -24,6 +24,7 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param lost huts dropped for being mostly gone and not yet replaced
  * @param rest running time left before another lost hut may be replaced
  * @param work what it has done and saved up over its running time
+ * @param growth its stage, its wait for the next member and its food bushes
  */
 public record Camp(
         UUID id,
@@ -41,7 +42,8 @@ public record Camp(
         List<BlockSpot> placed,
         int lost,
         Duration rest,
-        Work work) {
+        Work work,
+        Growth growth) {
 
     public enum State {
         FOUNDING,
@@ -87,6 +89,45 @@ public record Camp(
         cleared = List.copyOf(cleared);
         placed = List.copyOf(placed);
         Guard.notNull(work, "work");
+        // Camps saved before camps grew have none.
+        growth = growth == null ? Growth.NONE : growth;
+    }
+
+    public Camp(
+            UUID id,
+            String kind,
+            String race,
+            BlockSpot centre,
+            State state,
+            List<Member> members,
+            Map<String, Integer> store,
+            List<Felling> debts,
+            List<Felling> recent,
+            List<Plant> plants,
+            List<Hut> huts,
+            List<Plant> cleared,
+            List<BlockSpot> placed,
+            int lost,
+            Duration rest,
+            Work work) {
+        this(
+                id,
+                kind,
+                race,
+                centre,
+                state,
+                members,
+                store,
+                debts,
+                recent,
+                plants,
+                huts,
+                cleared,
+                placed,
+                lost,
+                rest,
+                work,
+                Growth.NONE);
     }
 
     public static Camp founded(UUID id, String kind, String race, BlockSpot centre) {
@@ -112,13 +153,13 @@ public record Camp(
     public Camp in(State next) {
         return new Camp(
                 id, kind, race, centre, next, members, store, debts, recent, plants, huts, cleared, placed, lost, rest,
-                work);
+                work, growth);
     }
 
     public Camp stored(Map<String, Integer> next) {
         return new Camp(
                 id, kind, race, centre, state, members, next, debts, recent, plants, huts, cleared, placed, lost, rest,
-                work);
+                work, growth);
     }
 
     public Camp owing(List<Felling> nextDebts, List<Felling> nextRecent) {
@@ -138,25 +179,26 @@ public record Camp(
                 placed,
                 lost,
                 rest,
-                work);
+                work,
+                growth);
     }
 
     public Camp settled(List<Member> next, List<Plant> wild) {
         return new Camp(
                 id, kind, race, centre, state, next, store, debts, recent, wild, huts, cleared, placed, lost, rest,
-                work);
+                work, growth);
     }
 
     public Camp housed(List<Hut> next, int nextLost, Duration nextRest) {
         return new Camp(
                 id, kind, race, centre, state, members, store, debts, recent, plants, next, cleared, placed, nextLost,
-                nextRest, work);
+                nextRest, work, growth);
     }
 
     public Camp clearing(List<Plant> next) {
         return new Camp(
                 id, kind, race, centre, state, members, store, debts, recent, plants, huts, next, placed, lost, rest,
-                work);
+                work, growth);
     }
 
     /** A player placed something there. */
@@ -168,13 +210,19 @@ public record Camp(
         next.add(at);
         return new Camp(
                 id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, next, lost, rest,
-                work);
+                work, growth);
     }
 
     public Camp working(Work next) {
         return new Camp(
                 id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, placed, lost, rest,
-                next);
+                next, growth);
+    }
+
+    public Camp grown(Growth next) {
+        return new Camp(
+                id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, placed, lost, rest,
+                work, next);
     }
 
     public Optional<Hut> building() {
@@ -198,9 +246,9 @@ public record Camp(
                 next.remove(item);
             } else if (next.containsKey(item) || next.size() < STORE_KINDS) {
                 next.put(item, sum);
-            } else if (TreeScan.isTrunk(item)) {
+            } else if (TreeScan.isTrunk(item) || Bush.isFood(item)) {
                 next.entrySet().stream()
-                        .filter(e -> !TreeScan.isTrunk(e.getKey()))
+                        .filter(e -> !TreeScan.isTrunk(e.getKey()) && !Bush.isFood(e.getKey()))
                         .min(Map.Entry.<String, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
                         .map(Map.Entry::getKey)
                         .ifPresent(out -> {

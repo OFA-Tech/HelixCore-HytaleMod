@@ -27,7 +27,9 @@ public record TribeRules(
         int trees,
         int radius,
         int banked,
-        int replaceHours) {
+        int replaceHours,
+        int villageMembers,
+        int villageHuts) {
 
     public static final String MEMBER_ROLE = "Trork_Unarmed";
 
@@ -35,6 +37,46 @@ public record TribeRules(
 
     public TribeRules {
         worlds = Set.copyOf(worlds);
+    }
+
+    public TribeRules(
+            boolean progress,
+            boolean newCamps,
+            Set<String> worlds,
+            int campLimit,
+            int apart,
+            int spawnGap,
+            int members,
+            int memberLimit,
+            int hutLimit,
+            int trees,
+            int radius,
+            int banked,
+            int replaceHours) {
+        this(
+                progress,
+                newCamps,
+                worlds,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours,
+                16,
+                4);
+    }
+
+    public int hutsFor(Camp camp) {
+        return camp.growth().village() ? villageHuts : hutLimit;
+    }
+
+    public int membersFor(Camp camp) {
+        return camp.growth().village() ? villageMembers : memberLimit;
     }
 
     public static TribeRules standard() {
@@ -65,7 +107,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withNewCamps(boolean next) {
@@ -82,7 +126,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withWorlds(Set<String> next) {
@@ -99,7 +145,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withCampLimit(int next) {
@@ -116,7 +164,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withSpawnGap(int next) {
@@ -133,7 +183,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withMemberLimit(int next) {
@@ -150,7 +202,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withHutLimit(int next) {
@@ -167,7 +221,9 @@ public record TribeRules(
                 trees,
                 radius,
                 banked,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 
     public TribeRules withBanked(int next) {
@@ -184,6 +240,8 @@ public record TribeRules(
                 trees,
                 radius,
                 next,
-                replaceHours);
+                replaceHours,
+                villageMembers,
+                villageHuts);
     }
 }

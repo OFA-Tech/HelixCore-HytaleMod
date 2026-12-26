@@ -74,6 +74,9 @@ public final class CampLife {
                 banked = more.compareTo(banked) > 0 ? more : banked;
             }
             work = new Camp.Work(since, banked, work.trees());
+            if (loaded) {
+                camp = camp.grown(camp.growth().waited(elapsed));
+            }
         }
         // A stopped camp still names a dead chief's heir.
         return camp.settled(kinds.ranks(camp.kind()).crown(members), camp.plants())

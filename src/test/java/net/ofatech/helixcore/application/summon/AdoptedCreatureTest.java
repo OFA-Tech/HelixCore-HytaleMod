@@ -134,6 +134,16 @@ class AdoptedCreatureTest {
         }
 
         @Override
+        public List<UUID> wanderers(BlockSpot centre, String role, int radius) {
+            asked("wanderers");
+            return loaded.stream()
+                    .filter(body -> standing.containsKey(body)
+                            && standing.get(body).role().equals(role))
+                    .filter(body -> !marks.containsKey(body))
+                    .toList();
+        }
+
+        @Override
         public void home(UUID body, BlockSpot at) {
             asked("home");
             homes.add(body + " " + at.x());
@@ -323,6 +333,22 @@ class AdoptedCreatureTest {
                 },
                 (player, signal) -> {},
                 clock);
+    }
+
+    @Test
+    void aWildCreatureThatJoinsACampKeepsItsBody() {
+        UUID body = boar();
+        assertThat(summons.wanderer(HOME, "Boar", 16)).contains(body);
+        UUID id = UUID.randomUUID();
+
+        assertThat(summons.settle(id, CAMP, body)).isTrue();
+
+        assertThat(summons.embody(id, HOME, "Boar")).isTrue();
+        assertThat(bodyOf(id)).isEqualTo(body);
+        assertThat(loaded).containsExactly(body);
+        assertThat(marks).containsEntry(body, id);
+        assertThat(summons.wanderer(HOME, "Boar", 16)).isEmpty();
+        assertThat(summons.settle(UUID.randomUUID(), CAMP, body)).isFalse();
     }
 
     private final UUID friend = UUID.randomUUID();

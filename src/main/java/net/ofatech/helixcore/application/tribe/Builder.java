@@ -91,13 +91,13 @@ public final class Builder {
         boolean replacing = camp.lost() > 0;
         if (!rules.get().runs(camp)
                 || ground.claimsUnreadable()
-                || camp.huts().size() >= rules.get().hutLimit()
+                || camp.huts().size() >= rules.get().hutsFor(camp)
                 || design.isEmpty()
                 || camp.building().isPresent()
                 || (replacing && camp.rest().isPositive())) {
             return Optional.empty();
         }
-        for (int plot = 0; plot < Hut.PLOTS; plot++) {
+        for (int plot = 0; plot < (camp.growth().village() ? Hut.PLOTS : Hut.CAMP_PLOTS); plot++) {
             int at = plot;
             if (camp.huts().stream().anyMatch(hut -> hut.plot() == at)) {
                 continue;

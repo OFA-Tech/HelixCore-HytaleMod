@@ -1,0 +1,280 @@
+package net.ofatech.helixcore.application.tribe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.Member;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
+import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.Settlers;
+import net.ofatech.helixcore.domain.ports.TribeGround;
+import org.junit.jupiter.api.Test;
+
+class CampGrowthTest {
+
+    private static final BlockSpot CENTRE = new BlockSpot("default", 0, 64, 0);
+    private static final BlockSpot BUSH = new BlockSpot("default", 20, 64, 0);
+    private static final Bush BERRY = Bush.BERRY;
+
+    private final Map<UUID, Camp> files = new HashMap<>();
+    private final Map<BlockSpot, String> blocks = new HashMap<>();
+    private final List<UUID> settled = new ArrayList<>();
+    private final List<UUID> joined = new ArrayList<>();
+    private Optional<UUID> wild = Optional.empty();
+    private boolean full;
+    private TribeRules rules = TribeRules.standard();
+
+    private final CampStore store = new CampStore() {
+        @Override
+        public List<Camp> load() {
+            return List.copyOf(files.values());
+        }
+
+        @Override
+        public boolean save(Camp camp) {
+            files.put(camp.id(), camp);
+            return true;
+        }
+
+        @Override
+        public void keep(Camp camp) {
+            files.put(camp.id(), camp);
+        }
+
+        @Override
+        public boolean delete(UUID id) {
+            files.remove(id);
+            return true;
+        }
+
+        @Override
+        public void died(Camp camp, List<UUID> members) {}
+    };
+
+    private final Settlers settlers = new Settlers() {
+        @Override
+        public Optional<Of> member(UUID body) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean answeredFor(UUID body) {
+            return false;
+        }
+
+        @Override
+        public void aim(UUID member, UUID target) {}
+
+        @Override
+        public Optional<List<UUID>> reserve(int count) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean settle(List<UUID> ids, Camp camp) {
+            if (!full) {
+                settled.addAll(ids);
+            }
+            return !full;
+        }
+
+        @Override
+        public boolean settle(UUID id, Camp camp, UUID body) {
+            joined.add(body);
+            return !full;
+        }
+
+        @Override
+        public Optional<UUID> wanderer(BlockSpot centre, String role, int radius) {
+            return wild;
+        }
+
+        @Override
+        public void release(List<UUID> ids) {}
+
+        @Override
+        public List<UUID> dead(UUID camp) {
+            return List.of();
+        }
+
+        @Override
+        public boolean embody(UUID id, BlockSpot home) {
+            return true;
+        }
+
+        @Override
+        public boolean delete(List<UUID> ids) {
+            return true;
+        }
+    };
+
+    private final TribeGround ground = new TribeGround() {
+        @Override
+        public boolean claimsUnreadable() {
+            return false;
+        }
+
+        @Override
+        public Optional<String> block(BlockSpot at) {
+            return Optional.of(blocks.getOrDefault(at, "Empty"));
+        }
+
+        @Override
+        public Cut cut(BlockSpot at, String block) {
+            return blocks.remove(at, block) ? new Cut.Taken(Map.of(BERRY.food(), 2)) : new Cut.Gone();
+        }
+
+        @Override
+        public Put put(BlockSpot at, String block, int rotation) {
+            blocks.put(at, block);
+            return Put.DONE;
+        }
+    };
+
+    private final Lumber lumber = new Lumber(store, ground, () -> rules);
+    private final CampGrowth growth = new CampGrowth(
+            store,
+            settlers,
+            ground,
+            lumber,
+            new CampKinds(),
+            new CampLooks(role -> true, prefab -> Optional.empty(), List::of, (message, error) -> {}),
+            () -> rules);
+
+    private static Camp camp(int members, int huts, int food) {
+        List<Member> all = new ArrayList<>();
+        for (int i = 0; i < members; i++) {
+            all.add(new Member(new UUID(0, i + 1), "worker", Duration.ZERO, Duration.ZERO, 0));
+        }
+        List<Hut> standing = new ArrayList<>();
+        for (int i = 0; i < huts; i++) {
+            standing.add(new Hut(i, 2, 2, 2));
+        }
+        Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE).settled(all, List.of());
+        camp = camp.housed(standing, 0, Duration.ZERO).with(Map.of(BERRY.food(), food));
+        return camp.grown(camp.growth().waited(Growth.BETWEEN_MEMBERS));
+    }
+
+    private static int food(Camp camp) {
+        return camp.store().getOrDefault(BERRY.food(), 0);
+    }
+
+    @Test
+    void aMemberCostsTenFoodAndStartsTheWaitAgain() {
+        Camp grown = growth.grow(camp(2, 1, 11));
+
+        assertThat(grown.members()).hasSize(3);
+        assertThat(grown.members().getLast().rank()).isEqualTo("worker");
+        assertThat(food(grown)).isEqualTo(1);
+        assertThat(grown.growth().sinceMember()).isZero();
+        assertThat(grown.growth().arriving()).isNull();
+        assertThat(settled).containsExactly(grown.members().getLast().id());
+    }
+
+    @Test
+    void aWildCreatureNearbyJoinsInsteadOfOneBeingBorn() {
+        wild = Optional.of(new UUID(7, 7));
+
+        assertThat(growth.grow(camp(2, 1, 10)).members()).hasSize(3);
+        assertThat(joined).containsExactly(new UUID(7, 7));
+        assertThat(settled).isEmpty();
+    }
+
+    @Test
+    void nobodyComesWithoutFoodAPlaceAHutOrTheWait() {
+        assertThat(growth.grow(camp(2, 1, 9)).members()).hasSize(2);
+        assertThat(growth.grow(camp(4, 1, 10)).members()).hasSize(4);
+        assertThat(growth.grow(camp(2, 0, 10)).members()).hasSize(2);
+        Camp early = camp(2, 1, 10);
+        early = early.grown(early.growth().arrived().waited(Growth.BETWEEN_MEMBERS.minusSeconds(1)));
+        assertThat(growth.grow(early).members()).hasSize(2);
+        rules = TribeRules.standard().withHutLimit(2);
+        assertThat(growth.grow(camp(8, 2, 10).grown(Growth.NONE.waited(Growth.BETWEEN_MEMBERS)))
+                        .members())
+                .as("eight in two huts is a village, with places for no more than its huts hold")
+                .hasSize(8);
+    }
+
+    @Test
+    void aRefusedRecordCostsNoFood() {
+        full = true;
+        Camp same = growth.grow(camp(2, 1, 10));
+
+        assertThat(same.members()).hasSize(2);
+        assertThat(food(same)).isEqualTo(10);
+        assertThat(same.growth().arriving()).isNull();
+    }
+
+    @Test
+    void aMemberLeftHalfMadeByARestartIsFinished() {
+        Camp camp = camp(2, 1, 10);
+        UUID coming = new UUID(3, 3);
+
+        Camp grown = growth.grow(camp.grown(camp.growth().expecting(coming)));
+
+        assertThat(grown.members()).extracting(Member::id).endsWith(coming);
+        assertThat(food(grown)).isZero();
+    }
+
+    @Test
+    void twoHutsAndEightMembersMakeAVillageForGood() {
+        assertThat(growth.grow(camp(7, 2, 0)).growth().village()).isFalse();
+        Camp village = growth.grow(camp(8, 2, 0));
+        assertThat(village.growth().village()).isTrue();
+        assertThat(growth.grow(village.settled(village.members().subList(0, 3), List.of()))
+                        .growth()
+                        .village())
+                .isTrue();
+        assertThat(rules.hutsFor(village)).isEqualTo(4);
+        assertThat(rules.membersFor(village)).isEqualTo(16);
+    }
+
+    @Test
+    void aRipeBushIsPickedAndPutBackUnripe() {
+        blocks.put(BUSH, BERRY.ripe());
+        Camp camp = growth.note(camp(2, 1, 0), List.of(BUSH));
+
+        Camp done = lumber.work(growth.pick(camp).orElseThrow(), 8);
+
+        assertThat(food(done)).isEqualTo(2);
+        assertThat(blocks).containsEntry(BUSH, BERRY.block());
+        assertThat(done.debts()).isEmpty();
+    }
+
+    @Test
+    void anUnripePlacedOrTilledBushOrAFullLarderIsLeft() {
+        Camp camp = growth.note(camp(2, 1, 0), List.of(BUSH));
+        blocks.put(BUSH, BERRY.block());
+        assertThat(growth.pick(camp)).isEmpty();
+        blocks.put(BUSH, BERRY.ripe());
+        assertThat(growth.pick(camp.noted(BUSH))).isEmpty();
+        assertThat(growth.pick(camp.with(Map.of(BERRY.food(), 10)))).isEmpty();
+        blocks.put(new BlockSpot("default", 20, 63, 0), "Soil_Dirt_Tilled");
+        assertThat(growth.pick(camp)).isEmpty();
+    }
+
+    @Test
+    void theNorthAndSouthPlotsTouchNoEastOrWestHut() {
+        for (int reach : new int[] {5, 8}) {
+            for (int side = 0; side < 2; side++) {
+                for (int far = 2; far < 4; far++) {
+                    BlockSpot a = Hut.middle(CENTRE, side, reach);
+                    BlockSpot b = Hut.middle(CENTRE, far, reach);
+                    assertThat(Math.abs(a.x() - b.x()) > 2 * reach || Math.abs(a.z() - b.z()) > 2 * reach)
+                            .isTrue();
+                }
+            }
+        }
+    }
+}

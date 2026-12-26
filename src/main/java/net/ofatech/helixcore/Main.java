@@ -362,6 +362,7 @@ public final class Main extends JavaPlugin {
                 trees,
                 kinds,
                 looks,
+                ground,
                 rules,
                 errors);
         getEntityStoreRegistry().registerSystem(HytaleCamps.struck(driver::struck, errors));

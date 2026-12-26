@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
@@ -77,6 +79,7 @@ public final class CampTrees implements CampWoods {
     private final Map<String, Tick> worlds = new HashMap<>();
     private final Map<UUID, Plots> plots = new HashMap<>();
     private final Map<UUID, Ring> rings = new HashMap<>();
+    private final Map<UUID, Set<BlockSpot>> bushes = new HashMap<>();
     private final Map<Looking, Slice> looks = new HashMap<>();
     // Of the call in progress.
     private int left;
@@ -125,6 +128,7 @@ public final class CampTrees implements CampWoods {
     public synchronized void forget(UUID camp) {
         plots.remove(camp);
         rings.remove(camp);
+        bushes.remove(camp);
         looks.keySet().removeIf(looking -> looking.camp().equals(camp));
     }
 
@@ -226,6 +230,13 @@ public final class CampTrees implements CampWoods {
                     int x = camp.centre().x() + around.get(slice.next)[0];
                     int z = camp.centre().z() + around.get(slice.next)[1];
                     Columns.Column column = column(camp.centre().world(), x, z);
+                    if (column != null
+                            && column.above().startsWith(Bush.BERRY.block())
+                            && column.soil().startsWith("Soil_")
+                            && !column.soil().contains("Tilled")) {
+                        bushes.computeIfAbsent(camp.id(), key -> new LinkedHashSet<>())
+                                .add(new BlockSpot(camp.centre().world(), x, column.ground() + 1, z));
+                    }
                     BlockSpot base =
                             column == null ? null : trunkAt(camp.centre().world(), x, z, column);
                     if (base == null || known.contains(base)) {
@@ -254,6 +265,12 @@ public final class CampTrees implements CampWoods {
             budget.spent(camp.centre().world(), TickBudget.User.TREES, grant);
         }
         return found;
+    }
+
+    // shortcut: bushes are only seen while the camp looks for trees, which stops at 32 noted ones
+    @Override
+    public synchronized List<BlockSpot> bushes(Camp camp) {
+        return List.copyOf(bushes.getOrDefault(camp.id(), Set.of()));
     }
 
     @Override

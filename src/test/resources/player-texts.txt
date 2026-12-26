@@ -52,6 +52,8 @@ application/summon/Adoptable.java 1
 application/summon/NameCommands.java 11
 application/summon/SummonService.java 11
 application/summon/SummonSettings.java 21
+application/tribe/CampGrowth.java 2
+application/tribe/CampTrees.java 1
 application/tribe/TribeSettings.java 1
 application/tracking/Goals.java 2
 domain/model/ability/Ability.java 1

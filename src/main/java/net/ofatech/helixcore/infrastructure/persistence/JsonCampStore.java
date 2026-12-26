@@ -34,7 +34,7 @@ import net.ofatech.helixcore.domain.ports.CampStore;
  */
 public final class JsonCampStore implements CampStore {
 
-    public static final SaveFormat FORMAT = SaveFormat.version(1);
+    public static final SaveFormat FORMAT = SaveFormat.version(2).upgrade(1, old -> old);
 
     private static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter(

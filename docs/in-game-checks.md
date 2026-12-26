@@ -36,7 +36,7 @@ All of this is built and none of it has been seen in a game.
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse. Then send the tamed one away and call it: a tamed horse comes, not a wild one | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
 
-## One person, in one go (78)
+## One person, in one go (79)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -192,6 +192,7 @@ All of this is built and none of it has been seen in a game.
 | Defending gives merit once | Let a creature attack the camp; watch merit on the Home card or All groups tab | No merit, or more than 1 per member per creature (damage inspect group) |
 | A camp member has one body and keeps it | Restart, unload and reload the camp's land, delete the camp while its land is unloaded, then go there: one body per member, stable after restart; the deleted camp's bodies vanish with no death and no drops | The Member mark is put in spawnEntity's holder in HytaleAdopted.stand; check it is saved with the chunk, and that the body stands on the ground and does not despawn |
 | The camps' pass runs once a tick on each world | Play with a camp on loaded land: it cuts, builds and keeps its members; an admin stop halts it; the log shows no tribe error | HytaleCamps.pass is a TickingSystem that queues the pass with world.execute; check it ticks, also in a world with no player |
+| A camp grows | Stand by a camp with ripe berry bushes within 48 blocks and wait. It picks one, the bush stands again unripe and ripens again later; after 30 minutes and 10 berries a member appears or a wild Trork within 16 blocks joins and stays; with 2 huts and 8 members it builds north and south too | Check the ripe block's id (Bush.ripe), that a generated bush ripens at all, and HytaleAdopted.wanderers and enlist |
 | A player's placements near a camp are written down | Place a plank on a hut plot and a sapling near a camp: the camp never clears or fells them. Cancel a placement with a claim: nothing breaks | HytaleCamps.placed reads PlaceBlockEvent's item block key and target block; check both name the block that appears |
 | A camp builds the Trork tent's own blocks on the ground | Watch a hut being built: it stands on the ground, neither sunk nor floating, turned blocks face right, beds, benches and crates are whole, no earth or rock is added | HytaleCamps.hut reads Trork_Tent_001 by PrefabStore: the anchor layer is the ground, filler cells are left out. 144 blocks in the 0.8.3 file |
 | Camp screens: the Home card and the rank field | Stand in a camp and open Home: the card names the camp, its members, store and huts; 20 blocks away it is gone. On All groups, type a rank on a member card and press Set rank | Camp state shows at once; the Home card is asked on a thread that can read the player's position |

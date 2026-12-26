@@ -25,6 +25,11 @@ public interface CampWoods {
     /** Another tree in reach to remember. */
     Optional<BlockSpot> find(Camp camp);
 
+    /** Food bushes seen while looking for trees. */
+    default List<BlockSpot> bushes(Camp camp) {
+        return List.of();
+    }
+
     /**
      * A second look at a remembered tree. Empty while it cannot be told; holding nothing once it is no longer a tree the
      * camp may cut.

@@ -56,6 +56,16 @@ public interface WildCreatures {
      */
     boolean stand(UUID body, UUID record, String role, BlockSpot at);
 
+    /** The loaded creatures of this role near the spot; empty off that world's thread. */
+    default List<UUID> wanderers(BlockSpot centre, String role, int radius) {
+        return List.of();
+    }
+
+    /** Marks a wild body as a camp member's and cuts it loose from what would despawn it. */
+    default void enlist(UUID body, UUID record) {
+        claim(body, record);
+    }
+
     /** Makes a loaded body return here when it strays. */
     void home(UUID body, BlockSpot at);
 

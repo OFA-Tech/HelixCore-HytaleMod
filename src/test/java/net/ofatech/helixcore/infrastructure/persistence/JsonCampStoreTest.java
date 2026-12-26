@@ -22,6 +22,7 @@ import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
@@ -124,6 +125,31 @@ class JsonCampStoreTest {
         saves.restart();
 
         assertThat(store().load()).containsExactly(camp);
+    }
+
+    @Test
+    void aGrownCampComesBackWholeAndAnOlderFileLoadsAsNotGrown() throws IOException {
+        Camp camp = camp();
+        Camp grown = camp.grown(new Growth(true, Duration.ofMinutes(3), List.of(camp.centre()), UUID.randomUUID()));
+        JsonCampStore store = store();
+        store.load();
+        store.save(grown);
+        saves.restart();
+        assertThat(store().load()).containsExactly(grown);
+
+        saves.restart();
+        try (var files = Files.walk(folder)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                String text = Files.readString(file);
+                int from = text.indexOf("\"growth\"");
+                if (from >= 0) {
+                    Files.writeString(
+                            file,
+                            text.replace("\"growth\"", "\"unused\"").replaceFirst("(\"version\"\\s*:\\s*)2", "$11"));
+                }
+            }
+        }
+        assertThat(store().load()).singleElement().extracting(Camp::growth).isEqualTo(Growth.NONE);
     }
 
     @Test

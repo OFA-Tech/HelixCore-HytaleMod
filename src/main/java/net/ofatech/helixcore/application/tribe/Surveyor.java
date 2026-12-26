@@ -186,7 +186,7 @@ public final class Surveyor {
     }
 
     private Optional<List<Plant>> plants(Look look, String world, int x, int z) {
-        for (List<int[]> plots = plots(look.reach); look.next < plots.size(); look.next++) {
+        for (List<int[]> plots = plots(look.reach, Hut.CAMP_PLOTS); look.next < plots.size(); look.next++) {
             int[] at = plots.get(look.next);
             Columns.Column column = column(world, x + at[0], z + at[1]);
             if (column == null) {
@@ -211,7 +211,7 @@ public final class Surveyor {
             }
             look.level = centre.ground();
         }
-        List<int[]> plots = plots(look.reach);
+        List<int[]> plots = plots(look.reach, Hut.CAMP_PLOTS);
         for (; look.next < plots.size() && look.soil && look.flat && !look.water; look.next++) {
             int[] at = plots.get(look.next);
             Columns.Column column = column(world, x + at[0], z + at[1]);
@@ -332,13 +332,17 @@ public final class Surveyor {
     }
 
     static List<int[]> plots() {
-        return plots(Hut.reach(List.of()));
+        return plots(Hut.reach(List.of()), Hut.CAMP_PLOTS);
     }
 
     static List<int[]> plots(int reach) {
+        return plots(reach, Hut.PLOTS);
+    }
+
+    private static List<int[]> plots(int reach, int count) {
         BlockSpot nowhere = new BlockSpot("plot", 0, 0, 0);
         List<int[]> columns = new ArrayList<>();
-        for (int plot = 0; plot < Hut.PLOTS; plot++) {
+        for (int plot = 0; plot < count; plot++) {
             BlockSpot middle = Hut.middle(nowhere, plot, reach);
             for (int x = -reach; x <= reach; x++) {
                 for (int z = -reach; z <= reach; z++) {

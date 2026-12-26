@@ -32,6 +32,7 @@ import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Page;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
 import net.ofatech.helixcore.application.hud.HubTabs;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
@@ -280,6 +281,7 @@ class CampDriverTest {
             woods,
             kinds,
             looks,
+            ground,
             () -> rules,
             (message, error) -> logged.add(message));
 
@@ -415,6 +417,25 @@ class CampDriverTest {
 
         assertThat(saved().members()).extracting(Member::rank).containsExactly("chief");
         assertThat(records).containsExactly(SECOND);
+    }
+
+    @Test
+    void aCampOnLoadedLandPicksARipeBushWhenItsWorkIsDone() {
+        rules = TribeRules.standard().withHutLimit(0);
+        BlockSpot bush = new BlockSpot("default", 30, 64, 0);
+        blocks.put(bush, Bush.BERRY.ripe());
+        files.put(
+                camp.id(),
+                camp.grown(camp.growth().noting(List.of(bush)))
+                        .working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of())));
+        for (int i = 0; i < 4; i++) {
+            tick();
+        }
+
+        assertThat(saved().store()).containsEntry(Bush.BERRY.ripe(), 1);
+        assertThat(blocks).containsEntry(bush, Bush.BERRY.block());
+        assertThat(saved().work().banked()).isZero();
+        assertThat(saved().members()).extracting(Member::merit).containsOnly(0.0);
     }
 
     @Test
@@ -1408,6 +1429,7 @@ class CampDriverTest {
                 woods,
                 kinds,
                 looks,
+                land,
                 () -> rules,
                 (message, error) -> logged.add(message));
     }

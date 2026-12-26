@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
@@ -50,6 +51,20 @@ public final class Lumber {
             return Optional.empty();
         }
         Camp next = camp.owing(List.of(new Felling(base, sapling, cells, Duration.ZERO, false, forHut)), camp.recent());
+        return camps.save(next) ? Optional.of(next) : Optional.empty();
+    }
+
+    /** Starts on a ripe bush, paid back like a tree: what it gives goes to the store and the bush goes back unripe. */
+    public Optional<Camp> pick(Camp camp, BlockSpot at, Bush bush) {
+        if (!rules.get().runs(camp)
+                || ground.claimsUnreadable()
+                || !camp.debts().isEmpty()
+                || !mods.mayFell(camp, at)) {
+            return Optional.empty();
+        }
+        Felling felling =
+                new Felling(at, bush.block(), List.of(Felling.Cell.of(at, bush.ripe())), Duration.ZERO, false, false);
+        Camp next = camp.owing(List.of(felling), camp.recent());
         return camps.save(next) ? Optional.of(next) : Optional.empty();
     }
 

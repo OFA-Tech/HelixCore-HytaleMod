@@ -1,0 +1,52 @@
+package net.ofatech.helixcore.domain.model.tribe;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+
+/**
+ * How a camp grows.
+ *
+ * @param village it has been one once, and stays one
+ * @param sinceMember running time on loaded land since its last new member
+ * @param bushes food bushes noted while the land was loaded
+ * @param arriving a new member whose record is being made, null otherwise
+ */
+public record Growth(boolean village, Duration sinceMember, List<BlockSpot> bushes, UUID arriving) {
+
+    public static final Growth NONE = new Growth(false, Duration.ZERO, List.of(), null);
+
+    public static final Duration BETWEEN_MEMBERS = Duration.ofMinutes(30);
+    public static final int FOOD_FOR_MEMBER = 10;
+    public static final int MEMBERS_PER_HUT = 4;
+    public static final int MOST_BUSHES = 16;
+    public static final int HUTS_FOR_VILLAGE = 2;
+    public static final int MEMBERS_FOR_VILLAGE = 8;
+
+    public Growth {
+        sinceMember = sinceMember == null ? Duration.ZERO : sinceMember;
+        bushes = bushes == null ? List.of() : List.copyOf(bushes);
+    }
+
+    public Growth toVillage() {
+        return new Growth(true, sinceMember, bushes, arriving);
+    }
+
+    public Growth waited(Duration more) {
+        return new Growth(village, sinceMember.plus(more), bushes, arriving);
+    }
+
+    public Growth noting(List<BlockSpot> next) {
+        return new Growth(village, sinceMember, next, arriving);
+    }
+
+    public Growth expecting(UUID id) {
+        return new Growth(village, sinceMember, bushes, id);
+    }
+
+    /** The member is in, and the wait starts again. */
+    public Growth arrived() {
+        return new Growth(village, Duration.ZERO, bushes, null);
+    }
+}
