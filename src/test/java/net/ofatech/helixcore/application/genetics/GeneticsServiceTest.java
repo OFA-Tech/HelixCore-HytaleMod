@@ -123,6 +123,63 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void aRaceShowsOnlyWhatIsSureAndNeverWhatIsHidden() {
+        genetics.register(Gene.of("demo:sleeper", new Allele("on", 1, List.of(new AbilityGrant("demo:secret"))))
+                .startingDormant());
+        genetics.register(Gene.of(
+                "demo:claws",
+                new Allele("sharp", 1, List.of(new AbilityGrant("demo:scratch"))),
+                new Allele("blunt", 0, List.of(new AbilityGrant("demo:knock")))));
+        genetics.register(Gene.of(
+                "demo:luck",
+                new Allele("good", 1, List.of(new AbilityGrant("demo:wish"))),
+                new Allele("bad", 0, List.of())));
+        genetics.register(
+                "demo",
+                0,
+                new Race(
+                        "demo:night",
+                        "Night",
+                        Map.of(
+                                "demo:vampirism", new Race.Fixed("none", "vampire"),
+                                "demo:sleeper", new Race.Fixed("on", "on"),
+                                "demo:claws", new Race.Chosen(List.of("sharp", "blunt")),
+                                "demo:luck", new Race.Rolled(Map.of("good", 1, "bad", 1)))));
+
+        var open = genetics.gifts("demo:night", Map.of());
+        assertThat(open.gives())
+                .containsExactly(
+                        new SpeciesTag("vampire"), new AbilityGrant("demo:bite"), new TraitBonus("demo:strength", 4));
+        assertThat(open.chance()).isTrue();
+        assertThat(genetics.gifts("demo:night", Map.of("demo:claws", "blunt")).gives())
+                .contains(new AbilityGrant("demo:knock"))
+                .doesNotContain(new AbilityGrant("demo:scratch"), new AbilityGrant("demo:secret"));
+        assertThat(genetics.gifts("demo:night", Map.of("demo:claws", "nope")).gives())
+                .doesNotContain(new AbilityGrant("demo:knock"), new AbilityGrant("demo:scratch"));
+    }
+
+    @Test
+    void oneWayToFillAGeneIsSureAndAHiddenRollIsNotEvenHinted() {
+        genetics.register(Gene.of("demo:sleeper", new Allele("on", 1, List.of()), new Allele("off", 0, List.of()))
+                .startingDormant());
+        genetics.register(
+                "demo",
+                0,
+                new Race(
+                        "demo:plain",
+                        "Plain",
+                        Map.of(
+                                "demo:vampirism", new Race.Rolled(Map.of("vampire", 1)),
+                                "demo:sleeper", new Race.Rolled(Map.of("on", 1, "off", 1)),
+                                "demo:lycanthropy", new Race.Chosen(List.of("wolf")))));
+
+        var sure = genetics.gifts("demo:plain", Map.of());
+        assertThat(sure.gives()).contains(new AbilityGrant("demo:bite"));
+        assertThat(sure.chance()).isFalse();
+        assertThat(genetics.gifts("demo:nowhere", Map.of()).gives()).isEmpty();
+    }
+
+    @Test
     void pickingARaceGivesWhatItsActiveGenesGiveAndHidesDormantOnes() {
         assertThat(genetics.assign(ANA, "demo:nope", Map.of()).error().code()).isEqualTo("Genetics.UnknownRace");
 

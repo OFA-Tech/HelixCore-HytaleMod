@@ -15,6 +15,7 @@ import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.genetics.RaceGifts;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 
 /**
@@ -231,4 +232,13 @@ public interface GeneticsApi {
      * @return every registered race, by name
      */
     List<Race> races();
+
+    /**
+     * What a race is sure to give, as the race picker shows it before the pick.
+     *
+     * @param choices the allele picked so far for each gene the race lets the player choose; one not picked yet is
+     *     left out
+     * @return nothing for a race that is not registered
+     */
+    RaceGifts gifts(String raceId, java.util.Map<String, String> choices);
 }

@@ -1700,6 +1700,13 @@ public final class Main extends JavaPlugin {
         HytaleRacePicker picker = new HytaleRacePicker(
                 (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
         picker.mixing(genetics::mixing);
+        picker.showing((race, picked) -> net.ofatech.helixcore.application.hud.RacePick.preview(
+                genetics.gifts(race, picked),
+                powers::combined,
+                id -> abilities
+                        .find(id)
+                        .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                        .orElseGet(() -> HubTabs.label(id))));
         picker.colouredBy((gene, allele) ->
                 net.ofatech.helixcore.application.hud.RacePick.colourOf(genetics.gives(gene, allele)));
         // A species gives its own gifts; what a player is can change whenever what they have does.

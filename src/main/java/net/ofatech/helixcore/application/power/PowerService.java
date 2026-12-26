@@ -290,8 +290,18 @@ public final class PowerService implements PowersApi {
 
     @Override
     public Map<String, Double> traits(PlayerId player) {
+        Map<String, Double> values = combined(of(player));
+        traits.values().forEach(trait -> values.putIfAbsent(trait.id(), trait.combine(List.of())));
+        if (scaled.containsKey(player)) {
+            values.replaceAll((id, value) -> value * factor(player, id));
+        }
+        return values;
+    }
+
+    /** The value of each trait these give a bonus to, combined as the trait says. */
+    public Map<String, Double> combined(List<Contribution> gives) {
         Map<String, List<Double>> bonuses = new HashMap<>();
-        for (Contribution contribution : of(player)) {
+        for (Contribution contribution : gives) {
             if (contribution instanceof TraitBonus bonus) {
                 bonuses.computeIfAbsent(bonus.traitId(), id -> new ArrayList<>())
                         .add(bonus.value());
@@ -300,13 +310,14 @@ public final class PowerService implements PowersApi {
         Map<String, Double> values = new TreeMap<>();
         // A trait nobody registered still counts, its bonuses adding up from zero: that is how the resistance to
         // each of the game's damage causes works without a registration per cause.
-        bonuses.forEach((id, given) ->
-                values.put(id, given.stream().mapToDouble(Double::doubleValue).sum()));
-        traits.values()
-                .forEach(trait -> values.put(trait.id(), trait.combine(bonuses.getOrDefault(trait.id(), List.of()))));
-        if (scaled.containsKey(player)) {
-            values.replaceAll((id, value) -> value * factor(player, id));
-        }
+        bonuses.forEach((id, given) -> {
+            Trait trait = traits.get(id);
+            values.put(
+                    id,
+                    trait == null
+                            ? given.stream().mapToDouble(Double::doubleValue).sum()
+                            : trait.combine(given));
+        });
         return values;
     }
 

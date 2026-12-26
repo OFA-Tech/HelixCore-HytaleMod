@@ -52,6 +52,8 @@
 - A Spell tab in the hub composes your own spell from the parts you have learnt. Other mods can do the same with
   `api.spells()`.
 - The race picker shows a swatch of the colour beside each choice that colours your eyes, hair or skin.
+- The race picker says what a race gives before you pick it: its stats, resistances and abilities. Hidden
+  genes are never listed. Also `api.genetics().gifts(race, choices)`.
 - An Actions tab in the hub runs every command without typing it: pick the command, pick or type its values
   and press Run. Admin commands show only to those who hold their right.
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,

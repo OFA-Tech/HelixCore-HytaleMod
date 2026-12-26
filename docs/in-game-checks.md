@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (69)
+## One person, in one go (70)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -47,6 +47,7 @@ All of this is built and none of it has been seen in a game.
 | An admin clears a choice | Choose a class, then as admin run "Choice clear" on the Actions tab twice | The second press says it is cleared, the class is gone from the Character tab and its powers stop |
 | A permanent action asks twice | On the Actions tab run "Group kick" and "Respec" once, wait, run again | The first press says what would happen and nothing changes; the second within 30 seconds does it; the hub's Bonds tab asks twice before ending a bond |
 | The race picker draws colour swatches | Use a pack with a race that lets eye, hair and skin colour be chosen; open the picker in each of the three looks | A square of the right colour sits beside each choice; choices without a colour have none |
+| The race picker says what a race gives | In each of the three looks, pick a race that gives many traits and abilities: the lines sit under the buttons, wrap, and scroll; a dormant gene's gift is not among them | `RaceLine.ui` height or scrolling |
 | A command that opens a page works from the Actions tab | Run "Race pick" on a character without DNA, then "Read" at a book | `HytaleHub.Page.later` |
 | A player without the admin right sees no admin command | Open Actions with a second account | `CommandScreen.may` |
 | Alt + Ability 4 (Alt+H) opens the hub | Press it on a fresh profile | Change the default key where the hub's key action is registered |

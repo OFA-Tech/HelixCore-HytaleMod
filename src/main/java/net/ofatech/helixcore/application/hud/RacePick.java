@@ -1,15 +1,18 @@
 package net.ofatech.helixcore.application.hud;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.genetics.RaceGifts;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 
 /**
@@ -38,8 +41,33 @@ public final class RacePick {
      *
      * @param info one line saying what is being picked
      * @param options the buttons, in order
+     * @param gives what the race being looked at gives, a line each; empty before one is picked
      */
-    public record View(String info, List<Option> options) {}
+    public record View(String info, List<Option> options, List<String> gives) {}
+
+    /**
+     * What a race gives, ready to be said.
+     *
+     * @param traits each trait's value, resistances among them
+     * @param abilities the names of the abilities
+     * @param chance whether more is decided by chance
+     */
+    public record Preview(Map<String, Double> traits, List<String> abilities, boolean chance) {}
+
+    public static Preview preview(
+            RaceGifts gifts,
+            Function<List<Contribution>, Map<String, Double>> combined,
+            Function<String, String> abilityName) {
+        return new Preview(
+                combined.apply(gifts.gives()),
+                gifts.gives().stream()
+                        .filter(Contribution.AbilityGrant.class::isInstance)
+                        .map(given -> ((Contribution.AbilityGrant) given).abilityId())
+                        .distinct()
+                        .map(abilityName)
+                        .toList(),
+                gifts.chance());
+    }
 
     /**
      * The finished pick.
@@ -108,6 +136,39 @@ public final class RacePick {
         return this;
     }
 
+    private BiFunction<String, Map<String, String>, Preview> previews =
+            (race, picked) -> new Preview(Map.of(), List.of(), false);
+
+    /** @param previews what a race gives, asked by race id and the alleles picked so far */
+    public RacePick showing(BiFunction<String, Map<String, String>, Preview> previews) {
+        this.previews = previews;
+        return this;
+    }
+
+    private List<String> gives() {
+        Preview preview = previews.apply(race.id(), choices);
+        List<String> lines = new ArrayList<>();
+        preview.traits()
+                .forEach((id, value) -> lines.add(HubTabs.label(id) + ": "
+                        + BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()));
+        if (!preview.abilities().isEmpty()) {
+            lines.add(Refusals.said(
+                    player,
+                    Text.key("helixcore.race.abilities", "Abilities: {names}")
+                            .with("names", String.join(", ", preview.abilities()))));
+        }
+        if (preview.chance()) {
+            lines.add(Refusals.said(player, Text.key("helixcore.race.chance", "Some of it is left to chance.")));
+        }
+        if (!lines.isEmpty()) {
+            Text heading = blood.isEmpty()
+                    ? Text.key("helixcore.race.gives", "{race} gives:")
+                    : Text.key("helixcore.race.gives_alone", "{race} on its own gives:");
+            lines.add(0, Refusals.said(player, heading.with("race", race.name())));
+        }
+        return lines;
+    }
+
     /** @return the first colour among what an allele gives, as a part and a colour id; size and model have none */
     public static Optional<Contribution.Look> colourOf(List<Contribution> gives) {
         return gives.stream()
@@ -141,7 +202,8 @@ public final class RacePick {
                     races.stream()
                             .filter(option -> !blood.contains(option))
                             .map(option -> new Option(option.id(), option.name()))
-                            .toList());
+                            .toList(),
+                    List.of());
         }
         if (pending().isEmpty()) {
             // The last step: a race is for good, so it is said once more and asked for.
@@ -171,7 +233,7 @@ public final class RacePick {
             }
             options.add(
                     new Option(BACK, Refusals.said(player, Text.key("helixcore.race.back", "Choose another race"))));
-            return new View(words.toString(), options);
+            return new View(words.toString(), options, gives());
         }
         String gene = pending().orElseThrow();
         return new View(
@@ -182,7 +244,8 @@ public final class RacePick {
                 ((Race.Chosen) race.loci().get(gene))
                         .options().stream()
                                 .map(allele -> new Option(allele, allele, colours.apply(gene, allele)))
-                                .toList());
+                                .toList(),
+                gives());
     }
 
     /**

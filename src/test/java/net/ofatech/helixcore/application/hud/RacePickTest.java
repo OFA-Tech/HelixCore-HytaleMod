@@ -76,6 +76,60 @@ class RacePickTest {
     }
 
     @Test
+    void whatARaceGivesIsSaidOnceItIsBeingLookedAt() {
+        List<Map<String, String>> asked = new java.util.ArrayList<>();
+        RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(HUMAN, ELF), 2)
+                .showing((race, choices) -> {
+                    asked.add(Map.copyOf(choices));
+                    return race.equals("demo:elf")
+                            ? new RacePick.Preview(
+                                    new java.util.TreeMap<>(Map.of("demo:fire_resistance", 0.5, "demo:strength", 4.0)),
+                                    List.of("Bite", "Howl"),
+                                    true)
+                            : new RacePick.Preview(Map.of(), List.of(), false);
+                });
+        assertThat(pick.view().gives()).isEmpty();
+
+        pick.click("demo:human");
+        assertThat(pick.view().gives()).as("nothing to say, so no heading").isEmpty();
+        pick.click(RacePick.MORE);
+        pick.click("demo:elf");
+        assertThat(pick.view().gives())
+                .containsExactly(
+                        "Elf on its own gives:",
+                        "Fire resistance: 0.5",
+                        "Strength: 4",
+                        "Abilities: Bite, Howl",
+                        "Some of it is left to chance.");
+        pick.click("long");
+        pick.view();
+        assertThat(asked.get(asked.size() - 1)).containsEntry("demo:ears", "long");
+
+        RacePick alone = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(ELF))
+                .showing((race, choices) -> new RacePick.Preview(Map.of(), List.of("Bite"), false));
+        alone.click("demo:elf");
+        assertThat(alone.view().gives()).containsExactly("Elf gives:", "Abilities: Bite");
+    }
+
+    @Test
+    void thePreviewCombinesTraitsAsPlayDoesAndNamesEachAbilityOnce() {
+        var gives = List.<Contribution>of(
+                new Contribution.AbilityGrant("demo:bite"),
+                new Contribution.TraitBonus("demo:strength", 4),
+                new Contribution.AbilityGrant("demo:bite"),
+                new Contribution.SpeciesTag("vampire"));
+
+        var preview = RacePick.preview(
+                new net.ofatech.helixcore.domain.model.genetics.RaceGifts(gives, true),
+                given -> Map.of("demo:strength", (double) given.size()),
+                id -> "name of " + id);
+
+        assertThat(preview.traits()).containsExactly(Map.entry("demo:strength", 4.0));
+        assertThat(preview.abilities()).containsExactly("name of demo:bite");
+        assertThat(preview.chance()).isTrue();
+    }
+
+    @Test
     void aClickOnSomethingNotShowingChangesNothing() {
         RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(ELF));
 

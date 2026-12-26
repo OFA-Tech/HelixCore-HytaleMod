@@ -71,6 +71,14 @@ public final class HytaleRacePicker {
         this.colours = colours;
     }
 
+    private volatile BiFunction<String, java.util.Map<String, String>, RacePick.Preview> previews =
+            (race, choices) -> new RacePick.Preview(java.util.Map.of(), List.of(), false);
+
+    /** @param previews what a race gives, asked by race id and the alleles picked so far */
+    public void showing(BiFunction<String, java.util.Map<String, String>, RacePick.Preview> previews) {
+        this.previews = previews;
+    }
+
     public void open(PlayerId player, List<Race> races) {
         HytalePlayers.tell(player, (playerRef, entity, store, world) -> {
             try {
@@ -84,7 +92,9 @@ public final class HytaleRacePicker {
                                     new Page(
                                             playerRef,
                                             player,
-                                            new RacePick(player, races, most.getAsInt()).colouredBy(colours)));
+                                            new RacePick(player, races, most.getAsInt())
+                                                    .colouredBy(colours)
+                                                    .showing(previews)));
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not open the race picker of " + playerRef.getUsername(), e);
@@ -116,7 +126,7 @@ public final class HytaleRacePicker {
                     "#Heading.Text",
                     Refusals.said(
                             PlayerId.of(playerRef.getUuid()), Text.key("helixcore.race.heading", "Choose your race")));
-            draw(commands, events, session.view(), look.layout("RaceRow.ui"));
+            draw(commands, events, session.view(), look.layout("RaceRow.ui"), look.layout("RaceLine.ui"));
         }
 
         @Override
@@ -134,7 +144,7 @@ public final class HytaleRacePicker {
                 } else {
                     UICommandBuilder commands = new UICommandBuilder();
                     UIEventBuilder events = new UIEventBuilder();
-                    draw(commands, events, session.view(), look.layout("RaceRow.ui"));
+                    draw(commands, events, session.view(), look.layout("RaceRow.ui"), look.layout("RaceLine.ui"));
                     sendUpdate(commands, events, false);
                 }
             } catch (RuntimeException e) {
@@ -143,7 +153,8 @@ public final class HytaleRacePicker {
             }
         }
 
-        private static void draw(UICommandBuilder commands, UIEventBuilder events, RacePick.View view, String row) {
+        private static void draw(
+                UICommandBuilder commands, UIEventBuilder events, RacePick.View view, String row, String line) {
             commands.set("#Info.Text", view.info());
             commands.clear(LIST);
             for (int index = 0; index < view.options().size(); index++) {
@@ -159,6 +170,12 @@ public final class HytaleRacePicker {
                         CustomUIEventBindingType.Activating,
                         button,
                         EventData.of(Event.OPTION, view.options().get(index).id()));
+            }
+            // Under the buttons, in the same scrolling list, however much a race gives.
+            for (int index = 0; index < view.gives().size(); index++) {
+                int at = view.options().size() + index;
+                commands.append(LIST, line);
+                commands.set(LIST + "[" + at + "] #Line.Text", view.gives().get(index));
             }
         }
     }

@@ -36,6 +36,7 @@ import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Genomes;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.genetics.RaceGifts;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.GeneticsStore;
@@ -497,6 +498,43 @@ public final class GeneticsService implements GeneticsApi {
                         : Refusals.said(player, assigned.error());
             }
         }
+    }
+
+    @Override
+    public RaceGifts gifts(String raceId, Map<String, String> choices) {
+        Race race = races().stream()
+                .filter(one -> one.id().equals(raceId))
+                .findFirst()
+                .orElse(null);
+        if (race == null) {
+            return new RaceGifts(java.util.List.of(), false);
+        }
+        Map<String, Genome.Pair> sure = new java.util.HashMap<>();
+        boolean chance = false;
+        for (var locus : race.loci().entrySet()) {
+            String only = null;
+            switch (locus.getValue()) {
+                case Race.Fixed fixed -> sure.put(locus.getKey(), new Genome.Pair(fixed.first(), fixed.second()));
+                case Race.Chosen chosen -> {
+                    String picked =
+                            chosen.options().size() == 1 ? chosen.options().get(0) : choices.get(locus.getKey());
+                    only = picked != null && chosen.options().contains(picked) ? picked : null;
+                }
+                case Race.Rolled rolled -> {
+                    Gene gene = genes.get(locus.getKey());
+                    if (rolled.weights().size() == 1) {
+                        only = rolled.weights().keySet().iterator().next();
+                    } else {
+                        chance |= gene != null && gene.initial() == Gene.Expression.ACTIVE;
+                    }
+                }
+            }
+            if (only != null) {
+                sure.put(locus.getKey(), new Genome.Pair(only, only));
+            }
+        }
+        // With nothing switched by hand, only the genes that start active show.
+        return new RaceGifts(new Genome(sure).phenotype(Map.of(), id -> Optional.ofNullable(genes.get(id))), chance);
     }
 
     /** @return what an allele of a gene gives; empty for a gene or allele that is not registered */

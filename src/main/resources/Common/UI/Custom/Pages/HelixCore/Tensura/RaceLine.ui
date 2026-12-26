@@ -1,0 +1,11 @@
+$K = "Kit.ui";
+
+// One line of what a race gives.
+Group {
+  LayoutMode: Top;
+
+  Label #Line {
+    Text: "";
+    Style: (FontSize: 14, TextColor: $K.@Ink, Wrap: true);
+  }
+}

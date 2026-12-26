@@ -160,7 +160,8 @@ class HubSessionTest {
                     "TreeNode.ui",
                     "TreeLink.ui",
                     "RacePicker.ui",
-                    "RaceRow.ui")) {
+                    "RaceRow.ui",
+                    "RaceLine.ui")) {
                 assertThat(getClass().getResource("/Common/UI/Custom/" + shipped.layout(layout)))
                         .as(shipped.layout(layout))
                         .isNotNull();
