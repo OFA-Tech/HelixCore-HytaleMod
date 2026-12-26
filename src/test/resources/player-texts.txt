@@ -97,6 +97,7 @@ domain/model/progress/Routine.java 2
 domain/model/progress/SkillTree.java 9
 domain/model/progress/Standing.java 2
 domain/model/rival/Rival.java 1
+domain/model/rival/RivalBody.java 2
 domain/model/rival/RivalKind.java 17
 domain/model/summon/Summon.java 3
 domain/model/world/Calendar.java 4

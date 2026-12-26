@@ -69,6 +69,18 @@ class RivalBodyTest {
     }
 
     @org.junit.jupiter.api.Test
+    void anArrivingRivalGoesForItsPlayerInTheStateItsRoleHas() {
+        // Idle does not look at a target it was given, so the state has to change with it.
+        org.assertj.core.api.Assertions.assertThat(
+                        RivalBody.chase(java.util.Set.of("Idle", "Alerted", "Combat")::contains))
+                .contains("Combat");
+        org.assertj.core.api.Assertions.assertThat(RivalBody.chase(java.util.Set.of("Idle", "Alerted")::contains))
+                .contains("Alerted");
+        org.assertj.core.api.Assertions.assertThat(RivalBody.chase(java.util.Set.of("Idle", "Flee")::contains))
+                .isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
     void aRivalComesOnlyForALivingPlayerOutsideAnInstance() {
         org.assertj.core.api.Assertions.assertThat(RivalBody.reachable(false, false))
                 .isTrue();

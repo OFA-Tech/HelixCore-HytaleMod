@@ -2,8 +2,11 @@ package net.ofatech.helixcore.domain.model.rival;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /** The choices about a rival's body that need none of the game's own calls. */
 public final class RivalBody {
@@ -56,6 +59,14 @@ public final class RivalBody {
     /** Whether a creature was made for someone rather than found: it then never becomes a rival. */
     public static boolean spawnedFor(boolean campMember, boolean lineage, boolean rival) {
         return campMember || lineage || rival;
+    }
+
+    /**
+     * @param has whether the creature's role has a state of this name
+     * @return the state in which it goes to the one it was given as its target; empty if it has none
+     */
+    public static Optional<String> chase(Predicate<String> has) {
+        return Stream.of("Combat", "Alerted").filter(has).findFirst();
     }
 
     /** A rival comes only for a living player outside an instance. */

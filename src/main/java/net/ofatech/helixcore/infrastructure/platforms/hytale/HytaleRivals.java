@@ -46,6 +46,8 @@ import com.hypixel.hytale.server.npc.blackboard.view.attitude.AttitudeView;
 import com.hypixel.hytale.server.npc.blackboard.view.attitude.IAttitudeProvider;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
 import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
+import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
+import com.hypixel.hytale.server.npc.role.support.StateSupport;
 import com.hypixel.hytale.server.spawning.ISpawnableWithModel;
 import com.hypixel.hytale.server.spawning.SpawnLineage;
 import com.hypixel.hytale.server.spawning.SpawnTestResult;
@@ -172,7 +174,7 @@ public final class HytaleRivals implements RivalWorld {
                                                                         .toString()));
                                                         DisplayNameSupport.setDisplayName(holder, name);
                                                     },
-                                                    null)
+                                                    (npc, ref, into) -> goFor(ref, entity, into))
                                     != null;
                         });
                     } finally {
@@ -180,6 +182,24 @@ public final class HytaleRivals implements RivalWorld {
                     }
                 },
                 false);
+    }
+
+    // Hytale's own idle state never looks at a target it was handed, so the state changes too.
+    private static void goFor(Ref<EntityStore> rival, Ref<EntityStore> player, Store<EntityStore> store) {
+        MarkedEntitySupport.get(rival, store).setMarkedEntity(HytaleSummons.TARGET_SLOT, player);
+        StateSupport states = store.getComponent(rival, StateSupport.getComponentType());
+        if (states == null) {
+            return;
+        }
+        RivalBody.chase(state -> {
+                    try {
+                        return states.getStateHelper().getStateIndex(state) >= 0;
+                    } catch (NullPointerException e) {
+                        // A role with no states at all.
+                        return false;
+                    }
+                })
+                .ifPresent(state -> states.setState(rival, state, null, store));
     }
 
     /** The same model with other attachments; what the model does not have is left out. */
