@@ -64,6 +64,7 @@ class RivalVisitTest {
     private final Set<PlayerId> unreachable = new HashSet<>();
     private boolean on = true;
     private boolean room = true;
+    private boolean failsOnceThere;
     private double roll = 0.05;
     private final List<String> told = new ArrayList<>();
     private List<Owed> debts = List.of();
@@ -232,6 +233,9 @@ class RivalVisitTest {
                 if (room) {
                     bodies.put(body, name);
                     looks.add(look);
+                }
+                if (failsOnceThere) {
+                    throw new IllegalStateException("no target");
                 }
                 return room;
             }
@@ -600,6 +604,18 @@ class RivalVisitTest {
         assertThat(grak()).isEqualTo(away(GRAK, ANA, 0));
         assertThat(file).as("the file does not keep a visit that never was").containsExactly(away(GRAK, ANA, 0));
         assertThat(told).endsWith("Grak lost your trail.");
+    }
+
+    @Test
+    void aBodyThatIsInTheWorldWhenTheArrivalFailsIsTakenOutAgain() {
+        failsOnceThere = true;
+        tick();
+        pass(Duration.ofSeconds(60));
+
+        assertThat(looks).hasSize(1);
+        assertThat(bodies).isEmpty();
+        assertThat(grak()).isEqualTo(away(GRAK, ANA, 0));
+        assertThat(errors).singleElement().asString().contains("Grak");
     }
 
     @Test
