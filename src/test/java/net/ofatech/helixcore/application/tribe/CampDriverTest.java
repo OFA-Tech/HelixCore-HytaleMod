@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.tribe;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
@@ -21,6 +22,7 @@ import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.model.hub.HomeCard;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Page;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
@@ -31,6 +33,7 @@ import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -226,15 +229,16 @@ class CampDriverTest {
     private TribeRules rules = TribeRules.standard().withHutLimit(0);
     private final Lumber lumber = new Lumber(store, ground, () -> rules);
     private final Builder builder = new Builder(store, ground, () -> rules);
+    private final CampKinds kinds = new CampKinds();
     private final CampDriver driver = new CampDriver(
             store,
             settlers,
-            new CampLife(store, Ranks.standard(), lumber, () -> rules),
+            new CampLife(store, kinds, lumber, () -> rules),
             new CampAdmin(store, settlers, lumber, builder),
             lumber,
             builder,
             woods,
-            Ranks.standard(),
+            kinds,
             () -> design,
             () -> rules,
             (message, error) -> logged.add(message));
@@ -787,7 +791,7 @@ class CampDriverTest {
     private static final PlayerId ADMIN = PlayerId.of(new UUID(9, 9));
 
     private CampCommands commands() {
-        return new CampCommands(driver, new CampAdmin(store, settlers, lumber, builder), store, Ranks.standard());
+        return new CampCommands(driver, new CampAdmin(store, settlers, lumber, builder), store, new CampKinds());
     }
 
     @Test
@@ -1012,5 +1016,78 @@ class CampDriverTest {
         assertThat(card.visibleTo().test(ADMIN)).isFalse();
         assertThatCode(() -> card.card().apply(ADMIN)).doesNotThrowAnyException();
         assertThat(card.card().apply(ADMIN).body().fallbackText()).isEqualTo("You are no longer in a camp.");
+    }
+
+    private Tribes tribes() {
+        return new Tribes(
+                kinds,
+                new CampNews(store, Runnable::run, (message, error) -> logged.add(message)),
+                driver,
+                new CampAdmin(store, settlers, lumber, builder),
+                null,
+                new CampRules((message, error) -> logged.add(message)));
+    }
+
+    private static Ranks kobolds() {
+        TribeRank digger =
+                new TribeRank("digger", Text.of("Digger"), 0, Set.of(TribeRank.Right.CUT), 0, Duration.ZERO, 0);
+        TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
+        return new Ranks(List.of(digger, boss));
+    }
+
+    private Camp kobold() {
+        return Camp.founded(camp.id(), "mymod:kobold", "trork", CENTRE).settled(camp.members(), List.of());
+    }
+
+    @Test
+    void aCampWhoseModIsGoneLiesDormantButCanBeRemoved() {
+        files.put(camp.id(), kobold());
+        died.add(CHIEF);
+        tick();
+
+        assertThat(saved()).isEqualTo(kobold());
+        assertThat(embodied).isEmpty();
+        assertThat(tribes().rank(camp.id(), SECOND, "boss")).isFalse();
+
+        assertThat(tribes().remove(camp.id())).isTrue();
+        tick();
+        tick();
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void aModsKindWakesItsCampsAndRanksThemItsOwnWay() {
+        files.put(camp.id(), kobold());
+        var registered = tribes().register("mymod:kobold", kobolds(), List.of());
+
+        assertThat(tribes().rank(camp.id(), SECOND, "chief")).isFalse();
+        assertThat(tribes().rank(camp.id(), SECOND, "boss")).isTrue();
+        assertThat(saved().members())
+                .filteredOn(member -> member.id().equals(SECOND))
+                .extracting(Member::rank)
+                .containsExactly("boss");
+        tick();
+        assertThat(embodied).containsExactlyInAnyOrder(CHIEF, SECOND);
+
+        registered.close();
+        assertThat(tribes().ranks("mymod:kobold")).isEmpty();
+    }
+
+    @Test
+    void theBuiltInKindCannotBeTakenOver() {
+        assertThatThrownBy(() -> tribes().register("trork", kobolds(), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void anotherModStopsAndStartsACamp() {
+        files.put(camp.id(), camp);
+
+        assertThat(tribes().start(camp.id())).isFalse();
+        assertThat(tribes().stop(camp.id())).isTrue();
+        assertThat(tribes().find(camp.id())).get().extracting(Camp::state).isEqualTo(Camp.State.STOPPED);
+        assertThat(tribes().stop(camp.id())).isFalse();
+        assertThat(tribes().start(camp.id())).isTrue();
+        assertThat(tribes().stop(UUID.randomUUID())).isFalse();
     }
 }

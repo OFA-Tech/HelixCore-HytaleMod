@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.kit.*;
 import net.ofatech.helixcore.domain.model.ability.*;
@@ -36,6 +37,11 @@ import net.ofatech.helixcore.domain.model.progress.Drill;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.rival.RivalKind;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
+import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
@@ -200,6 +206,30 @@ final class ApiExamples {
                                 Optional.empty(),
                                 Duration.ofMinutes(5),
                                 List.of(new Action.Xp(25))));
+        // end
+    }
+
+    static void tribes(HelixCoreApi api) {
+        // example: tribes
+        TribeRank digger = new TribeRank(
+                "digger",
+                Text.of("Digger"),
+                0,
+                Set.of(TribeRank.Right.CUT, TribeRank.Right.BUILD),
+                0,
+                Duration.ZERO,
+                0);
+        TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
+        api.tribes().register("mymod:kobold", new Ranks(List.of(digger, boss)), TreeKind.standard());
+        api.tribes().found("mymod:kobold", "default", 100, 200, answer -> System.out.println(answer));
+        api.tribes().camps().forEach(camp -> api.tribes().stop(camp.id()));
+        api.tribes().onChange(change -> System.out.println(change.what()));
+        api.tribes().rule(new CampRule() {
+            @Override
+            public boolean mayFell(Camp camp, BlockSpot base) {
+                return base.y() > 40;
+            }
+        });
         // end
     }
 

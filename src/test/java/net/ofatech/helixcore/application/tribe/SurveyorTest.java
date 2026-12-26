@@ -348,7 +348,7 @@ class SurveyorTest {
         var trees = new CampTrees(
                 this::block,
                 (world, x, z) -> OptionalInt.of(top(x, z)),
-                TreeKind.standard(),
+                kind -> TreeKind.standard(),
                 spot -> true,
                 () -> false,
                 List::of,

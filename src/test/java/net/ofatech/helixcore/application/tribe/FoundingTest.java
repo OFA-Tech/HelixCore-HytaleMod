@@ -16,6 +16,7 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
+import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -675,9 +676,9 @@ class FoundingTest {
         assertThat(campSaves).isEqualTo(1);
     }
 
-    private final List<Founding.Asked> answers = new ArrayList<>();
+    private final List<FoundingAnswer> answers = new ArrayList<>();
 
-    private Founding.Asked asked(int x) {
+    private FoundingAnswer asked(int x) {
         Founding founding = founding();
         founding.foundHere(WORLD, x, 10, answers::add);
         founding.attempt(WORLD);
@@ -689,7 +690,7 @@ class FoundingTest {
         rules = rules.withNewCamps(false);
         wild.add(new Plant(new BlockSpot(WORLD, 1, 70, 1), "Plant_Grass"));
 
-        assertThat(asked(10)).isEqualTo(Founding.Asked.FOUNDED);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.FOUNDED);
 
         assertThat(camps).singleElement().satisfies(camp -> {
             assertThat(camp.plants()).isEmpty();
@@ -702,33 +703,33 @@ class FoundingTest {
     @Test
     void anAdminIsToldWhyNoCampWasFounded() {
         rules = rules.withProgress(false);
-        assertThat(asked(10)).isEqualTo(Founding.Asked.PROGRESS_STOPPED);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.PROGRESS_STOPPED);
         rules = TribeRules.standard().withWorlds(Set.of("other"));
-        assertThat(asked(10)).isEqualTo(Founding.Asked.WORLD);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.WORLD);
         rules = TribeRules.standard();
         spawnX = 10;
-        assertThat(asked(10)).isEqualTo(Founding.Asked.SPAWN);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.SPAWN);
         spawnX = 100_000;
         rules = rules.withCampLimit(0);
-        assertThat(asked(10)).isEqualTo(Founding.Asked.LIMIT);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.LIMIT);
         rules = TribeRules.standard();
         survey = new TribeLand.Survey(70, true, true, true, 5);
-        assertThat(asked(10)).isEqualTo(Founding.Asked.WATER);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.WATER);
         survey = new TribeLand.Survey(70, false, true, false, 5);
-        assertThat(asked(10)).isEqualTo(Founding.Asked.SOIL);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.SOIL);
         survey = new TribeLand.Survey(70, true, false, false, 5);
-        assertThat(asked(10)).isEqualTo(Founding.Asked.FLAT);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.FLAT);
         survey = new TribeLand.Survey(70, true, true, false, 1);
-        assertThat(asked(10)).isEqualTo(Founding.Asked.TREES);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.TREES);
         survey = new TribeLand.Survey(70, true, true, false, 5);
         claimed = true;
-        assertThat(asked(10)).isEqualTo(Founding.Asked.CLAIM);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.CLAIM);
         claimed = false;
         room = 0;
-        assertThat(asked(10)).isEqualTo(Founding.Asked.CREATURES);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.CREATURES);
         room = 100;
         campsFull = true;
-        assertThat(asked(10)).isEqualTo(Founding.Asked.NOT_SAVED);
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.NOT_SAVED);
         assertThat(camps).isEmpty();
         assertThat(reserved).isEmpty();
     }
@@ -736,7 +737,7 @@ class FoundingTest {
     @Test
     void twoQuickPressesAskOnceAndNeverMakeASecondCamp() {
         Founding founding = founding();
-        List<Founding.Asked> second = new ArrayList<>();
+        List<FoundingAnswer> second = new ArrayList<>();
 
         assertThat(founding.foundHere(WORLD, 10, 10, answers::add)).isTrue();
         assertThat(founding.foundHere(WORLD, 11, 10, second::add)).isFalse();
@@ -747,7 +748,7 @@ class FoundingTest {
         founding.attempt(WORLD);
 
         assertThat(camps).hasSize(1);
-        assertThat(answers).containsExactly(Founding.Asked.FOUNDED, Founding.Asked.NEAR_CAMP);
+        assertThat(answers).containsExactly(FoundingAnswer.FOUNDED, FoundingAnswer.NEAR_CAMP);
     }
 
     @Test
@@ -763,7 +764,7 @@ class FoundingTest {
         founding.foundHere(WORLD, waiting.x() + 5, waiting.z(), answers::add);
         founding.attempt(WORLD);
 
-        assertThat(answers).containsExactly(Founding.Asked.FOUNDED);
+        assertThat(answers).containsExactly(FoundingAnswer.FOUNDED);
         assertThat(file.waiting()).isEmpty();
         camps.clear();
         unreadable.clear();
@@ -785,7 +786,7 @@ class FoundingTest {
         now = now.plusSeconds(1);
         founding.attempt(WORLD);
 
-        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(answers).containsExactly(FoundingAnswer.UNREADABLE);
         assertThat(forgotten).containsExactly(10);
         assertThat(camps).isEmpty();
     }
@@ -814,7 +815,7 @@ class FoundingTest {
         founding.foundHere(WORLD, near[0] + 5, near[1], answers::add);
         founding.attempt(WORLD);
 
-        assertThat(answers).containsExactly(Founding.Asked.FOUNDED);
+        assertThat(answers).containsExactly(FoundingAnswer.FOUNDED);
         assertThat(file.waiting().values()).extracting(Cells.Waiting::x).containsExactly(blocker[0]);
     }
 
@@ -827,7 +828,7 @@ class FoundingTest {
         assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
         founding.attempt(WORLD);
 
-        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(answers).containsExactly(FoundingAnswer.UNREADABLE);
         assertThat(logged).hasSize(1);
         assertThat(forgotten).contains(10_000);
         assertThat(camps).hasSize(1);
@@ -841,7 +842,7 @@ class FoundingTest {
         founding.foundHere(WORLD, 10, 10, answers::add);
         assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
 
-        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(answers).containsExactly(FoundingAnswer.UNREADABLE);
         assertThat(reserved).isEmpty();
         assertThat(camps).isEmpty();
     }
@@ -859,7 +860,7 @@ class FoundingTest {
         founding.foundHere(WORLD, waiting.x() + 5, waiting.z(), answers::add);
         assertThatCode(() -> founding.attempt(WORLD)).doesNotThrowAnyException();
 
-        assertThat(answers).containsExactly(Founding.Asked.UNREADABLE);
+        assertThat(answers).containsExactly(FoundingAnswer.UNREADABLE);
         assertThat(camps).isEmpty();
         assertThat(reserved).isEmpty();
         assertThat(file.waiting()).hasSize(1);
@@ -887,7 +888,7 @@ class FoundingTest {
         founding.foundHere(WORLD, 10, 10, answers::add);
         founding.attempt(WORLD);
 
-        assertThat(answers).containsExactly(Founding.Asked.REFUSED);
+        assertThat(answers).containsExactly(FoundingAnswer.REFUSED);
         assertThat(camps).isEmpty();
         assertThat(reserved).isEmpty();
     }
@@ -950,7 +951,17 @@ class FoundingTest {
         founding.foundHere(WORLD, 10, 10, answers::add);
         founding.attempt(WORLD);
 
-        assertThat(answers).containsExactly(Founding.Asked.CHECK_FAILED);
+        assertThat(answers).containsExactly(FoundingAnswer.CHECK_FAILED);
         assertThat(camps).isEmpty();
+    }
+
+    @Test
+    void aModsKindIsFoundedUnderItsOwnName() {
+        Founding founding = founding();
+
+        founding.foundHere("mymod:kobold", WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(camps).singleElement().extracting(Camp::kind).isEqualTo("mymod:kobold");
     }
 }

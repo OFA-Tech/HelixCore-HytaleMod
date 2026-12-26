@@ -20,7 +20,6 @@ import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
-import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank.Right;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -44,7 +43,7 @@ public final class CampDriver {
     private final Lumber lumber;
     private final Builder builder;
     private final CampWoods woods;
-    private final Ranks ranks;
+    private final CampKinds kinds;
     private final Supplier<List<Piece>> design;
     // Work done on loaded land toward the next felling. Not saved: a restart costs under one felling.
     private final Map<UUID, Duration> worked = new HashMap<>();
@@ -71,7 +70,7 @@ public final class CampDriver {
             Lumber lumber,
             Builder builder,
             CampWoods woods,
-            Ranks ranks,
+            CampKinds kinds,
             Supplier<List<Piece>> design,
             Supplier<TribeRules> rules,
             BiConsumer<String, Throwable> errors) {
@@ -83,7 +82,7 @@ public final class CampDriver {
         this.lumber = lumber;
         this.builder = builder;
         this.woods = woods;
-        this.ranks = ranks;
+        this.kinds = kinds;
         this.design = design;
         this.rules = rules;
     }
@@ -101,6 +100,8 @@ public final class CampDriver {
         Duration now = clock.merge(world, elapsed, Duration::plus);
         List<Camp> here = camps.load().stream()
                 .filter(camp -> camp.centre().world().equals(world) && camp.state() != Camp.State.FOUNDING)
+                // Without its mod a camp lies dormant, but an admin can still remove it.
+                .filter(camp -> kinds.has(camp.kind()) || camp.state() == Camp.State.REMOVING)
                 .toList();
         int at = next.getOrDefault(world, 0);
         for (int i = 0; i < Math.min(here.size(), MOST_A_TICK); i++) {
@@ -224,7 +225,8 @@ public final class CampDriver {
         boolean runs = rules.get().runs(camp);
         if (runs) {
             Duration done = worked.getOrDefault(camp.id(), Duration.ZERO)
-                    .plusMillis(Math.round(elapsed.toMillis() * ranks.pace(camp.members())));
+                    .plusMillis(Math.round(
+                            elapsed.toMillis() * kinds.ranks(camp.kind()).pace(camp.members())));
             worked.put(camp.id(), done.compareTo(CampLife.FELLING) > 0 ? CampLife.FELLING : done);
         } else {
             worked.remove(camp.id());
@@ -314,7 +316,7 @@ public final class CampDriver {
     // The one with the least merit does it, so that all of them get their turn.
     private Optional<Member> member(Camp camp, Right right) {
         return camp.members().stream()
-                .filter(member -> ranks.may(member, right))
+                .filter(member -> kinds.ranks(camp.kind()).may(member, right))
                 .min(Comparator.comparingDouble(Member::merit).thenComparing(Member::id));
     }
 

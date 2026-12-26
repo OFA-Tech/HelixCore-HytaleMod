@@ -11,7 +11,6 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Member;
-import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
@@ -44,7 +43,7 @@ class CampLifeTest {
 
     private final Saved store = new Saved();
     private final CampLife life = new CampLife(
-            store, Ranks.standard(), new Lumber(store, new NoGround(), TribeRules::standard), TribeRules::standard);
+            store, new CampKinds(), new Lumber(store, new NoGround(), TribeRules::standard), TribeRules::standard);
 
     private static final class NoGround implements TribeGround {
         @Override

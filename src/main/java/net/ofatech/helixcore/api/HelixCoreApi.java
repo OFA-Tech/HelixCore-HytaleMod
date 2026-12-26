@@ -89,6 +89,9 @@ public interface HelixCoreApi {
     /** Creatures that killed a player and come back for them. */
     RivalsApi rivals();
 
+    /** Camps of creatures that gather wood and build. */
+    TribesApi tribes();
+
     /**
      * @return parties, guilds and clans whose members share perks
      */

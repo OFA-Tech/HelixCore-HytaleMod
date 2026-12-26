@@ -12,7 +12,6 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Member;
-import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 
@@ -30,7 +29,7 @@ public final class CampLife {
     private static final int MOST_DEFENCES = 1000;
 
     private final CampStore camps;
-    private final Ranks ranks;
+    private final CampKinds kinds;
     private final Lumber lumber;
 
     private final Supplier<TribeRules> rules;
@@ -39,9 +38,9 @@ public final class CampLife {
 
     private record Defence(UUID member, UUID creature) {}
 
-    public CampLife(CampStore camps, Ranks ranks, Lumber lumber, Supplier<TribeRules> rules) {
+    public CampLife(CampStore camps, CampKinds kinds, Lumber lumber, Supplier<TribeRules> rules) {
         this.camps = camps;
-        this.ranks = ranks;
+        this.kinds = kinds;
         this.lumber = lumber;
         this.rules = rules;
     }
@@ -61,13 +60,15 @@ public final class CampLife {
         if (runs) {
             Duration since = work.sinceRound().plus(elapsed);
             while (since.compareTo(ROUND) >= 0) {
-                members = ranks.review(ranks.age(members, ROUND));
+                members =
+                        kinds.ranks(camp.kind()).review(kinds.ranks(camp.kind()).age(members, ROUND));
                 since = since.minus(ROUND);
             }
             Duration banked = work.banked();
             if (!loaded) {
                 Duration most = FELLING.multipliedBy(now.banked());
-                Duration more = banked.plusMillis(Math.round(elapsed.toMillis() * ranks.pace(members)));
+                Duration more = banked.plusMillis(
+                        Math.round(elapsed.toMillis() * kinds.ranks(camp.kind()).pace(members)));
                 more = more.compareTo(most) > 0 ? most : more;
                 // A cap lowered since keeps what was already saved.
                 banked = more.compareTo(banked) > 0 ? more : banked;
@@ -75,7 +76,8 @@ public final class CampLife {
             work = new Camp.Work(since, banked, work.trees());
         }
         // A stopped camp still names a dead chief's heir.
-        return camp.settled(ranks.crown(members), camp.plants()).working(work);
+        return camp.settled(kinds.ranks(camp.kind()).crown(members), camp.plants())
+                .working(work);
     }
 
     /** Remembers a tree seen while the land is loaded. */
@@ -105,7 +107,9 @@ public final class CampLife {
 
     /** A member finished a felling or a layer of a hut. */
     public Camp finished(Camp camp, UUID member) {
-        return rules.get().runs(camp) ? camp.settled(ranks.earned(camp.members(), member), camp.plants()) : camp;
+        return rules.get().runs(camp)
+                ? camp.settled(kinds.ranks(camp.kind()).earned(camp.members(), member), camp.plants())
+                : camp;
     }
 
     /**

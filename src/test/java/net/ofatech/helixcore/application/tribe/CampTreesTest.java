@@ -46,7 +46,7 @@ class CampTreesTest {
                 return unloaded.contains(column(spot.x(), spot.z())) || unreadable.contains(spot) ? null : at(spot);
             },
             (name, x, z) -> unloaded.contains(column(x, z)) ? OptionalInt.empty() : OptionalInt.of(top(x, z)),
-            TreeKind.standard(),
+            kind -> TreeKind.standard(),
             spot -> {
                 asked++;
                 return !claimed.contains(spot);

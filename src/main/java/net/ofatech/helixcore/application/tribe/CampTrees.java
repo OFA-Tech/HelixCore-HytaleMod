@@ -66,7 +66,7 @@ public final class CampTrees implements CampWoods {
 
     private final Function<BlockSpot, TreeScan.Block> blocks;
     private final Surveyor.Tops tops;
-    private final List<TreeKind> kinds;
+    private final Function<String, List<TreeKind>> kinds;
     private final Predicate<BlockSpot> free;
     private final BooleanSupplier claimsUnreadable;
     private final Supplier<List<Piece>> design;
@@ -85,7 +85,7 @@ public final class CampTrees implements CampWoods {
     public CampTrees(
             Function<BlockSpot, TreeScan.Block> blocks,
             Surveyor.Tops tops,
-            List<TreeKind> kinds,
+            Function<String, List<TreeKind>> kinds,
             Predicate<BlockSpot> free,
             BooleanSupplier claimsUnreadable,
             Supplier<List<Piece>> design,
@@ -93,7 +93,7 @@ public final class CampTrees implements CampWoods {
             TickBudget budget) {
         this.blocks = blocks;
         this.tops = tops;
-        this.kinds = List.copyOf(kinds);
+        this.kinds = kinds;
         this.free = free;
         this.claimsUnreadable = claimsUnreadable;
         this.design = design;
@@ -354,7 +354,7 @@ public final class CampTrees implements CampWoods {
     private TreeScan scan(Camp camp, BlockSpot base) {
         Set<Plant> walls = Builder.walls(camp, design.get());
         return new TreeScan(
-                kinds,
+                kinds.apply(camp.kind()),
                 this::counted,
                 at -> {
                     left--;

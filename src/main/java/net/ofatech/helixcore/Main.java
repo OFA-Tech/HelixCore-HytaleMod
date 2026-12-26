@@ -156,7 +156,6 @@ import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.rival.RivalChoice;
 import net.ofatech.helixcore.domain.model.summon.Summon;
-import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
@@ -305,10 +304,12 @@ public final class Main extends JavaPlugin {
         Lumber lumber = new Lumber(camps, ground, rules, mods);
         Builder builder = new Builder(camps, ground, rules, mods);
         TickBudget budget = new TickBudget();
+        net.ofatech.helixcore.application.tribe.CampKinds kinds =
+                new net.ofatech.helixcore.application.tribe.CampKinds();
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,
-                net.ofatech.helixcore.domain.model.tribe.TreeKind.standard(),
+                kinds::trees,
                 at -> !ground.offLimits(at),
                 ground::claimsUnreadable,
                 HytaleCamps::hut,
@@ -342,12 +343,12 @@ public final class Main extends JavaPlugin {
         CampDriver driver = new CampDriver(
                 camps,
                 summons,
-                new CampLife(camps, Ranks.standard(), lumber, rules),
+                new CampLife(camps, kinds, lumber, rules),
                 campAdmin,
                 lumber,
                 builder,
                 trees,
-                Ranks.standard(),
+                kinds,
                 HytaleCamps::hut,
                 rules,
                 errors);
@@ -370,8 +371,8 @@ public final class Main extends JavaPlugin {
                         },
                         errors));
         getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
-        campScreen =
-                new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard());
+        campScreen = new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, kinds);
+        tribes = new net.ofatech.helixcore.application.tribe.Tribes(kinds, camps, driver, campAdmin, founding, mods);
         campCommands(
                 campScreen,
                 founding,
@@ -3488,6 +3489,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public net.ofatech.helixcore.api.TribesApi tribes() {
+                return tribes;
+            }
+
+            @Override
             public GroupsApi groups() {
                 return groups;
             }
@@ -4225,6 +4231,7 @@ public final class Main extends JavaPlugin {
     }
 
     private net.ofatech.helixcore.application.tribe.CampCommands campScreen;
+    private net.ofatech.helixcore.api.TribesApi tribes;
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
 

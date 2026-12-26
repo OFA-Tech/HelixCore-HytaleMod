@@ -369,6 +369,36 @@ A payment is taken before what it pays for is saved. A crash in between costs th
 without it. When a later step fails, what was taken is given back, and what cannot be given back is logged. An
 offer of the shop that fails while being given stays paid (`Shop.Failed`), because part of it may have arrived.
 
+## Camps of creatures (`api.tribes()`)
+
+A camp is a group of creatures that gathers wood and builds huts. New land raises the built-in `trork` kind. A mod can register a kind of its own, with its ranks and the trees its camps may cut, ask for a camp, and stop, start, rank or remove camps. A camp whose kind is not registered lies dormant and is kept.
+
+```java
+TribeRank digger = new TribeRank(
+        "digger",
+        Text.of("Digger"),
+        0,
+        Set.of(TribeRank.Right.CUT, TribeRank.Right.BUILD),
+        0,
+        Duration.ZERO,
+        0);
+TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
+api.tribes().register("mymod:kobold", new Ranks(List.of(digger, boss)), TreeKind.standard());
+api.tribes().found("mymod:kobold", "default", 100, 200, answer -> System.out.println(answer));
+api.tribes().camps().forEach(camp -> api.tribes().stop(camp.id()));
+api.tribes().onChange(change -> System.out.println(change.what()));
+api.tribes().rule(new CampRule() {
+    @Override
+    public boolean mayFell(Camp camp, BlockSpot base) {
+        return base.y() > 40;
+    }
+});
+```
+
+A `CampRule` has a say before a founding, a felling and a hut layer. A founding a rule says no to is refused for good: that land never gets a camp. A rule that throws does not allow the step either, but the land keeps waiting and is asked about again later. `mayFell` and `mayBuild` are asked again on the camp's later turns, so a no there only holds the camp back while you keep saying it.
+
+Listeners hear about camps founded and ended, members joining, dying and changing rank, trees felled and huts finished. They run on a thread of their own, after the change is saved.
+
 ## Calendar (`api.calendar()`)
 
 `kept()` says whether a pack gave the server a calendar, `seasons()` lists its seasons with their days, and

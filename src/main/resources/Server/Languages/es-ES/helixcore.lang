@@ -1297,6 +1297,7 @@ tribe.found_trees = No hay suficientes árboles cerca.
 tribe.found_claim = Hay un terreno protegido o un hogar demasiado cerca.
 tribe.found_refused = Otro mod no permite un campamento aquí.
 tribe.found_check_failed = Falló la comprobación de otro mod. El registro del servidor dice más.
+tribe.dormant = El mod de ese campamento no está cargado.
 tribe.found_creatures = El servidor no tiene sitio para tantas criaturas.
 tribe.found_unreadable = No se pudo leer el terreno o las protecciones de alrededor. Inténtalo de nuevo.
 tribe.found_not_saved = No se pudo guardar el campamento. El registro del servidor dice más.

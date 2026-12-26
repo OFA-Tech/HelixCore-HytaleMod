@@ -18,7 +18,6 @@ import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
-import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.Settlers;
@@ -131,7 +130,7 @@ class CampAdminTest {
 
     private final Lumber lumber = new Lumber(store, ground, () -> rules);
     private final Builder builder = new Builder(store, ground, () -> rules);
-    private final CampLife life = new CampLife(store, Ranks.standard(), lumber, () -> rules);
+    private final CampLife life = new CampLife(store, new CampKinds(), lumber, () -> rules);
     private final CampAdmin admin = new CampAdmin(store, settlers, lumber, builder);
 
     private static Camp camp() {

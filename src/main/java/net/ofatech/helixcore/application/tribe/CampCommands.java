@@ -13,6 +13,7 @@ import java.util.stream.IntStream;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
@@ -25,18 +26,18 @@ public final class CampCommands {
     private final CampDriver driver;
     private final CampAdmin admin;
     private final CampStore camps;
-    private final Ranks ranks;
+    private final CampKinds kinds;
     private volatile BiFunction<PlayerId, Text, String> words = (player, text) -> text.fallbackText();
     // What each admin was last shown, in the order of the numbers: a number keeps its meaning when a camp changes.
     private final Map<PlayerId, List<Shown>> shown = new ConcurrentHashMap<>();
 
     private record Shown(UUID camp, List<UUID> members) {}
 
-    public CampCommands(CampDriver driver, CampAdmin admin, CampStore camps, Ranks ranks) {
+    public CampCommands(CampDriver driver, CampAdmin admin, CampStore camps, CampKinds kinds) {
         this.driver = driver;
         this.admin = admin;
         this.camps = camps;
-        this.ranks = ranks;
+        this.kinds = kinds;
     }
 
     public void words(BiFunction<PlayerId, Text, String> translator) {
@@ -85,7 +86,7 @@ public final class CampCommands {
                                 "The last place asked for in this world is still being looked at."));
     }
 
-    private static Text said(Founding.Asked result) {
+    private static Text said(FoundingAnswer result) {
         return switch (result) {
             case FOUNDED -> Text.key("helixcore.tribe.found_done", "A Trork camp now stands there.");
             case PROGRESS_STOPPED ->
@@ -208,7 +209,7 @@ public final class CampCommands {
             case REMOVING -> Text.key("helixcore.tribe.state_removing", "being removed");
         };
         List<Seat> seats = camp.members().stream()
-                .map(member -> new Seat(member.id(), rankName(by, member.rank())))
+                .map(member -> new Seat(member.id(), rankName(by, camp.kind(), member.rank())))
                 .toList();
         String line = say(
                 by,
@@ -283,10 +284,14 @@ public final class CampCommands {
 
     /** Setting a chief moves the old one down. */
     public String rank(PlayerId by, UUID id, UUID member, String rank) {
-        Optional<TribeRank> wanted = ranks.ranks().stream()
-                .filter(r -> r.id().equalsIgnoreCase(rank))
-                .findFirst();
         return changed(by, id, camp -> {
+            if (!kinds.has(camp.kind())) {
+                return Text.key("helixcore.tribe.dormant", "That camp's mod is not loaded.");
+            }
+            Ranks ranks = kinds.ranks(camp.kind());
+            Optional<TribeRank> wanted = ranks.ranks().stream()
+                    .filter(r -> r.id().equalsIgnoreCase(rank))
+                    .findFirst();
             if (camp.members().stream().noneMatch(m -> m.id().equals(member))) {
                 return Text.key("helixcore.tribe.member_gone", "That member is gone; list the camps again.");
             }
@@ -334,8 +339,8 @@ public final class CampCommands {
         return camp.isPresent() ? done : Text.key("helixcore.tribe.unsaved", "That could not be saved; try again.");
     }
 
-    private String rankName(PlayerId by, String id) {
-        return ranks.ranks().stream()
+    private String rankName(PlayerId by, String kind, String id) {
+        return kinds.ranks(kind).ranks().stream()
                 .filter(rank -> rank.id().equals(id))
                 .findFirst()
                 .map(rank -> say(by, rank.name()))
