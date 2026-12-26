@@ -94,6 +94,11 @@ public final class HytaleCreatureMemory {
     }
 
     void clear(Ref<EntityStore> creature, Store<EntityStore> store) {
+        Saved saved = store.getComponent(creature, type);
+        // What a newer version saved is not thrown away.
+        if (saved != null && !CreatureSave.read(saved.data, errors).readable()) {
+            return;
+        }
         store.tryRemoveComponent(creature, type);
         markDirty(store.getComponent(creature, Dirty.getComponentType()));
     }
