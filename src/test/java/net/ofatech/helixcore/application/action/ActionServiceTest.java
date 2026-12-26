@@ -340,4 +340,40 @@ class ActionServiceTest {
 
         assertThat(done).containsExactly(new Action.Grab(20, 4), new Action.Hurl(25));
     }
+
+    @Test
+    void takingItemsAndAgingAndRerollingReachWhoDoesThem() {
+        actions.onTakeItem((player, take) -> calls.add("take " + take.itemId() + " " + take.quantity()));
+        actions.onAge((player, age) -> calls.add("age " + age.agingId() + " " + age.days()));
+        actions.onReroll((player, gene) -> calls.add("reroll " + gene));
+
+        actions.run(
+                ANA,
+                List.of(
+                        new Action.TakeItem("Coin", 3),
+                        new Action.Age("demo:age", -5),
+                        new Action.Reroll("demo:gene")));
+
+        assertThat(calls).containsExactly("take Coin 3", "age demo:age -5", "reroll demo:gene");
+    }
+
+    @Test
+    void aCopyGivesTheOthersLastAbilityUntilItsTimeIsUp() {
+        PlayerId bo = PlayerId.of(UUID.randomUUID());
+        assertThat(actions.copy(ANA, bo, Duration.ofSeconds(10))).isEmpty();
+        actions.onSignal(bo, "ability:demo:bite");
+        actions.onSignal(bo, "ability:demo:howl");
+        calls.clear();
+
+        assertThat(actions.copy(ANA, bo, Duration.ofSeconds(10))).contains("demo:howl");
+        assertThat(calls).singleElement().asString().startsWith("set ").contains("demo:howl");
+
+        calls.clear();
+        now = now.plusSeconds(9);
+        actions.tick();
+        assertThat(calls).isEmpty();
+        now = now.plusSeconds(1);
+        actions.tick();
+        assertThat(calls).singleElement().asString().startsWith("set ").doesNotContain("demo:howl");
+    }
 }

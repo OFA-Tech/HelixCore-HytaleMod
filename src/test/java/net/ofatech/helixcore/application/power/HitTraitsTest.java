@@ -77,4 +77,14 @@ class HitTraitsTest {
         assertThat(hits.stopped(CREATURE, null, HURT)).isTrue();
         assertThat(hits.more(CREATURE, null, HURT, "Iron_Sword")).isEqualTo(1);
     }
+
+    @Test
+    void reflectSendsBackItsShareButNeverMoreThanNineTenthsNorUnderHalfAPoint() {
+        assertThat(HitTraits.reflected(0.25, 8)).isEqualTo(2);
+        assertThat(HitTraits.reflected(3, 10)).isEqualTo(9);
+        assertThat(HitTraits.reflected(0.25, 2)).isEqualTo(0.5f);
+        assertThat(HitTraits.reflected(0.25, 1)).isZero();
+        assertThat(HitTraits.reflected(0, 100)).isZero();
+        assertThat(HitTraits.reflected(-1, 100)).isZero();
+    }
 }

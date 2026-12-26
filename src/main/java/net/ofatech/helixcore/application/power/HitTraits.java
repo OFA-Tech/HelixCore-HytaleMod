@@ -28,6 +28,12 @@ public final class HitTraits {
         this.tags = tags;
     }
 
+    /** How much of a hit goes back to the attacker: at most nine tenths, and nothing under half a point. */
+    public static float reflected(double trait, float damage) {
+        double back = damage * Math.min(0.9, trait);
+        return back >= 0.5 ? (float) back : 0;
+    }
+
     /** Whether the hurt one's guard stops the whole hit. */
     public boolean stopped(UUID self, UUID owner, UUID hurt) {
         UUID judge = owner != null ? owner : self;

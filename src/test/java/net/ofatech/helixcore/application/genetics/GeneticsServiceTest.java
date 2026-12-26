@@ -317,4 +317,27 @@ class GeneticsServiceTest {
             return this;
         }
     }
+
+    @Test
+    void rerollingDrawsTheGeneAgainAsTheRaceDrawsIt() {
+        genetics.register(
+                new Race("demo:mage", "Mage", Map.of("demo:lycanthropy", new Race.Rolled(Map.of("wolf", 1)))));
+        genetics.assign(ANA, "demo:mage", Map.of());
+        genetics.mutate(ANA, "demo:lycanthropy", "none", "none");
+
+        Genome next = genetics.reroll(ANA, "demo:lycanthropy").value();
+
+        assertThat(next.pairs().get("demo:lycanthropy")).isEqualTo(new Genome.Pair("wolf", "wolf"));
+        assertThat(genetics.of(ANA).genome()).isEqualTo(next);
+    }
+
+    @Test
+    void aGeneTheRaceFixesAndAPlayerWithNoRaceAreNotRerolled() {
+        assertThat(genetics.reroll(ANA, "demo:vampirism").error().code()).isEqualTo("Genetics.NotRolled");
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        Genome before = genetics.of(ANA).genome();
+
+        assertThat(genetics.reroll(ANA, "demo:vampirism").error().code()).isEqualTo("Genetics.NotRolled");
+        assertThat(genetics.of(ANA).genome()).isEqualTo(before);
+    }
 }

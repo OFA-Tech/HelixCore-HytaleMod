@@ -184,15 +184,13 @@ public final class HytaleTraitSystems {
             if (resistance != 0) {
                 damage.setAmount((float) Math.max(0, damage.getAmount() * (1 - Math.min(1, resistance))));
             }
-            double reflect = Math.min(0.9, traits.applyAsDouble(uuid, REFLECT));
+            float back = HitTraits.reflected(traits.applyAsDouble(uuid, REFLECT), damage.getAmount());
             Ref<EntityStore> me = chunk.getReferenceTo(index);
-            if (reflect > 0
-                    && damage.getAmount() * reflect >= 0.5
+            if (back > 0
                     && damage.getSource() instanceof Damage.EntitySource source
                     && source.getRef() != null
                     && source.getRef().isValid()
                     && !source.getRef().equals(me)) {
-                float back = (float) (damage.getAmount() * reflect);
                 damage.setAmount(damage.getAmount() - back);
                 DamageSystems.executeDamage(
                         source.getRef(),

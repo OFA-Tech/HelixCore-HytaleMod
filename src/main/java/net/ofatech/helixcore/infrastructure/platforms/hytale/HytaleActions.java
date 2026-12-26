@@ -41,6 +41,7 @@ import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.action.Links;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Action.Target;
 import net.ofatech.helixcore.domain.model.action.Marks;
@@ -99,9 +100,7 @@ public final class HytaleActions implements ActionWorld {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     // Who each holder is tied to, and until when.
-    private record Tie(Ref<EntityStore> to, long until) {}
-
-    private final Map<UUID, Tie> links = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Links<Ref<EntityStore>> links = new Links<>(holder -> this.warded.test(holder));
 
     /**
      * @param warded whether a holder refuses links and curses
@@ -174,7 +173,7 @@ public final class HytaleActions implements ActionWorld {
     /** Drops the actions still waiting for a player who left, and the marks they placed. */
     public void forget(PlayerId player) {
         waiting.remove(player.value());
-        links.remove(player.value());
+        links.forget(player.value());
         synchronized (marks) {
             marks.forget(player.value().toString());
         }
@@ -416,19 +415,19 @@ public final class HytaleActions implements ActionWorld {
                 UUID linker = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
                 for (Ref<EntityStore> target : targets(Target.LOOKED_AT, link.range(), self, commands)) {
                     UUID holder = actors == null ? playerId(target, commands) : actors.idOf(target, commands);
-                    if (linker != null && (holder == null || !warded.test(holder))) {
-                        links.put(
+                    if (linker != null) {
+                        links.link(
                                 linker,
-                                new Tie(
-                                        target,
-                                        System.currentTimeMillis() + link.time().toMillis()));
+                                holder,
+                                target,
+                                System.currentTimeMillis() + link.time().toMillis());
                     }
                 }
             }
             case Action.Curse curse -> {
                 for (Ref<EntityStore> target : targets(curse.target(), curse.range(), self, commands)) {
                     UUID cursed = playerId(target, commands);
-                    if (cursed != null && !warded.test(cursed)) {
+                    if (links.curses(cursed)) {
                         curses.accept(cursed, curse.afflictionId());
                     }
                 }
@@ -609,13 +608,10 @@ public final class HytaleActions implements ActionWorld {
             case AROUND -> found.addAll(TargetUtil.getAllEntitiesInSphere(position(self, commands), range, commands));
             case LINKED -> {
                 UUID id = actors == null ? playerId(self, commands) : actors.idOf(self, commands);
-                Tie tie = id == null ? null : links.get(id);
-                if (tie != null
-                        && (System.currentTimeMillis() >= tie.until()
-                                || !tie.to().isValid())) {
-                    links.remove(id);
-                } else if (tie != null && tie.to().getStore() == self.getStore()) {
-                    found.add(tie.to());
+                if (id != null) {
+                    links.linked(id, System.currentTimeMillis(), Ref::isValid)
+                            .filter(to -> to.getStore() == self.getStore())
+                            .ifPresent(found::add);
                 }
             }
             case GROUP -> {

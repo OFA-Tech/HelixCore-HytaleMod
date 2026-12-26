@@ -232,4 +232,22 @@ class AgingServiceTest {
         }
         assertThat(itemLooks).hasSize(2);
     }
+
+    @Test
+    void anActionAddsDaysOnlyToAnAgeThatHasBegunAndNeverBelowNothing() {
+        AgingService aging = service();
+        aging.register(vampireAge(false));
+        aging.add(ANA, "age", 30);
+        aging.tick(ANA);
+        assertThat(aging.age(ANA, "age"))
+                .as("not begun when the days were given")
+                .isZero();
+
+        aging.add(ANA, "age", 30);
+        assertThat(aging.age(ANA, "age")).isEqualTo(30);
+        aging.add(ANA, "age", -100);
+        assertThat(aging.age(ANA, "age")).isZero();
+        aging.add(ANA, "nope", 5);
+        assertThat(saved.get(ANA).added()).containsOnlyKeys("age");
+    }
 }
