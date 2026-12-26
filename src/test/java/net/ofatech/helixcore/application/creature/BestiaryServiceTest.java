@@ -157,6 +157,18 @@ class BestiaryServiceTest {
     }
 
     @Test
+    void stoppingWritesWhatCouldNotBeWrittenAndSaysWhenItStillCannot() {
+        bestiary.register("mod", 0, entry("mod:cow", "Cow"));
+        diskWorks = false;
+        bestiary.met(ANN, "Cow");
+
+        assertThat(bestiary.flush()).isFalse();
+        diskWorks = true;
+        assertThat(bestiary.flush()).isTrue();
+        assertThat(disk.get(ANN).entries()).containsEntry("mod:cow", "SEEN");
+    }
+
+    @Test
     void resetLocksAgainAndListenersHearEveryChangeEvenIfOneThrows() {
         bestiary.register("mod", 0, entry("mod:cow", "Cow"));
         bestiary.onChange((player, id, now) -> {

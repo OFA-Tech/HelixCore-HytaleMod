@@ -3790,6 +3790,11 @@ public final class Main extends JavaPlugin {
                     .at(Level.SEVERE)
                     .log("Could not save the rivals before the server stopped; their last changes are lost");
         }
+        if (bestiaryAtStop != null && !bestiaryAtStop.flush()) {
+            getLogger()
+                    .at(Level.SEVERE)
+                    .log("Could not save the bestiary before the server stopped; its last changes are lost");
+        }
         if (bondsAtStop != null && !bondsAtStop.flush(java.time.Duration.ofSeconds(10))) {
             getLogger()
                     .at(Level.SEVERE)

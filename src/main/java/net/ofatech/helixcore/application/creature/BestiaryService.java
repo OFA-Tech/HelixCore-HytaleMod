@@ -167,6 +167,12 @@ public final class BestiaryService implements BestiaryApi {
         List.copyOf(unsaved).forEach(this::write);
     }
 
+    /** Writes what is still unwritten, for a server that is stopping. */
+    public synchronized boolean flush() {
+        keep();
+        return unsaved.isEmpty();
+    }
+
     private Map<String, String> saved(PlayerId player) {
         return known.computeIfAbsent(player, p -> {
             State state = store.load(p);
