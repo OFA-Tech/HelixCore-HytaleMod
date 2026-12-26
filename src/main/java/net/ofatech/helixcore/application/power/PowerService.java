@@ -230,8 +230,8 @@ public final class PowerService implements PowersApi {
         return all;
     }
 
-    // The id a contribution is removed by.
-    private static String idOf(Contribution contribution) {
+    /** The id a contribution is removed by. */
+    public static String idOf(Contribution contribution) {
         return switch (contribution) {
             case AbilityGrant grant -> grant.abilityId();
             case Contribution.TraitBonus bonus -> bonus.traitId();

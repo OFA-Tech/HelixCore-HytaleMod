@@ -54,8 +54,8 @@
 - The race picker shows a swatch of the colour beside each choice that colours your eyes, hair or skin.
 - The Summons tab and `/hx-summons` say each creature's health and place while it is out, and say when it is
   away, dead or in an unloaded area. `individuals().whereabouts(creature)` gives the same.
-- The race picker says what a race gives before you pick it: its stats, resistances and abilities. Hidden
-  genes are never listed. Also `api.genetics().gifts(race, choices)`.
+- The race picker says what a race gives before you pick it: its stats, resistances and abilities, with what
+  its species adds. Hidden genes are never listed. Also `api.genetics().gifts(race, choices)`.
 - An Actions tab in the hub runs every command without typing it: pick the command, pick or type its values
   and press Run. Admin commands show only to those who hold their right.
 - Danger ratings for MultiversalTale: traits and data-pack `stronger` entries decide whether a player is immune,

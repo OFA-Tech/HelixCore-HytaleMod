@@ -139,8 +139,10 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
 - `sire(player)` and `sired(player)` give a player's line, offline players included. Neither asks a right: a mod that
   shows them should show players only their own.
 - `restore` puts back the pair each radiation-changed gene had before its first change.
-- `gifts(race, choices)` is what the race picker says a race gives: the contributions of its sure genes, and whether
-  more is rolled. Dormant genes are never in it, and neither are species' gifts.
+- `gifts(race, choices)` is what the race picker says a race gives: the contributions of its sure genes and of the species
+  they make, any factor that species puts on a trait, and whether more is rolled. Dormant genes are never in it.
+  A species that only an open or rolled gene could bring adds nothing, and what it could take away or scale is
+  left out.
 
 ## Progress (`api.progress()`)
 

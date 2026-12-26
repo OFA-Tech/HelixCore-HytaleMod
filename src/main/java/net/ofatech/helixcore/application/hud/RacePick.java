@@ -58,8 +58,11 @@ public final class RacePick {
             RaceGifts gifts,
             Function<List<Contribution>, Map<String, Double>> combined,
             Function<String, String> abilityName) {
+        Map<String, Double> traits = new java.util.LinkedHashMap<>(combined.apply(gifts.gives()));
+        Map<String, Double> scales = gifts.scales();
+        traits.replaceAll((id, value) -> value * scales.getOrDefault(id, scales.getOrDefault("*", 1.0)));
         return new Preview(
-                combined.apply(gifts.gives()),
+                traits,
                 gifts.gives().stream()
                         .filter(Contribution.AbilityGrant.class::isInstance)
                         .map(given -> ((Contribution.AbilityGrant) given).abilityId())

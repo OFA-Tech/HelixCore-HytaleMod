@@ -130,6 +130,17 @@ class RacePickTest {
     }
 
     @Test
+    void thePreviewScalesTraitsAsTheSpeciesDoes() {
+        var preview = RacePick.preview(
+                new net.ofatech.helixcore.domain.model.genetics.RaceGifts(
+                        List.of(), false, Map.of("*", 0.5, "demo:fury", 2.0)),
+                given -> Map.of("demo:strength", 4.0, "demo:fury", 3.0),
+                id -> id);
+
+        assertThat(preview.traits()).containsOnly(Map.entry("demo:strength", 2.0), Map.entry("demo:fury", 6.0));
+    }
+
+    @Test
     void aClickOnSomethingNotShowingChangesNothing() {
         RacePick pick = new RacePick(PlayerId.of(java.util.UUID.randomUUID()), List.of(ELF));
 

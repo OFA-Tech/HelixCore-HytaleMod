@@ -29,6 +29,7 @@ import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
@@ -511,6 +512,8 @@ public final class GeneticsService implements GeneticsApi {
         }
         Map<String, Genome.Pair> sure = new java.util.HashMap<>();
         boolean chance = false;
+        // Species tags an open gene may still bring.
+        Set<String> open = new java.util.HashSet<>();
         for (var locus : race.loci().entrySet()) {
             String only = null;
             switch (locus.getValue()) {
@@ -531,10 +534,74 @@ public final class GeneticsService implements GeneticsApi {
             }
             if (only != null) {
                 sure.put(locus.getKey(), new Genome.Pair(only, only));
+            } else if (!(locus.getValue() instanceof Race.Fixed)) {
+                Gene gene = genes.get(locus.getKey());
+                if (gene != null && gene.initial() == Gene.Expression.ACTIVE) {
+                    var alleles = locus.getValue() instanceof Race.Chosen chosen
+                            ? chosen.options()
+                            : ((Race.Rolled) locus.getValue()).weights().keySet();
+                    alleles.forEach(allele -> open.addAll(tags(gives(locus.getKey(), allele))));
+                }
             }
         }
         // With nothing switched by hand, only the genes that start active show.
-        return new RaceGifts(new Genome(sure).phenotype(Map.of(), id -> Optional.ofNullable(genes.get(id))), chance);
+        return withSpecies(
+                new Genome(sure).phenotype(Map.of(), id -> Optional.ofNullable(genes.get(id))), open, chance);
+    }
+
+    // Adds what the sure species give, as settle does, and drops what a species still open could take or change.
+    private RaceGifts withSpecies(
+            java.util.List<net.ofatech.helixcore.domain.model.power.Contribution> fromGenes,
+            Set<String> open,
+            boolean chance) {
+        Set<String> tags = tags(fromGenes);
+        Optional<Species> now = Species.of(tags, species.values());
+        // A species may give the tag of another.
+        while (now.isPresent() && tags.addAll(tags(now.get().gives()))) {
+            now = Species.of(tags, species.values());
+        }
+        var gives = new java.util.ArrayList<>(fromGenes);
+        now.ifPresent(kind -> gives.addAll(kind.gives()));
+        Set<String> removed = new java.util.HashSet<>(now.map(Species::removes).orElse(java.util.List.of()));
+        Set<String> possible = new java.util.HashSet<>(tags);
+        possible.addAll(open);
+        java.util.List<Species> maybe = new java.util.ArrayList<>();
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (Species kind : species.values()) {
+                if (possible.containsAll(kind.tags()) && !tags.containsAll(kind.tags()) && !maybe.contains(kind)) {
+                    maybe.add(kind);
+                    possible.addAll(tags(kind.gives()));
+                    grew = true;
+                }
+            }
+        }
+        Set<String> rescaled = new java.util.HashSet<>();
+        for (Species kind : maybe) {
+            removed.addAll(kind.removes());
+            kind.scales().forEach((trait, factor) -> {
+                if (factor != 1) {
+                    rescaled.add(trait);
+                }
+            });
+        }
+        // As in play, a species never removes a species tag.
+        gives.removeIf(given -> !(given instanceof net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag)
+                        && removed.contains(PowerService.idOf(given))
+                || given instanceof net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus bonus
+                        && (rescaled.contains(bonus.traitId()) || rescaled.contains("*")));
+        return new RaceGifts(gives, chance, now.map(Species::scales).orElse(Map.of()));
+    }
+
+    private static Set<String> tags(java.util.List<net.ofatech.helixcore.domain.model.power.Contribution> given) {
+        Set<String> tags = new java.util.HashSet<>();
+        for (var one : given) {
+            if (one instanceof net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag tag) {
+                tags.add(tag.tag());
+            }
+        }
+        return tags;
     }
 
     /** @return what an allele of a gene gives; empty for a gene or allele that is not registered */

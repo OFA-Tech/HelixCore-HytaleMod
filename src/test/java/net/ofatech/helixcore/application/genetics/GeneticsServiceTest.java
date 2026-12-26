@@ -123,6 +123,79 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void aRaceAlsoShowsWhatItsSpeciesIsSureToAdd() {
+        genetics.register(new Species(
+                "demo:elder",
+                "Elder",
+                Set.of("vampire"),
+                List.of(new AbilityGrant("demo:mist"), new TraitBonus("demo:strength", 1), new SpeciesTag("old")),
+                List.of(),
+                Map.of("demo:strength", 2.0)));
+        genetics.register(
+                new Species("demo:ancient", "Ancient", Set.of("old"), List.of(new AbilityGrant("demo:dread"))));
+        genetics.register(Gene.of("demo:sleeper", new Allele("on", 1, List.of(new SpeciesTag("secret"))))
+                .startingDormant());
+        genetics.register(
+                new Species("demo:hidden", "Hidden", Set.of("secret"), List.of(new AbilityGrant("demo:whisper"))));
+        genetics.register(
+                "demo",
+                0,
+                new Race(
+                        "demo:night",
+                        "Night",
+                        Map.of(
+                                "demo:vampirism", new Race.Fixed("vampire", "vampire"),
+                                "demo:sleeper", new Race.Fixed("on", "on"))));
+
+        var gifts = genetics.gifts("demo:night", Map.of());
+        assertThat(gifts.gives())
+                .contains(
+                        new AbilityGrant("demo:mist"),
+                        new TraitBonus("demo:strength", 1),
+                        new AbilityGrant("demo:dread"))
+                .doesNotContain(new AbilityGrant("demo:whisper"));
+        assertThat(gifts.scales()).containsExactly(Map.entry("demo:strength", 2.0));
+        assertThat(gifts.chance()).isFalse();
+    }
+
+    @Test
+    void whatASpeciesLeftToChanceCouldTakeOrScaleIsNotPromised() {
+        genetics.register(Gene.of(
+                "demo:moon",
+                new Allele("pale", 1, List.of()),
+                new Allele("howl", 0, List.of(new SpeciesTag("werewolf")))));
+        genetics.register(new Species(
+                "demo:tamed",
+                "Tamed",
+                Set.of("vampire", "werewolf"),
+                List.of(new AbilityGrant("demo:heel")),
+                List.of("demo:bite"),
+                Map.of("demo:strength", 0.5)));
+        genetics.register(
+                "demo",
+                0,
+                new Race(
+                        "demo:night",
+                        "Night",
+                        Map.of(
+                                "demo:vampirism", new Race.Fixed("vampire", "vampire"),
+                                "demo:moon", new Race.Chosen(List.of("pale", "howl")))));
+
+        assertThat(genetics.gifts("demo:night", Map.of()).gives())
+                .doesNotContain(
+                        new AbilityGrant("demo:bite"),
+                        new TraitBonus("demo:strength", 4),
+                        new AbilityGrant("demo:heel"));
+        assertThat(genetics.gifts("demo:night", Map.of("demo:moon", "pale")).gives())
+                .contains(new AbilityGrant("demo:bite"), new TraitBonus("demo:strength", 4));
+        var tamed = genetics.gifts("demo:night", Map.of("demo:moon", "howl"));
+        assertThat(tamed.gives())
+                .contains(new AbilityGrant("demo:heel"), new TraitBonus("demo:strength", 4))
+                .doesNotContain(new AbilityGrant("demo:bite"));
+        assertThat(tamed.scales()).containsEntry("demo:strength", 0.5);
+    }
+
+    @Test
     void aRaceShowsOnlyWhatIsSureAndNeverWhatIsHidden() {
         genetics.register(Gene.of("demo:sleeper", new Allele("on", 1, List.of(new AbilityGrant("demo:secret"))))
                 .startingDormant());
