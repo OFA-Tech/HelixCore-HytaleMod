@@ -67,6 +67,10 @@ dependencies {
     // Loads ControlCore in the dev server (runServer) on the shared class path; vineMod would hide its classes.
     vineImplementation("net.ofatech:controlcore:${prop("controlcore_version")}")
 
+    // Optional on the server: only its link names its types, and it is never bundled.
+    compileOnly("net.ofatech:sciencecore:${prop("sciencecore_version")}")
+    testImplementation("net.ofatech:sciencecore:${prop("sciencecore_version")}")
+
     // Shipped by the Hytale server, so it is not bundled.
     compileOnly("com.google.code.gson:gson:2.14.0")
     testImplementation("com.google.code.gson:gson:2.14.0")

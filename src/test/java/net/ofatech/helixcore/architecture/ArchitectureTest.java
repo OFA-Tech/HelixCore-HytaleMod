@@ -42,4 +42,13 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("com.hypixel..");
+
+    // ScienceCore is optional: a class that names its types elsewhere would stop HelixCore loading without it.
+    @ArchTest
+    static final ArchRule onlyItsLinkNamesScienceCore = noClasses()
+            .that()
+            .resideOutsideOfPackage(ROOT + ".infrastructure.platforms.sciencecore..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("net.ofatech.sciencecore..");
 }

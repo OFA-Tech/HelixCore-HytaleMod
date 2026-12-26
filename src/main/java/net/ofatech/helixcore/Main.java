@@ -224,6 +224,7 @@ public final class Main extends JavaPlugin {
 
     // Closed when the server stops, so that MultiversalTale asks us nothing more.
     private net.ofatech.controlcore.domain.event.Subscription multiversalTale;
+    private net.ofatech.controlcore.domain.event.Subscription scienceCore;
 
     // Kept so that the constructs still standing can be taken away when the server stops.
     private HytaleConstructs constructs;
@@ -1376,6 +1377,25 @@ public final class Main extends JavaPlugin {
                                             .log(
                                                     "This MultiversalTale has no danger ratings, so races and powers do not count"
                                                             + " against its dangers. Update MultiversalTale."));
+                        }));
+        scienceCore = controlCore
+                .links()
+                .register(new Link(
+                        "helixcore:sciencecore",
+                        Text.of("ScienceCore"),
+                        Text.of("Races change the radiation a body takes, and groups count where an admin lets only"
+                                + " some sources hurt."),
+                        java.util.List.of(new Link.Needs("OFATech:ScienceCore", "")),
+                        link -> {
+                            try {
+                                net.ofatech.helixcore.infrastructure.platforms.sciencecore.ScienceCoreLink.start(
+                                        link, needs, groups);
+                            } catch (LinkageError e) {
+                                getLogger()
+                                        .at(Level.WARNING)
+                                        .log("This ScienceCore has no race or group answers for radiation. Update"
+                                                + " ScienceCore.");
+                            }
                         }));
         MeterService meters = new MeterService(tables, energies, powers, actions::run, notices::post, clock);
         progress.onSignal(meters::onSignal);
@@ -3760,6 +3780,7 @@ public final class Main extends JavaPlugin {
             if (!dangers.isEmpty()) {
                 java.util.List.of("pressure", "air", "cold", "heat", "radiation")
                         .forEach(ours -> dangers.add("multiversaltale:" + ours));
+                java.util.List.of("gamma", "cosmic").forEach(kind -> dangers.add("sciencecore:" + kind));
                 problems.addAll(packs.unknownDangers(dangers));
             }
             return problems;
@@ -3821,6 +3842,9 @@ public final class Main extends JavaPlugin {
         listeners.shutdownNow();
         if (multiversalTale != null) {
             multiversalTale.close();
+        }
+        if (scienceCore != null) {
+            scienceCore.close();
         }
         if (constructs != null) {
             constructs.clear();

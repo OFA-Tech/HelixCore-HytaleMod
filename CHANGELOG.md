@@ -4,6 +4,9 @@
 
 ### Added
 
+- With ScienceCore installed, races change the radiation a body takes (immune, resistant, weak or stronger, for
+  each kind of radiation), and groups count where an admin lets sources hurt only where PvP is on. ScienceCore is
+  optional.
 - Cleanup mods can ask HelixCore which creatures it keeps (`api.individuals().keeps`), so they never remove pets,
   summons, townspeople, rivals or camp members.
 - Constructs and breaking flight now ask ControlCore before changing a block, so claims and other mods that guard

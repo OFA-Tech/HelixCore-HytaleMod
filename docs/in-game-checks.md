@@ -173,6 +173,7 @@ All of this is built and none of it has been seen in a game.
 | Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
 | The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |
 | A stronger race gains its bonuses in a danger and loses them on leaving it | Stand in the danger with and without the trait | `NeedService.exposed` and the link |
+| Races and groups count in ScienceCore's radiation | With ScienceCore, put an immune, a weak and a stronger race beside one source; then set "Sources hurt" to "Where PvP is on" and test two group members and two strangers. Start once more without ScienceCore: nothing in the log, and HelixCore works as before | `ScienceCoreLink` |
 | `season:` follows MultiversalTale with no calendar pack | A gene on `season:<id>`, then change the season | `MultiversalTaleSeasonLink` |
 | An older MultiversalTale starts with one warning each | Start with a build without dangers and sky | the two link classes |
 

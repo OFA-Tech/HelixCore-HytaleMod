@@ -7,7 +7,8 @@ code, and HelixCore runs them.
 
 `api.needs().register(modId, priority, new Stronger(trait, danger, gives))` adds a `stronger` entry;
 `rating(player, danger)` answers from memory on any thread, and `exposed(player, danger, strength)` is called each
-second by the mod that owns the danger. MultiversalTale does that itself.
+second by the mod that owns the danger. MultiversalTale does that itself. With ScienceCore, HelixCore makes the
+call for radiation.
 
 ## Setup
 

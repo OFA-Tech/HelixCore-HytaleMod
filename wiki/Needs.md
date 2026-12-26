@@ -148,6 +148,16 @@ kryptonite above is two entries there. In a pack:
                 "gives": [{"trait": "helixcore:strength", "value": -0.5}]}]
 ```
 
+## Radiation (with ScienceCore)
+
+ScienceCore keeps a player's radiation dose and asks HelixCore how much of it their body takes. Each kind of
+radiation has an id, such as `sciencecore:gamma` or `sciencecore:cosmic`, and is answered by the same traits as the
+dangers below: immune takes nothing, resistant half, weak double. A `stronger` race takes nothing and gets its whole
+bonus while the dose reaches it, whatever its strength. A trait or `stronger` entry that names
+`multiversaltale:radiation` counts for every kind the race says nothing else about, so one kind can harm a race
+while another feeds it. With "Sources hurt" set to "Where PvP is on", sources owned by someone in your group, faction
+or a protected ally give you no dose, unless you are at war.
+
 ## Dangers of places (with MultiversalTale)
 
 MultiversalTale has dangers, such as cold or radiation, and asks HelixCore how each player stands up to one. A

@@ -25,3 +25,10 @@ if (controlCore.isDirectory) {
         }
     }
 }
+
+// ScienceCore the same way, for the optional link. The -hx folder is this mod's fixed copy, at 6eb9983.
+listOf("../ScienceCore-HytaleMod-hx", "../ScienceCore-HytaleMod").map(::file).firstOrNull { it.isDirectory }?.let {
+    includeBuild(it) {
+        dependencySubstitution { substitute(module("net.ofatech:sciencecore")).using(project(":")) }
+    }
+}
