@@ -34,6 +34,7 @@ public final class CampDriver {
 
     private static final Duration SAVE_EVERY = Duration.ofMinutes(1);
     private static final int MOST_A_TICK = 8;
+    private static final Duration TURN = Duration.ofSeconds(1);
 
     private final CampStore camps;
     private final Settlers settlers;
@@ -95,6 +96,7 @@ public final class CampDriver {
      * @param blocks how many blocks a camp may change
      */
     public synchronized void tick(String world, Duration elapsed, Predicate<Camp> loaded, int blocks) {
+        woods.tick(world);
         Duration now = clock.merge(world, elapsed, Duration::plus);
         List<Camp> here = camps.load().stream()
                 .filter(camp -> camp.centre().world().equals(world) && camp.state() != Camp.State.FOUNDING)
@@ -102,7 +104,12 @@ public final class CampDriver {
         int at = next.getOrDefault(world, 0);
         for (int i = 0; i < Math.min(here.size(), MOST_A_TICK); i++) {
             Camp camp = here.get(at++ % here.size());
-            Duration last = turns.put(camp.id(), now);
+            Duration last = turns.get(camp.id());
+            // At most one turn a second: a turn reads the huts and plots and may change blocks.
+            if (last != null && now.minus(last).compareTo(TURN) < 0) {
+                continue;
+            }
+            turns.put(camp.id(), now);
             try {
                 boolean near = loaded.test(camp);
                 tick(camp, last == null ? elapsed : now.minus(last), near, blocks);
@@ -117,6 +124,33 @@ public final class CampDriver {
             }
         }
         next.put(world, here.isEmpty() ? 0 : at % here.size());
+    }
+
+    /**
+     * A player placed a block. On a hut plot, and for a sapling anywhere a camp cuts, it is written down, so that the
+     * camp never takes it for wild.
+     */
+    public synchronized void placed(BlockSpot at, String block) {
+        for (Camp camp : camps.load()) {
+            if (camp.state() == Camp.State.REMOVING || !reaches(camp.centre(), at, block)) {
+                continue;
+            }
+            Camp noted = camp.noted(at);
+            if (!noted.equals(camp)) {
+                camps.save(noted);
+            }
+        }
+    }
+
+    private boolean reaches(BlockSpot centre, BlockSpot at, String block) {
+        if (!centre.world().equals(at.world())) {
+            return false;
+        }
+        int x = at.x() - centre.x();
+        int z = at.z() - centre.z();
+        int radius = rules.get().radius();
+        return block.startsWith("Plant_Sapling_") && x * x + z * z <= radius * radius
+                || Surveyor.plots().stream().anyMatch(column -> column[0] == x && column[1] == z);
     }
 
     int remembered() {

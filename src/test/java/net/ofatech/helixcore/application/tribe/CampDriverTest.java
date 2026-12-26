@@ -142,9 +142,17 @@ class CampDriverTest {
     private final Set<BlockSpot> onPlot = new HashSet<>();
     private boolean plotsUnknown;
 
+    private final List<String> woodTicks = new ArrayList<>();
+    private int lookups;
     private final CampWoods woods = new CampWoods() {
         @Override
+        public void tick(String world) {
+            woodTicks.add(world);
+        }
+
+        @Override
         public Optional<List<Tree>> onPlots(Camp camp) {
+            lookups++;
             return plotsUnknown
                     ? Optional.empty()
                     : Optional.of(standing.values().stream()
@@ -667,5 +675,37 @@ class CampDriverTest {
 
         assertThat(files).isEmpty();
         assertThat(driver.remembered()).isZero();
+    }
+
+    @Test
+    void aCampHasAtMostOneTurnASecondAndTheTreesHearOfEveryTick() {
+        files.put(camp.id(), camp);
+        for (int i = 0; i < 30; i++) {
+            driver.tick("default", Duration.ofMillis(100), c -> true, 10);
+        }
+
+        assertThat(lookups).isEqualTo(3);
+        assertThat(woodTicks).hasSize(30);
+    }
+
+    @Test
+    void whatAPlayerPlacesOnAPlotIsWrittenDownAndASaplingAnywhereInReach() {
+        files.put(camp.id(), camp);
+        BlockSpot onPlot = Hut.middle(CENTRE, 0);
+        BlockSpot away = new BlockSpot("default", CENTRE.x(), CENTRE.y(), CENTRE.z() + 20);
+        BlockSpot far = new BlockSpot("default", CENTRE.x(), CENTRE.y(), CENTRE.z() + 100);
+
+        driver.placed(onPlot, "Wood_Softwood_Planks");
+        driver.placed(away, "Wood_Softwood_Planks");
+        assertThat(saved().placed()).containsExactly(onPlot);
+
+        driver.placed(away, "Plant_Sapling_Oak");
+        driver.placed(far, "Plant_Sapling_Oak");
+        driver.placed(new BlockSpot("other", away.x(), away.y(), away.z()), "Plant_Sapling_Oak");
+        assertThat(saved().placed()).containsExactly(onPlot, away);
+
+        int before = writes;
+        driver.placed(onPlot, "Wood_Softwood_Planks");
+        assertThat(writes).isEqualTo(before);
     }
 }

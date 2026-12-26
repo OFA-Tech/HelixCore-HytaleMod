@@ -35,6 +35,7 @@ class PlayerTextTest {
             "domain/model/tribe/TreeScan.java",
             "application/tribe/Builder.java",
             "application/tribe/Surveyor.java",
+            "domain/model/tribe/Piece.java",
             "infrastructure/platforms/hytale/HytaleBlocks.java");
 
     private static final Pattern COMMENT = Pattern.compile("(?s)/\\*.*?\\*/|(?m)^\\s*//[^\\n]*$");

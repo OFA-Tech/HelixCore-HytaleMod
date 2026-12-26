@@ -97,7 +97,7 @@ public final class CampTrees implements CampWoods {
         this.radius = radius;
     }
 
-    /** A new tick of the world: its reads are there again. */
+    @Override
     public synchronized void tick(String world) {
         Tick tick = worlds.computeIfAbsent(world, key -> new Tick());
         tick.count++;

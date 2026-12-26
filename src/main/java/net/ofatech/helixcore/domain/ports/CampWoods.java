@@ -16,6 +16,9 @@ public interface CampWoods {
     /** The trees on the camp's hut plots; empty while that cannot be told. */
     Optional<List<Tree>> onPlots(Camp camp);
 
+    /** A new tick of the world. */
+    default void tick(String world) {}
+
     /** The camp is gone. */
     default void forget(UUID camp) {}
 
