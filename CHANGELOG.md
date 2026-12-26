@@ -1,8 +1,10 @@
 # Changelog
 
 ## Unreleased
+
 ### Added
 
+- Another mod can carry data packs (races and everything else a pack holds) in its own `HelixCore/packs/` folder; they load at start.
 - The centre of the skill wheel repeats the last power you used.
 - `/hx-lineage` and a card on the Character tab show who sired you and whom you sired. Admins see anyone's with
   `/hx-lineage-of`. The API has `sire` and `sired`.
