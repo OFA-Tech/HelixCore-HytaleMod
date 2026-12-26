@@ -26,6 +26,7 @@ class SurveyorTest {
     private boolean unreadableClaims;
     private boolean claimedTrees;
     private int reads;
+    private int failsAt;
     private int asked;
     private volatile boolean slow;
     private volatile boolean overlapped;
@@ -52,6 +53,9 @@ class SurveyorTest {
 
     private TreeScan.Block block(BlockSpot spot) {
         reads++;
+        if (reads == failsAt) {
+            throw new IllegalStateException("read");
+        }
         if (slow) {
             if (inside.incrementAndGet() > 1) {
                 overlapped = true;
@@ -387,5 +391,20 @@ class SurveyorTest {
         }
 
         assertThat(cached).isPositive();
+    }
+
+    @Test
+    void aReadThatThrowsGivesTheGrantBackWithWhatWasReadCharged() {
+        oak(0, -8);
+        tick(WORLD);
+        failsAt = 8;
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> surveyor.survey(WORLD, 0, 0))
+                .hasMessage("read");
+
+        assertThat(budget.open()).isZero();
+        TickBudget.Grant left = budget.take(WORLD, TickBudget.User.SURVEY);
+        assertThat(TickBudget.READS - left.reads).isGreaterThanOrEqualTo(7);
+        assertThat(TickBudget.LOOKS - left.looks).isGreaterThanOrEqualTo(7);
     }
 }

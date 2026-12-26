@@ -32,6 +32,7 @@ class CampTreesTest {
     private int radius = 24;
     private int reads;
     private int asked;
+    private int failsAt;
     private final Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE);
 
     private final TickBudget budget = new TickBudget();
@@ -39,6 +40,9 @@ class CampTreesTest {
     private final CampTrees trees = new CampTrees(
             spot -> {
                 reads++;
+                if (reads == failsAt) {
+                    throw new IllegalStateException("read");
+                }
                 return unloaded.contains(column(spot.x(), spot.z())) || unreadable.contains(spot) ? null : at(spot);
             },
             (name, x, z) -> unloaded.contains(column(x, z)) ? OptionalInt.empty() : OptionalInt.of(top(x, z)),
@@ -282,5 +286,26 @@ class CampTreesTest {
         }
 
         assertThat(reads).isZero();
+    }
+
+    @Test
+    void aReadThatThrowsGivesTheGrantBackWithWhatWasReadCharged() {
+        BlockSpot base = oak(Hut.middle(CENTRE, 0).x(), 0);
+        List<java.util.function.Supplier<Object>> work =
+                List.of(() -> trees.find(camp), () -> trees.look(camp, base), () -> trees.onPlots(camp));
+        for (var ask : work) {
+            tick("default");
+            tick("default");
+            int before = reads;
+            failsAt = reads + 8;
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(ask::get).hasMessage("read");
+
+            assertThat(budget.open()).isZero();
+            TickBudget.Grant left = budget.take("default", TickBudget.User.TREES);
+            assertThat(TickBudget.READS - left.reads).isGreaterThanOrEqualTo(reads - before - 1);
+            assertThat(TickBudget.LOOKS - left.looks).isGreaterThanOrEqualTo(reads - before - 1);
+            budget.spent("default", TickBudget.User.TREES, left);
+        }
     }
 }

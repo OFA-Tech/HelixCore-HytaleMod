@@ -69,6 +69,10 @@ public final class TickBudget {
         }
     }
 
+    synchronized int open() {
+        return open.size();
+    }
+
     private static int left(int most, int mine, int theirs, boolean wanted) {
         return Math.max(0, most - mine - Math.max(theirs, wanted ? most / 2 : 0));
     }

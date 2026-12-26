@@ -152,10 +152,14 @@ public final class Surveyor {
         left = grant.reads;
         lookups = grant.looks;
         unreadable = false;
-        Optional<T> done = work.apply(look);
-        grant.reads = left;
-        grant.looks = lookups;
-        budget.spent(spot.world(), TickBudget.User.SURVEY, grant);
+        Optional<T> done;
+        try {
+            done = work.apply(look);
+        } finally {
+            grant.reads = left;
+            grant.looks = lookups;
+            budget.spent(spot.world(), TickBudget.User.SURVEY, grant);
+        }
         if (done.isPresent()) {
             looks.remove(spot);
         } else if (unreadable) {
@@ -262,8 +266,11 @@ public final class Surveyor {
         }
         Optional<TreeScan.Result> result = Optional.empty();
         if (left > 0 && lookups > 0) {
-            result = look.scan.step(left, lookups);
-            lookups -= look.scan.looked();
+            try {
+                result = look.scan.step(left, lookups);
+            } finally {
+                lookups -= look.scan.looked();
+            }
         }
         if (result.isEmpty()) {
             return false;

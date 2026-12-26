@@ -145,8 +145,11 @@ public final class CampTrees implements CampWoods {
         look.slice.at = tick.count;
         if (!look.done) {
             TickBudget.Grant grant = take(centre.world());
-            look.done = read(camp, columns, look);
-            spent(centre.world(), grant);
+            try {
+                look.done = read(camp, columns, look);
+            } finally {
+                spent(centre.world(), grant);
+            }
             if (look.unknown) {
                 plots.remove(camp.id());
             }
@@ -191,36 +194,40 @@ public final class CampTrees implements CampWoods {
         left = reads;
         lookups = seen;
         Optional<BlockSpot> found = Optional.empty();
-        List<int[]> around = ring();
-        while (found.isEmpty() && left > 0 && lookups > 0 && slice.next < around.size()) {
-            if (slice.scan == null) {
-                int x = camp.centre().x() + around.get(slice.next)[0];
-                int z = camp.centre().z() + around.get(slice.next)[1];
-                Columns.Column column = column(camp.centre().world(), x, z);
-                BlockSpot base = column == null ? null : trunkAt(camp.centre().world(), x, z, column);
-                if (base == null || known.contains(base)) {
-                    slice.next++;
-                    continue;
+        try {
+            List<int[]> around = ring();
+            while (found.isEmpty() && left > 0 && lookups > 0 && slice.next < around.size()) {
+                if (slice.scan == null) {
+                    int x = camp.centre().x() + around.get(slice.next)[0];
+                    int z = camp.centre().z() + around.get(slice.next)[1];
+                    Columns.Column column = column(camp.centre().world(), x, z);
+                    BlockSpot base =
+                            column == null ? null : trunkAt(camp.centre().world(), x, z, column);
+                    if (base == null || known.contains(base)) {
+                        slice.next++;
+                        continue;
+                    }
+                    slice.scan = scan(camp, base);
                 }
-                slice.scan = scan(camp, base);
+                Optional<TreeScan.Result> result = step(slice.scan);
+                if (result.isEmpty()) {
+                    break;
+                }
+                slice.scan = null;
+                slice.next++;
+                found = Optional.ofNullable(result.get().tree())
+                        .map(TreeScan.Tree::base)
+                        .filter(base -> !known.contains(base));
             }
-            Optional<TreeScan.Result> result = step(slice.scan);
-            if (result.isEmpty()) {
-                break;
+            if (slice.next >= around.size()) {
+                slice.next = 0;
+                search.restUntil = tick.count + RING_AGAIN;
             }
-            slice.scan = null;
-            slice.next++;
-            found = Optional.ofNullable(result.get().tree())
-                    .map(TreeScan.Tree::base)
-                    .filter(base -> !known.contains(base));
+        } finally {
+            grant.reads -= reads - left;
+            grant.looks -= seen - lookups;
+            budget.spent(camp.centre().world(), TickBudget.User.TREES, grant);
         }
-        if (slice.next >= around.size()) {
-            slice.next = 0;
-            search.restUntil = tick.count + RING_AGAIN;
-        }
-        grant.reads -= reads - left;
-        grant.looks -= seen - lookups;
-        budget.spent(camp.centre().world(), TickBudget.User.TREES, grant);
         return found;
     }
 
@@ -236,15 +243,19 @@ public final class CampTrees implements CampWoods {
             return Optional.empty();
         }
         Looking key = new Looking(camp.id(), base);
-        Slice slice = looks.get(key);
-        if (slice == null || tick.count - slice.at > STALE) {
-            slice = new Slice();
-            slice.scan = scan(camp, base);
-            looks.put(key, slice);
+        Optional<TreeScan.Result> result;
+        try {
+            Slice slice = looks.get(key);
+            if (slice == null || tick.count - slice.at > STALE) {
+                slice = new Slice();
+                slice.scan = scan(camp, base);
+                looks.put(key, slice);
+            }
+            slice.at = tick.count;
+            result = step(slice.scan);
+        } finally {
+            spent(camp.centre().world(), grant);
         }
-        slice.at = tick.count;
-        Optional<TreeScan.Result> result = step(slice.scan);
-        spent(camp.centre().world(), grant);
         if (result.isEmpty()) {
             return Optional.empty();
         }
@@ -322,9 +333,11 @@ public final class CampTrees implements CampWoods {
 
     // A step always gets a little, so that a tree begun moves on.
     private Optional<TreeScan.Result> step(TreeScan scan) {
-        Optional<TreeScan.Result> result = scan.step(Math.max(left, 1), Math.max(lookups, 1));
-        lookups -= scan.looked();
-        return result;
+        try {
+            return scan.step(Math.max(left, 1), Math.max(lookups, 1));
+        } finally {
+            lookups -= scan.looked();
+        }
     }
 
     // A column's blocks, which the tree check does not count among its own lookups.
