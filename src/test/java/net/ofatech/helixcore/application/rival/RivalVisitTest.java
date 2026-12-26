@@ -1206,6 +1206,22 @@ class RivalVisitTest {
         assertThat(told).containsExactly("Grak gave up hunting you.");
     }
 
+    // Adopting asks this: a rival's body is not a wild creature.
+    @Test
+    void theBodyOfARivalIsKnownWhileItIsOutAndWhileItTurnsIntoOne() {
+        file = List.of(away(GRAK, ANA, 2));
+        rivals = service();
+        UUID body = arrived();
+        UUID other = new UUID(5, 5);
+
+        assertThat(rivals.isBody(body)).isTrue();
+        assertThat(rivals.isBody(other)).isFalse();
+        assertThat(rivals.killed(BO, killer(other)).join()).isPresent();
+        assertThat(rivals.isBody(other))
+                .as("turned into one, still in the world")
+                .isTrue();
+    }
+
     @Test
     void oneCreatureNeverBecomesTwoRivals() {
         rivals = service();

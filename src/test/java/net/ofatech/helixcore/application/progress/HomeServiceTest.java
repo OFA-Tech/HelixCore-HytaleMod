@@ -261,6 +261,21 @@ class HomeServiceTest {
                 .isEqualTo(at(105, 100.5));
     }
 
+    // Adopting asks this: a townsperson is not a wild creature.
+    @Test
+    void aTownspersonIsToldFromAnyOtherCreature() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        beds = 2;
+        HomeService homes = service();
+        homes.register(new Resident("merchant", "Merchant", "Merchant_Role", ""));
+        homes.settle(ANA, "world", 100, 64, 100);
+        UUID merchant = UUID.fromString(homes.of(ANA).get(0).residents().get("merchant"));
+
+        assertThat(homes.isResident(merchant)).isTrue();
+        assertThat(homes.isResident(UUID.randomUUID())).isFalse();
+    }
+
     @Test
     void aTownspersonTakesEachBedPastTheOwnersOwnAndWaitsForTheirFlag() {
         blocks.put("Door", 1);

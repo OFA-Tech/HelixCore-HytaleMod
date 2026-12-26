@@ -33,4 +33,12 @@ class CreatureOwnerWiringTest {
                 .contains("taken.blows(deeds::struck, striker);")
                 .contains("deeds.killed(striker.apply(body, body.getStore()), victim)");
     }
+
+    @Test
+    void mainTellsAdoptingWhichBodiesAreTownspeopleOrRivals() throws IOException {
+        String main = Files.readString(Path.of("src/main/java/net/ofatech/helixcore/Main.java"))
+                .replaceAll("\\s+", " ");
+
+        assertThat(main).contains("summons.wild(adopted, body -> homes.isResident(body) || rivals.isBody(body));");
+    }
 }
