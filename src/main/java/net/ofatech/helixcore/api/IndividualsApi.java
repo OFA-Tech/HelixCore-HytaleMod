@@ -12,6 +12,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.ports.CreatureSight;
 
 /** Creatures with a saved record of their own. Named summons and adopted creatures. */
 public interface IndividualsApi {
@@ -38,6 +39,23 @@ public interface IndividualsApi {
 
     /** The record that body belongs to, if it has one. */
     Optional<Individual> findByBody(UUID body);
+
+    /**
+     * How a creature is now.
+     *
+     * @param sight its health and place; only for one that is here, and missing for a moment after it appears
+     */
+    record Whereabouts(State state, CreatureSight.Sight sight) {
+        public enum State {
+            DEAD,
+            AWAY,
+            /** It is out, in an area that is not loaded. */
+            UNLOADED,
+            HERE
+        }
+    }
+
+    Whereabouts whereabouts(Individual individual);
 
     /** Who answers for a creature: a player or a group, never both. */
     record Answerer(PlayerId player, String groupId) {}

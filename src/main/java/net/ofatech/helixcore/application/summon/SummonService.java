@@ -60,6 +60,7 @@ import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
+import net.ofatech.helixcore.domain.ports.CreatureSight;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.Settlers;
@@ -976,6 +977,54 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
         return summoner.out(PlayerId.of(individual.owner()), individual.summonId()).stream()
                 .anyMatch(body -> individual.id().equals(body.record()) && body.present());
+    }
+
+    private volatile CreatureSight sight;
+
+    public void sight(CreatureSight sight) {
+        this.sight = sight;
+    }
+
+    /** Asks for fresh readings of what these players' creatures that are out look like. */
+    public void watch(java.util.Collection<PlayerId> players) {
+        CreatureSight eyes = sight;
+        if (eyes == null) {
+            return;
+        }
+        Set<UUID> bodies = new java.util.HashSet<>();
+        players.forEach(player -> of(player).forEach(one -> here(one).ifPresent(bodies::add)));
+        eyes.watch(bodies);
+    }
+
+    @Override
+    public Whereabouts whereabouts(Individual one) {
+        if (one.diedAt() != null) {
+            return new Whereabouts(Whereabouts.State.DEAD, null);
+        }
+        Optional<UUID> body = here(one);
+        if (body.isPresent()) {
+            CreatureSight eyes = sight;
+            return new Whereabouts(
+                    Whereabouts.State.HERE,
+                    eyes == null ? null : eyes.of(body.get()).orElse(null));
+        }
+        // Sending an adopted creature away forgets its world; a body left in a chunk keeps it.
+        boolean somewhere = one.isAdopted()
+                ? one.body() != null && one.world() != null
+                : summoner.out(PlayerId.of(one.owner()), one.summonId()).stream()
+                        .anyMatch(out -> one.id().equals(out.record()));
+        return new Whereabouts(somewhere ? Whereabouts.State.UNLOADED : Whereabouts.State.AWAY, null);
+    }
+
+    // The body of a creature that is out and loaded.
+    private Optional<UUID> here(Individual one) {
+        if (one.isAdopted()) {
+            return wild.loaded(one.body()) ? Optional.of(one.body()) : Optional.empty();
+        }
+        return summoner.out(PlayerId.of(one.owner()), one.summonId()).stream()
+                .filter(out -> one.id().equals(out.record()) && out.present())
+                .map(Summoner.Out::body)
+                .findFirst();
     }
 
     @Override

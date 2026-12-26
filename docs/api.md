@@ -271,6 +271,9 @@ marked `unknown`. `untie` removes a built-in tie from either side, and a mod's k
 `setField(id, "mymod:name", value)` keeps your text on the record: at most 16 keys of 256 characters per mod, kept
 also while your mod is not loaded. No effect comes with any of these, and no right is asked.
 
+`whereabouts(creature)` says whether it is dead, away, in an unloaded area or here, and for one that is here its
+health and place, read every few seconds while its owner is online.
+
 `answererOf(entity)` says who answers for any creature, an unnamed summon included, as HelixCore's rules for a hit do:
 an `Answerer` with a `player` or a `groupId`, never both, or empty for a creature of nobody and for an id HelixCore does
 not know. Call it on any thread, a world thread included; it saves nothing and waits for no world. A saved creature

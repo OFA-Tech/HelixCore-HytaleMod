@@ -1539,6 +1539,12 @@ public final class Main extends JavaPlugin {
                         .map(online -> PlayerId.of(online.getUuid()))
                         .toList()));
         ticks.put("partners", () -> summons.tick(onWorld));
+        summons.sight(new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSight(errors));
+        ticks.put(
+                "sight",
+                () -> summons.watch(com.hypixel.hytale.server.core.universe.Universe.get().getPlayers().stream()
+                        .map(online -> PlayerId.of(online.getUuid()))
+                        .toList()));
         ticks.put("creature records", summons::keep);
         ticks.put("bestiary", bestiary::keep);
         ticks.put("equipment", equipment::tick);

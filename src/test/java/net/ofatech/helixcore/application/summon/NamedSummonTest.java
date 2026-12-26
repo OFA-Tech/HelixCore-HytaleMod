@@ -475,6 +475,23 @@ class NamedSummonTest {
     }
 
     @Test
+    void aNamedSummonIsAwayOutOrInAnUnloadedArea() {
+        own(1);
+        Individual rex = named("Rex");
+        assertThat(state(rex)).isEqualTo(IndividualsApi.Whereabouts.State.AWAY);
+
+        summons.call(ANA, rex.id());
+        assertThat(state(rex)).isEqualTo(IndividualsApi.Whereabouts.State.HERE);
+
+        unload(spawned.get(0));
+        assertThat(state(rex)).isEqualTo(IndividualsApi.Whereabouts.State.UNLOADED);
+    }
+
+    private IndividualsApi.Whereabouts.State state(Individual one) {
+        return summons.whereabouts(one).state();
+    }
+
+    @Test
     void anUnloadedUnnamedOneIsReplacedAndNeverCostsAnOwnedOne() {
         own(1);
         summons.call(ANA, "wolf");

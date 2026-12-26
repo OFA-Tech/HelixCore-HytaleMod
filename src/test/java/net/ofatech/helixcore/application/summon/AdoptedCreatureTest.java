@@ -33,6 +33,8 @@ import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.ports.CreatureSight;
+import net.ofatech.helixcore.domain.ports.CreatureSight.Sight;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.StateStore;
@@ -1117,6 +1119,54 @@ class AdoptedCreatureTest {
         var admin = net.ofatech.helixcore.application.hud.HubTabs.namedAdmin(
                 bare("admin"), names, summons, id -> "Ana", name -> null, player -> true);
         assertThat(admin.page(BO).cards().toString()).contains("Parent: Old");
+    }
+
+    @Test
+    void eachCreatureCardSaysHowItIsAndWhere() {
+        NameCommands names = names();
+        Set<UUID> watched = new HashSet<>();
+        Map<UUID, Sight> seen = new HashMap<>();
+        summons.sight(new CreatureSight() {
+            @Override
+            public void watch(Set<UUID> bodies) {
+                watched.clear();
+                watched.addAll(bodies);
+            }
+
+            @Override
+            public Optional<Sight> of(UUID body) {
+                return Optional.ofNullable(seen.get(body));
+            }
+        });
+        Individual one = adopted(ANA);
+        UUID body = bodyOf(one.id());
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names);
+
+        summons.watch(List.of(ANA));
+        assertThat(watched).containsExactly(body);
+        assertThat(summons.whereabouts(files.get(one.id())).state()).isEqualTo(IndividualsApi.Whereabouts.State.HERE);
+        assertThat(tab.page(ANA).cards().toString()).doesNotContain("Health", "Away.", "unloaded");
+
+        seen.put(body, new Sight("orbis", 10, 64, -3, 40, 60));
+        assertThat(tab.page(ANA).cards().toString()).contains("Health 40/60. At 10, 64, -3 in orbis.");
+        assertThat(names.list(ANA)).contains("out. Health 40/60. At 10, 64, -3 in orbis.");
+
+        loaded.remove(body);
+        assertThat(tab.page(ANA).cards().toString())
+                .contains("In an unloaded area.")
+                .doesNotContain("Health");
+        assertThat(names.list(ANA)).contains("in an unloaded area.");
+
+        loaded.add(body);
+        summons.sendAway(ANA, one.id());
+        assertThat(tab.page(ANA).cards().toString()).contains("Away.");
+        assertThat(names.list(ANA)).contains("), away.");
+        summons.watch(List.of(ANA));
+        assertThat(watched).isEmpty();
+
+        summons.call(ANA, one.id());
+        summons.died(bodyOf(one.id()));
+        assertThat(tab.page(ANA).cards().toString()).contains("Dead.");
     }
 
     @Test

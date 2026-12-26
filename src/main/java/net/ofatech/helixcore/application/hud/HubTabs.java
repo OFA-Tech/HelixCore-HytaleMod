@@ -2291,6 +2291,7 @@ public final class HubTabs {
             List<Card> cards) {
         boolean out = summons.isOut(one);
         String title = names.shown(player, one);
+        String where = names.whereabouts(player, one);
         String ties = names.ties(player, one);
         if (!ties.isEmpty()) {
             cards.add(Card.show(Suit.VIOLET, title, "", ties, Mark.PLAIN, ""));
@@ -2301,7 +2302,7 @@ public final class HubTabs {
                     Suit.VIOLET,
                     title,
                     "",
-                    lost,
+                    (lost + " " + where).strip(),
                     out ? Mark.LIVE : Mark.PLAIN,
                     "",
                     names.say(
@@ -2317,7 +2318,7 @@ public final class HubTabs {
                     Suit.VIOLET,
                     title,
                     "",
-                    names.kind(player, one),
+                    (names.kind(player, one) + " " + where).strip(),
                     out ? Mark.LIVE : Mark.PLAIN,
                     names.say(
                             player,
@@ -2331,7 +2332,7 @@ public final class HubTabs {
                     Suit.GOLD,
                     title,
                     "",
-                    price,
+                    (where + " " + price).strip(),
                     Mark.PLAIN,
                     "",
                     names.say(player, Text.key("helixcore.creature.button_revive", "Revive")),
@@ -2339,7 +2340,8 @@ public final class HubTabs {
                     true,
                     price));
         } else {
-            cards.add(Card.show(Suit.VIOLET, title, "", names.reviveLine(player, one), Mark.LOCKED, ""));
+            cards.add(Card.show(
+                    Suit.VIOLET, title, "", (where + " " + names.reviveLine(player, one)).strip(), Mark.LOCKED, ""));
         }
         cards.add(Card.typed(
                 Suit.VIOLET,

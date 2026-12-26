@@ -20,6 +20,7 @@ import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.ports.CreatureSight;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
 
 /**
@@ -147,12 +148,44 @@ public final class NameCommands {
                 : String.join(" ", parts);
     }
 
+    /** Health and place, or why there are none; empty for the moment before the first reading. */
+    public String whereabouts(PlayerId player, Individual one) {
+        var now = summons.whereabouts(one);
+        return switch (now.state()) {
+            case DEAD -> say(player, Text.key("helixcore.creature.where_dead", "Dead."));
+            case AWAY -> say(player, Text.key("helixcore.creature.where_away", "Away."));
+            case UNLOADED -> say(player, Text.key("helixcore.creature.where_unloaded", "In an unloaded area."));
+            case HERE -> seen(player, now.sight());
+        };
+    }
+
+    private String seen(PlayerId player, CreatureSight.Sight sight) {
+        return sight == null
+                ? ""
+                : say(
+                        player,
+                        Text.key("helixcore.creature.where_here", "Health {health}/{max}. At {x}, {y}, {z} in {world}.")
+                                .with("health", sight.health(), "max", sight.maxHealth())
+                                .with("x", sight.x(), "y", sight.y(), "z", sight.z())
+                                .with("world", sight.world()));
+    }
+
     private String listed(PlayerId player, Individual one) {
+        var now = summons.whereabouts(one);
+        if (now.state() == IndividualsApi.Whereabouts.State.HERE && now.sight() != null) {
+            return say(
+                            player,
+                            Text.key("helixcore.creature.listed_out", "{name} ({kind}), out.")
+                                    .with("name", shown(player, one), "kind", kind(player, one)))
+                    + " " + seen(player, now.sight());
+        }
         Text line = one.diedAt() != null
                 ? Text.key("helixcore.creature.listed_dead", "{name} ({kind}), dead.")
-                : summons.isOut(one)
-                        ? Text.key("helixcore.creature.listed_out", "{name} ({kind}), out.")
-                        : Text.key("helixcore.creature.listed_away", "{name} ({kind}), away.");
+                : now.state() == IndividualsApi.Whereabouts.State.UNLOADED
+                        ? Text.key("helixcore.creature.listed_unloaded", "{name} ({kind}), in an unloaded area.")
+                        : now.state() == IndividualsApi.Whereabouts.State.HERE
+                                ? Text.key("helixcore.creature.listed_out", "{name} ({kind}), out.")
+                                : Text.key("helixcore.creature.listed_away", "{name} ({kind}), away.");
         return say(player, line.with("name", shown(player, one), "kind", kind(player, one)));
     }
 
