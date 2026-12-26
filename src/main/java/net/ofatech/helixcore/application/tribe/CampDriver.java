@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
@@ -52,7 +53,7 @@ public final class CampDriver {
     private final Builder builder;
     private final CampWoods woods;
     private final CampKinds kinds;
-    private final Supplier<List<Piece>> design;
+    private final CampLooks looks;
     // Work done on loaded land toward the next felling. Not saved: a restart costs under one felling.
     private final Map<UUID, Duration> worked = new HashMap<>();
     private final Supplier<TribeRules> rules;
@@ -82,6 +83,21 @@ public final class CampDriver {
             Supplier<List<Piece>> design,
             Supplier<TribeRules> rules,
             BiConsumer<String, Throwable> errors) {
+        this(camps, settlers, life, admin, lumber, builder, woods, kinds, CampLooks.trork(design), rules, errors);
+    }
+
+    public CampDriver(
+            CampStore camps,
+            Settlers settlers,
+            CampLife life,
+            CampAdmin admin,
+            Lumber lumber,
+            Builder builder,
+            CampWoods woods,
+            CampKinds kinds,
+            CampLooks looks,
+            Supplier<TribeRules> rules,
+            BiConsumer<String, Throwable> errors) {
         this.errors = errors;
         this.camps = camps;
         this.settlers = settlers;
@@ -91,7 +107,7 @@ public final class CampDriver {
         this.builder = builder;
         this.woods = woods;
         this.kinds = kinds;
-        this.design = design;
+        this.looks = looks;
         this.rules = rules;
     }
 
@@ -211,7 +227,7 @@ public final class CampDriver {
      */
     public synchronized void placed(BlockSpot at, String block) {
         for (Camp camp : camps.load()) {
-            if (camp.state() == Camp.State.REMOVING || !reaches(camp.centre(), at, block)) {
+            if (camp.state() == Camp.State.REMOVING || !reaches(camp, at, block)) {
                 continue;
             }
             Camp noted = camp.noted(at);
@@ -221,7 +237,8 @@ public final class CampDriver {
         }
     }
 
-    private boolean reaches(BlockSpot centre, BlockSpot at, String block) {
+    private boolean reaches(Camp camp, BlockSpot at, String block) {
+        BlockSpot centre = camp.centre();
         if (!centre.world().equals(at.world())) {
             return false;
         }
@@ -229,7 +246,11 @@ public final class CampDriver {
         int z = at.z() - centre.z();
         int radius = rules.get().radius();
         return block.startsWith("Plant_Sapling_") && x * x + z * z <= radius * radius
-                || Surveyor.plots().stream().anyMatch(column -> column[0] == x && column[1] == z);
+                || Stream.concat(camp.huts().stream().map(Hut::prefab), Stream.of(looks.prefab(camp.race())))
+                        .distinct()
+                        .flatMap(prefab -> looks.design(prefab).stream())
+                        .flatMap(design -> Surveyor.plots(Hut.reach(design)).stream())
+                        .anyMatch(column -> column[0] == x && column[1] == z);
     }
 
     int remembered() {
@@ -275,7 +296,8 @@ public final class CampDriver {
                 woods.forget(lived.id());
             }
         } else if (loaded) {
-            lived.members().forEach(member -> settlers.embody(member.id(), lived.centre()));
+            String role = looks.role(lived.race());
+            lived.members().forEach(member -> settlers.embody(member.id(), lived.centre(), role));
             Camp worked = work(lived, elapsed, blocks);
             if (!worked.equals(lived)) {
                 camps.keep(worked);
@@ -302,6 +324,12 @@ public final class CampDriver {
                     && next.recent().getLast().sapling() != null;
             return felled ? finished(next, Right.CUT) : next;
         }
+        // Without the design of a hut it has, the camp cannot tell its walls from a tree: it neither cuts nor builds.
+        if (camp.huts().stream().anyMatch(hut -> looks.design(hut.prefab()).isEmpty())) {
+            return camp;
+        }
+        String prefab = camp.building().map(Hut::prefab).orElseGet(() -> looks.prefab(camp.race()));
+        List<Piece> design = looks.design(prefab).orElseThrow();
         Optional<List<CampWoods.Tree>> plots = woods.onPlots(camp);
         // With the trees unknown they would count as something in the way of the hut.
         if (runs && plots.isEmpty() && camp.building().isPresent()) {
@@ -311,16 +339,16 @@ public final class CampDriver {
                 .flatMap(tree -> tree.cells().stream())
                 .map(Felling.Cell::at)
                 .collect(Collectors.toSet());
-        Camp next = builder.work(camp, design.get(), trees, blocks);
+        Camp next = builder.work(camp, design, trees, blocks);
         if (layers(next) > layers(camp)) {
             next = finished(next, Right.BUILD);
         }
         if (!runs) {
             return next;
         }
-        next = builder.check(next, design.get());
+        next = builder.check(next, hut -> looks.design(hut.prefab()));
         if (plots.isPresent() && next.building().isEmpty()) {
-            next = builder.plan(next, design.get(), trees).orElse(next);
+            next = builder.plan(next, design, trees, prefab).orElse(next);
         }
         Optional<BlockSpot> found = woods.find(next);
         if (found.isPresent()) {
@@ -351,7 +379,8 @@ public final class CampDriver {
     // A tree on the plot of the hut being built.
     private Optional<CampWoods.Tree> inTheWay(Camp camp, List<CampWoods.Tree> plots) {
         return camp.building().flatMap(hut -> {
-            Set<BlockSpot> spots = Set.copyOf(Hut.spots(camp.centre(), hut.plot(), design.get()));
+            Set<BlockSpot> spots = Set.copyOf(Hut.spots(
+                    camp.centre(), hut.plot(), looks.design(hut.prefab()).orElseThrow()));
             return plots.stream()
                     .filter(tree -> tree.cells().stream().anyMatch(cell -> spots.contains(cell.at())))
                     .findFirst();

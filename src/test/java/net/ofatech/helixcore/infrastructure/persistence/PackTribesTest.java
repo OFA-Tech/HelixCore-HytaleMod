@@ -27,6 +27,9 @@ class PackTribesTest {
             {"sapling": "Plant_Sapling_Oak", "woods": ["Wood_Oak_Trunk"], "leaves": ["Plant_Leaves_Oak"]}""";
 
     private final CampKinds kinds = new CampKinds();
+    private final net.ofatech.helixcore.application.tribe.CampLooks looks =
+            new net.ofatech.helixcore.application.tribe.CampLooks(
+                    role -> true, prefab -> java.util.Optional.empty(), List::of, (message, cause) -> {});
     // Whether the kind was there each time a pack changed it.
     private final List<Boolean> there = new java.util.ArrayList<>();
 
@@ -41,9 +44,14 @@ class PackTribesTest {
         return (TribesApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {TribesApi.class}, (proxy, method, args) -> {
                     there.add(kinds.has((String) args[0]));
+                    if (method.getName().equals("registerLook")) {
+                        return looks.register((String) args[0], (String) args[1], (String) args[2], (String) args[3]);
+                    }
                     return method.getName().equals("replace")
-                            ? kinds.replace((String) args[0], (Ranks) args[1], (List<TreeKind>) args[2])
-                            : kinds.register((String) args[0], (Ranks) args[1], (List<TreeKind>) args[2]);
+                            ? kinds.replace(
+                                    (String) args[0], (Ranks) args[1], (List<TreeKind>) args[2], (String) args[3])
+                            : kinds.register(
+                                    (String) args[0], (Ranks) args[1], (List<TreeKind>) args[2], (String) args[3]);
                 });
     }
 
@@ -94,6 +102,16 @@ class PackTribesTest {
         assertThat(kinds.has(KOBOLD)).isTrue();
         assertThatThrownBy(() -> kinds.replace(CampKinds.TRORK, ranks, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aKindNamesItsRaceAndAPackGivesTheRaceItsBody() {
+        load(kind(KOBOLD, DIGGER + "," + BOSS).replaceFirst("\\{", "{\"race\": \"mypack:kobold\", "));
+        assertThat(kinds.race(KOBOLD)).isEqualTo("mypack:kobold");
+
+        packs.load("looks.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"body\": \"Kobold\"}]}");
+        assertThat(looks.role("mypack:kobold")).isEqualTo("Kobold");
+        assertThat(looks.prefab("mypack:kobold")).isEqualTo("");
     }
 
     @Test

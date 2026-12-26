@@ -37,7 +37,6 @@ public final class Surveyor {
     static final int WAIT = 200;
     static final int STALE = 100;
     static final int DEEPEST = Columns.DEEPEST;
-    private static final int HALF_PLOT = 5;
 
     private static final class Tick {
         private long count;
@@ -46,6 +45,7 @@ public final class Surveyor {
     private static final class Look {
         private long at;
         private long notBefore;
+        private int reach;
         private int checked;
         private int next;
         private Integer level;
@@ -121,16 +121,31 @@ public final class Surveyor {
     /** The wild plants on both hut plots; empty until all of both has been read. */
     public synchronized Optional<List<Plant>> plants(String world, int x, int z) {
         BlockSpot spot = new BlockSpot(world, x, 0, z);
-        return slice(planting, spot, look -> plants(look, world, x, z));
+        return slice(planting, spot, look -> {
+            look.reach = Hut.reach(List.of());
+            return plants(look, world, x, z);
+        });
     }
 
     /** Empty until done. Ends early once the land is known to be unfit. */
     public synchronized Optional<TribeLand.Survey> survey(String world, int x, int z) {
+        return survey(world, x, z, Hut.reach(List.of()));
+    }
+
+    /** As {@link #survey(String, int, int)}, for huts that reach this far from their plot's middle. */
+    public synchronized Optional<TribeLand.Survey> survey(String world, int x, int z, int reach) {
         if (claimsUnreadable.getAsBoolean()) {
             return Optional.empty();
         }
         BlockSpot spot = new BlockSpot(world, x, 0, z);
-        return slice(surveys, spot, look -> survey(look, world, x, z));
+        Look begun = surveys.get(spot);
+        if (begun != null && begun.reach != 0 && begun.reach != reach) {
+            surveys.remove(spot);
+        }
+        return slice(surveys, spot, look -> {
+            look.reach = reach;
+            return survey(look, world, x, z);
+        });
     }
 
     private <T> Optional<T> slice(Map<BlockSpot, Look> looks, BlockSpot spot, Function<Look, Optional<T>> work) {
@@ -171,7 +186,7 @@ public final class Surveyor {
     }
 
     private Optional<List<Plant>> plants(Look look, String world, int x, int z) {
-        for (List<int[]> plots = plots(); look.next < plots.size(); look.next++) {
+        for (List<int[]> plots = plots(look.reach); look.next < plots.size(); look.next++) {
             int[] at = plots.get(look.next);
             Columns.Column column = column(world, x + at[0], z + at[1]);
             if (column == null) {
@@ -196,7 +211,7 @@ public final class Surveyor {
             }
             look.level = centre.ground();
         }
-        List<int[]> plots = plots();
+        List<int[]> plots = plots(look.reach);
         for (; look.next < plots.size() && look.soil && look.flat && !look.water; look.next++) {
             int[] at = plots.get(look.next);
             Columns.Column column = column(world, x + at[0], z + at[1]);
@@ -317,12 +332,16 @@ public final class Surveyor {
     }
 
     static List<int[]> plots() {
+        return plots(Hut.reach(List.of()));
+    }
+
+    static List<int[]> plots(int reach) {
         BlockSpot nowhere = new BlockSpot("plot", 0, 0, 0);
         List<int[]> columns = new ArrayList<>();
         for (int plot = 0; plot < Hut.PLOTS; plot++) {
-            BlockSpot middle = Hut.middle(nowhere, plot);
-            for (int x = -HALF_PLOT; x <= HALF_PLOT; x++) {
-                for (int z = -HALF_PLOT; z <= HALF_PLOT; z++) {
+            BlockSpot middle = Hut.middle(nowhere, plot, reach);
+            for (int x = -reach; x <= reach; x++) {
+                for (int z = -reach; z <= reach; z++) {
                     columns.add(new int[] {middle.x() + x, middle.z() + z});
                 }
             }

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -56,11 +57,16 @@ public final class Builder {
      * one. None once placements are no longer all recorded.
      */
     public static Set<Plant> walls(Camp camp, List<Piece> design) {
+        return walls(camp, hut -> Optional.of(design));
+    }
+
+    public static Set<Plant> walls(Camp camp, Function<Hut, Optional<List<Piece>>> designs) {
         Set<Plant> walls = new HashSet<>();
         if (camp.placed().size() >= Camp.MOST_PLACED) {
             return walls;
         }
         for (Hut hut : camp.huts()) {
+            List<Piece> design = designs.apply(hut).orElse(List.of());
             List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), design);
             for (int i = 0; i < spots.size(); i++) {
                 if (!camp.placed().contains(spots.get(i))) {
@@ -77,6 +83,11 @@ public final class Builder {
      * @param trees every block of the trees the camp may cut
      */
     public Optional<Camp> plan(Camp camp, List<Piece> design, Set<BlockSpot> trees) {
+        return plan(camp, design, trees, "");
+    }
+
+    /** As {@link #plan(Camp, List, Set)}, for a design that is not the tent. */
+    public Optional<Camp> plan(Camp camp, List<Piece> design, Set<BlockSpot> trees, String prefab) {
         boolean replacing = camp.lost() > 0;
         if (!rules.get().runs(camp)
                 || ground.claimsUnreadable()
@@ -98,7 +109,7 @@ public final class Builder {
                 case TAKEN -> {}
                 case FREE -> {
                     List<Hut> huts = new ArrayList<>(camp.huts());
-                    huts.add(new Hut(plot, layers(design).size(), 0, 0));
+                    huts.add(new Hut(plot, layers(design).size(), 0, 0, false, prefab));
                     Camp next = replacing
                             ? camp.housed(
                                     huts,
@@ -136,7 +147,7 @@ public final class Builder {
         }
         int y = layers.get(hut.done());
         List<Piece> layer = design.stream().filter(piece -> piece.y() == y).toList();
-        List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), layer);
+        List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), layer, Hut.reach(design));
         if (spots.stream().anyMatch(trees::contains)) {
             return camp;
         }
@@ -203,7 +214,7 @@ public final class Builder {
             switch (ground.put(at, piece.block(), piece.rotation())) {
                 case DONE -> {
                     if (!hut.begun()) {
-                        Hut begun = new Hut(hut.plot(), hut.layers(), hut.paid(), hut.done(), true);
+                        Hut begun = new Hut(hut.plot(), hut.layers(), hut.paid(), hut.done(), true, hut.prefab());
                         camp = camp.housed(replaced(camp.huts(), hut, begun), camp.lost(), camp.rest());
                         hut = begun;
                     }
@@ -216,7 +227,7 @@ public final class Builder {
                 }
             }
         }
-        Hut next = new Hut(hut.plot(), hut.layers(), hut.paid(), hut.done() + 1);
+        Hut next = new Hut(hut.plot(), hut.layers(), hut.paid(), hut.done() + 1, true, hut.prefab());
         camp = camp.housed(replaced(camp.huts(), hut, next), camp.lost(), camp.rest());
         if (!next.finished()) {
             return camp;
@@ -227,12 +238,18 @@ public final class Builder {
 
     /** Drops huts that are mostly gone. A hut not wholly loaded is left alone. */
     public Camp check(Camp camp, List<Piece> design) {
+        return check(camp, hut -> Optional.of(design));
+    }
+
+    /** A hut whose design cannot be had is left alone. */
+    public Camp check(Camp camp, Function<Hut, Optional<List<Piece>>> designs) {
         if (!rules.get().runs(camp) || ground.claimsUnreadable()) {
             return camp;
         }
         List<Hut> kept = new ArrayList<>(camp.huts());
         for (Hut hut : camp.huts()) {
-            if (!hut.finished()) {
+            List<Piece> design = designs.apply(hut).orElse(null);
+            if (!hut.finished() || design == null) {
                 continue;
             }
             List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), design);
@@ -273,7 +290,7 @@ public final class Builder {
         if (hut.paid() > hut.done() && hut.done() < layers.size()) {
             int y = layers.get(hut.done());
             List<Piece> layer = design.stream().filter(piece -> piece.y() == y).toList();
-            List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), layer);
+            List<BlockSpot> spots = Hut.spots(camp.centre(), hut.plot(), layer, Hut.reach(design));
             for (int i = 0; i < layer.size(); i++) {
                 Optional<String> there = ground.block(spots.get(i));
                 if (there.isEmpty()) {
@@ -316,7 +333,7 @@ public final class Builder {
         if (left > 0) {
             return Optional.empty();
         }
-        Hut paid = new Hut(hut.plot(), hut.layers(), hut.paid() + 1, hut.done(), hut.begun());
+        Hut paid = new Hut(hut.plot(), hut.layers(), hut.paid() + 1, hut.done(), hut.begun(), hut.prefab());
         Camp next = camp.with(taken).housed(replaced(camp.huts(), hut, paid), camp.lost(), camp.rest());
         return camps.save(next) ? Optional.of(next) : Optional.empty();
     }

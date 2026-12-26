@@ -26,6 +26,7 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
@@ -73,6 +74,7 @@ public final class Founding {
     private final InstantSource time;
     private final CampRules mods;
     private final CampKinds kinds;
+    private final CampLooks looks;
     private final BiConsumer<String, Throwable> errors;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
@@ -100,6 +102,21 @@ public final class Founding {
             BiConsumer<String, Throwable> errors,
             CampRules mods,
             CampKinds kinds) {
+        this(store, camps, land, settlers, rules, time, errors, mods, kinds, CampLooks.trork(List::of));
+    }
+
+    public Founding(
+            CellStore store,
+            CampStore camps,
+            TribeLand land,
+            Settlers settlers,
+            Supplier<TribeRules> rules,
+            InstantSource time,
+            BiConsumer<String, Throwable> errors,
+            CampRules mods,
+            CampKinds kinds,
+            CampLooks looks) {
+        this.looks = looks;
         this.mods = mods;
         this.kinds = kinds;
         this.store = store;
@@ -306,7 +323,7 @@ public final class Founding {
                 .anyMatch(camp -> camp.centre().world().equals(world) && near(camp.centre(), here, now.apart()))) {
             return Optional.of(FoundingAnswer.NEAR_CAMP);
         }
-        Optional<TribeLand.Survey> survey = land.survey(world, here.x(), here.z());
+        Optional<TribeLand.Survey> survey = land.survey(world, here.x(), here.z(), reach(request.kind()));
         if (survey.isEmpty()) {
             return land.stuck(world, here.x(), here.z()) ? Optional.of(FoundingAnswer.UNREADABLE) : Optional.empty();
         }
@@ -538,6 +555,11 @@ public final class Founding {
         return true;
     }
 
+    // How far the huts of a kind's camps reach from their plots' middles.
+    private int reach(String kind) {
+        return Hut.reach(looks.design(looks.prefab(kinds.race(kind))).orElse(List.of()));
+    }
+
     private boolean found(
             String kind,
             Ranks ranks,
@@ -558,7 +580,7 @@ public final class Founding {
                 .map(id ->
                         new Member(id, id.equals(ids.getFirst()) ? chief : newcomer, Duration.ZERO, Duration.ZERO, 0))
                 .toList();
-        Camp camp = Camp.founded(UUID.randomUUID(), kind, CampKinds.TRORK, centre)
+        Camp camp = Camp.founded(UUID.randomUUID(), kind, kinds.race(kind), centre)
                 .settled(members, plants)
                 .in(Camp.State.FOUNDING);
         // The camp is saved before its members, so that a crash in between is seen and finished.

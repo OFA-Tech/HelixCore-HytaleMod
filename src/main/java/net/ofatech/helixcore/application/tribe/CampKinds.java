@@ -20,7 +20,10 @@ public final class CampKinds {
         private final Ranks ranks;
         private final List<TreeKind> trees;
 
-        private Kind(Ranks ranks, List<TreeKind> trees) {
+        private final String race;
+
+        private Kind(Ranks ranks, List<TreeKind> trees, String race) {
+            this.race = Guard.notBlank(race, "race");
             this.ranks = ranks;
             this.trees = trees;
         }
@@ -29,13 +32,17 @@ public final class CampKinds {
     private final Map<String, Kind> kinds = new ConcurrentHashMap<>();
 
     public CampKinds() {
-        kinds.put(TRORK, new Kind(Ranks.standard(), TreeKind.standard()));
+        kinds.put(TRORK, new Kind(Ranks.standard(), TreeKind.standard(), TRORK));
     }
 
     public Subscription register(String id, Ranks ranks, List<TreeKind> trees) {
+        return register(id, ranks, trees, TRORK);
+    }
+
+    public Subscription register(String id, Ranks ranks, List<TreeKind> trees, String race) {
         Guard.notNull(id, "id");
         Guard.notNull(ranks, "ranks");
-        Kind kind = new Kind(ranks, List.copyOf(trees));
+        Kind kind = new Kind(ranks, List.copyOf(trees), race);
         if (kinds.putIfAbsent(id, kind) != null) {
             throw new IllegalArgumentException("a kind of camp with the id " + id + " exists already");
         }
@@ -44,12 +51,16 @@ public final class CampKinds {
 
     /** As {@link #register}, but takes over a taken id in one step: a reader never finds the kind gone. */
     public Subscription replace(String id, Ranks ranks, List<TreeKind> trees) {
+        return replace(id, ranks, trees, TRORK);
+    }
+
+    public Subscription replace(String id, Ranks ranks, List<TreeKind> trees, String race) {
         Guard.notNull(id, "id");
         Guard.notNull(ranks, "ranks");
         if (id.equals(TRORK)) {
             throw new IllegalArgumentException("the built-in kind of camp cannot be replaced");
         }
-        Kind kind = new Kind(ranks, List.copyOf(trees));
+        Kind kind = new Kind(ranks, List.copyOf(trees), race);
         kinds.put(id, kind);
         return () -> kinds.remove(id, kind);
     }
@@ -68,6 +79,12 @@ public final class CampKinds {
     /** Empty once the kind is gone, for what must not fall back on the built-in ranks. */
     public Optional<Ranks> registered(String id) {
         return Optional.ofNullable(kinds.get(id)).map(kind -> kind.ranks);
+    }
+
+    /** The race of the camps a kind founds. */
+    public String race(String id) {
+        Kind kind = kinds.get(id);
+        return kind == null ? TRORK : kind.race;
     }
 
     public List<TreeKind> trees(String id) {

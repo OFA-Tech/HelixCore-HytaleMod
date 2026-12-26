@@ -113,8 +113,8 @@ class CampTreesTest {
 
     @Test
     void theTreesOnBothPlotsAreToldAndNoOther() {
-        BlockSpot east = oak(Hut.middle(CENTRE, 0).x(), 0);
-        BlockSpot west = oak(Hut.middle(CENTRE, 1).x(), 2);
+        BlockSpot east = oak(Hut.middle(CENTRE, 0, 5).x(), 0);
+        BlockSpot west = oak(Hut.middle(CENTRE, 1, 5).x(), 2);
         oak(0, 20);
 
         assertThat(onPlots().orElseThrow()).extracting(CampWoods.Tree::base).containsExactlyInAnyOrder(east, west);
@@ -290,7 +290,7 @@ class CampTreesTest {
 
     @Test
     void aReadThatThrowsGivesTheGrantBackWithWhatWasReadCharged() {
-        BlockSpot base = oak(Hut.middle(CENTRE, 0).x(), 0);
+        BlockSpot base = oak(Hut.middle(CENTRE, 0, 5).x(), 0);
         List<java.util.function.Supplier<Object>> work =
                 List.of(() -> trees.find(camp), () -> trees.look(camp, base), () -> trees.onPlots(camp));
         for (var ask : work) {

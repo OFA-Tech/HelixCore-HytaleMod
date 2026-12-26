@@ -97,6 +97,7 @@ class CampDriverTest {
         }
     };
 
+    private final Set<String> roles = new HashSet<>();
     private final Set<UUID> answered = new HashSet<>();
     private final List<String> aimed = new ArrayList<>();
 
@@ -138,6 +139,12 @@ class CampDriverTest {
         public boolean embody(UUID id, BlockSpot home) {
             embodied.add(id);
             return true;
+        }
+
+        @Override
+        public boolean embody(UUID id, BlockSpot home, String role) {
+            roles.add(role);
+            return embody(id, home);
         }
 
         @Override
@@ -248,6 +255,13 @@ class CampDriverTest {
     private final Lumber lumber = new Lumber(store, ground, () -> rules);
     private final Builder builder = new Builder(store, ground, () -> rules);
     private final CampKinds kinds = new CampKinds();
+    private static final String HOUSE = "Npc/Kobold/House.prefab.json";
+    // Wider than the tent, so its plots lie further out.
+    private static final List<Piece> BURROW =
+            List.of(new Piece(-8, 0, 0, WALL, 0), new Piece(0, 0, 0, WALL, 0), new Piece(8, 0, 0, WALL, 0));
+    private final Map<String, List<Piece>> prefabs = new HashMap<>();
+    private final CampLooks looks = new CampLooks(
+            role -> true, prefab -> Optional.ofNullable(prefabs.get(prefab)), () -> design, (message, error) -> {});
     private final CampDriver driver = new CampDriver(
             store,
             settlers,
@@ -257,7 +271,7 @@ class CampDriverTest {
             builder,
             woods,
             kinds,
-            () -> design,
+            looks,
             () -> rules,
             (message, error) -> logged.add(message));
 
@@ -842,7 +856,7 @@ class CampDriverTest {
     @Test
     void whatAPlayerPlacesOnAPlotIsWrittenDownAndASaplingAnywhereInReach() {
         files.put(camp.id(), camp);
-        BlockSpot onPlot = Hut.middle(CENTRE, 0);
+        BlockSpot onPlot = Hut.middle(CENTRE, 0, 5);
         BlockSpot away = new BlockSpot("default", CENTRE.x(), CENTRE.y(), CENTRE.z() + 20);
         BlockSpot far = new BlockSpot("default", CENTRE.x(), CENTRE.y(), CENTRE.z() + 100);
 
@@ -869,7 +883,7 @@ class CampDriverTest {
     void aCampBeingRemovedWritesNoPlacementDown() {
         files.put(camp.id(), camp.in(Camp.State.REMOVING));
 
-        driver.placed(Hut.middle(CENTRE, 0), "Wood_Softwood_Planks");
+        driver.placed(Hut.middle(CENTRE, 0, 5), "Wood_Softwood_Planks");
 
         assertThat(saved().placed()).isEmpty();
     }
@@ -1159,7 +1173,8 @@ class CampDriverTest {
                 driver,
                 new CampAdmin(store, settlers, lumber, builder),
                 null,
-                new CampRules((message, error) -> logged.add(message)));
+                new CampRules((message, error) -> logged.add(message)),
+                looks);
     }
 
     private static Ranks kobolds() {
@@ -1276,5 +1291,60 @@ class CampDriverTest {
         BlockSpot base = koboldsAtATree(Set.of());
 
         assertThat(blocks.get(base)).isEqualTo(WOOD);
+    }
+
+    private Camp kobolds(List<Hut> huts) {
+        rules = rules.withHutLimit(2);
+        Camp kobolds = Camp.founded(camp.id(), "trork", "mypack:kobold", CENTRE)
+                .settled(camp.members(), List.of())
+                .with(Map.of(WOOD, 100))
+                .housed(huts, 0, Duration.ZERO);
+        files.put(kobolds.id(), kobolds);
+        return kobolds;
+    }
+
+    @Test
+    void aCampOfARaceBuildsItsOwnPrefabOnAWiderPlot() {
+        prefabs.put(HOUSE, BURROW);
+        looks.register("mypack:kobold", "Kobold", HOUSE, "kobolds.json");
+        kobolds(List.of());
+
+        for (int i = 0; i < 20; i++) {
+            tick();
+        }
+
+        assertThat(saved().huts()).extracting(Hut::prefab).containsOnly(HOUSE);
+        assertThat(roles).containsExactly("Kobold");
+        // Plots 10 from the centre, where the tent's are 7.
+        assertThat(blocks.keySet()).extracting(BlockSpot::x).contains(2, 10, 18, -2, -10, -18);
+    }
+
+    @Test
+    void aHutWhosePrefabIsMissingIsLeftAloneUntilItIsBack() {
+        Hut standing = new Hut(0, 1, 1, 1, true, HOUSE);
+        kobolds(List.of(standing));
+        Hut.spots(CENTRE, 0, BURROW).forEach(at -> blocks.put(at, WALL));
+        int before = blocks.size();
+
+        for (int i = 0; i < 5; i++) {
+            tick();
+        }
+
+        assertThat(saved().huts()).containsExactly(standing);
+        assertThat(saved().lost()).isZero();
+        assertThat(saved().race()).isEqualTo("mypack:kobold");
+        assertThat(blocks).hasSize(before);
+        assertThat(embodied).contains(CHIEF, SECOND);
+        assertThat(roles).containsExactly("Trork_Unarmed");
+
+        prefabs.put(HOUSE, BURROW);
+        looks.register("mypack:kobold", "Kobold", HOUSE, "kobolds.json");
+        roles.clear();
+        for (int i = 0; i < 20; i++) {
+            tick();
+        }
+
+        assertThat(roles).containsExactly("Kobold");
+        assertThat(saved().huts()).hasSize(2).contains(standing);
     }
 }

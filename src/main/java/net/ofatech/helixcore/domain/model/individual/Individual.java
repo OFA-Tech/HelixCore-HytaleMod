@@ -167,6 +167,12 @@ public record Individual(
                 revivals, camp);
     }
 
+    public Individual as(String nextRole) {
+        return new Individual(
+                id, owner, summonId, name, body, lived, nextRole, world, diedAt, group, heir, ties, fields, revivals,
+                camp);
+    }
+
     public Individual died(Instant at) {
         return new Individual(
                 id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields, revivals, camp);

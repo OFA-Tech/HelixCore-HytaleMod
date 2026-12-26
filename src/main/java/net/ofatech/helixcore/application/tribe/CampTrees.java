@@ -15,9 +15,11 @@ import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
@@ -69,7 +71,7 @@ public final class CampTrees implements CampWoods {
     private final Function<String, List<TreeKind>> kinds;
     private final Predicate<BlockSpot> free;
     private final BooleanSupplier claimsUnreadable;
-    private final Supplier<List<Piece>> design;
+    private final CampLooks campLooks;
     private final IntSupplier radius;
     private final TickBudget budget;
     private final Map<String, Tick> worlds = new HashMap<>();
@@ -91,12 +93,24 @@ public final class CampTrees implements CampWoods {
             Supplier<List<Piece>> design,
             IntSupplier radius,
             TickBudget budget) {
+        this(blocks, tops, kinds, free, claimsUnreadable, CampLooks.trork(design), radius, budget);
+    }
+
+    public CampTrees(
+            Function<BlockSpot, TreeScan.Block> blocks,
+            Surveyor.Tops tops,
+            Function<String, List<TreeKind>> kinds,
+            Predicate<BlockSpot> free,
+            BooleanSupplier claimsUnreadable,
+            CampLooks looks,
+            IntSupplier radius,
+            TickBudget budget) {
         this.blocks = blocks;
         this.tops = tops;
         this.kinds = kinds;
         this.free = free;
         this.claimsUnreadable = claimsUnreadable;
-        this.design = design;
+        this.campLooks = looks;
         this.radius = radius;
         this.budget = budget;
     }
@@ -120,7 +134,7 @@ public final class CampTrees implements CampWoods {
             return Optional.empty();
         }
         BlockSpot centre = camp.centre();
-        List<int[]> columns = Surveyor.plots();
+        List<int[]> columns = columns(camp);
         // A block more or less on top of a column: something grew, fell or was built there.
         int[] now = new int[columns.size()];
         for (int i = 0; i < now.length; i++) {
@@ -169,6 +183,17 @@ public final class CampTrees implements CampWoods {
             }
         }
         return Optional.of(standing);
+    }
+
+    // The plots of the camp's huts, and of the next one, as wide as their designs need.
+    private List<int[]> columns(Camp camp) {
+        int reach = Stream.concat(camp.huts().stream().map(Hut::prefab), Stream.of(campLooks.prefab(camp.race())))
+                .distinct()
+                .flatMap(prefab -> campLooks.design(prefab).stream())
+                .mapToInt(Hut::reach)
+                .max()
+                .orElse(Hut.reach(List.of()));
+        return Surveyor.plots(reach);
     }
 
     @Override
@@ -352,7 +377,7 @@ public final class CampTrees implements CampWoods {
     }
 
     private TreeScan scan(Camp camp, BlockSpot base) {
-        Set<Plant> walls = Builder.walls(camp, design.get());
+        Set<Plant> walls = Builder.walls(camp, hut -> campLooks.design(hut.prefab()));
         return new TreeScan(
                 kinds.apply(camp.kind()),
                 this::counted,

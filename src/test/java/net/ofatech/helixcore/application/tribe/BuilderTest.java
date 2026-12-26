@@ -96,7 +96,7 @@ class BuilderTest {
     }
 
     private static BlockSpot on(int plot, int x, int y, int z) {
-        BlockSpot middle = Hut.middle(CENTRE, plot);
+        BlockSpot middle = Hut.middle(CENTRE, plot, 5);
         return new BlockSpot("default", middle.x() + x, middle.y() + y, middle.z() + z);
     }
 

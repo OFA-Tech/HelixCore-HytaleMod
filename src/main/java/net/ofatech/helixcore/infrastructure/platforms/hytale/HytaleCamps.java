@@ -19,10 +19,14 @@ import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.NPCPlugin;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
@@ -155,7 +159,29 @@ public final class HytaleCamps {
     /** The game's own Trork tent, as far as a camp builds it. Read once, at run time; never copied into our files. */
     public static synchronized List<Piece> hut() {
         if (hut == null) {
-            BlockSelection prefab = PrefabStore.get().getAssetPrefab(HUT);
+            hut = prefab(HUT).orElseThrow(() -> new IllegalStateException("No hut blocks in " + HUT));
+        }
+        return hut;
+    }
+
+    public static boolean hasRole(String role) {
+        return NPCPlugin.get().getIndex(role) >= 0;
+    }
+
+    private static final Map<String, List<Piece>> PREFABS = new ConcurrentHashMap<>();
+
+    /** A hut's blocks, empty when the game has no such prefab or nothing in it can be built. */
+    public static Optional<List<Piece>> prefab(String name) {
+        List<Piece> known = PREFABS.get(name);
+        if (known != null) {
+            return Optional.of(known);
+        }
+        List<Piece> built;
+        try {
+            BlockSelection prefab = PrefabStore.get().getAssetPrefab(name);
+            if (prefab == null) {
+                return Optional.empty();
+            }
             List<Piece> pieces = new ArrayList<>();
             prefab.forEachBlock((x, y, z, block) -> {
                 BlockType type = BlockType.getAssetMap().getAsset(block.blockId());
@@ -170,12 +196,15 @@ public final class HytaleCamps {
                             block.rotation()));
                 }
             });
-            List<Piece> built = Piece.hut(pieces);
-            if (built.isEmpty()) {
-                throw new IllegalStateException("No hut blocks in " + HUT);
-            }
-            hut = built;
+            built = Piece.hut(pieces);
+        } catch (RuntimeException e) {
+            // A missing or broken file: the caller falls back and says which pack asked for it.
+            return Optional.empty();
         }
-        return hut;
+        if (built.isEmpty()) {
+            return Optional.empty();
+        }
+        PREFABS.put(name, built);
+        return Optional.of(built);
     }
 }

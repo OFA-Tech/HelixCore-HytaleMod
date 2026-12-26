@@ -31,6 +31,11 @@ public final class SurveyedLand implements TribeLand {
     }
 
     @Override
+    public Optional<Survey> survey(String world, int x, int z, int reach) {
+        return surveyor.survey(world, x, z, reach);
+    }
+
+    @Override
     public boolean stuck(String world, int x, int z) {
         return surveyor.stuck(world, x, z);
     }

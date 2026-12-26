@@ -35,6 +35,35 @@ public interface TribesApi {
      */
     Subscription replace(String kind, Ranks ranks, List<TreeKind> trees);
 
+    /** As {@link #register(String, Ranks, List)}, for a kind whose camps are of this race. */
+    Subscription register(String kind, Ranks ranks, List<TreeKind> trees, String race);
+
+    /** As {@link #replace(String, Ranks, List)}, for a kind whose camps are of this race. */
+    Subscription replace(String kind, Ranks ranks, List<TreeKind> trees, String race);
+
+    /**
+     * What the camps of a race look like.
+     *
+     * @param role the game role of a member's body
+     * @param prefab the hut's prefab; empty for the built-in Trork tent
+     */
+    record Look(String role, String prefab) {}
+
+    /**
+     * Gives the camps of a race their own body and hut. The race ids are those of the players' races. A later call for
+     * the same race wins. What is not given, or the game does not have, stays the Trork's, and is logged once.
+     *
+     * @param role a game role, or null
+     * @param prefab a hut prefab no wider than 10 blocks from its middle, or null
+     * @param from the name of your mod, for the log
+     * @return closing it takes the look away
+     * @throws IllegalArgumentException for the built-in {@code trork}
+     */
+    Subscription registerLook(String race, String role, String prefab, String from);
+
+    /** The look camps of this race get now. */
+    Look look(String race);
+
     /** Also empty while the saved camps cannot be read. */
     List<Camp> camps();
 

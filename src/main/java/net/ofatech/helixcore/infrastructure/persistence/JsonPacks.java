@@ -244,6 +244,12 @@ public final class JsonPacks implements PacksApi {
         each(pack, "tribes", name, problems, this::tribe);
         each(
                 pack,
+                "campRaces",
+                name,
+                problems,
+                o -> api.tribes().registerLook(text(o, "id"), text(o, "body", null), text(o, "hut", null), name));
+        each(
+                pack,
                 "energies",
                 name,
                 problems,
@@ -1608,10 +1614,11 @@ public final class JsonPacks implements PacksApi {
                     text(tree, "sapling"), Set.copyOf(texts(tree, "woods")), Set.copyOf(texts(tree, "leaves"))));
         }
         Ranks checked = new Ranks(ranks);
+        String race = text(o, "race", "trork");
         if (campKinds.contains(id)) {
-            api.tribes().replace(id, checked, trees);
+            api.tribes().replace(id, checked, trees, race);
         } else {
-            api.tribes().register(id, checked, trees);
+            api.tribes().register(id, checked, trees, race);
             campKinds.add(id);
         }
     }

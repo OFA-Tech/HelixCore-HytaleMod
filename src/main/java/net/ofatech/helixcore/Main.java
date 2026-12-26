@@ -306,13 +306,15 @@ public final class Main extends JavaPlugin {
         TickBudget budget = new TickBudget();
         net.ofatech.helixcore.application.tribe.CampKinds kinds =
                 new net.ofatech.helixcore.application.tribe.CampKinds();
+        net.ofatech.helixcore.application.tribe.CampLooks looks = new net.ofatech.helixcore.application.tribe.CampLooks(
+                HytaleCamps::hasRole, HytaleCamps::prefab, HytaleCamps::hut, errors);
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,
                 kinds::trees,
                 at -> !ground.offLimits(at),
                 ground::claimsUnreadable,
-                HytaleCamps::hut,
+                looks,
                 () -> rules.get().radius(),
                 budget);
         Surveyor surveyor = new Surveyor(
@@ -335,7 +337,8 @@ public final class Main extends JavaPlugin {
                 clock,
                 errors,
                 mods,
-                kinds);
+                kinds,
+                looks);
         getEventRegistry()
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,
@@ -350,7 +353,7 @@ public final class Main extends JavaPlugin {
                 builder,
                 trees,
                 kinds,
-                HytaleCamps::hut,
+                looks,
                 rules,
                 errors);
         getEntityStoreRegistry().registerSystem(HytaleCamps.struck(driver::struck, errors));
@@ -380,7 +383,8 @@ public final class Main extends JavaPlugin {
                         },
                         errors));
         campScreen = new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, kinds);
-        tribes = new net.ofatech.helixcore.application.tribe.Tribes(kinds, camps, driver, campAdmin, founding, mods);
+        tribes = new net.ofatech.helixcore.application.tribe.Tribes(
+                kinds, camps, driver, campAdmin, founding, mods, looks);
         campCommands(
                 campScreen,
                 founding,

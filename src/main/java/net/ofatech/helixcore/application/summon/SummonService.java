@@ -1458,27 +1458,42 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
      */
     @Override
     public boolean embody(UUID id, BlockSpot home) {
-        Result<Boolean> answer = claimed(id, () -> Result.success(embodied(id, home)));
+        return embody(id, home, null);
+    }
+
+    @Override
+    public boolean embody(UUID id, BlockSpot home, String role) {
+        Result<Boolean> answer = claimed(id, () -> Result.success(embodied(id, home, role)));
         return answer.isSuccess() && answer.value();
     }
 
-    private boolean embodied(UUID id, BlockSpot home) {
+    private boolean embodied(UUID id, BlockSpot home, String role) {
         Individual found = find(id).orElse(null);
         if (found == null || found.camp() == null || found.diedAt() != null) {
             return false;
         }
+        boolean other = role != null && !role.equals(found.role());
         if (wild.loaded(found.body())) {
-            wild.home(found.body(), home);
-            synchronized (this) {
-                missing.remove(id);
+            if (!other) {
+                wild.home(found.body(), home);
+                synchronized (this) {
+                    missing.remove(id);
+                }
+                return true;
             }
-            return true;
-        }
-        if (found.body() != null && !lost(id)) {
+        } else if (found.body() != null && !lost(id)) {
             return false;
         }
         UUID body = UUID.randomUUID();
-        return save(found.at(body, home.world())) && wild.stand(body, id, found.role(), home);
+        Individual next = other ? found.as(role) : found;
+        if (!save(next.at(body, home.world()))) {
+            return false;
+        }
+        // The record names the new body first, so the old one is nobody's should the server stop here.
+        if (other && wild.loaded(found.body())) {
+            wild.remove(found.body());
+        }
+        return wild.stand(body, id, next.role(), home);
     }
 
     private synchronized boolean lost(UUID id) {

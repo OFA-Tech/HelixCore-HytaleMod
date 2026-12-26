@@ -23,9 +23,17 @@ public final class Tribes implements TribesApi {
     private final CampAdmin admin;
     private final Founding founding;
     private final CampRules rules;
+    private final CampLooks looks;
 
     public Tribes(
-            CampKinds kinds, CampNews camps, CampDriver driver, CampAdmin admin, Founding founding, CampRules rules) {
+            CampKinds kinds,
+            CampNews camps,
+            CampDriver driver,
+            CampAdmin admin,
+            Founding founding,
+            CampRules rules,
+            CampLooks looks) {
+        this.looks = looks;
         this.kinds = kinds;
         this.camps = camps;
         this.driver = driver;
@@ -42,6 +50,26 @@ public final class Tribes implements TribesApi {
     @Override
     public Subscription replace(String kind, Ranks ranks, List<TreeKind> trees) {
         return kinds.replace(kind, ranks, trees);
+    }
+
+    @Override
+    public Subscription register(String kind, Ranks ranks, List<TreeKind> trees, String race) {
+        return kinds.register(kind, ranks, trees, race);
+    }
+
+    @Override
+    public Subscription replace(String kind, Ranks ranks, List<TreeKind> trees, String race) {
+        return kinds.replace(kind, ranks, trees, race);
+    }
+
+    @Override
+    public Subscription registerLook(String race, String role, String prefab, String from) {
+        return looks.register(race, role, prefab, from);
+    }
+
+    @Override
+    public Look look(String race) {
+        return new Look(looks.role(race), looks.prefab(race));
     }
 
     @Override

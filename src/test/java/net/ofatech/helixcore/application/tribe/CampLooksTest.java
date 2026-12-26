@@ -1,0 +1,89 @@
+package net.ofatech.helixcore.application.tribe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import net.ofatech.helixcore.domain.model.tribe.Piece;
+import org.junit.jupiter.api.Test;
+
+class CampLooksTest {
+
+    private static final String KOBOLD = "mypack:kobold";
+    private static final String BODY = "Kobold";
+    private static final String HOUSE = "Npc/Kobold/House.prefab.json";
+    private static final List<Piece> TENT = List.of(new Piece(0, 0, 0, "Wood_Oak_Trunk", 0));
+    private static final List<Piece> BURROW = List.of(new Piece(9, 0, 0, "Wood_Oak_Trunk", 0));
+
+    private final List<String> roles = new ArrayList<>(List.of(BODY));
+    private final Map<String, List<Piece>> prefabs = new HashMap<>(Map.of(HOUSE, BURROW));
+    private final List<String> reported = new ArrayList<>();
+    private final CampLooks looks = new CampLooks(
+            roles::contains,
+            prefab -> Optional.ofNullable(prefabs.get(prefab)),
+            () -> TENT,
+            (message, cause) -> reported.add(message));
+
+    @Test
+    void aRaceGivesItsOwnBodyAndHut() {
+        looks.register(KOBOLD, BODY, HOUSE, "kobolds.json");
+
+        assertThat(looks.role(KOBOLD)).isEqualTo(BODY);
+        assertThat(looks.prefab(KOBOLD)).isEqualTo(HOUSE);
+        assertThat(looks.design(HOUSE)).contains(BURROW);
+        assertThat(reported).isEmpty();
+    }
+
+    @Test
+    void whatIsNotGivenStaysTrork() {
+        looks.register(KOBOLD, null, null, "kobolds.json");
+
+        assertThat(looks.role(KOBOLD)).isEqualTo("Trork_Unarmed");
+        assertThat(looks.prefab(KOBOLD)).isEqualTo(CampLooks.TENT);
+        assertThat(looks.role("nobody:known")).isEqualTo("Trork_Unarmed");
+        assertThat(looks.design(CampLooks.TENT)).contains(TENT);
+        assertThat(reported).isEmpty();
+    }
+
+    @Test
+    void aBodyOrPrefabTheGameLacksIsReportedOnceWithItsPackAndFallsBack() {
+        looks.register(KOBOLD, "Nope", "Nope.prefab.json", "kobolds.json");
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(looks.role(KOBOLD)).isEqualTo("Trork_Unarmed");
+            assertThat(looks.prefab(KOBOLD)).isEqualTo(CampLooks.TENT);
+        }
+        assertThat(reported).hasSize(2).allMatch(said -> said.contains("kobolds.json"));
+    }
+
+    @Test
+    void aPrefabTooWideForAPlotFallsBack() {
+        prefabs.put(HOUSE, List.of(new Piece(CampLooks.WIDEST + 1, 0, 0, "Wood_Oak_Trunk", 0)));
+        looks.register(KOBOLD, BODY, HOUSE, "kobolds.json");
+
+        assertThat(looks.prefab(KOBOLD)).isEqualTo(CampLooks.TENT);
+        assertThat(looks.design(HOUSE)).isEmpty();
+        assertThat(reported).hasSize(1);
+    }
+
+    @Test
+    void theLaterOneWinsAndClosingTheEarlierLeavesIt() {
+        var first = looks.register(KOBOLD, null, null, "a.json");
+        var second = looks.register(KOBOLD, BODY, null, "b.json");
+        first.close();
+
+        assertThat(looks.role(KOBOLD)).isEqualTo(BODY);
+        second.close();
+        assertThat(looks.role(KOBOLD)).isEqualTo("Trork_Unarmed");
+    }
+
+    @Test
+    void theBuiltInRaceKeepsItsLook() {
+        assertThatThrownBy(() -> looks.register(CampKinds.TRORK, BODY, null, "a.json"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}

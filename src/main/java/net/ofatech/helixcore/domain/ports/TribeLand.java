@@ -23,6 +23,11 @@ public interface TribeLand {
      */
     Optional<Survey> survey(String world, int x, int z);
 
+    /** As {@link #survey(String, int, int)}, for huts that reach further than the tent. */
+    default Optional<Survey> survey(String world, int x, int z, int reach) {
+        return survey(world, x, z);
+    }
+
     /** Whether the cell waits for land that could not be read. Any other empty answer means: ask again soon. */
     boolean stuck(String world, int x, int z);
 

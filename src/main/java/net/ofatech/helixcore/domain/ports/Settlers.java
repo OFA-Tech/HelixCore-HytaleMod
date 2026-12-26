@@ -28,6 +28,11 @@ public interface Settlers {
      */
     boolean embody(UUID id, BlockSpot home);
 
+    /** As {@link #embody(UUID, BlockSpot)}, with a body of this game role; a body of another role is made again. */
+    default boolean embody(UUID id, BlockSpot home, String role) {
+        return embody(id, home);
+    }
+
     /** A camp member: its camp and its record. */
     record Of(UUID camp, UUID member) {}
 
