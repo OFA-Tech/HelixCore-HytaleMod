@@ -15,25 +15,32 @@ public final class Frozen {
 
     private final Supplier<Collection<UUID>> frozen;
     private final Consumer<UUID> released;
+    private final Consumer<UUID> taken;
     private volatile Set<UUID> held = Set.of();
 
     /**
      * @param frozen reads who is frozen now
      * @param released told of each player who no longer is
+     * @param taken told of each player who has just become frozen
      */
-    public Frozen(Supplier<Collection<UUID>> frozen, Consumer<UUID> released) {
+    public Frozen(Supplier<Collection<UUID>> frozen, Consumer<UUID> released, Consumer<UUID> taken) {
         this.frozen = frozen;
         this.released = released;
+        this.taken = taken;
     }
 
     public void read() {
         Set<UUID> freed;
+        Set<UUID> caught;
         synchronized (this) {
             freed = new HashSet<>(held);
             held = Set.copyOf(frozen.get());
+            caught = new HashSet<>(held);
+            caught.removeAll(freed);
             freed.removeAll(held);
         }
         freed.forEach(released);
+        caught.forEach(taken);
     }
 
     public boolean holds(UUID player) {

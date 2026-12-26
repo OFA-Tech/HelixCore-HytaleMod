@@ -516,11 +516,13 @@ public final class Main extends JavaPlugin {
         abilities.log(line -> getLogger().at(Level.WARNING).log(line));
         // What gives a player their movement back, set once the flight exists.
         var thawed = new AtomicReference<java.util.function.Consumer<UUID>>(player -> {});
+        var caught = new AtomicReference<java.util.function.Consumer<UUID>>(player -> {});
         Frozen frozen = new Frozen(
                 () -> controlCore.players().list(PlayersApi.Filter.FROZEN, "").stream()
                         .map(player -> player.id().value())
                         .toList(),
-                player -> thawed.get().accept(player));
+                player -> thawed.get().accept(player),
+                player -> caught.get().accept(player));
         PowerService powers =
                 new PowerService(tables, abilities, new HytaleTraitEffects(errors, actors::ref, frozen::holds));
         // Whom a creature's deeds count for; set once summons, records and groups exist.
@@ -604,6 +606,7 @@ public final class Main extends JavaPlugin {
                 errors,
                 frozen::holds);
         getEntityStoreRegistry().registerSystem(movement.system());
+        caught.set(player -> movement.letGo(PlayerId.of(player)));
         thawed.set(player -> {
             powers.reapply(PlayerId.of(player));
             movement.thaw(PlayerId.of(player));

@@ -132,6 +132,12 @@ public final class HytaleMovement implements MovementApi {
         return flying.containsKey(player);
     }
 
+    /** A rope and whatever is held are let go, so neither acts again when the freeze ends. */
+    public void letGo(PlayerId player) {
+        ropes.remove(player.value());
+        held.remove(player.value());
+    }
+
     /** Forgets a player who left. */
     public void forget(PlayerId player) {
         ropes.remove(player.value());

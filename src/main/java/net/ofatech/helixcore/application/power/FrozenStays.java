@@ -93,7 +93,7 @@ public final class FrozenStays {
 
             @Override
             public boolean grab(PlayerId player, double range, double distance) {
-                return moves.grab(player, range, distance);
+                return !refused(player) && moves.grab(player, range, distance);
             }
 
             @Override

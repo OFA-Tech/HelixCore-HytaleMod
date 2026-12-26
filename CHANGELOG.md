@@ -128,6 +128,8 @@
   Traits and flight no longer undo a freeze. A refused move now says `You are frozen and can't move.`
 - A frozen player is refused a move ability before anything is spent. Mods and packs say that an ability moves its
   user with `movesUser`; one that does not say so is used as before.
+- A frozen player cannot grab with telekinesis. A freeze lets go of their rope and of what they hold, without
+  throwing it.
 - A paid move to an instance, or back, that does not happen now gives the price back.
 - A data pack that names a cinematic shot other than `orbit`, `front` or `above` is now refused when it loads,
   instead of failing when the ability is used.

@@ -14,7 +14,8 @@ class FrozenTest {
 
     private final List<UUID> server = new ArrayList<>();
     private final List<UUID> released = new ArrayList<>();
-    private final Frozen frozen = new Frozen(() -> List.copyOf(server), released::add);
+    private final List<UUID> taken = new ArrayList<>();
+    private final Frozen frozen = new Frozen(() -> List.copyOf(server), released::add, taken::add);
 
     @Test
     void holdsWhoeverTheServerHasFrozenAtTheLastRead() {
@@ -23,6 +24,16 @@ class FrozenTest {
 
         assertThat(frozen.holds(ANA)).isTrue();
         assertThat(frozen.holds(BO)).isFalse();
+    }
+
+    @Test
+    void aPlayerIsToldOfOnceWhenTheyAreFrozen() {
+        server.add(ANA);
+        frozen.read();
+        server.add(BO);
+        frozen.read();
+
+        assertThat(taken).containsExactly(ANA, BO);
     }
 
     @Test

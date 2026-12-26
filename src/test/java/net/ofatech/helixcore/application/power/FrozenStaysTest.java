@@ -110,12 +110,11 @@ class FrozenStaysTest {
 
         still.release(ana);
         still.fly(ana, Optional.empty());
-        still.grab(ana, 10, 2);
         still.hurl(ana, 5);
         still.particles(ana, "Smoke");
 
         assertThat(still.lookedAt(ana, 10)).contains(bo);
-        assertThat(done).containsExactly("release ana", "fly ana", "grab ana", "hurl ana", "particles ana");
+        assertThat(done).containsExactly("release ana", "fly ana", "hurl ana", "particles ana");
     }
 
     @Test
@@ -233,6 +232,16 @@ class FrozenStaysTest {
         places.move(bo, null);
 
         assertThat(done).containsExactly("moved bo");
+    }
+
+    @Test
+    void aFrozenPlayerGrabsNothing() {
+        var other = PlayerId.of(java.util.UUID.randomUUID());
+
+        assertThat(stays.movement(moves).grab(ana, 20, 4)).isFalse();
+        assertThat(stays.movement(moves).grab(other, 20, 4)).isTrue();
+        assertThat(done).hasSize(1);
+        assertThat(told).hasSize(1);
     }
 
     @Test

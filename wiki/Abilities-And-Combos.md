@@ -182,7 +182,8 @@ In a pack: `{"do": "shake", "target": "around", "range": 8, "effect": "Battleaxe
 ## Moves and frozen players
 
 A frozen player cannot use an ability that moves them, and pays nothing for trying. The grapple kits say so
-themselves. Say it for your own: `.movesUser(true)` on a scripted ability (pack: `"movesUser": true`), or override
+themselves. A frozen player grabs nothing with telekinesis, and a freeze lets go of their rope and of what they
+hold. Say it for your own: `.movesUser(true)` on a scripted ability (pack: `"movesUser": true`), or override
 `movesUser()` in an `Ability`. An ability that does not say so is used as any other, and HelixCore still moves no
 frozen player.
 
