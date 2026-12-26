@@ -41,6 +41,8 @@ class ScienceCoreGenesTest {
     private final Map<Class<?>, Object> offered = new HashMap<>();
     private Dose dose = ILL;
     private boolean online = true;
+    private boolean onHold;
+    private boolean holdUnread;
     private int rolls;
     private int closed;
     private final java.util.List<Runnable> onStop = new java.util.ArrayList<>();
@@ -71,12 +73,14 @@ class ScienceCoreGenesTest {
     private final GeneSickness genes = new GeneSickness(changes);
 
     private void start() {
-        RadiationApi radiation = fake(
-                RadiationApi.class,
-                (name, args) -> online
-                        ? Result.success(dose)
-                        : Result.failure(net.ofatech.sciencecore.domain.result.Error.notFound(
-                                "Radiation.NotOnline", net.ofatech.controlcore.domain.model.text.Text.of("away"))));
+        RadiationApi radiation = fake(RadiationApi.class, (name, args) -> {
+            boolean hold = name.equals("onHold");
+            if (!online || hold && holdUnread) {
+                return Result.failure(net.ofatech.sciencecore.domain.result.Error.notFound(
+                        "Radiation.NotOnline", net.ofatech.controlcore.domain.model.text.Text.of("away")));
+            }
+            return Result.success(hold ? (Object) onHold : dose);
+        });
         ScienceCoreEvents events = new ScienceCoreEvents() {
             @Override
             @SuppressWarnings("unchecked")
@@ -116,7 +120,7 @@ class ScienceCoreGenesTest {
 
     private void seconds(int count) {
         for (int i = 0; i < count; i++) {
-            genes.second(HERE, true);
+            genes.second(HERE);
         }
     }
 
@@ -137,15 +141,43 @@ class ScienceCoreGenesTest {
     }
 
     @Test
-    void theWaitStandsStillForAPlayerWhoCannotBeHurt() {
+    void theWaitStandsStillWhileTheSicknessIsOnHold() {
         start();
         warned(599);
+        onHold = true;
 
-        genes.second(HERE, false);
+        seconds(5);
 
         assertThat(rolls).isZero();
+        onHold = false;
         seconds(1);
         assertThat(rolls).isEqualTo(1);
+    }
+
+    @Test
+    void theWaitStandsStillOnHoldAlsoAfterTheSicknessHasEnded() {
+        start();
+        warned(590);
+        dose = Dose.NONE;
+        onHold = true;
+
+        seconds(20);
+
+        assertThat(filed.get(HERE).waited()).isEqualTo(590);
+        onHold = false;
+        seconds(10);
+        assertThat(rolls).isEqualTo(1);
+    }
+
+    @Test
+    void aSecondWhoseHoldCannotBeReadDoesNotCount() {
+        start();
+        warned(599);
+        holdUnread = true;
+
+        seconds(5);
+
+        assertThat(filed.get(HERE)).isEqualTo(new GeneExposure(true, 599, true, false, 0));
     }
 
     @Test

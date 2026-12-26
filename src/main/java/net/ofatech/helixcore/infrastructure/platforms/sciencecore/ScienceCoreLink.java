@@ -44,8 +44,12 @@ public final class ScienceCoreLink {
 
     private static void genes(LinkContext link, ScienceCoreApi science, GeneSickness genes) {
         genes.doses(player -> {
-            var dose = science.radiation().dose(net.ofatech.sciencecore.domain.model.PlayerId.of(player.value()));
-            return dose.isFailure() ? Optional.empty() : Optional.of(sickness(dose.value()));
+            var there = net.ofatech.sciencecore.domain.model.PlayerId.of(player.value());
+            var dose = science.radiation().dose(there);
+            var held = science.radiation().onHold(there);
+            return dose.isFailure() || held.isFailure()
+                    ? Optional.empty()
+                    : Optional.of(sickness(dose.value(), held.value()));
         });
         link.onStop(genes::noDoses);
         link.onStop(science.events()
@@ -67,9 +71,9 @@ public final class ScienceCoreLink {
                         : Optional.empty());
     }
 
-    private static GeneChanges.Sickness sickness(Dose dose) {
+    private static GeneChanges.Sickness sickness(Dose dose, boolean onHold) {
         return new GeneChanges.Sickness(
-                dose.quick(), dose.stage() != Stage.NONE, dose.stage() == Stage.ILLNESS, false, dose.treated());
+                dose.quick(), dose.stage() != Stage.NONE, dose.stage() == Stage.ILLNESS, onHold, dose.treated());
     }
 
     private static Optional<Double> factor(NeedsApi needs, PlayerId player, String kind) {

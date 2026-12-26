@@ -25,13 +25,8 @@ public final class GeneSickness {
         doses = NONE;
     }
 
-    public void second(PlayerId player, boolean canBeHurt) {
-        doses.apply(player)
-                .ifPresent(now -> changes.second(
-                        player,
-                        canBeHurt
-                                ? now
-                                : new GeneChanges.Sickness(now.quick(), now.sick(), now.ill(), true, now.treated())));
+    public void second(PlayerId player) {
+        doses.apply(player).ifPresent(now -> changes.second(player, now));
     }
 
     /** Medicine was taken. */

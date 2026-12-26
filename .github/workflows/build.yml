@@ -27,7 +27,7 @@ jobs:
             - uses: actions/checkout@v6
               with:
                   repository: OFA-Tech/ScienceCore-HytaleMod
-                  ref: 42984f45c98db6fdb2e0e89e270f7ed5e98c692a
+                  ref: 8e31070eb7a5e4fc6506d3a560ee87c290977eed
                   path: ScienceCore-HytaleMod
 
             - uses: actions/setup-java@v5
