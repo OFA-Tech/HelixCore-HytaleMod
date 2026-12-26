@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -68,6 +69,28 @@ public final class GeneticsService implements GeneticsApi {
         } else {
             this.arriving.remove(player);
         }
+    }
+
+    private volatile Supplier<Collection<PlayerId>> everyone = List::of;
+
+    /** @param everyone every player the server knows, for sires saved before they were listed */
+    public void everyone(Supplier<Collection<PlayerId>> everyone) {
+        this.everyone = everyone;
+    }
+
+    @Override
+    public Optional<PlayerId> sire(PlayerId player) {
+        // Not through of(): that would keep a player who is offline in memory.
+        GeneticState loaded = states.get(Guard.notNull(player, "player"));
+        return (loaded != null ? loaded : store.load(player)).sire().map(PlayerId::of);
+    }
+
+    @Override
+    public List<PlayerId> sired(PlayerId player) {
+        return store.sired(Guard.notNull(player, "player"), everyone).stream()
+                .filter(child -> sire(child).filter(player::equals).isPresent())
+                .sorted(java.util.Comparator.comparing(PlayerId::value))
+                .toList();
     }
 
     private volatile int mixing = 1;

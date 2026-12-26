@@ -92,6 +92,8 @@ class CharacterTabTest {
         };
     }
 
+    private java.util.function.Function<PlayerId, String> lineage = player -> "";
+
     private HubSession.Tab tab() {
         var needs = new NeedService(
                 TestTables.fresh(),
@@ -133,7 +135,7 @@ class CharacterTabTest {
                     case "species" -> Optional.of(new Species("demo:vampire", "Vampire", Set.of("vampire")));
                     default -> null;
                 });
-        return HubTabs.character(levels, choices, genetics, energies, standings, afflictions, needs, aging);
+        return HubTabs.character(levels, choices, genetics, energies, standings, afflictions, needs, aging, lineage);
     }
 
     @Test
@@ -173,5 +175,20 @@ class CharacterTabTest {
                 .extracting(HubSession.Card::action)
                 .containsExactly("");
         assertThat(tab.act(ana, "choose|demo:king")).isEqualTo("You have not unlocked King yet.");
+    }
+
+    @Test
+    void theLineageCardShowsOnlyWhenThereIsSomethingToSay() {
+        levels.load(ana);
+        assertThat(tab().page(ana).cards()).extracting(HubSession.Card::title).doesNotContain("Lineage");
+
+        lineage = player -> "Sired by Bo.";
+
+        assertThat(tab().page(ana).cards())
+                .filteredOn(card -> card.title().equals("Lineage"))
+                .extracting(HubSession.Card::toString)
+                .singleElement()
+                .asString()
+                .contains("Sired by Bo.");
     }
 }

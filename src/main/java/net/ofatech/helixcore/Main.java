@@ -616,8 +616,24 @@ public final class Main extends JavaPlugin {
                                 || powers.trait(PlayerId.of(uuid), HytaleTraitEffects.FLIGHT) > 0));
         HytaleFacts facts = new HytaleFacts();
         facts.kinds(kinds);
-        GeneticsService genetics =
-                new GeneticsService(tables, new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
+        GeneticsService genetics = new GeneticsService(
+                tables,
+                new JsonGeneticsStore(
+                        data,
+                        saved(saves, "lineage.json", SavedJson.FORMAT),
+                        getDataDirectory().resolve("lineage.json"),
+                        errors),
+                powers,
+                facts,
+                new SecureRandom(),
+                clock);
+        genetics.everyone(() -> controlCore.players().list(PlayersApi.Filter.ALL, "").stream()
+                .map(PlayersApi.Player::id)
+                .toList());
+        java.util.function.Supplier<java.util.Map<PlayerId, String>> playerNames =
+                () -> controlCore.players().list(PlayersApi.Filter.ALL, "").stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                PlayersApi.Player::id, PlayersApi.Player::name, (one, same) -> one));
         var geneSettings = new net.ofatech.helixcore.application.genetics.GeneChangeSettings(controlCore.settings());
         var geneChanges = new net.ofatech.helixcore.application.genetics.GeneChanges(
                 genetics,
@@ -1254,6 +1270,21 @@ public final class Main extends JavaPlugin {
         java.util.function.BiFunction<PlayerId, String, String> infoCard =
                 net.ofatech.helixcore.application.hud.InfoCard.of(
                         HytalePlayers::byName, genetics, levels, groups, standings, standings::registered);
+        command(
+                "hx-lineage",
+                "Tells who sired you and whom you sired",
+                null,
+                java.util.List.of(),
+                (player, args) -> lineage(player, player, genetics, playerNames));
+        command(
+                "hx-lineage-of",
+                "Tells who sired a player and whom they sired",
+                HelixCommands.ADMIN,
+                java.util.List.of("player"),
+                (admin, args) -> {
+                    PlayerId whose = byNameOrId(args.get(0));
+                    return whose == null ? nobody(admin, args.get(0)) : lineage(admin, whose, genetics, playerNames);
+                });
         command(
                 "hx-info",
                 "Tells what a player online is: race, level, group and standings",
@@ -3214,7 +3245,16 @@ public final class Main extends JavaPlugin {
                             admin -> controlCore.permissions().has(admin, ENCOUNTERS);
                     java.util.List<HubSession.Tab> tabs = new java.util.ArrayList<>(java.util.List.of(
                             HubTabs.character(
-                                    levels, choices, genetics, energies, standings, afflictions, needs, aging),
+                                    levels,
+                                    choices,
+                                    genetics,
+                                    energies,
+                                    standings,
+                                    afflictions,
+                                    needs,
+                                    aging,
+                                    viewer -> net.ofatech.helixcore.application.genetics.LineageText.of(
+                                            viewer, viewer, genetics, playerNames, 8)),
                             HubTabs.skills(
                                     progress,
                                     id -> abilities
@@ -4145,6 +4185,18 @@ public final class Main extends JavaPlugin {
             java.util.List<String> arguments,
             java.util.function.BiFunction<PlayerId, java.util.List<String>, String> handler) {
         register(new HxCommand(name, description, permission, arguments, irreversible.guard(name, handler)::apply));
+    }
+
+    private static String lineage(
+            PlayerId reader,
+            PlayerId whose,
+            GeneticsService genetics,
+            java.util.function.Supplier<java.util.Map<PlayerId, String>> names) {
+        String line = net.ofatech.helixcore.application.genetics.LineageText.of(
+                reader, whose, genetics, names, Integer.MAX_VALUE);
+        return line.isEmpty()
+                ? Refusals.said(reader, Text.key("helixcore.lineage.none", "No sire, and no one sired."))
+                : line;
     }
 
     private static PlayerId byNameOrId(String player) {

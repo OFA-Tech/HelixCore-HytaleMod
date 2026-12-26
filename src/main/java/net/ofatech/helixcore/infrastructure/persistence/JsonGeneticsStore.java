@@ -2,12 +2,20 @@ package net.ofatech.helixcore.infrastructure.persistence;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
+import com.google.gson.reflect.TypeToken;
+import java.nio.file.Path;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
@@ -21,9 +29,69 @@ public final class JsonGeneticsStore implements GeneticsStore {
     private static final Gson GSON = new Gson();
 
     private final PlayerValues data;
+    private final Save index;
+    private final Path file;
+    private final BiConsumer<String, Throwable> errors;
+    // Who was sired by whom, so that offline players are found without reading everyone each time.
+    private final Map<UUID, Set<UUID>> sired = new HashMap<>();
+    private boolean scanned;
 
+    /** Without a lineage file: whom a player sired is only known until the server stops. */
     public JsonGeneticsStore(PlayerValues data) {
+        this(data, null, null, (what, error) -> {});
+    }
+
+    public JsonGeneticsStore(PlayerValues data, Save index, Path file, BiConsumer<String, Throwable> errors) {
         this.data = data;
+        this.index = index;
+        this.file = file;
+        this.errors = errors;
+        if (index != null) {
+            SavedJson.dropEmpty(file, errors);
+            index.read().ifPresent(this::readIndex);
+        }
+    }
+
+    private record Index(boolean scanned, Map<UUID, Set<UUID>> sired) {}
+
+    private void readIndex(String json) {
+        try {
+            Index saved = GSON.fromJson(json, new TypeToken<Index>() {});
+            saved.sired().forEach((sire, children) -> sired.put(sire, new HashSet<>(children)));
+            scanned = saved.scanned();
+        } catch (JsonParseException | NullPointerException e) {
+            // It only repeats what the players' own values say, so it is built again.
+            errors.accept("Could not read " + file, e);
+        }
+    }
+
+    private void writeIndex() {
+        if (index != null) {
+            SavedJson.write(index, GSON.toJson(new Index(scanned, sired)), "who sired whom", file, errors);
+        }
+    }
+
+    private synchronized void note(PlayerId child, Optional<UUID> sire) {
+        if (sire.isPresent()
+                && sired.computeIfAbsent(sire.get(), id -> new HashSet<>()).add(child.value())) {
+            writeIndex();
+        }
+    }
+
+    @Override
+    public synchronized Set<PlayerId> sired(PlayerId sire, Supplier<Collection<PlayerId>> everyone) {
+        if (!scanned) {
+            Collection<PlayerId> players = everyone.get();
+            players.forEach(this::load);
+            // An empty list means the players are not known yet, so it is asked again.
+            if (!players.isEmpty()) {
+                scanned = true;
+                writeIndex();
+            }
+        }
+        return sired.getOrDefault(sire.value(), Set.of()).stream()
+                .map(PlayerId::of)
+                .collect(Collectors.toSet());
     }
 
     /** {@code genome} holds the two allele ids of each gene; {@code sire} and {@code race} may be absent. */
@@ -53,13 +121,15 @@ public final class JsonGeneticsStore implements GeneticsStore {
                         .forEach((gene, alleles) ->
                                 originals.put(gene, new Genome.Pair(alleles.get(0), alleles.get(1))));
             }
-            return new GeneticState(
+            GeneticState state = new GeneticState(
                     new Genome(pairs),
                     expression,
                     Set.copyOf(saved.revealed()),
                     Optional.ofNullable(saved.sire()).map(UUID::fromString),
                     Optional.ofNullable(saved.race()),
                     originals);
+            note(player, state.sire());
+            return state;
         } catch (JsonParseException | NullPointerException | IllegalArgumentException | IndexOutOfBoundsException e) {
             // Keep what could not be read, so the next save does not destroy it.
             data.keepBroken(player, KEY, json.get());
@@ -85,5 +155,6 @@ public final class JsonGeneticsStore implements GeneticsStore {
                         state.sire().map(UUID::toString).orElse(null),
                         state.race().orElse(null),
                         originals.isEmpty() ? null : originals)));
+        note(player, state.sire());
     }
 }

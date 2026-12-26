@@ -4,6 +4,8 @@
 
 ### Added
 
+- `/hx-lineage` and a card on the Character tab show who sired you and whom you sired. Admins see anyone's with
+  `/hx-lineage-of`. The API has `sire` and `sired`.
 - A one-holder power can now allow several holders at once: `holders` in a data pack or in the API. One is still the
   default. Lowering the number takes it from nobody. After going back to an older HelixCore, only one holder is kept.
 - An item an ability or shop gives to a player with a full bag now drops at their feet instead of vanishing.

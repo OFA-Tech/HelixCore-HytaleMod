@@ -188,6 +188,22 @@ public interface GeneticsApi {
     GeneticState of(PlayerId player);
 
     /**
+     * Works for a player who is offline. It asks no right: the calling mod decides who may see it.
+     *
+     * @param player the player
+     * @return who last passed genes to this player, even if nothing else is known of them any more
+     */
+    Optional<PlayerId> sire(PlayerId player);
+
+    /**
+     * Works for players who are offline. It asks no right: the calling mod decides who may see it.
+     *
+     * @param player the player
+     * @return everyone whose sire this player is, in no order that means anything
+     */
+    List<PlayerId> sired(PlayerId player);
+
+    /**
      * @param player the player
      * @param geneId the gene's id
      * @return the gene's state right now, including a temporary one; empty if the character does not carry it or

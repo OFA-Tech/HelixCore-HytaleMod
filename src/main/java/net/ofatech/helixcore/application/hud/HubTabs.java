@@ -164,6 +164,20 @@ public final class HubTabs {
             net.ofatech.helixcore.application.need.AfflictionService afflictions,
             net.ofatech.helixcore.application.need.NeedService needs,
             net.ofatech.helixcore.application.need.AgingService aging) {
+        return character(levels, choices, genetics, energies, standings, afflictions, needs, aging, player -> "");
+    }
+
+    /** @param lineage what the lineage card says for a player; empty for no card */
+    public static Tab character(
+            LevelService levels,
+            ChoiceService choices,
+            GeneticsApi genetics,
+            EnergyService energies,
+            StandingService standings,
+            net.ofatech.helixcore.application.need.AfflictionService afflictions,
+            net.ofatech.helixcore.application.need.NeedService needs,
+            net.ofatech.helixcore.application.need.AgingService aging,
+            java.util.function.Function<PlayerId, String> lineage) {
         return new Simple(
                 "character",
                 Text.key("helixcore.hub.tab_character", "Character"),
@@ -222,6 +236,16 @@ public final class HubTabs {
                                     say(player, Text.key("helixcore.hub.suffer", "You suffer from this.")),
                                     Mark.LIVE,
                                     stage)));
+                    String line = lineage.apply(player);
+                    if (!line.isEmpty()) {
+                        cards.add(Card.show(
+                                Suit.VIOLET,
+                                say(player, Text.key("helixcore.hub.lineage", "Lineage")),
+                                "",
+                                line,
+                                Mark.PLAIN,
+                                ""));
+                    }
                     for (Standing standing : standings.registered()) {
                         double value = standings.of(player, standing.id());
                         cards.add(Card.show(

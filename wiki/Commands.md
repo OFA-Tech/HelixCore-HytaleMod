@@ -57,6 +57,8 @@ lists and text fields. Commands stay for the console.
 
 | Command | What it does |
 |---|---|
+| `/hx-lineage` | Tells who sired you and whom you sired |
+| `/hx-lineage-of <player>` | Admins: the same for any player; give the player id of someone offline |
 | `/hx-uniques` | Lists the one-holder powers and who holds each |
 
 ### The server's flags
