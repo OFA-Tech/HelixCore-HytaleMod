@@ -169,7 +169,7 @@ class GeneticsServiceTest {
                 "Tamed",
                 Set.of("vampire", "werewolf"),
                 List.of(new AbilityGrant("demo:heel")),
-                List.of("demo:bite"),
+                List.of("demo:bite", "vampire"),
                 Map.of("demo:strength", 0.5)));
         genetics.register(
                 "demo",
@@ -190,7 +190,8 @@ class GeneticsServiceTest {
                 .contains(new AbilityGrant("demo:bite"), new TraitBonus("demo:strength", 4));
         var tamed = genetics.gifts("demo:night", Map.of("demo:moon", "howl"));
         assertThat(tamed.gives())
-                .contains(new AbilityGrant("demo:heel"), new TraitBonus("demo:strength", 4))
+                .as("a species tag is never taken away, as in play")
+                .contains(new SpeciesTag("vampire"), new AbilityGrant("demo:heel"), new TraitBonus("demo:strength", 4))
                 .doesNotContain(new AbilityGrant("demo:bite"));
         assertThat(tamed.scales()).containsEntry("demo:strength", 0.5);
     }
