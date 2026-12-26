@@ -247,6 +247,13 @@ All of this is built and none of it has been seen in a game.
 | 1 | With points in an attribute, as admin run `/hx-attribute-max <attribute>`, then `/hx-attribute-max <attribute> --trait=<one listed> --value=<a much bigger number>` (also try it from the Actions tab) | The first lists each trait and its value at the maximum; the second takes effect at once on everyone in the game, in proportion to their points |
 | 2 | Restart the server, join, then run it with `--value=default` | The set value survived the restart; `default` goes back to the pack's |
 
+## Areas
+
+| # | Do | Expect |
+|---|----|--------|
+| 1 | As admin run `/hx-area den 10 20` in the main world, then spawn a creature of a registered role there | The creature's level is between 10 and 20, even when its role allows a different range |
+| 2 | Run `/hx-area-remove den`, restart the server, then spawn the same kind of creature in the world again | The admin's range is gone; a pack's range, if there is one, applies, and otherwise the role's own range |
+
 ## Quests and offers with a condition
 
 | # | Do | Expect |

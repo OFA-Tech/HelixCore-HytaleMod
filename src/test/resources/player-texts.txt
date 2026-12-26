@@ -1,4 +1,4 @@
-Main.java 194
+Main.java 196
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityService.java 8
@@ -69,6 +69,7 @@ domain/model/combo/Combo.java 2
 domain/model/combo/ComboStep.java 2
 domain/model/contract/Contract.java 16
 domain/model/contract/SavedContracts.java 3
+domain/model/creature/Area.java 2
 domain/model/creature/Creature.java 3
 domain/model/creature/CreatureMemory.java 5
 domain/model/genetics/Gene.java 4

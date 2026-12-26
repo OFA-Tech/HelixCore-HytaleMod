@@ -13,6 +13,8 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-adopt <owner>` | All groups | Look around, then Adopt (twice) | admin right | had |
 | `/hx-absent-creatures` | All groups | creature cards of absent players | admin right | built |
 | `/hx-absent-release <owner> <name>` | All groups | Release (absent player's creature) | admin right | built |
+| `/hx-area <world> <lowest> <highest>` | Actions > Area | Choose "Area", fill in, Run | admin right | built |
+| `/hx-area-remove <world>` | Actions > Area | Choose "Area remove", fill in, Run | admin right | built |
 | `/hx-adopted` | All groups | creature name cards | admin right | had |
 | `/hx-adopted-give <name> <to>` | Actions > Adopted | Choose "Adopted give", fill in, Run | admin right | built |
 | `/hx-adopted-release <name>` | All groups | Release (ownerless creature) | admin right | had |

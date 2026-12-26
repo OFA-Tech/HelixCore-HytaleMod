@@ -33,6 +33,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.AfflictionsApi;
+import net.ofatech.helixcore.api.AreasApi;
 import net.ofatech.helixcore.api.ChoicesApi;
 import net.ofatech.helixcore.api.ContractsApi;
 import net.ofatech.helixcore.api.CreaturesApi;
@@ -74,6 +75,7 @@ import net.ofatech.helixcore.application.contract.ContractSettings;
 import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.contract.CreatureDeeds;
 import net.ofatech.helixcore.application.contract.ItemTransfers;
+import net.ofatech.helixcore.application.creature.AreaService;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.creature.EncounterCommands;
@@ -450,6 +452,50 @@ public final class Main extends JavaPlugin {
                 });
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
+        // The level range of a world: packs give one while they load, an admin sets or removes one with a command.
+        AreaService areas = new AreaService(saved(saves, "areas.json", SavedJson.FORMAT), errors);
+        command(
+                "hx-area",
+                "Sets the level range of a world",
+                HelixCommands.ADMIN,
+                java.util.List.of("world", "lowest", "highest"),
+                (player, args) -> {
+                    int lowest;
+                    int highest;
+                    try {
+                        lowest = Integer.parseInt(args.get(1));
+                        highest = Integer.parseInt(args.get(2));
+                    } catch (NumberFormatException e) {
+                        return Refusals.said(
+                                player,
+                                Text.key("helixcore.command.amount_whole", "The amount must be a whole number."));
+                    }
+                    var done = areas.setArea(args.get(0), lowest, highest);
+                    return done.isSuccess()
+                            ? Refusals.said(
+                                    player,
+                                    Text.key(
+                                                    "helixcore.command.area_set",
+                                                    "The level range of {world} is now {lowest} to {highest}.")
+                                            .with("world", args.get(0), "lowest", lowest, "highest", highest))
+                            : Refusals.said(player, done.error());
+                });
+        command(
+                "hx-area-remove",
+                "Removes the admin's level range of a world",
+                HelixCommands.ADMIN,
+                java.util.List.of("world"),
+                (player, args) -> {
+                    var done = areas.removeArea(args.get(0));
+                    return done.isSuccess()
+                            ? Refusals.said(
+                                    player,
+                                    Text.key(
+                                                    "helixcore.command.area_removed",
+                                                    "{world} has no level range again; a pack's one, if there is one, applies.")
+                                            .with("world", args.get(0)))
+                            : Refusals.said(player, done.error());
+                });
         data.onUnread((player, what) -> {
             getLogger().at(Level.WARNING).log("Player " + player.value() + ": " + what);
             NoticeService shown = noticesLater.get();
@@ -1267,13 +1313,19 @@ public final class Main extends JavaPlugin {
                     energyStore.forget(holder);
                 });
         creaturesLater.set(creatures);
+        creatures.areas(areas::area);
         actors.bind(
                 creatures::known,
                 (id, role, level, memory) -> {
                     // A record that already keeps them is the truth; otherwise it takes what its body has.
                     Individual.Lived kept = recordsLater.get().lived(id);
                     var remembered = kept == null ? memory : kept.memory();
-                    int given = creatures.appeared(PlayerId.of(id), role, kept == null ? level : kept.level());
+                    String world = null;
+                    var entity = actors.ref(id);
+                    if (entity != null && entity.isValid()) {
+                        world = entity.getStore().getExternalData().getWorld().getName();
+                    }
+                    int given = creatures.appeared(PlayerId.of(id), role, kept == null ? level : kept.level(), world);
                     recordsLater.get().lives(id, new Individual.Lived(given, remembered));
                     creatures
                             .memory(role)
@@ -3788,6 +3840,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public AreasApi areas() {
+                return areas;
+            }
+
+            @Override
             public ChoicesApi choices() {
                 return choices;
             }
@@ -3928,6 +3985,7 @@ public final class Main extends JavaPlugin {
             }
         };
         JsonPacks packs = new JsonPacks(api);
+        packs.areas(areas::packArea);
         packs.scrolls(abilities::scroll);
         packs.raceResets(genetics::raceResetItem);
         packs.discoveries(discovery -> discoveriesLater.get().register(discovery));

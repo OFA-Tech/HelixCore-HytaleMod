@@ -1,0 +1,37 @@
+package net.ofatech.helixcore.api;
+
+import java.util.Optional;
+import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.creature.Area;
+
+/**
+ * The level range of a whole world. Get it with {@link HelixCoreApi#areas()}.
+ */
+public interface AreasApi {
+
+    /**
+     * @param world a world's name
+     * @return the area of that world: the admin's, if one is set, otherwise the pack's, or empty
+     */
+    Optional<Area> area(String world);
+
+    /**
+     * Sets the level range of a world, as an admin does. The admin's area wins over a pack's; removing it brings
+     * the pack's back. Kept in a file of HelixCore's, so it survives a restart.
+     *
+     * @param world a world's name
+     * @param lowest the lowest level; 1 or more
+     * @param highest the highest level; not below the lowest
+     * @return {@code Areas.BadLowest} when the lowest is below 1, {@code Areas.LowestAboveHighest} when it is above
+     *     the highest, {@code Areas.NotSaved} when it could not be kept
+     */
+    Result<Void> setArea(String world, int lowest, int highest);
+
+    /**
+     * Removes the admin's area of a world, so a pack's one, if there is one, applies again.
+     *
+     * @param world a world's name
+     * @return {@code Areas.NotSaved} when it could not be kept
+     */
+    Result<Void> removeArea(String world);
+}

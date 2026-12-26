@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Random;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.creature.Area;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 import org.junit.jupiter.api.Test;
@@ -36,7 +38,7 @@ class CreatureLevelTest {
     }
 
     private int appear(String role, int saved) {
-        int level = creatures.appeared(WOLF, role, saved);
+        int level = creatures.appeared(WOLF, role, saved, "default");
         assertThat(creatures.level(WOLF)).hasValue(level);
         creatures.left(WOLF);
         return level;
@@ -71,7 +73,31 @@ class CreatureLevelTest {
 
     @Test
     void aRoleThatIsNoCreatureKeepsWhatWasSaved() {
-        assertThat(creatures.appeared(WOLF, "Sheep", 12)).isEqualTo(12);
+        assertThat(creatures.appeared(WOLF, "Sheep", 12, "default")).isEqualTo(12);
         assertThat(creatures.level(WOLF)).isEmpty();
+    }
+
+    @Test
+    void aCreatureSpawnsInsideAnAreaLevelRange() {
+        creatures.register(new Creature("Wolf", 1, 10, List.of(), List.of(), List.of()));
+        creatures.areas(world -> world.equals("den") ? Optional.of(new Area("den", 50, 60)) : Optional.empty());
+
+        assertThat(creatures.appeared(WOLF, "Wolf", 0, "den")).isBetween(50, 60);
+    }
+
+    @Test
+    void aWorldWithoutAnAreaKeepsTheRoleRange() {
+        creatures.register(new Creature("Wolf", 1, 10, List.of(), List.of(), List.of()));
+        creatures.areas(world -> Optional.empty());
+
+        assertThat(creatures.appeared(WOLF, "Wolf", 0, "den")).isBetween(1, 10);
+    }
+
+    @Test
+    void aCreatureThatAlreadyHasALevelKeepsItInAnArea() {
+        creatures.register(new Creature("Wolf", 1, 10, List.of(), List.of(), List.of()));
+        creatures.areas(world -> world.equals("den") ? Optional.of(new Area("den", 50, 60)) : Optional.empty());
+
+        assertThat(creatures.appeared(WOLF, "Wolf", 7, "den")).isEqualTo(7);
     }
 }

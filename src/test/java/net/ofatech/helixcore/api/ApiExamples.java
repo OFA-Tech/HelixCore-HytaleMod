@@ -413,6 +413,15 @@ final class ApiExamples {
         // end
     }
 
+    static void areas(HelixCoreApi api) {
+        // example: areas
+        var areas = api.areas();
+        var range = areas.area("world");
+        areas.setArea("world", 1, 20);
+        areas.removeArea("world");
+        // end
+    }
+
     static void contractsExample(HelixCoreApi api, PlayerId player) {
         String groupId = "a";
         String otherGroupId = "b";

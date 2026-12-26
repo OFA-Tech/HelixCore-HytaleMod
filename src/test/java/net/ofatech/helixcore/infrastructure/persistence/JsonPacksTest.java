@@ -175,6 +175,20 @@ class JsonPacksTest {
     }
 
     @Test
+    void aPackGivesAWorldALevelRange() {
+        var given = new java.util.ArrayList<net.ofatech.helixcore.domain.model.creature.Area>();
+        packs.areas(given::add);
+
+        assertThat(packs.load("areas.json", "{\"areas\": [{\"world\": \"den\", \"lowest\": 50, \"highest\": 60}]}"))
+                .isEmpty();
+        assertThat(packs.load("bad.json", "{\"areas\": [{\"world\": \"den\", \"lowest\": 60, \"highest\": 50}]}"))
+                .singleElement()
+                .asString()
+                .contains("den");
+        assertThat(given).containsExactly(new net.ofatech.helixcore.domain.model.creature.Area("den", 50, 60));
+    }
+
+    @Test
     void aPackTargetsTheCreaturesAroundAndAnUnknownTargetIsReported() {
         assertThat(packs.load("creatures.json", """
                 {"reactions": [{"when": "demo:go", "do": [

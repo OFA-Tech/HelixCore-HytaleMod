@@ -19,6 +19,7 @@ import net.ofatech.helixcore.api.CreaturesApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.domain.model.creature.Area;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.Creature.Tactic;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
@@ -37,6 +38,7 @@ public final class CreatureService implements CreaturesApi {
     private final Entries<Creature> creatures;
     private final Map<PlayerId, Actor> actors = new ConcurrentHashMap<>();
     private volatile Function<PlayerId, OptionalInt> ownLevels = actor -> OptionalInt.empty();
+    private volatile Function<String, Optional<Area>> areas = world -> Optional.empty();
 
     /** One NPC in the world: what it is, its level, and when each of its tactics may be used again. */
     private static final class Actor {
@@ -82,6 +84,13 @@ public final class CreatureService implements CreaturesApi {
         ownLevels = Guard.notNull(levels, "levels");
     }
 
+    /**
+     * @param areas the level range of a world, or empty; the area a creature spawns in decides its range
+     */
+    public void areas(Function<String, Optional<Area>> areas) {
+        this.areas = Guard.notNull(areas, "areas");
+    }
+
     @Override
     public Subscription register(String modId, int priority, Creature creature) {
         return creatures.put(
@@ -115,16 +124,21 @@ public final class CreatureService implements CreaturesApi {
      * An NPC of a registered role entered the world: it gets its level and what its creature gives.
      *
      * @param saved the level it had before; 0 for one that never had any
+     * @param world the world it spawns in; empty when it is not in one
      * @return the level it has now, to be saved with it
      */
-    public int appeared(PlayerId actor, String role, int saved) {
+    public int appeared(PlayerId actor, String role, int saved, String world) {
         Creature creature = creatures.get(role);
         if (creature == null) {
             return saved;
         }
-        int usual = saved > 0
-                ? Math.clamp(saved, creature.minLevel(), creature.maxLevel())
-                : creature.minLevel() + random.nextInt(creature.maxLevel() - creature.minLevel() + 1);
+        Optional<Area> area = areas.apply(world);
+        int lowest = area.map(Area::lowest).orElse(creature.minLevel());
+        int highest = area.map(Area::highest).orElse(creature.maxLevel());
+        // In an area a creature that already has a level keeps it: an area never changes existing creatures.
+        int usual = saved <= 0
+                ? lowest + random.nextInt(highest - lowest + 1)
+                : area.isPresent() ? saved : Math.clamp(saved, lowest, highest);
         int level = ownLevels.apply(actor).orElse(usual);
         actors.put(actor, new Actor(creature, level));
         powers.set(actor, SOURCE, creature.at(level));

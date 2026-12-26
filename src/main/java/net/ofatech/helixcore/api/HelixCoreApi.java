@@ -80,6 +80,11 @@ public interface HelixCoreApi {
      */
     CreaturesApi creatures();
 
+    /**
+     * @return the level range of a whole world
+     */
+    AreasApi areas();
+
     /** What creatures remember about players. */
     MemoryApi memory();
 

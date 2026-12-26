@@ -41,6 +41,7 @@ import net.ofatech.helixcore.domain.model.action.Reaction;
 import net.ofatech.helixcore.domain.model.action.Rite;
 import net.ofatech.helixcore.domain.model.combo.Combo;
 import net.ofatech.helixcore.domain.model.combo.ComboStep;
+import net.ofatech.helixcore.domain.model.creature.Area;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
@@ -109,6 +110,14 @@ public final class JsonPacks implements PacksApi {
     private volatile java.util.function.Consumer<Discovery> discoveries = discovery -> {};
     private volatile java.util.function.Consumer<net.ofatech.helixcore.domain.model.world.Calendar> calendars =
             calendar -> {};
+    private volatile java.util.function.Consumer<Area> areas = area -> {};
+
+    /**
+     * @param areas takes an area a pack gives a world; the last pack to name a world wins
+     */
+    public void areas(java.util.function.Consumer<Area> areas) {
+        this.areas = areas;
+    }
 
     /**
      * @param calendars takes the server's calendar; the last pack that has one decides
@@ -486,6 +495,10 @@ public final class JsonPacks implements PacksApi {
                                             ? Optional.of(memory(o.getAsJsonObject("memory")))
                                             : Optional.empty()));
             rival.ifPresent(kind -> api.rivals().register(PACKS, 0, text(o, "role"), kind));
+        });
+        each(pack, "areas", name, problems, o -> {
+            int lowest = (int) number(o, "lowest", 1);
+            areas.accept(new Area(text(o, "world"), lowest, (int) number(o, "highest", lowest)));
         });
         each(
                 pack,

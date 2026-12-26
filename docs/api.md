@@ -178,6 +178,21 @@ An admin can set what an attribute gives with every point in it, without editing
 `levels().setMaximum(attributeId, traitId, bonus)`, `clearMaximum` and `maximums(attributeId)`. The value wins over
 every registration and is kept in `attribute-maximums.json`.
 
+## Areas (`api.areas()`)
+
+A whole world has a lowest and highest level; a creature of a role HelixCore knows that spawns there is leveled
+inside it instead of inside its role's own range. A world with no area behaves as before.
+
+```java
+var areas = api.areas();
+var range = areas.area("world");
+areas.setArea("world", 1, 20);
+areas.removeArea("world");
+```
+
+An admin sets or removes the range with `/hx-area` and `/hx-area-remove`. The admin's area wins over a pack's;
+removing it brings the pack's back. Admin areas are kept in `areas.json`.
+
 ## Classes, jobs and titles (`api.choices()`)
 
 A `Choice` is one option of a group a player holds one of at a time. `open` options can be chosen by anyone;

@@ -143,6 +143,11 @@
 - Reactions: things that happen on a signal, such as a quest reward or a death penalty.
 - Data packs: abilities, races and the rest written as JSON files, without Java.
 
+- A whole world can have a level range: a content pack sets it in `HelixCore/packs/*.json` under `areas`, and an admin
+  sets or removes it with `/hx-area <world> <lowest> <highest>` and `/hx-area-remove <world>`. A creature of a role
+  HelixCore knows that spawns in a world with an area is leveled inside it instead of inside its role's own range.
+  An admin's area wins over a pack's; removing it brings the pack's back. Admin areas survive a restart.
+
 ### Fixed
 
 - Speed traits and an admin's speed or jump setting no longer overwrite each other: ControlCore writes both, and
