@@ -309,6 +309,48 @@ quest's id or its name.
 var tracked = api.tracking().track(player, "demo:hunt");
 ```
 
+## Who may call what
+
+**No API call checks a server right.** A command checks the right before it runs; a call does the work for whoever
+your mod passes in. Your mod decides who may make it. What a call does check are the rules of the thing itself, such
+as a group's permissions for the acting player. Calls also do not ask twice, as some commands do.
+
+`admin` below is `ofatech.helixcore.admin`, `rivals` is `ofatech.helixcore.rivals` and `encounters` is
+`ofatech.helixcore.encounters`. Commands not listed need no right.
+
+| Command (`/hx-`) | Right | Call |
+|---|---|---|
+| `grant`, `revoke`, `use` | admin | `abilities()` `grant`, `revoke`, `use` |
+| `race`, `gene-express`, `gene-reveal`, `gene-mutate`, `transmit`, `heir`, `gene-restore` | admin | `genetics()` |
+| `trait` | admin | `powers().set` |
+| `points`, `reveal`, `respec` | admin | `progress()` |
+| `xp` | admin | `levels().addXp` |
+| `unlock`, `choice-clear` | admin | `choices()` |
+| `form` | admin | `forms()` `enter`, `leave` |
+| `age-add`, `bond-age` | admin | `aging().add`, `bonds().age` |
+| `flag` | admin | `flags().set` |
+| `standing`, `energy` | admin | `standings().add`, `energies().add` |
+| `afflict`, `cure` | admin | `afflictions()` |
+| `weapon-xp` | admin | `weapons().grow` |
+| `refresh` | admin | `abilities().refresh` |
+| `theme` | admin | `theme`, which only sets the fallback for HelixCore's own pages |
+| `creatures-forget` | admin | `memory().forget` |
+| `bestiary-grant`, `bestiary-reset` | admin | `bestiary()` `mark`, `reset` |
+| `fit`, `summon-give` | admin | `items().fit`, `summons().give` |
+| `unique-claim`, `unique-release` | admin | `uniques()` |
+| `home-beds`, `discover` | admin | `homes().rules`, `travel().discover` |
+| `group-main-for`, `wars`, `war-end` | admin | `groups()` `mainByAdmin`, `wars`, `endWarByAdmin` |
+| `faction-end` | admin | `factions().end` |
+| `contracts-all`, `contract-end`, `item-moves`, `item-settle` | admin | `contracts()` `all`, `cancelByAdmin`, `unfinishedMoves`, `settle` |
+| `adopt`, `adopted`, `adopted-give`, `adopted-revive`, `adopted-release`, `summon-name-reset` | admin | `individuals()` `adopt`, `all`, `give`, `revive`, `releaseUnowned`, `resetName` |
+| `absent-creatures`, `absent-release` | admin | `individuals()` `all`, `release` with the owner. `release` keeps to the kind's `ownerMayRelease`; the command does not |
+| `tribe-found`, `tribe-list`, `tribe-stop`, `tribe-start`, `tribe-remove`, `tribe-rank` | admin | `tribes()` |
+| `rivals`, `rival-send`, `rival-end`, `rivals-forget` | rivals | `rivals()` |
+| `encounters`, `encounter-start`, `encounter-stop` | encounters | `encounters()` |
+
+Two rights sit below the commands and hold however the power is reached: `ofatech.helixcore.construct` to place a
+construct's blocks, and `ofatech.helixcore.flight.break` for a flight that breaks blocks.
+
 ## What an admin command can do
 
 Experience for a weapon (`/hx-weapon-xp`), the held scroll (`/hx-read`), ending cooldowns and daily limits
