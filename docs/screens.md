@@ -158,6 +158,11 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-trait <trait> <value>` | Actions > Trait | Choose "Trait", fill in, Run | admin right | built |
 | `/hx-transmit <player> <gene>` | Actions > Transmit | Choose "Transmit", fill in, Run | admin right | built |
 | `/hx-travel <place>` | Travel | Go |  | had |
+| `/hx-tribe-list` | Actions > Tribe list | Choose "Tribe list", Run | admin right | built |
+| `/hx-tribe-rank <camp> <member> <rank>` | Actions > Tribe rank | Choose "Tribe rank", fill in, Run | admin right | built |
+| `/hx-tribe-remove <number>` | Actions > Tribe remove | Choose "Tribe remove", fill in, Run twice | admin right | built |
+| `/hx-tribe-start <number>` | Actions > Tribe start | Choose "Tribe start", fill in, Run | admin right | built |
+| `/hx-tribe-stop <number>` | Actions > Tribe stop | Choose "Tribe stop", fill in, Run | admin right | built |
 | `/hx-unequip <slot> <number>` | Actions > Unequip | Choose "Unequip", fill in, Run |  | built |
 | `/hx-unique-claim <power>` | Actions > Unique | Choose "Unique claim", fill in, Run | admin right | built |
 | `/hx-unique-release <power>` | Actions > Unique | Choose "Unique release", fill in, Run | admin right | built |

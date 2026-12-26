@@ -288,6 +288,11 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-adopted-release <name>` | Releases one that nobody owns. Use it twice within 30 seconds |
 | `/hx-adopted-give <name> <to>` | Gives a creature no player owns (nobody's or a group's) to a player, a group or `nobody`, without an accept. Use it twice within 30 seconds. A name that means more than one is refused and listed with ids; `<to>` takes an id |
 | `/hx-fit <slot>` | Lets the item in your hand go in a kind of accessory slot, until the server restarts |
+| `/hx-tribe-list` | Lists every tribe camp and its members with numbers |
+| `/hx-tribe-stop <number>` | Stops the camp with that number. A tree already being felled is still finished and replanted |
+| `/hx-tribe-start <number>` | Lets a stopped camp go on |
+| `/hx-tribe-remove <number>` | Removes a camp for good, with its members and store. Its huts stay. Use it twice within 30 seconds |
+| `/hx-tribe-rank <camp> <member> <rank>` | Sets a member's rank: `worker`, `warrior`, `elder` or `chief`. A new chief moves the old one down |
 
 ## Keys
 

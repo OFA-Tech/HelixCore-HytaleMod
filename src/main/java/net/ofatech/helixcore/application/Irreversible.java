@@ -95,6 +95,13 @@ public final class Irreversible {
                             Text.key("helixcore.sure.rivals_forget", "Every rival of {name} is gone for good."),
                             List.of("name"))),
             Map.entry(
+                    "hx-tribe-remove",
+                    new Stakes(
+                            Text.key(
+                                    "helixcore.sure.tribe_remove",
+                                    "Camp {name} is removed for good with its members and store. Its huts stay."),
+                            List.of("name"))),
+            Map.entry(
                     "hx-creatures-forget",
                     new Stakes(
                             Text.key("helixcore.sure.creatures_forget", "Every creature forgets {name} for good."),

@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -124,6 +125,18 @@ public final class CampDriver {
             }
         }
         next.put(world, here.isEmpty() ? 0 : at % here.size());
+    }
+
+    /**
+     * An admin's change to one camp, never between a turn's read and its save.
+     *
+     * @return what the change returned; empty if there is no such camp, or it is not founded yet
+     */
+    public synchronized <T> Optional<T> change(UUID id, Function<Camp, T> change) {
+        return camps.load().stream()
+                .filter(camp -> camp.id().equals(id) && camp.state() != Camp.State.FOUNDING)
+                .findFirst()
+                .map(change);
     }
 
     /**

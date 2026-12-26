@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
@@ -765,5 +766,64 @@ class CampDriverTest {
             Hut.spots(each.centre(), 0, design)
                     .forEach(spot -> assertThat(blocks).containsEntry(spot, WALL));
         }
+    }
+
+    private static final PlayerId ADMIN = PlayerId.of(new UUID(9, 9));
+
+    private CampCommands commands() {
+        return new CampCommands(driver, new CampAdmin(store, settlers, lumber, builder), store, Ranks.standard());
+    }
+
+    @Test
+    void anAdminListsCampsWithNumberedMembers() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+
+        assertThat(commands.list(ADMIN)).isEqualTo("1. Camp at 0, 64, 0 in default: running. 1 Chief, 2 Worker");
+    }
+
+    @Test
+    void anAdminStopsStartsAndRemovesACampByItsNumber() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+
+        assertThat(commands.stop(ADMIN, "1")).isEqualTo("No camp has that number; list the camps again.");
+        commands.list(ADMIN);
+        assertThat(commands.stop(ADMIN, "1")).isEqualTo("The camp is stopped.");
+        assertThat(saved().state()).isEqualTo(Camp.State.STOPPED);
+        assertThat(commands.stop(ADMIN, "1")).isEqualTo("The camp is stopped or going already.");
+        assertThat(commands.start(ADMIN, "1")).isEqualTo("The camp goes on.");
+        assertThat(saved().state()).isEqualTo(Camp.State.RUNNING);
+        assertThat(commands.remove(ADMIN, "1")).isEqualTo("The camp is being removed.");
+        assertThat(saved().state()).isEqualTo(Camp.State.REMOVING);
+        assertThat(commands.remove(ADMIN, "1")).isEqualTo("The camp is being removed already.");
+    }
+
+    @Test
+    void anUnsavedOrHalfFoundedCampIsNotChanged() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+        commands.list(ADMIN);
+
+        cannotSave = true;
+        assertThat(commands.stop(ADMIN, "1")).isEqualTo("That could not be saved; try again.");
+        cannotSave = false;
+        files.put(camp.id(), camp.in(Camp.State.FOUNDING));
+        assertThat(commands.remove(ADMIN, "1")).isEqualTo("That camp is not there to change.");
+        assertThat(commands.rank(ADMIN, "1", "2", "elder")).isEqualTo("That camp is not there to change.");
+        assertThat(saved().state()).isEqualTo(Camp.State.FOUNDING);
+    }
+
+    @Test
+    void anAdminSetsAMembersRank() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+        commands.list(ADMIN);
+
+        assertThat(commands.rank(ADMIN, "1", "3", "elder")).isEqualTo("That camp has no member with that number.");
+        assertThat(commands.rank(ADMIN, "1", "2", "king"))
+                .isEqualTo("There is no rank king. Ranks: worker, warrior, elder, chief.");
+        assertThat(commands.rank(ADMIN, "1", "2", "chief")).isEqualTo("That member is now Chief.");
+        assertThat(saved().members()).extracting(Member::rank).containsExactly("elder", "chief");
     }
 }

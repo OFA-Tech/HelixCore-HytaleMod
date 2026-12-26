@@ -329,11 +329,12 @@ public final class Main extends JavaPlugin {
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,
                         event -> HytaleLand.generated(founding, event));
+        CampAdmin campAdmin = new CampAdmin(camps, summons, lumber, builder);
         CampDriver driver = new CampDriver(
                 camps,
                 summons,
                 new CampLife(camps, Ranks.standard(), lumber, rules),
-                new CampAdmin(camps, summons, lumber, builder),
+                campAdmin,
                 lumber,
                 builder,
                 trees,
@@ -360,6 +361,8 @@ public final class Main extends JavaPlugin {
                         },
                         errors));
         getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
+        campCommands(
+                new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard()));
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -4194,6 +4197,40 @@ public final class Main extends JavaPlugin {
         register(new HxCommand(name, description, permission, arguments, handler::apply)
                 .gated((player, work) -> nameCommands.once(player, work))
                 .on(hubWork));
+    }
+
+    private void campCommands(net.ofatech.helixcore.application.tribe.CampCommands tribes) {
+        tribes.words(HytalePlayers::words);
+        command(
+                "hx-tribe-list",
+                "Lists every tribe camp and its members with numbers",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                (admin, args) -> tribes.list(admin));
+        command(
+                "hx-tribe-stop",
+                "Stops a camp, by its number in /hx-tribe-list",
+                HelixCommands.ADMIN,
+                java.util.List.of("number"),
+                (admin, args) -> tribes.stop(admin, args.get(0)));
+        command(
+                "hx-tribe-start",
+                "Lets a stopped camp go on, by its number in /hx-tribe-list",
+                HelixCommands.ADMIN,
+                java.util.List.of("number"),
+                (admin, args) -> tribes.start(admin, args.get(0)));
+        command(
+                "hx-tribe-remove",
+                "Removes a camp for good, by its number in /hx-tribe-list",
+                HelixCommands.ADMIN,
+                java.util.List.of("number"),
+                (admin, args) -> tribes.remove(admin, args.get(0)));
+        command(
+                "hx-tribe-rank",
+                "Sets the rank of a camp's member, by their numbers in /hx-tribe-list",
+                HelixCommands.ADMIN,
+                java.util.List.of("camp", "member", "rank"),
+                (admin, args) -> tribes.rank(admin, args.get(0), args.get(1), args.get(2)));
     }
 
     private void factionCommands(FactionCommands factions) {
