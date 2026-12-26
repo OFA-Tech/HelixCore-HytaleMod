@@ -56,6 +56,7 @@ class AdoptedCreatureTest {
     private final Set<UUID> unsavable = new HashSet<>();
     private Runnable duringSave = () -> {};
     private boolean claims = true;
+    private boolean listed = true;
     private boolean room = true;
     private int perPlayer = 30;
     private int server = 5000;
@@ -140,6 +141,18 @@ class AdoptedCreatureTest {
         }
 
         @Override
+        public boolean stand(UUID body, UUID record, String role, BlockSpot at) {
+            asked("stand");
+            assertThat(files.get(record).body()).isEqualTo(body);
+            if (!room) {
+                return false;
+            }
+            loaded.add(body);
+            marks.put(body, record);
+            return true;
+        }
+
+        @Override
         public void rename(UUID body, String name) {
             asked("rename");
         }
@@ -172,6 +185,11 @@ class AdoptedCreatureTest {
         }
 
         @Override
+        public boolean whole() {
+            return listed;
+        }
+
+        @Override
         public Map<UUID, IndividualStore.Owner> broken() {
             return Map.copyOf(damaged);
         }
@@ -201,7 +219,25 @@ class AdoptedCreatureTest {
 
     @BeforeEach
     void start() {
-        summons = new SummonService(
+        summons = bare();
+        summons.records(
+                store,
+                () -> {
+                    Runnable meanwhile = duringLimit;
+                    duringLimit = () -> {};
+                    meanwhile.run();
+                    return perPlayer;
+                },
+                () -> server,
+                Runnable::run,
+                (message, error) -> logged.add(message));
+        summons.wild(world, taken::contains);
+        summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", Optional.empty(), 3));
+        summons.listen(changes::add);
+    }
+
+    private SummonService bare() {
+        return new SummonService(
                 TestTables.fresh(),
                 new Summoner() {
                     @Override
@@ -258,20 +294,6 @@ class AdoptedCreatureTest {
                 },
                 (player, signal) -> {},
                 clock);
-        summons.records(
-                store,
-                () -> {
-                    Runnable meanwhile = duringLimit;
-                    duringLimit = () -> {};
-                    meanwhile.run();
-                    return perPlayer;
-                },
-                () -> server,
-                Runnable::run,
-                (message, error) -> logged.add(message));
-        summons.wild(world, taken::contains);
-        summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", Optional.empty(), 3));
-        summons.listen(changes::add);
     }
 
     private final UUID friend = UUID.randomUUID();
@@ -295,6 +317,139 @@ class AdoptedCreatureTest {
         List<UUID> ids = summons.reserve(count).orElseThrow();
         assertThat(summons.settle(ids, CAMP)).isTrue();
         return ids;
+    }
+
+    private static final BlockSpot HOME = CAMP.centre();
+
+    private UUID bodyOf(UUID member) {
+        return files.get(member).body();
+    }
+
+    private UUID embodied() {
+        UUID id = settled(1).getFirst();
+        assertThat(summons.embody(id, HOME)).isTrue();
+        return id;
+    }
+
+    /** Asks every ten seconds, as the camp's timer does, and says when it first has a body. */
+    private int secondsUntilABody(UUID member) {
+        for (int waited = 0; waited <= 120; waited += 10) {
+            if (summons.embody(member, HOME)) {
+                return waited;
+            }
+            now = now.plusSeconds(10);
+        }
+        return -1;
+    }
+
+    @Test
+    void aMembersRecordNamesItsBodyBeforeTheBodyIsMade() {
+        UUID id = embodied();
+
+        UUID body = bodyOf(id);
+        assertThat(loaded).contains(body);
+        assertThat(files.get(id).world()).isEqualTo(HOME.world());
+        assertThat(summons.isMember(body)).isTrue();
+        assertThat(summons.embody(id, HOME)).isTrue();
+        assertThat(loaded).containsExactly(body);
+        assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void nothingIsMadeWhileTheRecordCannotBeSaved() {
+        UUID id = settled(1).getFirst();
+        disk = false;
+
+        assertThat(summons.embody(id, HOME)).isFalse();
+        assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void aBodyThatCouldNotBeMadeIsTriedAgainLater() {
+        UUID id = settled(1).getFirst();
+        room = false;
+        assertThat(summons.embody(id, HOME)).isFalse();
+        room = true;
+
+        assertThat(secondsUntilABody(id)).isEqualTo(30);
+        assertThat(loaded).containsExactly(bodyOf(id));
+    }
+
+    @Test
+    void aLostBodyIsMadeAgainAfterAWhileAndTheOldOneGoesIfItTurnsUp() {
+        UUID id = embodied();
+        UUID old = bodyOf(id);
+        loaded.remove(old);
+
+        assertThat(secondsUntilABody(id)).isEqualTo(30);
+        assertThat(bodyOf(id)).isNotEqualTo(old);
+        assertThat(summons.adoptedArrived(old, id, HOME.world(), true)).isEqualTo(SummonService.Fate.REMOVE);
+        assertThat(summons.adoptedArrived(bodyOf(id), id, HOME.world(), true)).isEqualTo(SummonService.Fate.KEEP);
+    }
+
+    @Test
+    void theWaitStartsAgainAfterTheCampStoppedBeingAskedOrTheBodyWasSeen() {
+        UUID id = embodied();
+        UUID old = bodyOf(id);
+        loaded.remove(old);
+        assertThat(summons.embody(id, HOME)).isFalse();
+        now = now.plusSeconds(600);
+        assertThat(secondsUntilABody(id)).isEqualTo(30);
+
+        UUID next = bodyOf(id);
+        loaded.remove(next);
+        summons.embody(id, HOME);
+        now = now.plusSeconds(20);
+        loaded.add(next);
+        summons.embody(id, HOME);
+        loaded.remove(next);
+        now = now.plusSeconds(20);
+        assertThat(secondsUntilABody(id)).isEqualTo(30);
+    }
+
+    @Test
+    void aDeadMemberAndAnyOtherCreatureGetNoBody() {
+        UUID id = embodied();
+        summons.died(bodyOf(id));
+        loaded.clear();
+        Individual pet = adopted(ANA);
+        loaded.clear();
+
+        assertThat(secondsUntilABody(id)).isEqualTo(-1);
+        assertThat(secondsUntilABody(pet.id())).isEqualTo(-1);
+        assertThat(secondsUntilABody(UUID.randomUUID())).isEqualTo(-1);
+        assertThat(loaded).isEmpty();
+    }
+
+    @Test
+    void aDeletedMembersBodyIsRemovedWhenItsLandLoads() {
+        UUID id = embodied();
+        UUID body = bodyOf(id);
+        loaded.clear();
+        assertThat(summons.delete(List.of(id))).isTrue();
+
+        assertThat(summons.adoptedArrived(body, id, HOME.world(), true)).isEqualTo(SummonService.Fate.REMOVE);
+        assertThat(summons.adoptedChangedWorld(body, id, "other", true)).isEqualTo(SummonService.Fate.REMOVE);
+        // An adopted creature whose record is gone stays, as before.
+        assertThat(summons.adoptedArrived(boar(), UUID.randomUUID(), HOME.world(), false))
+                .isEqualTo(SummonService.Fate.FREE);
+    }
+
+    @Test
+    void aMembersBodyIsLeftAloneWhileItsRecordCannotBeRead() {
+        UUID id = UUID.randomUUID();
+        damaged.put(id, new IndividualStore.Owner(null, null));
+        start();
+        assertThat(summons.adoptedArrived(UUID.randomUUID(), id, HOME.world(), true))
+                .isEqualTo(SummonService.Fate.NONE);
+
+        listed = false;
+        assertThat(summons.adoptedArrived(UUID.randomUUID(), UUID.randomUUID(), HOME.world(), true))
+                .isEqualTo(SummonService.Fate.NONE);
+
+        SummonService unread = bare();
+        assertThat(unread.adoptedArrived(UUID.randomUUID(), UUID.randomUUID(), HOME.world(), true))
+                .isEqualTo(SummonService.Fate.NONE);
     }
 
     @Test

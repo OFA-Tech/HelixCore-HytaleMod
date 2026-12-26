@@ -9,10 +9,12 @@ import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
+import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.TargetUtil;
@@ -37,6 +39,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.summon.Adoptable;
 import net.ofatech.helixcore.application.summon.SummonService;
@@ -239,6 +242,46 @@ public final class HytaleAdopted implements WildCreatures {
     }
 
     @Override
+    public boolean stand(UUID body, UUID record, String role, BlockSpot at) {
+        World world = Universe.get().getWorld(at.world());
+        if (world == null) {
+            return false;
+        }
+        Supplier<Boolean> make = () -> {
+            int index = NPCPlugin.get().getIndex(role);
+            if (index < 0) {
+                return false;
+            }
+            Store<EntityStore> store = world.getEntityStore().getStore();
+            var spawned = NPCPlugin.get()
+                    .spawnEntity(
+                            store,
+                            index,
+                            new org.joml.Vector3d(at.x() + 0.5, at.y(), at.z() + 0.5),
+                            new Rotation3f(),
+                            null,
+                            (npc, holder, into) -> {
+                                holder.putComponent(UUIDComponent.getComponentType(), new UUIDComponent(body));
+                                HytaleSummons.Mark mark = new HytaleSummons.Mark(body, record, true);
+                                mark.member = true;
+                                holder.putComponent(type, mark);
+                            },
+                            null);
+            if (spawned == null) {
+                return false;
+            }
+            settle(spawned.first(), store);
+            return true;
+        };
+        try {
+            return world.isInThread() ? make.get() : Waited.on(world, make, false, PATIENCE);
+        } catch (RuntimeException e) {
+            errors.accept("Could not make the body of a camp member", e);
+            return false;
+        }
+    }
+
+    @Override
     public void rename(UUID body, String name) {
         later(
                 body,
@@ -350,9 +393,10 @@ public final class HytaleAdopted implements WildCreatures {
                 return;
             }
             UUID record = mark == null ? null : mark.record;
+            boolean member = mark != null && mark.member;
             SummonService.Fate fate = moved
-                    ? summons.adoptedChangedWorld(body, record, world)
-                    : summons.adoptedArrived(body, record, world);
+                    ? summons.adoptedChangedWorld(body, record, world, member)
+                    : summons.adoptedArrived(body, record, world, member);
             switch (fate) {
                 case REMOVE -> commands.removeEntity(ref, RemoveReason.REMOVE);
                 case FREE ->

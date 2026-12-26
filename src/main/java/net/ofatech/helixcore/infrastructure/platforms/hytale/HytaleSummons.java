@@ -343,6 +343,11 @@ public final class HytaleSummons implements Summoner {
                         (mark, value) -> mark.barren = value,
                         mark -> mark.barren)
                 .add()
+                .append(
+                        new KeyedCodec<>("Member", Codec.BOOLEAN),
+                        (mark, value) -> mark.member = value,
+                        mark -> mark.member)
+                .add()
                 .build();
 
         UUID body = new UUID(0, 0);
@@ -350,6 +355,8 @@ public final class HytaleSummons implements Summoner {
         boolean adopted;
         // Revived once, so it leaves no loot. It stays on the body after a release.
         boolean barren;
+        // A tribe camp's body: without its record it is removed, not set free.
+        boolean member;
         // Not saved: a body read from disk has a new one, a body the game only moves keeps it.
         Object token = new Object();
 
@@ -366,6 +373,7 @@ public final class HytaleSummons implements Summoner {
             Mark copy = new Mark(body, record, adopted);
             copy.token = token;
             copy.barren = barren;
+            copy.member = member;
             return copy;
         }
     }

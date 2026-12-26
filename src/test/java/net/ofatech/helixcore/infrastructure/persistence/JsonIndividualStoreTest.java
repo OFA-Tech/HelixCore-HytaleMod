@@ -28,6 +28,25 @@ class JsonIndividualStoreTest {
                 file -> saves.file(file, JsonIndividualStore.FORMAT), folder, (message, error) -> {});
     }
 
+    @Test
+    void aFolderThatCannotBeListedIsSaidToBeNotWhole() {
+        var failing = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var store = new JsonIndividualStore(
+                file -> saves.file(file, JsonIndividualStore.FORMAT), folder, (message, error) -> {}, path -> {
+                    if (failing.get()) {
+                        throw new IOException("no");
+                    }
+                    return Files.list(path);
+                });
+
+        store.load();
+        assertThat(store.whole()).isFalse();
+
+        failing.set(false);
+        store.load();
+        assertThat(store.whole()).isTrue();
+    }
+
     private static Individual some(String name) {
         return new Individual(UUID.randomUUID(), UUID.randomUUID(), "wolf", name, null);
     }

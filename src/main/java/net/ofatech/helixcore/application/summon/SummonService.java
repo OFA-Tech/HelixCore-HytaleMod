@@ -38,6 +38,7 @@ import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
@@ -1071,12 +1072,23 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
      * @param record what the body's mark says; null when it has no mark
      */
     public synchronized Fate adoptedArrived(UUID body, UUID record, String world) {
+        return adoptedArrived(body, record, world, false);
+    }
+
+    /**
+     * @param member whether the body's mark says it belongs to a camp
+     */
+    public synchronized Fate adoptedArrived(UUID body, UUID record, String world, boolean member) {
         if (individuals == null || record != null && individuals.broken().containsKey(record)) {
             return Fate.NONE;
         }
         Individual found = records.get(record != null ? record : bodyRecords.get(body));
         if (found == null || !found.isAdopted()) {
-            return record == null ? Fate.NONE : Fate.FREE;
+            if (record == null) {
+                return Fate.NONE;
+            }
+            // A member's body with no record goes, but only when every record was seen.
+            return !member ? Fate.FREE : individuals.whole() ? Fate.REMOVE : Fate.NONE;
         }
         if (!body.equals(found.body()) || found.diedAt() != null) {
             return Fate.REMOVE;
@@ -1105,8 +1117,12 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     /** A live body arrived from another world, and may be one the record has since replaced. */
     public synchronized Fate adoptedChangedWorld(UUID body, UUID record, String world) {
+        return adoptedChangedWorld(body, record, world, false);
+    }
+
+    public synchronized Fate adoptedChangedWorld(UUID body, UUID record, String world, boolean member) {
         adoptedMoved(body, world);
-        return adoptedArrived(body, record, world);
+        return adoptedArrived(body, record, world, member);
     }
 
     /** A body died. Only an adopted creature remembers it: what that means for it is not decided here. */
@@ -1394,8 +1410,58 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return found != null && found.camp() != null;
     }
 
+    // A body that is not loaded may only be late: it is made again once asked for this long without a break.
+    private static final Duration LOST_AFTER = Duration.ofSeconds(30);
+
+    private record Missing(Instant since, Instant asked) {}
+
+    private final Map<UUID, Missing> missing = new HashMap<>();
+
+    /**
+     * Gives a camp member its one body, the record naming it first. Ask only while the camp's land is loaded, and
+     * again every few seconds. Waits for the world, so hold no lock.
+     *
+     * @return whether it has a body in the world now
+     */
+    public boolean embody(UUID id, BlockSpot home) {
+        Result<Boolean> answer = claimed(id, () -> Result.success(embodied(id, home)));
+        return answer.isSuccess() && answer.value();
+    }
+
+    private boolean embodied(UUID id, BlockSpot home) {
+        Individual found = find(id).orElse(null);
+        if (found == null || found.camp() == null || found.diedAt() != null) {
+            return false;
+        }
+        if (wild.loaded(found.body())) {
+            synchronized (this) {
+                missing.remove(id);
+            }
+            return true;
+        }
+        if (found.body() != null && !lost(id)) {
+            return false;
+        }
+        UUID body = UUID.randomUUID();
+        return save(found.at(body, home.world())) && wild.stand(body, id, found.role(), home);
+    }
+
+    private synchronized boolean lost(UUID id) {
+        Instant now = clock.instant();
+        Missing last = missing.get(id);
+        Instant since =
+                last == null || Duration.between(last.asked(), now).compareTo(LOST_AFTER) > 0 ? now : last.since();
+        if (Duration.between(since, now).compareTo(LOST_AFTER) < 0) {
+            missing.put(id, new Missing(since, now));
+            return false;
+        }
+        missing.remove(id);
+        return true;
+    }
+
     // With the files lock held, after the file is gone.
     private synchronized Individual drop(UUID id) {
+        missing.remove(id);
         Individual gone = records.remove(id);
         if (gone != null) {
             bodyRecords.remove(gone.body());

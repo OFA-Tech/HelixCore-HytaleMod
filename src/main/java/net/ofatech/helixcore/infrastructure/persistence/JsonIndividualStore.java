@@ -46,15 +46,34 @@ public final class JsonIndividualStore implements IndividualStore {
     // Read without the lock, which is held while a file is written.
     private volatile Map<UUID, Owner> damaged = Map.of();
 
+    interface Listing {
+        Stream<Path> list(Path folder) throws IOException;
+    }
+
+    private final Listing listing;
+    private boolean whole = true;
+
     public JsonIndividualStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
+        this(files, folder, errors, Files::list);
+    }
+
+    JsonIndividualStore(
+            Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors, Listing listing) {
+        this.listing = listing;
         this.files = files;
         this.folder = folder;
         this.errors = errors;
     }
 
     @Override
+    public synchronized boolean whole() {
+        return whole;
+    }
+
+    @Override
     public synchronized List<Individual> load() {
         broken.clear();
+        whole = true;
         List<Individual> read = new ArrayList<>();
         if (!Files.isDirectory(folder)) {
             return read;
@@ -63,7 +82,7 @@ public final class JsonIndividualStore implements IndividualStore {
         // copies from before a format change, halfway writes and an admin's backups mean nothing.
         Set<UUID> present = new HashSet<>();
         Map<UUID, Path> aside = new HashMap<>();
-        try (Stream<Path> found = Files.list(folder)) {
+        try (Stream<Path> found = listing.list(folder)) {
             found.forEach(file -> {
                 String name = file.getFileName().toString();
                 id(name).ifPresent(id -> {
@@ -75,6 +94,7 @@ public final class JsonIndividualStore implements IndividualStore {
                 });
             });
         } catch (IOException e) {
+            whole = false;
             errors.accept("Could not list the creatures in " + folder, e);
         }
         for (UUID id : present) {

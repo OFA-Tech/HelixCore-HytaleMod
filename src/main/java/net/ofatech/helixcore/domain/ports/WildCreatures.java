@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 
@@ -47,6 +48,13 @@ public interface WildCreatures {
      * @return the world it appeared in; empty when it did not
      */
     Optional<String> spawn(PlayerId owner, UUID body, UUID record, String role, String name, BooleanSupplier wanted);
+
+    /**
+     * Makes a camp member's body, marked as the camp's before it can be saved with its chunk.
+     *
+     * @return whether it is in the world
+     */
+    boolean stand(UUID body, UUID record, String role, BlockSpot at);
 
     /** Shows a new name over the body, if it is loaded. */
     void rename(UUID body, String name);

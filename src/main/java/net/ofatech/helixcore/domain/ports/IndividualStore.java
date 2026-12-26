@@ -13,6 +13,11 @@ public interface IndividualStore {
      */
     List<Individual> load();
 
+    /** @return false when the last {@link #load} could not see every record, so a missing one may still exist */
+    default boolean whole() {
+        return true;
+    }
+
     /** Who a record that cannot be read belongs to, as far as it can be told; either may be null. */
     record Owner(UUID player, String summonId, String role) {
 
