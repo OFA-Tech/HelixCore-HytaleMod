@@ -565,4 +565,20 @@ class CampDriverTest {
         assertThat(saved().huts()).singleElement().matches(Hut::finished);
         assertThat(blocks.get(other)).isEqualTo(WOOD);
     }
+
+    @Test
+    void aNewKindOfTrunkNeverPushesOutAnother() {
+        Map<String, Integer> store = new HashMap<>(Map.of("Wood_Birch_Trunk", 1));
+        for (int i = 1; i < Camp.STORE_KINDS; i++) {
+            store.put("Ingredient_" + i, i + 1);
+        }
+        files.put(camp.id(), stocked(store));
+        found.add(tree(10));
+        ticks(5);
+
+        assertThat(saved().store())
+                .containsEntry("Wood_Birch_Trunk", 1)
+                .containsEntry(WOOD, 2)
+                .doesNotContainKey("Ingredient_1");
+    }
 }
