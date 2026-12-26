@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.creature;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -133,7 +134,7 @@ public final class BestiaryService implements BestiaryApi {
         if (discovery.isEmpty()) {
             return Refusals.said(admin, Text.key("helixcore.command.bestiary_state", "Say seen or defeated."));
         }
-        var ids = entry.equals("all") ? entries().keySet() : java.util.Set.of(entry);
+        var ids = entry.equals("all") ? entries().keySet() : java.util.Set.of(entry.toLowerCase(Locale.ROOT));
         if (!entries().keySet().containsAll(ids)) {
             return Refusals.said(
                     admin,
@@ -160,6 +161,8 @@ public final class BestiaryService implements BestiaryApi {
 
     @Override
     public boolean mark(PlayerId player, String entryId, Discovery discovery) {
+        // Ids ignore case, so one spelling is saved; play, commands and mods would otherwise keep their own.
+        entryId = entryId.toLowerCase(Locale.ROOT);
         Discovery before;
         synchronized (this) {
             before = of(player).get(entryId);
@@ -181,6 +184,7 @@ public final class BestiaryService implements BestiaryApi {
 
     @Override
     public boolean reset(PlayerId player, String entryId) {
+        entryId = entryId.toLowerCase(Locale.ROOT);
         synchronized (this) {
             if (saved(player).remove(entryId) == null) {
                 return false;

@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.creature;
 import static net.ofatech.helixcore.api.BestiaryApi.Discovery.DEFEATED;
 import static net.ofatech.helixcore.api.BestiaryApi.Discovery.SEEN;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.api.ControlCoreEvents;
+import net.ofatech.controlcore.api.GuideApi;
 import net.ofatech.controlcore.application.guide.GuideContent;
 import net.ofatech.controlcore.application.guide.GuideLocks;
 import net.ofatech.controlcore.application.guide.GuideSearch;
@@ -29,6 +31,8 @@ import net.ofatech.controlcore.domain.ports.config.SettingStore;
 import net.ofatech.controlcore.domain.ports.event.EventPublisher;
 import net.ofatech.controlcore.domain.ports.game.Players;
 import net.ofatech.controlcore.domain.ports.system.Log;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.BestiaryApi.Entry;
 import net.ofatech.helixcore.api.BestiaryApi.Part;
 import net.ofatech.helixcore.application.TestTables;
@@ -44,11 +48,14 @@ class ControlCoreBestiaryGuideTest {
     private final Map<PlayerId, BestiaryService.State> disk = new HashMap<>();
     private final List<String> logged = new ArrayList<>();
     private final List<String> opened = new ArrayList<>();
+    private boolean broken;
+    private boolean full;
+    private int registered;
     private final GuideService guide = guide();
     private final BestiaryService bestiary =
             new BestiaryService(TestTables.fresh(), store(), (player, signal) -> {}, (what, e) -> logged.add(what));
     private final ControlCoreBestiaryGuide book =
-            new ControlCoreBestiaryGuide(guide, bestiary, (what, e) -> logged.add(what));
+            new ControlCoreBestiaryGuide(limited(), bestiary, (what, e) -> logged.add(what));
 
     private static Entry entry(String id, String name) {
         return new Entry(
@@ -163,10 +170,75 @@ class ControlCoreBestiaryGuideTest {
         assertThat(opened).containsExactly("helixcore:b.mod.toad");
     }
 
+    @Test
+    void aBrokenSaveDoesNotStopTheJoin() {
+        broken = true;
+
+        assertThatCode(() -> book.joined(ANN)).doesNotThrowAnyException();
+
+        assertThat(logged).singleElement().asString().contains("Guide");
+    }
+
+    @Test
+    void aRefusedChapterIsTriedAgainOnceAMinuteAndLoggedOnce() {
+        full = true;
+        toad();
+        for (int second = 0; second < 180; second++) {
+            book.refresh();
+        }
+        assertThat(registered).isEqualTo(4);
+        assertThat(logged).hasSize(1);
+
+        full = false;
+        for (int second = 0; second < 60; second++) {
+            book.refresh();
+        }
+        bestiary.mark(ANN, "mod:toad", SEEN);
+
+        assertThat(found("Toad")).containsExactly("Marsh Toad");
+        assertThat(logged).hasSize(1);
+    }
+
+    @Test
+    void anIdWithCapitalsIsOneEntryForPlayCommandsAndTheGuide() {
+        bestiary.register("mod", 0, entry("My_Mod:Cow", "Cow"));
+        book.refresh();
+        bestiary.defeated(ANN, "Cow");
+
+        book.open(ANN, "My_Mod:Cow");
+        assertThat(opened).containsExactly("helixcore:b.my_mod.cow");
+        assertThat(found("salt")).containsExactly("Cow");
+
+        bestiary.forgotten(ANN, ANN, "Ann", "My_Mod:Cow");
+        book.joined(ANN);
+
+        assertThat(bestiary.of(ANN)).isEmpty();
+        assertThat(found("Cow")).isEmpty();
+        assertThat(bestiary.granted(ANN, ANN, "Ann", "MY_MOD:COW", "seen")).contains("1");
+        assertThat(bestiary.of(ANN)).containsOnlyKeys("my_mod:cow");
+    }
+
+    // The real Guide, but for a shared limit that other mods have filled.
+    private GuideApi limited() {
+        return (GuideApi) Proxy.newProxyInstance(
+                GuideApi.class.getClassLoader(), new Class<?>[] {GuideApi.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("register")) {
+                        registered++;
+                        if (full) {
+                            return Result.failure(Error.validation("Guide.TooManyEntriesInAll", Text.of("full")));
+                        }
+                    }
+                    return method.invoke(guide, args);
+                });
+    }
+
     private StateStore<BestiaryService.State> store() {
         return new StateStore<>() {
             @Override
             public BestiaryService.State load(PlayerId player) {
+                if (broken) {
+                    throw new IllegalStateException("unreadable");
+                }
                 return disk.getOrDefault(player, BestiaryService.State.EMPTY);
             }
 
@@ -210,7 +282,7 @@ class ControlCoreBestiaryGuideTest {
         GuideService service = new GuideService(content, locks, settings, search, saves.service(), publisher, null);
         service.opener((player, entry) -> {
             opened.add(entry.orElse(""));
-            return net.ofatech.controlcore.domain.result.Result.success();
+            return Result.success();
         });
         return service;
     }

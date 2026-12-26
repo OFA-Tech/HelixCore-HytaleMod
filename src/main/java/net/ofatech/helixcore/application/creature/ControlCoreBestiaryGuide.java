@@ -22,6 +22,7 @@ import net.ofatech.helixcore.application.Refusals;
 public final class ControlCoreBestiaryGuide implements BestiaryApi.Listener {
 
     private static final String MOD = "helixcore";
+    private static final int RETRY_AFTER = 60; // refreshes, one a second
     // One prefix for each step: a suffix would let the entry "x.d" share a key with "x".
     private static final String SEEN = MOD + ":b.";
     private static final String DEFEATED = MOD + ":d.";
@@ -30,6 +31,8 @@ public final class ControlCoreBestiaryGuide implements BestiaryApi.Listener {
     private final BestiaryService bestiary;
     private final BiConsumer<String, Throwable> errors;
     private Map<String, BestiaryApi.Entry> shown;
+    private boolean refused;
+    private int sinceRefused;
 
     public ControlCoreBestiaryGuide(GuideApi guide, BestiaryService bestiary, BiConsumer<String, Throwable> errors) {
         this.guide = guide;
@@ -41,10 +44,12 @@ public final class ControlCoreBestiaryGuide implements BestiaryApi.Listener {
     /** Registers the chapter again if the entries changed: packs, other mods and admins change them at any time. */
     public synchronized void refresh() {
         Map<String, BestiaryApi.Entry> now = bestiary.entries();
-        if (now.equals(shown)) {
+        // A refusal can come from a limit all mods share, which frees up without our entries changing.
+        if (now.equals(shown) && !(refused && ++sinceRefused >= RETRY_AFTER)) {
             return;
         }
         shown = now;
+        sinceRefused = 0;
         List<GuideEntry> entries = new ArrayList<>();
         now.values().stream()
                 .sorted(Comparator.comparing((BestiaryApi.Entry one) ->
@@ -62,16 +67,26 @@ public final class ControlCoreBestiaryGuide implements BestiaryApi.Listener {
                         .withIntro(Text.key(
                                 "helixcore.guide.bestiary.intro",
                                 "Creatures you have met. Meet one to open its page, defeat it to learn more.")));
-        if (added.isFailure()) {
+        if (added.isFailure() && !refused) {
             errors.accept(
                     "The bestiary is not in the Guide: "
                             + added.error().message().fallbackText(),
                     null);
         }
+        refused = added.isFailure();
     }
 
     /** Sends what the player knows again, and takes back what an offline reset or a lost change left open. */
     public void joined(PlayerId player) {
+        // The rest of the join loads genes and progress, so a fault here must not end it.
+        try {
+            send(player);
+        } catch (RuntimeException broken) {
+            errors.accept("Could not send a player's bestiary to the Guide", broken);
+        }
+    }
+
+    private void send(PlayerId player) {
         Set<String> wanted = new HashSet<>();
         bestiary.of(player).forEach((id, discovery) -> {
             wanted.add(SEEN + key(id));
