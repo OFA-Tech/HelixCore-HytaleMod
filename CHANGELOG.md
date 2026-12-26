@@ -94,6 +94,7 @@
 
 ### Fixed
 
+- A bed break or bed placement that a land claim or another mod refuses no longer ends or changes a home.
 - `/hx-group-leave`, `/hx-group-disband`, `/hx-group-neutral` and `/hx-group-unally` ask before they act, as the
   Group tab does.
 - A refused command or button answers in the player's language wherever that refusal has a translation.

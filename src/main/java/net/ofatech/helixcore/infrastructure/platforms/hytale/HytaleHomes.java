@@ -45,8 +45,18 @@ public final class HytaleHomes {
         /** A player placed or used a bed; answer with a line to tell them, or nothing to say nothing. */
         String settled(PlayerId player, String world, int x, int y, int z);
 
-        /** A player is breaking a bed; answer with why they may not, or empty. */
-        Optional<String> broken(PlayerId player, String world, int x, int y, int z);
+        /**
+         * A player is breaking a bed; answer with why they may not, or empty. Whatever follows from the break
+         * goes to {@code after}, and happens only if {@code cancelled} is still false there.
+         */
+        Optional<String> breaking(
+                PlayerId player,
+                String world,
+                int x,
+                int y,
+                int z,
+                java.util.function.BooleanSupplier cancelled,
+                java.util.concurrent.Executor after);
     }
 
     private final BiConsumer<String, Throwable> errors;
@@ -162,7 +172,12 @@ public final class HytaleHomes {
                 World world = store.getExternalData().getWorld();
                 PlayerId id = PlayerId.of(player.getUuid());
                 // After this tick: the block is not in the world until the event has been through every system.
-                world.execute(() -> report(id, () -> listener.settled(id, world.getName(), at.x, at.y, at.z)));
+                world.execute(() -> {
+                    // A claim answers after this handler; a refused bed must not settle the house around it.
+                    if (!event.isCancelled()) {
+                        report(id, () -> listener.settled(id, world.getName(), at.x, at.y, at.z));
+                    }
+                });
             }
 
             @Nullable
@@ -264,8 +279,16 @@ public final class HytaleHomes {
                 Vector3i at = new Vector3i(event.getTargetBlock());
                 PlayerId id = PlayerId.of(player.getUuid());
                 try {
-                    Optional<String> refused = listener.broken(
-                            id, store.getExternalData().getWorld().getName(), at.x, at.y, at.z);
+                    World world = store.getExternalData().getWorld();
+                    // Cancelled or moved by a later handler, the bed stays and so does the home.
+                    Optional<String> refused = listener.breaking(
+                            id,
+                            world.getName(),
+                            at.x,
+                            at.y,
+                            at.z,
+                            () -> event.isCancelled() || !event.getTargetBlock().equals(at),
+                            world);
                     if (refused.isPresent()) {
                         event.setCancelled(true);
                         tell.accept(id, refused.get());

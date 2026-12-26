@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -185,14 +187,43 @@ public final class HomeService implements HomesApi {
                 return Optional.empty();
             }
             if (!home.owner().equals(breaker.value())) {
-                return Optional.of(Refusals.said(
-                        breaker, Text.key("helixcore.answer.not_your_home", "This home is not yours to take down.")));
+                return Optional.of(notYours(breaker));
             }
             homes.remove(home.id());
             store.save(List.copyOf(homes.values()));
         }
         home.residents().values().forEach(entity -> rooms.dismiss(home.world(), UUID.fromString(entity)));
         return Optional.empty();
+    }
+
+    /**
+     * Called while a home block is being broken. Others, a land claim among them, may still refuse the break, so
+     * the home is only taken down by a task given to {@code after}, and only if {@code cancelled} is still false.
+     *
+     * @return why the breaker may not break it, or empty
+     */
+    public Optional<String> breaking(
+            PlayerId breaker, String world, int x, int y, int z, BooleanSupplier cancelled, Executor after) {
+        synchronized (this) {
+            Home home = homes.get(Home.id(world, x, y, z));
+            if (home == null) {
+                return Optional.empty();
+            }
+            if (!home.owner().equals(breaker.value())) {
+                return Optional.of(notYours(breaker));
+            }
+        }
+        after.execute(() -> {
+            if (!cancelled.getAsBoolean()) {
+                unsettle(breaker, world, x, y, z);
+            }
+        });
+        return Optional.empty();
+    }
+
+    private static String notYours(PlayerId breaker) {
+        return Refusals.said(
+                breaker, Text.key("helixcore.answer.not_your_home", "This home is not yours to take down."));
     }
 
     @Override

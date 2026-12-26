@@ -2614,8 +2614,15 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
-            public java.util.Optional<String> broken(PlayerId player, String world, int x, int y, int z) {
-                return homes.unsettle(player, world, x, y, z);
+            public java.util.Optional<String> breaking(
+                    PlayerId player,
+                    String world,
+                    int x,
+                    int y,
+                    int z,
+                    java.util.function.BooleanSupplier cancelled,
+                    java.util.concurrent.Executor after) {
+                return homes.breaking(player, world, x, y, z, cancelled, after);
             }
         };
         getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));

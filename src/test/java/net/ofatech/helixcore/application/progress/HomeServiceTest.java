@@ -192,6 +192,33 @@ class HomeServiceTest {
     }
 
     @Test
+    void aBreakRefusedAfterUsKeepsTheHome() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        HomeService homes = service();
+        homes.settle(ANA, "world", 100, 64, 100);
+        List<Runnable> later = new ArrayList<>();
+        boolean[] cancelled = {false};
+
+        assertThat(homes.breaking(BO, "world", 100, 64, 100, () -> cancelled[0], later::add))
+                .contains("This home is not yours to take down.");
+        assertThat(later).isEmpty();
+
+        assertThat(homes.breaking(ANA, "world", 100, 64, 100, () -> cancelled[0], later::add))
+                .isEmpty();
+        assertThat(homes.of(ANA)).as("others have yet to have their say").hasSize(1);
+        cancelled[0] = true; // a claim refuses the break
+        later.forEach(Runnable::run);
+        assertThat(homes.of(ANA)).hasSize(1);
+
+        later.clear();
+        cancelled[0] = false;
+        homes.breaking(ANA, "world", 100, 64, 100, () -> cancelled[0], later::add);
+        later.forEach(Runnable::run);
+        assertThat(homes.of(ANA)).isEmpty();
+    }
+
+    @Test
     void theOneWhoNeedsAnInvitationIsPutBackOutsideUntilInvitedIn() {
         blocks.put("Door", 1);
         blocks.put("Torch", 1);
