@@ -118,6 +118,20 @@ class JsonPacksTest {
     }
 
     @Test
+    void aCinematicWithNoSuchShotIsRefusedWhenThePackLoads() {
+        String pack = """
+                {"abilities": [{"id": "demo:cut", "name": "Cut", "actions": [
+                  {"do": "cinematic", "shot": "%s", "time": 2}]}]}
+                """;
+
+        assertThat(packs.load("good.json", pack.formatted("orbit"))).isEmpty();
+        assertThat(packs.load("typo.json", pack.formatted("orbt")))
+                .singleElement()
+                .asString()
+                .contains("orbt", "orbit, front or above");
+    }
+
+    @Test
     void aPackNamesTheInstanceEffectDamageAndShakeActions() {
         assertThat(packs.load("actions.json", """
                 {"reactions": [{"when": "demo:go", "do": [

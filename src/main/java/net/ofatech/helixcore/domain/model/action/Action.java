@@ -423,7 +423,15 @@ public sealed interface Action {
      * @param distance how far the camera stays from them, in blocks
      * @param time how long the shot lasts
      */
-    record Cinematic(String shot, double distance, Duration time) implements Action {}
+    record Cinematic(String shot, double distance, Duration time) implements Action {
+
+        public Cinematic {
+            if (!java.util.Set.of("orbit", "front", "above").contains(shot)) {
+                throw new net.ofatech.controlcore.domain.guard.DomainException(
+                        "A cinematic shot is orbit, front or above, not " + shot);
+            }
+        }
+    }
 
     /**
      * Shakes the camera of the players it reaches: the weight of a blow, the rumble of a cast. Creatures have
