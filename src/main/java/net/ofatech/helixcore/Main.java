@@ -1656,8 +1656,7 @@ public final class Main extends JavaPlugin {
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
             PlayerId player = entered.player().id();
-            if (genetics.of(player).genome().pairs().isEmpty()
-                    && !genetics.races().isEmpty()) {
+            if (HubTabs.asksForRace(genetics, genetics.races(), player)) {
                 picker.open(player, genetics.races());
             }
         });

@@ -326,6 +326,23 @@ class SystemServicesTest {
     }
 
     @Test
+    void aMilestonePaysAtItsLevelAndNotBefore() {
+        LevelService levels = new LevelService(TestTables.fresh(), memory(Leveling.State.EMPTY), powers, progress);
+        levels.configure(new Leveling(50, 10, 1, 2, 0));
+        List<Contribution> gift = List.of(new TraitBonus("demo:aura", 1));
+        levels.register(new Leveling.Milestone("demo:three", 3, java.util.Optional.empty(), gift));
+        levels.load(ANA);
+        levels.addXp(ANA, 10);
+        assertThat(levels.of(ANA).level()).isEqualTo(2);
+        assertThat(sources.get("milestones")).isEmpty();
+
+        levels.addXp(ANA, 10);
+
+        assertThat(levels.of(ANA).level()).isEqualTo(3);
+        assertThat(sources.get("milestones")).isEqualTo(gift);
+    }
+
+    @Test
     void attributePointsBuyTraitBonusesAndRanksFollowTheLevel() {
         LevelService levels = new LevelService(TestTables.fresh(), memory(Leveling.State.EMPTY), powers, progress);
         levels.configure(new Leveling(50, 10, 1, 2, 0));

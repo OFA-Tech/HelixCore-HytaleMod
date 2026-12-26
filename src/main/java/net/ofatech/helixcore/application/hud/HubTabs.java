@@ -445,6 +445,11 @@ public final class HubTabs {
                 (player, action) -> "");
     }
 
+    /** Whether a character entering a world is asked for a race: no DNA yet, and there is one to pick. */
+    public static boolean asksForRace(GeneticsApi genetics, List<Race> races, PlayerId player) {
+        return genetics.of(player).genome().pairs().isEmpty() && !races.isEmpty();
+    }
+
     /** Every race, and the way back to the picker for a character with no DNA. */
     public static Tab races(GeneticsApi genetics, Supplier<List<Race>> races) {
         return new Simple(

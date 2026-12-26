@@ -134,6 +134,21 @@ class ScreensTest {
         };
     }
 
+    @Test
+    void aCharacterWithNoDnaIsAskedForARaceOnlyWhenThereIsOne() {
+        List<Race> races = List.of(new Race("demo:vampire", "Vampire", Map.of(), ""));
+        GeneticsApi unpicked = stub(GeneticsApi.class, Map.of("of", GeneticState.EMPTY));
+        GeneticsApi picked = stub(
+                GeneticsApi.class,
+                Map.of(
+                        "of",
+                        GeneticState.EMPTY.withGenome(new Genome(Map.of("demo:gene", new Genome.Pair("a", "b"))))));
+
+        assertThat(HubTabs.asksForRace(unpicked, races, ANA)).isTrue();
+        assertThat(HubTabs.asksForRace(unpicked, List.of(), ANA)).isFalse();
+        assertThat(HubTabs.asksForRace(picked, races, ANA)).isFalse();
+    }
+
     private static <T> T stub(Class<T> type, Map<String, Object> answers) {
         return type.cast(java.lang.reflect.Proxy.newProxyInstance(
                 type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> answers.get(method.getName())));

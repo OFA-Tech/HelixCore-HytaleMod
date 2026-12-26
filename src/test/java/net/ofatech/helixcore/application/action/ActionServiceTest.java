@@ -102,6 +102,19 @@ class ActionServiceTest {
     }
 
     @Test
+    void aReactionRunsWhenItsSignalFiresAndInstanceActionsReachTheWorld() {
+        actions.on("demo:go", List.of(new Action.EnterInstance("demo:realm"), new Action.LeaveInstance()));
+
+        actions.onSignal(ANA, "demo:other");
+        assertThat(calls).isEmpty();
+        actions.onSignal(ANA, "demo:go");
+
+        assertThat(calls)
+                .containsExactly(
+                        "world " + new Action.EnterInstance("demo:realm"), "world " + new Action.LeaveInstance());
+    }
+
+    @Test
     void aTimedBonusIsGivenAndTakenAwayWhenItsTimeIsUp() {
         actions.run(ANA, List.of(new Action.Bonus("demo:speed", 1.5, Duration.ofSeconds(4))));
         assertThat(calls).containsExactly("set [bonus:demo:speed, [" + new TraitBonus("demo:speed", 1.5) + "]]");

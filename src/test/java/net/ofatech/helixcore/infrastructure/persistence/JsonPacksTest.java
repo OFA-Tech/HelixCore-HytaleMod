@@ -74,6 +74,72 @@ class JsonPacksTest {
     }
 
     @Test
+    void aPackWritesASpeciesWithWhatItGivesRemovesAndScales() {
+        assertThat(packs.load("species.json", """
+                {"species": [{"id": "demo:elf", "name": "Elf", "tags": ["elf", "fey"],
+                  "gives": [{"ability": "demo:sight"}], "removes": ["demo:clumsy"],
+                  "scales": {"move-speed": 1.5}}]}""")).isEmpty();
+
+        var elf = only(net.ofatech.helixcore.domain.model.genetics.Species.class);
+        assertThat(elf.name()).isEqualTo("Elf");
+        assertThat(elf.tags()).containsExactlyInAnyOrder("elf", "fey");
+        assertThat(elf.gives()).hasSize(1);
+        assertThat(elf.removes()).containsExactly("demo:clumsy");
+        assertThat(elf.scales()).containsExactly(Map.entry("move-speed", 1.5));
+    }
+
+    @Test
+    void aPackWritesAgesAndAgeingItems() {
+        assertThat(packs.load("ages.json", """
+                {"aging": [{"id": "demo:life", "name": "Life", "playedDay": 60, "keeps": false,
+                  "stages": [{"name": "Young", "after": 0}, {"name": "Old", "after": 30, "notice": "Grey"}],
+                  "grows": [{"trait": "strength", "perDay": 0.1, "most": 3}]}],
+                 "itemAging": [{"item": "Milk", "becomes": "Cheese", "days": 4}]}""")).isEmpty();
+
+        var life = only(net.ofatech.helixcore.domain.model.need.Aging.class);
+        assertThat(life.playedDay()).contains(Duration.ofSeconds(60));
+        assertThat(life.keeps()).isFalse();
+        assertThat(life.stages())
+                .extracting(stage -> stage.name() + " " + stage.after() + " " + stage.notice())
+                .containsExactly("Young 0 ", "Old 30 Grey");
+        assertThat(life.grows())
+                .containsExactly(new net.ofatech.helixcore.domain.model.need.Aging.Growth("strength", 0.1, 3));
+        assertThat(only(net.ofatech.helixcore.domain.model.need.Aging.OfItem.class))
+                .isEqualTo(new net.ofatech.helixcore.domain.model.need.Aging.OfItem("Milk", "Cheese", 4));
+    }
+
+    @Test
+    void aPackNamesTheInstanceEffectDamageAndShakeActions() {
+        assertThat(packs.load("actions.json", """
+                {"reactions": [{"when": "demo:go", "do": [
+                  {"do": "enterInstance", "instance": "demo:realm"},
+                  {"do": "leaveInstance"},
+                  {"do": "effect", "target": "around", "range": 4, "effect": "Lucky", "time": 5},
+                  {"do": "damage", "target": "around", "range": 2, "amount": 3},
+                  {"do": "shake", "effect": "Quake", "intensity": 2}]}]}""")).isEmpty();
+
+        assertThat(only(List.class).toArray())
+                .containsExactly(
+                        new Action.EnterInstance("demo:realm"),
+                        new Action.LeaveInstance(),
+                        new Action.Effect(Target.AROUND, 4, "Lucky", Duration.ofSeconds(5)),
+                        new Action.Damage(Target.AROUND, 2, 3),
+                        new Action.Shake(Target.SELF, 0, "Quake", 2));
+    }
+
+    @Test
+    void aPackWritesALevelMilestone() {
+        assertThat(packs.load("miles.json", """
+                {"milestones": [{"id": "demo:ten", "minLevel": 10, "choice": "demo:mage",
+                  "gives": [{"ability": "demo:sight"}]}]}""")).isEmpty();
+
+        var milestone = only(net.ofatech.helixcore.domain.model.progress.Leveling.Milestone.class);
+        assertThat(milestone.minLevel()).isEqualTo(10);
+        assertThat(milestone.choice()).contains("demo:mage");
+        assertThat(milestone.gives()).hasSize(1);
+    }
+
+    @Test
     void theTestPackThatShipsInTheRepositoryLoadsWithoutAProblem() throws java.io.IOException {
         String json = java.nio.file.Files.readString(java.nio.file.Path.of("packs", "helix-test.json"));
 
