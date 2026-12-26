@@ -1828,6 +1828,96 @@ public final class HubTabs {
         }
     }
 
+    /** Every tribe camp, on top of the admins' tab: stop, start, remove, and set a member's rank. */
+    public static Tab camps(
+            Tab admin,
+            net.ofatech.helixcore.application.tribe.CampCommands camps,
+            java.util.function.Predicate<PlayerId> allowed) {
+        return new Slowly(
+                admin,
+                player -> allowed.test(player) ? campCards(player, camps) : List.of(),
+                (player, action, stakes, text) -> {
+                    String[] asked = action.split("\\|", 3);
+                    if (!asked[0].startsWith("camp-") || !allowed.test(player)) {
+                        return Optional.empty();
+                    }
+                    UUID camp = UUID.fromString(asked[1]);
+                    Supplier<String> work = switch (asked[0]) {
+                        case "camp-stop" -> () -> camps.stop(player, camp);
+                        case "camp-start" -> () -> camps.start(player, camp);
+                        case "camp-remove" -> () -> camps.remove(player, camp);
+                        default -> () -> camps.rank(player, camp, UUID.fromString(asked[2]), text.strip());
+                    };
+                    return Optional.of(new HubSession.Slow(
+                            say(player, Text.key("helixcore.hub.one_moment", "One moment.")), work));
+                });
+    }
+
+    private static List<Card> campCards(PlayerId player, net.ofatech.helixcore.application.tribe.CampCommands camps) {
+        var nothing = camps.nothing(player);
+        if (nothing.isPresent()) {
+            return List.of(Card.show(
+                    Suit.GREEN,
+                    say(player, Text.key("helixcore.hub.camps", "Camps")),
+                    "",
+                    nothing.get(),
+                    Mark.PLAIN,
+                    ""));
+        }
+        List<Card> cards = new ArrayList<>();
+        for (var row : camps.rows(player)) {
+            String title = say(
+                    player,
+                    Text.key("helixcore.hub.camp_at", "Camp at {x}, {y}, {z}")
+                            .with("x", row.x(), "y", row.y(), "z", row.z()));
+            boolean stopped = row.state() == net.ofatech.helixcore.domain.model.tribe.Camp.State.STOPPED;
+            if (!stopped && row.state() != net.ofatech.helixcore.domain.model.tribe.Camp.State.RUNNING) {
+                cards.add(Card.show(Suit.GREEN, title, "", row.line(), Mark.PLAIN, ""));
+                continue;
+            }
+            cards.add(Card.press(
+                    Suit.GREEN,
+                    title,
+                    "",
+                    row.line(),
+                    stopped ? Mark.LOCKED : Mark.LIVE,
+                    say(
+                            player,
+                            stopped
+                                    ? Text.key("helixcore.hub.camp_start", "Start")
+                                    : Text.key("helixcore.hub.camp_stop", "Stop")),
+                    (stopped ? "camp-start|" : "camp-stop|") + row.camp()));
+            for (int i = 0; i < row.members().size(); i++) {
+                var member = row.members().get(i);
+                cards.add(Card.typed(
+                        Suit.GREEN,
+                        say(
+                                player,
+                                Text.key("helixcore.hub.camp_member", "Member {number}: {rank}")
+                                        .with("number", i + 1, "rank", member.rank())),
+                        "",
+                        title,
+                        Mark.PLAIN,
+                        say(player, Text.key("helixcore.hub.camp_rank", "Set rank")),
+                        "camp-rank|" + row.camp() + "|" + member.id()));
+            }
+            cards.add(adminCard(
+                    say(
+                            player,
+                            Text.key("helixcore.hub.camp_remove", "Remove camp at {x}, {y}, {z}")
+                                    .with("x", row.x(), "y", row.y(), "z", row.z())),
+                    "",
+                    say(
+                            player,
+                            Text.key(
+                                    "helixcore.hub.camp_remove_stakes",
+                                    "Its members and store are gone for good. Its huts stay.")),
+                    say(player, Text.key("helixcore.hub.camp_remove_button", "Remove")),
+                    "camp-remove|" + row.camp()));
+        }
+        return cards;
+    }
+
     /** The summons the player owns, to call, name or send away. */
     public static Tab summons(SummonService summons, net.ofatech.helixcore.application.summon.NameCommands names) {
         Tab kinds = new Simple(

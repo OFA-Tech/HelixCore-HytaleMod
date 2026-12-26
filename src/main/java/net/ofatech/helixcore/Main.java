@@ -361,8 +361,9 @@ public final class Main extends JavaPlugin {
                         },
                         errors));
         getEntityStoreRegistry().registerSystem(HytaleCamps.placed(driver::placed, errors));
-        campCommands(
-                new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard()));
+        campScreen =
+                new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, Ranks.standard());
+        campCommands(campScreen);
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -3158,20 +3159,23 @@ public final class Main extends JavaPlugin {
                     java.util.function.Predicate<PlayerId> isAdmin =
                             admin -> controlCore.permissions().has(admin, HelixCommands.ADMIN);
                     if (isAdmin.test(player)) {
-                        tabs.add(HubTabs.namedAdmin(
-                                HubTabs.groupAdmin(
-                                        groups,
-                                        diplomacy,
-                                        contracts,
-                                        contractAdmin,
+                        tabs.add(HubTabs.camps(
+                                HubTabs.namedAdmin(
+                                        HubTabs.groupAdmin(
+                                                groups,
+                                                diplomacy,
+                                                contracts,
+                                                contractAdmin,
+                                                summons,
+                                                factions,
+                                                Main::nameOrId,
+                                                isAdmin),
+                                        nameCommands,
                                         summons,
-                                        factions,
                                         Main::nameOrId,
+                                        Main::byNameOrId,
                                         isAdmin),
-                                nameCommands,
-                                summons,
-                                Main::nameOrId,
-                                Main::byNameOrId,
+                                campScreen,
                                 isAdmin));
                     }
                     return new HubSession(player, tabs);
@@ -4198,6 +4202,8 @@ public final class Main extends JavaPlugin {
                 .gated((player, work) -> nameCommands.once(player, work))
                 .on(hubWork));
     }
+
+    private net.ofatech.helixcore.application.tribe.CampCommands campScreen;
 
     private void campCommands(net.ofatech.helixcore.application.tribe.CampCommands tribes) {
         tribes.words(HytalePlayers::words);

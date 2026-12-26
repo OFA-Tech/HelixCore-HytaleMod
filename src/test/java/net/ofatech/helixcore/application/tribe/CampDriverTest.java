@@ -19,6 +19,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.application.hud.HubSession.Card;
+import net.ofatech.helixcore.application.hud.HubSession.Page;
+import net.ofatech.helixcore.application.hud.HubSession.Tab;
+import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
@@ -855,5 +859,87 @@ class CampDriverTest {
                     assertThat(commands.start(ADMIN, "1")).isEqualTo("The camp is not stopped.");
                 })
                 .doesNotThrowAnyException();
+    }
+
+    private boolean mayManage = true;
+
+    private Tab campTab() {
+        Tab empty = new Tab() {
+            @Override
+            public String id() {
+                return "group-admin";
+            }
+
+            @Override
+            public String name() {
+                return "All groups";
+            }
+
+            @Override
+            public Page page(PlayerId player) {
+                return new Page("All groups", "", "", "", List.of(), List.of());
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return "";
+            }
+        };
+        return HubTabs.camps(empty, commands(), player -> mayManage);
+    }
+
+    private static Card card(Tab tab, String title, String button) {
+        return tab.page(ADMIN).cards().stream()
+                .filter(shown -> shown.title().equals(title) && shown.button().equals(button))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no card " + title + " / " + button));
+    }
+
+    private static String press(Tab tab, Card card, String typed) {
+        return tab.slow(ADMIN, card.action(), card.stakes(), typed)
+                .orElseThrow(() -> new AssertionError("not a camp press"))
+                .work()
+                .get();
+    }
+
+    @Test
+    void theAllGroupsTabStopsStartsRanksAndRemovesACamp() {
+        files.put(camp.id(), camp);
+        Tab tab = campTab();
+
+        assertThat(card(tab, "Camp at 0, 64, 0", "Stop").body()).contains("default", "running", "1 Chief, 2 Worker");
+        assertThat(press(tab, card(tab, "Camp at 0, 64, 0", "Stop"), "")).isEqualTo("The camp is stopped.");
+        assertThat(press(tab, card(tab, "Camp at 0, 64, 0", "Start"), "")).isEqualTo("The camp goes on.");
+        Card second = card(tab, "Member 2: Worker", "Set rank");
+        assertThat(second.asksText()).isTrue();
+        assertThat(press(tab, second, " elder ")).isEqualTo("That member is now Elder.");
+        assertThat(saved().members()).extracting(Member::rank).containsExactly("chief", "elder");
+        Card remove = card(tab, "Remove camp at 0, 64, 0", "Remove");
+        assertThat(remove.danger()).isTrue();
+        assertThat(press(tab, remove, "")).isEqualTo("The camp is being removed.");
+        assertThat(tab.page(ADMIN).cards()).extracting(Card::button).containsOnly("");
+    }
+
+    @Test
+    void aMemberCardKeepsMeaningItsMember() {
+        files.put(camp.id(), camp);
+        Tab tab = campTab();
+        Card first = card(tab, "Member 1: Chief", "Set rank");
+        files.put(camp.id(), camp.settled(List.of(camp.members().get(1)), List.of()));
+
+        assertThat(press(tab, first, "elder")).isEqualTo("That member is gone; list the camps again.");
+        assertThat(saved().members()).extracting(Member::rank).containsExactly("worker");
+    }
+
+    @Test
+    void someoneWithoutTheRightSeesAndDoesNothing() {
+        files.put(camp.id(), camp);
+        Tab tab = campTab();
+        Card stop = card(tab, "Camp at 0, 64, 0", "Stop");
+        mayManage = false;
+
+        assertThat(tab.page(ADMIN).cards()).isEmpty();
+        assertThat(tab.slow(ADMIN, stop.action(), "", "")).isEmpty();
+        assertThat(saved().state()).isEqualTo(Camp.State.RUNNING);
     }
 }
