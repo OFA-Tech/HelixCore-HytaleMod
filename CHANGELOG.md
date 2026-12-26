@@ -7,6 +7,7 @@
 - An admin can let radiation change a gene (off by default), for genes whose author allows it (`radiation` in a
   data pack), with `/hx-gene-restore` as the cure. It needs ScienceCore: its radiation sickness sets it off, medicine or an
   admin's clear prevents it, and ScienceCore's dose screen shows the warning.
+- Other mods can add kinds of adopted creature: a name, an NPC role, whether and after how long a dead one returns, and whether its owner may release it. While such a mod is missing its creatures are kept and cannot be called, revived or given.
 - With ScienceCore installed, races change the radiation a body takes (immune, resistant, weak or stronger, for
   each kind of radiation), and groups count where an admin lets sources hurt only where PvP is on. ScienceCore is
   optional.

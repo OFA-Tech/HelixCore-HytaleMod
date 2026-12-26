@@ -55,6 +55,7 @@ import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -136,6 +137,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             BiConsumer<PlayerId, String> signal,
             Clock clock) {
         summons = new Entries<>(tables, "summons", "Summons");
+        kinds = new Entries<>(tables, "creature-kinds", Text.key("helixcore.table.creature_kinds", "Creature kinds"));
         this.summoner = summoner;
         this.store = store;
         this.signal = signal;
@@ -1203,6 +1205,67 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     @Override
     public Result<Individual> adopt(UUID body, PlayerId owner) {
+        return adopting(body, owner, null);
+    }
+
+    @Override
+    public Result<Individual> adopt(UUID body, PlayerId owner, String kindId) {
+        CreatureKind kind = kinds.get(Guard.notNull(kindId, "kindId"));
+        if (kind == null) {
+            return kindMissing();
+        }
+        return adopting(body, owner, kind);
+    }
+
+    @Override
+    public Subscription register(String modId, int priority, CreatureKind kind) {
+        Guard.notNull(kind, "kind");
+        kindMods.put(kind.id(), modId);
+        return kinds.put(modId, priority, kind.id(), kind);
+    }
+
+    /** Kinds whose role the game does not have, for the log. */
+    public List<String> kindProblems(java.util.function.Predicate<String> hasRole) {
+        List<String> problems = new java.util.ArrayList<>();
+        for (CreatureKind kind : kinds.values()) {
+            if (!hasRole.test(kind.role())) {
+                problems.add("The creature kind " + kind.id() + " of " + kindMods.get(kind.id())
+                        + " names the NPC role " + kind.role() + ", which the game does not have");
+            }
+        }
+        return problems;
+    }
+
+    /** The kind of a creature, while the mod that added it is here. */
+    public Optional<CreatureKind> kindOf(Individual found) {
+        return Optional.ofNullable(found.kind()).map(kinds::get);
+    }
+
+    /** Why nothing that needs its kind can be done with a creature, when the mod that added it is gone. */
+    public Optional<Error> withoutKind(Individual found) {
+        return found.kind() != null && kinds.get(found.kind()) == null
+                ? Optional.of(kindMissing().error())
+                : Optional.empty();
+    }
+
+    /** Why its owner may not release it; empty when they may. */
+    public Optional<Error> heldByKind(Individual found) {
+        return kindOf(found)
+                .filter(kind -> !kind.ownerMayRelease() && (found.diedAt() == null || kind.returns()))
+                .map(kind -> Error.conflict(
+                        "Individual.NoRelease",
+                        Text.key("helixcore.refusal.creature_kind_kept", "Its kind cannot be released by its owner.")));
+    }
+
+    private static <T> Result<T> kindMissing() {
+        return refused(
+                "Individual.UnknownKind",
+                Text.key(
+                        "helixcore.refusal.creature_kind_missing",
+                        "The mod that added this creature is not installed."));
+    }
+
+    private Result<Individual> adopting(UUID body, PlayerId owner, CreatureKind kind) {
         synchronized (this) {
             // Before the look, so that no death falls between it and the record.
             if (!adopting.add(Guard.notNull(body, "body"))) {
@@ -1210,7 +1273,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
         }
         try {
-            return adoptOne(body, owner);
+            return adoptOne(body, owner, kind);
         } finally {
             synchronized (this) {
                 adopting.remove(body);
@@ -1219,15 +1282,21 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
     }
 
-    private Result<Individual> adoptOne(UUID body, PlayerId owner) {
+    private Result<Individual> adoptOne(UUID body, PlayerId owner, CreatureKind kind) {
         Result<WildCreatures.Wild> seen = preview(body);
         if (!seen.isSuccess()) {
             return Result.failure(seen.error());
         }
+        if (kind != null && !kind.role().equals(seen.value().role())) {
+            return refused(
+                    "Individual.WrongRole",
+                    Text.key("helixcore.refusal.creature_kind_role", "That creature cannot be of this kind."));
+        }
+        String kindId = kind == null ? null : kind.id();
         int[] full = {0};
         Result<Individual> answer = owner == null
-                ? adopt(seen.value(), null, full)
-                : alone(owner, turn -> adopt(seen.value(), owner, full));
+                ? adopt(seen.value(), null, kindId, full)
+                : alone(owner, turn -> adopt(seen.value(), owner, kindId, full));
         sayFull(full[0]);
         if (answer.isSuccess()) {
             UUID id = answer.value().id();
@@ -1245,7 +1314,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return answer;
     }
 
-    private Result<Individual> adopt(WildCreatures.Wild seen, PlayerId owner, int[] full) {
+    private Result<Individual> adopt(WildCreatures.Wild seen, PlayerId owner, String kind, int[] full) {
         Individual made;
         synchronized (this) {
             if (bodyRecords.containsKey(seen.body())) {
@@ -1261,12 +1330,13 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 return refused;
             }
             made = Individual.adopted(
-                    UUID.randomUUID(),
-                    owner == null ? null : owner.value(),
-                    seen.role(),
-                    seen.lived(),
-                    seen.body(),
-                    seen.world());
+                            UUID.randomUUID(),
+                            owner == null ? null : owner.value(),
+                            seen.role(),
+                            seen.lived(),
+                            seen.body(),
+                            seen.world())
+                    .of(kind);
             if (seen.barren()) {
                 // Releasing and adopting again must not bring its loot back.
                 made = made.revived(seen.body()).at(seen.body(), seen.world());
@@ -1552,6 +1622,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     private final List<IndividualsApi.Rule> rules = new CopyOnWriteArrayList<>();
+    private final Entries<CreatureKind> kinds;
+    private final Map<String, String> kindMods = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile ToIntBiFunction<PlayerId, String> held = (player, item) -> 0;
     private volatile BiPredicate<PlayerId, ItemCost> take = (player, cost) -> false;
     private volatile Supplier<Duration> wait = () -> Duration.ofMinutes(10);
@@ -1583,8 +1655,19 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     // Mods are asked with no lock of ours held.
     private Result<IndividualsApi.Terms> termsOf(Individual dead) {
-        IndividualsApi.Terms terms =
-                new IndividualsApi.Terms(wait.get(), price.get().orElse(null));
+        Optional<Error> gone = withoutKind(dead);
+        if (gone.isPresent()) {
+            return Result.failure(gone.get());
+        }
+        CreatureKind kind = kindOf(dead).orElse(null);
+        if (kind != null && !kind.returns()) {
+            return refused(
+                    "Individual.NoReturn",
+                    Text.key("helixcore.refusal.creature_kind_stays_dead", "Its kind does not come back from death."));
+        }
+        IndividualsApi.Terms terms = new IndividualsApi.Terms(
+                kind != null && kind.returnAfter() != null ? kind.returnAfter() : wait.get(),
+                price.get().orElse(null));
         for (IndividualsApi.Rule rule : rules) {
             try {
                 Result<IndividualsApi.Terms> said = rule.terms(dead, terms);
@@ -1659,6 +1742,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
             if (found.camp() != null) {
                 return campMember();
+            }
+            Optional<Error> gone = withoutKind(found);
+            if (gone.isPresent()) {
+                return Result.failure(gone.get());
             }
             if (found.diedAt() == null) {
                 return isAlive();
@@ -1824,10 +1911,13 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     @Override
     public Result<Individual> call(PlayerId owner, UUID id) {
-        return handling(
-                owner,
-                id,
-                (turn, found) -> found.isAdopted() ? callAdopted(turn, owner, found) : callRecord(turn, owner, id));
+        return handling(owner, id, (turn, found) -> {
+            Optional<Error> gone = withoutKind(found);
+            if (gone.isPresent()) {
+                return Result.failure(gone.get());
+            }
+            return found.isAdopted() ? callAdopted(turn, owner, found) : callRecord(turn, owner, id);
+        });
     }
 
     private Result<Individual> callRecord(Turn turn, PlayerId owner, UUID id) {
@@ -1901,7 +1991,17 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     // For a release that was warned about: it happens only while the warning still holds.
     Result<Individual> release(PlayerId owner, UUID id, java.util.function.Predicate<Individual> asWarned) {
+        return release(owner, id, asWarned, false);
+    }
+
+    // An admin releasing for an owner who is away is not held back by the kind.
+    Result<Individual> release(
+            PlayerId owner, UUID id, java.util.function.Predicate<Individual> asWarned, boolean admin) {
         return handling(owner, id, (turn, found) -> {
+            Optional<Error> held = admin ? Optional.empty() : heldByKind(found);
+            if (held.isPresent()) {
+                return Result.failure(held.get());
+            }
             if (!asWarned.test(found)) {
                 return changed();
             }
@@ -2069,6 +2169,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                         }
                         found = records.get(offer.record());
                     }
+                    Optional<Error> gone = withoutKind(found);
+                    if (gone.isPresent()) {
+                        return Result.failure(gone.get());
+                    }
                     return moved(turn, found, offer.to());
                 }));
     }
@@ -2091,9 +2195,13 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     // Why this creature cannot go there, whatever the limits; null when it can.
-    private static Result<Individual> stays(Individual found, IndividualsApi.Recipient to) {
+    private Result<Individual> stays(Individual found, IndividualsApi.Recipient to) {
         if (found.camp() != null) {
             return campMember();
+        }
+        Optional<Error> gone = withoutKind(found);
+        if (gone.isPresent()) {
+            return Result.failure(gone.get());
         }
         if (!found.isAdopted()) {
             return refused(

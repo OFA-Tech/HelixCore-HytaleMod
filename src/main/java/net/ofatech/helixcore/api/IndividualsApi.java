@@ -10,6 +10,7 @@ import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
+import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 
 /** Creatures with a saved record of their own. Named summons and adopted creatures. */
@@ -76,6 +77,19 @@ public interface IndividualsApi {
      * @param owner who it belongs to; null for nobody
      */
     Result<Individual> adopt(UUID body, PlayerId owner);
+
+    /**
+     * As {@link #adopt(UUID, PlayerId)}, as a creature of a registered kind. Refused, with nothing saved, when no such
+     * kind is registered or the body's role is not the kind's.
+     */
+    Result<Individual> adopt(UUID body, PlayerId owner, String kindId);
+
+    /**
+     * Adds a kind of adopted creature. Once it is closed, or its mod is gone, its creatures are kept: they cannot be
+     * called, revived or given, their owners can rename, send away and release them, and all works again when the kind
+     * is back. A saved creature keeps its saved role.
+     */
+    Subscription register(String modId, int priority, CreatureKind kind);
 
     /** For admins: releases an adopted creature that belongs to nobody. */
     Result<Individual> releaseUnowned(UUID id);

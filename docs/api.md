@@ -175,6 +175,10 @@ the others after `unlock`. The chosen option of each group gives its contributio
 every player by itself and start over each period. A player who had not finished it pays the penalty (a list of
 actions) and the signal `quest-failed:<id>` fires. Claiming any quest fires `quest:<id>`.
 
+A quest can require other quests to be claimed first. Missing and circular requirements are logged for the quests
+registered by the server's start only; one registered later is not checked and stays locked. A required quest that
+repeats stops counting as claimed each time it starts over.
+
 ## Shop (`api.shop()`)
 
 An `Offer` has a price in an energy and a list of actions to run for the buyer. Register the currency as an
@@ -225,6 +229,17 @@ The methods that change something save a file and may wait for a world, so do no
 check that the record is the owner's you pass, not who is asking: your mod checks that. Apart from a group's creatures (below), no call asks for a
 player's right, because your mod is trusted: that includes `all`, `adopt`, `releaseUnowned` and `resetName`, which the
 commands give to admins only. The server log says which class called `resetName`.
+
+A mod can add kinds of adopted creature: `register(modId, priority, new CreatureKind("mymod:dragon", name, role,
+returns, returnAfter, ownerMayRelease))`, then `adopt(body, owner, "mymod:dragon")`. It is refused, with nothing
+saved, when the kind is not registered or the body's role is not the kind's. The level range is the one
+`api.creatures()` gives the role. `returns` false means players cannot bring a dead one back; `revive(id)` still can.
+`returnAfter` replaces the server's wait (`null` keeps it) and `reviving` rules run after it. `ownerMayRelease` false
+keeps the owner from releasing one that is alive or can still return; a dead one that does not return can always be
+released, and admins' releases still work. A saved creature keeps the role it had, also if a later version of your mod
+gives the kind another. While the kind is not registered (the mod is gone, or the `Subscription` is closed) its
+creatures are kept, renamed, sent away and released as before, and cannot be called, revived, given or accepted. A
+role the game does not have is logged once at start.
 
 `revive(id)` brings a dead adopted creature back at once and for nothing; limits still hold, and it is away until
 called. Players pay: `terms(id)` says the wait after death and the cost (`null` for free), and

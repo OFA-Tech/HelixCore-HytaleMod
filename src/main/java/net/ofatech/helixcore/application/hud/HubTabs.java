@@ -1698,6 +1698,17 @@ public final class HubTabs {
                     cards.addAll(nameCards(player, names, summons, players, search[0]));
                     cards.addAll(absentCards(player, names, summons, players));
                     for (var one : names.dead()) {
+                        var gone = summons.withoutKind(one);
+                        if (gone.isPresent()) {
+                            cards.add(Card.show(
+                                    Suit.GOLD,
+                                    names.shown(player, one),
+                                    "",
+                                    names.say(player, gone.get().message()),
+                                    Mark.LOCKED,
+                                    ""));
+                            continue;
+                        }
                         cards.add(Card.press(
                                 Suit.GOLD,
                                 names.shown(player, one),
@@ -2256,6 +2267,12 @@ public final class HubTabs {
                 Mark.PLAIN,
                 names.say(player, Text.key("helixcore.creature.button_rename", "Rename")),
                 "named-rename|" + one.id()));
+        var held = summons.heldByKind(one);
+        if (held.isPresent()) {
+            cards.add(
+                    Card.show(Suit.RED, title, "", names.say(player, held.get().message()), Mark.LOCKED, ""));
+            return;
+        }
         String warning = names.warning(player, one);
         cards.add(new Card(
                 Suit.RED,

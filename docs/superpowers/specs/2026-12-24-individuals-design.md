@@ -113,7 +113,7 @@ Admins see and change all. A creature of a group that hides its members never te
 ## Addons, API, screens
 
 - `api.individuals()`: find by id, by body or by owner; adopt a body; rename; call and send away; give to another owner; release; listeners for made, changed, died (adopted creatures; a summon that dies is only away) and ended (on the news thread, never under our lock).
-- **Kinds:** a mod registers a kind (`mymod:dragon`): role, level range, whether it can return after death and after how long, whether its owner may release it. A summon is a kind without registering anything new.
+- **Kinds:** a mod registers a kind (`mymod:dragon`): role (its level range is the one `api.creatures()` gives that role), whether it can return after death and after how long, whether its owner may release it. A summon is a kind without registering anything new.
 - **Own fields:** text values under the mod's id, at most 16 keys of 256 characters per mod. Fields of a mod that is gone are written back unchanged.
 - **Own relationship kinds:** a relationship is `(kind, other id)`, where the other side is a record or a player. `parent`, `child` and `partner` come with HelixCore; mods add theirs.
 - Screen: a hub tab listing yours, with rename, call, send away and release (asks twice). Commands do the same. Texts in en-US, pt-BR and es-ES.

@@ -249,6 +249,10 @@ public final class NameCommands {
     /** Releases on the second use, if it would still do what the first one said. */
     public String release(PlayerId player, String which) {
         return with(player, which, found -> {
+            var held = summons.heldByKind(found);
+            if (held.isPresent()) {
+                return say(player, held.get().message());
+            }
             String warning = warning(player, found);
             return twice(
                     player, "release " + found.id() + " " + warning, warning, () -> released(player, found, warning));
@@ -624,7 +628,8 @@ public final class NameCommands {
         Result<Individual> done = summons.release(
                 PlayerId.of(found.owner()),
                 found.id(),
-                now -> absentWarning(admin, now).equals(shown));
+                now -> absentWarning(admin, now).equals(shown),
+                true);
         if (done.isSuccess()) {
             log.accept("Admin " + admin.value() + " released creature " + found.id() + " of absent player "
                     + found.owner());
@@ -937,6 +942,10 @@ public final class NameCommands {
     }
 
     public String kind(PlayerId player, Individual one) {
+        var registered = summons.kindOf(one);
+        if (registered.isPresent()) {
+            return say(player, registered.get().name());
+        }
         if (one.isAdopted()) {
             return role(player, one.role());
         }

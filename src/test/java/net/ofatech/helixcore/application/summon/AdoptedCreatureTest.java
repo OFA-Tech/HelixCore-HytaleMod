@@ -28,6 +28,7 @@ import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -1227,6 +1228,242 @@ class AdoptedCreatureTest {
 
         assertThat(card.body()).contains("carries is lost").doesNotContain("command");
         assertThat(names.callShown(ANA, one.id().toString(), card.stakes())).contains("at your side");
+    }
+
+    private static final String DRAGON = "mymod:dragon";
+
+    private net.ofatech.controlcore.domain.event.Subscription dragons(
+            boolean returns, java.time.Duration after, boolean release) {
+        return summons.register(
+                "mymod",
+                0,
+                new CreatureKind(
+                        DRAGON,
+                        net.ofatech.controlcore.domain.model.text.Text.of("Dragon"),
+                        "Boar",
+                        returns,
+                        after,
+                        release));
+    }
+
+    private Individual dragon() {
+        return summons.adopt(boar(), ANA, DRAGON).value();
+    }
+
+    private String admin() {
+        return net.ofatech.helixcore.application.hud.HubTabs.namedAdmin(
+                        bare("admin"), names(), summons, id -> "Ana", name -> null, player -> true)
+                .page(BO)
+                .cards()
+                .toString();
+    }
+
+    private String mineScreen() {
+        return net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names())
+                .page(ANA)
+                .cards()
+                .toString();
+    }
+
+    @Test
+    void anAdoptionAsAKindNeedsTheKindAndItsRole() {
+        UUID body = boar();
+
+        assertThat(code(summons.adopt(body, ANA, DRAGON))).isEqualTo("Individual.UnknownKind");
+        assertThat(files).isEmpty();
+
+        summons.register(
+                "mymod",
+                0,
+                new CreatureKind(
+                        DRAGON,
+                        net.ofatech.controlcore.domain.model.text.Text.of("Dragon"),
+                        "Wolf_Black",
+                        true,
+                        null,
+                        true));
+        assertThat(code(summons.adopt(body, ANA, DRAGON))).isEqualTo("Individual.WrongRole");
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void aCreatureOfAKindIsSavedAndShownAsIt() {
+        dragons(true, null, true);
+
+        Individual one = dragon();
+
+        assertThat(files.get(one.id()).kind()).isEqualTo(DRAGON);
+        assertThat(names().kind(ANA, one)).isEqualTo("Dragon");
+        assertThat(mineScreen()).contains("Dragon");
+    }
+
+    @Test
+    void aKindThatDoesNotReturnStaysDeadForItsOwnerButNotForAdmins() {
+        dragons(false, null, false);
+        Individual one = dragon();
+        summons.died(one.body());
+
+        assertThat(code(summons.revive(ANA, one.id()))).isEqualTo("Individual.NoReturn");
+        assertThat(mineScreen()).contains("does not come back").doesNotContain("named-revive|");
+        assertThat(names().revive(ANA, one.id().toString())).contains("does not come back");
+        assertThat(summons.revive(one.id()).isSuccess()).isTrue();
+    }
+
+    @Test
+    void theKindsWaitReplacesTheServersAndARuleStillRunsAfter() {
+        dragons(true, java.time.Duration.ofHours(7), true);
+        Individual one = dragon();
+        summons.died(one.body());
+
+        assertThat(summons.terms(one.id()).value().delay()).isEqualTo(java.time.Duration.ofHours(7));
+        now = now.plus(java.time.Duration.ofHours(6));
+        assertThat(code(summons.revive(ANA, one.id()))).isEqualTo("Individual.TooSoon");
+
+        summons.reviving((dead, terms) -> net.ofatech.controlcore.domain.result.Result.success(
+                new IndividualsApi.Terms(terms.delay().minusHours(2), null)));
+        assertThat(summons.revive(ANA, one.id()).isSuccess()).isTrue();
+    }
+
+    @Test
+    void anOwnerCannotReleaseAKindThatKeepsItsCreatures() {
+        dragons(true, null, false);
+        Individual one = dragon();
+
+        assertThat(code(summons.release(ANA, one.id()))).isEqualTo("Individual.NoRelease");
+        assertThat(names().release(ANA, one.id().toString()))
+                .contains("cannot be released")
+                .doesNotContain("again");
+        assertThat(mineScreen()).contains("cannot be released").doesNotContain("named-release|");
+        summons.died(one.body());
+        assertThat(code(summons.release(ANA, one.id()))).isEqualTo("Individual.NoRelease");
+        assertThat(files).containsKey(one.id());
+    }
+
+    @Test
+    void aDeadOneThatDoesNotReturnCanAlwaysBeReleased() {
+        dragons(false, null, false);
+        Individual one = dragon();
+        assertThat(code(summons.release(ANA, one.id()))).isEqualTo("Individual.NoRelease");
+        summons.died(one.body());
+
+        assertThat(mineScreen()).contains("named-release|" + one.id());
+        assertThat(summons.release(ANA, one.id()).isSuccess()).isTrue();
+    }
+
+    @Test
+    void anAdminReleasesForAnAbsentOwnerWhateverTheKindSays() {
+        dragons(true, null, false);
+        Individual one = dragon();
+        NameCommands names = names();
+        names.present(player -> false);
+
+        names.releaseAbsent(BO, ANA.value().toString(), one.id().toString());
+        names.releaseAbsent(BO, ANA.value().toString(), one.id().toString());
+
+        assertThat(files).isEmpty();
+    }
+
+    @Test
+    void aCreatureWhoseKindIsGoneIsKeptUntilItIsBack() {
+        var registered = dragons(true, null, false);
+        Individual one = dragon();
+        summons.rename(ANA, one.id(), "Puff");
+        Individual dead = dragon();
+        summons.died(dead.body());
+        registered.close();
+
+        assertThat(code(summons.call(ANA, one.id()))).isEqualTo("Individual.UnknownKind");
+        assertThat(code(summons.revive(ANA, dead.id()))).isEqualTo("Individual.UnknownKind");
+        assertThat(code(summons.revive(dead.id()))).isEqualTo("Individual.UnknownKind");
+        assertThat(code(summons.give(one.id(), IndividualsApi.Recipient.player(BO))))
+                .isEqualTo("Individual.UnknownKind");
+        assertThat(code(summons.offer(ANA, one.id(), IndividualsApi.Recipient.player(BO))))
+                .isEqualTo("Individual.UnknownKind");
+        assertThat(mineScreen()).contains("not installed").doesNotContain("named-revive|");
+        assertThat(admin()).contains("not installed").doesNotContain("admin-revive|");
+        assertThat(summons.rename(ANA, one.id(), "Puffy").isSuccess()).isTrue();
+        assertThat(summons.sendAway(ANA, one.id()).isSuccess()).isTrue();
+        assertThat(summons.of(ANA)).hasSize(2);
+
+        var back = dragons(true, java.time.Duration.ZERO, false);
+        assertThat(summons.revive(ANA, dead.id()).isSuccess()).isTrue();
+        back.close();
+        assertThat(summons.release(ANA, one.id()).isSuccess()).isTrue();
+    }
+
+    @Test
+    void anOfferCannotBeAcceptedOnceTheKindIsGone() {
+        var registered = dragons(true, null, true);
+        Individual one = dragon();
+        assertThat(summons.offer(ANA, one.id(), IndividualsApi.Recipient.player(BO))
+                        .isSuccess())
+                .isTrue();
+        registered.close();
+
+        assertThat(code(summons.accept(BO, ANA))).isEqualTo("Individual.UnknownKind");
+        assertThat(files.get(one.id()).owner()).isEqualTo(ANA.value());
+    }
+
+    @Test
+    void aPressOnAButtonShownBeforeTheKindChangedIsCheckedAgain() {
+        var registered = dragons(true, java.time.Duration.ZERO, true);
+        Individual one = dragon();
+        Individual dead = dragon();
+        summons.died(dead.body());
+        NameCommands names = names();
+        var cards = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names)
+                .page(ANA)
+                .cards();
+        String release = stakes(cards, "named-release|" + one.id());
+        String revive = stakes(cards, "named-revive|" + dead.id());
+
+        registered.close();
+        assertThat(names.reviveShown(ANA, dead.id().toString(), revive)).contains("not installed");
+        assertThat(files.get(dead.id()).diedAt()).isNotNull();
+
+        dragons(true, null, false);
+        assertThat(names.releaseShown(ANA, one.id().toString(), release)).contains("cannot be released");
+        assertThat(files).containsKey(one.id());
+    }
+
+    private static String stakes(List<net.ofatech.helixcore.application.hud.HubSession.Card> cards, String action) {
+        return cards.stream()
+                .filter(card -> card.action().equals(action))
+                .findFirst()
+                .orElseThrow()
+                .stakes();
+    }
+
+    @Test
+    void aSavedCreatureKeepsItsRoleWhenItsKindChangesRole() {
+        var registered = dragons(true, null, true);
+        Individual one = dragon();
+        registered.close();
+        summons.register(
+                "mymod",
+                0,
+                new CreatureKind(
+                        DRAGON,
+                        net.ofatech.controlcore.domain.model.text.Text.of("Dragon"),
+                        "Wolf_Black",
+                        true,
+                        null,
+                        true));
+
+        summons.sendAway(ANA, one.id());
+        assertThat(summons.call(ANA, one.id()).isSuccess()).isTrue();
+        assertThat(files.get(one.id()).role()).isEqualTo("Boar");
+    }
+
+    @Test
+    void aKindWithAMissingRoleIsReportedWithItsMod() {
+        dragons(true, null, true);
+
+        assertThat(summons.kindProblems(role -> true)).isEmpty();
+        assertThat(summons.kindProblems(role -> false))
+                .singleElement()
+                .asString()
+                .contains(DRAGON, "mymod", "Boar");
     }
 
     @Test

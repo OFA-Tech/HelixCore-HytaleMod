@@ -111,6 +111,42 @@ class JsonIndividualStoreTest {
         assertThat(store().load()).containsExactlyInAnyOrderElementsOf(formatFour());
     }
 
+    private static List<Individual> formatFive() {
+        List<Individual> all = new java.util.ArrayList<>(formatFour());
+        all.add(Individual.settled(new UUID(1, 4), new UUID(3, 1), "Trork_Unarmed", "default"));
+        return all;
+    }
+
+    @Test
+    void theFilesWrittenByFormatFiveAreSavedAsSixWithNothingLost() throws IOException {
+        for (Individual one : formatFive()) {
+            String name = one.id() + ".json";
+            Files.copy(Path.of("src/test/resources/individuals-format-5", name), folder.resolve(name));
+        }
+        JsonIndividualStore store = store();
+
+        List<Individual> read = store.load();
+        assertThat(read).containsExactlyInAnyOrderElementsOf(formatFive());
+        read.forEach(one -> assertThat(store.save(one)).isTrue());
+        saves.restart();
+        for (Individual one : formatFive()) {
+            assertThat(Files.readString(file(one))).contains("\"saveVersion\": 6");
+        }
+        assertThat(store().load()).containsExactlyInAnyOrderElementsOf(formatFive());
+    }
+
+    @Test
+    void aCreaturesKindComesBack() {
+        Individual dragon = Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Boar", null, null, "default")
+                .of("mymod:dragon");
+        JsonIndividualStore store = store();
+        store.load();
+        assertThat(store.save(dragon)).isTrue();
+        saves.restart();
+
+        assertThat(store().load()).containsExactly(dragon);
+    }
+
     @Test
     void aCampsMemberComesBackWithItsCamp() {
         Individual member = Individual.settled(UUID.randomUUID(), UUID.randomUUID(), "Trork_Unarmed", "default");
@@ -178,7 +214,7 @@ class JsonIndividualStoreTest {
         saves.restart();
 
         assertThat(held.owner()).isNull();
-        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":5");
+        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":6");
         assertThat(store().load()).containsExactlyInAnyOrder(held, old);
     }
 

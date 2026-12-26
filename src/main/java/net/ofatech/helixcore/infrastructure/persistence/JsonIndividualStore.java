@@ -30,11 +30,12 @@ import net.ofatech.helixcore.domain.ports.IndividualStore;
 /** One file per creature, {@code individuals/<id>.json}, so one damaged file cannot stop the others. */
 public final class JsonIndividualStore implements IndividualStore {
 
-    public static final SaveFormat FORMAT = SaveFormat.version(5)
+    public static final SaveFormat FORMAT = SaveFormat.version(6)
             .upgrade(1, old -> old)
             .upgrade(2, old -> old)
             .upgrade(3, old -> old)
-            .upgrade(4, old -> old);
+            .upgrade(4, old -> old)
+            .upgrade(5, old -> old);
 
     private static final Gson GSON = new Gson();
     private static final String JSON = ".json";

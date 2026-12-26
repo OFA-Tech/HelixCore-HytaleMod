@@ -43,7 +43,8 @@ public record Individual(
         List<Tie> ties,
         Map<String, String> fields,
         int revivals,
-        UUID camp) {
+        UUID camp,
+        String kind) {
 
     /**
      * One relationship, such as {@code parent} or a mod's {@code mymod:rider}.
@@ -79,17 +80,19 @@ public record Individual(
     }
 
     public Individual(UUID id, UUID owner, String summonId, String name, UUID body, Lived lived) {
-        this(id, owner, summonId, name, body, lived, null, null, null, null, null, null, null, 0, null);
+        this(id, owner, summonId, name, body, lived, null, null, null, null, null, null, null, 0, null, null);
     }
 
     public static Individual adopted(UUID id, UUID owner, String role, Lived lived, UUID body, String world) {
-        return new Individual(id, owner, null, null, body, lived, role, world, null, null, null, null, null, 0, null);
+        return new Individual(
+                id, owner, null, null, body, lived, role, world, null, null, null, null, null, 0, null, null);
     }
 
     /** A member of a tribe camp, with no body yet. */
     public static Individual settled(UUID id, UUID camp, String role, String world) {
         Guard.notNull(camp, "camp");
-        return new Individual(id, null, null, null, null, null, role, world, null, null, null, null, null, 0, camp);
+        return new Individual(
+                id, null, null, null, null, null, role, world, null, null, null, null, null, 0, camp, null);
     }
 
     public static final int LONGEST_NAME = 32;
@@ -141,19 +144,29 @@ public record Individual(
                         && found.codePoints().anyMatch(Character::isLetterOrDigit));
     }
 
+    /** As a creature of a kind another mod registers. */
+    public Individual of(String nextKind) {
+        return new Individual(
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
+                nextKind);
+    }
+
     public Individual named(String next) {
         return new Individual(
-                id, owner, summonId, next, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp);
+                id, owner, summonId, next, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
+                kind);
     }
 
     public Individual calling(UUID next) {
         return new Individual(
-                id, owner, summonId, name, next, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp);
+                id, owner, summonId, name, next, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
+                kind);
     }
 
     public Individual living(Lived next) {
         return new Individual(
-                id, owner, summonId, name, body, next, role, world, diedAt, group, heir, ties, fields, revivals, camp);
+                id, owner, summonId, name, body, next, role, world, diedAt, group, heir, ties, fields, revivals, camp,
+                kind);
     }
 
     public boolean isAdopted() {
@@ -164,18 +177,19 @@ public record Individual(
     public Individual at(UUID nextBody, String nextWorld) {
         return new Individual(
                 id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt, group, heir, ties, fields,
-                revivals, camp);
+                revivals, camp, kind);
     }
 
     public Individual as(String nextRole) {
         return new Individual(
                 id, owner, summonId, name, body, lived, nextRole, world, diedAt, group, heir, ties, fields, revivals,
-                camp);
+                camp, kind);
     }
 
     public Individual died(Instant at) {
         return new Individual(
-                id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields, revivals, camp);
+                id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields, revivals, camp,
+                kind);
     }
 
     /** The same record alive again, with a new body that is not out yet. */
@@ -195,7 +209,8 @@ public record Individual(
                 ties,
                 fields,
                 revivals + 1,
-                camp);
+                camp,
+                kind);
     }
 
     /** Neither a player, a group nor a camp owns it. */
@@ -206,23 +221,26 @@ public record Individual(
     /** The same record owned by this player and by no group; by nobody with null. */
     public Individual ownedBy(UUID next) {
         return new Individual(
-                id, next, summonId, name, body, lived, role, world, diedAt, null, null, ties, fields, revivals, camp);
+                id, next, summonId, name, body, lived, role, world, diedAt, null, null, ties, fields, revivals, camp,
+                kind);
     }
 
     /** The same record owned by a group, and by no player. */
     public Individual heldBy(String nextGroup, UUID nextHeir) {
         return new Individual(
                 id, null, summonId, name, body, lived, role, world, diedAt, nextGroup, nextHeir, ties, fields, revivals,
-                camp);
+                camp, kind);
     }
 
     public Individual tied(List<Tie> next) {
         return new Individual(
-                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, next, fields, revivals, camp);
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, next, fields, revivals, camp,
+                kind);
     }
 
     public Individual noting(Map<String, String> next) {
         return new Individual(
-                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next, revivals, camp);
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next, revivals, camp,
+                kind);
     }
 }
