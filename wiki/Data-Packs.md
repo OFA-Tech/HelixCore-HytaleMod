@@ -186,7 +186,9 @@ replanted with.
 ```
 
 The first rank is where everyone starts, so it has no `holders`, `merit` or `servedHours`. The last is the one chief:
-`holders` 1 and the right `LEAD`. The rights are `LEAD`, `CUT`, `BUILD`, `PLANT` and `GUARD`. `merit` and
+`holders` 1 and the right `LEAD`. The rights are `LEAD`, `CUT`, `BUILD`, `PLANT`, `GUARD` and `FORAGE`. The built-in Trork camp gives
+`FORAGE` to workers, who pick the camp's ripe berries: a camp still picks when it has no Forager right or
+none alive, and its Home card names the forager with one line. `merit` and
 `servedHours` are what it takes to rise to a rank, and `pace` is how much faster the camp works for each member
 holding it. New land raises the game's Trork camps. A kind with `"newLand": true` is raised on new land too, picked evenly
 among the Trork and the kinds that ask. Without it, a camp of the kind is founded by an admin with

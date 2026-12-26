@@ -390,16 +390,20 @@ public final class CampDriver {
         }
         boolean ready =
                 saved(next) || worked.getOrDefault(next.id(), Duration.ZERO).equals(CampLife.FELLING);
-        if (!ready || member(next, Right.CUT).isEmpty()) {
+        boolean cuts = member(next, Right.CUT).isPresent();
+        if (!ready || !cuts && member(next, Right.FORAGE).isEmpty()) {
             return next;
         }
-        Optional<CampWoods.Tree> inTheWay = inTheWay(next, plots.orElse(List.of()));
+        Optional<CampWoods.Tree> inTheWay = cuts ? inTheWay(next, plots.orElse(List.of())) : Optional.empty();
         if (inTheWay.isPresent()) {
             return fell(next, inTheWay.get(), true);
         }
         Optional<Camp> picked = growth.pick(next);
         if (picked.isPresent()) {
             return paid(picked.get());
+        }
+        if (!cuts) {
+            return next;
         }
         for (BlockSpot base : next.work().trees()) {
             Optional<Optional<CampWoods.Tree>> seen = woods.look(next, base);
@@ -462,6 +466,14 @@ public final class CampDriver {
         return camp.members().stream()
                 .filter(member -> kinds.ranks(camp.kind()).may(member, right))
                 .min(Comparator.comparingDouble(Member::merit).thenComparing(Member::id));
+    }
+
+    /** Who forages for this camp. Picking goes on without one, as long as somebody cuts. */
+    public Optional<Member> forager(UUID camp) {
+        return camps.load().stream()
+                .filter(c -> c.id().equals(camp))
+                .findFirst()
+                .flatMap(c -> member(c, Right.FORAGE));
     }
 
     private Camp finished(Camp camp, Right right) {

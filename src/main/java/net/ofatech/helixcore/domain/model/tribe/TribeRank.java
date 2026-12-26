@@ -20,7 +20,8 @@ public record TribeRank(String id, Text name, int holders, Set<Right> rights, in
         CUT,
         BUILD,
         PLANT,
-        GUARD
+        GUARD,
+        FORAGE
     }
 
     public TribeRank {

@@ -440,6 +440,143 @@ class CampDriverTest {
         assertThat(saved().members()).extracting(Member::merit).containsOnly(0.0);
     }
 
+    // A camp whose kind names no Forage right picks exactly as today: the job never decides whether.
+    @Test
+    void aCampPicksEvenThoughItsKindNamesNoForagerRight() {
+        kinds.register("mymod:foragerless", ranksWithNoForage(), List.of());
+        Camp next =
+                Camp.founded(camp.id(), "mymod:foragerless", "trork", CENTRE).settled(camp.members(), List.of());
+        ripeBushAndBankedWork(next);
+        ticks(4);
+
+        assertThat(saved().store()).containsEntry(Bush.BERRY.ripe(), 1);
+        assertThat(blocks).containsEntry(new BlockSpot("default", 30, 64, 0), Bush.BERRY.block());
+        assertThat(saved().work().banked()).isZero();
+    }
+
+    // A camp with no living Forager picks exactly as today: the dead or gone Forager changes nothing.
+    @Test
+    void aCampPicksEvenThoughItsForagerIsDeadOrGone() {
+        Camp next = camp.settled(List.of(camp.members().getFirst()), List.of());
+        ripeBushAndBankedWork(next);
+        ticks(4);
+
+        assertThat(saved().store()).containsEntry(Bush.BERRY.ripe(), 1);
+        assertThat(saved().members()).extracting(Member::id).containsExactly(CHIEF);
+        assertThat(saved().work().banked()).isZero();
+    }
+
+    // Several Foragers: they take turns, the one with the least merit first.
+    @Test
+    void severalForagersPickAndTheLeastMeritOneIsTheForager() {
+        UUID third = new UUID(0, 3);
+        records.add(third);
+        Camp next = camp.settled(
+                List.of(
+                        new Member(CHIEF, "chief", Duration.ZERO, Duration.ZERO, 0),
+                        new Member(SECOND, "worker", Duration.ZERO, Duration.ZERO, 5),
+                        new Member(third, "worker", Duration.ZERO, Duration.ZERO, 1)),
+                List.of());
+        ripeBushAndBankedWork(next);
+        ticks(4);
+
+        assertThat(saved().store()).containsEntry(Bush.BERRY.ripe(), 1);
+        assertThat(driver.forager(camp.id())).map(Member::id).hasValue(third);
+        records.remove(third);
+    }
+
+    @Test
+    void aCampPicksAgainAfterARestart() {
+        BlockSpot bush = new BlockSpot("default", 30, 64, 0);
+        blocks.put(bush, Bush.BERRY.ripe());
+        Camp next = camp.grown(camp.growth().noting(List.of(bush)))
+                .working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of()));
+        JsonCampStore disk = fromFile(folder);
+        disk.save(next);
+
+        CampDriver restarted = driverOn(disk, ground);
+        for (int i = 0; i < 4; i++) {
+            restarted.tick("default", TICK, c -> true, 10);
+        }
+        Camp after = disk.load().getFirst();
+        assertThat(after.store()).containsEntry(Bush.BERRY.ripe(), 1);
+        assertThat(after.work().banked()).isZero();
+        assertThat(restarted.forager(camp.id())).map(Member::id).hasValue(SECOND);
+    }
+
+    // The Forage right decides who picks: the living holder with the least merit. No right, no forager,
+    // but the camp still picks.
+    @Test
+    void theForagerIsTheLivingHolderOfTheRightWithTheLeastMerit() {
+        UUID third = new UUID(0, 3);
+        records.add(third);
+        files.put(
+                camp.id(),
+                camp.settled(
+                        List.of(
+                                new Member(CHIEF, "chief", Duration.ZERO, Duration.ZERO, 0),
+                                new Member(SECOND, "worker", Duration.ZERO, Duration.ZERO, 5),
+                                new Member(third, "worker", Duration.ZERO, Duration.ZERO, 1)),
+                        List.of()));
+        assertThat(driver.forager(camp.id())).map(Member::id).hasValue(third);
+
+        kinds.register("mymod:no-forage", ranksWithNoForage(), List.of());
+        files.put(
+                camp.id(),
+                Camp.founded(camp.id(), "mymod:no-forage", "trork", CENTRE)
+                        .settled(
+                                List.of(
+                                        new Member(CHIEF, "chief", Duration.ZERO, Duration.ZERO, 0),
+                                        new Member(SECOND, "worker", Duration.ZERO, Duration.ZERO, 0)),
+                                List.of()));
+        assertThat(driver.forager(camp.id())).isEmpty();
+
+        records.remove(third);
+    }
+
+    @Test
+    void aForagerPicksInACampWithNobodyWhoCuts() {
+        TribeRank gatherer =
+                new TribeRank("gatherer", Text.of("Gatherer"), 0, Set.of(TribeRank.Right.FORAGE), 0, Duration.ZERO, 0);
+        TribeRank chief =
+                new TribeRank("chief", Text.of("Chief"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
+        kinds.register("mymod:gatherers", new Ranks(List.of(gatherer, chief)), List.of());
+        ripeBushAndBankedWork(Camp.founded(camp.id(), "mymod:gatherers", "trork", CENTRE)
+                .settled(List.of(new Member(SECOND, "gatherer", Duration.ZERO, Duration.ZERO, 0)), List.of()));
+        ticks(4);
+
+        assertThat(saved().store()).containsEntry(Bush.BERRY.ripe(), 1);
+    }
+
+    private static Ranks ranksWithNoForage() {
+        TribeRank worker = new TribeRank(
+                "worker",
+                Text.of("Worker"),
+                0,
+                Set.of(TribeRank.Right.CUT, TribeRank.Right.BUILD, TribeRank.Right.PLANT),
+                0,
+                Duration.ZERO,
+                0);
+        TribeRank chief = new TribeRank(
+                "chief",
+                Text.of("Chief"),
+                1,
+                Set.of(TribeRank.Right.LEAD, TribeRank.Right.CUT, TribeRank.Right.BUILD, TribeRank.Right.PLANT),
+                0,
+                Duration.ZERO,
+                0);
+        return new Ranks(List.of(worker, chief));
+    }
+
+    private void ripeBushAndBankedWork(Camp next) {
+        BlockSpot bush = new BlockSpot("default", 30, 64, 0);
+        blocks.put(bush, Bush.BERRY.ripe());
+        files.put(
+                camp.id(),
+                next.grown(next.growth().noting(List.of(bush)))
+                        .working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of())));
+    }
+
     @Test
     void aRemovedCampTakesTheRecordOfAHalfMadeMemberWithIt() {
         UUID coming = UUID.randomUUID();
@@ -1213,7 +1350,7 @@ class CampDriverTest {
         CampCommands.Here here = commands.here(ADMIN, world, x + 16, z - 16).orElseThrow();
         assertThat(here.body()).doesNotContain("Knowledge");
         assertThat(here.title()).isEqualTo("Trork camp");
-        assertThat(here.body()).isEqualTo("Members: 1 Chief, 2 Worker. Store: empty. Huts: 0 built.");
+        assertThat(here.body()).isEqualTo("Members: 1 Chief, 2 Worker. Store: empty. Huts: 0 built. Forager: Worker.");
         assertThat(commands.here(ADMIN, world, x + 17, z)).isEmpty();
         assertThat(commands.here(ADMIN, world, x, z - 17)).isEmpty();
         assertThat(commands.here(ADMIN, "elsewhere", x, z)).isEmpty();
@@ -1235,7 +1372,7 @@ class CampDriverTest {
                         .orElseThrow()
                         .body())
                 .isEqualTo("Members: 1 Chief, 2 Worker. Store: 12 Wood Oak Trunk. "
-                        + "Huts: 1 built. Building: layer 2 of 4.");
+                        + "Huts: 1 built. Building: layer 2 of 4. Forager: Worker.");
     }
 
     @Test

@@ -15,6 +15,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.world.Home;
@@ -190,6 +191,19 @@ public final class CampCommands {
                             Text.key("helixcore.tribe.here_next", "A bigger hut at {knowledge}.")
                                     .with("knowledge", (long)
                                             Math.ceil(next.get().knowledge())));
+        }
+        Optional<Member> forager = driver.forager(camp.id());
+        if (forager.isPresent()) {
+            body += " "
+                    + say(
+                            player,
+                            Text.key("helixcore.tribe.here_forager", "Forager: {forager}.")
+                                    .with(
+                                            "forager",
+                                            rankName(
+                                                    player,
+                                                    camp.kind(),
+                                                    forager.get().rank())));
         }
         return new Here(
                 say(

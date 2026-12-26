@@ -47,6 +47,10 @@
   A rebuild takes down the old hut's blocks it does not use, and leaves what players placed, changed or claimed.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,
   with `campRaces` in a data pack or `api.tribes().registerLook`.
+- Tribe camps pick berries as today: a Forager right on a rank decides who picks, the built-in Trork camp
+  gives it to workers, it adds no food and costs the camp's work time. A camp without a Forager right, or
+  without one alive, still picks, and the Home card names the forager with one line.
+  A mod's `switch` over `TribeRank.Right` needs `FORAGE` or a `default`.
 - `/hx-tribe-found --kind=id` founds a camp of any loaded kind. A kind can ask to be raised on new land too, with
   `newLand` in its data pack or `api.tribes().newLand`.
 - Quest tracker: **Track** on a quest under way, or on a running contract on the Group tab, keeps it in a box on your

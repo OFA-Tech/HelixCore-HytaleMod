@@ -42,7 +42,13 @@ public record Ranks(List<TribeRank> ranks) {
         Set<Right> work = Set.of(Right.CUT, Right.BUILD, Right.PLANT);
         return new Ranks(List.of(
                 new TribeRank(
-                        "worker", Text.key("helixcore.tribe.rank.worker", "Worker"), 0, work, 0, Duration.ZERO, 0),
+                        "worker",
+                        Text.key("helixcore.tribe.rank.worker", "Worker"),
+                        0,
+                        Set.of(Right.CUT, Right.BUILD, Right.PLANT, Right.FORAGE),
+                        0,
+                        Duration.ZERO,
+                        0),
                 new TribeRank(
                         "warrior",
                         Text.key("helixcore.tribe.rank.warrior", "Warrior"),

@@ -1340,6 +1340,7 @@ tribe.here = Miembros: {members}. Almacén: {store}. Cabañas terminadas: {huts}
 tribe.here_building = En obra: capa {layer} de {layers}.
 tribe.here_knowledge = Conocimiento: {knowledge}.
 tribe.here_next = Cabaña mayor con {knowledge}.
+tribe.here_forager = Recolector: {forager}.
 tribe.here_title = Campamento {kind}
 tribe.here_gone_title = Campamento
 tribe.here_gone = Ya no estás en un campamento.
