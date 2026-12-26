@@ -47,6 +47,8 @@ public final class HytaleBlocks {
 
     // An unloaded section of a loaded column stays in memory with its column, blocks and all. So a missing section
     // says nothing about air: without that copy the block cannot be read.
+    // Deprecated, and still where the game keeps them in 0.8.3.
+    @SuppressWarnings("deprecation")
     private static Holder<ChunkStore> parked(ChunkStore chunks, BlockSpot at) {
         Ref<ChunkStore> column = chunks.getChunkReference(ChunkUtil.indexChunkFromBlock(at.x(), at.z()));
         ChunkColumn sections = column == null || !column.isValid()
