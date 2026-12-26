@@ -371,7 +371,7 @@ public final class HytaleMovement implements MovementApi {
                 return;
             }
             try {
-                if (rope != null) {
+                if (rope != null && !frozen.test(player.getUuid())) {
                     hold(rope, transform, velocity);
                 }
                 if (flight != null) {
@@ -399,6 +399,11 @@ public final class HytaleMovement implements MovementApi {
                 Velocity velocity = there == null ? null : commands.getComponent(target, Velocity.getComponentType());
                 if (velocity == null) {
                     // It died, left or was unloaded.
+                    held.remove(player.getUuid());
+                    return;
+                }
+                PlayerRef lifted = commands.getComponent(target, PlayerRef.getComponentType());
+                if (lifted != null && frozen.test(lifted.getUuid())) {
                     held.remove(player.getUuid());
                     return;
                 }

@@ -921,8 +921,10 @@ public final class Main extends JavaPlugin {
                 },
                 errors);
         getEntityStoreRegistry().registerSystem(kills);
+        var stays = new net.ofatech.helixcore.application.power.FrozenStays(frozen::holds);
+        actionWorld.frozen(frozen::holds);
         ActionService actions = new ActionService(
-                actionWorld, powers, energies, forms, progress, levels, choices, summons, errors, clock);
+                stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
         progress.onPenalty(actions::run);
         progressLater.set(progress);
         actions.conditions(facts);
@@ -1184,7 +1186,7 @@ public final class Main extends JavaPlugin {
                 new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
         actions.onConstruct(new net.ofatech.helixcore.application.action.WorldActions(
                 player -> controlCore.permissions().has(player, CONSTRUCTS),
-                movement,
+                stays.movement(movement),
                 constructs::build,
                 (player, design) -> {
                     var built = designs.summon(player, design.blockId(), design.lasts());
@@ -1346,7 +1348,8 @@ public final class Main extends JavaPlugin {
         owners.set(striker);
         controlCore.scheduler().every(Duration.ofSeconds(5), groups::tick);
         // Telekinesis does not lift those a hit would not hurt: members of the holder's own group and its allies.
-        movement.spare((holder, target) -> groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
+        movement.spare((holder, target) ->
+                frozen.holds(target) || groups.protectedFrom(PlayerId.of(holder), PlayerId.of(target)));
         ShopService shop =
                 new ShopService(tables, energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
         shop.log(line -> getLogger().at(Level.WARNING).log(line));
@@ -2505,7 +2508,7 @@ public final class Main extends JavaPlugin {
                         saved(saves, "homes.json", SavedJson.FORMAT),
                         getDataDirectory().resolve("homes.json"),
                         errors),
-                places,
+                stays.places(places),
                 rooms.rooms(),
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1),
@@ -2856,7 +2859,7 @@ public final class Main extends JavaPlugin {
         TravelService travel = new TravelService(
                 tables,
                 new JsonStateStore<>(data, "travel", Waypoint.State.class, Waypoint.State.EMPTY),
-                places,
+                stays.traveller(places),
                 energies,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body));
@@ -3864,7 +3867,7 @@ public final class Main extends JavaPlugin {
 
             @Override
             public MovementApi movement() {
-                return movement;
+                return stays.movement(movement);
             }
         };
         JsonPacks packs = new JsonPacks(api);

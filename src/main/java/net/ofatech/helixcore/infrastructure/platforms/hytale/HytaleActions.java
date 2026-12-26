@@ -56,6 +56,7 @@ import org.joml.Vector3d;
 public final class HytaleActions implements ActionWorld {
 
     private final Map<UUID, Queue<Waiting>> waiting = new ConcurrentHashMap<>();
+    private volatile java.util.function.Predicate<UUID> frozen = player -> false;
     private final BiConsumer<String, Throwable> errors;
     // The marks holders placed on targets; every use is inside synchronized (marks).
     private final Marks<Ref<EntityStore>> marks = new Marks<>();
@@ -171,6 +172,11 @@ public final class HytaleActions implements ActionWorld {
 
     // {@code done} is only listened to for the instance actions.
     private record Waiting(Action action, Consumer<Boolean> done) {}
+
+    /** @param frozen the players no push moves */
+    public void frozen(java.util.function.Predicate<UUID> frozen) {
+        this.frozen = frozen;
+    }
 
     /**
      * @param companions the other online members of a holder's group, for actions that reach the group
@@ -318,7 +324,9 @@ public final class HytaleActions implements ActionWorld {
                 for (Ref<EntityStore> target : targets(push.target(), push.range(), self, commands)) {
                     Velocity velocity = commands.getComponent(target, Velocity.getComponentType());
                     Vector3d away = new Vector3d(position(target, commands)).sub(from);
+                    UUID pushed = playerId(target, commands);
                     if (velocity != null
+                            && (pushed == null || !frozen.test(pushed))
                             && net.ofatech.helixcore.application.action.ActionService.pushes(away.length())) {
                         velocity.addInstruction(away.normalize(push.speed()), null, ChangeVelocityType.Add);
                     }

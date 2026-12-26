@@ -133,11 +133,12 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (54)
+## Needs a second player (55)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
 | A frozen player stays frozen whatever HelixCore changes, and gets traits and flight back when unfrozen | Give a player a speed trait and a flight ability; an admin freezes them; change their race, toggle flight, walk them into a climbable wall; restart and join while frozen; unfreeze | `Frozen`, `HytaleTraitEffects`, `HytaleMovement`, `HytaleWallClimb`, the `ChangeRecorded` listener in `Main` |
+| No HelixCore power moves a frozen player, their own or another player's | Freeze a player; they use a pull, rope and thrust ability, travel to a place (fee kept), enter and leave an instance (price kept); a second player pushes them, grabs them with telekinesis, and freezes them while holding them; freeze one who has no invitation inside another's home; an admin teleports a frozen player and themselves | `FrozenStays`, the push in `HytaleActions`, the rope and carry ticks in `HytaleMovement`, `spare` in `Main` |
 | Another player hurts your summon or adopted creature only with PvP on and the group rules allowing it | With a second player and PvP off: hit, shoot and use an area attack on the creature, then let their summon attack it: no health is lost, and nothing else reacts to the amount. Turn PvP on: a stranger hurts it, a groupmate without friendly fire does not. Your own hits are as before in both | `HytaleActors.Protection`: the victim is a creature there; check that its reference and id are found |
 | A summon does no harm to a groupmate or an ally, and is not pointed at them | In a group without friendly fire, with a second player: call a summon, hit the groupmate, and let them hit you. The same with an ally. The summon does not turn on them; make it hit them anyway: no health is lost, shared pain and thorns give nothing | `CreatureHarm`, `HytaleActors.Protection` and `HytaleSummons.Assist` |
 | The role reads the target a summon is pointed at from its `LockedTarget` slot | Hit a creature: your summon goes for it; with passive on it does not | `HytaleSummons.TARGET_SLOT`, or the slot name the role uses |
