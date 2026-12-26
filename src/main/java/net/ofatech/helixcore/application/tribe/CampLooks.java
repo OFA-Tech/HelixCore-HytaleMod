@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application.tribe;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,9 +11,12 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 
@@ -42,7 +46,11 @@ public final class CampLooks {
         }
     }
 
+    private record Learning(double speed, List<HutDesign> designs, String from) {}
+
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
+    private final Map<String, Learning> learnings = new ConcurrentHashMap<>();
+    private final Set<String> noUpgrade = ConcurrentHashMap.newKeySet();
     private final Set<String> noBody = ConcurrentHashMap.newKeySet();
     private final Set<String> noHut = ConcurrentHashMap.newKeySet();
     // Misses too: camps ask on every turn and on every block placed.
@@ -131,6 +139,84 @@ public final class CampLooks {
                     null);
         }
         return TENT;
+    }
+
+    /**
+     * The bigger huts a race's camps learn, and how fast they learn. A later call for the same race wins.
+     *
+     * @param speed knowledge for one finished felling or hut layer, before anything is learnt
+     * @return closing it takes them away
+     */
+    public Subscription learning(String race, double speed, List<HutDesign> designs, String from) {
+        Guard.notBlank(race, "race");
+        if (race.equals(CampKinds.TRORK)) {
+            throw new IllegalArgumentException("the built-in race keeps its look");
+        }
+        if (!(speed >= 0) || Double.isInfinite(speed)) {
+            throw new IllegalArgumentException("a learning speed is 0 or more");
+        }
+        Learning learning = new Learning(
+                speed,
+                designs.stream()
+                        .sorted(Comparator.comparingDouble(HutDesign::knowledge))
+                        .toList(),
+                from);
+        learnings.put(race, learning);
+        this.designs.clear();
+        noUpgrade.clear();
+        return () -> learnings.remove(race, learning);
+    }
+
+    /** In the order they are learnt. */
+    public List<HutDesign> designs(String race) {
+        Learning learning = learnings.get(race);
+        return learning == null ? List.of() : learning.designs;
+    }
+
+    /** The prefab a camp that knows this much plans a hut with. */
+    public String prefab(String race, double knowledge) {
+        String best = null;
+        for (HutDesign design : designs(race)) {
+            if (design.knowledge() > knowledge) {
+                break;
+            }
+            if (design(design.prefab()).isPresent()) {
+                best = design.prefab();
+            } else if (booted.getAsBoolean() && noUpgrade.add(design.prefab())) {
+                errors.accept(
+                        "Camps of " + race + " skip a bigger hut: " + learnings.get(race).from
+                                + " names a prefab that is missing, empty or too wide, " + design.prefab(),
+                        null);
+            }
+        }
+        return best == null ? prefab(race) : best;
+    }
+
+    /** What one finished felling or hut layer teaches. */
+    public double speed(String race, double knowledge) {
+        Learning learning = learnings.get(race);
+        if (learning == null) {
+            return 1;
+        }
+        long learnt = learning.designs.stream()
+                .filter(design -> design.knowledge() <= knowledge)
+                .count();
+        // A tenth faster for each design learnt, at most half as fast again.
+        return learning.speed * (10 + Math.min(5, learnt)) / 10;
+    }
+
+    /** How many members a standing hut of this design houses. */
+    public int beds(String race, String prefab) {
+        return designs(race).stream()
+                .filter(design -> design.prefab().equals(prefab))
+                .mapToInt(HutDesign::beds)
+                .findFirst()
+                .orElse(Growth.MEMBERS_PER_HUT);
+    }
+
+    /** Every prefab a camp of this race may come to build, for what keeps clear of its plots. */
+    Stream<String> prefabs(String race) {
+        return Stream.concat(Stream.of(prefab(race)), designs(race).stream().map(HutDesign::prefab));
     }
 
     /** The blocks of a saved hut's prefab; empty while the game cannot give them. */

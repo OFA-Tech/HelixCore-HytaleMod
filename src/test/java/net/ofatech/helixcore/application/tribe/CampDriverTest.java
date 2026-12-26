@@ -36,6 +36,7 @@ import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
@@ -1173,6 +1174,7 @@ class CampDriverTest {
         double z = camp.centre().z();
 
         CampCommands.Here here = commands.here(ADMIN, world, x + 16, z - 16).orElseThrow();
+        assertThat(here.body()).doesNotContain("Knowledge");
         assertThat(here.title()).isEqualTo("Trork camp");
         assertThat(here.body()).isEqualTo("Members: 1 Chief, 2 Worker. Store: empty. Huts: 0 built.");
         assertThat(commands.here(ADMIN, world, x + 17, z)).isEmpty();
@@ -1575,5 +1577,42 @@ class CampDriverTest {
         assertThat(before).isPositive().isLessThanOrEqualTo(TICK.multipliedBy(20));
 
         assertThat(fromFile(folder).load().getFirst().work().banked()).isEqualTo(before);
+    }
+
+    @Test
+    void aCampLearnsFromItsFinishedLayersAndThenRebuildsAHutBigger() {
+        prefabs.put(HOUSE, BURROW);
+        looks.register("mypack:kobold", "Kobold", null, "kobolds.json");
+        kobolds(List.of());
+
+        for (int i = 0; i < 40; i++) {
+            tick();
+        }
+        double knowledge = saved().growth().knowledge();
+        assertThat(knowledge).isGreaterThanOrEqualTo(2);
+        assertThat(saved().huts()).extracting(Hut::prefab).containsExactly("", "");
+
+        looks.learning("mypack:kobold", 1, List.of(new HutDesign(HOUSE, 1, 6)), "kobolds.json");
+        for (int i = 0; i < 40; i++) {
+            tick();
+        }
+
+        // One tent is rebuilt; the other waits six hours.
+        assertThat(saved().huts()).extracting(Hut::prefab).containsExactlyInAnyOrder(HOUSE, "");
+        assertThat(saved().huts()).allMatch(hut -> hut.finished() && hut.was() == null);
+        assertThat(saved().growth().knowledge()).isGreaterThan(knowledge);
+    }
+
+    @Test
+    void theHomeCardTellsWhatACampKnowsAndWhatItLearnsNext() {
+        looks.learning("mypack:kobold", 1, List.of(new HutDesign(HOUSE, 10, 6)), "kobolds.json");
+        kobolds(List.of());
+        store.save(saved().grown(saved().growth().learned(3.5)));
+
+        assertThat(commands()
+                        .here(ADMIN, CENTRE.world(), CENTRE.x(), CENTRE.z())
+                        .orElseThrow()
+                        .body())
+                .contains("Knowledge: 3. A bigger hut at 10.");
     }
 }

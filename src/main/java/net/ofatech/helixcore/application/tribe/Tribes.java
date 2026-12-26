@@ -11,6 +11,7 @@ import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampChange;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 
@@ -70,6 +71,16 @@ public final class Tribes implements TribesApi {
     @Override
     public Subscription registerLook(String race, String role, String prefab, String from) {
         return looks.register(race, role, prefab, from);
+    }
+
+    @Override
+    public Subscription registerHuts(String race, double learningSpeed, List<HutDesign> huts, String from) {
+        return looks.learning(race, learningSpeed, huts, from);
+    }
+
+    @Override
+    public List<HutDesign> huts(String race) {
+        return looks.designs(race);
     }
 
     @Override

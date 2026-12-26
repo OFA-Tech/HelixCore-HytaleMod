@@ -14,6 +14,7 @@ import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -143,14 +144,10 @@ class CampGrowthTest {
     };
 
     private final Lumber lumber = new Lumber(store, ground, () -> rules);
-    private final CampGrowth growth = new CampGrowth(
-            store,
-            settlers,
-            ground,
-            lumber,
-            new CampKinds(),
-            new CampLooks(role -> true, prefab -> Optional.empty(), List::of, (message, error) -> {}),
-            () -> rules);
+    private final CampLooks looks =
+            new CampLooks(role -> true, prefab -> Optional.empty(), List::of, (message, error) -> {});
+    private final CampGrowth growth =
+            new CampGrowth(store, settlers, ground, lumber, new CampKinds(), looks, () -> rules);
 
     private static Camp camp(int members, int huts, int food) {
         List<Member> all = new ArrayList<>();
@@ -293,5 +290,28 @@ class CampGrowthTest {
                 }
             }
         }
+    }
+
+    @Test
+    void aBiggerHutHousesMoreAndAnUnfinishedOneStillHousesItsOldNumber() {
+        looks.learning("mypack:kobold", 1, List.of(new HutDesign("Hall", 0, 6)), "kobolds.json");
+
+        assertThat(growth.grow(kobold(camp(4, 1, 10), new Hut(0, 2, 2, 2, true, "Hall")))
+                        .members())
+                .hasSize(5);
+        assertThat(growth.grow(kobold(camp(4, 1, 10), new Hut(0, 2, 0, 0, false, "Hall", "")))
+                        .members())
+                .hasSize(4);
+        assertThat(growth.grow(kobold(camp(3, 1, 10), new Hut(0, 2, 0, 0, false, "Hall", "")))
+                        .members())
+                .hasSize(4);
+    }
+
+    private static Camp kobold(Camp camp, Hut hut) {
+        Camp other = Camp.founded(camp.id(), "trork", "mypack:kobold", CENTRE)
+                .settled(camp.members(), List.of())
+                .stored(camp.store())
+                .housed(List.of(hut), 0, Duration.ZERO);
+        return other.grown(camp.growth());
     }
 }

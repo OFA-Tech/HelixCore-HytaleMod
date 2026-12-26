@@ -264,7 +264,7 @@ public final class CampDriver {
         int z = at.z() - centre.z();
         int radius = rules.get().radius();
         return block.startsWith("Plant_Sapling_") && x * x + z * z <= radius * radius
-                || Stream.concat(camp.huts().stream().map(Hut::prefab), Stream.of(looks.prefab(camp.race())))
+                || Stream.concat(camp.huts().stream().map(Hut::prefab), looks.prefabs(camp.race()))
                         .distinct()
                         .flatMap(prefab -> looks.design(prefab).stream())
                         .flatMap(design -> Surveyor.plots(Hut.reach(design)).stream())
@@ -351,11 +351,16 @@ public final class CampDriver {
             return felled ? finished(next, Right.CUT) : next;
         }
         // Without the design of a hut it has, the camp cannot tell its walls from a tree: it neither cuts nor builds.
-        if (camp.huts().stream().anyMatch(hut -> looks.design(hut.prefab()).isEmpty())) {
+        if (camp.huts().stream()
+                .flatMap(hut -> Stream.of(hut.prefab(), hut.was()))
+                .anyMatch(prefab -> prefab != null && looks.design(prefab).isEmpty())) {
             return camp;
         }
-        String prefab = camp.building().map(Hut::prefab).orElseGet(() -> looks.prefab(camp.race()));
+        Optional<Hut> building = camp.building();
+        String prefab = building.map(Hut::prefab)
+                .orElseGet(() -> looks.prefab(camp.race(), camp.growth().knowledge()));
         List<Piece> design = looks.design(prefab).orElseThrow();
+        List<Piece> old = building.map(Hut::was).flatMap(looks::design).orElse(List.of());
         Optional<List<CampWoods.Tree>> plots = woods.onPlots(camp);
         // With the trees unknown they would count as something in the way of the hut.
         if (runs && plots.isEmpty() && camp.building().isPresent()) {
@@ -365,8 +370,10 @@ public final class CampDriver {
                 .flatMap(tree -> tree.cells().stream())
                 .map(Felling.Cell::at)
                 .collect(Collectors.toSet());
-        Camp next = builder.work(camp, design, trees, blocks);
-        if (layers(next) > layers(camp)) {
+        Camp next = old.isEmpty()
+                ? builder.work(camp, design, trees, blocks)
+                : builder.work(camp, design, old, trees, blocks);
+        if (built(camp, next)) {
             next = finished(next, Right.BUILD);
         }
         if (!runs) {
@@ -374,7 +381,7 @@ public final class CampDriver {
         }
         next = builder.check(next, hut -> looks.design(hut.prefab()));
         if (plots.isPresent() && next.building().isEmpty()) {
-            next = builder.plan(next, design, trees, prefab).orElse(next);
+            next = plan(next, trees);
         }
         Optional<BlockSpot> found = woods.find(next);
         next = growth.note(next, woods.bushes(next));
@@ -458,13 +465,42 @@ public final class CampDriver {
     }
 
     private Camp finished(Camp camp, Right right) {
+        double speed = looks.speed(camp.race(), camp.growth().knowledge());
         return member(camp, right)
                 .map(member -> life.finished(camp, member.id()))
+                .map(next -> next.grown(next.growth().learned(speed)))
                 .orElse(camp);
     }
 
-    private static int layers(Camp camp) {
-        return camp.huts().stream().mapToInt(Hut::done).sum();
+    // A layer of the hut being built now stands. An old hut put back after a refused upgrade is none.
+    private static boolean built(Camp before, Camp after) {
+        return before.building()
+                .filter(hut -> after.huts().stream()
+                        .anyMatch(next -> next.plot() == hut.plot()
+                                && next.prefab().equals(hut.prefab())
+                                && next.done() > hut.done()))
+                .isPresent();
+    }
+
+    // A new hut where the camp is short of one, or else an older one rebuilt with the biggest it has learnt.
+    private Camp plan(Camp camp, Set<BlockSpot> trees) {
+        String prefab = looks.prefab(camp.race(), camp.growth().knowledge());
+        List<Piece> design = looks.design(prefab).orElseThrow();
+        Optional<Camp> planned = builder.plan(camp, design, trees, prefab);
+        if (planned.isPresent()) {
+            return planned.get();
+        }
+        if (looks.designs(camp.race()).stream()
+                .noneMatch(learnt -> learnt.prefab().equals(prefab))) {
+            return camp;
+        }
+        return builder.upgrade(
+                        camp, prefab, design, hut -> !hut.prefab().equals(prefab), hut -> looks.design(hut.prefab()))
+                .orElse(camp);
+    }
+
+    CampLooks looks() {
+        return looks;
     }
 
     private Camp lived(Camp camp, Duration elapsed, boolean loaded, boolean now) {

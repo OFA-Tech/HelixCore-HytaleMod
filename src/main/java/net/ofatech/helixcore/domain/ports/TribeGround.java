@@ -38,6 +38,11 @@ public interface TribeGround {
         return false;
     }
 
+    /** Whether a claim, a home or a guard keeps the camp away from this spot. */
+    default boolean offLimits(BlockSpot at) {
+        return false;
+    }
+
     Cut cut(BlockSpot at, String block);
 
     /** The id of the block there, {@code Empty} for air; nothing when the land cannot be read. */

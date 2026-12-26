@@ -171,6 +171,26 @@ public final class CampCommands {
                                         .with("layer", hut.done() + 1, "layers", hut.layers()));
             }
         }
+        double knowledge = camp.growth().knowledge();
+        var next = driver.looks().designs(camp.race()).stream()
+                .filter(design -> design.knowledge() > knowledge)
+                .findFirst();
+        // A camp that has learnt nothing and never will is told nothing about it.
+        if (knowledge >= 1 || next.isPresent()) {
+            body += " "
+                    + say(
+                            player,
+                            Text.key("helixcore.tribe.here_knowledge", "Knowledge: {knowledge}.")
+                                    .with("knowledge", (long) knowledge));
+        }
+        if (next.isPresent()) {
+            body += " "
+                    + say(
+                            player,
+                            Text.key("helixcore.tribe.here_next", "A bigger hut at {knowledge}.")
+                                    .with("knowledge", (long)
+                                            Math.ceil(next.get().knowledge())));
+        }
         return new Here(
                 say(
                         player,

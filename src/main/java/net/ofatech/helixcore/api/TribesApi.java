@@ -9,6 +9,7 @@ import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampChange;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 
@@ -69,6 +70,20 @@ public interface TribesApi {
      * @throws IllegalArgumentException for the built-in {@code trork}
      */
     Subscription registerLook(String race, String role, String prefab, String from);
+
+    /**
+     * The bigger huts camps of a race learn from their own finished work, and how fast they learn. A camp rebuilds a
+     * finished hut with the biggest design it knows, one at a time. A later call for the same race wins.
+     *
+     * @param learningSpeed knowledge for one finished felling or hut layer, 0 or more; a camp learns a tenth faster for
+     *     each design it knows, at most half as fast again
+     * @return closing it takes them away
+     * @throws IllegalArgumentException for the built-in {@code trork}, or a speed below 0
+     */
+    Subscription registerHuts(String race, double learningSpeed, List<HutDesign> huts, String from);
+
+    /** The bigger huts of a race, in the order they are learnt. */
+    List<HutDesign> huts(String race);
 
     /** The look camps of this race get now. */
     Look look(String race);

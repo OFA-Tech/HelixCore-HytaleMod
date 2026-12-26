@@ -9,6 +9,7 @@ import java.util.List;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.TribesApi;
 import net.ofatech.helixcore.application.tribe.CampKinds;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
@@ -46,6 +47,13 @@ class PackTribesTest {
                     there.add(kinds.has((String) args[0]));
                     if (method.getName().equals("newLand")) {
                         return kinds.newLand((String) args[0], (boolean) args[1]);
+                    }
+                    if (method.getName().equals("registerHuts")) {
+                        return looks.learning(
+                                (String) args[0],
+                                (double) args[1],
+                                (List<net.ofatech.helixcore.domain.model.tribe.HutDesign>) args[2],
+                                (String) args[3]);
                     }
                     if (method.getName().equals("registerLook")) {
                         return looks.register((String) args[0], (String) args[1], (String) args[2], (String) args[3]);
@@ -154,5 +162,29 @@ class PackTribesTest {
 
         assertThat(load(kind(KOBOLD, DIGGER))).hasSize(1);
         assertThat(kinds.ranks(KOBOLD).ranks().getLast().merit()).isEqualTo(30);
+    }
+
+    @Test
+    void aPackGivesARaceItsBiggerHutsAndLearningSpeed() {
+        assertThat(packs.load(
+                        "looks.json",
+                        "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"learningSpeed\": 2, \"huts\": ["
+                                + "{\"prefab\": \"Hall\", \"knowledge\": 40, \"beds\": 7}]}]}"))
+                .isEmpty();
+
+        assertThat(looks.designs("mypack:kobold")).containsExactly(new HutDesign("Hall", 40, 7));
+        assertThat(looks.speed("mypack:kobold", 0)).isEqualTo(2);
+    }
+
+    @Test
+    void aWrongBiggerHutIsNamed() {
+        assertThat(packs.load(
+                        "looks.json",
+                        "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"huts\": [{\"prefab\": \"Hall\","
+                                + " \"knowledge\": -1, \"beds\": 7}]}]}"))
+                .singleElement()
+                .asString()
+                .startsWith("looks.json: campRaces[0]: ");
+        assertThat(looks.designs("mypack:kobold")).isEmpty();
     }
 }

@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import org.junit.jupiter.api.Test;
 
@@ -124,5 +125,45 @@ class CampLooksTest {
     void theBuiltInRaceKeepsItsLook() {
         assertThatThrownBy(() -> looks.register(CampKinds.TRORK, BODY, null, "a.json"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aRaceLearnsBiggerHutsAndGetsFasterWithEachOne() {
+        CampLooks looks = new CampLooks(
+                role -> true,
+                prefab -> prefab.equals("Gone") ? Optional.empty() : Optional.of(TENT),
+                () -> TENT,
+                (message, cause) -> {});
+        looks.learning(
+                "mypack:kobold",
+                2,
+                List.of(new HutDesign("Hall", 50, 8), new HutDesign("House", 10, 6), new HutDesign("Gone", 60, 9)),
+                "mypack");
+
+        assertThat(looks.designs("mypack:kobold"))
+                .extracting(HutDesign::prefab)
+                .containsExactly("House", "Hall", "Gone");
+        assertThat(looks.prefab("mypack:kobold", 9)).isEqualTo(CampLooks.TENT);
+        assertThat(looks.prefab("mypack:kobold", 10)).isEqualTo("House");
+        assertThat(looks.prefab("mypack:kobold", 1000)).isEqualTo("Hall");
+        assertThat(looks.speed("mypack:kobold", 9)).isEqualTo(2);
+        assertThat(looks.speed("mypack:kobold", 10)).isEqualTo(2.2);
+        assertThat(looks.beds("mypack:kobold", "Hall")).isEqualTo(8);
+        assertThat(looks.beds("mypack:kobold", CampLooks.TENT)).isEqualTo(4);
+        assertThat(looks.speed("mypack:other", 1000)).isEqualTo(1);
+    }
+
+    @Test
+    void learningSpeedRisesByAtMostHalf() {
+        CampLooks looks = CampLooks.trork(() -> TENT);
+        looks.learning(
+                "mypack:kobold",
+                1,
+                java.util.stream.IntStream.range(0, 8)
+                        .mapToObj(i -> new HutDesign("H" + i, i, 4))
+                        .toList(),
+                "mypack");
+
+        assertThat(looks.speed("mypack:kobold", 100)).isEqualTo(1.5);
     }
 }

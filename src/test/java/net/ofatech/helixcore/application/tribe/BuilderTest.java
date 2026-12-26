@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -50,6 +51,11 @@ class BuilderTest {
                 return new Cut.Forbidden();
             }
             return blocks.remove(at, block) ? new Cut.Taken(Map.of()) : new Cut.Gone();
+        }
+
+        @Override
+        public boolean offLimits(BlockSpot at) {
+            return claimed.contains(at);
         }
 
         @Override
@@ -499,5 +505,111 @@ class BuilderTest {
         assertThat(asked).containsExactly(1);
         assertThat(after).isEqualTo(camp);
         assertThat(blocks).isEmpty();
+    }
+
+    // Three blocks wide: it takes the old hut's two walls in and needs one more.
+    private static final List<Piece> BIG = List.of(
+            new Piece(-1, 0, 0, "Big_Wall", 0), new Piece(1, 0, 0, "Big_Wall", 0), new Piece(0, 1, 0, "Big_Wall", 0));
+
+    private static final Function<Hut, Optional<List<Piece>>> DESIGNS =
+            hut -> Optional.of(hut.prefab().equals("Big") ? BIG : HUT);
+
+    private Optional<Camp> upgraded(Camp camp) {
+        return builder.upgrade(camp, "Big", BIG, hut -> hut.prefab().isEmpty(), DESIGNS);
+    }
+
+    // Both camp huts stand, block by block.
+    private Camp twoStanding(int wood) {
+        for (int plot = 0; plot < 2; plot++) {
+            for (Piece piece : HUT) {
+                blocks.put(on(plot, piece.x(), piece.y(), piece.z()), WALL);
+            }
+        }
+        saved = camp(wood).housed(List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 2, 2)), 0, Duration.ZERO);
+        return saved;
+    }
+
+    // Plot 0 is the same spot for both designs: neither reaches further than the tent.
+    @Test
+    void anUpgradeIsSavedBeforeAnythingIsBrokenAndOnlyOneInSixHours() {
+        Camp camp = upgraded(twoStanding(10)).orElseThrow();
+
+        assertThat(camp.huts()).first().isEqualTo(new Hut(0, 2, 0, 0, false, "Big", ""));
+        assertThat(saved).isEqualTo(camp);
+        assertThat(camp.rest()).isEqualTo(Duration.ofHours(6));
+        assertThat(blocks).containsEntry(on(0, 0, 0, 0), WALL);
+    }
+
+    @Test
+    void noUpgradeWhileAHutIsMissingOrBeingBuiltOrTheWaitRuns() {
+        Camp two = twoStanding(10);
+
+        assertThat(upgraded(two.housed(two.huts().subList(0, 1), 0, Duration.ZERO)))
+                .isEmpty();
+        assertThat(upgraded(two.housed(List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 1, 1)), 0, Duration.ZERO)))
+                .isEmpty();
+        assertThat(upgraded(two.housed(two.huts(), 0, Duration.ofHours(1)))).isEmpty();
+        assertThat(upgraded(two)).isPresent();
+    }
+
+    @Test
+    void anUpgradeKeepsOffAPlayersBlockAClaimAndAnotherHutsPlot() {
+        Camp two = twoStanding(10);
+
+        // A block of somebody's where the new wall would go on both plots.
+        blocks.put(on(0, -1, 0, 0), "Chest");
+        blocks.put(on(1, -1, 0, 0), "Chest");
+        assertThat(upgraded(two)).isEmpty();
+
+        blocks.remove(on(0, -1, 0, 0));
+        claimed.add(on(0, -1, 0, 0));
+        assertThat(upgraded(two)).isEmpty();
+
+        claimed.clear();
+        List<Piece> wide = List.of(new Piece(-10, 0, 0, "Big_Wall", 0), new Piece(10, 0, 0, "Big_Wall", 0));
+        Camp north =
+                two.housed(List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 2, 2), new Hut(2, 2, 2, 2)), 0, Duration.ZERO);
+        assertThat(builder.upgrade(north, "Big", wide, hut -> hut.plot() == 0, DESIGNS))
+                .isEmpty();
+    }
+
+    @Test
+    void theOldBlocksInTheWayGoBackToTheStoreAndTheRestStand() {
+        Camp camp = upgraded(twoStanding(3)).orElseThrow();
+        BlockSpot added = on(0, 0, 0, 3);
+        blocks.put(added, WALL);
+
+        for (int i = 0; i < 4; i++) {
+            camp = builder.work(camp, BIG, HUT, Set.of(), 16);
+        }
+
+        assertThat(camp.huts()).first().isEqualTo(new Hut(0, 2, 2, 2, true, "Big"));
+        // The old wall in the middle is gone, the new ones stand, and what somebody added stays.
+        assertThat(blocks).doesNotContainKey(on(0, 0, 0, 0)).containsEntry(on(0, -1, 0, 0), "Big_Wall");
+        assertThat(blocks).containsEntry(on(0, 1, 0, 0), "Big_Wall").containsEntry(added, WALL);
+        // Three paid for the layers, three came back from the old hut.
+        assertThat(camp.store()).containsEntry(WOOD, 3);
+    }
+
+    @Test
+    void anUpgradeRefusedBeforeAnythingIsBrokenKeepsTheOldHut() {
+        Camp camp = upgraded(twoStanding(10)).orElseThrow();
+        // Claimed after it was planned: the first old block to break is refused.
+        claimed.add(on(0, 0, 0, 0));
+        claimed.add(on(0, 1, 0, 0));
+        claimed.add(on(0, 0, 1, 0));
+
+        camp = builder.work(camp, BIG, HUT, Set.of(), 16);
+
+        assertThat(camp.huts()).first().isEqualTo(new Hut(0, 2, 2, 2, true, ""));
+        assertThat(camp.lost()).isZero();
+    }
+
+    @Test
+    void theOldDesignsBlocksStayTheCampsWallsWhileItRebuilds() {
+        Camp camp = upgraded(twoStanding(10)).orElseThrow();
+
+        assertThat(Builder.walls(camp, DESIGNS))
+                .contains(new Plant(on(0, 0, 0, 0), WALL), new Plant(on(0, -1, 0, 0), "Big_Wall"));
     }
 }

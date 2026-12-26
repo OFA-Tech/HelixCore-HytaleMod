@@ -80,6 +80,7 @@ import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.rival.RivalKind;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
@@ -275,12 +276,7 @@ public final class JsonPacks implements PacksApi {
         }
         // Slots before items, energies and traits before what uses them; the rest is looked up by id when used.
         each(pack, "tribes", name, problems, this::tribe);
-        each(
-                pack,
-                "campRaces",
-                name,
-                problems,
-                o -> api.tribes().registerLook(text(o, "id"), text(o, "body", null), text(o, "hut", null), name));
+        each(pack, "campRaces", name, problems, o -> campRace(o, name));
         each(
                 pack,
                 "energies",
@@ -1802,6 +1798,21 @@ public final class JsonPacks implements PacksApi {
         List<String> texts = new ArrayList<>();
         array(o, key).forEach(element -> texts.add(element.getAsString()));
         return texts;
+    }
+
+    private void campRace(JsonObject o, String from) {
+        String id = text(o, "id");
+        // Read whole before anything is registered, so a wrong hut leaves the race as it was.
+        List<HutDesign> huts = new ArrayList<>();
+        for (JsonElement entry : array(o, "huts")) {
+            JsonObject hut = entry.getAsJsonObject();
+            huts.add(new HutDesign(text(hut, "prefab"), number(hut, "knowledge"), (int) number(hut, "beds")));
+        }
+        double speed = number(o, "learningSpeed", 1);
+        api.tribes().registerLook(id, text(o, "body", null), text(o, "hut", null), from);
+        if (!huts.isEmpty() || o.has("learningSpeed")) {
+            api.tribes().registerHuts(id, speed, huts, from);
+        }
     }
 
     private static double number(JsonObject o, String key) {

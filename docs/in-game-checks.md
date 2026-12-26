@@ -198,7 +198,7 @@ All of this is built and none of it has been seen in a game.
 | Camp screens: the Home card and the rank field | Stand in a camp and open Home: the card names the camp, its members, store and huts; 20 blocks away it is gone. On All groups, type a rank on a member card and press Set rank | Camp state shows at once; the Home card is asked on a thread that can read the player's position |
 | A link reaches the one linked from anywhere in the same world, and only for its time | Link a player, walk far away and use an action with the target `linked`; try after the time, from another world, and on a holder with `helixcore:warded` | `HytaleActions`, `Action.Link`; the rules are `Links` |
 
-## Needs another mod or pack (18)
+## Needs another mod or pack (19)
 
 - Tribes: with a pack kind that has `"newLand": true`, `/hx-tribe-found --kind=<id>` makes its camp with its own huts, and walking into new land finds both Trork camps and camps of that kind.
 | Assumed | How to check | If it is wrong |
@@ -213,6 +213,7 @@ All of this is built and none of it has been seen in a game.
 | With an item in hand the key still uses the NPC, and the held item is the one in the event | Give a listed item with the key, and try an item that has a use of its own | `HytaleNpcs.Held`: give through a page with an empty hand |
 | Only the use key counts as meeting a townsperson, and a gift comes out of the held slot | Hit a listed NPC: nothing. Give with two stacks of the item, one in hand: only the held one shrinks | `HytaleNpcs.using` and `Held.take` |
 | A refused bed leaves the homes as they are | With ControlCore, claim land around a house that is a home; as a player the claim refuses, try to break the bed and to place another in the house; then break it as the owner | Refused: the bed and the home stay, and no house changes hands. The owner's break ends the home | `HytaleHomes` acts after every handler has answered |
+| A camp rebuilds a hut bigger | With a pack giving a race two wider hut prefabs at knowledge 1, let its camp finish its huts and wait. One hut is rebuilt on the same side, nothing drops on the ground, no member is shut inside, the store gets trunks back for what came down, and the camp card shows its knowledge; a chest put where the new wall would go keeps the old hut | `Ground.cut` on the camp's own blocks, how a wider prefab stands, and the tick time with the widest design |
 | A home sees the blocks of the world, and its villager is kept within reach of the bed | Build two rooms joined by a door with a bed; open a wall and it is no home; lead the villager away and it comes back | `HytaleHomes.look` and `keep` |
 | Cancelling the use also stops a shop, and a use nobody deals with still opens it | Register a handler on a trading NPC that answers yes, then no | `HytaleNpcs.Asked` |
 | The prompt goes when the pack or mod is removed while the NPC is loaded | Close the registration and look again. Known limit: an NPC that was not loaded then, or whose mod was uninstalled, keeps a prompt that does nothing, and the game's timer never despawns it | `HytaleNpcs.prompt` |

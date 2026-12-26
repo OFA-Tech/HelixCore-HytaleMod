@@ -105,7 +105,7 @@ public final class CampGrowth {
         Duration waited = camp.growth().sinceMember();
         if (waited.compareTo(Growth.BETWEEN_MEMBERS) < 0
                 || food(camp) < Growth.FOOD_FOR_MEMBER
-                || camp.members().size() >= Math.min(now.membersFor(camp), standing * Growth.MEMBERS_PER_HUT)
+                || camp.members().size() >= Math.min(now.membersFor(camp), beds(camp))
                 || waited.equals(tried.put(camp.id(), waited))) {
             return camp;
         }
@@ -129,6 +129,14 @@ public final class CampGrowth {
                 .with(Map.of(bush.food(), -Growth.FOOD_FOR_MEMBER))
                 .grown(camp.growth().arrived());
         return camps.save(grown) ? grown : camp;
+    }
+
+    // A hut being rebuilt still houses what the old one did.
+    private int beds(Camp camp) {
+        return camp.huts().stream()
+                .filter(hut -> hut.finished() || hut.was() != null)
+                .mapToInt(hut -> looks.beds(camp.race(), hut.was() != null ? hut.was() : hut.prefab()))
+                .sum();
     }
 
     public void forget(UUID camp) {

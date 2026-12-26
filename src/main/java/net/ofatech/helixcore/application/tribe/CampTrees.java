@@ -191,7 +191,7 @@ public final class CampTrees implements CampWoods {
 
     // The plots of the camp's huts, and of the next one, as wide as their designs need.
     private List<int[]> columns(Camp camp) {
-        int reach = Stream.concat(camp.huts().stream().map(Hut::prefab), Stream.of(campLooks.prefab(camp.race())))
+        int reach = Stream.concat(camp.huts().stream().map(Hut::prefab), campLooks.prefabs(camp.race()))
                 .distinct()
                 .flatMap(prefab -> campLooks.design(prefab).stream())
                 .mapToInt(Hut::reach)

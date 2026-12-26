@@ -11,8 +11,9 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param done layers that stand
  * @param begun a block of it has been placed, even if it is gone again
  * @param prefab the design it was planned with; empty for the built-in Trork tent
+ * @param was the design being rebuilt over, while an upgrade is unfinished; null otherwise
  */
-public record Hut(int plot, int layers, int paid, int done, boolean begun, String prefab) {
+public record Hut(int plot, int layers, int paid, int done, boolean begun, String prefab, String was) {
 
     public static final int PLOTS = 4;
     /** A camp that is no village builds on the first two. */
@@ -23,6 +24,10 @@ public record Hut(int plot, int layers, int paid, int done, boolean begun, Strin
     public Hut {
         // Camps saved before huts named their design all built the tent.
         prefab = prefab == null ? "" : prefab;
+    }
+
+    public Hut(int plot, int layers, int paid, int done, boolean begun, String prefab) {
+        this(plot, layers, paid, done, begun, prefab, null);
     }
 
     public Hut(int plot, int layers, int paid, int done, boolean begun) {

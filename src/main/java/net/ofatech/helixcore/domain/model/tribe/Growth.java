@@ -12,10 +12,11 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param sinceMember running time on loaded land since its last new member
  * @param bushes food bushes noted while the land was loaded
  * @param arriving a new member whose record is being made, null otherwise
+ * @param knowledge what the camp has learnt from its own finished work; it never goes down
  */
-public record Growth(boolean village, Duration sinceMember, List<BlockSpot> bushes, UUID arriving) {
+public record Growth(boolean village, Duration sinceMember, List<BlockSpot> bushes, UUID arriving, double knowledge) {
 
-    public static final Growth NONE = new Growth(false, Duration.ZERO, List.of(), null);
+    public static final Growth NONE = new Growth(false, Duration.ZERO, List.of(), null, 0);
 
     public static final Duration BETWEEN_MEMBERS = Duration.ofMinutes(30);
     public static final int FOOD_FOR_MEMBER = 10;
@@ -29,24 +30,32 @@ public record Growth(boolean village, Duration sinceMember, List<BlockSpot> bush
         bushes = bushes == null ? List.of() : List.copyOf(bushes);
     }
 
+    public Growth(boolean village, Duration sinceMember, List<BlockSpot> bushes, UUID arriving) {
+        this(village, sinceMember, bushes, arriving, 0);
+    }
+
+    public Growth learned(double more) {
+        return new Growth(village, sinceMember, bushes, arriving, knowledge + more);
+    }
+
     public Growth toVillage() {
-        return new Growth(true, sinceMember, bushes, arriving);
+        return new Growth(true, sinceMember, bushes, arriving, knowledge);
     }
 
     public Growth waited(Duration more) {
-        return new Growth(village, sinceMember.plus(more), bushes, arriving);
+        return new Growth(village, sinceMember.plus(more), bushes, arriving, knowledge);
     }
 
     public Growth noting(List<BlockSpot> next) {
-        return new Growth(village, sinceMember, next, arriving);
+        return new Growth(village, sinceMember, next, arriving, knowledge);
     }
 
     public Growth expecting(UUID id) {
-        return new Growth(village, sinceMember, bushes, id);
+        return new Growth(village, sinceMember, bushes, id, knowledge);
     }
 
     /** The member is in, and the wait starts again. */
     public Growth arrived() {
-        return new Growth(village, Duration.ZERO, bushes, null);
+        return new Growth(village, Duration.ZERO, bushes, null, knowledge);
     }
 }
