@@ -30,6 +30,16 @@ public final class SurveyedLand implements TribeLand {
         return surveyor.survey(world, x, z);
     }
 
+    @Override
+    public boolean stuck(String world, int x, int z) {
+        return surveyor.stuck(world, x, z);
+    }
+
+    @Override
+    public void forget(String world, int x, int z) {
+        surveyor.forget(world, x, z);
+    }
+
     // The margin is the ground's own, the same one camps keep when they cut and build.
     @Override
     public Optional<Boolean> claimed(BlockSpot at, int margin) {

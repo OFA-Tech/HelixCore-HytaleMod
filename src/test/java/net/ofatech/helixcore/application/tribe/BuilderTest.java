@@ -343,6 +343,12 @@ class BuilderTest {
         assertThat(camp.store()).containsEntry(WOOD, 3);
         assertThat(planned(camp).huts()).containsExactly(new Hut(1, 2, 0, 0));
         assertThat(blocks).containsEntry(on(0, 0, 0, 0), WOOD);
+
+        // The tree is gone: the plot is taken again, and built on.
+        blocks.remove(on(0, 0, 0, 0));
+        camp = built(planned(camp));
+        assertThat(camp.huts()).containsExactly(new Hut(0, 2, 1, 1));
+        assertThat(blocks).containsKey(on(0, 0, 0, 0));
     }
 
     @Test

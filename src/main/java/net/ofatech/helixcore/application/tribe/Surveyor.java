@@ -14,6 +14,7 @@ import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
@@ -23,8 +24,9 @@ import net.ofatech.helixcore.domain.model.tribe.TreeScan;
 import net.ofatech.helixcore.domain.ports.TribeLand;
 
 /**
- * Looks at the land of a waiting cell, a slice at a time. All cells share the reads of one tick. A block that cannot be
- * read gives no answer, and the look goes on from the same place later. Call it on the thread of the land's world.
+ * Looks at the land of a waiting cell, a slice at a time. All cells of a world share the reads of one tick. A look that
+ * meets a block it cannot read is dropped and its cell waits; one left alone for long starts again, because players may
+ * have built there since. Each world calls it on its own thread.
  */
 public final class Surveyor {
 
@@ -34,15 +36,25 @@ public final class Surveyor {
     }
 
     public static final int READS = 512;
+    static final int WAIT = 200;
+    static final int STALE = 100;
     // How far down a column is followed to its ground.
     static final int DEEPEST = 48;
     private static final int HALF_PLOT = 4;
     private static final Pattern OVER_GROUND =
             Pattern.compile("Empty|Fluid|Deco_Nest|Plant_.*|\\*?Wood_.+?_(Trunk|Branch|Roots)(_.*)?");
 
-    private record Column(int ground, String soil, String above) {}
+    private record Column(int ground, String soil, String above, boolean placed) {}
+
+    private static final class Tick {
+        private long count;
+        private int left;
+    }
 
     private static final class Look {
+        private long at;
+        private long notBefore;
+        private int checked;
         private int next;
         private Integer level;
         private boolean soil = true;
@@ -63,7 +75,10 @@ public final class Surveyor {
     private final IntSupplier enough;
     private final Map<BlockSpot, Look> surveys = new HashMap<>();
     private final Map<BlockSpot, Look> planting = new HashMap<>();
+    private final Map<String, Tick> worlds = new HashMap<>();
+    // Of the call in progress: the reads left, and whether it met something it could not read.
     private int left;
+    private boolean unreadable;
     private List<int[]> ring = List.of();
     private int ringRadius;
 
@@ -84,15 +99,71 @@ public final class Surveyor {
         this.enough = enough;
     }
 
-    /** A new tick: the reads are there again. */
-    public void tick() {
-        left = READS;
+    /** A new tick of the world: its reads are there again. */
+    public synchronized void tick(String world) {
+        Tick tick = worlds.computeIfAbsent(world, key -> new Tick());
+        tick.count++;
+        tick.left = READS;
+    }
+
+    /** Whether the cell waits for land that could not be read. */
+    public synchronized boolean stuck(String world, int x, int z) {
+        BlockSpot spot = new BlockSpot(world, x, 0, z);
+        long now = worlds.containsKey(world) ? worlds.get(world).count : 0;
+        return Stream.of(surveys.get(spot), planting.get(spot)).anyMatch(look -> look != null && look.notBefore > now);
+    }
+
+    public synchronized void forget(String world, int x, int z) {
+        BlockSpot spot = new BlockSpot(world, x, 0, z);
+        surveys.remove(spot);
+        planting.remove(spot);
+    }
+
+    synchronized int looks() {
+        return surveys.size() + planting.size();
     }
 
     /** The wild plants on both hut plots; empty until all of both has been read. */
-    public Optional<List<Plant>> plants(String world, int x, int z) {
+    public synchronized Optional<List<Plant>> plants(String world, int x, int z) {
         BlockSpot spot = new BlockSpot(world, x, 0, z);
-        Look look = planting.computeIfAbsent(spot, key -> new Look());
+        return slice(planting, spot, look -> plants(look, world, x, z));
+    }
+
+    /** Empty until done. Ends early once the land is known to be unfit. */
+    public synchronized Optional<TribeLand.Survey> survey(String world, int x, int z) {
+        if (claimsUnreadable.getAsBoolean()) {
+            return Optional.empty();
+        }
+        BlockSpot spot = new BlockSpot(world, x, 0, z);
+        return slice(surveys, spot, look -> survey(look, world, x, z));
+    }
+
+    private <T> Optional<T> slice(Map<BlockSpot, Look> looks, BlockSpot spot, Function<Look, Optional<T>> work) {
+        Tick tick = worlds.get(spot.world());
+        Look look = looks.get(spot);
+        if (tick == null || tick.left <= 0 || look != null && tick.count < look.notBefore) {
+            return Optional.empty();
+        }
+        if (look == null || look.notBefore > 0 || tick.count - look.at > STALE) {
+            look = new Look();
+            looks.put(spot, look);
+        }
+        look.at = tick.count;
+        left = tick.left;
+        unreadable = false;
+        Optional<T> done = work.apply(look);
+        tick.left = left;
+        if (done.isPresent()) {
+            looks.remove(spot);
+        } else if (unreadable) {
+            Look waiting = new Look();
+            waiting.notBefore = tick.count + WAIT;
+            looks.put(spot, waiting);
+        }
+        return done;
+    }
+
+    private Optional<List<Plant>> plants(Look look, String world, int x, int z) {
         for (List<int[]> plots = plots(); look.next < plots.size(); look.next++) {
             int[] at = plots.get(look.next);
             Column column = column(world, x + at[0], z + at[1]);
@@ -107,17 +178,10 @@ public final class Surveyor {
                 look.plants.add(new Plant(new BlockSpot(world, x + at[0], column.ground() + 1, z + at[1]), above));
             }
         }
-        planting.remove(spot);
         return Optional.of(List.copyOf(look.plants));
     }
 
-    /** Empty until done. Ends early once the land is known to be unfit. */
-    public Optional<TribeLand.Survey> survey(String world, int x, int z) {
-        if (claimsUnreadable.getAsBoolean()) {
-            return Optional.empty();
-        }
-        BlockSpot spot = new BlockSpot(world, x, 0, z);
-        Look look = surveys.computeIfAbsent(spot, key -> new Look());
+    private Optional<TribeLand.Survey> survey(Look look, String world, int x, int z) {
         if (look.level == null) {
             Column centre = column(world, x, z);
             if (centre == null) {
@@ -132,9 +196,7 @@ public final class Surveyor {
             if (column == null) {
                 return Optional.empty();
             }
-            look.soil = column.soil().startsWith("Soil_");
-            look.flat = column.ground() == look.level;
-            look.water = column.above().equals("Fluid");
+            judge(look, column);
         }
         if (look.soil && look.flat && !look.water) {
             List<int[]> around = ring();
@@ -144,9 +206,29 @@ public final class Surveyor {
                     return Optional.empty();
                 }
             }
+            // The plots once more: a player may have built on them while the trees were looked for.
+            for (;
+                    look.trees >= enough.getAsInt()
+                            && look.checked < plots.size()
+                            && look.soil
+                            && look.flat
+                            && !look.water;
+                    look.checked++) {
+                int[] at = plots.get(look.checked);
+                Column column = column(world, x + at[0], z + at[1]);
+                if (column == null) {
+                    return Optional.empty();
+                }
+                judge(look, column);
+            }
         }
-        surveys.remove(spot);
         return Optional.of(new TribeLand.Survey(look.level + 1, look.soil, look.flat, look.water, look.trees));
+    }
+
+    private static void judge(Look look, Column column) {
+        look.soil = column.soil().startsWith("Soil_") && !column.placed();
+        look.flat = column.ground() == look.level;
+        look.water = column.above().equals("Fluid");
     }
 
     // False when the column has to be looked at again later.
@@ -166,7 +248,10 @@ public final class Surveyor {
                         left--;
                         return blocks.apply(at);
                     },
-                    free,
+                    at -> {
+                        left--;
+                        return free.test(at);
+                    },
                     at -> false,
                     plant -> false,
                     plant -> false,
@@ -178,6 +263,7 @@ public final class Surveyor {
         }
         look.scan = null;
         if (result.get().unknown()) {
+            unreadable = true;
             return false;
         }
         TreeScan.Tree tree = result.get().tree();
@@ -195,32 +281,39 @@ public final class Surveyor {
         }
         OptionalInt top = tops.top(world, x, z);
         if (top.isEmpty()) {
+            unreadable = true;
             return null;
         }
         String above = null;
+        boolean placed = false;
         for (int y = top.getAsInt(); y > top.getAsInt() - DEEPEST; y--) {
-            String id = read(new BlockSpot(world, x, y, z));
-            if (id == null) {
+            TreeScan.Block block = block(new BlockSpot(world, x, y, z));
+            if (block == null) {
                 return null;
             }
+            String id = name(block);
             if (!OVER_GROUND.matcher(id).matches()) {
                 if (above == null) {
-                    above = read(new BlockSpot(world, x, y + 1, z));
+                    TreeScan.Block over = block(new BlockSpot(world, x, y + 1, z));
+                    above = over == null ? null : name(over);
                 }
-                return above == null ? null : new Column(y, id, above);
+                return above == null ? null : new Column(y, id, above, placed);
             }
+            placed |= block.deco();
             above = id;
         }
         // No ground within reach: not soil, and no tree.
-        return new Column(top.getAsInt() - DEEPEST, "", "");
+        return new Column(top.getAsInt() - DEEPEST, "", "", placed);
     }
 
-    private String read(BlockSpot spot) {
+    private TreeScan.Block block(BlockSpot spot) {
         left--;
         TreeScan.Block block = blocks.apply(spot);
-        if (block == null) {
-            return null;
-        }
+        unreadable |= block == null;
+        return block;
+    }
+
+    private static String name(TreeScan.Block block) {
         return block.id().startsWith("*") ? block.id().substring(1) : block.id();
     }
 

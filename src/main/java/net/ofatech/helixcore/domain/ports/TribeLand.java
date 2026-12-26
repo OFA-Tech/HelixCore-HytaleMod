@@ -23,6 +23,12 @@ public interface TribeLand {
      */
     Optional<Survey> survey(String world, int x, int z);
 
+    /** Whether the cell waits for land that could not be read. Any other empty answer means: ask again soon. */
+    boolean stuck(String world, int x, int z);
+
+    /** The cell is decided: whatever was kept about it can go. */
+    void forget(String world, int x, int z);
+
     /** Whether a claim or a home is within the margin. */
     Optional<Boolean> claimed(BlockSpot at, int margin);
 

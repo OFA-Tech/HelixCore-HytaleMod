@@ -43,6 +43,12 @@ class FoundingTest {
     private boolean crashSaving;
     private Boolean settles = true;
     private int slow;
+    private final List<Integer> surveyed = new ArrayList<>();
+    private final List<Integer> forgotten = new ArrayList<>();
+    private final Set<Integer> unreadable = new java.util.HashSet<>();
+    private final Set<Integer> looking = new java.util.HashSet<>();
+    private int loads;
+    private int spawnReads;
 
     private final CellStore cellStore = new CellStore() {
         @Override
@@ -63,6 +69,7 @@ class FoundingTest {
     private final CampStore campStore = new CampStore() {
         @Override
         public List<Camp> load() {
+            loads++;
             return List.copyOf(camps);
         }
 
@@ -96,7 +103,18 @@ class FoundingTest {
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);
             }
-            return loaded ? Optional.of(survey) : Optional.empty();
+            surveyed.add(x);
+            return loaded && !unreadable.contains(x) && !looking.contains(x) ? Optional.of(survey) : Optional.empty();
+        }
+
+        @Override
+        public boolean stuck(String world, int x, int z) {
+            return unreadable.contains(x);
+        }
+
+        @Override
+        public void forget(String world, int x, int z) {
+            forgotten.add(x);
         }
 
         @Override
@@ -106,6 +124,7 @@ class FoundingTest {
 
         @Override
         public List<BlockSpot> spawns(String world) {
+            spawnReads++;
             return List.of(new BlockSpot(world, 100_000, 64, 100_000), new BlockSpot(world, spawnX, 64, 0));
         }
     };
@@ -391,6 +410,63 @@ class FoundingTest {
         generate(founding, 0);
 
         assertThat(file).isEqualTo(Cells.NONE);
+    }
+
+    private static int spotX(int cellX) {
+        return Founding.spot(SEED, WORLD, cellX, 0, TribeRules.standard().apart())[0];
+    }
+
+    @Test
+    void aCellStillBeingLookedAtKeepsItsTurnUntilItIsDoneOrStuck() {
+        rules = rules.withCampLimit(10);
+        Founding founding = founding();
+        generate(founding, 0);
+        generate(founding, 5);
+        looking.add(spotX(0));
+        looking.add(spotX(5));
+        for (int i = 0; i < 4; i++) {
+            founding.attempt(WORLD);
+        }
+        assertThat(surveyed).hasSize(4).containsOnly(surveyed.getFirst());
+
+        int head = surveyed.getFirst();
+        int other = head == spotX(0) ? spotX(5) : spotX(0);
+        looking.clear();
+        unreadable.add(head);
+        founding.attempt(WORLD);
+
+        assertThat(camps)
+                .singleElement()
+                .satisfies(camp -> assertThat(camp.centre().x()).isEqualTo(other));
+        assertThat(forgotten).containsExactly(other);
+    }
+
+    @Test
+    void oneCallLooksAtFewCellsAndReadsCampsAndSpawnsOnce() {
+        Founding founding = founding();
+        for (int cell = 0; cell < 20; cell++) {
+            generate(founding, cell * 3);
+            unreadable.add(spotX(cell * 3));
+        }
+        // The first calls also write down the plants, a few cells at a time.
+        for (int call = 0; call < 3; call++) {
+            founding.attempt(WORLD);
+        }
+        assertThat(file.waiting().values()).allMatch(waiting -> waiting.plants() != null);
+        surveyed.clear();
+        spawnReads = 0;
+        loads = 0;
+
+        founding.attempt(WORLD);
+        assertThat(surveyed).hasSize(Founding.PER_CALL);
+        assertThat(spawnReads).isOne();
+        assertThat(loads).isOne();
+
+        founding.attempt(WORLD);
+        founding.attempt(WORLD);
+
+        assertThat(new java.util.HashSet<>(surveyed)).hasSize(20);
+        assertThat(loads).isEqualTo(3);
     }
 
     @Test

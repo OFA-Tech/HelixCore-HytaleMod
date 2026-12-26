@@ -332,6 +332,11 @@ public final class TreeScan {
         for (; index < spots.size(); index++) {
             turn();
             BlockSpot spot = spots.get(index);
+            // A claim and home question costs like a read.
+            if (left <= 0) {
+                throw new Pause();
+            }
+            left--;
             if (!free.test(spot)) {
                 result = Result.NONE;
                 return;

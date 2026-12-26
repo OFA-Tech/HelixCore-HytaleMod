@@ -1,8 +1,12 @@
 package net.ofatech.helixcore.application.tribe;
 
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +16,7 @@ import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
@@ -30,6 +35,7 @@ import net.ofatech.helixcore.domain.ports.TribeLand;
 public final class Founding {
 
     private static final int COLUMN = 32;
+    static final int PER_CALL = 8;
     private static final String KIND = "trork";
 
     private final CellStore store;
@@ -37,8 +43,11 @@ public final class Founding {
     private final TribeLand land;
     private final Settlers settlers;
     private final Supplier<TribeRules> rules;
-    // Cells noted since the server started: only their plots are still as the world made them.
-    private final Set<String> fresh = new HashSet<>();
+    // Cells noted since the server started whose plants are not written down yet: only their plots are still as the
+    // world made them.
+    private final Set<String> fresh = new LinkedHashSet<>();
+    // The waiting cells of each world in the order of their turns.
+    private final Map<String, Deque<String>> queues = new HashMap<>();
     private Cells cells;
     // New land not yet looked at; filled by the game's chunk threads.
     private final Queue<Map.Entry<String, Cells.Waiting>> noted = new ConcurrentLinkedQueue<>();
@@ -85,6 +94,10 @@ public final class Founding {
             if (!cells.decided().contains(note.getKey())
                     && waiting.putIfAbsent(note.getKey(), note.getValue()) == null) {
                 fresh.add(note.getKey());
+                Deque<String> queue = queues.get(note.getValue().world());
+                if (queue != null) {
+                    queue.add(note.getKey());
+                }
             }
         }
         if (waiting.size() != cells.waiting().size()) {
@@ -93,7 +106,10 @@ public final class Founding {
         }
     }
 
-    /** Looks again at every waiting cell of the world. Call on its world thread. */
+    /**
+     * Looks at a few waiting cells of the world. Call on its world thread, once each tick. A cell keeps its turn while
+     * its look goes on, and goes to the back once it is blocked.
+     */
     public synchronized void attempt(String world) {
         if (cells == null) {
             noted.clear();
@@ -106,70 +122,102 @@ public final class Founding {
                             && camp.centre().world().equals(world))
                     .forEach(this::finish);
         }
-        for (Map.Entry<String, Cells.Waiting> entry :
-                Map.copyOf(cells.waiting()).entrySet()) {
-            if (entry.getValue().world().equals(world)) {
-                attempt(entry.getKey(), entry.getValue());
-            }
-        }
-    }
-
-    private void attempt(String key, Cells.Waiting waiting) {
-        String world = waiting.world();
-        List<Plant> plants = waiting.plants();
-        if (plants == null) {
-            Optional<List<Plant>> seen =
-                    fresh.contains(key) ? land.plants(world, waiting.x(), waiting.z()) : Optional.of(List.of());
-            if (seen.isEmpty()) {
-                return;
-            }
-            plants = seen.get();
-            Map<String, Cells.Waiting> next = new HashMap<>(cells.waiting());
-            next.put(key, new Cells.Waiting(world, waiting.x(), waiting.z(), plants));
-            cells = new Cells(cells.decided(), next);
-            store.save(cells);
-        }
+        writePlants(world);
         TribeRules now = rules.get();
         if (!now.newCamps() || !now.allows(world)) {
             return;
         }
-        List<BlockSpot> spawns = land.spawns(world);
+        Deque<String> queue = queues.computeIfAbsent(world, this::waitingIn);
+        List<BlockSpot> spawns = queue.isEmpty() ? List.of() : land.spawns(world);
         if (spawns.isEmpty()) {
             return;
         }
-        List<Camp> others = camps.load();
+        List<Camp> others = new ArrayList<>(camps.load());
+        for (int turns = Math.min(PER_CALL, queue.size()); turns > 0; turns--) {
+            String key = queue.peek();
+            Cells.Waiting waiting = cells.waiting().get(key);
+            if (waiting != null && !attempt(key, waiting, now, spawns, others)) {
+                break;
+            }
+            queue.poll();
+            if (cells.waiting().containsKey(key)) {
+                queue.add(key);
+            }
+        }
+    }
+
+    private Deque<String> waitingIn(String world) {
+        return cells.waiting().entrySet().stream()
+                .filter(entry -> entry.getValue().world().equals(world))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toCollection(ArrayDeque::new));
+    }
+
+    // Ahead of the turns: a plot is only as the world made it for a short while.
+    private void writePlants(String world) {
+        List<String> unwritten = fresh.stream()
+                .filter(key -> cells.waiting().get(key).world().equals(world))
+                .limit(PER_CALL)
+                .toList();
+        for (String key : unwritten) {
+            Cells.Waiting waiting = cells.waiting().get(key);
+            Optional<List<Plant>> seen = land.plants(world, waiting.x(), waiting.z());
+            if (seen.isPresent()) {
+                Map<String, Cells.Waiting> next = new HashMap<>(cells.waiting());
+                next.put(key, new Cells.Waiting(world, waiting.x(), waiting.z(), seen.get()));
+                cells = new Cells(cells.decided(), next);
+                store.save(cells);
+                fresh.remove(key);
+            } else if (land.stuck(world, waiting.x(), waiting.z())) {
+                fresh.remove(key);
+                fresh.add(key);
+            } else {
+                return;
+            }
+        }
+    }
+
+    // False while the look goes on and the cell keeps its turn.
+    private boolean attempt(
+            String key, Cells.Waiting waiting, TribeRules now, List<BlockSpot> spawns, List<Camp> others) {
+        String world = waiting.world();
+        if (waiting.plants() == null && fresh.contains(key)) {
+            return true;
+        }
         if (spawns.stream().anyMatch(spawn -> near(spawn, waiting, now.spawnGap()))
                 || others.size() >= now.campLimit()
                 || others.stream()
                         .anyMatch(camp ->
                                 camp.centre().world().equals(world) && near(camp.centre(), waiting, now.apart()))) {
             decide(key);
-            return;
+            return true;
         }
         Optional<TribeLand.Survey> survey = land.survey(world, waiting.x(), waiting.z());
         if (survey.isEmpty()) {
-            return;
+            return land.stuck(world, waiting.x(), waiting.z());
         }
         TribeLand.Survey ground = survey.get();
         if (!ground.soil() || !ground.flat() || ground.water() || ground.trees() < now.trees()) {
             decide(key);
-            return;
+            return true;
         }
         BlockSpot centre = new BlockSpot(world, waiting.x(), ground.y(), waiting.z());
         Optional<Boolean> claimed = land.claimed(centre, TribeRules.CLAIM_MARGIN);
         if (claimed.isEmpty()) {
-            return;
+            return true;
         }
         Optional<List<UUID>> room =
                 claimed.get() ? Optional.empty() : settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
             decide(key);
-            return;
+            return true;
         }
-        found(key, centre, room.get(), plants);
+        // Plants never written down, because the server stopped first, are none.
+        found(key, centre, room.get(), waiting.plants() == null ? List.of() : waiting.plants(), others);
+        return true;
     }
 
-    private void found(String key, BlockSpot centre, List<UUID> ids, List<Plant> plants) {
+    private void found(String key, BlockSpot centre, List<UUID> ids, List<Plant> plants, List<Camp> others) {
         // The cell is decided before the camp is made, so that the same land never gets a second one.
         if (!decide(key)) {
             settlers.release(ids);
@@ -187,6 +235,7 @@ public final class Founding {
             settlers.release(ids);
             return;
         }
+        others.add(camp);
         finish(camp);
     }
 
@@ -204,6 +253,7 @@ public final class Founding {
     }
 
     private boolean decide(String key) {
+        Cells.Waiting gone = cells.waiting().get(key);
         Set<String> decided = new HashSet<>(cells.decided());
         decided.add(key);
         Map<String, Cells.Waiting> waiting = new HashMap<>(cells.waiting());
@@ -213,6 +263,8 @@ public final class Founding {
             return false;
         }
         cells = next;
+        fresh.remove(key);
+        land.forget(gone.world(), gone.x(), gone.z());
         return true;
     }
 
