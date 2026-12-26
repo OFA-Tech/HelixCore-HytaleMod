@@ -6,6 +6,8 @@
 
 - Actions have a `CREATURES_AROUND` target (`creatures-around` in a pack): the creatures in range, never a player.
   A mod's `switch` over `Action.Target` needs it or a `default`.
+- A ready-made power is on your Abilities tab, in `/hx-abilities` and in the ability pickers only once you own it
+  (grant and revoke pickers keep them all). `api.abilities().listed(player)` answers the same for other mods.
 - HelixCore ships six ready-made weaknesses (`sunburn`, `night-frail`, `water-sick`, `frost-weak`, `fire-weak`, `moon-mad`) and five powers (`second-wind`, `leap`, `shove`, `night-eyes`, `sense-life`) under `helixcore:` ids. Nobody has any of them unless a content pack or an addon grants one, so they change no one's play; a pack with the same id replaces a built-in.
 - Quests and shop offers can need what a skill node needs, and any condition a power can use, such as night. Unmet
   ones are listed locked with the reason; a started quest and a bought item are never taken back. In code this is

@@ -291,3 +291,5 @@ built-in.
 | `helixcore:sense-life` | Marks creatures near you for a few seconds, never players. Everybody who can see a marked creature sees the mark. |
 | `helixcore:shove` | Push away what is in front of you. |
 | `helixcore:night-eyes` | See in the dark for 10 minutes; only usable at night. |
+
+A player sees a ready-made power on their screens only once they own it.

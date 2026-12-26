@@ -394,6 +394,7 @@ var selected = api.groups().select(player, "g1");
 
 Read-only copies of the full registries. They are not what a player may see: secret nodes, quests that cannot be
 started yet and places not yet found, other players' places included, are all in them.
+`api.abilities().listed(player)` is what the screens show one player: the same, without ready-made powers they do not own.
 
 ```java
 var abilities = api.abilities().registered();
