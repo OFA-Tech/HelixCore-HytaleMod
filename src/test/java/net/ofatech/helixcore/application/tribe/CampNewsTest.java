@@ -197,4 +197,17 @@ class CampNewsTest {
 
         assertThat(told()).isEmpty();
     }
+
+    @Test
+    void aTreeLookedAtAgainAfterARestartIsNotFelledTwice() {
+        Felling.Cell taken = new Felling.Cell(SPOT, "Wood_Oak_Trunk", Map.of("wood", 1), true);
+        Felling closed = new Felling(SPOT, null, List.of(taken), Duration.ZERO, false, false);
+        Camp again = camp.owing(List.of(), List.of(closed)).restarted();
+        news.save(again);
+        listen();
+
+        news.save(again.owing(List.of(), List.of(closed)));
+
+        assertThat(told()).isEmpty();
+    }
 }

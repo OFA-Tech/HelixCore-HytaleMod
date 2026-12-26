@@ -272,4 +272,16 @@ class LumberTest {
         assertThat(refused.fell(camp(), BASE, SAPLING, tree(), false)).isEmpty();
         assertThat(saved.last).isNull();
     }
+
+    // The hut paid for the tree: once it stands, a restart must not plant in it.
+    @Test
+    void aRestartPlantsNoSaplingWhereAHutPaidForTheTree() {
+        grow();
+        Camp camp = finish(lumber.fell(camp(), BASE, SAPLING, tree(), true).orElseThrow());
+        world.blocks.clear();
+
+        finish(camp.restarted());
+
+        assertThat(world.blocks).isEmpty();
+    }
 }

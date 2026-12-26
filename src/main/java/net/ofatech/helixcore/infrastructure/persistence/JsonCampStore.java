@@ -145,7 +145,8 @@ public final class JsonCampStore implements CampStore {
         try {
             Camp camp =
                     save(id).read().map(json -> GSON.fromJson(json, Camp.class)).orElse(null);
-            return camp != null && camp.id().equals(id) ? camp : null;
+            // The world may have been saved earlier than this file, so what was cut is looked at again.
+            return camp != null && camp.id().equals(id) ? camp.restarted() : null;
         } catch (RuntimeException e) {
             errors.accept("Could not read " + file(id) + "; it is left as it is", e);
             return null;

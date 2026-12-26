@@ -220,10 +220,22 @@ public record Camp(
     /** After a restart, everything that is owed or was lately closed is checked against the world again. */
     public Camp restarted() {
         return owing(
-                Stream.concat(debts.stream(), recent.stream())
-                        .map(f -> new Felling(f.base(), f.sapling(), f.cells(), Duration.ZERO, true, f.forHut()))
+                Stream.concat(debts.stream(), recent.stream().map(Camp::counted))
+                        .map(f -> new Felling(
+                                f.base(),
+                                // A closed tree a hut paid for is not planted again: the cleared list owes that.
+                                f.forHut() && f.counted() ? null : f.sapling(),
+                                f.cells(),
+                                Duration.ZERO,
+                                true,
+                                f.forHut(),
+                                f.counted()))
                         .toList(),
                 List.of());
+    }
+
+    private static Felling counted(Felling f) {
+        return new Felling(f.base(), f.sapling(), f.cells(), f.age(), f.unsure(), f.forHut(), true);
     }
 
     public Camp aged(Duration elapsed) {
@@ -231,7 +243,7 @@ public record Camp(
         for (Felling f : recent) {
             Duration age = f.age().plus(elapsed);
             if (age.compareTo(REMEMBERED) < 0) {
-                kept.add(new Felling(f.base(), f.sapling(), f.cells(), age, f.unsure(), f.forHut()));
+                kept.add(new Felling(f.base(), f.sapling(), f.cells(), age, f.unsure(), f.forHut(), f.counted()));
             }
         }
         Duration left = rest.minus(elapsed);

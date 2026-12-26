@@ -320,7 +320,8 @@ public final class CampDriver {
         }
         if (!camp.debts().isEmpty()) {
             Camp next = lumber.work(camp, blocks);
-            boolean felled = next.debts().size() < camp.debts().size()
+            boolean felled = !camp.debts().getFirst().counted()
+                    && next.debts().size() < camp.debts().size()
                     && next.recent().getLast().sapling() != null;
             return felled ? finished(next, Right.CUT) : next;
         }

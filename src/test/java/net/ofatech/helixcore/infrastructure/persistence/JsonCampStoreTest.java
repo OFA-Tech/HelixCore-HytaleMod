@@ -49,23 +49,25 @@ class JsonCampStoreTest {
         var debt = new Felling(spot, "Plant_Sapling_Oak", List.of(cell), Duration.ofSeconds(3), true, true);
         var planted = new Felling(spot, null, List.of(cell), Duration.ZERO, false, false);
         Camp founded = Camp.founded(UUID.randomUUID(), "trork", "trork", spot);
+        // As it comes back from its file, so that a round trip can be compared.
         return new Camp(
-                founded.id(),
-                "trork",
-                "trork",
-                spot,
-                Camp.State.STOPPED,
-                List.of(member),
-                Map.of("wood", 7),
-                List.of(debt),
-                List.of(planted),
-                List.of(new Plant(spot, "Plant_Grass_Lush")),
-                List.of(new Hut(1, 3, 1, 0, true)),
-                List.of(new Plant(spot, "Plant_Sapling_Oak")),
-                List.of(spot),
-                1,
-                Duration.ofHours(5),
-                new Camp.Work(Duration.ofMinutes(7), Duration.ofMinutes(20), List.of(spot)));
+                        founded.id(),
+                        "trork",
+                        "trork",
+                        spot,
+                        Camp.State.STOPPED,
+                        List.of(member),
+                        Map.of("wood", 7),
+                        List.of(debt),
+                        List.of(planted),
+                        List.of(new Plant(spot, "Plant_Grass_Lush")),
+                        List.of(new Hut(1, 3, 1, 0, true)),
+                        List.of(new Plant(spot, "Plant_Sapling_Oak")),
+                        List.of(spot),
+                        1,
+                        Duration.ofHours(5),
+                        new Camp.Work(Duration.ofMinutes(7), Duration.ofMinutes(20), List.of(spot)))
+                .restarted();
     }
 
     // A camp with a full creature group and many player placements. The design's budget is 1 s; the limit here is ten

@@ -43,7 +43,7 @@ public final class TestSaves {
         return data;
     }
 
-    Save file(Path file, SaveFormat format) {
+    public Save file(Path file, SaveFormat format) {
         return saves.file("helixcore", file, format);
     }
 

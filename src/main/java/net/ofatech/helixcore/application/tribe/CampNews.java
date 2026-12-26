@@ -113,7 +113,7 @@ public final class CampNews implements CampStore {
             ranks.keySet().forEach(member -> tell(now, What.MEMBER_DIED, member, null));
         }
         for (Felling felling : now.recent()) {
-            if (was.debts().stream().anyMatch(debt -> debt.base().equals(felling.base()))
+            if (was.debts().stream().anyMatch(debt -> debt.base().equals(felling.base()) && !debt.counted())
                     && now.debts().stream().noneMatch(debt -> debt.base().equals(felling.base()))
                     && felling.cells().stream().anyMatch(cell -> !cell.got().isEmpty())) {
                 tell(now, What.TREE_FELLED, null, felling.base());

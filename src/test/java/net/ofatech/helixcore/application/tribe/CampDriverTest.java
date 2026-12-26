@@ -6,6 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,7 +46,10 @@ import net.ofatech.helixcore.domain.ports.CampWoods;
 import net.ofatech.helixcore.domain.ports.Places;
 import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.TribeGround;
+import net.ofatech.helixcore.infrastructure.persistence.JsonCampStore;
+import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class CampDriverTest {
 
@@ -1359,5 +1367,162 @@ class CampDriverTest {
 
         assertThat(roles).containsExactly("Kobold");
         assertThat(saved().huts()).hasSize(2).contains(standing);
+    }
+
+    @TempDir
+    Path folder;
+
+    private final TestSaves saves = new TestSaves();
+
+    private JsonCampStore fromFile(Path in) {
+        return new JsonCampStore(
+                file -> saves.file(file, JsonCampStore.FORMAT), in, (message, error) -> {}, Clock.systemUTC());
+    }
+
+    private CampDriver driverOn(CampStore on, TribeGround land) {
+        Lumber cuts = new Lumber(on, land, () -> rules);
+        Builder builds = new Builder(on, land, () -> rules);
+        return new CampDriver(
+                on,
+                settlers,
+                new CampLife(on, kinds, cuts, () -> rules),
+                new CampAdmin(on, settlers, cuts, builds),
+                cuts,
+                builds,
+                woods,
+                kinds,
+                looks,
+                () -> rules,
+                (message, error) -> logged.add(message));
+    }
+
+    // The server may die at any moment: the camp file holds the last save, the world any moment up to then that is not
+    // older than what the camp remembers of its fellings.
+    @Test
+    void aRestartBetweenAnySavesNeverGainsOrPaysTwice() throws IOException {
+        BlockSpot first = tree(10);
+        BlockSpot second = tree(12);
+        Camp start =
+                camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING.multipliedBy(2), List.of(first, second)));
+        Map<BlockSpot, String> grown = Map.copyOf(blocks);
+        List<Map<BlockSpot, String>> lands = new ArrayList<>(List.of(grown));
+        // The file after a save, and how many moments of the world had passed by then.
+        List<Map.Entry<String, Integer>> written = new ArrayList<>();
+        List<Integer> saveTicks = new ArrayList<>();
+        List<Integer> landTicks = new ArrayList<>(List.of(0));
+        int[] now = {0};
+        Path file = folder.resolve("run").resolve(camp.id() + ".json");
+        JsonCampStore disk = fromFile(file.getParent());
+        CampStore watched = new CampStore() {
+            @Override
+            public List<Camp> load() {
+                return disk.load();
+            }
+
+            @Override
+            public boolean save(Camp next) {
+                boolean saved = disk.save(next);
+                try {
+                    written.add(Map.entry(Files.readString(file), lands.size()));
+                    saveTicks.add(now[0]);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                return saved;
+            }
+
+            @Override
+            public void keep(Camp next) {
+                disk.keep(next);
+            }
+
+            @Override
+            public boolean delete(UUID id) {
+                return disk.delete(id);
+            }
+        };
+        TribeGround land = new TribeGround() {
+            @Override
+            public boolean claimsUnreadable() {
+                return false;
+            }
+
+            @Override
+            public Cut cut(BlockSpot at, String block) {
+                Cut cut = ground.cut(at, block);
+                lands.add(Map.copyOf(blocks));
+                landTicks.add(now[0]);
+                return cut;
+            }
+
+            @Override
+            public Optional<String> block(BlockSpot at) {
+                return ground.block(at);
+            }
+
+            @Override
+            public Put put(BlockSpot at, String block, int rotation) {
+                Put put = ground.put(at, block, rotation);
+                lands.add(Map.copyOf(blocks));
+                landTicks.add(now[0]);
+                return put;
+            }
+        };
+        watched.save(start);
+        CampDriver running = driverOn(watched, land);
+        for (int i = 1; i <= 30; i++) {
+            now[0] = i;
+            running.tick("default", TICK, c -> true, 1);
+        }
+        assertThat(disk.load().getFirst().store()).containsEntry(WOOD, 4);
+
+        int run = 0;
+        for (int i = 0; i < written.size(); i++) {
+            int until = i + 1 < written.size() ? written.get(i + 1).getValue() : lands.size();
+            int remembered = (int) Duration.ofMinutes(4).dividedBy(TICK);
+            int from = 0;
+            while (from + 1 < until && landTicks.get(from + 1) < saveTicks.get(i) - remembered) {
+                from++;
+            }
+            for (int j = from; j < until; j++) {
+                Path again = Files.createDirectories(folder.resolve("again" + run++));
+                Files.writeString(
+                        again.resolve(camp.id() + ".json"), written.get(i).getKey());
+                blocks.clear();
+                blocks.putAll(lands.get(j));
+                JsonCampStore reread = fromFile(again);
+                CampDriver restarted = driverOn(reread, ground);
+                for (int tick = 0; tick < 30; tick++) {
+                    restarted.tick("default", TICK, c -> true, 1);
+                }
+
+                Camp after = reread.load().getFirst();
+                String crash = "save " + i + ", world " + j;
+                long down = grown.keySet().stream()
+                        .filter(spot -> !WOOD.equals(blocks.get(spot)))
+                        .count();
+                assertThat((long) after.store().getOrDefault(WOOD, 0)).as(crash).isLessThanOrEqualTo(down);
+                assertThat(after.work().banked())
+                        .as(crash)
+                        .isLessThanOrEqualTo(start.work().banked());
+                assertThat(after.members().stream().mapToDouble(Member::merit).sum())
+                        .as(crash)
+                        .isLessThanOrEqualTo(2);
+            }
+        }
+    }
+
+    @Test
+    void timeBankedWhileUnloadedIsNotBankedAgainAfterARestart() {
+        JsonCampStore disk = fromFile(folder);
+        disk.save(camp);
+        CampDriver running = driverOn(disk, ground);
+        for (int i = 0; i < 20; i++) {
+            running.tick("default", TICK, c -> false, 1);
+        }
+        Duration before = fromFile(folder).load().getFirst().work().banked();
+        assertThat(before).isPositive().isLessThanOrEqualTo(TICK.multipliedBy(20));
+
+        assertThat(fromFile(folder).load().getFirst().work().banked()).isEqualTo(before);
     }
 }

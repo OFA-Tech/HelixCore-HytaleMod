@@ -105,7 +105,15 @@ public final class Lumber {
                     // The tree stays as it is, and nothing goes back.
                     cells.removeIf(left -> !left.done());
                     return closed(
-                            camp, new Felling(felling.base(), null, cells, Duration.ZERO, false, felling.forHut()));
+                            camp,
+                            new Felling(
+                                    felling.base(),
+                                    null,
+                                    cells,
+                                    Duration.ZERO,
+                                    false,
+                                    felling.forHut(),
+                                    felling.counted()));
                 }
             }
             cells.set(i, new Felling.Cell(cell.at(), cell.block(), got, true));
@@ -128,7 +136,15 @@ public final class Lumber {
             }
         }
         return closed(
-                camp, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false, felling.forHut()));
+                camp,
+                new Felling(
+                        felling.base(),
+                        felling.sapling(),
+                        cells,
+                        Duration.ZERO,
+                        false,
+                        felling.forHut(),
+                        felling.counted()));
     }
 
     private static List<Plant> withPlant(List<Plant> plants, BlockSpot at, String block) {
@@ -143,7 +159,16 @@ public final class Lumber {
 
     private static Camp open(Camp camp, Felling felling, List<Felling.Cell> cells) {
         List<Felling> debts = new ArrayList<>(camp.debts());
-        debts.set(0, new Felling(felling.base(), felling.sapling(), cells, Duration.ZERO, false, felling.forHut()));
+        debts.set(
+                0,
+                new Felling(
+                        felling.base(),
+                        felling.sapling(),
+                        cells,
+                        Duration.ZERO,
+                        false,
+                        felling.forHut(),
+                        felling.counted()));
         return camp.owing(debts, camp.recent());
     }
 
