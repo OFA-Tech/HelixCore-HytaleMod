@@ -591,9 +591,9 @@ public final class JsonPacks implements PacksApi {
                                 0,
                                 new Weakness(
                                         text(o, "id"),
-                                        text(o, "name"),
+                                        Text.of(text(o, "name")),
                                         when(o, this::condition),
-                                        text(o, "warning", ""),
+                                        Text.of(text(o, "warning", "")),
                                         actions(o, "whileExposed"),
                                         gives(o))));
         each(pack, "stronger", name, problems, o -> api.needs().register(PACKS, 0, stronger(o)));

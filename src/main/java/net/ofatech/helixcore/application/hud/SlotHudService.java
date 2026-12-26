@@ -79,7 +79,8 @@ public final class SlotHudService {
                     ability -> abilities
                             .charging(id, ability.id())
                             .map(java.time.Duration::toSeconds)
-                            .orElse(-1L));
+                            .orElse(-1L),
+                    ability -> Refusals.said(id, ability.nameText()));
             List<BarView> above = new java.util.ArrayList<>();
             // A combo under way is a bar that runs down: how long there is to press its next step.
             abilities
@@ -87,7 +88,7 @@ public final class SlotHudService {
                     .ifPresent(combo -> above.add(new BarView(
                             abilities
                                             .find(combo.combo().result())
-                                            .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                                            .map(ability -> Refusals.said(player, ability.nameText()))
                                             .orElse(Refusals.said(player, Text.key("helixcore.slots.combo", "Combo")))
                                     + "  " + combo.done() + "/"
                                     + combo.combo().steps().size(),

@@ -120,7 +120,7 @@ class ServiceCallsTest {
                 watched(PowersApi.class),
                 (player, ability) -> false,
                 watched(PlayerFacts.class),
-                ability -> ability,
+                (player, ability) -> ability,
                 this::signal,
                 notices,
                 new java.util.Random() {

@@ -125,6 +125,22 @@ class WeaknessesBuiltInsTest {
     }
 
     @Test
+    void theWarningAndTheListAreInThePlayersWords() {
+        net.ofatech.helixcore.application.Refusals.words((player, text) -> "pt " + text.fallbackText());
+        try {
+            WeaknessesBuiltIns.register(needs);
+            weakTo = " helixcore:sunburn ";
+            needs.load(ANA);
+            inSunlight = true;
+            needs.tick();
+            assertThat(warned).containsExactly("pt Sunburn: pt The sun burns you.");
+            assertThat(needs.weaknessesOf(ANA).keySet()).containsExactly("pt Sunburn");
+        } finally {
+            net.ofatech.helixcore.application.Refusals.words((player, text) -> text.fallbackText());
+        }
+    }
+
+    @Test
     void sunburnHarmsOnlyInSunlight() {
         WeaknessesBuiltIns.register(needs);
         weakTo = " helixcore:sunburn ";

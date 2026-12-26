@@ -360,7 +360,7 @@ public final class HubTabs {
      *
      * @param abilityName the name of an ability, for the trees that upgrade one
      */
-    public static Tab skills(ProgressService progress, Function<String, String> abilityName) {
+    public static Tab skills(ProgressService progress, BiFunction<PlayerId, String, String> abilityName) {
         return new Simple(
                 "skills",
                 Text.key("helixcore.hub.tab_skills", "Skills"),
@@ -383,7 +383,7 @@ public final class HubTabs {
                                         : say(
                                                 player,
                                                 Text.key("helixcore.hub.upgrades", "Upgrades {name}")
-                                                        .with("name", abilityName.apply(tree.ability()))),
+                                                        .with("name", abilityName.apply(player, tree.ability()))),
                                 bought == all && all > 0 ? Mark.DONE : Mark.PLAIN,
                                 say(player, Text.key("helixcore.hub.open", "Open")),
                                 "open|tree|" + tree.id()));
@@ -420,7 +420,7 @@ public final class HubTabs {
                                 .collect(Collectors.joining(", "));
                         cards.add(Card.show(
                                 Suit.BLUE,
-                                ability.displayName(),
+                                Refusals.said(player, ability.nameText()),
                                 slot,
                                 "",
                                 owned ? Mark.DONE : Mark.LOCKED,

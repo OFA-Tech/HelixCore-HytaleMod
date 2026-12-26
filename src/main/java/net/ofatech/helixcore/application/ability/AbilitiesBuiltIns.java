@@ -29,8 +29,10 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:second-wind", Activation.PRESS)
-                                .name("Second Wind")
-                                .description("Heal yourself, ready again after a long cooldown.")
+                                .name(Text.key("helixcore.ability.second_wind.name", "Second Wind"))
+                                .description(Text.key(
+                                        "helixcore.ability.second_wind.description",
+                                        "Heal yourself, ready again after a long cooldown."))
                                 .cooldown(Duration.ofSeconds(300))
                                 .onUse(List.of(new Action.Heal(Action.Target.SELF, 0, 20)))));
         abilities.register(
@@ -39,8 +41,9 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:leap", Activation.PRESS)
-                                .name("Leap")
-                                .description("Launch yourself forward and up.")
+                                .name(Text.key("helixcore.ability.leap.name", "Leap"))
+                                .description(Text.key(
+                                        "helixcore.ability.leap.description", "Launch yourself forward and up."))
                                 .cooldown(Duration.ofSeconds(10))
                                 .movesUser(true)
                                 .onUse(List.of(new Action.Launch(15, 8)))));
@@ -50,15 +53,16 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:shove", Activation.PRESS)
-                                .name("Shove")
-                                .description("Push away what is in front of you.")
+                                .name(Text.key("helixcore.ability.shove.name", "Shove"))
+                                .description(Text.key(
+                                        "helixcore.ability.shove.description", "Push away what is in front of you."))
                                 .cooldown(Duration.ofSeconds(8))
                                 .onUse(List.of(new Action.Push(Action.Target.LOOKED_AT, 6, 12)))));
         Ability nightEyes = new ScriptedAbility(
                 actions,
                 new ScriptedAbility.Spec("helixcore:night-eyes", Activation.PRESS)
-                        .name("Night Eyes")
-                        .description("See in the dark at night.")
+                        .name(Text.key("helixcore.ability.night_eyes.name", "Night Eyes"))
+                        .description(Text.key("helixcore.ability.night_eyes.description", "See in the dark at night."))
                         .onUse(List.of(new Action.Bonus("helixcore:dark-vision", 1, Duration.ofSeconds(600)))));
         // Held against this instance, so a pack that replaces the id sets its own rule.
         abilities.register("helixcore", Entries.BUILT_IN, nightEyes);

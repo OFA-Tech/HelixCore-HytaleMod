@@ -1088,7 +1088,9 @@ public final class Main extends JavaPlugin {
                     ? Refusals.said(
                             player,
                             Text.key("helixcore.command.you_read", "You read {name}.")
-                                    .with("name", read.value().displayName()))
+                                    .with(
+                                            "name",
+                                            Refusals.said(player, read.value().nameText())))
                     : Refusals.said(player, read.error());
         });
         controlCore
@@ -1107,7 +1109,8 @@ public final class Main extends JavaPlugin {
                                         .toast(
                                                 player,
                                                 Refusals.said(player, Text.key("helixcore.command.scroll", "Scroll")),
-                                                read.value().displayName(),
+                                                Refusals.said(
+                                                        player, read.value().nameText()),
                                                 ToastLevel.INFO,
                                                 2);
                             }
@@ -1203,7 +1206,8 @@ public final class Main extends JavaPlugin {
                                                                 "ability",
                                                                 abilities
                                                                         .find(ability)
-                                                                        .map(found -> found.displayName())
+                                                                        .map(found -> Refusals.said(
+                                                                                PlayerId.of(copier), found.nameText()))
                                                                         .orElse(ability),
                                                                 "seconds",
                                                                 time.toSeconds())))));
@@ -1790,12 +1794,12 @@ public final class Main extends JavaPlugin {
                         genetics.races(),
                         done -> genetics.repick(player, done.raceIds(), done.choices(), pay),
                         resetTwice));
-        picker.showing((race, picked) -> net.ofatech.helixcore.application.hud.RacePick.preview(
+        picker.showing(player -> (race, picked) -> net.ofatech.helixcore.application.hud.RacePick.preview(
                 genetics.gifts(race, picked),
                 powers::combined,
                 id -> abilities
                         .find(id)
-                        .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                        .map(found -> Refusals.said(player, found.nameText()))
                         .orElseGet(() -> HubTabs.label(id))));
         picker.colouredBy((gene, allele) ->
                 net.ofatech.helixcore.application.hud.RacePick.colourOf(genetics.gives(gene, allele)));
@@ -3141,10 +3145,10 @@ public final class Main extends JavaPlugin {
                 powers,
                 abilities::owns,
                 facts,
-                ability -> abilities
-                        .find(ability)
-                        .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
-                        .orElse(ability),
+                (player, id) -> abilities
+                        .find(id)
+                        .map(found -> Refusals.said(player, found.nameText()))
+                        .orElse(id),
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body),
                 new java.util.Random());
@@ -3361,9 +3365,9 @@ public final class Main extends JavaPlugin {
                                             viewer, viewer, genetics, playerNames, 8)),
                             HubTabs.skills(
                                     progress,
-                                    id -> abilities
+                                    (viewer, id) -> abilities
                                             .find(id)
-                                            .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
+                                            .map(found -> Refusals.said(viewer, found.nameText()))
                                             .orElse(id)),
                             HubTabs.abilities(abilities),
                             HubTabs.traits(powers),

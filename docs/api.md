@@ -941,6 +941,22 @@ api.needs().exposed(player, "mypack:heat", 0.5);
 var rating = api.needs().rating(player, "mypack:heat");
 ```
 
+A weakness with translated words; `Text.of` or the plain `String` form shows the same words to everybody.
+
+```java
+api.needs()
+        .register(
+                "mypack",
+                0,
+                new Weakness(
+                        "mypack:sunlight",
+                        Text.key("mypack.sunlight.name", "Sunburn"),
+                        (who, facts) -> true,
+                        Text.key("mypack.sunlight.warning", "The sun burns."),
+                        List.of(),
+                        List.of()));
+```
+
 ## Rites (`api.rites()`)
 
 Patterns of blocks that do something when the block at their centre is used. Working one fires `rite:<id>`.

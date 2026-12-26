@@ -314,7 +314,7 @@ public final class AbilityService implements AbilitiesApi {
         Ability priced = known.value();
         Rules rules;
         try {
-            rules = rules(priced, of(player).instance(priced.id()));
+            rules = rules(player, priced, of(player).instance(priced.id()));
         } catch (RuntimeException | LinkageError e) {
             log.accept(priced.id() + " could not be read while " + player.value() + " used it: " + e.getMessage());
             return Result.failure(Error.conflict(
@@ -359,10 +359,10 @@ public final class AbilityService implements AbilitiesApi {
             int dailyUses,
             double maxMastery) {}
 
-    private static Rules rules(Ability ability, AbilityInstance seen) {
+    private static Rules rules(PlayerId player, Ability ability, AbilityInstance seen) {
         return new Rules(
                 seen,
-                ability.displayName(),
+                Refusals.said(player, ability.nameText()),
                 ability.category(),
                 ability.cost(),
                 ability.activation() == Activation.CHARGE ? ability.charge() : null,
@@ -756,7 +756,7 @@ public final class AbilityService implements AbilitiesApi {
             String name;
             try {
                 modes = List.copyOf(ability.modes());
-                name = ability.displayName();
+                name = Refusals.said(player, ability.nameText());
             } catch (RuntimeException | LinkageError e) {
                 log.accept(ability.id() + " could not be read: " + e.getMessage());
                 return Result.failure(Error.conflict(

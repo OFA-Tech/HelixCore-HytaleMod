@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
@@ -33,11 +34,11 @@ public final class ScriptedAbility extends Ability {
 
         private final String id;
         private final Activation activation;
-        private String name = "";
+        private Text name = Text.of("");
         private String category = "";
         private String group = "";
         private String icon = "";
-        private String description = "";
+        private Text description = Text.of("");
         private String incantation = "";
         private java.util.List<net.ofatech.helixcore.domain.model.ability.ItemCost> items = java.util.List.of();
         private List<String> modes = List.of();
@@ -62,6 +63,12 @@ public final class ScriptedAbility extends Ability {
 
         /** The name players see; by default made from the id. */
         public Spec name(String value) {
+            name = Text.of(Guard.notNull(value, "name"));
+            return this;
+        }
+
+        /** The name players see, with its translation key; a pack that replaces this id shows its own text. */
+        public Spec name(Text value) {
             name = Guard.notNull(value, "name");
             return this;
         }
@@ -86,7 +93,13 @@ public final class ScriptedAbility extends Ability {
 
         /** A sentence or two about what it does, shown on the skill wheel; by default nothing. */
         public Spec description(String value) {
-            description = value;
+            description = Text.of(value);
+            return this;
+        }
+
+        /** A sentence or two about what it does, with its translation key. */
+        public Spec description(Text value) {
+            description = Guard.notNull(value, "description");
             return this;
         }
 
@@ -199,8 +212,14 @@ public final class ScriptedAbility extends Ability {
     }
 
     @Override
+    public Text nameText() {
+        String fallback = spec.name.fallbackText();
+        return fallback.isEmpty() ? Text.of(super.displayName()) : spec.name;
+    }
+
+    @Override
     public String displayName() {
-        return spec.name.isEmpty() ? super.displayName() : spec.name;
+        return nameText().fallbackText();
     }
 
     @Override
@@ -214,8 +233,13 @@ public final class ScriptedAbility extends Ability {
     }
 
     @Override
-    public String description() {
+    public Text descriptionText() {
         return spec.description;
+    }
+
+    @Override
+    public String description() {
+        return spec.description.fallbackText();
     }
 
     @Override

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.combo.ComboMatch;
 
 /**
@@ -43,6 +44,11 @@ public abstract class Ability {
         return titleCase(id.substring(id.indexOf(':') + 1));
     }
 
+    /** The name players see, with its translation key; by default fixed text made from the display name. */
+    public Text nameText() {
+        return Text.of(displayName());
+    }
+
     /**
      * Whether a use moves the player who made it, as a hook or a dash does. A frozen player is refused such a
      * use before anything is spent. An ability that does not say so is used as any other.
@@ -78,6 +84,11 @@ public abstract class Ability {
      */
     public String description() {
         return "";
+    }
+
+    /** What the ability does, with its translation key; by default fixed text made from the description. */
+    public Text descriptionText() {
+        return Text.of(description());
     }
 
     /**

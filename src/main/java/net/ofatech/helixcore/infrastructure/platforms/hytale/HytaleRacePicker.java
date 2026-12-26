@@ -71,11 +71,14 @@ public final class HytaleRacePicker {
         this.colours = colours;
     }
 
-    private volatile BiFunction<String, java.util.Map<String, String>, RacePick.Preview> previews =
-            (race, choices) -> new RacePick.Preview(java.util.Map.of(), List.of(), false);
+    private volatile java.util.function.Function<
+                    PlayerId, BiFunction<String, java.util.Map<String, String>, RacePick.Preview>>
+            previews = player -> (race, choices) -> new RacePick.Preview(java.util.Map.of(), List.of(), false);
 
     /** @param previews what a race gives, asked by race id and the alleles picked so far */
-    public void showing(BiFunction<String, java.util.Map<String, String>, RacePick.Preview> previews) {
+    public void showing(
+            java.util.function.Function<PlayerId, BiFunction<String, java.util.Map<String, String>, RacePick.Preview>>
+                    previews) {
         this.previews = previews;
     }
 
@@ -115,7 +118,7 @@ public final class HytaleRacePicker {
                                             playerRef,
                                             new RacePick(player, races, most.getAsInt())
                                                     .colouredBy(colours)
-                                                    .showing(previews)
+                                                    .showing(previews.apply(player))
                                                     .resetting(twice),
                                             finish));
                 }

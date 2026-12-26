@@ -133,7 +133,8 @@ class SystemServicesTest {
                         new SkillTree.Node("drain", "Drain", 1, Set.of("fangs"), List.of()).withRanks(2)),
                 "test:bite"));
         progress.register(new Quest("test:hunt", "Hunt", List.of(new Quest.Task("kill", 2)), 1, List.of()));
-        HubSession hub = new HubSession(ANA, List.of(HubTabs.skills(progress, id -> "Bite"), HubTabs.quests(progress)));
+        HubSession hub = new HubSession(
+                ANA, List.of(HubTabs.skills(progress, (player, id) -> "Bite"), HubTabs.quests(progress)));
 
         HubSession.Card tree = hub.view().page().cards().get(0);
         assertThat(tree.title()).isEqualTo("Blood arts");

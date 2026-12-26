@@ -31,8 +31,6 @@ class PlayerTextTest {
             "api/",
             "infrastructure/platforms/hytale/SkinColours.java",
             "application/creature/BestiaryBuiltIns.java",
-            "application/need/WeaknessesBuiltIns.java",
-            "application/ability/AbilitiesBuiltIns.java",
             "domain/model/tribe/TreeKind.java",
             "domain/model/tribe/TreeScan.java",
             "application/tribe/Builder.java",

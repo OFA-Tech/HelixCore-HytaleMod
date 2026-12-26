@@ -191,6 +191,22 @@ final class ApiExamples {
         // end
     }
 
+    static void weaknessText(HelixCoreApi api) {
+        // example: weaknessText
+        api.needs()
+                .register(
+                        "mypack",
+                        0,
+                        new Weakness(
+                                "mypack:sunlight",
+                                Text.key("mypack.sunlight.name", "Sunburn"),
+                                (who, facts) -> true,
+                                Text.key("mypack.sunlight.warning", "The sun burns."),
+                                List.of(),
+                                List.of()));
+        // end
+    }
+
     static void rites(HelixCoreApi api) {
         // example: rites
         api.rites()

@@ -342,7 +342,9 @@ public final class WheelSession {
         } else if (entry.ability().activation() == Activation.TOGGLE) {
             state = " [" + Refusals.said(player, Text.key("helixcore.wheel.switch_off", "off")) + "]";
         }
-        return (entry.slot() > 0 ? entry.slot() + ". " : "") + entry.ability().displayName() + state;
+        return (entry.slot() > 0 ? entry.slot() + ". " : "")
+                + Refusals.said(player, entry.ability().nameText())
+                + state;
     }
 
     private String badge(Entry entry, Instant now) {
@@ -375,7 +377,7 @@ public final class WheelSession {
                                         Text.key("helixcore.wheel.cooling", "Cooling down, {time}")
                                                 .with("time", badge));
         return new Detail(
-                ability.displayName(),
+                Refusals.said(player, ability.nameText()),
                 ability.group().isEmpty() ? ability.category() : ability.category() + " - " + ability.group(),
                 ability.activation() == Activation.TOGGLE
                         ? Refusals.said(
@@ -409,12 +411,15 @@ public final class WheelSession {
                         : "",
                 ability.mode(entry.instance()),
                 ability.id(),
-                ability.description(),
+                Refusals.said(player, ability.descriptionText()),
                 upgrades.apply(ability.id()));
     }
 
     private String name(String abilityId) {
-        return abilities.find(abilityId).map(Ability::displayName).orElse(abilityId);
+        return abilities
+                .find(abilityId)
+                .map(ability -> Refusals.said(player, ability.nameText()))
+                .orElse(abilityId);
     }
 
     /** Places a cell on a ring: the first at the top, the rest clockwise, evenly spaced. */

@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.need;
 
 import java.util.List;
+import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -25,9 +26,9 @@ public final class WeaknessesBuiltIns {
                 Entries.BUILT_IN,
                 new Weakness(
                         "helixcore:sunburn",
-                        "Sunburn",
+                        Text.key("helixcore.weakness.sunburn.name", "Sunburn"),
                         GeneTrigger.Condition.inSunlight(),
-                        "The sun burns you.",
+                        Text.key("helixcore.weakness.sunburn.warning", "The sun burns you."),
                         List.of(new Action.Damage(Action.Target.SELF, 0, 1)),
                         List.of()));
         needs.register(
@@ -35,9 +36,9 @@ public final class WeaknessesBuiltIns {
                 Entries.BUILT_IN,
                 new Weakness(
                         "helixcore:night-frail",
-                        "Night-frail",
+                        Text.key("helixcore.weakness.night_frail.name", "Night-frail"),
                         GeneTrigger.Condition.atNight(),
-                        "Your strength ebbs at night.",
+                        Text.key("helixcore.weakness.night_frail.warning", "Your strength ebbs at night."),
                         List.of(),
                         List.of(new TraitBonus("helixcore:strength", -0.25))));
         needs.register(
@@ -45,9 +46,9 @@ public final class WeaknessesBuiltIns {
                 Entries.BUILT_IN,
                 new Weakness(
                         "helixcore:water-sick",
-                        "Water-sick",
+                        Text.key("helixcore.weakness.water_sick.name", "Water-sick"),
                         GeneTrigger.Condition.moving("swimming"),
-                        "Water slows you.",
+                        Text.key("helixcore.weakness.water_sick.warning", "Water slows you."),
                         List.of(),
                         List.of(new TraitBonus("helixcore:move-speed", 0.7))));
         needs.register(
@@ -55,9 +56,9 @@ public final class WeaknessesBuiltIns {
                 Entries.BUILT_IN,
                 new Weakness(
                         "helixcore:frost-weak",
-                        "Frost-weak",
+                        Text.key("helixcore.weakness.frost_weak.name", "Frost-weak"),
                         (player, facts) -> true,
-                        "Ice and frost hurt you more.",
+                        Text.key("helixcore.weakness.frost_weak.warning", "Ice and frost hurt you more."),
                         List.of(),
                         List.of(new TraitBonus("helixcore:resistance-ice", -0.5))));
         needs.register(
@@ -65,9 +66,9 @@ public final class WeaknessesBuiltIns {
                 Entries.BUILT_IN,
                 new Weakness(
                         "helixcore:fire-weak",
-                        "Fire-weak",
+                        Text.key("helixcore.weakness.fire_weak.name", "Fire-weak"),
                         (player, facts) -> true,
-                        "Fire burns you more.",
+                        Text.key("helixcore.weakness.fire_weak.warning", "Fire burns you more."),
                         List.of(),
                         List.of(new TraitBonus("helixcore:resistance-fire", -0.5))));
         needs.register(
@@ -75,9 +76,11 @@ public final class WeaknessesBuiltIns {
                 Entries.BUILT_IN,
                 new Weakness(
                         "helixcore:moon-mad",
-                        "Moon-mad",
+                        Text.key("helixcore.weakness.moon_mad.name", "Moon-mad"),
                         GeneTrigger.Condition.moonPhase(FULL_MOON).and(GeneTrigger.Condition.atNight()),
-                        "The full moon night makes you stronger and hurt more.",
+                        Text.key(
+                                "helixcore.weakness.moon_mad.warning",
+                                "The full moon night makes you stronger and hurt more."),
                         List.of(),
                         List.of(
                                 new TraitBonus("helixcore:strength", 0.25),

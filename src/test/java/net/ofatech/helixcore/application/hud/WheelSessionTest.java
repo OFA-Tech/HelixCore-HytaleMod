@@ -107,6 +107,18 @@ class WheelSessionTest {
     }
 
     @Test
+    void aPowersNameAndDescriptionAreInThePlayersWords() {
+        net.ofatech.helixcore.application.Refusals.words((player, text) -> "pt " + text.fallbackText());
+        try {
+            View seen = wheel.act("see:blood:mist");
+            assertThat(seen.detail().title()).isEqualTo("pt Mist");
+            assertThat(seen.cells()).anyMatch(cell -> cell.label().contains("pt Mist"));
+        } finally {
+            net.ofatech.helixcore.application.Refusals.words((player, text) -> text.fallbackText());
+        }
+    }
+
+    @Test
     void theCentreRepeatsTheLastPowerUsedWhereverItIs() {
         assertThat(wheel.view().cells()).as("nothing used yet").noneMatch(cell -> cell.ring() == 3);
 

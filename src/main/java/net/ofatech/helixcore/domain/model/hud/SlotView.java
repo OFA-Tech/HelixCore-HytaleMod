@@ -95,7 +95,8 @@ public record SlotView(int slot, String key, String name, State state, long seco
             Instant now,
             int slots,
             Predicate<Ability> locked,
-            ToLongFunction<Ability> charging) {
+            ToLongFunction<Ability> charging,
+            Function<Ability, String> name) {
         List<SlotView> views = new ArrayList<>();
         for (int slot = 1; slot <= slots; slot++) {
             String id = abilities.slots().get(slot);
@@ -111,22 +112,34 @@ public record SlotView(int slot, String key, String name, State state, long seco
             }
             AbilityInstance instance = abilities.instance(id);
             int mastery = (int) instance.mastery();
-            String name = ability.get().displayName();
+            String slotName = name.apply(ability.get());
             String icon = ability.get().icon();
             long gathering = charging.applyAsLong(ability.get());
             if (gathering >= 0) {
-                views.add(new SlotView(slot, key, name, State.CHARGING, gathering, mastery, icon));
+                views.add(new SlotView(slot, key, slotName, State.CHARGING, gathering, mastery, icon));
             } else if (instance.toggled()) {
-                views.add(new SlotView(slot, key, name, State.ON, 0, mastery, icon));
+                views.add(new SlotView(slot, key, slotName, State.ON, 0, mastery, icon));
             } else if (now.isBefore(instance.cooldownUntil())) {
                 long millis = Duration.between(now, instance.cooldownUntil()).toMillis();
-                views.add(new SlotView(slot, key, name, State.COOLDOWN, (millis + 999) / 1000, mastery, icon));
+                views.add(new SlotView(slot, key, slotName, State.COOLDOWN, (millis + 999) / 1000, mastery, icon));
             } else if (locked.test(ability.get())) {
-                views.add(new SlotView(slot, key, name, State.LOCKED, 0, mastery, icon));
+                views.add(new SlotView(slot, key, slotName, State.LOCKED, 0, mastery, icon));
             } else {
-                views.add(new SlotView(slot, key, name, State.READY, 0, mastery, icon));
+                views.add(new SlotView(slot, key, slotName, State.READY, 0, mastery, icon));
             }
         }
         return List.copyOf(views);
+    }
+
+    /** Builds every slot of a player, showing each ability's name as registered. */
+    public static List<SlotView> all(
+            PlayerAbilities abilities,
+            Function<String, Optional<Ability>> find,
+            IntFunction<String> keys,
+            Instant now,
+            int slots,
+            Predicate<Ability> locked,
+            ToLongFunction<Ability> charging) {
+        return all(abilities, find, keys, now, slots, locked, charging, Ability::displayName);
     }
 }

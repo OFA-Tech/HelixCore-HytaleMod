@@ -35,7 +35,7 @@ public final class DiscoveryService {
     private final Departures departures = new Departures();
     private final BiPredicate<PlayerId, String> knows;
     private final PlayerFacts facts;
-    private final java.util.function.Function<String, String> names;
+    private final java.util.function.BiFunction<PlayerId, String, String> names;
     private final BiConsumer<PlayerId, String> signal;
     private final NeedService.Warnings notices;
     private final RandomGenerator random;
@@ -55,7 +55,7 @@ public final class DiscoveryService {
             PowersApi powers,
             BiPredicate<PlayerId, String> knows,
             PlayerFacts facts,
-            java.util.function.Function<String, String> names,
+            java.util.function.BiFunction<PlayerId, String, String> names,
             BiConsumer<PlayerId, String> signal,
             NeedService.Warnings notices,
             RandomGenerator random) {
@@ -146,7 +146,7 @@ public final class DiscoveryService {
                         Refusals.said(
                                 player,
                                 Text.key("helixcore.answer.discovered", "You discovered {name}.")
-                                        .with("name", names.apply(learnt))));
+                                        .with("name", names.apply(player, learnt))));
                 signal.accept(player, "discovered:" + learnt);
             });
             return Optional.of(learnt);

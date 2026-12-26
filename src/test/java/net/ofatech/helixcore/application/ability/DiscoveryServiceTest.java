@@ -92,7 +92,7 @@ class DiscoveryServiceTest {
                     return has;
                 },
                 facts,
-                ability -> ability.toUpperCase(),
+                (player, ability) -> ability.toUpperCase(),
                 (player, signal) -> happened.add(signal),
                 (player, title, body) -> happened.add(body),
                 // Dice that always roll the same: the chance is what decides.

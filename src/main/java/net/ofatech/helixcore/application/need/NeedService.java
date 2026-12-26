@@ -14,6 +14,7 @@ import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.power.EnergyService;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -230,7 +231,9 @@ public final class NeedService implements NeedsApi {
         Map<String, Boolean> found = new java.util.TreeMap<>();
         for (Weakness weakness : weaknesses.values()) {
             if (powers.trait(player, weakness.id()) > 0) {
-                found.put(weakness.name(), exposed.contains(player.value() + "|" + weakness.id()));
+                found.put(
+                        Refusals.said(player, weakness.nameText()),
+                        exposed.contains(player.value() + "|" + weakness.id()));
             }
         }
         return found;
@@ -281,7 +284,10 @@ public final class NeedService implements NeedsApi {
             if (exposed.add(key)) {
                 powers.set(player, source, weakness.carries());
                 if (!weakness.warning().isEmpty()) {
-                    warnings.post(player, weakness.name(), weakness.warning());
+                    warnings.post(
+                            player,
+                            Refusals.said(player, weakness.nameText()),
+                            Refusals.said(player, weakness.warningText()));
                 }
             }
             if (!weakness.whileExposed().isEmpty()) {
