@@ -1,0 +1,86 @@
+package net.ofatech.helixcore.application.item;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
+
+/** How items are counted, taken and aged, apart from the game's containers. */
+public final class ItemRules {
+
+    public interface Slots {
+        int size();
+
+        /** The item in a slot; empty for an empty slot. */
+        Optional<ItemCost> at(int slot);
+
+        /** Takes some of a slot's item; empty if it did not, else what puts it back and says whether it could. */
+        Optional<BooleanSupplier> remove(int slot, int count);
+    }
+
+    private ItemRules() {}
+
+    public static int count(Slots slots, String itemId) {
+        int found = 0;
+        for (int slot = 0; slot < slots.size(); slot++) {
+            found += slots.at(slot)
+                    .filter(stack -> itemId.equalsIgnoreCase(stack.itemId()))
+                    .map(ItemCost::count)
+                    .orElse(0);
+        }
+        return found;
+    }
+
+    /**
+     * All or nothing: what came out of a take that stopped half way goes back.
+     *
+     * @param lost told of what could not go back
+     * @return whether everything was taken
+     */
+    public static boolean takeAll(Slots slots, List<ItemCost> items, Consumer<ItemCost> lost) {
+        Map<String, Integer> wanted = new HashMap<>();
+        items.forEach(item -> wanted.merge(item.itemId().toLowerCase(Locale.ROOT), item.count(), Integer::sum));
+        if (wanted.entrySet().stream().anyMatch(item -> count(slots, item.getKey()) < item.getValue())) {
+            return false;
+        }
+        List<Map.Entry<ItemCost, BooleanSupplier>> removed = new ArrayList<>();
+        boolean done = false;
+        try {
+            for (int slot = 0; slot < slots.size(); slot++) {
+                Optional<ItemCost> stack = slots.at(slot);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                String id = stack.get().itemId().toLowerCase(Locale.ROOT);
+                int here = Math.min(wanted.getOrDefault(id, 0), stack.get().count());
+                if (here > 0) {
+                    ItemCost taken = new ItemCost(stack.get().itemId(), here);
+                    slots.remove(slot, here).ifPresent(back -> {
+                        removed.add(Map.entry(taken, back));
+                        wanted.merge(id, -taken.count(), Integer::sum);
+                    });
+                }
+            }
+            done = wanted.values().stream().allMatch(left -> left == 0);
+        } finally {
+            if (!done) {
+                removed.forEach(one -> {
+                    if (!one.getValue().getAsBoolean()) {
+                        lost.accept(one.getKey());
+                    }
+                });
+            }
+        }
+        return done;
+    }
+
+    /** Whether an item first carried on one day has turned by another. */
+    public static boolean turned(long since, long today, long days) {
+        return today - since >= days;
+    }
+}

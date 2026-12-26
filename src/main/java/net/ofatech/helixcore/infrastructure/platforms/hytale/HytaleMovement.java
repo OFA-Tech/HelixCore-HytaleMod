@@ -27,12 +27,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.api.BlockChangesApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -40,6 +42,7 @@ import net.ofatech.controlcore.domain.model.block.BlockActor;
 import net.ofatech.controlcore.domain.model.block.BlockChange;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.application.action.MovementRules;
 import net.ofatech.helixcore.application.action.PowerBreaks;
 import org.joml.Vector3d;
 import org.joml.Vector3i;
@@ -51,35 +54,7 @@ import org.joml.Vector3i;
  */
 public final class HytaleMovement implements MovementApi {
 
-    /** A hard landing needs at least this downward speed, in blocks per second. */
-    private static final double HARD_LANDING = 14;
-
-    /** Flying breaks blocks only above this speed, in blocks per second. */
-    private static final double BREAKING_SPEED = 8;
-
-    /** How strongly a stretched rope pulls back, per block of stretch. */
-    private static final double ROPE_STIFFNESS = 6;
-
     private record Rope(Vector3d anchor, double length) {}
-
-    /** How quickly something held by telekinesis closes on the point it is held at, per block of distance. */
-    private static final double HOLD_STIFFNESS = 8;
-
-    /** The fastest something held is moved, in blocks per second, however far it lags behind. */
-    private static final double HOLD_SPEED = 30;
-
-    /** Farther than this from where it should be, the hold breaks. */
-    private static final double HOLD_BREAKS = 40;
-
-    /** A flick of the aim on letting go throws at this many times the aim's speed, up to the cap. */
-    private static final double FLICK_GAIN = 1.15;
-
-    private static final double FLICK_CAP = 45;
-
-    /** Let go faster than this, in blocks per second, what was held is hurt by the first thing it hits. */
-    private static final double IMPACT_SPEED = 12;
-
-    private static final long IMPACT_WINDOW_MILLIS = 3000;
 
     private static final class Held {
         final Ref<EntityStore> target;
@@ -211,14 +186,14 @@ public final class HytaleMovement implements MovementApi {
                 }
                 Vector3d way = new Vector3d(TargetUtil.getLook(entity, store).getDirection()).mul(speed);
                 // A quick sweep of the aim just before letting go throws harder than the plain throw.
-                Vector3d flick = new Vector3d(holding.aimSpeed).mul(FLICK_GAIN);
-                if (flick.length() > way.length()) {
-                    way = flick.length() > FLICK_CAP ? flick.normalize(FLICK_CAP) : flick;
+                double factor = MovementRules.flickFactor(holding.aimSpeed.length(), way.length());
+                if (factor > 0) {
+                    way = new Vector3d(holding.aimSpeed).mul(factor);
                 }
                 if (way.length() > 0.01) {
                     velocity.addInstruction(way, null, ChangeVelocityType.Set);
                 }
-                if (way.length() >= IMPACT_SPEED) {
+                if (MovementRules.hurtsOnImpact(way.length())) {
                     thrown.put(player.value(), new Thrown(holding.target, way.length()));
                 }
             } catch (RuntimeException e) {
@@ -421,15 +396,12 @@ public final class HytaleMovement implements MovementApi {
                 }
                 holding.lastPoint = new Vector3d(point);
                 Vector3d lag = point.sub(there.getPosition());
-                if (lag.length() > HOLD_BREAKS) {
+                if (MovementRules.holdBroken(lag.length())) {
                     // Teleported away, or dragged through something it could not follow.
                     held.remove(player.getUuid());
                     return;
                 }
-                Vector3d pull = lag.mul(HOLD_STIFFNESS);
-                if (pull.length() > HOLD_SPEED) {
-                    pull.normalize(HOLD_SPEED);
-                }
+                Vector3d pull = lag.mul(MovementRules.holdFactor(lag.length()));
                 velocity.addInstruction(pull, null, ChangeVelocityType.Set);
             } catch (RuntimeException e) {
                 held.remove(player.getUuid());
@@ -452,15 +424,14 @@ public final class HytaleMovement implements MovementApi {
                 TransformComponent there = flight.target.isValid()
                         ? commands.getComponent(flight.target, TransformComponent.getComponentType())
                         : null;
-                if (there == null || flown > IMPACT_WINDOW_MILLIS) {
+                if (there == null || MovementRules.throwOver(flown)) {
                     thrown.remove(player.getUuid());
                     return;
                 }
                 Vector3d now = new Vector3d(there.getPosition());
                 Vector3d before = flight.lastPosition;
                 flight.lastPosition = now;
-                // The first moments are the throw taking hold, not a stop.
-                if (before == null || dt <= 0 || flown < 250 || now.distance(before) / dt > flight.speed * 0.35) {
+                if (before == null || !MovementRules.stopped(flown, now.distance(before), dt, flight.speed)) {
                     return;
                 }
                 thrown.remove(player.getUuid());
@@ -468,7 +439,7 @@ public final class HytaleMovement implements MovementApi {
                 if (physical >= 0) {
                     DamageSystems.executeDamage(
                             flight.target, commands, new Damage(new Damage.EntitySource(thrower), physical, (float)
-                                    (4 + flight.speed * 0.45)));
+                                    MovementRules.impactDamage(flight.speed)));
                 }
             } catch (RuntimeException e) {
                 thrown.remove(player.getUuid());
@@ -480,16 +451,13 @@ public final class HytaleMovement implements MovementApi {
         private void hold(Rope rope, TransformComponent transform, Velocity velocity) {
             Vector3d fromAnchor = new Vector3d(transform.getPosition()).sub(rope.anchor());
             double distance = fromAnchor.length();
-            if (distance <= rope.length() || distance == 0) {
+            Vector3d next = new Vector3d(velocity.getClientVelocity());
+            Vector3d outward = distance == 0 ? fromAnchor : fromAnchor.div(distance);
+            OptionalDouble pull = MovementRules.ropePull(distance, rope.length(), next.dot(outward));
+            if (pull.isEmpty()) {
                 return;
             }
-            Vector3d outward = fromAnchor.div(distance);
-            Vector3d next = new Vector3d(velocity.getClientVelocity());
-            double away = next.dot(outward);
-            if (away > 0) {
-                next.sub(new Vector3d(outward).mul(away));
-            }
-            next.sub(new Vector3d(outward).mul((distance - rope.length()) * ROPE_STIFFNESS));
+            next.sub(new Vector3d(outward).mul(pull.getAsDouble()));
             velocity.addInstruction(next, null, ChangeVelocityType.Set);
         }
 
@@ -512,14 +480,14 @@ public final class HytaleMovement implements MovementApi {
             Vector3d position = transform.getPosition();
             if (!states.onGround) {
                 state.fallSpeed = Math.max(0, -moving.y);
-                if (state.flight.breaksBlocks() && moving.length() >= BREAKING_SPEED) {
+                if (MovementRules.breaks(state.flight.breaksBlocks(), moving.length())) {
                     breakAhead(player, state, entity, position, moving, store, commands);
                 }
                 return;
             }
             double landed = state.fallSpeed;
             state.fallSpeed = 0;
-            if (landed < HARD_LANDING || state.flight.landingRadius() <= 0) {
+            if (!MovementRules.hardLanding(landed, state.flight.landingRadius())) {
                 return;
             }
             if (!state.flight.landingEffect().isEmpty()) {
@@ -555,15 +523,9 @@ public final class HytaleMovement implements MovementApi {
             }
             if (!cell.equals(state.lastCell)) {
                 state.lastCell = cell;
-                List<Vector3i> blocks = new ArrayList<>(27);
-                for (int x = -1; x <= 1; x++) {
-                    for (int y = -1; y <= 1; y++) {
-                        for (int z = -1; z <= 1; z++) {
-                            blocks.add(new Vector3i(cell.x + x, cell.y + y, cell.z + z));
-                        }
-                    }
-                }
-                state.toBreak = blocks;
+                state.toBreak = MovementRules.around(cell.x, cell.y, cell.z).stream()
+                        .map(at -> new Vector3i(at[0], at[1], at[2]))
+                        .collect(Collectors.toCollection(ArrayList::new));
             }
             if (state.toBreak.isEmpty()) {
                 return;

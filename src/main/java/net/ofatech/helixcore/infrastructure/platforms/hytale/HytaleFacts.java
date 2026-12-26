@@ -16,13 +16,12 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.HashMap;
 import java.util.Map;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.creature.ActorRules;
+import net.ofatech.helixcore.application.world.FactRules;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 
 /** Reads what conditions ask from the game. The sunlight check follows AbilityAPI (CC0). */
 public final class HytaleFacts implements PlayerFacts {
-
-    private static final double DAYLIGHT = 0.2;
-    private static final int LIT = 10;
 
     @Override
     public boolean inSunlight(PlayerId player) {
@@ -31,7 +30,7 @@ public final class HytaleFacts implements PlayerFacts {
                 (playerRef, entity, store, world) -> {
                     WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
                     TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
-                    if (time == null || transform == null || time.getSunlightFactor() < DAYLIGHT) {
+                    if (time == null || transform == null || FactRules.night(time.getSunlightFactor())) {
                         return false;
                     }
                     var position = transform.getPosition();
@@ -45,7 +44,9 @@ public final class HytaleFacts implements PlayerFacts {
                     }
                     BlockSection blocks = chunks.getStore().getComponent(section, BlockSection.getComponentType());
                     return blocks != null
-                            && (int) (blocks.getGlobalLight().getSkyLight(x, y, z) * time.getSunlightFactor()) >= LIT;
+                            && FactRules.inSunlight(
+                                    time.getSunlightFactor(),
+                                    blocks.getGlobalLight().getSkyLight(x, y, z));
                 },
                 false);
     }
@@ -91,7 +92,9 @@ public final class HytaleFacts implements PlayerFacts {
     }
 
     private static long day(WorldTimeResource time) {
-        return Math.floorDiv(time.getGameTime().getEpochSecond() - WorldTimeResource.ZERO_YEAR.getEpochSecond(), (long)
+        return FactRules.day(
+                time.getGameTime().getEpochSecond(),
+                WorldTimeResource.ZERO_YEAR.getEpochSecond(),
                 WorldTimeResource.SECONDS_PER_DAY);
     }
 
@@ -206,7 +209,7 @@ public final class HytaleFacts implements PlayerFacts {
                 (playerRef, entity, store, world) -> {
                     EntityStatMap stats = store.getComponent(entity, EntityStatMap.getComponentType());
                     EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
-                    return health == null || health.getMax() <= 0 ? 1.0 : (double) health.get() / health.getMax();
+                    return health == null ? 1.0 : ActorRules.healthFraction(health.get(), health.getMax());
                 },
                 1.0);
     }
@@ -373,7 +376,7 @@ public final class HytaleFacts implements PlayerFacts {
      */
     public static void reputation(
             PlayerId player, String standingId, double by, java.util.function.BiConsumer<String, Throwable> errors) {
-        int whole = (int) Math.round(by);
+        int whole = FactRules.reputation(by);
         if (whole == 0
                 || com.hypixel.hytale.builtin.adventure.reputation.assets.ReputationGroup.getAssetMap()
                                 .getAsset(standingId)
@@ -417,7 +420,7 @@ public final class HytaleFacts implements PlayerFacts {
                 player,
                 (playerRef, entity, store, world) -> {
                     WorldTimeResource time = store.getResource(WorldTimeResource.getResourceType());
-                    return java.util.Optional.ofNullable(time).map(sky -> sky.getSunlightFactor() < DAYLIGHT);
+                    return java.util.Optional.ofNullable(time).map(sky -> FactRules.night(sky.getSunlightFactor()));
                 },
                 java.util.Optional.empty());
     }

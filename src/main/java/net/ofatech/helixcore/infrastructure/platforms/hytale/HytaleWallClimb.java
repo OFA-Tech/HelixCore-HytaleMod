@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleBiFunction;
 import javax.annotation.Nonnull;
+import net.ofatech.helixcore.application.action.WallClimbRules;
 import org.joml.Vector3d;
 
 /**
@@ -46,12 +47,6 @@ import org.joml.Vector3d;
  */
 public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> implements IVelocityModifyingSystem {
 
-    private static final double[] PROBES = {0.4, 0.75, 1.1};
-    // Extra look angles, so the player need not face the wall exactly.
-    private static final double[] YAW_OFFSETS = {0.0, 0.28, -0.28};
-    private static final float UP = 7.0f;
-    private static final float UP_JUMPING = 9.0f;
-    private static final float DOWN = -4.0f;
     private static final float INTO_WALL = 0.6f;
 
     private final ToDoubleBiFunction<UUID, String> traits;
@@ -107,26 +102,23 @@ public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> impl
                 : null;
         boolean pressing = wall != null
                 && (states.walking || states.running || states.sprinting || states.jumping || !states.horizontalIdle);
-        boolean onWall = wall != null
-                && (pressing
-                        || !states.onGround
-                        || states.climbing
-                        || states.falling
-                        || states.mantling
-                        || states.flying);
-        boolean up = onWall && pressing && !states.crouching;
-        boolean down = onWall && states.crouching;
+        boolean offGround = wall != null
+                && (!states.onGround || states.climbing || states.falling || states.mantling || states.flying);
+        WallClimbRules.Climb climb =
+                WallClimbRules.climb(wall != null, pressing, offGround, states != null && states.crouching);
+        boolean up = climb.up();
+        boolean down = climb.down();
 
         MovementManager movement = store.getComponent(entity, EntityModule.get().getMovementManagerComponentType());
         if (movement != null && movement.getSettings() != null) {
-            stick(movement, onWall && !up && !down, player, chunk.getComponent(index, Player.getComponentType()));
+            stick(movement, climb.stick(), player, chunk.getComponent(index, Player.getComponentType()));
         }
         Velocity velocity = up || down ? store.getComponent(entity, Velocity.getComponentType()) : null;
         if (velocity == null) {
             return;
         }
         Vector3d current = velocity.getClientVelocity();
-        float vertical = states.jumping ? UP_JUMPING : down ? DOWN : UP;
+        float vertical = WallClimbRules.vertical(states.jumping, down);
         velocity.addInstruction(
                 new Vector3d(
                         current.x + (up ? wall.x * INTO_WALL : 0), vertical, current.z + (up ? wall.z * INTO_WALL : 0)),
@@ -144,9 +136,8 @@ public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> impl
             boolean creative = component != null && component.getGameMode() == GameMode.Creative;
             FlyMode normal =
                     movement.getDefaultSettings() == null ? FlyMode.Disabled : movement.getDefaultSettings().fly;
-            wanted = creative || mayFly.test(uuid)
-                    ? FlyMode.Allowed
-                    : normal == FlyMode.Forced ? FlyMode.Disabled : normal;
+            wanted = WallClimbRules.released(
+                    creative || mayFly.test(uuid), normal, FlyMode.Forced, FlyMode.Allowed, FlyMode.Disabled);
         } else {
             return;
         }
@@ -163,25 +154,9 @@ public final class HytaleWallClimb extends EntityTickingSystem<EntityStore> impl
         float yaw = head != null
                 ? head.getRotation().yaw()
                 : transform.getRotation().yaw();
-        int ownX = (int) Math.floor(position.x);
-        int ownZ = (int) Math.floor(position.z);
-        int feet = (int) Math.floor(position.y);
-        int headY = (int) Math.floor(position.y + 1.6);
-        for (double offset : YAW_OFFSETS) {
-            double dirX = -Math.sin(yaw + offset);
-            double dirZ = -Math.cos(yaw + offset);
-            for (double distance : PROBES) {
-                int x = (int) Math.floor(position.x + dirX * distance);
-                int z = (int) Math.floor(position.z + dirZ * distance);
-                for (int y = feet; y <= headY; y++) {
-                    // The floor is not a wall: skip a height where the player's own cell is solid.
-                    if (!solid(chunks, ownX, y, ownZ) && solid(chunks, x, y, z)) {
-                        return new Vector3d(dirX, 0, dirZ);
-                    }
-                }
-            }
-        }
-        return null;
+        return WallClimbRules.wall(position.x, position.y, position.z, yaw, (x, y, z) -> solid(chunks, x, y, z))
+                .map(way -> new Vector3d(way.x(), 0, way.z()))
+                .orElse(null);
     }
 
     // Full cubes only; plants and other part-blocks have their own hitboxes.

@@ -7,15 +7,14 @@ import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.item.ItemRules;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.PlayerItems;
@@ -105,14 +104,7 @@ public final class HytaleItems implements PlayerItems {
                 player,
                 (playerRef, entity, store, world) -> {
                     ItemContainer all = InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                    int found = 0;
-                    for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
-                        ItemStack stack = all.getItemStack(slot);
-                        if (!ItemStack.isEmpty(stack) && itemId.equalsIgnoreCase(stack.getItemId())) {
-                            found += stack.getQuantity();
-                        }
-                    }
-                    return found;
+                    return all == null ? 0 : ItemRules.count(slots(all), itemId);
                 },
                 0);
     }
@@ -144,7 +136,7 @@ public final class HytaleItems implements PlayerItems {
                             if (since == null) {
                                 all.setItemStackForSlot(
                                         slot, stack.withMetadata(SINCE, com.hypixel.hytale.codec.Codec.LONG, today));
-                            } else if (today - since >= rule.days()) {
+                            } else if (ItemRules.turned(since, today, rule.days())) {
                                 all.setItemStackForSlot(slot, new ItemStack(rule.becomes(), stack.getQuantity()));
                                 turned++;
                             }
@@ -171,54 +163,14 @@ public final class HytaleItems implements PlayerItems {
                     try {
                         ItemContainer all =
                                 InventoryComponent.getCombined(store, entity, InventoryComponent.HOTBAR_FIRST);
-                        Map<String, Integer> wanted = new HashMap<>();
-                        items.forEach(item ->
-                                wanted.merge(item.itemId().toLowerCase(Locale.ROOT), item.count(), Integer::sum));
-                        Map<String, Integer> found = new HashMap<>();
-                        for (short slot = 0; all != null && slot < all.getCapacity(); slot++) {
-                            ItemStack stack = all.getItemStack(slot);
-                            if (!ItemStack.isEmpty(stack)) {
-                                found.merge(
-                                        stack.getItemId().toLowerCase(Locale.ROOT), stack.getQuantity(), Integer::sum);
-                            }
-                        }
-                        if (all == null
-                                || wanted.entrySet().stream()
-                                        .anyMatch(item -> found.getOrDefault(item.getKey(), 0) < item.getValue())) {
-                            return false;
-                        }
-                        List<ItemStack> removed = new ArrayList<>();
-                        boolean done = false;
-                        try {
-                            for (short slot = 0; slot < all.getCapacity(); slot++) {
-                                ItemStack stack = all.getItemStack(slot);
-                                if (ItemStack.isEmpty(stack)) {
-                                    continue;
-                                }
-                                String id = stack.getItemId().toLowerCase(Locale.ROOT);
-                                int here = Math.min(wanted.getOrDefault(id, 0), stack.getQuantity());
-                                if (here > 0
-                                        && all.removeItemStackFromSlot(slot, here)
-                                                .succeeded()) {
-                                    removed.add(stack.withQuantity(here));
-                                    wanted.merge(id, -here, Integer::sum);
-                                }
-                            }
-                            done = wanted.values().stream().allMatch(left -> left == 0);
-                        } finally {
-                            // All or nothing: what came out of a take that stopped half way goes back.
-                            if (!done) {
-                                for (ItemStack stack : removed) {
-                                    if (!all.addItemStack(stack).succeeded()) {
-                                        errors.accept(
-                                                playerRef.getUsername() + " lost " + stack.getQuantity() + " "
-                                                        + stack.getItemId() + " in a take that did not finish",
-                                                null);
-                                    }
-                                }
-                            }
-                        }
-                        return done;
+                        return all != null
+                                && ItemRules.takeAll(
+                                        slots(all),
+                                        items,
+                                        lost -> errors.accept(
+                                                playerRef.getUsername() + " lost " + lost.count() + " " + lost.itemId()
+                                                        + " in a take that did not finish",
+                                                null));
                     } catch (RuntimeException e) {
                         errors.accept("Could not take " + items + " from " + playerRef.getUsername(), e);
                         return false;
@@ -315,6 +267,32 @@ public final class HytaleItems implements PlayerItems {
                     }
                 },
                 Optional.empty());
+    }
+
+    private static ItemRules.Slots slots(ItemContainer all) {
+        return new ItemRules.Slots() {
+            @Override
+            public int size() {
+                return all.getCapacity();
+            }
+
+            @Override
+            public Optional<ItemCost> at(int slot) {
+                ItemStack stack = all.getItemStack((short) slot);
+                return ItemStack.isEmpty(stack)
+                        ? Optional.empty()
+                        : Optional.of(new ItemCost(stack.getItemId(), stack.getQuantity()));
+            }
+
+            @Override
+            public Optional<BooleanSupplier> remove(int slot, int count) {
+                ItemStack stack = all.getItemStack((short) slot);
+                return all.removeItemStackFromSlot((short) slot, count).succeeded()
+                        ? Optional.of(() ->
+                                all.addItemStack(stack.withQuantity(count)).succeeded())
+                        : Optional.empty();
+            }
+        };
     }
 
     /** The player's hotbar followed by their storage, as one container: what the accessories page shows. */

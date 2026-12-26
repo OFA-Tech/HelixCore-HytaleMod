@@ -43,6 +43,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.creature.ActorRules;
 import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
@@ -55,8 +56,6 @@ import net.ofatech.helixcore.domain.ports.Nearby;
  * code serves players and NPCs.
  */
 public final class HytaleActors implements ActorFacts, Nearby {
-
-    private static final long FIGHT_MILLIS = 6000;
 
     /** Told of a creature that entered the world. */
     @FunctionalInterface
@@ -164,7 +163,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
 
     @Override
     public boolean fighting(PlayerId actor) {
-        return System.currentTimeMillis() - fought.getOrDefault(actor.value(), 0L) < FIGHT_MILLIS;
+        return ActorRules.fighting(fought.getOrDefault(actor.value(), 0L), System.currentTimeMillis());
     }
 
     @Override
@@ -207,23 +206,17 @@ public final class HytaleActors implements ActorFacts, Nearby {
     }
 
     private Set<UUID> within(Ref<EntityStore> middle, Collection<UUID> others, double radius) {
-        Set<UUID> near = new HashSet<>();
-        TransformComponent here =
-                middle.isValid() ? middle.getStore().getComponent(middle, TransformComponent.getComponentType()) : null;
-        if (here == null) {
-            return near;
-        }
-        for (UUID other : others) {
-            Ref<EntityStore> entity = ref(other);
-            // Another world is never near, however close the numbers are.
-            TransformComponent there = entity == null || entity.getStore() != middle.getStore()
-                    ? null
-                    : entity.getStore().getComponent(entity, TransformComponent.getComponentType());
-            if (there != null && there.getPosition().distance(here.getPosition()) <= radius) {
-                near.add(other);
-            }
-        }
-        return near;
+        ActorRules.Spot here = spot(middle);
+        return here == null ? new HashSet<>() : ActorRules.near(here, others, other -> spot(ref(other)), radius);
+    }
+
+    private static ActorRules.Spot spot(Ref<EntityStore> entity) {
+        TransformComponent at = entity == null || !entity.isValid()
+                ? null
+                : entity.getStore().getComponent(entity, TransformComponent.getComponentType());
+        return at == null
+                ? null
+                : new ActorRules.Spot(entity.getStore(), at.getPosition().x, at.getPosition().y, at.getPosition().z);
     }
 
     /**
@@ -302,7 +295,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
         EntityStatMap stats =
                 entity.isValid() ? entity.getStore().getComponent(entity, EntityStatMap.getComponentType()) : null;
         EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
-        return health == null || health.getMax() <= 0 ? 1 : (double) health.get() / health.getMax();
+        return health == null ? 1 : ActorRules.healthFraction(health.get(), health.getMax());
     }
 
     /**
@@ -403,9 +396,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
             }
             EntityStatValue health =
                     chunk.getComponent(index, EntityStatMap.getComponentType()).get(DefaultEntityStatTypes.getHealth());
-            double part = health == null || health.getMax() <= 0
-                    ? 0
-                    : Math.min(1, (double) damage.getAmount() / health.getMax());
+            double part = health == null ? 0 : ActorRules.hitPart(damage.getAmount(), health.getMax());
             hurt.hurt(id.getUuid(), by, part);
         }
     }
