@@ -32,8 +32,6 @@ import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
 import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,6 +44,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.HitTraits;
+import net.ofatech.helixcore.application.power.SecondChance;
 import net.ofatech.helixcore.application.summon.Strikes;
 
 /**
@@ -55,13 +54,13 @@ import net.ofatech.helixcore.application.summon.Strikes;
 public final class HytaleTraitSystems {
 
     /** Damage of a cause is multiplied by one minus this; negative is a weakness. Followed by the cause's id. */
-    public static final String RESISTANCE = "helixcore:resistance-";
+    public static final String RESISTANCE = HitTraits.RESISTANCE;
 
     /** Above zero: no fall damage. */
-    public static final String FALL_IMMUNITY = "helixcore:fall-immunity";
+    public static final String FALL_IMMUNITY = HitTraits.FALL_IMMUNITY;
 
     /** Above zero: the holder takes no damage at all. For the moments of a dodge or a counter. */
-    public static final String INVULNERABLE = "helixcore:invulnerable";
+    public static final String INVULNERABLE = HitTraits.INVULNERABLE;
 
     /** Above zero, the holder cannot be linked to or cursed by another's move. */
     public static final String WARDED = "helixcore:warded";
@@ -100,7 +99,7 @@ public final class HytaleTraitSystems {
     public static final String WATER_BREATHING = "helixcore:water-breathing";
 
     /** Above zero: a hit that would kill leaves a fifth of the player's health instead, once every five minutes. */
-    public static final String SECOND_CHANCE = "helixcore:second-chance";
+    public static final String SECOND_CHANCE = SecondChance.TRAIT;
 
     /** Damage the player does to blocks is multiplied by one plus this. */
     public static final String MINING_HASTE = "helixcore:mining-haste";
@@ -116,12 +115,10 @@ public final class HytaleTraitSystems {
     /** Resistances, weaknesses and fall immunity of the player who is hit. */
     public static final class Taken extends DamageEventSystem {
 
-        private static final float SECOND_CHANCE_HEALTH = 0.2f;
-        private static final long SECOND_CHANCE_COOLDOWN_MILLIS = 300_000;
-
         private final ToDoubleBiFunction<UUID, String> traits;
         private final BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who;
-        private final Map<UUID, Long> secondChanceReady = new ConcurrentHashMap<>();
+        private final HitTraits judged;
+        private final SecondChance chance;
 
         public Taken(ToDoubleBiFunction<UUID, String> traits) {
             this(traits, null);
@@ -135,6 +132,8 @@ public final class HytaleTraitSystems {
                 ToDoubleBiFunction<UUID, String> traits, BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> who) {
             this.traits = traits;
             this.who = who;
+            this.judged = new HitTraits(traits, holder -> Set.of());
+            this.chance = new SecondChance(traits, System::currentTimeMillis);
         }
 
         @Nonnull
@@ -172,19 +171,11 @@ public final class HytaleTraitSystems {
             if (uuid == null || cause == null || cause.getId() == null) {
                 return;
             }
-            if (traits.applyAsDouble(uuid, INVULNERABLE) > 0) {
+            if (judged.untouched(uuid, cause.getId())) {
                 damage.setAmount(0);
                 return;
             }
-            if ("Fall".equals(cause.getId()) && traits.applyAsDouble(uuid, FALL_IMMUNITY) > 0) {
-                damage.setAmount(0);
-                return;
-            }
-            double resistance =
-                    traits.applyAsDouble(uuid, RESISTANCE + cause.getId().toLowerCase(Locale.ROOT));
-            if (resistance != 0) {
-                damage.setAmount((float) Math.max(0, damage.getAmount() * (1 - Math.min(1, resistance))));
-            }
+            damage.setAmount(judged.resisted(uuid, cause.getId(), damage.getAmount()));
             float back = HitTraits.reflected(traits.applyAsDouble(uuid, REFLECT), damage.getAmount());
             Ref<EntityStore> me = chunk.getReferenceTo(index);
             if (back > 0
@@ -250,22 +241,15 @@ public final class HytaleTraitSystems {
 
         private void secondChance(UUID uuid, @Nullable EntityStatMap stats, Damage damage) {
             EntityStatValue health = stats == null ? null : stats.get(DefaultEntityStatTypes.getHealth());
-            long now = System.currentTimeMillis();
-            if (health == null
-                    || health.getMax() <= 0
-                    || damage.getAmount() < health.get()
-                    || traits.applyAsDouble(uuid, SECOND_CHANCE) <= 0
-                    || now < secondChanceReady.getOrDefault(uuid, 0L)) {
+            if (health == null) {
                 return;
             }
-            float left = SECOND_CHANCE_HEALTH * health.getMax();
-            if (health.get() > left) {
-                damage.setAmount(health.get() - left);
-            } else {
-                damage.setAmount(0);
-                stats.addStatValue(DefaultEntityStatTypes.getHealth(), left - health.get());
-            }
-            secondChanceReady.put(uuid, now + SECOND_CHANCE_COOLDOWN_MILLIS);
+            chance.save(uuid, damage.getAmount(), health.get(), health.getMax()).ifPresent(saved -> {
+                damage.setAmount(saved.damage());
+                if (saved.heal() > 0) {
+                    stats.addStatValue(DefaultEntityStatTypes.getHealth(), saved.heal());
+                }
+            });
         }
     }
 
@@ -289,7 +273,7 @@ public final class HytaleTraitSystems {
             PlayerRef player = chunk.getComponent(index, PlayerRef.getComponentType());
             double haste = player == null ? 0 : traits.applyAsDouble(player.getUuid(), MINING_HASTE);
             if (haste != 0) {
-                event.setDamage((float) Math.max(0, event.getDamage() * (1 + haste)));
+                event.setDamage(HitTraits.scaled(event.getDamage(), haste));
             }
         }
 
@@ -465,7 +449,7 @@ public final class HytaleTraitSystems {
             ItemStack held = hotbar == null ? null : hotbar.getActiveItem();
             double more = judged.more(uuid, master, hurt, ItemStack.isEmpty(held) ? null : held.getItemId());
             if (more != 0) {
-                damage.setAmount((float) Math.max(0, damage.getAmount() * (1 + more)));
+                damage.setAmount(HitTraits.scaled(damage.getAmount(), more));
             }
         }
     }

@@ -30,6 +30,7 @@ application/need/AgingService.java 4
 application/need/NeedService.java 7
 application/power/EnergyService.java 1
 application/power/FormService.java 2
+application/power/HitTraits.java 1
 application/power/MeterService.java 2
 application/power/PowerService.java 7
 application/power/UniqueService.java 2
@@ -113,7 +114,6 @@ infrastructure/platforms/hytale/HytaleRivals.java 1
 infrastructure/platforms/hytale/HytaleSignals.java 5
 infrastructure/platforms/hytale/HytaleSlotHud.java 2
 infrastructure/platforms/hytale/HytaleSummons.java 6
-infrastructure/platforms/hytale/HytaleTraitSystems.java 1
 infrastructure/platforms/hytale/HytaleTravel.java 1
 infrastructure/platforms/hytale/HytaleTree.java 4
 infrastructure/platforms/hytale/HytaleWheel.java 11

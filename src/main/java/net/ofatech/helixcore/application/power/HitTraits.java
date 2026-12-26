@@ -19,6 +19,9 @@ public final class HitTraits {
     public static final String WEAKNESS_TO = "helixcore:weakness-to-";
     public static final String WEAKNESS_ITEM = "helixcore:weakness-item-";
     public static final String STRENGTH = "helixcore:strength";
+    public static final String INVULNERABLE = "helixcore:invulnerable";
+    public static final String FALL_IMMUNITY = "helixcore:fall-immunity";
+    public static final String RESISTANCE = "helixcore:resistance-";
 
     private final ToDoubleBiFunction<UUID, String> traits;
     private final Function<UUID, Set<String>> tags;
@@ -32,6 +35,23 @@ public final class HitTraits {
     public static float reflected(double trait, float damage) {
         double back = damage * Math.min(0.9, trait);
         return back >= 0.5 ? (float) back : 0;
+    }
+
+    /** Damage with a part added, or taken away when the part is negative; never below zero. */
+    public static float scaled(float damage, double part) {
+        return (float) Math.max(0, damage * (1 + part));
+    }
+
+    /** Whether the holder takes nothing at all from a hit of this cause: invulnerable, or immune to the fall. */
+    public boolean untouched(UUID holder, String cause) {
+        return traits.applyAsDouble(holder, INVULNERABLE) > 0
+                || "Fall".equals(cause) && traits.applyAsDouble(holder, FALL_IMMUNITY) > 0;
+    }
+
+    /** What is left of a hit after the holder's resistance to its cause; a negative resistance adds to it. */
+    public float resisted(UUID holder, String cause, float damage) {
+        double resistance = traits.applyAsDouble(holder, RESISTANCE + cause.toLowerCase(Locale.ROOT));
+        return resistance == 0 ? damage : scaled(damage, -Math.min(1, resistance));
     }
 
     /** Whether the hurt one's guard stops the whole hit. */

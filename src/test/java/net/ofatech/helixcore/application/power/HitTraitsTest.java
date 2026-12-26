@@ -79,6 +79,36 @@ class HitTraitsTest {
     }
 
     @Test
+    void anInvulnerableHolderTakesNothingAndFallImmunityStopsOnlyFalls() {
+        assertThat(hits.untouched(HURT, "Fall")).isFalse();
+
+        has(HURT, HitTraits.FALL_IMMUNITY, 1);
+        assertThat(hits.untouched(HURT, "Fall")).isTrue();
+        assertThat(hits.untouched(HURT, "Fire")).isFalse();
+
+        has(HURT, HitTraits.INVULNERABLE, 1);
+        assertThat(hits.untouched(HURT, "Fire")).isTrue();
+    }
+
+    @Test
+    void resistanceTakesItsPartOfItsCauseAndAWeaknessAddsOne() {
+        has(HURT, HitTraits.RESISTANCE + "fire", 0.25);
+        has(HURT, HitTraits.RESISTANCE + "ice", -0.5);
+        has(HURT, HitTraits.RESISTANCE + "poison", 3);
+
+        assertThat(hits.resisted(HURT, "Fire", 8)).isEqualTo(6);
+        assertThat(hits.resisted(HURT, "Ice", 8)).isEqualTo(12);
+        assertThat(hits.resisted(HURT, "Poison", 8)).isZero();
+        assertThat(hits.resisted(HURT, "Fall", 8)).isEqualTo(8);
+    }
+
+    @Test
+    void damageWithAPartTakenAwayNeverGoesUnderZero() {
+        assertThat(HitTraits.scaled(10, 0.5)).isEqualTo(15);
+        assertThat(HitTraits.scaled(10, -2)).isZero();
+    }
+
+    @Test
     void reflectSendsBackItsShareButNeverMoreThanNineTenthsNorUnderHalfAPoint() {
         assertThat(HitTraits.reflected(0.25, 8)).isEqualTo(2);
         assertThat(HitTraits.reflected(3, 10)).isEqualTo(9);
