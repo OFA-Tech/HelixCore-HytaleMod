@@ -66,6 +66,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.rival.RivalService;
+import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.model.rival.Killer;
 import net.ofatech.helixcore.domain.model.rival.Rival;
 import net.ofatech.helixcore.domain.model.rival.RivalBody;
@@ -404,7 +405,10 @@ public final class HytaleRivals implements RivalWorld {
             switch (rivals.hurt(
                     id.getUuid(),
                     // A creature's blow is its owner's: they fought, and are paid like anyone who did.
-                    Optional.ofNullable(hitter != null ? hitter.getUuid() : known ? owner.apply(from, store) : null)
+                    Optional.ofNullable(Strikes.answersFor(
+                                    hitter == null ? null : hitter.getUuid(),
+                                    known ? from : null,
+                                    body -> owner.apply(body, store)))
                             .map(PlayerId::of),
                     cause == null || cause.getId() == null ? "" : cause.getId(),
                     damage.getAmount(),

@@ -50,6 +50,7 @@ import net.ofatech.helixcore.application.progress.SignalService;
 import net.ofatech.helixcore.application.summon.Assisting;
 import net.ofatech.helixcore.application.summon.Bodies;
 import net.ofatech.helixcore.application.summon.Leash;
+import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.joml.Vector3d;
 
@@ -74,7 +75,7 @@ public final class HytaleSummons implements Summoner {
     private final ComponentType<EntityStore, Mark> type;
     private final Bodies<Ref<EntityStore>> bodies;
     private final BiConsumer<String, Throwable> errors;
-    private volatile boolean assisting = true;
+    private final Strikes steering;
 
     /**
      * @param bodies which body of each summon is the live one
@@ -87,6 +88,7 @@ public final class HytaleSummons implements Summoner {
         type = registry.registerComponent(Mark.class, "HelixCore_Summon", Mark.CODEC);
         this.bodies = bodies;
         this.errors = errors;
+        this.steering = new Strikes(errors);
     }
 
     @Override
@@ -464,11 +466,13 @@ public final class HytaleSummons implements Summoner {
             PlayerRef player = killer == null || !killer.isValid()
                     ? null
                     : store.getComponent(killer, PlayerRef.getComponentType());
-            if (player == null || killer.equals(ref)) {
-                PlayerRef victim = store.getComponent(ref, PlayerRef.getComponentType());
-                if (player == null && victim != null && killer != null && killer.isValid()) {
-                    byCreature.accept(killer, victim.getUuid());
-                }
+            PlayerRef victim = store.getComponent(ref, PlayerRef.getComponentType());
+            var kill = Strikes.kill(
+                    killer != null && killer.isValid(), player != null, ref.equals(killer), victim != null);
+            if (kill == Strikes.Kill.OF_A_PLAYER_BY_A_CREATURE) {
+                byCreature.accept(killer, victim.getUuid());
+            }
+            if (kill != Strikes.Kill.BY_A_PLAYER) {
                 return;
             }
             NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
@@ -561,7 +565,7 @@ public final class HytaleSummons implements Summoner {
                 return;
             }
             share(target, store, commands, damage);
-            if (!assisting || !(damage.getSource() instanceof Damage.EntitySource source)) {
+            if (!(damage.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }
             Ref<EntityStore> attacker = source.getRef();
@@ -570,28 +574,19 @@ public final class HytaleSummons implements Summoner {
             }
             PlayerRef player = store.getComponent(attacker, PlayerRef.getComponentType());
             PlayerRef hurt = chunk.getComponent(index, PlayerRef.getComponentType());
-            try {
-                UUID by = player == null ? null : player.getUuid();
-                UUID on = hurt == null ? null : hurt.getUuid();
-                // What the owner hits, their summons hit.
-                if (assists.follows(by, on)) {
-                    for (var summon : bodies.loaded(PlayerId.of(by))) {
-                        aim(summon.ref(), target, store);
-                    }
-                }
-                // Whoever hits the owner, their summons hit.
+            steering.steering(() -> {
                 var ofAttacker = bodies.of(attacker).orElse(null);
-                if (assists.defends(
-                        on, by, ofAttacker == null ? null : ofAttacker.owner().value())) {
-                    for (var summon : bodies.loaded(PlayerId.of(on))) {
-                        aim(summon.ref(), attacker, store);
-                    }
-                }
-            } catch (RuntimeException e) {
-                // Would fail on every hit: stop steering summons instead of flooding the log.
-                assisting = false;
-                errors.accept("Summons will not be pointed at targets: the game refused it", e);
-            }
+                assists.steer(
+                        player == null ? null : player.getUuid(),
+                        hurt == null ? null : hurt.getUuid(),
+                        ofAttacker == null ? null : ofAttacker.owner().value(),
+                        attacker,
+                        target,
+                        owner -> bodies.loaded(PlayerId.of(owner)).stream()
+                                .map(summon -> summon.ref())
+                                .toList(),
+                        (summon, at) -> aim(summon, at, store));
+            });
         }
     }
 }

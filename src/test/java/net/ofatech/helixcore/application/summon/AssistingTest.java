@@ -2,8 +2,11 @@ package net.ofatech.helixcore.application.summon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /** Whom a player's summons are aimed at. */
@@ -16,6 +19,23 @@ class AssistingTest {
 
     private final Assisting assisting = new Assisting(
             Set.of(QUIET)::contains, (owner, other) -> Set.of(owner, other).equals(Set.of(ANA, MATE)));
+
+    @Test
+    void theAttackersSummonsGoForTheOneHitAndTheHurtPlayersForTheAttacker() {
+        List<String> aimed = new ArrayList<>();
+        Function<UUID, List<String>> summons = owner -> List.of(owner.equals(ANA) ? "anas" : "enemys");
+
+        assisting.steer(ANA, ENEMY, null, "ana", "enemy", summons, (summon, at) -> aimed.add(summon + ">" + at));
+        assertThat(aimed).containsExactly("anas>enemy", "enemys>ana");
+
+        aimed.clear();
+        // Ana's own summon hit her: hers do not turn on it.
+        assisting.steer(null, ANA, ANA, "pet", "ana", summons, (summon, at) -> aimed.add(summon + ">" + at));
+        assertThat(aimed).isEmpty();
+
+        assisting.steer(null, ANA, ENEMY, "pet", "ana", summons, (summon, at) -> aimed.add(summon + ">" + at));
+        assertThat(aimed).containsExactly("anas>pet");
+    }
 
     @Test
     void theyFollowTheirOwnersHitButNotOnSomeoneTheOwnerMayNotHarm() {

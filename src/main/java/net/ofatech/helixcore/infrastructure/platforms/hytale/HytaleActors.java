@@ -44,6 +44,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.group.CreatureHarm;
+import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 import net.ofatech.helixcore.domain.ports.Nearby;
@@ -393,9 +394,10 @@ public final class HytaleActors implements ActorFacts, Nearby {
             if (id == null || !npcs.containsKey(id.getUuid())) {
                 return;
             }
-            UUID by = player != null
-                    ? player.getUuid()
-                    : attacker == null || !attacker.isValid() ? null : owner.apply(attacker, store);
+            UUID by = Strikes.answersFor(
+                    player == null ? null : player.getUuid(),
+                    attacker != null && attacker.isValid() ? attacker : null,
+                    body -> owner.apply(body, store));
             if (by == null) {
                 return;
             }

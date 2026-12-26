@@ -1,7 +1,9 @@
 package net.ofatech.helixcore.application.summon;
 
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -31,6 +33,34 @@ public record Assisting(Predicate<UUID> passive, BiPredicate<UUID, UUID> spared)
                 && !passive.test(hurt)
                 && !hurt.equals(attackersOwner)
                 && (attacker == null || !spared.test(hurt, attacker));
+    }
+
+    /**
+     * Points summons after a hit: the attacker's at the one hit, and the hurt player's at the attacker.
+     *
+     * @param attackersOwner the owner of the summon that hit, or {@code null}
+     * @param summons the loaded summon bodies of a player
+     */
+    public <E> void steer(
+            UUID attacker,
+            UUID hurt,
+            UUID attackersOwner,
+            E attackerBody,
+            E hurtBody,
+            Function<UUID, ? extends Iterable<E>> summons,
+            BiConsumer<E, E> aim) {
+        // What the owner hits, their summons hit.
+        if (follows(attacker, hurt)) {
+            for (E summon : summons.apply(attacker)) {
+                aim.accept(summon, hurtBody);
+            }
+        }
+        // Whoever hits the owner, their summons hit.
+        if (defends(hurt, attacker, attackersOwner)) {
+            for (E summon : summons.apply(hurt)) {
+                aim.accept(summon, attackerBody);
+            }
+        }
     }
 
     /** Whether a summon can be pointed at a target: it is in the target's world and is not the target. */

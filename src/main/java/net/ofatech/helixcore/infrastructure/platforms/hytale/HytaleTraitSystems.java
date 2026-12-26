@@ -46,6 +46,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.application.power.HitTraits;
+import net.ofatech.helixcore.application.summon.Strikes;
 
 /**
  * The traits that act inside the game's own event pipeline, read each time they matter. Where each system sits in
@@ -240,7 +241,8 @@ public final class HytaleTraitSystems {
                 return;
             }
             PlayerRef player = store.getComponent(from, PlayerRef.getComponentType());
-            UUID attacker = player != null ? player.getUuid() : striker.apply(from, store);
+            UUID attacker = Strikes.answersFor(
+                    player == null ? null : player.getUuid(), from, body -> striker.apply(body, store));
             if (attacker != null && !attacker.equals(victim)) {
                 damage.setAmount(blows.allowed(victim, attacker, damage.getAmount(), health.get()));
             }

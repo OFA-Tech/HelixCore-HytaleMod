@@ -355,6 +355,25 @@ class ContractServiceTest {
     }
 
     @Test
+    void aHitThatDoesNoDamageStartsNothingButTheDuelStillHearsIt() {
+        DuelService duels = new DuelService((p, s) -> {}, (p, b) -> {}, clock);
+        CreatureDeeds deeds = new CreatureDeeds(contracts, duels);
+        duels.challenge(ANA, BO);
+        duels.accept(BO);
+        // At one health the duel ends on any hit it hears of, and leaves what health there is.
+        assertThat(deeds.struck(BO.value(), ANA.value(), 0, 1)).isZero();
+        assertThat(duels.onHit(BO, ANA, 50, 15)).isEqualTo(50);
+        after(Duration.ofMinutes(5));
+        Contract contract = signed();
+
+        deeds.struck(BO.value(), ANA.value(), 0, 20);
+        deeds.struck(ANA.value(), BO.value(), 5, 20);
+        deeds.killed(BO.value(), ANA.value());
+
+        brokenBy(contract, "Bo Clan");
+    }
+
+    @Test
     void defendingYourselfBreaksNothing() {
         Contract contract = signed();
 
