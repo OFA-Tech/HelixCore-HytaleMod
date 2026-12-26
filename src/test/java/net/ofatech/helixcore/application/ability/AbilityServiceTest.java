@@ -1229,6 +1229,11 @@ class AbilityServiceTest {
                         new Class<?>[] {net.ofatech.helixcore.api.HelixCoreApi.class},
                         (proxy, method, args) -> null));
         packs.scrolls(abilities::scroll);
+        var resets = new java.util.ArrayList<String>();
+        packs.raceResets(resets::add);
+        assertThat(packs.load("resets.json", """
+                {"raceResets": [{"item": "Scroll_Of_Rebirth"}]}""")).isEmpty();
+        assertThat(resets).containsExactly("Scroll_Of_Rebirth");
 
         assertThat(packs.load("scrolls.json", """
                 {"scrolls": [{"item": "Scroll_Of_Aura", "ability": "demo:aura"}]}""")).isEmpty();

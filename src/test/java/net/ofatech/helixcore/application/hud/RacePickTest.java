@@ -37,6 +37,7 @@ class RacePickTest {
         pick.click("demo:elf");
         pick.click("short");
         pick.click("silver");
+        assertThat(pick.view().info()).doesNotContain("again within 30 seconds");
         assertThat(pick.click(RacePick.CONFIRM)).as("another pick asks again").isEmpty();
         assertThat(pick.click(RacePick.CONFIRM)).isPresent();
     }
