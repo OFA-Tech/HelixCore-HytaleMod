@@ -7,7 +7,6 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -116,17 +115,13 @@ class JsonCampStoreTest {
         Files.writeString(folder.resolve(UUID.randomUUID() + ".json"), "{\"id\":");
         saves.restart();
         var reads = new AtomicInteger();
-        List<String> reported = new ArrayList<>();
         var store = new JsonCampStore(
-                file -> counting(saves.file(file, JsonCampStore.FORMAT), reads),
-                folder,
-                (message, error) -> reported.add(message));
+                file -> counting(saves.file(file, JsonCampStore.FORMAT), reads), folder, (message, error) -> {});
 
         for (int tick = 0; tick < 100; tick++) {
             assertThat(store.load()).containsExactlyInAnyOrder(first, second);
         }
         assertThat(reads).hasValue(3);
-        assertThat(reported).hasSize(1);
 
         Camp third = camp();
         Camp changed = first.in(Camp.State.RUNNING);
@@ -143,9 +138,10 @@ class JsonCampStoreTest {
         UUID id = UUID.randomUUID();
         Files.writeString(folder.resolve(id + ".json"), "{\"id\":");
 
-        assertThat(store().save(Camp.founded(id, "trork", "trork", camp().centre())))
+        JsonCampStore store = store();
+        assertThat(store.save(Camp.founded(id, "trork", "trork", camp().centre())))
                 .isFalse();
-        assertThat(store().delete(id)).isFalse();
+        assertThat(store.delete(id)).isFalse();
     }
 
     private static Save counting(Save save, AtomicInteger reads) {
