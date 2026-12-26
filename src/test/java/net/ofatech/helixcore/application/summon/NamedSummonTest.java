@@ -394,6 +394,84 @@ class NamedSummonTest {
         }
     }
 
+    private Individual wolfOut() {
+        own(1);
+        Individual one = summons.name(ANA, "wolf", "Rex").value();
+        summons.call(ANA, one.id());
+        return one;
+    }
+
+    @Test
+    void oneCreatureTakesAnOrderWhileItIsOut() {
+        Individual one = wolfOut();
+
+        assertThat(summons.order(ANA, one.id(), Summon.Stance.STAY).isSuccess()).isTrue();
+
+        assertThat(summons.stance(one.id())).isEqualTo(Summon.Stance.STAY);
+        assertThat(summons.stances().ordered()).singleElement().satisfies(given -> {
+            assertThat(given.owner()).isEqualTo(ANA);
+            assertThat(given.stance()).isEqualTo(Summon.Stance.STAY);
+        });
+
+        summons.sendAway(ANA, one.id());
+        assertThat(summons.order(ANA, one.id(), Summon.Stance.FOLLOW))
+                .extracting(got -> got.isSuccess() ? null : got.error().code())
+                .isEqualTo("Individual.NotHere");
+        summons.call(ANA, one.id());
+        assertThat(summons.stance(one.id())).as("a new body").isEqualTo(Summon.Stance.NONE);
+    }
+
+    @Test
+    void nobodyOrdersAnothersCreature() {
+        Individual one = wolfOut();
+
+        assertThat(summons.order(BO, one.id(), Summon.Stance.STAY).isSuccess()).isFalse();
+        assertThat(summons.stance(one.id())).isEqualTo(Summon.Stance.NONE);
+    }
+
+    @Test
+    void theCommandTakesAnOrderByItsWordInAnyCase() {
+        Individual one = wolfOut();
+
+        assertThat(commands().order(ANA, "Rex", "Stay")).isEqualTo("Rex: stay.");
+        assertThat(summons.stance(one.id())).isEqualTo(Summon.Stance.STAY);
+        assertThat(commands().order(ANA, "Rex", "sit")).startsWith("The orders are");
+        assertThat(summons.stance(one.id())).isEqualTo(Summon.Stance.STAY);
+    }
+
+    @Test
+    void callingOneAgainCanBeMadeToWait() {
+        Individual one = wolfOut();
+        summons.sendAway(ANA, one.id());
+        assertThat(summons.call(ANA, one.id()).isSuccess()).as("off unless set").isTrue();
+        summons.sendAway(ANA, one.id());
+        summons.callWait(() -> java.time.Duration.ofSeconds(60));
+
+        millis.addAndGet(59_000);
+        assertThat(summons.call(ANA, one.id()))
+                .extracting(got -> got.isSuccess() ? null : got.error().code())
+                .isEqualTo("Individual.CallWait");
+        assertThat(summons.call(ANA, "wolf"))
+                .extracting(got -> got.isSuccess() ? null : got.error().code())
+                .as("calling the kind calls the same creature")
+                .isEqualTo("Individual.CallWait");
+        millis.addAndGet(1_000);
+        assertThat(summons.call(ANA, one.id()).isSuccess()).isTrue();
+    }
+
+    @Test
+    void aCallThatFailsStartsNoWait() {
+        own(1);
+        Individual one = summons.name(ANA, "wolf", "Rex").value();
+        summons.sendAway(ANA, one.id());
+        summons.callWait(() -> java.time.Duration.ofSeconds(60));
+        room = false;
+        assertThat(summons.call(ANA, one.id()).isSuccess()).isFalse();
+        room = true;
+
+        assertThat(summons.call(ANA, one.id()).isSuccess()).isTrue();
+    }
+
     @Test
     void aNamingThatFailsOrThrowsGivesItsHeldPlaceBack() {
         own(3);

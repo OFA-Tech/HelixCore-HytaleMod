@@ -125,6 +125,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-named-give-group <name> <group>` | Summons | Give to group |  | had |
 | `/hx-named-release <name>` | Summons | Release (twice) |  | had |
 | `/hx-named-revive <name or start of id>` | Summons | Revive (twice) |  | built |
+| `/hx-named-order <name> <order>` | Summons | Tell |  | had |
 | `/hx-named-rename <name> <new-name>` | Summons | Rename |  | had |
 | `/hx-partners <order>` | Actions > Partner | Choose "Partners", fill in, Run |  | built |
 | `/hx-places` | Travel | the tab itself |  | had |

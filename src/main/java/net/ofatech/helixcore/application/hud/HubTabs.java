@@ -1614,6 +1614,8 @@ public final class HubTabs {
                     Supplier<String> work = switch (asked[0]) {
                         case "named-rename" -> () -> names.rename(player, asked[1], text);
                         case "named-call" -> () -> names.call(player, asked[1]);
+                        case "named-order" ->
+                            () -> names.order(player, asked[1].split("\\|")[0], asked[1].split("\\|")[1]);
                         case "named-away" -> () -> names.away(player, asked[1]);
                         case "named-away-lost" -> () -> names.awayShown(player, asked[1], stakes);
                         case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
@@ -2342,6 +2344,24 @@ public final class HubTabs {
         } else {
             cards.add(Card.show(
                     Suit.VIOLET, title, "", (where + " " + names.reviveLine(player, one)).strip(), Mark.LOCKED, ""));
+        }
+        if (out && one.diedAt() == null) {
+            var now = summons.stance(one.id());
+            var next = net.ofatech.helixcore.application.summon.Stances.next(now, one.isAdopted());
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    names.say(
+                            player,
+                            Text.key("helixcore.creature.order_now", "Order: {order}")
+                                    .with("order", names.order(player, now))),
+                    Mark.PLAIN,
+                    names.say(
+                            player,
+                            Text.key("helixcore.creature.button_order", "Tell: {order}")
+                                    .with("order", names.order(player, next))),
+                    "named-order|" + one.id() + "|" + next.name()));
         }
         cards.add(Card.typed(
                 Suit.VIOLET,

@@ -90,6 +90,15 @@ public interface IndividualsApi {
     Result<Individual> sendAway(PlayerId owner, UUID id);
 
     /**
+     * Tells one creature that is out and loaded what to do. {@code NONE} takes the order back. Sending it away or
+     * calling it again does too, and no order outlasts a restart. An adopted creature cannot {@code PROTECT}.
+     */
+    Result<Individual> order(PlayerId owner, UUID id, net.ofatech.helixcore.domain.model.summon.Summon.Stance stance);
+
+    /** What this creature has been told; {@code NONE} also when it is not out. */
+    net.ofatech.helixcore.domain.model.summon.Summon.Stance stance(UUID id);
+
+    /**
      * Makes a record of the loaded creature with this entity id. Waits for its world.
      *
      * @param owner who it belongs to; null for nobody

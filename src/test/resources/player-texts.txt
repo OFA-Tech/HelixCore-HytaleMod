@@ -1,4 +1,4 @@
-Main.java 192
+Main.java 193
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityService.java 8
@@ -50,7 +50,7 @@ application/runtime/HelixCommands.java 22
 application/summon/Adoptable.java 1
 application/summon/NameCommands.java 11
 application/summon/SummonService.java 11
-application/summon/SummonSettings.java 18
+application/summon/SummonSettings.java 21
 application/tribe/TribeSettings.java 1
 application/tracking/Goals.java 2
 domain/model/ability/Ability.java 1

@@ -233,6 +233,41 @@ public final class NameCommands {
         });
     }
 
+    public String order(PlayerId player, String which, String typed) {
+        var stance = java.util.Arrays.stream(net.ofatech.helixcore.domain.model.summon.Summon.Stance.values())
+                .filter(one -> one.name().equalsIgnoreCase(typed))
+                .findFirst();
+        if (stance.isEmpty()) {
+            return say(
+                    player,
+                    Text.key(
+                            "helixcore.creature.order_unknown",
+                            "The orders are follow, stay, wander, protect and none."));
+        }
+        return with(
+                player,
+                which,
+                found -> answer(
+                        player,
+                        summons.order(player, found.id(), stance.get()),
+                        one -> Text.key("helixcore.creature.ordered", "{name}: {order}.")
+                                .with("name", shown(player, one))
+                                .with("order", order(player, stance.get()))));
+    }
+
+    /** The word for an order in the player's language. */
+    public String order(PlayerId player, net.ofatech.helixcore.domain.model.summon.Summon.Stance stance) {
+        return say(
+                player,
+                switch (stance) {
+                    case NONE -> Text.key("helixcore.creature.order_none", "no order");
+                    case FOLLOW -> Text.key("helixcore.creature.order_follow", "follow");
+                    case STAY -> Text.key("helixcore.creature.order_stay", "stay");
+                    case WANDER -> Text.key("helixcore.creature.order_wander", "wander");
+                    case PROTECT -> Text.key("helixcore.creature.order_protect", "protect");
+                });
+    }
+
     private String sent(PlayerId player, Individual found) {
         return answer(
                 player,

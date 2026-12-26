@@ -57,6 +57,15 @@ public record Summon(String id, String name, String role, Optional<String> captu
         }
     }
 
+    /** What one creature has been told; NONE leaves it to its own nature. */
+    public enum Stance {
+        NONE,
+        FOLLOW,
+        STAY,
+        WANDER,
+        PROTECT
+    }
+
     /** What an owner tells every partner they have out. */
     public enum Order {
         /** Fight what the owner fights and whoever hurts the owner. The way they start. */

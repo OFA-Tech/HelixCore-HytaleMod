@@ -25,15 +25,16 @@ class AssistingTest {
         List<String> aimed = new ArrayList<>();
         Function<UUID, List<String>> summons = owner -> List.of(owner.equals(ANA) ? "anas" : "enemys");
 
-        assisting.steer(ANA, ENEMY, null, "ana", "enemy", summons, (summon, at) -> aimed.add(summon + ">" + at));
+        assisting.steer(
+                ANA, ENEMY, null, "ana", "enemy", summons, summons, (summon, at) -> aimed.add(summon + ">" + at));
         assertThat(aimed).containsExactly("anas>enemy", "enemys>ana");
 
         aimed.clear();
         // Ana's own summon hit her: hers do not turn on it.
-        assisting.steer(null, ANA, ANA, "pet", "ana", summons, (summon, at) -> aimed.add(summon + ">" + at));
+        assisting.steer(null, ANA, ANA, "pet", "ana", summons, summons, (summon, at) -> aimed.add(summon + ">" + at));
         assertThat(aimed).isEmpty();
 
-        assisting.steer(null, ANA, ENEMY, "pet", "ana", summons, (summon, at) -> aimed.add(summon + ">" + at));
+        assisting.steer(null, ANA, ENEMY, "pet", "ana", summons, summons, (summon, at) -> aimed.add(summon + ">" + at));
         assertThat(aimed).containsExactly("anas>pet");
     }
 
@@ -44,6 +45,24 @@ class AssistingTest {
         assertThat(assisting.follows(ANA, MATE)).isFalse();
         assertThat(assisting.follows(QUIET, ENEMY)).isFalse();
         assertThat(assisting.follows(null, ENEMY)).isFalse();
+    }
+
+    @Test
+    void aGuardGoesAfterWhoeverHitsItsOwnerButNotAfterWhatTheOwnerHits() {
+        var aimed = new java.util.ArrayList<String>();
+        Assisting assisting = new Assisting(one -> false, (one, other) -> false);
+
+        assisting.steer(
+                ANA,
+                ENEMY,
+                null,
+                "ana",
+                "enemy",
+                owner -> java.util.List.of(owner.equals(ANA) ? "ana-joins" : "enemy-joins"),
+                owner -> java.util.List.of(owner.equals(ANA) ? "ana-guards" : "enemy-guards"),
+                (summon, target) -> aimed.add(summon + ">" + target));
+
+        assertThat(aimed).containsExactly("ana-joins>enemy", "enemy-guards>ana");
     }
 
     @Test

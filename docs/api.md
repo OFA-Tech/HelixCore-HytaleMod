@@ -276,6 +276,15 @@ also while your mod is not loaded. No effect comes with any of these, and no rig
 `whereabouts(creature)` says whether it is dead, away, in an unloaded area or here, and for one that is here its
 health and place, read every few seconds while its owner is online.
 
+`order(owner, id, stance)` tells one creature that is out to `FOLLOW`, `STAY`, `WANDER` or `PROTECT`, and
+`NONE` takes it back; `stance(id)` reads it. A follower walks with its owner and joins their fights. One that
+stays or wanders attacks nothing by its owner's doing and is not brought back for straying; a recall of all
+summons brings it and ends that order. A guard walks with its owner and only goes after whoever hurts them.
+The order for all summons to be passive comes first. An adopted creature does not fight for its owner, so it
+refuses `PROTECT` (`Individual.CannotProtect`). Sending a creature away, calling it again or a restart ends its
+order. An admin can set a wait before the same creature can be called again (`Individual.CallWait`); it is off
+unless set.
+
 `answererOf(entity)` says who answers for any creature, an unnamed summon included, as HelixCore's rules for a hit do:
 an `Answerer` with a `player` or a `groupId`, never both, or empty for a creature of nobody and for an id HelixCore does
 not know. Call it on any thread, a world thread included; it saves nothing and waits for no world. A saved creature

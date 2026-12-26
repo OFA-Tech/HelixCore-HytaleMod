@@ -76,6 +76,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     private final StateStore<Summon.State> store;
     private final BiConsumer<PlayerId, String> signal;
     private final Clock clock;
+    private final Stances stances = new Stances();
+    // shortcut: kept in memory, so a restart ends every wait.
+    private final Map<UUID, Instant> called = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile java.util.function.Supplier<java.time.Duration> callWait = () -> java.time.Duration.ZERO;
     private final Entries<Summon> summons;
     private final Map<PlayerId, Summon.State> states = new ConcurrentHashMap<>();
     // How often each player was forgotten, so that work begun before does not bring anything back.
@@ -1931,6 +1935,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             return Result.failure(Error.conflict(
                     "Individual.AlreadyOut", Text.key("helixcore.refusal.creature_out", "It is already out.")));
         }
+        Error soon = tooSoon(found.id());
+        if (soon != null) {
+            return Result.failure(soon);
+        }
         // A body left unloaded somewhere removes itself when it loads, as it is no longer the record's.
         Individual next = found.at(UUID.randomUUID(), null);
         if (!save(next)) {
@@ -1948,6 +1956,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             return Result.failure(
                     cannotSpawn(next.name() == null ? next.role() : next.name()).error());
         }
+        called.put(next.id(), clock.instant());
         Individual out = find(next.id()).orElse(next);
         turn.news = new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, out);
         return Result.success(out);
@@ -2038,6 +2047,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                     return Result.failure(notOwned(summon, owned).error());
                 }
             }
+            Error soon = tooSoon(id);
+            if (soon != null) {
+                return Result.failure(soon);
+            }
             next = found.calling(UUID.randomUUID());
         }
         if (!save(next)) {
@@ -2057,7 +2070,61 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
             return Result.failure(cannotSpawn(summon.name()).error());
         }
+        called.put(id, clock.instant());
         return Result.success(next);
+    }
+
+    @Override
+    public Result<Individual> order(PlayerId owner, UUID id, Summon.Stance stance) {
+        return handling(owner, id, (turn, found) -> {
+            if (found.diedAt() != null) {
+                return isDead();
+            }
+            if (found.isAdopted() && stance == Summon.Stance.PROTECT) {
+                return Result.failure(Error.conflict(
+                        "Individual.CannotProtect",
+                        Text.key(
+                                "helixcore.refusal.cannot_protect",
+                                "An adopted creature does not fight for you, so it cannot guard you.")));
+            }
+            Optional<UUID> body = here(found);
+            if (body.isEmpty()) {
+                return Result.failure(Error.conflict(
+                        "Individual.NotHere",
+                        Text.key("helixcore.refusal.creature_not_here", "It is not out here to hear you.")));
+            }
+            stances.set(body.get(), owner, stance);
+            return Result.success(found);
+        });
+    }
+
+    @Override
+    public Summon.Stance stance(UUID id) {
+        return find(id).flatMap(this::here).map(stances::of).orElse(Summon.Stance.NONE);
+    }
+
+    public Stances stances() {
+        return stances;
+    }
+
+    /** How long after calling one creature it can be called again; zero, as it starts, for no wait. */
+    public void callWait(java.util.function.Supplier<java.time.Duration> wait) {
+        this.callWait = wait;
+    }
+
+    private Error tooSoon(UUID id) {
+        Instant last = called.get(id);
+        if (last == null) {
+            return null;
+        }
+        long left = java.time.Duration.between(clock.instant(), last.plus(callWait.get()))
+                .toMillis();
+        return left <= 0
+                ? null
+                : Error.conflict(
+                        "Individual.CallWait",
+                        Text.key("helixcore.refusal.call_wait", "You can call it again in {seconds} seconds.")
+                                .with("seconds", (left + 999) / 1000));
     }
 
     @Override

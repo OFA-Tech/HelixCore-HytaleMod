@@ -50,6 +50,7 @@ import net.ofatech.helixcore.application.progress.SignalService;
 import net.ofatech.helixcore.application.summon.Assisting;
 import net.ofatech.helixcore.application.summon.Bodies;
 import net.ofatech.helixcore.application.summon.Leash;
+import net.ofatech.helixcore.application.summon.Stances;
 import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.joml.Vector3d;
@@ -74,6 +75,7 @@ public final class HytaleSummons implements Summoner {
 
     private final ComponentType<EntityStore, Mark> type;
     private final Bodies<Ref<EntityStore>> bodies;
+    private volatile Stances stances = new Stances();
     private final BiConsumer<String, Throwable> errors;
     private final Strikes steering;
 
@@ -203,23 +205,38 @@ public final class HytaleSummons implements Summoner {
                 }
                 Leash.bring(
                         bodies.loaded(owner),
-                        summon -> summon.ref().isValid() && summon.ref().getStore() == store,
+                        summon -> summon.ref().isValid()
+                                && summon.ref().getStore() == store
+                                && (recall || !stances.keepsAway(body(summon.ref(), store))),
                         summon -> {
                             var where = store.getComponent(summon.ref(), TransformComponent.getComponentType());
                             return where == null ? 0 : where.getPosition().distance(at.getPosition());
                         },
                         summon -> bond(summon.summonId())[0],
                         recall,
-                        summon -> store.putComponent(
-                                summon.ref(),
-                                com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
-                                new com.hypixel.hytale.server.core.modules.entity.teleport.Teleport(
-                                        new Vector3d(at.getPosition()).add(1.5, 0, 0), at.getRotation())));
+                        summon -> {
+                            stances.recalled(body(summon.ref(), store));
+                            store.putComponent(
+                                    summon.ref(),
+                                    com.hypixel.hytale.server.core.modules.entity.teleport.Teleport.getComponentType(),
+                                    new com.hypixel.hytale.server.core.modules.entity.teleport.Teleport(
+                                            new Vector3d(at.getPosition()).add(1.5, 0, 0), at.getRotation()));
+                        });
             } catch (RuntimeException e) {
                 errors.accept("Could not bring the summons of " + playerRef.getUsername() + " back", e);
             }
             return null;
         });
+    }
+
+    /** The orders single creatures are under, which fighting and the leash respect. */
+    public void stances(Stances stances) {
+        this.stances = stances;
+    }
+
+    private static UUID body(Ref<EntityStore> entity, Store<EntityStore> store) {
+        var id = store.getComponent(entity, com.hypixel.hytale.server.core.entity.UUIDComponent.getComponentType());
+        return id == null ? new UUID(0, 0) : id.getUuid();
     }
 
     @Override
@@ -589,6 +606,11 @@ public final class HytaleSummons implements Summoner {
                         target,
                         owner -> bodies.loaded(PlayerId.of(owner)).stream()
                                 .map(summon -> summon.ref())
+                                .filter(summon -> !summon.isValid() || stances.joins(body(summon, store)))
+                                .toList(),
+                        owner -> bodies.loaded(PlayerId.of(owner)).stream()
+                                .map(summon -> summon.ref())
+                                .filter(summon -> !summon.isValid() || stances.defends(body(summon, store)))
                                 .toList(),
                         (summon, at) -> aim(summon, at, store));
             });

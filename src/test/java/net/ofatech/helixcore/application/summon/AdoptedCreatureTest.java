@@ -350,6 +350,19 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void anAdoptedCreatureTakesOrdersButWillNotGuard() {
+        Individual pet = adopted(ANA);
+
+        assertThat(summons.order(ANA, pet.id(), net.ofatech.helixcore.domain.model.summon.Summon.Stance.PROTECT))
+                .extracting(got -> got.isSuccess() ? null : got.error().code())
+                .isEqualTo("Individual.CannotProtect");
+        assertThat(summons.order(ANA, pet.id(), net.ofatech.helixcore.domain.model.summon.Summon.Stance.FOLLOW)
+                        .isSuccess())
+                .isTrue();
+        assertThat(summons.stance(pet.id())).isEqualTo(net.ofatech.helixcore.domain.model.summon.Summon.Stance.FOLLOW);
+    }
+
+    @Test
     void anAdoptionThatFailsOrThrowsGivesItsHeldPlaceBack() {
         perPlayer = 1;
         server = 1;

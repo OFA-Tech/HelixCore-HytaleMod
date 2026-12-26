@@ -39,7 +39,8 @@ public record Assisting(Predicate<UUID> passive, BiPredicate<UUID, UUID> spared)
      * Points summons after a hit: the attacker's at the one hit, and the hurt player's at the attacker.
      *
      * @param attackersOwner the owner of the summon that hit, or {@code null}
-     * @param summons the loaded summon bodies of a player
+     * @param summons the loaded summon bodies of a player that join its fights
+     * @param guards those that go after whoever hits it
      */
     public <E> void steer(
             UUID attacker,
@@ -48,6 +49,7 @@ public record Assisting(Predicate<UUID> passive, BiPredicate<UUID, UUID> spared)
             E attackerBody,
             E hurtBody,
             Function<UUID, ? extends Iterable<E>> summons,
+            Function<UUID, ? extends Iterable<E>> guards,
             BiConsumer<E, E> aim) {
         // What the owner hits, their summons hit.
         if (follows(attacker, hurt)) {
@@ -57,7 +59,7 @@ public record Assisting(Predicate<UUID> passive, BiPredicate<UUID, UUID> spared)
         }
         // Whoever hits the owner, their summons hit.
         if (defends(hurt, attacker, attackersOwner)) {
-            for (E summon : summons.apply(hurt)) {
+            for (E summon : guards.apply(hurt)) {
                 aim.accept(summon, attackerBody);
             }
         }

@@ -1540,6 +1540,12 @@ public final class Main extends JavaPlugin {
                         .toList()));
         ticks.put("partners", () -> summons.tick(onWorld));
         summons.sight(new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleSight(errors));
+        summons.callWait(creatureLimits::callWait);
+        summonWorld.stances(summons.stances());
+        ticks.put(
+                "orders",
+                new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleStances(summons.stances(), errors)
+                        ::tick);
         ticks.put(
                 "sight",
                 () -> summons.watch(com.hypixel.hytale.server.core.universe.Universe.get().getPlayers().stream()
@@ -4298,6 +4304,12 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of("name"),
                 (player, args) -> names.away(player, args.get(0)));
+        slowCommand(
+                "hx-named-order",
+                "Tells a creature that is out to follow, stay, wander or protect; 'none' takes it back",
+                null,
+                java.util.List.of("name", "order"),
+                (player, args) -> names.order(player, args.get(0), args.get(1)));
         slowCommand(
                 "hx-named-rename",
                 "Gives a named summon another name",

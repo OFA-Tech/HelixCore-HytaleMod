@@ -137,6 +137,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-summon-name <summon> <name>` | Gives one unnamed summon of that kind a name, up to 32 characters (a rare letter counts as two) |
 | `/hx-named-call <name>` | Calls a named summon to your side |
 | `/hx-named-away <name>` | Sends a named summon away |
+| `/hx-named-order <name> <order>` | Tells a creature that is out to `follow`, `stay`, `wander` or `protect`; `none` takes it back |
 | `/hx-named-rename <name> <new-name>` | Gives it another name |
 | `/hx-named-revive <name>` | Brings back a dead adopted creature for its price. The first use says the price; use it again within 30 seconds |
 | `/hx-named-release <name>` | Deletes its name and record for good; you keep the summon, without a name. Use it twice within 30 seconds |

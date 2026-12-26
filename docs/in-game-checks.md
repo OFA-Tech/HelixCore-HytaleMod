@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (71)
+## One person, in one go (72)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -69,6 +69,7 @@ All of this is built and none of it has been seen in a game.
 | A scar shows as another entry of one of the model's random attachment sets | Give a kind a scar with a `slot` and `attachment` its model has, let the rival escape from that damage and return | `HytaleRivals.scarred`: leave the look alone, the title still tells |
 | The use key shows a prompt on an NPC whose role has no interaction of its own, and sends the use | Load a pack with an `npcs` entry for such a role and look at one; also read the hint shown | `HytaleNpcs.prompt`: the addon ships a role file with an `InteractionInstruction` |
 | A creature's card says its health and place, and says when it is away or in an unloaded area | Call a summon and an adopted creature, hurt one, open the Summons tab; send one away; walk far from the other | `HytaleSight.read` |
+| A creature keeps to its order | Tell a summon and an adopted creature to follow, stay and wander from their cards; walk away; hit something; recall; tell a summon to protect and have a second player hit you | `HytaleStances.hold`, `HytaleSummons.bring` |
 | The Summons tab's text field sends what was typed with the button beside it | Name and rename a summon from the hub, in all three looks | `HytaleHub.draw` and `HubCard.ui`: the `@Text` binding |
 | The answer to a slow press lands on the page, or in chat once the page is closed or replaced, without a client error | Call a named summon and close the hub at once; do it again and open the wheel at once | `HytaleHub.Page.later` |
 | A command answered from another thread reaches the player | Run each command of Actions > Named | `HxCommand.on` |
