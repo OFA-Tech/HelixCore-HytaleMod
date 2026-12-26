@@ -10,5 +10,10 @@ public interface CampStore {
 
     boolean save(Camp camp);
 
+    /** Holds a camp's progress for {@link #load}; its file is written at its next save. */
+    default void keep(Camp camp) {
+        save(camp);
+    }
+
     boolean delete(UUID id);
 }

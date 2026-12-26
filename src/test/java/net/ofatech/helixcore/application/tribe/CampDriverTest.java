@@ -1,9 +1,11 @@
 package net.ofatech.helixcore.application.tribe;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,10 +15,14 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
+import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.CampWoods;
 import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 import org.junit.jupiter.api.Test;
@@ -27,6 +33,10 @@ class CampDriverTest {
     private static final UUID SECOND = new UUID(0, 2);
     private static final Duration TICK = Duration.ofSeconds(10);
     private static final BlockSpot CENTRE = new BlockSpot("default", 0, 64, 0);
+    private static final String WOOD = "Wood_Oak_Trunk";
+    private static final String WALL = "Cloth_Trork";
+    private static final String SAPLING = "Plant_Sapling_Oak";
+    private static final List<Piece> HUT = List.of(new Piece(0, 0, 0, WALL, 0), new Piece(0, 1, 0, WALL, 0));
 
     private final Map<UUID, Camp> files = new LinkedHashMap<>();
     private final Set<UUID> records = new HashSet<>(List.of(CHIEF, SECOND));
@@ -50,6 +60,11 @@ class CampDriverTest {
                 writes++;
             }
             return !cannotSave;
+        }
+
+        @Override
+        public void keep(Camp camp) {
+            files.put(camp.id(), camp);
         }
 
         @Override
@@ -93,6 +108,8 @@ class CampDriverTest {
         }
     };
 
+    private final Map<BlockSpot, String> blocks = new HashMap<>();
+
     private final TribeGround ground = new TribeGround() {
         @Override
         public boolean claimsUnreadable() {
@@ -101,27 +118,79 @@ class CampDriverTest {
 
         @Override
         public Cut cut(BlockSpot at, String block) {
-            return new Cut.Wait();
+            return blocks.remove(at, block) ? new Cut.Taken(Map.of(block, 1)) : new Cut.Gone();
         }
 
         @Override
         public Optional<String> block(BlockSpot at) {
-            return Optional.empty();
+            return Optional.of(blocks.getOrDefault(at, "Empty"));
         }
 
         @Override
         public Put put(BlockSpot at, String block, int rotation) {
-            return Put.WAIT;
+            return blocks.merge(at, block, (old, next) -> old).equals(block) ? Put.DONE : Put.OCCUPIED;
         }
     };
 
-    private TribeRules rules = TribeRules.standard();
+    private final List<BlockSpot> found = new ArrayList<>();
+    private final Set<BlockSpot> unseen = new HashSet<>();
+    private final Map<BlockSpot, CampWoods.Tree> standing = new LinkedHashMap<>();
+    private final Set<BlockSpot> onPlot = new HashSet<>();
+    private boolean plotsUnknown;
+
+    private final CampWoods woods = new CampWoods() {
+        @Override
+        public Optional<List<Tree>> onPlots(Camp camp) {
+            return plotsUnknown
+                    ? Optional.empty()
+                    : Optional.of(standing.values().stream()
+                            .filter(tree -> onPlot.contains(tree.base()) && blocks.containsKey(tree.base()))
+                            .filter(tree -> WOOD.equals(blocks.get(tree.base())))
+                            .toList());
+        }
+
+        @Override
+        public Optional<BlockSpot> find(Camp camp) {
+            return found.stream()
+                    .filter(base -> WOOD.equals(blocks.get(base))
+                            && !camp.work().trees().contains(base))
+                    .findFirst();
+        }
+
+        @Override
+        public Optional<Optional<Tree>> look(Camp camp, BlockSpot base) {
+            if (unseen.contains(base)) {
+                return Optional.empty();
+            }
+            return Optional.of(Optional.ofNullable(standing.get(base)).filter(t -> WOOD.equals(blocks.get(base))));
+        }
+    };
+
+    /** A tree of two blocks standing at x. */
+    private BlockSpot tree(int x) {
+        BlockSpot base = new BlockSpot("default", x, 64, 20);
+        BlockSpot top = new BlockSpot("default", x, 65, 20);
+        blocks.put(base, WOOD);
+        blocks.put(top, WOOD);
+        standing.put(
+                base,
+                new CampWoods.Tree(base, SAPLING, List.of(Felling.Cell.of(top, WOOD), Felling.Cell.of(base, WOOD))));
+        return base;
+    }
+
+    private TribeRules rules = TribeRules.standard().withHutLimit(0);
     private final Lumber lumber = new Lumber(store, ground, () -> rules);
+    private final Builder builder = new Builder(store, ground, () -> rules);
     private final CampDriver driver = new CampDriver(
             store,
             settlers,
             new CampLife(store, Ranks.standard(), lumber, () -> rules),
-            new CampAdmin(store, settlers, lumber, new Builder(store, ground, () -> rules)),
+            new CampAdmin(store, settlers, lumber, builder),
+            lumber,
+            builder,
+            woods,
+            Ranks.standard(),
+            () -> HUT,
             () -> rules);
 
     private final Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE)
@@ -259,5 +328,135 @@ class CampDriverTest {
         assertThat(saved()).isEqualTo(camp);
         assertThat(records).containsExactlyInAnyOrder(CHIEF, SECOND);
         assertThat(embodied).isEmpty();
+    }
+
+    private void ticks(int count) {
+        for (int i = 0; i < count; i++) {
+            tick();
+        }
+    }
+
+    private double merit() {
+        return saved().members().stream().mapToDouble(Member::merit).sum();
+    }
+
+    @Test
+    void aTreeIsRememberedAndFelledAfterTenMinutesOfWork() {
+        files.put(camp.id(), camp);
+        BlockSpot base = tree(10);
+        found.add(base);
+        ticks(59);
+        assertThat(saved().work().trees()).containsExactly(base);
+        assertThat(blocks.get(base)).isEqualTo(WOOD);
+        ticks(3);
+
+        assertThat(saved().store()).containsEntry(WOOD, 2);
+        assertThat(blocks.get(base)).isEqualTo(SAPLING);
+        assertThat(saved().work().trees()).isEmpty();
+        assertThat(merit()).isEqualTo(1);
+    }
+
+    @Test
+    void anElderMakesTheWorkFaster() {
+        Member elder = new Member(SECOND, "elder", Duration.ZERO, Duration.ZERO, 100);
+        files.put(camp.id(), camp.settled(List.of(camp.members().getFirst(), elder), List.of()));
+        BlockSpot base = tree(10);
+        found.add(base);
+        ticks(57);
+
+        assertThat(saved().store()).containsEntry(WOOD, 2);
+    }
+
+    @Test
+    void savedUpTimeIsSpentAtOnce() {
+        BlockSpot base = tree(10);
+        files.put(camp.id(), camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of(base))));
+        ticks(2);
+
+        assertThat(saved().store()).containsEntry(WOOD, 2);
+        assertThat(saved().work().banked()).isZero();
+    }
+
+    @Test
+    void aStopThrowsAwayTheWorkSoFar() {
+        files.put(camp.id(), camp);
+        found.add(tree(10));
+        ticks(50);
+        rules = rules.withProgress(false);
+        ticks(50);
+        rules = rules.withProgress(true);
+        ticks(50);
+
+        assertThat(saved().store()).isEmpty();
+    }
+
+    @Test
+    void aGoneTreeIsForgottenAndCostsNothingAndOneUnseenWaits() {
+        BlockSpot hidden = tree(10);
+        BlockSpot gone = tree(12);
+        BlockSpot good = tree(14);
+        unseen.add(hidden);
+        standing.remove(gone);
+        files.put(camp.id(), camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of(hidden, gone, good))));
+        ticks(3);
+
+        assertThat(saved().work().trees()).containsExactly(hidden);
+        assertThat(saved().store()).containsEntry(WOOD, 2);
+    }
+
+    @Test
+    void anUnloadedCampCutsAndPlansNothing() {
+        rules = rules.withHutLimit(2);
+        BlockSpot base = tree(10);
+        files.put(camp.id(), camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of(base))));
+        loaded = false;
+        ticks(100);
+
+        assertThat(saved().store()).isEmpty();
+        assertThat(saved().huts()).isEmpty();
+        assertThat(blocks.get(base)).isEqualTo(WOOD);
+    }
+
+    @Test
+    void cuttingIsKeptAndNotWrittenOnEveryTick() {
+        BlockSpot base = tree(10);
+        files.put(camp.id(), camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of(base))));
+        for (int i = 0; i < 4; i++) {
+            driver.tick("default", TICK, c -> true, 1);
+        }
+
+        assertThat(saved().store()).containsEntry(WOOD, 2);
+        // The debt, before the first block.
+        assertThat(writes).isEqualTo(1);
+    }
+
+    @Test
+    void aHutIsPlannedItsPlotTreeFelledForItAndItsLayersBuilt() {
+        rules = rules.withHutLimit(1);
+        BlockSpot spot = Hut.spots(CENTRE, 0, HUT).getFirst();
+        blocks.put(spot, WOOD);
+        onPlot.add(spot);
+        standing.put(spot, new CampWoods.Tree(spot, SAPLING, List.of(Felling.Cell.of(spot, WOOD))));
+        found.add(tree(10));
+        files.put(camp.id(), camp);
+        ticks(61);
+        assertThat(blocks.getOrDefault(spot, "Empty")).isNotEqualTo(WOOD);
+        assertThat(saved().huts()).hasSize(1);
+        ticks(130);
+
+        assertThat(saved().huts().getFirst().finished()).isTrue();
+        assertThat(blocks.get(spot)).isEqualTo(WALL);
+        // Two fellings and two layers.
+        assertThat(merit()).isCloseTo(4, within(0.2));
+    }
+
+    @Test
+    void aCampDoesNotBuildWhileItCannotTellWhatStandsOnThePlot() {
+        rules = rules.withHutLimit(1);
+        files.put(camp.id(), camp);
+        plotsUnknown = true;
+        ticks(3);
+
+        assertThat(saved().huts()).isEmpty();
     }
 }

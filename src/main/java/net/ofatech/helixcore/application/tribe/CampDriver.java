@@ -1,16 +1,27 @@
 package net.ofatech.helixcore.application.tribe;
 
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
+import net.ofatech.helixcore.domain.model.tribe.Piece;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TribeRank.Right;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.CampWoods;
 import net.ofatech.helixcore.domain.ports.Settlers;
 
 /**
@@ -25,17 +36,39 @@ public final class CampDriver {
     private final Settlers settlers;
     private final CampLife life;
     private final CampAdmin admin;
+    private final Lumber lumber;
+    private final Builder builder;
+    private final CampWoods woods;
+    private final Ranks ranks;
+    private final Supplier<List<Piece>> design;
+    // Work done on loaded land toward the next felling. Not saved: a restart costs under one felling.
+    private final Map<UUID, Duration> worked = new HashMap<>();
     private final Supplier<TribeRules> rules;
     // Time each camp has not been given yet, so that it is written once a minute and not on every tick.
     private final Map<UUID, Pending> pending = new HashMap<>();
 
     private record Pending(Duration time, boolean loaded, boolean runs) {}
 
-    public CampDriver(CampStore camps, Settlers settlers, CampLife life, CampAdmin admin, Supplier<TribeRules> rules) {
+    public CampDriver(
+            CampStore camps,
+            Settlers settlers,
+            CampLife life,
+            CampAdmin admin,
+            Lumber lumber,
+            Builder builder,
+            CampWoods woods,
+            Ranks ranks,
+            Supplier<List<Piece>> design,
+            Supplier<TribeRules> rules) {
         this.camps = camps;
         this.settlers = settlers;
         this.life = life;
         this.admin = admin;
+        this.lumber = lumber;
+        this.builder = builder;
+        this.woods = woods;
+        this.ranks = ranks;
+        this.design = design;
         this.rules = rules;
     }
 
@@ -90,7 +123,111 @@ public final class CampDriver {
             }
         } else if (loaded) {
             lived.members().forEach(member -> settlers.embody(member.id(), lived.centre()));
+            Camp worked = work(lived, elapsed, blocks);
+            if (!worked.equals(lived)) {
+                camps.keep(worked);
+            }
+        } else {
+            worked.remove(lived.id());
         }
+    }
+
+    // One thing a tick: go on with the tree being felled, or else build, remember a tree and start on one.
+    private Camp work(Camp camp, Duration elapsed, int blocks) {
+        boolean runs = rules.get().runs(camp);
+        if (runs) {
+            Duration done = worked.getOrDefault(camp.id(), Duration.ZERO)
+                    .plusMillis(Math.round(elapsed.toMillis() * ranks.pace(camp.members())));
+            worked.put(camp.id(), done.compareTo(CampLife.FELLING) > 0 ? CampLife.FELLING : done);
+        } else {
+            worked.remove(camp.id());
+        }
+        if (!camp.debts().isEmpty()) {
+            Camp next = lumber.work(camp, blocks);
+            boolean felled = next.debts().size() < camp.debts().size()
+                    && next.recent().getLast().sapling() != null;
+            return felled ? finished(next, Right.CUT) : next;
+        }
+        Optional<List<CampWoods.Tree>> plots = woods.onPlots(camp);
+        // With the trees unknown they would count as something in the way of the hut.
+        if (runs && plots.isEmpty() && camp.building().isPresent()) {
+            return camp;
+        }
+        Set<BlockSpot> trees = plots.orElse(List.of()).stream()
+                .flatMap(tree -> tree.cells().stream())
+                .map(Felling.Cell::at)
+                .collect(Collectors.toSet());
+        Camp next = builder.work(camp, design.get(), trees, blocks);
+        if (layers(next) > layers(camp)) {
+            next = finished(next, Right.BUILD);
+        }
+        if (!runs) {
+            return next;
+        }
+        next = builder.check(next, design.get());
+        if (plots.isPresent() && next.building().isEmpty()) {
+            next = builder.plan(next, design.get(), trees).orElse(next);
+        }
+        Optional<BlockSpot> found = woods.find(next);
+        if (found.isPresent()) {
+            next = life.note(next, found.get());
+        }
+        boolean ready =
+                saved(next) || worked.getOrDefault(next.id(), Duration.ZERO).equals(CampLife.FELLING);
+        if (!ready || member(next, Right.CUT).isEmpty()) {
+            return next;
+        }
+        if (next.building().isPresent() && plots.filter(list -> !list.isEmpty()).isPresent()) {
+            return fell(next, plots.get().getFirst(), true);
+        }
+        for (BlockSpot base : next.work().trees()) {
+            Optional<Optional<CampWoods.Tree>> seen = woods.look(next, base);
+            if (seen.isEmpty()) {
+                continue;
+            }
+            if (seen.get().isPresent()) {
+                return fell(next, seen.get().get(), false);
+            }
+            next = life.noTree(next, base);
+        }
+        return next;
+    }
+
+    private static boolean saved(Camp camp) {
+        return camp.work().banked().compareTo(CampLife.FELLING) >= 0;
+    }
+
+    // Time saved up while unloaded is spent first.
+    private Camp fell(Camp camp, CampWoods.Tree tree, boolean forHut) {
+        Camp noted = life.note(camp, tree.base());
+        if (saved(camp) && noted.work().trees().contains(tree.base())) {
+            return life.fellSaved(noted, tree.base(), tree.sapling(), tree.cells(), forHut)
+                    .orElse(camp);
+        }
+        if (!worked.getOrDefault(camp.id(), Duration.ZERO).equals(CampLife.FELLING)) {
+            return camp;
+        }
+        Optional<Camp> started =
+                lumber.fell(life.noTree(camp, tree.base()), tree.base(), tree.sapling(), tree.cells(), forHut);
+        started.ifPresent(next -> worked.remove(next.id()));
+        return started.orElse(camp);
+    }
+
+    // The one with the least merit does it, so that all of them get their turn.
+    private Optional<Member> member(Camp camp, Right right) {
+        return camp.members().stream()
+                .filter(member -> ranks.may(member, right))
+                .min(Comparator.comparingDouble(Member::merit).thenComparing(Member::id));
+    }
+
+    private Camp finished(Camp camp, Right right) {
+        return member(camp, right)
+                .map(member -> life.finished(camp, member.id()))
+                .orElse(camp);
+    }
+
+    private static int layers(Camp camp) {
+        return camp.huts().stream().mapToInt(Hut::done).sum();
     }
 
     private Camp lived(Camp camp, Duration elapsed, boolean loaded, boolean now) {

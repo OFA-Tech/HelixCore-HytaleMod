@@ -157,6 +157,13 @@ public final class JsonCampStore implements CampStore {
     }
 
     @Override
+    public synchronized void keep(Camp camp) {
+        if (camps != null) {
+            camps.replace(camp.id(), camp);
+        }
+    }
+
+    @Override
     public synchronized boolean delete(UUID id) {
         load();
         if (camps == null || broken.contains(id)) {

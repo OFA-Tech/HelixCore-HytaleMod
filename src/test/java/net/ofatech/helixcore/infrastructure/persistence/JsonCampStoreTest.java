@@ -100,6 +100,22 @@ class JsonCampStoreTest {
     }
 
     @Test
+    void aKeptCampIsHeldWithoutAWriteAndADeletedOneStaysGone() {
+        Camp camp = camp();
+        JsonCampStore store = store();
+        store.save(camp);
+        Camp more = camp.stored(Map.of("wood", 9));
+        store.keep(more);
+        assertThat(store.load()).containsExactly(more);
+        saves.restart();
+        assertThat(store().load()).containsExactly(camp);
+
+        store.delete(camp.id());
+        store.keep(more);
+        assertThat(store.load()).isEmpty();
+    }
+
+    @Test
     void aRemovedCampsFileGoes() {
         Camp camp = camp();
         JsonCampStore store = store();
