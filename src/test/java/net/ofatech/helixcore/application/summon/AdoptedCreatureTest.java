@@ -1905,6 +1905,32 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aGroupThatEndsWhileAKindIsMissingStillHandsItsCreaturesOn() {
+        mineAndTheClan(); // makes the clan, and a new service: kinds are registered after
+        var registered = dragons(true, null, false);
+        Individual alive = dragon();
+        Individual dead = dragon();
+        summons.give(alive.id(), IndividualsApi.Recipient.group(clan));
+        summons.give(dead.id(), IndividualsApi.Recipient.group(clan));
+        summons.died(files.get(dead.id()).body());
+        summons.keep();
+        assertThat(files.get(dead.id()).group()).isEqualTo(clan);
+        registered.close();
+
+        groups.transfer(ANA, clan, BO);
+        summons.keep();
+        assertThat(files.get(alive.id()).heir()).isEqualTo(BO.value());
+        groups.disband(BO, clan);
+        summons.keep();
+
+        for (UUID id : List.of(alive.id(), dead.id())) {
+            assertThat(files.get(id).group()).isNull();
+            assertThat(files.get(id).owner()).isEqualTo(BO.value());
+            assertThat(files.get(id).kind()).isEqualTo(DRAGON);
+        }
+    }
+
+    @Test
     void theHeirFollowsTheLeaderAlsoAfterACrash() {
         Individual held = held();
         groups.transfer(ANA, clan, BO);
