@@ -4,6 +4,8 @@
 
 ### Added
 
+- Cleanup mods can ask HelixCore which creatures it keeps (`api.individuals().keeps`), so they never remove pets,
+  summons, townspeople, rivals or camp members.
 - Constructs and breaking flight now ask ControlCore before changing a block, so claims and other mods that guard
   land are respected. Before, constructs could be built inside someone else's claim.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,

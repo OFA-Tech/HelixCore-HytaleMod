@@ -925,6 +925,12 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return CreatureHarm.answerer(summoner.owner(body), () -> findByBody(body));
     }
 
+    // Holds no lock of its own across the others: each question takes only what it needs.
+    @Override
+    public boolean keeps(UUID body) {
+        return answeredFor(body) || findByBody(body).isPresent() || taken.test(body);
+    }
+
     @Override
     public synchronized Damaged damaged() {
         if (individuals == null) {

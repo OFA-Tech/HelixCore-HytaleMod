@@ -142,6 +142,7 @@ final class ApiExamples {
         // example: individuals
         // The player or the group that answers for a creature, such as the one that killed somebody.
         var who = api.individuals().answererOf(entity);
+        var leaveIt = api.individuals().keeps(entity);
         // end
     }
 

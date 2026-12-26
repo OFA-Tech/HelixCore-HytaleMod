@@ -956,6 +956,33 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aCleanupIsToldWhichBodiesAreKept() {
+        IndividualsApi api = summons;
+        UUID wolf = UUID.randomUUID();
+        summoned.put(wolf, BO);
+        Individual mine = adopted(ANA);
+        Individual stray = summons.adopt(boar(), null).value();
+        UUID townsperson = boar();
+        taken.add(townsperson);
+        summons.bodyLeft(mine.body());
+
+        assertThat(api.keeps(wolf)).as("a summon").isTrue();
+        assertThat(api.keeps(mine.body())).as("a pet that is not loaded").isTrue();
+        assertThat(api.keeps(stray.body()))
+                .as("a creature of nobody with a record")
+                .isTrue();
+        assertThat(api.keeps(townsperson)).as("a townsperson or rival").isTrue();
+        assertThat(api.keeps(boar())).as("a wild one").isFalse();
+    }
+
+    @Test
+    void aCampMembersBodyIsKept() {
+        UUID body = bodyOf(embodied());
+
+        assertThat(summons.keeps(body)).isTrue();
+    }
+
+    @Test
     void aGroupAnswersForItsCreature() {
         Individual held = held();
 

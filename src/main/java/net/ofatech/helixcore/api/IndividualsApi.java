@@ -53,6 +53,14 @@ public interface IndividualsApi {
      */
     Optional<Answerer> answererOf(UUID body);
 
+    /**
+     * Whether HelixCore keeps the creature with this entity id, so that a cleanup or an overload guard must leave it:
+     * a summon, a creature with a saved record (a pet, a companion, a camp member, also of nobody), a townsperson who
+     * moved into a home, or a rival. Players are not HelixCore's to tell. May be called on any thread; it saves nothing
+     * and waits for no world.
+     */
+    boolean keeps(UUID body);
+
     /** Gives one of the owner's unnamed summons of this kind a name and a record. */
     Result<Individual> name(PlayerId owner, String summonId, String name);
 
