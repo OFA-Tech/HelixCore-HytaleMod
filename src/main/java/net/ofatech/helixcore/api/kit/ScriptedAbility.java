@@ -113,16 +113,16 @@ public final class ScriptedAbility extends Ability {
             return this;
         }
 
-        /**
-         * @param value how long the ability takes to cast; being hurt in that time breaks it, and what it cost
-         *     is not given back. See {@link ActionsApi#cast}
-         */
         /** Whether it moves its user, as {@link Ability#movesUser()} describes; by default not. */
         public Spec movesUser(boolean value) {
             movesUser = value;
             return this;
         }
 
+        /**
+         * @param value how long the ability takes to cast; being hurt in that time breaks it, and what it cost
+         *     is not given back. See {@link ActionsApi#cast}
+         */
         public Spec castTime(Duration value) {
             castTime = Guard.notNull(value, "castTime");
             return this;

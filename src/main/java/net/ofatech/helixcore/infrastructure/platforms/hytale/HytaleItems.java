@@ -277,6 +277,8 @@ public final class HytaleItems implements PlayerItems {
                         all.getItemStack((short) slot).withMetadata(SINCE, com.hypixel.hytale.codec.Codec.LONG, day));
             }
 
+            // The whole of an item's data has no other read in Hytale 0.8.3.
+            @SuppressWarnings("deprecation")
             @Override
             public void become(int slot, String itemId, int count) {
                 // Other mods' data goes along without our date; durability and quality are the new item's own.
