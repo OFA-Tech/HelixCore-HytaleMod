@@ -57,6 +57,7 @@ class AdoptedCreatureTest {
     private final List<IndividualsApi.Change> changes = new ArrayList<>();
     private final List<String> calledUnderLock = new ArrayList<>();
     private final Set<UUID> taken = new HashSet<>();
+    private final Set<UUID> unreadSummons = new HashSet<>();
     private final Map<UUID, IndividualStore.Owner> damaged = new HashMap<>();
     private boolean disk = true;
     private final Set<UUID> unsavable = new HashSet<>();
@@ -263,6 +264,11 @@ class AdoptedCreatureTest {
                     @Override
                     public java.util.Optional<PlayerId> owner(UUID body) {
                         return java.util.Optional.ofNullable(summoned.get(body));
+                    }
+
+                    @Override
+                    public boolean unread(UUID body) {
+                        return unreadSummons.contains(body);
                     }
 
                     @Override
@@ -1056,6 +1062,28 @@ class AdoptedCreatureTest {
                 .isTrue();
         assertThat(api.keeps(townsperson)).as("a townsperson or rival").isTrue();
         assertThat(api.keeps(boar())).as("a wild one").isFalse();
+    }
+
+    @Test
+    void aBodyWhoseRecordCannotBeReadIsKeptFromCleanups() {
+        UUID record = UUID.randomUUID();
+        damaged.put(record, new IndividualStore.Owner(null, null));
+        start();
+        UUID pet = boar();
+        UUID summon = boar();
+        UUID member = boar();
+        unreadSummons.add(summon);
+        assertThat(summons.keeps(pet)).isFalse();
+
+        summons.adoptedArrived(pet, record, "orbis");
+        listed = false;
+        summons.adoptedArrived(member, UUID.randomUUID(), "orbis", true);
+
+        assertThat(summons.keeps(pet)).as("its file is damaged").isTrue();
+        assertThat(summons.keeps(summon)).as("a summon with a damaged file").isTrue();
+        assertThat(summons.keeps(member))
+                .as("a member whose record may be unseen")
+                .isTrue();
     }
 
     @Test

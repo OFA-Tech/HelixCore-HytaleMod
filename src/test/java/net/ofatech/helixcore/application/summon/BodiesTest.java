@@ -144,6 +144,7 @@ class BodiesTest {
         bodies.broken(RECORD::equals);
 
         assertThat(arrive("home", "old")).isEqualTo(LEAVE);
+        assertThat(bodies.unread(BODY)).isTrue();
     }
 
     @Test

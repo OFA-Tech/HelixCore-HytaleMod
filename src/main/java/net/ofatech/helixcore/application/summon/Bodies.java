@@ -88,8 +88,11 @@ public final class Bodies<R> {
         out.put(call.body(), entry);
     }
 
+    private final java.util.Set<UUID> unread = new java.util.HashSet<>();
+
     public synchronized Verdict arrived(UUID body, UUID record, String world, Object token, R ref) {
         if (record != null && records.test(record)) {
+            unread.add(body);
             return Verdict.LEAVE;
         }
         expire();
@@ -139,6 +142,10 @@ public final class Bodies<R> {
     }
 
     /** Whose summon this body is, loaded or not. */
+    public synchronized boolean unread(UUID body) {
+        return unread.contains(body);
+    }
+
     public synchronized Optional<PlayerId> owner(UUID body) {
         return Optional.ofNullable(out.get(body)).map(entry -> entry.owner);
     }

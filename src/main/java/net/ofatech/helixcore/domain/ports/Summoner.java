@@ -44,6 +44,11 @@ public interface Summoner {
         return Optional.empty();
     }
 
+    /** Whether this body was left alone because the record it belongs to cannot be read. */
+    default boolean unread(UUID body) {
+        return false;
+    }
+
     /** What holds this summon near its owner, and how much of its damage the owner takes. */
     default void bind(String summonId, double leash, double sharedDamage) {}
 

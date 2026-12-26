@@ -930,7 +930,16 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     // Holds no lock of its own across the others: each question takes only what it needs.
     @Override
     public boolean keeps(UUID body) {
-        return answeredFor(body) || findByBody(body).isPresent() || taken.test(body);
+        return answeredFor(body) || findByBody(body).isPresent() || taken.test(body) || unread(body);
+    }
+
+    private boolean unread(UUID body) {
+        synchronized (this) {
+            if (unread.contains(body)) {
+                return true;
+            }
+        }
+        return summoner.unread(body);
     }
 
     @Override
@@ -1093,11 +1102,18 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return adoptedArrived(body, record, world, false);
     }
 
+    // Bodies left in the world because their record cannot be read; a cleanup must leave them too.
+    private final java.util.Set<UUID> unread = new java.util.HashSet<>();
+
     /**
      * @param member whether the body's mark says it belongs to a camp
      */
     public synchronized Fate adoptedArrived(UUID body, UUID record, String world, boolean member) {
-        if (individuals == null || record != null && individuals.broken().containsKey(record)) {
+        if (individuals == null) {
+            return Fate.NONE;
+        }
+        if (record != null && individuals.broken().containsKey(record)) {
+            unread.add(body);
             return Fate.NONE;
         }
         Individual found = records.get(record != null ? record : bodyRecords.get(body));
@@ -1106,7 +1122,14 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 return Fate.NONE;
             }
             // A member's body with no record goes, but only when every record was seen.
-            return !member ? Fate.FREE : individuals.whole() ? Fate.REMOVE : Fate.NONE;
+            if (!member) {
+                return Fate.FREE;
+            }
+            if (individuals.whole()) {
+                return Fate.REMOVE;
+            }
+            unread.add(body);
+            return Fate.NONE;
         }
         if (!body.equals(found.body()) || found.diedAt() != null) {
             return Fate.REMOVE;

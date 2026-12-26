@@ -57,7 +57,7 @@ public interface IndividualsApi {
     /**
      * Whether HelixCore keeps the creature with this entity id, so that a cleanup or an overload guard must leave it:
      * a summon, a creature with a saved record (a pet, a companion, a camp member, also of nobody), a townsperson who
-     * moved into a home, or a rival. Players are not HelixCore's to tell. May be called on any thread; it saves nothing
+     * moved into a home, a rival, or a body left in the world because its record cannot be read. Players are not HelixCore's to tell. May be called on any thread; it saves nothing
      * and waits for no world.
      */
     boolean keeps(UUID body);

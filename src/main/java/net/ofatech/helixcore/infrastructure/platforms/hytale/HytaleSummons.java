@@ -152,6 +152,11 @@ public final class HytaleSummons implements Summoner {
     }
 
     @Override
+    public boolean unread(UUID body) {
+        return bodies.unread(body);
+    }
+
+    @Override
     public int active(PlayerId owner, String summonId) {
         return bodies.active(owner, summonId);
     }

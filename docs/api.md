@@ -269,8 +269,8 @@ answers also while it is not loaded. An unnamed summon answers while HelixCore c
 after a restart or the removal of its world.
 
 `keeps(entity)` is for cleanup and overload mods: true for a body they must leave alone, which is a summon, a creature
-with a saved record (a pet, a companion, a camp member, also one of nobody), a townsperson who moved into a home, or a
-rival. It does not say anything about players. Call it on any thread.
+with a saved record (a pet, a companion, a camp member, also one of nobody), a townsperson who moved into a home, a
+rival, or a body left in the world because its record cannot be read. It does not say anything about players. Call it on any thread.
 
 Another player, or their creature, hurts a player's summon or adopted creature only where PvP is on in that world and
 the groups let them harm the owner (`protectedFrom`); otherwise HelixCore takes the damage away before anything reads
