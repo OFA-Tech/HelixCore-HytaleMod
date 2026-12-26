@@ -9,7 +9,7 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * How a camp grows.
  *
  * @param village it has been one once, and stays one
- * @param sinceMember running time on loaded land since its last new member
+ * @param sinceMember running time since its last new member; away from its land it stops at one member's wait
  * @param bushes food bushes noted while the land was loaded
  * @param arriving a new member whose record is being made, null otherwise
  * @param knowledge what the camp has learnt from its own finished work; it never goes down

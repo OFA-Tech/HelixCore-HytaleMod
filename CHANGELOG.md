@@ -31,7 +31,7 @@
   `api.tribes()`.
 - Tribe camps grow: they pick ripe berry bushes, gain a member for 10 berries at most every 30 minutes (a wild
   creature of their own kind nearby joins first), and with 2 huts and 8 members become villages of up to 4 huts and
-  16 members.
+  16 members. A camp away from loaded land saves up its wait for one member, and no wood or food.
 - Tribe camps learn from their own felling and building, and rebuild their huts bigger when a pack or mod gives their
   race bigger designs, with `campRaces` or `api.tribes().registerHuts`. The camp card on Home shows what a camp knows.
   A rebuild takes down the old hut's blocks it does not use, and leaves what players placed, changed or claimed.

@@ -35,6 +35,7 @@ import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Member;
@@ -636,6 +637,28 @@ class CampDriverTest {
         assertThat(saved().store()).isEmpty();
         assertThat(saved().huts()).isEmpty();
         assertThat(blocks.get(base)).isEqualTo(WOOD);
+    }
+
+    @Test
+    void anUnloadedCampWaitsForAtMostOneMemberAndMakesNothingElse() {
+        loaded = false;
+        files.put(camp.id(), camp);
+        driver.tick("default", Duration.ofMinutes(10), c -> false, 1);
+        assertThat(saved().growth().sinceMember()).isEqualTo(Duration.ofMinutes(10));
+
+        files.put(camp.id(), saved().grown(Growth.NONE.waited(Duration.ofMinutes(25))));
+        driverOn(store, ground).tick("default", Duration.ofHours(5), c -> false, 1);
+
+        assertThat(saved().growth().sinceMember()).isEqualTo(Growth.BETWEEN_MEMBERS);
+        assertThat(saved().members()).hasSameSizeAs(camp.members());
+        assertThat(saved().store()).isEqualTo(camp.store());
+
+        // A wait already past one member's, from loaded land, is not cut back.
+        Duration longer = Growth.BETWEEN_MEMBERS.plusMinutes(5);
+        files.put(camp.id(), saved().grown(Growth.NONE.waited(longer)));
+        driverOn(store, ground).tick("default", Duration.ofHours(1), c -> false, 1);
+
+        assertThat(saved().growth().sinceMember()).isEqualTo(longer);
     }
 
     @Test

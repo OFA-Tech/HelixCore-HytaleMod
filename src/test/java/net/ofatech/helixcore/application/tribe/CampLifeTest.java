@@ -10,6 +10,7 @@ import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -147,9 +148,9 @@ class CampLifeTest {
     }
 
     @Test
-    void theWaitForAMemberRunsOnlyOnLoadedLandOfARunningCamp() {
+    void aRunningCampsWaitForAMemberStopsAtOneMembersAwayFromItsLand() {
         assertThat(life.lived(camp(), HOUR, true).growth().sinceMember()).isEqualTo(HOUR);
-        assertThat(life.lived(camp(), HOUR, false).growth().sinceMember()).isZero();
+        assertThat(life.lived(camp(), HOUR, false).growth().sinceMember()).isEqualTo(Growth.BETWEEN_MEMBERS);
         assertThat(life.lived(camp().in(Camp.State.STOPPED), HOUR, true)
                         .growth()
                         .sinceMember())

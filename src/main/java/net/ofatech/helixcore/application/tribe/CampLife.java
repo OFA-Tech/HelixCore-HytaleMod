@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -74,8 +75,11 @@ public final class CampLife {
                 banked = more.compareTo(banked) > 0 ? more : banked;
             }
             work = new Camp.Work(since, banked, work.trees());
-            if (loaded) {
-                camp = camp.grown(camp.growth().waited(elapsed));
+            // Away from its land a camp's wait goes on, as far as the next member and no further.
+            Duration left = Growth.BETWEEN_MEMBERS.minus(camp.growth().sinceMember());
+            Duration waited = loaded || elapsed.compareTo(left) < 0 ? elapsed : left;
+            if (waited.isPositive()) {
+                camp = camp.grown(camp.growth().waited(waited));
             }
         }
         // A stopped camp still names a dead chief's heir.
