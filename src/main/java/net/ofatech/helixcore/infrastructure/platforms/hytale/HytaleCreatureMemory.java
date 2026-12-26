@@ -26,6 +26,7 @@ import java.util.function.BiFunction;
 import java.util.function.ToIntBiFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import net.ofatech.helixcore.application.creature.AttitudeRules;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory.View;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -120,8 +121,7 @@ public final class HytaleCreatureMemory {
 
     private static final class Attitudes extends StoreSystem<EntityStore> {
 
-        // After scripted overrides (0), before spawn lineage and reputation (both 100) and species (200).
-        private static final int PRIORITY = IAttitudeProvider.OVERRIDE_PRIORITY + 50;
+        private static final int PRIORITY = AttitudeRules.priority(IAttitudeProvider.OVERRIDE_PRIORITY);
 
         private final BiFunction<UUID, UUID, View> view;
 
@@ -151,10 +151,7 @@ public final class HytaleCreatureMemory {
             }
             View seen = view.apply(id.getUuid(), player.getUuid());
             seen = CreatureMemory.toward(seen, lineage(creature, accessor), lineage(target, accessor));
-            if (seen == View.NONE) {
-                return null;
-            }
-            return seen == View.HOSTILE ? Attitude.HOSTILE : Attitude.FRIENDLY;
+            return AttitudeRules.attitude(seen, Attitude.HOSTILE, Attitude.FRIENDLY);
         }
 
         private static String lineage(Ref<EntityStore> ref, ComponentAccessor<EntityStore> accessor) {
