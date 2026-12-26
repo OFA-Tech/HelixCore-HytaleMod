@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.model.power;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -63,6 +64,7 @@ class SwatchColourTest {
         set("Hair", "Blank", "#hair");
 
         assertThat(of("bodyCharacteristic", "Nowhere")).isEmpty();
-        assertThat(of("bodyCharacteristic", "Blank")).isEmpty();
+        assertThatCode(() -> assertThat(of("bodyCharacteristic", "Blank")).isEmpty())
+                .doesNotThrowAnyException();
     }
 }
