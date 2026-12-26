@@ -52,4 +52,9 @@ public final class RivalBody {
         });
         return shown;
     }
+
+    /** Whether a creature was made for someone rather than found: it then never becomes a rival. */
+    public static boolean spawnedFor(boolean campMember, boolean lineage, boolean rival) {
+        return campMember || lineage || rival;
+    }
 }

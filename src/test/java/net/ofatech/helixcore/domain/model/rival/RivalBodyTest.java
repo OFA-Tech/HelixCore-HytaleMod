@@ -55,4 +55,16 @@ class RivalBodyTest {
                 .isEqualTo(worn);
         assertThat(RivalBody.shown(null, model, Map.of("Face", "Burn"))).isEqualTo(Map.of("Face", "Burn"));
     }
+
+    @org.junit.jupiter.api.Test
+    void aCampMemberACalledCreatureAndARivalWereMadeForSomeone() {
+        org.assertj.core.api.Assertions.assertThat(RivalBody.spawnedFor(false, false, false))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(RivalBody.spawnedFor(true, false, false))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(RivalBody.spawnedFor(false, true, false))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(RivalBody.spawnedFor(false, false, true))
+                .isTrue();
+    }
 }

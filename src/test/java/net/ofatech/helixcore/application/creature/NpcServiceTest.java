@@ -220,4 +220,16 @@ class NpcServiceTest {
         npcs.talked(ANA, BAKER);
         assertThat(fired).isEmpty();
     }
+
+    @org.junit.jupiter.api.Test
+    void onlyOurOwnPromptIsTakenAndARolesOwnIsLeft() {
+        org.assertj.core.api.Assertions.assertThat(NpcService.prompting(false, true, false))
+                .isEqualTo(NpcService.Prompt.SHOW);
+        org.assertj.core.api.Assertions.assertThat(NpcService.prompting(false, false, true))
+                .isEqualTo(NpcService.Prompt.TAKE);
+        org.assertj.core.api.Assertions.assertThat(NpcService.prompting(false, false, false))
+                .isEqualTo(NpcService.Prompt.LEAVE);
+        org.assertj.core.api.Assertions.assertThat(NpcService.prompting(true, true, true))
+                .isEqualTo(NpcService.Prompt.LEAVE);
+    }
 }

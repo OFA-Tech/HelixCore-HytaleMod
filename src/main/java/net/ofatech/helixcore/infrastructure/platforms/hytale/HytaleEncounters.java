@@ -65,6 +65,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.helixcore.application.creature.EncounterService;
+import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.EncounterWorld;
@@ -293,8 +294,10 @@ public final class HytaleEncounters implements EncounterWorld {
             for (int index = 0; index < chunk.size(); index++) {
                 SpawnLineage own = chunk.getComponent(index, SpawnLineage.getComponentType());
                 if (own != null
-                        && lineage.equals(own.getLineageId())
-                        && chunk.getComponent(index, PlayerRef.getComponentType()) == null) {
+                        && EncounterService.goesWith(
+                                lineage,
+                                own.getLineageId(),
+                                chunk.getComponent(index, PlayerRef.getComponentType()) != null)) {
                     spawned.add(chunk.getReferenceTo(index));
                 }
             }
@@ -397,8 +400,7 @@ public final class HytaleEncounters implements EncounterWorld {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull Damage damage) {
-            if (damage.isCancelled()
-                    || damage.getAmount() <= 0
+            if (!Strikes.counts(damage.isCancelled(), damage.getAmount())
                     || !(damage.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }

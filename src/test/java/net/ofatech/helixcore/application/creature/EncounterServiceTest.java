@@ -432,4 +432,26 @@ class EncounterServiceTest {
                 .isEmpty();
         assertThat(kept).containsExactly(later);
     }
+
+    @org.junit.jupiter.api.Test
+    void stoppingARunTakesOnlyWhatItSpawnedAndNoPlayer() {
+        org.assertj.core.api.Assertions.assertThat(EncounterService.goesWith("run", "run", false))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(EncounterService.goesWith("run", "run", true))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(EncounterService.goesWith("run", "other", false))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(EncounterService.goesWith("run", null, false))
+                .isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aCancelledOrEmptyHitDoesNotCount() {
+        org.assertj.core.api.Assertions.assertThat(net.ofatech.helixcore.application.summon.Strikes.counts(false, 1))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(net.ofatech.helixcore.application.summon.Strikes.counts(true, 1))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(net.ofatech.helixcore.application.summon.Strikes.counts(false, 0))
+                .isFalse();
+    }
 }

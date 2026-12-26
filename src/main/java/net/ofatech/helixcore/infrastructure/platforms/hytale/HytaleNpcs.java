@@ -40,6 +40,7 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.creature.NpcService;
+import net.ofatech.helixcore.application.summon.Strikes;
 import net.ofatech.helixcore.domain.ports.NpcWorld;
 
 /**
@@ -104,8 +105,7 @@ public final class HytaleNpcs implements NpcWorld {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull Damage damage) {
-            if (damage.isCancelled()
-                    || damage.getAmount() <= 0
+            if (!Strikes.counts(damage.isCancelled(), damage.getAmount())
                     || !(damage.getSource() instanceof Damage.EntitySource source)) {
                 return;
             }
@@ -169,25 +169,26 @@ public final class HytaleNpcs implements NpcWorld {
         NPCComponent npc = commands.getComponent(entity, NPCComponent.getComponentType());
         UUIDComponent id = commands.getComponent(entity, UUIDComponent.getComponentType());
         Interactions interactions = commands.getComponent(entity, Interactions.getComponentType());
-        if (npc == null
-                || id == null
-                || interactions == null
-                || npc.getRole() == null
-                || npc.getRole().getInteractionInstruction() != null) {
+        if (npc == null || id == null || interactions == null || npc.getRole() == null) {
             return;
         }
-        Optional<String> hint = npcs.hint(npc.getNPCTypeId());
-        if (hint.isPresent()) {
-            prompted.add(id.getUuid());
-            commands.ensureComponent(entity, Interactable.getComponentType());
-            interactions.setInteractionHint(hint.get());
-        } else if (prompted.remove(id.getUuid())) {
-            commands.tryRemoveComponent(entity, Interactable.getComponentType());
-            interactions.setInteractionHint(null);
+        boolean own = npc.getRole().getInteractionInstruction() != null;
+        Optional<String> hint = own ? Optional.empty() : npcs.hint(npc.getNPCTypeId());
+        switch (NpcService.prompting(own, hint.isPresent(), prompted.contains(id.getUuid()))) {
+            case SHOW -> {
+                prompted.add(id.getUuid());
+                commands.ensureComponent(entity, Interactable.getComponentType());
+                interactions.setInteractionHint(hint.orElseThrow());
+            }
+            case TAKE -> {
+                prompted.remove(id.getUuid());
+                commands.tryRemoveComponent(entity, Interactable.getComponentType());
+                interactions.setInteractionHint(null);
+            }
+            case LEAVE -> {}
         }
     }
 
-    /** What a use is about, or null if the other side is not an NPC. */
     private record Using(PlayerId player, PlayerId npc, String role) {}
 
     @Nullable

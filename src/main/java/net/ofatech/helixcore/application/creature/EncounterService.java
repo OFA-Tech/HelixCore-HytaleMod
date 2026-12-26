@@ -419,4 +419,9 @@ public final class EncounterService implements EncountersApi {
     public void onReward(Consumer<Paid> listener) {
         listeners.add(Guard.notNull(listener, "listener"));
     }
+
+    /** Whether stopping a run takes this entity with it: it came from that run and is not a player. */
+    public static boolean goesWith(String run, String lineage, boolean player) {
+        return run.equals(lineage) && !player;
+    }
 }

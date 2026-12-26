@@ -378,7 +378,7 @@ public final class HytaleRivals implements RivalWorld {
                 @Nonnull Store<EntityStore> store,
                 @Nonnull CommandBuffer<EntityStore> commands,
                 @Nonnull Damage damage) {
-            if (damage.isCancelled() || damage.getAmount() <= 0) {
+            if (!Strikes.counts(damage.isCancelled(), damage.getAmount())) {
                 return;
             }
             Ref<EntityStore> from = damage.getSource() instanceof Damage.EntitySource source ? source.getRef() : null;
@@ -497,9 +497,10 @@ public final class HytaleRivals implements RivalWorld {
         // Hytale gives a lineage only to what an encounter spawns; HelixCore gives one to what a player calls.
         // A camp member's mark holds while its record cannot be read, when the service cannot tell.
         HytaleSummons.Mark body = store.getComponent(entity, summoned);
-        boolean spawnedFor = (body != null && body.member)
-                || store.getComponent(entity, SpawnLineage.getComponentType()) != null
-                || store.getComponent(entity, type) != null;
+        boolean spawnedFor = RivalBody.spawnedFor(
+                body != null && body.member,
+                store.getComponent(entity, SpawnLineage.getComponentType()) != null,
+                store.getComponent(entity, type) != null);
         return Killer.of(
                 id,
                 npc.getNPCTypeId(),

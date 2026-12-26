@@ -200,4 +200,23 @@ public final class NpcService implements NpcsApi {
         signal.fire(player, name, amount, details);
         signal.fire(player, name + ":" + id, amount, details);
     }
+
+    /** What becomes of the use prompt of an NPC. */
+    public enum Prompt {
+        LEAVE,
+        SHOW,
+        TAKE
+    }
+
+    /**
+     * @param ownHandling whether the NPC's role deals with the use itself, and so with its prompt
+     * @param hinted whether a registration wants a prompt on this role
+     * @param ours whether the prompt it has now is one HelixCore put there
+     */
+    public static Prompt prompting(boolean ownHandling, boolean hinted, boolean ours) {
+        if (ownHandling) {
+            return Prompt.LEAVE;
+        }
+        return hinted ? Prompt.SHOW : ours ? Prompt.TAKE : Prompt.LEAVE;
+    }
 }
