@@ -26,8 +26,8 @@ class HelixCoreApiTest {
 
         HelixCoreApi.Holder.publish(api);
         try {
+            assertThat(HelixCoreApi.find().orElse(null) == api).isTrue();
             assertThat(HelixCoreApi.get() == api).isTrue();
-            assertThat(HelixCoreApi.find().orElseThrow() == api).isTrue();
         } finally {
             HelixCoreApi.Holder.publish(null);
         }
