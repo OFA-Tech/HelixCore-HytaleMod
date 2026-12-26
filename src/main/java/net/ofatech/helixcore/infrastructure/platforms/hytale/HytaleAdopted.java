@@ -1,5 +1,7 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
+import com.hypixel.hytale.builtin.mounts.MountPlugin;
+import com.hypixel.hytale.builtin.mounts.NPCMountComponent;
 import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.CommandBuffer;
@@ -96,8 +98,9 @@ public final class HytaleAdopted implements WildCreatures {
             }
             HytaleSummons.Mark mark = store.getComponent(ref, type);
             SpawnLineage lineage = store.getComponent(ref, SpawnLineage.getComponentType());
+            String role = role(ref, npc, store);
             var refused = Adoptable.refusal(
-                    npc.getNPCTypeId(),
+                    role,
                     store.getComponent(ref, DeathComponent.getComponentType()) != null,
                     mark != null && !mark.adopted,
                     lineage != null && lineage.getLineageId() != null && encounterLineage.test(lineage.getLineageId()));
@@ -106,13 +109,21 @@ public final class HytaleAdopted implements WildCreatures {
             }
             return Result.success(new Wild(
                     body,
-                    npc.getNPCTypeId(),
+                    role,
                     world.getName(),
                     memory.read(body, ref, store),
                     mark == null ? null : mark.record,
                     mark != null && mark.barren));
         };
         return world.isInThread() ? read.get() : Waited.on(world, read, notThere(), PATIENCE);
+    }
+
+    // While somebody rides it, Hytale gives a creature the role Empty_Role and keeps its own aside.
+    private static String role(Ref<EntityStore> ref, NPCComponent npc, Store<EntityStore> store) {
+        NPCMountComponent mounted = MountPlugin.getInstance() == null
+                ? null
+                : store.getComponent(ref, NPCMountComponent.getComponentType());
+        return Adoptable.role(npc.getNPCTypeId(), mounted == null ? null : mounted.getOriginalRoleName());
     }
 
     private static Result<Wild> notThere() {

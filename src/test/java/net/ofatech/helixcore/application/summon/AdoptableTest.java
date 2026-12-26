@@ -62,6 +62,15 @@ class AdoptableTest {
                 .isEqualTo(Adoptable.Arrival.NEW);
     }
 
+    @Test
+    void aCreatureSomebodyRidesIsStillTheCreatureItWas() {
+        assertThat(Adoptable.role("Empty_Role", "Horse")).isEqualTo("Horse");
+        // Hytale leaves what it kept on a creature for a moment after the dismount.
+        assertThat(Adoptable.role("Tamed_Horse", "Horse")).isEqualTo("Tamed_Horse");
+        assertThat(Adoptable.role("Empty_Role", null)).isEqualTo("Empty_Role");
+        assertThat(Adoptable.role("Deer", null)).isEqualTo("Deer");
+    }
+
     @org.junit.jupiter.api.Test
     void onlyOurOwnLineageIsOursToTakeAway() {
         org.assertj.core.api.Assertions.assertThat(Adoptable.ourLineage("helixcore:abc"))

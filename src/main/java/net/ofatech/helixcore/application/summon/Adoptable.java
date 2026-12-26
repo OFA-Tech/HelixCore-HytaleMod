@@ -57,6 +57,15 @@ public final class Adoptable {
         return mark != null && seen == mark ? Arrival.MOVED : loaded ? Arrival.LOADED : Arrival.NEW;
     }
 
+    /**
+     * @param now the NPC role the body has now
+     * @param beforeMounting the role Hytale kept while somebody rides it, or {@code null}
+     * @return the role the creature really is
+     */
+    public static String role(String now, String beforeMounting) {
+        return "Empty_Role".equals(now) && beforeMounting != null ? beforeMounting : now;
+    }
+
     /** A revived creature leaves no loot, also once it was set free. */
     public static boolean dropsNothing(boolean revived, boolean freedAfterRevival) {
         return revived || freedAfterRevival;
