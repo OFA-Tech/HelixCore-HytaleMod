@@ -388,6 +388,31 @@ class SystemServicesTest {
     }
 
     @Test
+    void aChangedPerPointInAPackReachesTheTraits() {
+        LevelService levels = new LevelService(TestTables.fresh(), memory(Leveling.State.EMPTY), powers, progress);
+        levels.configure(new Leveling(50, 10, 1, 5, 0));
+        var packs = new net.ofatech.helixcore.infrastructure.persistence.JsonPacks(
+                (net.ofatech.helixcore.api.HelixCoreApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {net.ofatech.helixcore.api.HelixCoreApi.class},
+                        (proxy, method, args) -> method.getName().equals("levels") ? levels : null));
+        String pack = """
+                {"attributes": [{"id": "demo:agility", "name": "Agility", "max": 5,
+                  "scales": [{"trait": "demo:speed", "base": 1, "perPoint": %s}]}]}""";
+        assertThat(packs.load("first.json", pack.formatted("0.1"))).isEmpty();
+        levels.load(ANA);
+        levels.addXp(ANA, 1000);
+        assertThat(levels.spend(ANA, "demo:agility", 5).isSuccess()).isTrue();
+        assertThat(sources.get("attributes")).containsExactly(new TraitBonus("demo:speed", 1.5));
+
+        // As after an edit of the file and a restart: the same player, the same points.
+        assertThat(packs.load("edited.json", pack.formatted("0.4"))).isEmpty();
+        levels.load(ANA);
+
+        assertThat(sources.get("attributes")).containsExactly(new TraitBonus("demo:speed", 3));
+    }
+
+    @Test
     void aPlayerHoldsOneOptionPerGroupAndOnlyOnesTheyUnlocked() {
         ChoiceService choices = new ChoiceService(
                 TestTables.fresh(), memory(Choice.State.EMPTY), powers, (player, signal) -> signals.add(signal));
