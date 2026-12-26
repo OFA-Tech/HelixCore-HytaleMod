@@ -16,11 +16,12 @@ jobs:
               with:
                   path: HelixCore-HytaleMod
 
-            # settings.gradle.kts builds ControlCore from this sibling checkout: the released version we need.
+            # settings.gradle.kts builds ControlCore from this sibling checkout. A fixed commit until ControlCore 0.29.0
+            # is out, then its release tag.
             - uses: actions/checkout@v6
               with:
                   repository: OFA-Tech/ControlCore-HytaleMod
-                  ref: v0.22.0
+                  ref: 9122eb8d60b93d2f271bddb992b3c2aa9d2a4227
                   path: ControlCore-HytaleMod
 
             # The optional ScienceCore link compiles against this fixed commit.

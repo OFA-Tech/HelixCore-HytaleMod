@@ -6,7 +6,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 
 All of this is built and none of it has been seen in a game.
 
-## First: what could lose items, creatures or saves (22)
+## First: what could lose items, creatures or saves (24)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -35,7 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 
-## One person, in one go (47)
+## One person, in one go (59)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -89,6 +89,8 @@ All of this is built and none of it has been seen in a game.
 | A creature that hurts a player, that a player uses, or that a player gets the kill on is noted in the bestiary | Let a wolf hit you, use a sheep, kill a cow. Then on the Actions tab run Bestiary reset for yourself, all, twice: it says 3 | `HytaleNpcs.hurting`, or the `use:` and kill hooks in `Main`. A use of some creatures may not be reported by the game |
 | A kill by your summon or your arrow counts as yours for the bestiary | Kill one with each and reset as above | The kill credit in `HytaleSummons.Kills`, which quests use too |
 | The Bestiary chapter shows nothing of a creature you have not met | With a fresh player open the Guide, search a creature's name and try `/hx-bestiary --entry=helixcore:wolf`. Then let one hit you, then kill one | `ControlCoreBestiaryGuide`, and ControlCore's locked entry |
+| A locked bestiary page reads as locked and gives nothing away | With a fresh player open the Bestiary chapter: every creature is listed as `???` with its hint if it has one. Press one: no name, picture or text of the creature, and no bookmark can be kept. After meeting it, the facts that need a defeat still do not show | The page is drawn by ControlCore's `GuidePage`; what we hand it is in `ControlCoreBestiaryGuide.page` |
+| Switching HelixCore's chapter off hides the bestiary and loses nothing | Meet a creature, put `helixcore` in `controlcore:guide-off-mods`: no Bestiary chapter, search finds nothing of it, and `/hx-bestiary --entry=helixcore:wolf` says the entry is not in the Guide. Meet another creature, then clear the setting: both show as met | ControlCore's `GuideSettings`; unlocks are still sent while the chapter is off |
 | A bestiary reset or grant for an offline player shows when they join | Reset or grant while they are away, then let them join | The `PlayerJoined` hook in `Main` |
 | The construct node gates building, the flight break node lets a flight break blocks, and the encounters and rivals nodes show their tabs | With each node off and then on: use a construct ability, fly fast into a wall with a flight that breaks blocks, open the hub | `Main`, which names the node each of these asks for, and `HytaleMovement` for the flight |
 | Each movement word in a pack condition matches what the player is doing | A pack with one reaction per word (sneaking, sprinting, swimming, flying, gliding, climbing, sliding, falling, sleeping, sitting, riding, rolling, airborne); do each | `HytaleFacts.moving`, which reads the game's movement states |
@@ -108,7 +110,7 @@ All of this is built and none of it has been seen in a game.
 | Roles that look like bosses or tamed animals are known once Hytale says all NPCs are loaded | Name a role with "boss" in its folder as a rival kind: one warning in the log at start | `HytaleRivals.risky`: go by the role's name only |
 | Hytale calls our `start()` after every mod's `setup()`, so the kinds of addons are known then | Start with a pack that uses a kind of an installed mod and one of a missing mod: the log names only the missing one | `Main.start`: check when the first world starts |
 
-## Needs a second player (28)
+## Needs a second player (46)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -159,7 +161,7 @@ All of this is built and none of it has been seen in a game.
 | A camp builds the Trork tent's own blocks on the ground | Watch a hut being built: it stands on the ground, neither sunk nor floating, turned blocks face right, beds, benches and crates are whole, no earth or rock is added | HytaleCamps.hut reads Trork_Tent_001 by PrefabStore: the anchor layer is the ground, filler cells are left out. 144 blocks in the 0.8.3 file |
 | Camp screens: the Home card and the rank field | Stand in a camp and open Home: the card names the camp, its members, store and huts; 20 blocks away it is gone. On All groups, type a rank on a member card and press Set rank | Camp state shows at once; the Home card is asked on a thread that can read the player's position |
 
-## Needs another mod or pack (13)
+## Needs another mod or pack (16)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
