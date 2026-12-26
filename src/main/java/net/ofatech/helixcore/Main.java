@@ -608,7 +608,9 @@ public final class Main extends JavaPlugin {
             powers.reapply(PlayerId.of(player));
             movement.thaw(PlayerId.of(player));
         });
-        frozen.read();
+        // Not read here, so that nothing in the list can stop the plugin from starting. Subscribed before the joins
+        // that apply traits, and it covers whoever was frozen before a restart.
+        controlCore.events().subscribe(PlayerJoined.class, joined -> frozen.read());
         // A freeze or unfreeze is recorded as a player change, whoever made it.
         controlCore.events().subscribe(ChangeRecorded.class, recorded -> {
             if (recorded.change().kind() == ChangeRecord.Kind.PLAYER) {
