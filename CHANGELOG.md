@@ -123,7 +123,7 @@
 
 - A frozen player is no longer moved by HelixCore: their own pull, rope, thrust, travel and instance moves do
   nothing (a travel fee or instance price is kept), and other players' pushes and telekinesis leave them alone.
-  Traits and flight no longer undo a freeze.
+  Traits and flight no longer undo a freeze. A refused move now says `You are frozen and can't move.`
 - A paid move to an instance, or back, that does not happen now gives the price back.
 - A data pack that names a cinematic shot other than `orbit`, `front` or `above` is now refused when it loads,
   instead of failing when the ability is used.

@@ -311,7 +311,7 @@ public final class ActionService implements ActionsApi {
                     if (started) {
                         bought.did();
                     } else {
-                        bought.didNot(NOT_STARTED);
+                        bought.didNot(world.holds(player) ? null : NOT_STARTED);
                     }
                 });
             }

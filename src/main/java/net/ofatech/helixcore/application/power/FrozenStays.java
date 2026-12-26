@@ -1,13 +1,21 @@
 package net.ofatech.helixcore.application.power;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.helixcore.api.MovementApi;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
 import net.ofatech.helixcore.domain.ports.Places;
 import net.ofatech.helixcore.domain.ports.Traveller;
@@ -21,8 +29,39 @@ public final class FrozenStays {
 
     private final Predicate<UUID> frozen;
 
-    public FrozenStays(Predicate<UUID> frozen) {
+    public static final Error FROZEN =
+            Error.conflict("Frozen", Text.key("helixcore.refusal.frozen", "You are frozen and can't move."));
+
+    // A held key asks again and again.
+    private static final Duration QUIET = Duration.ofSeconds(3);
+
+    private final Consumer<PlayerId> tell;
+    private final Clock clock;
+    private final Map<UUID, Instant> told = new ConcurrentHashMap<>();
+
+    public FrozenStays(Predicate<UUID> frozen, Consumer<PlayerId> tell, Clock clock) {
         this.frozen = frozen;
+        this.tell = tell;
+        this.clock = clock;
+    }
+
+    /** Whether the player has not just been told; counts as telling them. */
+    public boolean newsTo(PlayerId player) {
+        Instant now = clock.instant();
+        boolean[] news = {false};
+        told.compute(player.value(), (id, last) -> {
+            news[0] = last == null || !now.isBefore(last.plus(QUIET));
+            return news[0] ? now : last;
+        });
+        return news[0];
+    }
+
+    private boolean refused(PlayerId player) {
+        boolean stays = stays(player);
+        if (stays && newsTo(player)) {
+            tell.accept(player);
+        }
+        return stays;
     }
 
     private boolean stays(PlayerId player) {
@@ -33,12 +72,12 @@ public final class FrozenStays {
         return new MovementApi() {
             @Override
             public boolean pull(PlayerId player, double range, double speed) {
-                return !stays(player) && moves.pull(player, range, speed);
+                return !refused(player) && moves.pull(player, range, speed);
             }
 
             @Override
             public boolean swing(PlayerId player, double range) {
-                return !stays(player) && moves.swing(player, range);
+                return !refused(player) && moves.swing(player, range);
             }
 
             @Override
@@ -75,7 +114,17 @@ public final class FrozenStays {
 
     /** A journey that is not begun is one whose fee is given back. */
     public Traveller traveller(Traveller journeys) {
-        return (player, to) -> !stays(player) && journeys.send(player, to);
+        return new Traveller() {
+            @Override
+            public boolean send(PlayerId player, Waypoint to) {
+                return !stays(player) && journeys.send(player, to);
+            }
+
+            @Override
+            public Optional<Error> held(PlayerId player) {
+                return stays(player) ? Optional.of(FROZEN) : journeys.held(player);
+            }
+        };
     }
 
     public ActionWorld actions(ActionWorld world) {
@@ -85,14 +134,19 @@ public final class FrozenStays {
                 boolean moving = action instanceof Action.Launch
                         || action instanceof Action.EnterInstance
                         || action instanceof Action.LeaveInstance;
-                if (!moving || !stays(player)) {
+                if (!moving || !refused(player)) {
                     world.run(player, action);
                 }
             }
 
             @Override
+            public boolean holds(PlayerId player) {
+                return stays(player);
+            }
+
+            @Override
             public void instance(PlayerId player, Action action, Consumer<Boolean> done) {
-                if (stays(player)) {
+                if (refused(player)) {
                     done.accept(false);
                 } else {
                     world.instance(player, action, done);

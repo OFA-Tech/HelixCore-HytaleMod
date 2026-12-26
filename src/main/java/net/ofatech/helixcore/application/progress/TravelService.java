@@ -156,6 +156,10 @@ public final class TravelService implements TravelApi {
                     Text.key("helixcore.refusal.travel_not_found", "You have not found {name} yet.")
                             .with("name", waypoint.name())));
         }
+        var held = traveller.held(player);
+        if (held.isPresent()) {
+            return Result.failure(held.get());
+        }
         Cost fee = waypoint.fee().orElse(null);
         if (fee != null && !energy.spend(player, fee.resource(), fee.amount())) {
             return Result.failure(Error.conflict(

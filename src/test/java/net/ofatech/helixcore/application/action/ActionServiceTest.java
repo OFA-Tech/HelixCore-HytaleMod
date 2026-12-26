@@ -272,6 +272,11 @@ class ActionServiceTest {
                             java.util.function.Consumer<Boolean> done) {
                         started.add(done);
                     }
+
+                    @Override
+                    public boolean holds(net.ofatech.controlcore.domain.model.PlayerId player) {
+                        return held;
+                    }
                 },
                 (PowersApi) Proxy.newProxyInstance(
                         getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> 0.0),
@@ -394,6 +399,19 @@ class ActionServiceTest {
             assertThat(stood[0]).isZero();
             assertThat(told.subList(before, told.size())).containsExactly("Instance.NotStarted given back");
         }
+    }
+
+    private boolean held;
+
+    @Test
+    void aHeldPlayersPriceComesBackWithoutSayingThatThePlaceDidNotOpen() {
+        held = true;
+        ActionService service = paying(NO, null);
+
+        bought(service, new Action.EnterInstance("demo:realm"));
+        answer(false);
+
+        assertThat(told).containsExactly("- given back");
     }
 
     @Test

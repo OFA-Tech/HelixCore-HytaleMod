@@ -104,6 +104,7 @@ refusal.summon_nothing = There is nothing here to capture.
 refusal.summon_nothing_out = You have no summon out.
 refusal.paid_back = What you paid was given back.
 refusal.paid_kept = You got part of what you paid for, so the price stays.
+refusal.frozen = You are frozen and can't move.
 refusal.instance_not_started = That place did not open.
 refusal.summon_unknown = There is no summon {id}.
 refusal.wars_unread = A saved war cannot be read; an admin must repair it first.

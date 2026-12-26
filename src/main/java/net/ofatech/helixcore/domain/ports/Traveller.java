@@ -11,4 +11,9 @@ public interface Traveller {
      *     have
      */
     boolean send(PlayerId player, Waypoint to);
+
+    /** Why this player may not set out at all, asked before anything is paid. */
+    default java.util.Optional<net.ofatech.controlcore.domain.result.Error> held(PlayerId player) {
+        return java.util.Optional.empty();
+    }
 }

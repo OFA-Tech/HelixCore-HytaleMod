@@ -31,6 +31,7 @@ application/need/AgingService.java 4
 application/need/NeedService.java 7
 application/power/EnergyService.java 1
 application/power/FormService.java 2
+application/power/FrozenStays.java 1
 application/power/HitTraits.java 1
 application/power/MeterService.java 2
 application/power/PowerService.java 7

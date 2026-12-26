@@ -14,6 +14,11 @@ public interface ActionWorld {
      */
     void run(PlayerId player, Action action);
 
+    /** Whether the player is kept where they are, so a move that did not happen needs no other reason. */
+    default boolean holds(PlayerId player) {
+        return false;
+    }
+
     /**
      * Carries out an {@code EnterInstance} or {@code LeaveInstance}.
      *

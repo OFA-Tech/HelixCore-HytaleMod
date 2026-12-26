@@ -2,24 +2,52 @@ package net.ofatech.helixcore.application.power;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.progress.TravelService;
+import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.ActionWorld;
+import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.Places;
+import net.ofatech.helixcore.domain.ports.StateStore;
 import org.junit.jupiter.api.Test;
 
 class FrozenStaysTest {
 
     private final PlayerId ana = PlayerId.of(UUID.randomUUID());
     private final PlayerId bo = PlayerId.of(UUID.randomUUID());
-    private final FrozenStays stays = new FrozenStays(ana.value()::equals);
     private final List<String> done = new ArrayList<>();
+    private final List<String> told = new ArrayList<>();
+    private Instant now = Instant.EPOCH;
+    private final FrozenStays stays =
+            new FrozenStays(ana.value()::equals, player -> told.add(name(player)), new Clock() {
+                @Override
+                public ZoneId getZone() {
+                    return ZoneOffset.UTC;
+                }
+
+                @Override
+                public Clock withZone(ZoneId zone) {
+                    return this;
+                }
+
+                @Override
+                public Instant instant() {
+                    return now;
+                }
+            });
 
     private final MovementApi moves = new MovementApi() {
         public boolean pull(PlayerId player, double range, double speed) {
@@ -121,6 +149,72 @@ class FrozenStaysTest {
         stays.actions(world).instance(bo, new Action.LeaveInstance(), answers::add);
         assertThat(done).containsExactly("LeaveInstance bo");
         assertThat(answers).containsExactly(false, false, true);
+    }
+
+    @Test
+    void aRefusedMoveIsSaidToTheFrozenPlayerButNotForEveryRepeat() {
+        MovementApi still = stays.movement(moves);
+
+        still.pull(bo, 10, 1);
+        assertThat(told).isEmpty();
+        still.pull(ana, 10, 1);
+        still.swing(ana, 10);
+        stays.actions(world).run(ana, new Action.Launch(1, 1));
+        assertThat(told).containsExactly("ana");
+
+        now = now.plusSeconds(3);
+        stays.actions(world).run(ana, new Action.Launch(1, 1));
+        now = now.plusSeconds(3);
+        stays.actions(world).instance(ana, new Action.LeaveInstance(), went -> {});
+        now = now.plusSeconds(3);
+        still.swing(ana, 10);
+        now = now.plusSeconds(3);
+        still.pull(ana, 10, 1);
+        assertThat(told).containsExactly("ana", "ana", "ana", "ana", "ana");
+    }
+
+    @Test
+    void aFrozenTravellerPaysNothingAndIsToldWhy() {
+        List<Double> spent = new ArrayList<>();
+        TravelService travel = new TravelService(
+                TestTables.fresh(),
+                new StateStore<>() {
+                    @Override
+                    public Waypoint.State load(PlayerId player) {
+                        return Waypoint.State.EMPTY;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, Waypoint.State state) {}
+                },
+                stays.traveller((player, to) -> done.add("sent")),
+                new Energy() {
+                    @Override
+                    public double available(PlayerId player, String resource) {
+                        return 100;
+                    }
+
+                    @Override
+                    public boolean spend(PlayerId player, String resource, double amount) {
+                        return spent.add(amount);
+                    }
+                },
+                (player, signal) -> {},
+                (player, title, body) -> {});
+        travel.register(new Waypoint("town", "Town", "", 0, 0, 0, Optional.of(new Cost("mana", 5)), true));
+
+        var went = travel.travel(ana, "town");
+
+        assertThat(went.isSuccess()).isFalse();
+        assertThat(went.error().code()).isEqualTo("Frozen");
+        assertThat(spent).isEmpty();
+        assertThat(done).isEmpty();
+    }
+
+    @Test
+    void theWorldSaysWhoItHolds() {
+        assertThat(stays.actions(world).holds(ana)).isTrue();
+        assertThat(stays.actions(world).holds(bo)).isFalse();
     }
 
     @Test

@@ -921,7 +921,13 @@ public final class Main extends JavaPlugin {
                 },
                 errors);
         getEntityStoreRegistry().registerSystem(kills);
-        var stays = new net.ofatech.helixcore.application.power.FrozenStays(frozen::holds);
+        var stays = new net.ofatech.helixcore.application.power.FrozenStays(
+                frozen::holds,
+                player -> HytalePlayers.say(
+                        player,
+                        HytalePlayers.words(
+                                player, net.ofatech.helixcore.application.power.FrozenStays.FROZEN.message())),
+                clock);
         actionWorld.frozen(frozen::holds);
         ActionService actions = new ActionService(
                 stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
@@ -2883,7 +2889,9 @@ public final class Main extends JavaPlugin {
                 travel.discover(player, discover.waypointId());
             } else if (action instanceof Action.Travel journey) {
                 var went = travel.travel(player, journey.waypointId());
-                if (!went.isSuccess()) {
+                if (!went.isSuccess()
+                        && (!net.ofatech.helixcore.application.power.FrozenStays.FROZEN.equals(went.error())
+                                || stays.newsTo(player))) {
                     controlCore
                             .notifications()
                             .toast(player, "Travel", Refusals.said(player, went.error()), ToastLevel.WARNING, 3);
