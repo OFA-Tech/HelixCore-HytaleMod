@@ -141,7 +141,8 @@ public final class Founding {
         if (claimed.isEmpty()) {
             return;
         }
-        Optional<List<UUID>> room = claimed.get() ? Optional.empty() : settlers.reserve(now.members());
+        Optional<List<UUID>> room =
+                claimed.get() ? Optional.empty() : settlers.reserve(Math.min(now.members(), now.memberLimit()));
         if (room.isEmpty()) {
             decide(key);
             return;

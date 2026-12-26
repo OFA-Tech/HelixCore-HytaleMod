@@ -5,13 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.TribeGround;
 import org.junit.jupiter.api.Test;
 
 class CampLifeTest {
@@ -40,7 +43,25 @@ class CampLifeTest {
     }
 
     private final Saved store = new Saved();
-    private final CampLife life = new CampLife(store, Ranks.standard(), new Lumber(store, null));
+    private final CampLife life = new CampLife(
+            store, Ranks.standard(), new Lumber(store, new NoGround(), TribeRules::standard), TribeRules::standard);
+
+    private static final class NoGround implements TribeGround {
+        @Override
+        public Cut cut(BlockSpot at, String block) {
+            return new Cut.Wait();
+        }
+
+        @Override
+        public Optional<String> block(BlockSpot at) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Put put(BlockSpot at, String block, int rotation) {
+            return Put.WAIT;
+        }
+    }
 
     private static Member member(int id, String rank, double merit) {
         return new Member(new UUID(0, id), rank, Duration.ZERO, Duration.ZERO, merit);
@@ -183,11 +204,49 @@ class CampLifeTest {
         Camp camp = camp(member(1, "warrior", 0));
         UUID id = new UUID(0, 1);
 
-        assertThat(merit(life.defended(camp, id, true, false))).isEqualTo(1);
-        assertThat(merit(life.defended(camp, id, true, true))).as("a player's").isZero();
-        assertThat(merit(life.defended(camp, id, false, false)))
+        UUID wolf = new UUID(2, 1);
+
+        assertThat(merit(life.defended(camp, id, wolf, true, true)))
+                .as("a player's")
+                .isZero();
+        assertThat(merit(life.defended(camp, id, wolf, false, false)))
                 .as("not attacking")
                 .isZero();
+        assertThat(merit(life.defended(camp, id, wolf, true, false))).isEqualTo(1);
+    }
+
+    @Test
+    void eachMemberEarnsOnceForEachAttackingCreature() {
+        Camp camp = camp(member(1, "warrior", 0), member(2, "warrior", 0));
+        UUID first = new UUID(0, 1);
+        UUID second = new UUID(0, 2);
+        UUID wolf = new UUID(2, 1);
+
+        for (int hit = 0; hit < 5; hit++) {
+            camp = life.defended(camp, first, wolf, true, false);
+        }
+        assertThat(merit(camp)).isEqualTo(1);
+        camp = life.defended(camp, first, new UUID(2, 2), true, false);
+        assertThat(merit(camp)).isEqualTo(2);
+        camp = life.defended(camp, second, wolf, true, false);
+        assertThat(camp.members()).extracting(Member::merit).containsExactly(2.0, 1.0);
+    }
+
+    @Test
+    void theMemoryOfWhoHitWhatIsBounded() {
+        Camp camp = camp(member(1, "warrior", 0));
+        UUID id = new UUID(0, 1);
+
+        for (int creature = 0; creature <= 1000; creature++) {
+            camp = life.defended(camp, id, new UUID(2, creature), true, false);
+        }
+
+        assertThat(merit(life.defended(camp, id, new UUID(2, 1000), true, false)))
+                .as("remembered")
+                .isEqualTo(1001);
+        assertThat(merit(life.defended(camp, id, new UUID(2, 0), true, false)))
+                .as("the oldest is forgotten")
+                .isEqualTo(1002);
     }
 
     @Test

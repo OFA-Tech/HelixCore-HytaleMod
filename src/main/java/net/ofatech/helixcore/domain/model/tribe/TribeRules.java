@@ -3,14 +3,31 @@ package net.ofatech.helixcore.domain.model.tribe;
 import java.util.Set;
 
 /**
- * The settings for tribes.
+ * The settings for tribes. A lower limit stops new things and removes nothing.
  *
+ * @param progress false stops every camp; a camp stopped on its own stays stopped either way
  * @param apart least distance between camps, and the width of a cell
  * @param spawnGap least distance from a world's spawn point
  * @param members how many a camp starts with
+ * @param trees how many a cell needs for a camp
+ * @param radius how far a camp looks for trees
+ * @param banked fellings of work time an unloaded camp can save up
+ * @param replaceHours running hours between replacements of a lost hut
  */
 public record TribeRules(
-        boolean newCamps, Set<String> worlds, int campLimit, int apart, int spawnGap, int members, int trees) {
+        boolean progress,
+        boolean newCamps,
+        Set<String> worlds,
+        int campLimit,
+        int apart,
+        int spawnGap,
+        int members,
+        int memberLimit,
+        int hutLimit,
+        int trees,
+        int radius,
+        int banked,
+        int replaceHours) {
 
     public static final int CLAIM_MARGIN = 32;
 
@@ -19,7 +36,12 @@ public record TribeRules(
     }
 
     public static TribeRules standard() {
-        return new TribeRules(true, Set.of("default"), 30, 200, 64, 4, 3);
+        return new TribeRules(true, true, Set.of("default"), 30, 200, 64, 4, 8, 2, 3, 48, 5, 6);
+    }
+
+    /** Whether this camp may go on: gather, build and rise. */
+    public boolean runs(Camp camp) {
+        return progress && camp.state() == Camp.State.RUNNING;
     }
 
     /** Instances are refused whatever the list says. */
@@ -27,19 +49,139 @@ public record TribeRules(
         return worlds.contains(world) && !world.startsWith("instance-");
     }
 
+    public TribeRules withProgress(boolean next) {
+        return new TribeRules(
+                next,
+                newCamps,
+                worlds,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours);
+    }
+
     public TribeRules withNewCamps(boolean next) {
-        return new TribeRules(next, worlds, campLimit, apart, spawnGap, members, trees);
+        return new TribeRules(
+                progress,
+                next,
+                worlds,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours);
     }
 
     public TribeRules withWorlds(Set<String> next) {
-        return new TribeRules(newCamps, next, campLimit, apart, spawnGap, members, trees);
+        return new TribeRules(
+                progress,
+                newCamps,
+                next,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours);
     }
 
     public TribeRules withCampLimit(int next) {
-        return new TribeRules(newCamps, worlds, next, apart, spawnGap, members, trees);
+        return new TribeRules(
+                progress,
+                newCamps,
+                worlds,
+                next,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours);
     }
 
     public TribeRules withSpawnGap(int next) {
-        return new TribeRules(newCamps, worlds, campLimit, apart, next, members, trees);
+        return new TribeRules(
+                progress,
+                newCamps,
+                worlds,
+                campLimit,
+                apart,
+                next,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours);
+    }
+
+    public TribeRules withMemberLimit(int next) {
+        return new TribeRules(
+                progress,
+                newCamps,
+                worlds,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                next,
+                hutLimit,
+                trees,
+                radius,
+                banked,
+                replaceHours);
+    }
+
+    public TribeRules withHutLimit(int next) {
+        return new TribeRules(
+                progress,
+                newCamps,
+                worlds,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                next,
+                trees,
+                radius,
+                banked,
+                replaceHours);
+    }
+
+    public TribeRules withBanked(int next) {
+        return new TribeRules(
+                progress,
+                newCamps,
+                worlds,
+                campLimit,
+                apart,
+                spawnGap,
+                members,
+                memberLimit,
+                hutLimit,
+                trees,
+                radius,
+                next,
+                replaceHours);
     }
 }

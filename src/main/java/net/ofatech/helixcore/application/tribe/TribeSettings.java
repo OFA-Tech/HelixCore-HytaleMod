@@ -1,0 +1,140 @@
+package net.ofatech.helixcore.application.tribe;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.function.Supplier;
+import net.ofatech.controlcore.api.Setting;
+import net.ofatech.controlcore.api.SettingsApi;
+import net.ofatech.controlcore.domain.model.settings.SettingDefinition;
+import net.ofatech.controlcore.domain.model.settings.SettingType;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
+
+/** The settings for tribes as ControlCore server settings. */
+public final class TribeSettings implements Supplier<TribeRules> {
+
+    private static final TribeRules DEFAULT = TribeRules.standard();
+
+    private final Setting<Boolean> progress;
+    private final Setting<Boolean> newCamps;
+    private final Setting<List<String>> worlds;
+    private final Setting<Integer> campLimit;
+    private final Setting<Integer> memberLimit;
+    private final Setting<Integer> hutLimit;
+    private final Setting<Integer> apart;
+    private final Setting<Integer> spawnGap;
+    private final Setting<Integer> radius;
+    private final Setting<Integer> banked;
+    private final Setting<Integer> replaceHours;
+
+    public TribeSettings(SettingsApi settings) {
+        progress = register(
+                settings,
+                "tribes-progress",
+                SettingType.bool(),
+                DEFAULT.progress(),
+                Text.key("helixcore.tribe.settings.progress", "Tribes make progress"),
+                Text.key(
+                        "helixcore.tribe.settings.progress.about",
+                        "Off stops gathering, building and promotions. Trees already started are finished."));
+        newCamps = register(
+                settings,
+                "tribes-new-camps",
+                SettingType.bool(),
+                DEFAULT.newCamps(),
+                Text.key("helixcore.tribe.settings.new_camps", "New camps in new land"),
+                Text.key("helixcore.tribe.settings.new_camps.about", "Camps appear in land generated from now on."));
+        worlds = register(
+                settings,
+                "tribes-worlds",
+                SettingType.textList(20, 100),
+                List.copyOf(DEFAULT.worlds()),
+                Text.key("helixcore.tribe.settings.worlds", "Worlds with tribes"),
+                Text.key("helixcore.tribe.settings.worlds.about", "Instances never get camps."));
+        campLimit = register(
+                settings,
+                "tribes-camp-limit",
+                SettingType.integer(0, 1000),
+                DEFAULT.campLimit(),
+                Text.key("helixcore.tribe.settings.camps", "Camps on the server"),
+                Text.key("helixcore.tribe.settings.camps.about", "A lower number removes no camp."));
+        memberLimit = register(
+                settings,
+                "tribes-members",
+                SettingType.integer(1, 32),
+                DEFAULT.memberLimit(),
+                Text.key("helixcore.tribe.settings.members", "Members per camp"),
+                Text.key("helixcore.tribe.settings.members.about", "A lower number removes nobody."));
+        hutLimit = register(
+                settings,
+                "tribes-huts",
+                SettingType.integer(0, 2),
+                DEFAULT.hutLimit(),
+                Text.key("helixcore.tribe.settings.huts", "Huts per camp"),
+                Text.key("helixcore.tribe.settings.huts.about", "A lower number removes no hut."));
+        apart = register(
+                settings,
+                "tribes-camp-distance",
+                SettingType.integer(64, 10_000),
+                DEFAULT.apart(),
+                Text.key("helixcore.tribe.settings.distance", "Least distance between camps"),
+                Text.key("helixcore.tribe.settings.distance.about", "In blocks. It only counts for new camps."));
+        spawnGap = register(
+                settings,
+                "tribes-spawn-distance",
+                SettingType.integer(0, 10_000),
+                DEFAULT.spawnGap(),
+                Text.key("helixcore.tribe.settings.spawn", "Least distance from the spawn point"),
+                Text.key("helixcore.tribe.settings.spawn.about", "In blocks. It only counts for new camps."));
+        radius = register(
+                settings,
+                "tribes-tree-radius",
+                SettingType.integer(16, 96),
+                DEFAULT.radius(),
+                Text.key("helixcore.tribe.settings.radius", "Tree search radius"),
+                Text.key("helixcore.tribe.settings.radius.about", "How many blocks from its centre a camp cuts."));
+        banked = register(
+                settings,
+                "tribes-banked-fellings",
+                SettingType.integer(0, 100),
+                DEFAULT.banked(),
+                Text.key("helixcore.tribe.settings.banked", "Trees saved up while away"),
+                Text.key(
+                        "helixcore.tribe.settings.banked.about",
+                        "How many trees' worth of work a camp saves up while its land is not loaded."));
+        replaceHours = register(
+                settings,
+                "tribes-hut-hours",
+                SettingType.integer(0, 1000),
+                DEFAULT.replaceHours(),
+                Text.key("helixcore.tribe.settings.hut_hours", "Hours before a lost hut is replaced"),
+                Text.key("helixcore.tribe.settings.hut_hours.about", "Hours the camp has been running."));
+    }
+
+    private static <T> Setting<T> register(
+            SettingsApi settings, String key, SettingType<T> type, T byDefault, Text name, Text about) {
+        return settings.register(SettingDefinition.server("helixcore", key, type, byDefault)
+                        .named(name)
+                        .describedAs(about)
+                        .inCategory("Tribes"))
+                .value();
+    }
+
+    @Override
+    public TribeRules get() {
+        return new TribeRules(
+                progress.get(),
+                newCamps.get(),
+                new LinkedHashSet<>(worlds.get()),
+                campLimit.get(),
+                apart.get(),
+                spawnGap.get(),
+                DEFAULT.members(),
+                memberLimit.get(),
+                hutLimit.get(),
+                DEFAULT.trees(),
+                radius.get(),
+                banked.get(),
+                replaceHours.get());
+    }
+}

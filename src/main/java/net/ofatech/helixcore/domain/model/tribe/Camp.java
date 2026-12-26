@@ -200,7 +200,7 @@ public record Camp(
 
     /** Whether nothing is left to do for a camp being removed. */
     public boolean gone() {
-        return state == State.REMOVING && debts.isEmpty() && cleared.isEmpty();
+        return state == State.REMOVING && debts.isEmpty() && recent.isEmpty() && cleared.isEmpty();
     }
 
     /** After a restart, everything that is owed or was lately closed is checked against the world again. */

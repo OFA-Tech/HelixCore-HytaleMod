@@ -69,13 +69,13 @@ public record Ranks(List<TribeRank> ranks) {
                         0)));
     }
 
-    /** The hourly round: who is below its rank's need falls, then free places go to the most deserving. */
+    /** The hourly round: who is under half its rank's need falls, then free places go to the most deserving. */
     public List<Member> review(List<Member> members) {
         Map<UUID, Member> now = byId(members);
         Set<UUID> moved = new HashSet<>();
         for (Member member : members) {
             int at = at(member);
-            if (at == ranks.size() - 1 || member.merit() >= ranks.get(at).merit()) {
+            if (at == ranks.size() - 1 || member.merit() >= ranks.get(at).merit() / 2.0) {
                 continue;
             }
             int to = at - 1;
@@ -143,7 +143,7 @@ public record Ranks(List<TribeRank> ranks) {
     }
 
     /**
-     * An admin's choice. The member gets twice the merit the rank needs, so that the next round does not undo it. A new
+     * An admin's choice. The member gets twice the merit the rank needs, so that it lasts while merit fades. A new
      * chief sends the old one one rank down.
      */
     public List<Member> set(List<Member> members, UUID id, String rank) {

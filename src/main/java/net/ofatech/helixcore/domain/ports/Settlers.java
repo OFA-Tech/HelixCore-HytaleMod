@@ -15,4 +15,10 @@ public interface Settlers {
     boolean settle(List<UUID> ids, Camp camp);
 
     void release(List<UUID> ids);
+
+    /**
+     * Deletes the records and memories and removes the bodies without death or drops, one in unloaded land when it
+     * loads. False if it could not be saved.
+     */
+    boolean delete(List<UUID> ids);
 }

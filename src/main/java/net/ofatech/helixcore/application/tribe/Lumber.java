@@ -5,11 +5,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 
@@ -22,14 +24,20 @@ public final class Lumber {
     private final CampStore camps;
     private final TribeGround ground;
 
-    public Lumber(CampStore camps, TribeGround ground) {
+    private final Supplier<TribeRules> rules;
+
+    public Lumber(CampStore camps, TribeGround ground, Supplier<TribeRules> rules) {
         this.camps = camps;
         this.ground = ground;
+        this.rules = rules;
     }
 
     /** Starts on a tree the tree rules passed. Empty if the camp may not, or the debt could not be saved. */
     public Optional<Camp> fell(Camp camp, BlockSpot base, String sapling, List<Felling.Cell> cells, boolean forHut) {
-        if (camp.state() != Camp.State.RUNNING || !camp.debts().isEmpty() || camp.storeFull()) {
+        if (!rules.get().runs(camp)
+                || ground.claimsUnreadable()
+                || !camp.debts().isEmpty()
+                || camp.storeFull()) {
             return Optional.empty();
         }
         Camp next = camp.owing(List.of(new Felling(base, sapling, cells, Duration.ZERO, false, forHut)), camp.recent());
@@ -42,7 +50,7 @@ public final class Lumber {
      * @param blocks how many blocks it may cut
      */
     public Camp work(Camp camp, int blocks) {
-        if (camp.debts().isEmpty()) {
+        if (camp.debts().isEmpty() || ground.claimsUnreadable()) {
             return camp;
         }
         Felling felling = camp.debts().getFirst();
@@ -94,9 +102,7 @@ public final class Lumber {
             cells.set(i, new Felling.Cell(cell.at(), cell.block(), got, true));
         }
         if (felling.sapling() != null) {
-            if (felling.forHut()
-                    && camp.state() == Camp.State.RUNNING
-                    && camp.building().isPresent()) {
+            if (felling.forHut() && rules.get().runs(camp) && camp.building().isPresent()) {
                 // The hut pays for this tree; the sapling goes back only if the hut is not built.
                 List<Plant> cleared = new ArrayList<>(camp.cleared());
                 Plant owed = new Plant(felling.base(), felling.sapling());

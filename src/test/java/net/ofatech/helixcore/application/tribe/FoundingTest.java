@@ -123,6 +123,11 @@ class FoundingTest {
             reserved.removeAll(ids);
             room += ids.size();
         }
+
+        @Override
+        public boolean delete(List<UUID> ids) {
+            return true;
+        }
     };
 
     private Founding founding() {

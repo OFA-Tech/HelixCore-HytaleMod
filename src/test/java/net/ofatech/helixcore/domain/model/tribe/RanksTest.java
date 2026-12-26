@@ -48,9 +48,9 @@ class RanksTest {
     }
 
     @Test
-    void aMemberBelowItsNeedFallsOneRankAndTheChiefNever() {
+    void aMemberUnderHalfItsNeedFallsOneRankAndTheChiefNever() {
         var members =
-                List.of(member(1, "chief", 1, 1, 0), member(2, "elder", 1, 90, 20), member(3, "warrior", 1, 1, 9));
+                List.of(member(1, "chief", 1, 1, 0), member(2, "elder", 1, 90, 20), member(3, "warrior", 1, 1, 4.9));
 
         assertThat(held(ranks.review(members))).containsExactly("chief", "warrior", "worker");
     }
@@ -62,6 +62,20 @@ class RanksTest {
         var members = List.of(member(1, "chief", 1, 1, 0));
 
         assertThat(held(new Ranks(List.of(open, chief)).review(members))).containsExactly("chief");
+    }
+
+    @Test
+    void somebodyWhoJustRoseStaysThroughQuietRoundsAndFallsOnlyUnderHalf() {
+        var members = ranks.review(List.of(member(1, "chief", 1, 1, 0), member(2, "worker", 1, 1, 10.1)));
+        assertThat(held(members)).containsExactly("chief", "warrior");
+
+        for (int hour = 0; hour < 48; hour++) {
+            members = ranks.review(ranks.age(members, Duration.ofHours(1)));
+            assertThat(held(members)).as("hour %s", hour).containsExactly("chief", "warrior");
+        }
+
+        assertThat(held(ranks.review(List.of(member(3, "warrior", 1, 1, 5))))).containsExactly("warrior");
+        assertThat(held(ranks.review(List.of(member(3, "warrior", 1, 1, 4.9))))).containsExactly("worker");
     }
 
     @Test
@@ -111,6 +125,9 @@ class RanksTest {
         assertThat(held(after)).containsExactly("elder", "chief");
         assertThat(held(ranks.review(after))).containsExactly("elder", "chief");
         assertThat(held(ranks.review(ranks.age(after, Duration.ofHours(48))))).containsExactly("elder", "chief");
+
+        var raised = ranks.set(members, new UUID(0, 2), "elder");
+        assertThat(held(ranks.review(ranks.age(raised, Duration.ofHours(72))))).containsExactly("chief", "elder");
     }
 
     @Test

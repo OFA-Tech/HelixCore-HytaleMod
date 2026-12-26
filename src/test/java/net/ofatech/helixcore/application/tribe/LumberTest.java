@@ -12,6 +12,7 @@ import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 import org.junit.jupiter.api.Test;
@@ -84,7 +85,7 @@ class LumberTest {
 
     private final Saved saved = new Saved();
     private final World world = new World();
-    private final Lumber lumber = new Lumber(saved, world);
+    private final Lumber lumber = new Lumber(saved, world, TribeRules::standard);
 
     private static BlockSpot spot(int up) {
         return new BlockSpot("default", 0, 64 + up, 0);
@@ -165,7 +166,10 @@ class LumberTest {
         Camp camp = lumber.work(started(), 1).in(Camp.State.REMOVING);
 
         assertThat(camp.gone()).isFalse();
-        assertThat(finish(camp).gone()).isTrue();
+        camp = finish(camp);
+
+        assertThat(camp.gone()).as("the closed tree is still looked at").isFalse();
+        assertThat(camp.aged(Duration.ofHours(1)).gone()).isTrue();
     }
 
     @Test

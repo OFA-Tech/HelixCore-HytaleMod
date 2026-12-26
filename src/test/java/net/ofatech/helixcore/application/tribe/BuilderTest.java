@@ -16,6 +16,7 @@ import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 import org.junit.jupiter.api.Test;
@@ -87,7 +88,7 @@ class BuilderTest {
         }
     };
 
-    private final Builder builder = new Builder(store, ground);
+    private final Builder builder = new Builder(store, ground, TribeRules::standard);
 
     private static Camp camp(int wood) {
         return Camp.founded(UUID.randomUUID(), "trork", "trork", CENTRE).stored(Map.of(WOOD, wood));
@@ -257,7 +258,7 @@ class BuilderTest {
         for (BlockSpot base : List.of(under, beside)) {
             blocks.put(base, WOOD);
             Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
-            Lumber lumber = new Lumber(store, ground);
+            Lumber lumber = new Lumber(store, ground, TribeRules::standard);
             camp = lumber.fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
                     .orElseThrow();
             camp = lumber.work(camp, 16);
@@ -277,7 +278,7 @@ class BuilderTest {
         BlockSpot base = on(0, 0, 0, 0);
         blocks.put(base, WOOD);
         Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
-        Lumber lumber = new Lumber(store, ground);
+        Lumber lumber = new Lumber(store, ground, TribeRules::standard);
         camp = lumber.fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
                 .orElseThrow();
 
@@ -305,7 +306,7 @@ class BuilderTest {
 
         camp = planned(camp);
         assertThat(camp.lost()).isZero();
-        assertThat(camp.rest()).isEqualTo(Builder.REPLACED_EVERY);
+        assertThat(camp.rest()).isEqualTo(Duration.ofHours(6));
         camp = built(built(camp));
         blocks.clear();
         camp = builder.check(camp, HUT);
@@ -321,7 +322,7 @@ class BuilderTest {
         Camp camp = builder.plan(camp(3), HUT, Set.of(base)).orElseThrow();
 
         assertThat(builder.work(camp, HUT, Set.of(base), 16)).isEqualTo(camp);
-        camp = new Lumber(store, ground)
+        camp = new Lumber(store, ground, TribeRules::standard)
                 .fell(camp, base, SAPLING, List.of(Felling.Cell.of(base, WOOD)), true)
                 .orElseThrow();
         assertThat(builder.work(camp, HUT, Set.of(), 16)).as("an open felling").isEqualTo(camp);
@@ -367,7 +368,7 @@ class BuilderTest {
         blocks.clear();
 
         camp = planned(camp);
-        assertThat(camp.rest()).isEqualTo(Builder.REPLACED_EVERY);
+        assertThat(camp.rest()).isEqualTo(Duration.ofHours(6));
         camp = built(camp);
         blocks.put(on(0, 0, 1, 0), "Wood_Oak_Planks");
         camp = built(camp);

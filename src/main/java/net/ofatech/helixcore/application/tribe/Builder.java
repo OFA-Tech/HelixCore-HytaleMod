@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Plant;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 
@@ -20,7 +22,6 @@ import net.ofatech.helixcore.domain.ports.TribeGround;
  */
 public final class Builder {
 
-    public static final Duration REPLACED_EVERY = Duration.ofHours(6);
     private static final int TRUNKS_PER_BLOCK = 1;
     private static final String AIR = "Empty";
 
@@ -33,9 +34,12 @@ public final class Builder {
     private final CampStore camps;
     private final TribeGround ground;
 
-    public Builder(CampStore camps, TribeGround ground) {
+    private final Supplier<TribeRules> rules;
+
+    public Builder(CampStore camps, TribeGround ground, Supplier<TribeRules> rules) {
         this.camps = camps;
         this.ground = ground;
+        this.rules = rules;
     }
 
     /**
@@ -45,7 +49,9 @@ public final class Builder {
      */
     public Optional<Camp> plan(Camp camp, List<Piece> design, Set<BlockSpot> trees) {
         boolean replacing = camp.lost() > 0;
-        if (camp.state() != Camp.State.RUNNING
+        if (!rules.get().runs(camp)
+                || ground.claimsUnreadable()
+                || camp.huts().size() >= rules.get().hutLimit()
                 || design.isEmpty()
                 || camp.building().isPresent()
                 || (replacing && camp.rest().isPositive())) {
@@ -65,7 +71,10 @@ public final class Builder {
                     List<Hut> huts = new ArrayList<>(camp.huts());
                     huts.add(new Hut(plot, layers(design).size(), 0, 0));
                     Camp next = replacing
-                            ? camp.housed(huts, camp.lost() - 1, REPLACED_EVERY)
+                            ? camp.housed(
+                                    huts,
+                                    camp.lost() - 1,
+                                    Duration.ofHours(rules.get().replaceHours()))
                             : camp.housed(huts, 0, camp.rest());
                     return camps.save(next) ? Optional.of(next) : Optional.empty();
                 }
@@ -81,8 +90,11 @@ public final class Builder {
      * @param blocks how many blocks it may change
      */
     public Camp work(Camp camp, List<Piece> design, Set<BlockSpot> trees, int blocks) {
+        if (ground.claimsUnreadable()) {
+            return camp;
+        }
         Optional<Hut> building = camp.building();
-        if (camp.state() != Camp.State.RUNNING || building.isEmpty()) {
+        if (!rules.get().runs(camp) || building.isEmpty()) {
             return giveBack(camp);
         }
         if (!camp.debts().isEmpty()) {
@@ -183,7 +195,7 @@ public final class Builder {
 
     /** Drops huts that are mostly gone. A hut not wholly loaded is left alone. */
     public Camp check(Camp camp, List<Piece> design) {
-        if (camp.state() != Camp.State.RUNNING) {
+        if (!rules.get().runs(camp) || ground.claimsUnreadable()) {
             return camp;
         }
         List<Hut> kept = new ArrayList<>(camp.huts());
@@ -209,7 +221,10 @@ public final class Builder {
         return gone == 0 ? camp : camp.housed(kept, camp.lost() + gone, camp.rest());
     }
 
-    private Camp giveBack(Camp camp) {
+    Camp giveBack(Camp camp) {
+        if (ground.claimsUnreadable()) {
+            return camp;
+        }
         List<Plant> owed = new ArrayList<>(camp.cleared());
         owed.removeIf(plant -> ground.put(plant.at(), plant.block(), 0) != TribeGround.Put.WAIT);
         return owed.size() == camp.cleared().size() ? camp : camp.clearing(owed);

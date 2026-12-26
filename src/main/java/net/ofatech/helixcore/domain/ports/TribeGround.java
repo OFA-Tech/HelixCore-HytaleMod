@@ -33,6 +33,11 @@ public interface TribeGround {
         WAIT
     }
 
+    /** While claims cannot be read a camp starts nothing, pays nothing and puts nothing back. */
+    default boolean claimsUnreadable() {
+        return false;
+    }
+
     Cut cut(BlockSpot at, String block);
 
     /** The id of the block there, {@code Empty} for air; nothing when the land cannot be read. */
