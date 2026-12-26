@@ -46,7 +46,7 @@ class CampTreesTest {
                 return unloaded.contains(column(spot.x(), spot.z())) || unreadable.contains(spot) ? null : at(spot);
             },
             (name, x, z) -> unloaded.contains(column(x, z)) ? OptionalInt.empty() : OptionalInt.of(top(x, z)),
-            kind -> TreeKind.standard(),
+            kind -> kind.equals("trork") ? TreeKind.standard() : List.of(),
             spot -> {
                 asked++;
                 return !claimed.contains(spot);
@@ -307,5 +307,14 @@ class CampTreesTest {
             assertThat(TickBudget.LOOKS - left.looks).isGreaterThanOrEqualTo(reads - before - 1);
             budget.spent("default", TickBudget.User.TREES, left);
         }
+    }
+
+    @Test
+    void aCampCutsOnlyTheTreesOfItsOwnKind() {
+        oak(0, 10);
+        Camp other = Camp.founded(UUID.randomUUID(), "mymod:kobold", "trork", CENTRE);
+
+        assertThat(over(300, () -> trees.find(other))).isEmpty();
+        assertThat(over(300, () -> trees.find(camp))).isPresent();
     }
 }

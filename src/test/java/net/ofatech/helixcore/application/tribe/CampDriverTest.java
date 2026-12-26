@@ -1090,4 +1090,38 @@ class CampDriverTest {
         assertThat(tribes().start(camp.id())).isTrue();
         assertThat(tribes().stop(UUID.randomUUID())).isFalse();
     }
+
+    @Test
+    void aRankCommandOnADormantCampSaysItsModIsNotLoaded() {
+        files.put(camp.id(), kobold());
+
+        assertThat(commands().rank(ADMIN, camp.id(), SECOND, "worker")).isEqualTo("That camp's mod is not loaded.");
+        assertThat(tribes().rank(camp.id(), SECOND, "elder")).isFalse();
+        assertThat(saved()).isEqualTo(kobold());
+    }
+
+    @Test
+    void aModsKindNamesItsHeirByItsOwnRanks() {
+        kinds.register("mymod:kobold", kobolds(), List.of());
+        files.put(camp.id(), kobold());
+        died.add(CHIEF);
+        tick();
+
+        assertThat(saved().members()).extracting(Member::rank).containsExactly("boss");
+    }
+
+    @Test
+    void aModsKindCutsOnlyWithARankThatMay() {
+        TribeRank idler = new TribeRank("idler", Text.of("Idler"), 0, Set.of(), 0, Duration.ZERO, 0);
+        TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
+        kinds.register("mymod:kobold", new Ranks(List.of(idler, boss)), List.of());
+        files.put(camp.id(), kobold());
+        BlockSpot base = tree(5);
+        found.add(base);
+        for (int i = 0; i < 200; i++) {
+            tick();
+        }
+
+        assertThat(blocks).containsKey(base);
+    }
 }
