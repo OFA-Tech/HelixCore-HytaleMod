@@ -1,0 +1,98 @@
+package net.ofatech.helixcore.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.List;
+import net.ofatech.helixcore.api.HelixCoreApi;
+import net.ofatech.helixcore.api.TribesApi;
+import net.ofatech.helixcore.application.tribe.CampKinds;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
+import net.ofatech.helixcore.domain.model.tribe.TribeRank;
+import org.junit.jupiter.api.Test;
+
+/** Kinds of camp in a pack file. */
+class PackTribesTest {
+
+    private static final String KOBOLD = "mypack:kobold";
+    private static final String DIGGER = """
+            {"id": "digger", "name": "Digger", "rights": ["CUT", "build", "PLANT"]}""";
+    private static final String BOSS = """
+            {"id": "boss", "name": "Boss", "holders": 1, "rights": ["LEAD"], "merit": 20,
+             "servedHours": 48, "pace": 0.1}""";
+    private static final String OAK = """
+            {"sapling": "Plant_Sapling_Oak", "woods": ["Wood_Oak_Trunk"], "leaves": ["Plant_Leaves_Oak"]}""";
+
+    private final CampKinds kinds = new CampKinds();
+
+    private final HelixCoreApi api = (HelixCoreApi) Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] {HelixCoreApi.class},
+            (proxy, method, args) -> method.getName().equals("tribes") ? tribes() : null);
+    private final JsonPacks packs = new JsonPacks(api);
+
+    @SuppressWarnings("unchecked")
+    private TribesApi tribes() {
+        return (TribesApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {TribesApi.class},
+                (proxy, method, args) -> kinds.register((String) args[0], (Ranks) args[1], (List<TreeKind>) args[2]));
+    }
+
+    private static String kind(String id, String ranks) {
+        return "{\"id\": \"" + id + "\", \"ranks\": [" + ranks + "], \"trees\": [" + OAK + "]}";
+    }
+
+    private List<String> load(String... entries) {
+        return packs.load("a.json", "{\"tribes\": [" + String.join(",", entries) + "]}");
+    }
+
+    @Test
+    void aPackAddsAKindWithItsRanksAndTrees() {
+        assertThat(load(kind(KOBOLD, DIGGER + "," + BOSS))).isEmpty();
+
+        assertThat(kinds.has(KOBOLD)).isTrue();
+        TribeRank boss = kinds.ranks(KOBOLD).ranks().getLast();
+        assertThat(boss.id()).isEqualTo("boss");
+        assertThat(boss.holders()).isEqualTo(1);
+        assertThat(boss.merit()).isEqualTo(20);
+        assertThat(boss.served()).isEqualTo(Duration.ofHours(48));
+        assertThat(boss.pace()).isEqualTo(0.1);
+        assertThat(kinds.ranks(KOBOLD).ranks().getFirst().rights())
+                .containsExactlyInAnyOrder(TribeRank.Right.CUT, TribeRank.Right.BUILD, TribeRank.Right.PLANT);
+        assertThat(kinds.trees(KOBOLD)).singleElement().satisfies(tree -> {
+            assertThat(tree.sapling()).isEqualTo("Plant_Sapling_Oak");
+            assertThat(tree.woods()).containsExactly("Wood_Oak_Trunk");
+            assertThat(tree.leaves()).containsExactly("Plant_Leaves_Oak");
+        });
+    }
+
+    @Test
+    void aWrongEntryIsNamedByFileAndPlaceAndTheOthersStillLoad() {
+        List<String> problems = load(
+                kind("mypack:a", DIGGER.replace("\"PLANT\"", "\"FLY\"") + "," + BOSS),
+                kind("mypack:b", DIGGER),
+                kind("trork", DIGGER + "," + BOSS),
+                kind(KOBOLD, DIGGER + "," + BOSS));
+
+        assertThat(problems).hasSize(3);
+        assertThat(problems.get(0)).startsWith("a.json: tribes[0]: ").contains("FLY");
+        assertThat(problems.get(1)).startsWith("a.json: tribes[1]: ").contains("chief");
+        assertThat(problems.get(2)).startsWith("a.json: tribes[2]: ").contains("exists already");
+        assertThat(kinds.has(KOBOLD)).isTrue();
+        assertThat(kinds.has("mypack:a")).isFalse();
+    }
+
+    @Test
+    void loadingAPackAgainReplacesItsKindAndAWrongEntryLeavesTheOldOne() {
+        load(kind(KOBOLD, DIGGER + "," + BOSS));
+
+        assertThat(load(kind(KOBOLD, DIGGER + "," + BOSS.replace("20", "30")))).isEmpty();
+        assertThat(kinds.ranks(KOBOLD).ranks().getLast().merit()).isEqualTo(30);
+
+        assertThat(load(kind(KOBOLD, DIGGER))).hasSize(1);
+        assertThat(kinds.ranks(KOBOLD).ranks().getLast().merit()).isEqualTo(30);
+    }
+}

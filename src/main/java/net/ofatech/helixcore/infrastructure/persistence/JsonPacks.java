@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.BestiaryApi;
@@ -79,6 +80,9 @@ import net.ofatech.helixcore.domain.model.progress.SkillTree;
 import net.ofatech.helixcore.domain.model.progress.Standing;
 import net.ofatech.helixcore.domain.model.rival.RivalKind;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
+import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
@@ -237,6 +241,7 @@ public final class JsonPacks implements PacksApi {
             return List.of(name + ": not a JSON object (" + e.getMessage() + ")");
         }
         // Slots before items, energies and traits before what uses them; the rest is looked up by id when used.
+        each(pack, "tribes", name, problems, this::tribe);
         each(
                 pack,
                 "energies",
@@ -1577,6 +1582,49 @@ public final class JsonPacks implements PacksApi {
                 problems.add(name + ": " + key + "[" + index + "]: " + e.getMessage());
             }
         }
+    }
+
+    // The kinds of camp packs added, so that a pack loaded again replaces its own. Guarded by this.
+    private final Map<String, Subscription> campKinds = new HashMap<>();
+
+    private synchronized void tribe(JsonObject o) {
+        String id = text(o, "id");
+        List<TribeRank> ranks = new ArrayList<>();
+        for (JsonElement element : array(o, "ranks")) {
+            JsonObject rank = element.getAsJsonObject();
+            ranks.add(new TribeRank(
+                    text(rank, "id"),
+                    Text.of(text(rank, "name")),
+                    (int) number(rank, "holders", 0),
+                    rights(rank),
+                    (int) number(rank, "merit", 0),
+                    millis(number(rank, "servedHours", 0) * 3600),
+                    number(rank, "pace", 0)));
+        }
+        List<TreeKind> trees = new ArrayList<>();
+        for (JsonElement element : array(o, "trees")) {
+            JsonObject tree = element.getAsJsonObject();
+            trees.add(new TreeKind(
+                    text(tree, "sapling"), Set.copyOf(texts(tree, "woods")), Set.copyOf(texts(tree, "leaves"))));
+        }
+        Ranks checked = new Ranks(ranks);
+        Subscription before = campKinds.remove(id);
+        if (before != null) {
+            before.close();
+        }
+        campKinds.put(id, api.tribes().register(id, checked, trees));
+    }
+
+    private static Set<TribeRank.Right> rights(JsonObject rank) {
+        Set<TribeRank.Right> rights = new LinkedHashSet<>();
+        for (String right : texts(rank, "rights")) {
+            try {
+                rights.add(TribeRank.Right.valueOf(right.toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                throw new DomainException("unknown right \"" + right + "\"");
+            }
+        }
+        return rights;
     }
 
     private static Map<Group.Permission, String> permissions(JsonObject type) {

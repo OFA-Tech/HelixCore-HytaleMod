@@ -152,6 +152,30 @@ is an ordinary reaction or quest. Only a plain item is taken, never one that is 
 anything else in hand the NPC answers as it always does. An NPC with this prompt is never removed by the game's timed
 despawning, so do not use it on common wild animals. `role`, `hint` and `takes` are all needed.
 
+## Tribe camps
+
+`tribes` adds kinds of camp: their ranks, lowest first, and the trees they may cut with the sapling each is
+replanted with.
+
+```json
+{"tribes": [{
+  "id": "mypack:kobold",
+  "ranks": [
+    {"id": "digger", "name": "Digger", "rights": ["CUT", "BUILD", "PLANT"]},
+    {"id": "boss", "name": "Boss", "holders": 1, "rights": ["LEAD"], "merit": 20, "servedHours": 48, "pace": 0.1}
+  ],
+  "trees": [
+    {"sapling": "Plant_Sapling_Oak", "woods": ["Wood_Oak_Trunk"], "leaves": ["Plant_Leaves_Oak"]}
+  ]
+}]}
+```
+
+The first rank is where everyone starts, so it has no `holders`, `merit` or `servedHours`. The last is the one chief:
+`holders` 1 and the right `LEAD`. The rights are `LEAD`, `CUT`, `BUILD`, `PLANT` and `GUARD`. `merit` and
+`servedHours` are what it takes to rise to a rank, and `pace` is how much faster the camp works for each member
+holding it. New land only raises the game's Trork camps: a camp of a pack's kind is founded by a mod, through the API.
+Its members and huts look like a Trork camp's.
+
 ## Kinds from other mods
 
 A mod can add actions, needs, gives and conditions of its own. Their names always have the mod in front:
