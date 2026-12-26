@@ -15,6 +15,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.BestiaryApi;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
@@ -121,6 +122,39 @@ public final class BestiaryService implements BestiaryApi {
             }
         });
         return all;
+    }
+
+    /** The answer of hx-bestiary-grant. */
+    public String granted(PlayerId admin, PlayerId whose, String name, String entry, String state) {
+        var discovery = java.util.Arrays.stream(Discovery.values())
+                .filter(one -> one.name().equalsIgnoreCase(state))
+                .findFirst();
+        if (discovery.isEmpty()) {
+            return Refusals.said(admin, Text.key("helixcore.command.bestiary_state", "Say seen or defeated."));
+        }
+        var ids = entry.equals("all") ? entries().keySet() : java.util.Set.of(entry);
+        if (!entries().keySet().containsAll(ids)) {
+            return Refusals.said(
+                    admin,
+                    Text.key("helixcore.command.bestiary_entry", "There is no bestiary entry {entry}.")
+                            .with("entry", entry));
+        }
+        long changed =
+                ids.stream().filter(id -> mark(whose, id, discovery.get())).count();
+        return Refusals.said(
+                admin,
+                Text.key("helixcore.command.bestiary_granted", "Entries unlocked for {name}: {count}.")
+                        .with("name", name, "count", String.valueOf(changed)));
+    }
+
+    /** The answer of hx-bestiary-reset. "all" is what the player knows, also of mods that are not loaded. */
+    public String forgotten(PlayerId admin, PlayerId whose, String name, String entry) {
+        var ids = entry.equals("all") ? of(whose).keySet() : java.util.Set.of(entry);
+        long changed = ids.stream().filter(id -> reset(whose, id)).count();
+        return Refusals.said(
+                admin,
+                Text.key("helixcore.command.bestiary_reset", "Entries locked again for {name}: {count}.")
+                        .with("name", name, "count", String.valueOf(changed)));
     }
 
     @Override

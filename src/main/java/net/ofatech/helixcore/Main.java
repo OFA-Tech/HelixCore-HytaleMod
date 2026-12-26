@@ -2100,30 +2100,9 @@ public final class Main extends JavaPlugin {
                 java.util.List.of("player", "entry", "state"),
                 (admin, args) -> {
                     PlayerId whose = byNameOrId(args.get(0));
-                    if (whose == null) {
-                        return nobody(admin, args.get(0));
-                    }
-                    var discovery = java.util.Arrays.stream(net.ofatech.helixcore.api.BestiaryApi.Discovery.values())
-                            .filter(one -> one.name().equalsIgnoreCase(args.get(2)))
-                            .findFirst();
-                    if (discovery.isEmpty()) {
-                        return Refusals.said(
-                                admin, Text.key("helixcore.command.bestiary_state", "Say seen or defeated."));
-                    }
-                    var ids = args.get(1).equals("all") ? bestiary.entries().keySet() : java.util.Set.of(args.get(1));
-                    if (!bestiary.entries().keySet().containsAll(ids)) {
-                        return Refusals.said(
-                                admin,
-                                Text.key("helixcore.command.bestiary_entry", "There is no bestiary entry {entry}.")
-                                        .with("entry", args.get(1)));
-                    }
-                    long changed = ids.stream()
-                            .filter(id -> bestiary.mark(whose, id, discovery.get()))
-                            .count();
-                    return Refusals.said(
-                            admin,
-                            Text.key("helixcore.command.bestiary_granted", "Entries unlocked for {name}: {count}.")
-                                    .with("name", args.get(0), "count", String.valueOf(changed)));
+                    return whose == null
+                            ? nobody(admin, args.get(0))
+                            : bestiary.granted(admin, whose, args.get(0), args.get(1), args.get(2));
                 });
         command(
                 "hx-bestiary-reset",
@@ -2132,16 +2111,9 @@ public final class Main extends JavaPlugin {
                 java.util.List.of("player", "entry"),
                 (admin, args) -> {
                     PlayerId whose = byNameOrId(args.get(0));
-                    if (whose == null) {
-                        return nobody(admin, args.get(0));
-                    }
-                    var ids = args.get(1).equals("all") ? bestiary.of(whose).keySet() : java.util.Set.of(args.get(1));
-                    long changed =
-                            ids.stream().filter(id -> bestiary.reset(whose, id)).count();
-                    return Refusals.said(
-                            admin,
-                            Text.key("helixcore.command.bestiary_reset", "Entries locked again for {name}: {count}.")
-                                    .with("name", args.get(0), "count", String.valueOf(changed)));
+                    return whose == null
+                            ? nobody(admin, args.get(0))
+                            : bestiary.forgotten(admin, whose, args.get(0), args.get(1));
                 });
         command(
                 "hx-choice-clear",
@@ -4110,11 +4082,7 @@ public final class Main extends JavaPlugin {
     }
 
     private static PlayerId byNameOrId(String player) {
-        try {
-            return PlayerId.of(UUID.fromString(player));
-        } catch (IllegalArgumentException e) {
-            return HytalePlayers.byName(player).orElse(null);
-        }
+        return net.ofatech.helixcore.application.PlayerArguments.byNameOrId(player, HytalePlayers::byName);
     }
 
     private static String nobody(PlayerId reader, String player) {

@@ -768,4 +768,20 @@ class JsonPacksTest {
             return false;
         }
     }
+
+    @Test
+    void aPackSaysHowManyBloodlinesAndRerollsAGene() {
+        assertThat(packs.load("demo.json", """
+                {"mixedRaces": 3,
+                 "markReactions": [{"id": "demo:r", "marks": ["wet", "cold"],
+                   "do": [{"do": "reroll", "gene": "demo:wolf"}]}]}
+                """)).isEmpty();
+
+        assertThat(calls).anySatisfy(args -> assertThat(args).containsExactly(3));
+        assertThat(only(net.ofatech.helixcore.domain.model.action.Reaction.class)
+                        .then())
+                .containsExactly(new net.ofatech.helixcore.domain.model.action.Action.Reroll("demo:wolf"));
+        assertThat(packs.load("demo.json", "{\"mixedRaces\": \"two\"}"))
+                .containsExactly("demo.json: mixedRaces: must be a whole number");
+    }
 }

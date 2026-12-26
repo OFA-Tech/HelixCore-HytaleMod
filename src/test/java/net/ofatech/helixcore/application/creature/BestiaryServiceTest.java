@@ -184,4 +184,47 @@ class BestiaryServiceTest {
         assertThat(bestiary.of(ANN)).isEmpty();
         assertThat(heard).containsExactly("mod:cow SEEN", "mod:cow unknown");
     }
+
+    @Test
+    void theGrantCommandTakesOneEntryOrAllAndCountsWhatChanged() {
+        bestiary.register("mod", 0, entry("demo:wolf", "Wolf"));
+        bestiary.register("mod", 0, entry("demo:bear", "Bear"));
+
+        assertThat(bestiary.granted(ANN, ANN, "Ann", "demo:wolf", "petted")).isEqualTo("Say seen or defeated.");
+        assertThat(bestiary.granted(ANN, ANN, "Ann", "demo:cat", "seen"))
+                .isEqualTo("There is no bestiary entry demo:cat.");
+        assertThat(bestiary.of(ANN)).isEmpty();
+        assertThat(bestiary.granted(ANN, ANN, "Ann", "demo:wolf", "SEEN")).isEqualTo("Entries unlocked for Ann: 1.");
+        assertThat(bestiary.granted(ANN, ANN, "Ann", "all", "seen")).isEqualTo("Entries unlocked for Ann: 1.");
+        assertThat(bestiary.of(ANN)).containsOnlyKeys("demo:wolf", "demo:bear");
+    }
+
+    @Test
+    void theResetCommandLocksOneEntryOrAllThePlayerKnows() {
+        bestiary.register("mod", 0, entry("demo:wolf", "Wolf"));
+        bestiary.register("mod", 0, entry("demo:bear", "Bear"));
+        // Known from a mod that is not loaded now.
+        disk.put(ANN, new BestiaryService.State(Map.of("gone:drake", "SEEN")));
+        bestiary.granted(ANN, ANN, "Ann", "all", "defeated");
+
+        assertThat(bestiary.forgotten(ANN, ANN, "Ann", "demo:cat")).isEqualTo("Entries locked again for Ann: 0.");
+        assertThat(bestiary.forgotten(ANN, ANN, "Ann", "demo:wolf")).isEqualTo("Entries locked again for Ann: 1.");
+        assertThat(bestiary.forgotten(ANN, ANN, "Ann", "all")).isEqualTo("Entries locked again for Ann: 2.");
+        assertThat(bestiary.of(ANN)).isEmpty();
+    }
+
+    @Test
+    void aCommandTakesAnIdOrTheNameOfSomeoneOnline() {
+        java.util.function.Function<String, java.util.Optional<PlayerId>> online =
+                name -> java.util.Optional.ofNullable(name.equals("Ann") ? ANN : null);
+        PlayerId away = PlayerId.of(new UUID(0, 9));
+
+        assertThat(net.ofatech.helixcore.application.PlayerArguments.byNameOrId(
+                        away.value().toString(), online))
+                .isEqualTo(away);
+        assertThat(net.ofatech.helixcore.application.PlayerArguments.byNameOrId("Ann", online))
+                .isEqualTo(ANN);
+        assertThat(net.ofatech.helixcore.application.PlayerArguments.byNameOrId("Nobody", online))
+                .isNull();
+    }
 }

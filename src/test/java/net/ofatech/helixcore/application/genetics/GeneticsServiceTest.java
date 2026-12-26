@@ -412,4 +412,38 @@ class GeneticsServiceTest {
         assertThat(genetics.reroll(ANA, "demo:vampirism").error().code()).isEqualTo("Genetics.NotRolled");
         assertThat(genetics.of(ANA).genome()).isEqualTo(before);
     }
+
+    @Test
+    void aCharacterOfTwoRacesCarriesBothAndRemembersBoth() {
+        genetics.register(
+                new Race("demo:wolfkin", "Wolfkin", Map.of("demo:lycanthropy", new Race.Fixed("wolf", "wolf"))));
+        var both = List.of("demo:human", "demo:wolfkin");
+
+        assertThat(genetics.assignMixed(ANA, List.of("demo:human", "demo:nope"), Map.of())
+                        .error()
+                        .code())
+                .isEqualTo("Genetics.UnknownRace");
+        assertThat(genetics.of(ANA).genome().pairs()).isEmpty();
+
+        assertThat(genetics.pick(ANA, both, Map.of())).isEqualTo("Your blood is of Human, Wolfkin.");
+        assertThat(genetics.of(ANA).genome().pairs())
+                .containsOnlyKeys("demo:vampirism", "demo:lycanthropy")
+                .containsEntry("demo:lycanthropy", new Pair("wolf", "wolf"));
+        assertThat(genetics.of(ANA).race()).contains("demo:human+demo:wolfkin");
+        assertThat(genetics.pick(ANA, both, Map.of())).isEqualTo("Your character already has its DNA.");
+        assertThat(genetics.reroll(ANA, "demo:lycanthropy").error().code())
+                .as("a mixed character")
+                .isEqualTo("Genetics.NotRolled");
+    }
+
+    @Test
+    void aGeneThePlayerChoseIsNotRerolled() {
+        genetics.register(
+                new Race("demo:open", "Open", Map.of("demo:vampirism", new Race.Chosen(List.of("none", "vampire")))));
+        genetics.assign(ANA, "demo:open", Map.of("demo:vampirism", "vampire"));
+        Genome before = genetics.of(ANA).genome();
+
+        assertThat(genetics.reroll(ANA, "demo:vampirism").error().code()).isEqualTo("Genetics.NotRolled");
+        assertThat(genetics.of(ANA).genome()).isEqualTo(before);
+    }
 }
