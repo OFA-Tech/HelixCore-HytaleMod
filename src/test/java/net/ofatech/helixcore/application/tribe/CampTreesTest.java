@@ -248,4 +248,34 @@ class CampTreesTest {
         budget.tick(world);
         trees.tick(world);
     }
+
+    @Test
+    void theSearchsLookupsOfBlocksReadBeforeCountToo() {
+        oak(2, 0);
+        int cached = 0;
+        for (int tick = 0; tick < 20; tick++) {
+            tick("default");
+            trees.find(camp);
+            // Only the search asks here, so this is what it left of the tick.
+            TickBudget.Grant left = budget.take("default", TickBudget.User.TREES);
+            cached = Math.max(cached, (TickBudget.LOOKS - left.looks) - (TickBudget.READS - left.reads));
+            budget.spent("default", TickBudget.User.TREES, left);
+        }
+
+        assertThat(cached).isPositive();
+    }
+
+    @Test
+    void whatTheSurveyUsedIsGoneForTheSearch() {
+        BlockSpot base = oak(2, 0);
+        tick("default");
+        TickBudget.Grant survey = budget.take("default", TickBudget.User.SURVEY);
+        survey.reads = 0;
+        survey.looks = 0;
+        budget.spent("default", TickBudget.User.SURVEY, survey);
+
+        assertThat(trees.find(camp)).isEmpty();
+        assertThat(trees.look(camp, base)).isEmpty();
+        assertThat(reads).isZero();
+    }
 }
