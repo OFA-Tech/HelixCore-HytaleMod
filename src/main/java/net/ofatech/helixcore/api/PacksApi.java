@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * Data packs: content written as JSON instead of Java. A pack can hold everything code can register except
  * abilities with their own code: its abilities are made of actions. Get it with {@link HelixCoreApi#packs()}.
- * HelixCore also loads every {@code .json} file in its {@code packs} folder at start. The format is described in
+ * At start HelixCore also loads the {@code HelixCore/packs} files of other mods, then every {@code .json} file in its
+ * own {@code packs} folder. The format is described in
  * {@code wiki/Data-Packs.md}.
  */
 public interface PacksApi {

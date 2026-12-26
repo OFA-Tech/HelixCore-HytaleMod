@@ -3978,17 +3978,26 @@ public final class Main extends JavaPlugin {
         HelixCoreApi.Holder.publish(null);
     }
 
-    // Every .json file in the mod's packs folder, in name order; a wrong entry is logged and the rest still loads.
+    // Other mods' packs, then the .json files of our own packs folder, so the server's owner has the last word. A
+    // wrong entry is logged and the rest still loads.
     private void loadPacks(JsonPacks packs) {
         java.nio.file.Path folder = getDataDirectory().resolve("packs");
+        // The asset module, which we depend on, has registered every enabled mod's files by now.
+        java.util.Map<String, java.nio.file.Path> mods = new java.util.HashMap<>();
+        com.hypixel.hytale.server.core.asset.AssetModule.get()
+                .getAssetPacks()
+                .forEach(pack -> mods.put(pack.getName(), pack.getRoot()));
+        packs.loadMods(mods).forEach(this::loadedPack);
         try {
-            packs.loadFolder(folder).forEach((name, problems) -> {
-                problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
-                getLogger().at(Level.INFO).log("Loaded data pack " + name + " with " + problems.size() + " problem(s)");
-            });
+            packs.loadFolder(folder).forEach(this::loadedPack);
         } catch (java.io.IOException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not read the data packs in " + folder);
         }
+    }
+
+    private void loadedPack(String name, java.util.List<String> problems) {
+        problems.forEach(problem -> getLogger().at(Level.WARNING).log("Data pack " + problem));
+        getLogger().at(Level.INFO).log("Loaded data pack " + name + " with " + problems.size() + " problem(s)");
     }
 
     // The name of a player for a member list; one who is offline has no name the server can ask for.

@@ -336,6 +336,49 @@ class JsonPacksTest {
                         List.of("packs", 0, new AccessorySlot("belt", "Belt", 1)));
     }
 
+    private static String slot(String id) {
+        return "{\"slots\": [{\"id\": \"" + id + "\", \"name\": \"N\"}]}";
+    }
+
+    private static void write(Path root, String file, String json) throws java.io.IOException {
+        Path folder = Files.createDirectories(root.resolve("HelixCore").resolve("packs"));
+        Files.writeString(folder.resolve(file), json);
+    }
+
+    @Test
+    void otherModsPacksLoadByModAndFileNameAndABadOneStopsNothing(@org.junit.jupiter.api.io.TempDir Path mods)
+            throws java.io.IOException {
+        write(mods.resolve("z"), "b.json", slot("third"));
+        write(mods.resolve("z"), "a.json", "{ not json");
+        write(mods.resolve("y"), "Z.json", slot("first"));
+        write(mods.resolve("y"), "a.json", slot("second"));
+        Files.createDirectories(mods.resolve("none"));
+        Map<String, Path> roots = new java.util.LinkedHashMap<>();
+        roots.put("g:Zed", mods.resolve("z"));
+        roots.put("g:Empty", mods.resolve("none"));
+        roots.put("g:Alpha", mods.resolve("y"));
+
+        Map<String, List<String>> problems = packs.loadMods(roots);
+
+        assertThat(problems.keySet())
+                .containsExactly("g:Alpha/Z.json", "g:Alpha/a.json", "g:Zed/a.json", "g:Zed/b.json");
+        assertThat(problems.get("g:Zed/a.json")).singleElement().asString().startsWith("g:Zed/a.json: not a JSON");
+        assertThat(calls)
+                .extracting(call -> ((AccessorySlot) call.get(2)).id())
+                .containsExactly("first", "second", "third");
+        assertThat(mods.resolve("none").resolve("HelixCore")).doesNotExist();
+    }
+
+    @Test
+    void aPackInsideAJarIsReadTheSameWay(@org.junit.jupiter.api.io.TempDir Path mods) throws java.io.IOException {
+        try (var jar = java.nio.file.FileSystems.newFileSystem(mods.resolve("mod.jar"), Map.of("create", "true"))) {
+            write(jar.getPath("/"), "a.json", slot("ring"));
+
+            assertThat(packs.loadMods(Map.of("g:Jar", jar.getPath("/")))).containsOnlyKeys("g:Jar/a.json");
+        }
+        assertThat(only(AccessorySlot.class).id()).isEqualTo("ring");
+    }
+
     @Test
     void aGroupTypeSaysWhatItsRanksMayDoAndWhetherItGoesToWar() {
         List<String> problems = packs.load("types.json", """

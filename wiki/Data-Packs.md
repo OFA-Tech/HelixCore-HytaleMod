@@ -6,6 +6,10 @@ are made of **actions** instead of Java. Use code when an ability needs logic of
 - Put `.json` files in `mods/OFATech_HelixCore/packs/`. They load at start, in
   name order. A wrong entry is logged with where it is (`mypack.json: abilities[2]: ...`) and the rest still loads.
   When two packs define the same id, the later one is used.
+- Another mod can carry packs: put them in `HelixCore/packs/` at the root of its jar, zip or folder, and set
+  `"IncludesAssetPack": true` in its `manifest.json`. They load at start, by mod name and then by file name, before
+  the server's `packs` folder, so the server's owner has the last word on an id both define. A problem names the file
+  as `Group:Mod/file.json`. A mod that is switched off, or one added while the server runs, is not read.
 - Or load one from your mod: `HelixCoreApi.get().packs().load("mypack", json)` returns the problems as a list.
 
 Times are in seconds. Ids are `yourpack:name`. Every top-level list is optional.

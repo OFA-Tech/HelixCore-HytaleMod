@@ -213,22 +213,55 @@ public final class JsonPacks implements PacksApi {
      */
     public Map<String, List<String>> loadFolder(Path folder) throws IOException {
         Files.createDirectories(folder);
+        Map<String, List<String>> problems = new LinkedHashMap<>();
+        load(folder, "", java.util.Comparator.naturalOrder(), problems);
+        return problems;
+    }
+
+    /**
+     * Loads the {@code HelixCore/packs/*.json} files that other mods carry. Mods go by name, then files by name, so
+     * the order never depends on which mod the server loaded first.
+     *
+     * @param roots where each mod's files are, by mod name; inside a jar or zip as well
+     * @return the problems of each file, by mod name and file name
+     */
+    public Map<String, List<String>> loadMods(Map<String, Path> roots) {
+        Map<String, List<String>> problems = new LinkedHashMap<>();
+        new java.util.TreeMap<>(roots).forEach((mod, root) -> {
+            Path folder = root.resolve("HelixCore").resolve("packs");
+            if (!Files.isDirectory(folder)) {
+                return;
+            }
+            try {
+                load(
+                        folder,
+                        mod + "/",
+                        java.util.Comparator.comparing(
+                                path -> path.getFileName().toString()),
+                        problems);
+            } catch (IOException | java.io.UncheckedIOException e) {
+                problems.put(mod, List.of(mod + ": its packs could not be listed (" + e + ")"));
+            }
+        });
+        return problems;
+    }
+
+    private void load(Path folder, String prefix, java.util.Comparator<Path> order, Map<String, List<String>> problems)
+            throws IOException {
         List<Path> files;
         try (var found = Files.list(folder)) {
             files = found.filter(path -> path.toString().endsWith(".json"))
-                    .sorted()
+                    .sorted(order)
                     .toList();
         }
-        Map<String, List<String>> problems = new LinkedHashMap<>();
         for (Path file : files) {
-            String name = file.getFileName().toString();
+            String name = prefix + file.getFileName();
             try {
                 problems.put(name, load(name, Files.readString(file)));
             } catch (IOException e) {
                 problems.put(name, List.of(name + ": could not be read (" + e + ")"));
             }
         }
-        return problems;
     }
 
     @Override

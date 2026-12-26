@@ -1,7 +1,6 @@
 # Changelog
 
 ## Unreleased
-
 ### Added
 
 - The centre of the skill wheel repeats the last power you used.
