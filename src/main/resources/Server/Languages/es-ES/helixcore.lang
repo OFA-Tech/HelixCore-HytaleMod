@@ -1327,3 +1327,4 @@ genes.settings.radiation = La radiación puede cambiar genes
 genes.settings.radiation.about = Una dosis rápida de 2,5 Gy de cualquier fuente puede cambiar un gen cuyo autor lo permite, así que un rival puede intentar cambiar tus genes. Contra eso: un aviso diez minutos antes, cualquier medicina, una probabilidad pequeña, una vez cada 30 días y una cura.
 genes.settings.chance = Probabilidad de cambio de gen (%)
 genes.settings.chance.about = Se sortea una vez en cada enfermedad por radiación.
+command.genes_restored = Restaurado para {name}: {genes}.

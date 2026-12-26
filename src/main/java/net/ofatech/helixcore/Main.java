@@ -618,6 +618,24 @@ public final class Main extends JavaPlugin {
         facts.kinds(kinds);
         GeneticsService genetics =
                 new GeneticsService(tables, new JsonGeneticsStore(data), powers, facts, new SecureRandom(), clock);
+        var geneSettings = new net.ofatech.helixcore.application.genetics.GeneChangeSettings(controlCore.settings());
+        // The sickness itself reaches this once ScienceCore says whether it was treated.
+        var geneChanges = new net.ofatech.helixcore.application.genetics.GeneChanges(
+                genetics,
+                new net.ofatech.helixcore.infrastructure.persistence.JsonGeneExposureStore(data),
+                geneSettings.on(),
+                geneSettings.chance(),
+                new SecureRandom()::nextDouble,
+                clock,
+                new net.ofatech.helixcore.application.genetics.GeneNews(
+                        controlCore.notifications(), controlCore.history(), genetics::visibleGenes));
+        getEntityStoreRegistry()
+                .registerSystem(
+                        new net.ofatech.helixcore.infrastructure.platforms.hytale.HytaleGeneDeaths(geneChanges::died));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerLeft.class, left -> geneChanges.left(left.player().id()));
         // Subscribed before anything gives a player back what they had, so that none of it counts as a change of
         // species; three seconds is far longer than a join takes and far shorter than picking a race.
         controlCore.events().subscribe(PlayerJoined.class, joined -> {
@@ -2173,6 +2191,27 @@ public final class Main extends JavaPlugin {
                             admin,
                             Text.key("helixcore.command.choice_cleared", "{name} has no choice in {group} now.")
                                     .with("name", args.get(0), "group", args.get(1)));
+                });
+        command(
+                "hx-gene-restore",
+                "Puts back the genes radiation changed on a player",
+                HelixCommands.ADMIN,
+                java.util.List.of("player"),
+                (admin, args) -> {
+                    PlayerId whose = byNameOrId(args.get(0));
+                    if (whose == null) {
+                        return Refusals.said(
+                                admin,
+                                Text.key("helixcore.command.not_online", "There is no player {name} online.")
+                                        .with("name", args.get(0)));
+                    }
+                    var restored = genetics.restore(whose);
+                    return restored.isSuccess()
+                            ? Refusals.said(
+                                    admin,
+                                    Text.key("helixcore.command.genes_restored", "Restored for {name}: {genes}.")
+                                            .with("name", args.get(0), "genes", String.join(", ", restored.value())))
+                            : Refusals.said(admin, restored.error());
                 });
         command(
                 "hx-unique-release",

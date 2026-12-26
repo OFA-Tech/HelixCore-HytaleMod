@@ -247,6 +247,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-form <form>` | Puts you in a form; `none` ends it |
 | `/hx-race <race>` | Starts your character over as a race. Use it twice within 30 seconds |
 | `/hx-gene-express <gene> <active\|dormant\|suppressed>` | Switches one of your genes |
+| `/hx-gene-restore <player>` | Admins: puts back the genes radiation changed |
 | `/hx-gene-reveal <gene>` | Reveals a dormant gene you carry |
 | `/hx-gene-mutate <gene> <first> <second>` | Rewrites the two alleles of one of your genes |
 | `/hx-transmit <player> <gene>` | Passes one of your genes to another player, as a bite does. Use it twice within 30 seconds |

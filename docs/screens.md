@@ -72,6 +72,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-form <form>` | Actions > Form | Choose "Form", fill in, Run | admin right | built |
 | `/hx-gene-express <gene> <state>` | Actions > Gene | Choose "Gene express", fill in, Run | admin right | built |
 | `/hx-gene-mutate <gene> <first> <second>` | Actions > Gene | Choose "Gene mutate", fill in, Run | admin right | built |
+| `/hx-gene-restore <player>` | Actions > Gene | Choose "Gene restore", fill in, Run | admin right | built |
 | `/hx-gene-reveal <gene>` | Actions > Gene | Choose "Gene reveal", fill in, Run | admin right | built |
 | `/hx-genome` | Character | the tab itself |  | had |
 | `/hx-grant <ability>` | Actions > Grant | Choose "Grant", fill in, Run | admin right | built |
