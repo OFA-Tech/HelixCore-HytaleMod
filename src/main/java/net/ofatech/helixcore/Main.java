@@ -2590,6 +2590,7 @@ public final class Main extends JavaPlugin {
                 encounterWorld::casts,
                 creatureOwner,
                 summonWorld,
+                controlCore.claims(),
                 errors);
         rivals.world(rivalWorld);
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);

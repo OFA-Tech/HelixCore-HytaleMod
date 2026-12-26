@@ -7,6 +7,8 @@ import java.util.function.BiPredicate;
 import java.util.function.DoubleSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.claim.ClaimInfo;
 
 /** The choices about a rival's body that need none of the game's own calls. */
 public final class RivalBody {
@@ -67,6 +69,16 @@ public final class RivalBody {
      */
     public static Optional<String> chase(Predicate<String> has) {
         return Stream.of("Combat", "Alerted").filter(has).findFirst();
+    }
+
+    /**
+     * Whether no rival may arrive at or attack a player on this land: a claim of the server, such as a protected
+     * spawn, or of somebody else.
+     *
+     * @param unknown nobody can say which land is claimed
+     */
+    public static boolean sheltered(boolean unknown, Optional<ClaimInfo> claim, PlayerId player) {
+        return unknown || claim.isPresent() && !claim.get().owner().equals(Optional.of(player));
     }
 
     /** A rival comes only for a living player outside an instance. */

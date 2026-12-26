@@ -66,6 +66,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
+import net.ofatech.controlcore.api.ClaimsApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.rival.RivalService;
 import net.ofatech.helixcore.application.summon.Strikes;
@@ -82,6 +83,7 @@ public final class HytaleRivals implements RivalWorld {
     private final Map<UUID, Ref<EntityStore>> bodies = new ConcurrentHashMap<>();
     private final RivalService rivals;
     private final Predicate<String> cast;
+    private final ClaimsApi claims;
     private final Function<PlayerId, OptionalInt> levels;
     private final Function<UUID, Ref<EntityStore>> creatures;
     private final BiConsumer<String, Throwable> errors;
@@ -103,6 +105,7 @@ public final class HytaleRivals implements RivalWorld {
             Predicate<String> cast,
             java.util.function.BiFunction<Ref<EntityStore>, Store<EntityStore>, UUID> owner,
             HytaleSummons summonWorld,
+            ClaimsApi claims,
             BiConsumer<String, Throwable> errors) {
         summoned = summonWorld.mark();
         this.owner = owner;
@@ -111,6 +114,7 @@ public final class HytaleRivals implements RivalWorld {
         this.levels = levels;
         this.creatures = creatures;
         this.cast = cast;
+        this.claims = claims;
         this.errors = errors;
     }
 
@@ -128,6 +132,29 @@ public final class HytaleRivals implements RivalWorld {
                 (playerRef, entity, store, world) -> RivalBody.reachable(
                         store.getComponent(entity, DeathComponent.getComponentType()) != null, instance(world)),
                 false);
+    }
+
+    @Override
+    public boolean sheltered(PlayerId player) {
+        return HytalePlayers.ask(
+                player,
+                (playerRef, entity, store, world) -> {
+                    TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
+                    return at != null
+                            && sheltered(
+                                    player,
+                                    world,
+                                    at.getPosition().x(),
+                                    at.getPosition().z());
+                },
+                false);
+    }
+
+    private boolean sheltered(PlayerId player, World world, double x, double z) {
+        return RivalBody.sheltered(
+                claims.problem().equals(Optional.of(ClaimsApi.Problem.NOTHING_READABLE)),
+                claims.at(world.getName(), (int) Math.floor(x), (int) Math.floor(z)),
+                player);
     }
 
     private static boolean instance(World world) {
@@ -152,7 +179,8 @@ public final class HytaleRivals implements RivalWorld {
                         }
                         Vector3d player = new Vector3d(at.getPosition());
                         return RivalBody.appear(player.x, player.z, ThreadLocalRandom.current()::nextDouble, (x, z) -> {
-                            if (!spot.set(world, x, player.y, z)
+                            if (sheltered(rival.player(), world, x, z)
+                                    || !spot.set(world, x, player.y, z)
                                     || spot.canSpawn() != SpawnTestResult.TEST_OK
                                     || spot.getModel() == null) {
                                 return false;
@@ -410,6 +438,11 @@ public final class HytaleRivals implements RivalWorld {
                         ? store.getComponent(from, UUIDComponent.getComponentType())
                         : null;
                 if (hitter != null) {
+                    // It is sent away within a second; until then its blows do nothing here.
+                    if (rivals.isBody(hitter.getUuid()) && sheltered(PlayerId.of(victim.getUuid()))) {
+                        damage.setAmount(0);
+                        return;
+                    }
                     rivals.struck(hitter.getUuid(), PlayerId.of(victim.getUuid()));
                 }
                 return;

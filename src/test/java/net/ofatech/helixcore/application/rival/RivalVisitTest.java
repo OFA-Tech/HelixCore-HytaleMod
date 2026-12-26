@@ -62,6 +62,7 @@ class RivalVisitTest {
     private final Set<PlayerId> home = new HashSet<>();
     private final Set<PlayerId> dueling = new HashSet<>();
     private final Set<PlayerId> unreachable = new HashSet<>();
+    private final Set<PlayerId> sheltered = new HashSet<>();
     private boolean on = true;
     private boolean room = true;
     private boolean failsOnceThere;
@@ -221,6 +222,12 @@ class RivalVisitTest {
             @Override
             public boolean reachable(PlayerId player) {
                 return !unreachable.contains(player);
+            }
+
+            @Override
+            public boolean sheltered(PlayerId player) {
+                Locks.note(locked, "sheltered");
+                return sheltered.contains(player);
             }
 
             @Override
@@ -551,6 +558,28 @@ class RivalVisitTest {
             bad.clear();
             now = now.plusSeconds(60);
         }
+    }
+
+    @Test
+    void noRivalArrivesWhereItsPlayerIsSheltered() {
+        sheltered.add(ANA);
+        tick();
+        pass(Duration.ofSeconds(60));
+
+        assertThat(grak().state()).isInstanceOf(State.Away.class);
+        assertThat(bodies).isEmpty();
+    }
+
+    @Test
+    void aRivalWhosePlayerReachesShelterLeaves() {
+        arrived();
+        sheltered.add(ANA);
+
+        tick();
+
+        assertThat(grak().state()).isInstanceOf(State.Away.class);
+        assertThat(bodies).isEmpty();
+        assertThat(locked).isEmpty();
     }
 
     @Test

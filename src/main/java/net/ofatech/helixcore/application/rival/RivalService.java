@@ -421,6 +421,7 @@ public final class RivalService implements RivalsApi {
      */
     public void tick(BiConsumer<PlayerId, Runnable> onWorld) {
         List<Rival> arriving = new ArrayList<>();
+        List<Rival> out = new ArrayList<>();
         Set<PlayerId> hunted = new HashSet<>();
         synchronized (this) {
             Instant now = clock.instant();
@@ -438,10 +439,12 @@ public final class RivalService implements RivalsApi {
                             arriving.add(rival);
                         }
                     }
-                    case State.Out out -> {
-                        Visit visit = visits.get(out.body());
+                    case State.Out there -> {
+                        Visit visit = visits.get(there.body());
                         if (!hunting || visit == null || !now.isBefore(visit.lastFight.plus(PATIENCE))) {
                             sendAway(rival);
+                        } else {
+                            out.add(rival);
                         }
                     }
                     case State.Away away -> {
@@ -455,7 +458,23 @@ public final class RivalService implements RivalsApi {
         }
         arriving.forEach(rival -> onWorld.accept(rival.player(), () -> arrive(rival.id(), onWorld)));
         hunted.forEach(player -> onWorld.accept(player, () -> look(player)));
+        out.forEach(rival -> onWorld.accept(rival.player(), () -> turnedBack(rival.id(), rival.player())));
         payOwed(onWorld);
+    }
+
+    // The land is asked about with no lock held: that waits for the player's world.
+    private void turnedBack(UUID id, PlayerId player) {
+        if (!world.sheltered(player)) {
+            return;
+        }
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                Rival rival = rivals.get(id);
+                if (rival != null && rival.state() instanceof State.Out) {
+                    sendAway(rival);
+                }
+            }
+        }
     }
 
     // Each reward leaves the save first and is paid only once that is on disk, so it is never paid twice.
@@ -501,6 +520,7 @@ public final class RivalService implements RivalsApi {
                 && !facts.fighting(player)
                 && !choices.load(player).refused()
                 && world.reachable(player)
+                && !world.sheltered(player)
                 && !facts.nearHome(player);
     }
 

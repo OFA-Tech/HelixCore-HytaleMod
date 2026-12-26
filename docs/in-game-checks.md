@@ -36,10 +36,11 @@ All of this is built and none of it has been seen in a game.
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse. Then send the tamed one away and call it: a tamed horse comes, not a wild one | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
 
-## One person, in one go (75)
+## One person, in one go (76)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
+| No rival arrives or attacks on protected land | Stand in a server claim, then another player's claim, then your own, while a rival is due or out (`/hx-rival-send`): it stays away from the first two, one that is out leaves when you walk in, and it comes as usual in your own | `RivalBody.sheltered`, `HytaleRivals` |
 | Track puts a quest or contract in ControlCore's box, and it follows the count | Start a quest, press Track on the Quests tab, count one task up, claim it; do the same with a contract on the Group tab; stop one on the Home tab; restart the server with one tracked | `ControlCoreGoalBox` and `Tracker.tick` |
 | The Actions tab opens from the hub and no command has to be typed: topics, a command, Pick or a typed value, Run | Open the hub with Alt+H, press Actions, open Grant, pick an ability and Run; then use it from the Skill wheel | `CommandScreen` and the picks in `Main` |
 | The tab list scrolls when an admin has more tabs than fit, in all three looks | As an admin, scroll the rail to Actions and press it; change the look and do it again | `#Tabs` in each `Hub.ui` |

@@ -17,6 +17,9 @@ public interface RivalWorld {
      */
     boolean reachable(PlayerId player);
 
+    /** Whether the player stands where no rival may arrive or attack. */
+    boolean sheltered(PlayerId player);
+
     /**
      * Puts a rival's body in the world, some way from its player; called on the thread of that player's world.
      *

@@ -8,6 +8,8 @@ A creature that kills a player can become that player's rival. It gets a name, c
 
 While rivals are switched on, the hub has a **Rivals** tab. It shows each rival's name, kind, level, scars, how often it beat and escaped the player, and whether it is on its way. The switch **Rivals may hunt me** is on by default. Off means no new rivals and no visits; a rival that is out leaves at once.
 
+A rival never arrives at or attacks a player on the server's claimed land, such as a protected spawn, or in another player's claim, and one that is out leaves when its player walks in. In your own claim it comes as usual.
+
 ## Admins
 
 Rivals are switched on in ControlCore's settings, under HelixCore, Rivals. The tab **All rivals** and these commands need the permission `ofatech.helixcore.rivals`:

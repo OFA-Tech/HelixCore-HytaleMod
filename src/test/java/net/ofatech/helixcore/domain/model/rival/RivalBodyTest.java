@@ -89,4 +89,25 @@ class RivalBodyTest {
         org.assertj.core.api.Assertions.assertThat(RivalBody.reachable(false, true))
                 .isFalse();
     }
+
+    @Test
+    void onlyTheirOwnClaimAndOpenLandDoNotShelterAPlayer() {
+        var ana = net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID());
+        var bo = net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID());
+
+        assertThat(RivalBody.sheltered(false, java.util.Optional.empty(), ana)).isFalse();
+        assertThat(RivalBody.sheltered(false, claim(java.util.Optional.of(ana)), ana))
+                .isFalse();
+        assertThat(RivalBody.sheltered(false, claim(java.util.Optional.of(bo)), ana))
+                .isTrue();
+        assertThat(RivalBody.sheltered(false, claim(java.util.Optional.empty()), ana))
+                .isTrue();
+        assertThat(RivalBody.sheltered(true, java.util.Optional.empty(), ana)).isTrue();
+    }
+
+    private static java.util.Optional<net.ofatech.controlcore.domain.model.claim.ClaimInfo> claim(
+            java.util.Optional<net.ofatech.controlcore.domain.model.PlayerId> owner) {
+        return java.util.Optional.of(new net.ofatech.controlcore.domain.model.claim.ClaimInfo(
+                "Land", owner, false, java.util.Optional.empty()));
+    }
 }

@@ -130,6 +130,8 @@
   user with `movesUser`; one that does not say so is used as before.
 - A frozen player cannot grab with telekinesis. A freeze lets go of their rope and of what they hold, without
   throwing it.
+- A rival no longer arrives at or attacks a player at a protected spawn (a server claim) or in another player's
+  claim; one already there leaves. In a player's own claim rivals come as before.
 - A paid move to an instance, or back, that does not happen now gives the price back.
 - A data pack that names a cinematic shot other than `orbit`, `front` or `above` is now refused when it loads,
   instead of failing when the ability is used.
