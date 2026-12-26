@@ -36,7 +36,7 @@ All of this is built and none of it has been seen in a game.
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse. Then send the tamed one away and call it: a tamed horse comes, not a wild one | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
 
-## One person, in one go (77)
+## One person, in one go (78)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -116,6 +116,7 @@ All of this is built and none of it has been seen in a game.
 | A model or scale look stays inside the model's limits, a model the game has not got leaves the body alone, and every other part goes back to what the player chose | A pack gene with a skin colour, a scale far out of range and an unknown model; then take the gene away, and rejoin | `HytaleAppearance`; which parts and what scale are `Looks` |
 | A mod's `HelixCore/packs/` files load from a jar and from a folder mod, a switched-off mod's do not, and a bad file is logged with its mod | A second mod with a race in a jar, then the same as a folder, then switch it off | `Main.loadPacks` hands over the asset packs; the reading is `JsonPacks.loadMods` |
 | A carried item that ages is dated the first time, turns on its day with the whole stack, and keeps its date in a chest | Set a one-day rule, run the `age` action with a stack of 5, put it in a chest, wait a day, take it out and run it again | `HytaleItems.age`; the rule is `ItemRules.age` |
+| An aged item keeps other mods' data | Age a stack that carries another mod's item data and has lost durability: the new item still has that data, without `HelixCoreAgedSince`, and starts at its own durability and quality | `HytaleItems`, `become` |
 | An item an action gives lands in the bag, and what does not fit lies at the player's feet | Run a give-item action with room, with room for part of it and with a full bag; count bag and ground, then pick it up | `HytaleActions.dropAtFeet`; the rule is `ItemRules.handOut` |
 | `/hx-lineage` and the Lineage card name both sides, also players who are offline | Pass genes from one player to two others (a transmit ability), let them leave and restart; run `/hx-lineage` as each and `/hx-lineage-of <id>` as an admin. A player without the admin right cannot run the second | Names come from ControlCore's player list, the line from `LineageText`; sires saved before this version are read once from that list |
 | A flier or climber walks up a wall, comes down crouching, sticks to neither and can fly afterwards only if allowed | A power with wall climb: walk into a wall, crouch, step off; check flight after, in adventure mode | `HytaleWallClimb`; the rules are `WallClimbRules` |

@@ -317,7 +317,7 @@ character page.
 
 ### Items that age
 
-An item can turn into another after enough days: wine that matures, cheese that ripens, meat that spoils.
+An item can turn into another after enough days: wine that matures, cheese that ripens, meat that spoils. The new item keeps what other mods saved on the old one, and has its own durability and quality.
 
 ```json
 {"itemAging": [{"item": "Food_Wine_Young", "becomes": "Food_Wine_Aged", "days": 30},

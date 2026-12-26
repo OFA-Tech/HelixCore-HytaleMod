@@ -279,7 +279,15 @@ public final class HytaleItems implements PlayerItems {
 
             @Override
             public void become(int slot, String itemId, int count) {
-                all.setItemStackForSlot((short) slot, new ItemStack(itemId, count));
+                // Other mods' data goes along without our date; durability and quality are the new item's own.
+                ItemStack old = all.getItemStack((short) slot);
+                all.setItemStackForSlot(
+                        (short) slot,
+                        new ItemStack(
+                                itemId,
+                                count,
+                                old.withMetadata(SINCE, (org.bson.BsonValue) null)
+                                        .getMetadata()));
             }
         };
     }
