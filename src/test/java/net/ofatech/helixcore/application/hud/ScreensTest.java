@@ -20,6 +20,7 @@ import net.ofatech.helixcore.domain.model.ability.AbilityUse;
 import net.ofatech.helixcore.domain.model.ability.Activation;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
+import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute;
@@ -77,6 +78,14 @@ class ScreensTest {
         assertThat(HubTabs.races(unpicked, () -> List.of(vampire)).page(ANA).cards())
                 .extracting(HubSession.Card::title, HubSession.Card::body, HubSession.Card::action)
                 .containsExactly(tuple("Vampire", "Drinks blood.", HubSession.OPEN_RACES));
+        GeneticsApi picked = stub(
+                GeneticsApi.class,
+                Map.of(
+                        "of",
+                        GeneticState.EMPTY.withGenome(new Genome(Map.of("demo:gene", new Genome.Pair("a", "b"))))));
+        assertThat(HubTabs.races(picked, () -> List.of(vampire)).page(ANA).cards())
+                .extracting(HubSession.Card::action)
+                .containsExactly("");
         assertThat(new HubSession(ANA, List.of(HubTabs.races(unpicked, () -> List.of(vampire))))
                         .act(HubSession.OPEN_RACES)
                         .open())
