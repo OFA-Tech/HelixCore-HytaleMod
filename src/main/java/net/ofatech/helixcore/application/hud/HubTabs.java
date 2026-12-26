@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application.hud;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,7 +19,9 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ContractsApi.UnfinishedMove;
 import net.ofatech.helixcore.api.GeneticsApi;
+import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Refusals;
+import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.action.ConstructService;
 import net.ofatech.helixcore.application.contract.ContractAdmin;
 import net.ofatech.helixcore.application.contract.ContractCommands;
@@ -39,12 +42,15 @@ import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.application.summon.SummonService;
+import net.ofatech.helixcore.domain.model.ability.Ability;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -145,6 +151,17 @@ public final class HubTabs {
                                     Mark.LIVE,
                                     "+1",
                                     "attr|" + attribute.id()));
+                            int most = Math.min(state.points(), attribute.max() - value);
+                            if (most > 1) {
+                                cards.add(Card.press(
+                                        Suit.RED,
+                                        attribute.name(),
+                                        corner,
+                                        say(player, Text.key("helixcore.hub.spend_at_once", "Spend them at once.")),
+                                        Mark.PLAIN,
+                                        "+" + most,
+                                        "attr|" + attribute.id() + "|" + most));
+                            }
                         } else {
                             cards.add(Card.show(
                                     Suit.RED,
@@ -279,12 +296,18 @@ public final class HubTabs {
                             cards);
                 },
                 (player, action) -> {
-                    String[] parts = action.split("\\|", 2);
+                    String[] parts = action.split("\\|", 3);
                     if (parts[0].equals("attr")) {
+                        int amount = parts.length > 2 ? Integer.parseInt(parts[2]) : 1;
                         return said(
                                 player,
-                                levels.spend(player, parts[1], 1),
-                                state -> say(player, Text.key("helixcore.hub.point_spent", "One point spent.")));
+                                levels.spend(player, parts[1], amount),
+                                state -> say(
+                                        player,
+                                        amount == 1
+                                                ? Text.key("helixcore.hub.point_spent", "One point spent.")
+                                                : Text.key("helixcore.hub.points_spent", "{number} points spent.")
+                                                        .with("number", amount)));
                     }
                     return said(
                             player,
@@ -336,6 +359,120 @@ public final class HubTabs {
                                     : "",
                             String.valueOf(state.points()),
                             say(player, Text.key("helixcore.hub.skill_points", "Skill points")),
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> "");
+    }
+
+    /** Every registered ability, which of them are the player's, and the slot each one is in. */
+    public static Tab abilities(AbilityService abilities) {
+        return new Simple(
+                "abilities",
+                Text.key("helixcore.hub.tab_abilities", "Abilities"),
+                player -> {
+                    PlayerAbilities mine = abilities.of(player);
+                    List<Card> cards = new ArrayList<>();
+                    for (Ability ability : abilities.registered()) {
+                        boolean owned = mine.granted().contains(ability.id());
+                        String slot = mine.slots().entrySet().stream()
+                                .filter(entry -> entry.getValue().equals(ability.id()))
+                                .map(entry -> say(
+                                        player,
+                                        Text.key("helixcore.hub.in_slot", "Slot {number}")
+                                                .with("number", entry.getKey())))
+                                .collect(Collectors.joining(", "));
+                        cards.add(Card.show(
+                                Suit.BLUE,
+                                ability.displayName(),
+                                slot,
+                                "",
+                                owned ? Mark.DONE : Mark.LOCKED,
+                                owned
+                                        ? say(player, Text.key("helixcore.hub.yours", "Yours"))
+                                        : say(player, Text.key("helixcore.hub.not_yours", "Not yours"))));
+                    }
+                    return new Page(
+                            say(player, Text.key("helixcore.hub.tab_abilities", "Abilities")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_abilities", "There are no abilities."))
+                                    : "",
+                            String.valueOf(mine.granted().size()),
+                            say(player, Text.key("helixcore.hub.yours", "Yours")),
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> "");
+    }
+
+    /** The traits and looks the player has now. */
+    public static Tab traits(PowersApi powers) {
+        return new Simple(
+                "traits",
+                Text.key("helixcore.hub.tab_traits", "Traits"),
+                player -> {
+                    List<Card> cards = new ArrayList<>();
+                    powers.traits(player).entrySet().stream()
+                            .sorted(Map.Entry.comparingByKey())
+                            .forEach(trait -> cards.add(Card.show(
+                                    Suit.GREEN,
+                                    label(trait.getKey()),
+                                    BigDecimal.valueOf(trait.getValue())
+                                            .stripTrailingZeros()
+                                            .toPlainString(),
+                                    say(player, Text.key("helixcore.hub.trait", "Trait")),
+                                    Mark.PLAIN,
+                                    "")));
+                    powers.looks(player).entrySet().stream()
+                            .sorted(Map.Entry.comparingByKey())
+                            .forEach(look -> cards.add(Card.show(
+                                    Suit.VIOLET,
+                                    label(look.getKey()),
+                                    "",
+                                    say(player, Text.key("helixcore.hub.look", "Look")),
+                                    Mark.PLAIN,
+                                    label(look.getValue()))));
+                    return new Page(
+                            say(player, Text.key("helixcore.hub.tab_traits", "Traits")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_traits", "You have no traits or looks."))
+                                    : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> "");
+    }
+
+    /** Every race, and the way back to the picker for a character with no DNA. */
+    public static Tab races(GeneticsApi genetics, Supplier<List<Race>> races) {
+        return new Simple(
+                "races",
+                Text.key("helixcore.hub.tab_races", "Races"),
+                player -> {
+                    boolean unpicked = genetics.of(player).genome().pairs().isEmpty();
+                    List<Card> cards = new ArrayList<>();
+                    for (Race race : races.get()) {
+                        cards.add(
+                                unpicked
+                                        ? Card.press(
+                                                Suit.GOLD,
+                                                race.name(),
+                                                "",
+                                                race.description(),
+                                                Mark.LIVE,
+                                                say(player, Text.key("helixcore.hub.open_picker", "Open picker")),
+                                                HubSession.OPEN_RACES)
+                                        : Card.show(Suit.GOLD, race.name(), "", race.description(), Mark.PLAIN, ""));
+                    }
+                    return new Page(
+                            say(player, Text.key("helixcore.hub.tab_races", "Races")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_races", "There are no races."))
+                                    : "",
+                            "",
+                            "",
                             List.of(),
                             cards);
                 },

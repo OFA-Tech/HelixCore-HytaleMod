@@ -22,6 +22,9 @@ public final class HubSession {
     /** Opens the skill wheel in place of the hub. */
     public static final String OPEN_WHEEL = "open|wheel";
 
+    /** Opens the race picker in place of the hub. */
+    public static final String OPEN_RACES = "open|races";
+
     /** The colour family of a card; the theme decides the real colour. */
     public enum Suit {
         RED,

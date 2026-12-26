@@ -8,7 +8,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 
 | Command | Screen | Control | Right | |
 | --- | --- | --- | --- | --- |
-| `/hx-abilities` | Actions > Ability | Choose "Abilities", Run |  | built |
+| `/hx-abilities` | Abilities | the tab itself |  | had |
 | `/hx-accessories` | Any tab | Accessories button |  | had |
 | `/hx-adopt <owner>` | All groups | Look around, then Adopt (twice) | admin right | had |
 | `/hx-absent-creatures` | All groups | creature cards of absent players | admin right | built |
@@ -129,8 +129,8 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-quest-start <quest>` | Quests | Start |  | had |
 | `/hx-quests` | Quests | the tab itself |  | had |
 | `/hx-race <race>` | Actions > Race | Choose "Race", fill in, Run | admin right | built |
-| `/hx-race-pick` | Actions > Race | Choose "Race pick", Run |  | built |
-| `/hx-races` | Actions > Race | Choose "Races", Run |  | built |
+| `/hx-race-pick` | Races | Open picker |  | had |
+| `/hx-races` | Races | the tab itself |  | had |
 | `/hx-read` | Actions > Read | Choose "Read", Run |  | built |
 | `/hx-refresh` | Actions > Refresh | Choose "Refresh", Run | admin right | built |
 | `/hx-respec <tree>` | Actions > Respec | Choose "Respec", fill in, Run | admin right | built |
@@ -147,7 +147,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-spell <element> <shape> <strength>` | Actions > Spell | Choose "Spell", fill in, Run |  | built |
 | `/hx-spell-parts` | Actions > Spell | Choose "Spell parts", Run |  | built |
 | `/hx-standing <standing> <amount>` | Actions > Standing | Choose "Standing", fill in, Run | admin right | built |
-| `/hx-status` | Character | the tab itself |  | had |
+| `/hx-status` | Character, Traits | the tabs themselves |  | had |
 | `/hx-summon <summon>` | Summons | Call (summon) |  | had |
 | `/hx-summon-give <summon>` | Actions > Summon | Choose "Summon give", fill in, Run | admin right | built |
 | `/hx-summon-name <summon> <name>` | Summons | Name |  | had |

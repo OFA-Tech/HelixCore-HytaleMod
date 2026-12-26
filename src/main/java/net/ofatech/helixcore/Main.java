@@ -3166,6 +3166,9 @@ public final class Main extends JavaPlugin {
                                             .find(id)
                                             .map(net.ofatech.helixcore.domain.model.ability.Ability::displayName)
                                             .orElse(id)),
+                            HubTabs.abilities(abilities),
+                            HubTabs.traits(powers),
+                            HubTabs.races(genetics, genetics::races),
                             HubTabs.quests(progress),
                             HubTabs.shop(shop, energies),
                             HubTabs.groupCreatures(
@@ -3238,6 +3241,10 @@ public final class Main extends JavaPlugin {
                         training.open(player, page.substring(6));
                     } else if (page.startsWith("tree|")) {
                         treeLater.get().open(player, page.substring(5));
+                    } else if (page.equals("races")) {
+                        if (genetics.of(player).genome().pairs().isEmpty()) {
+                            picker.open(player, genetics.races());
+                        }
                     } else {
                         accessories.open(player);
                     }
