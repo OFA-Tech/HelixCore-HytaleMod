@@ -61,6 +61,7 @@ class AdoptedCreatureTest {
     private boolean disk = true;
     private final Set<UUID> unsavable = new HashSet<>();
     private Runnable duringSave = () -> {};
+    private Runnable duringRemove = () -> {};
     private boolean claims = true;
     private boolean listed = true;
     private boolean room = true;
@@ -178,6 +179,7 @@ class AdoptedCreatureTest {
         @Override
         public void remove(UUID body) {
             asked("remove");
+            duringRemove.run();
             loaded.remove(body);
             removed.add(body);
         }
@@ -895,6 +897,43 @@ class AdoptedCreatureTest {
         assertThat(summons.adoptedArrived(back.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.REMOVE);
         assertThat(summons.adoptedArrived(again.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.KEEP);
         assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void anOwnerWhoLeavesAndReturnsFindsTheOneCreatureAsItWas() {
+        Individual one = adopted(ANA);
+
+        summons.forget(ANA);
+        summons.joined(ANA);
+
+        assertThat(removed).isEmpty();
+        assertThat(summons.adoptedArrived(one.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(code(summons.call(ANA, one.id()))).isEqualTo("Individual.AlreadyOut");
+        assertThat(files).containsOnlyKeys(one.id());
+    }
+
+    @Test
+    void aStopBetweenSavingItAwayAndRemovingTheBodyNeverMakesTwo() {
+        Individual one = adopted(ANA);
+        UUID old = one.body();
+        List<UUID> savedBody = new ArrayList<>();
+        duringRemove = () -> savedBody.add(files.get(one.id()).body());
+
+        summons.sendAway(ANA, one.id());
+        assertThat(savedBody).as("away is saved before the body goes").containsExactly((UUID) null);
+
+        // The server stopped there: the chunk still holds the body.
+        duringRemove = () -> {};
+        loaded.add(old);
+        start();
+        summons.joined(ANA);
+
+        assertThat(summons.adoptedArrived(old, one.id(), "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+        Individual back = summons.call(ANA, one.id()).value();
+        assertThat(back.body()).isNotEqualTo(old);
+        assertThat(summons.adoptedArrived(old, one.id(), "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+        assertThat(summons.adoptedArrived(back.body(), one.id(), "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(files).containsOnlyKeys(one.id());
     }
 
     @Test
