@@ -230,6 +230,7 @@ class CampGrowthTest {
     @Test
     void twoHutsAndEightMembersMakeAVillageForGood() {
         assertThat(growth.grow(camp(7, 2, 0)).growth().village()).isFalse();
+        assertThat(growth.grow(camp(8, 1, 0)).growth().village()).isFalse();
         Camp village = growth.grow(camp(8, 2, 0));
         assertThat(village.growth().village()).isTrue();
         assertThat(growth.grow(village.settled(village.members().subList(0, 3), List.of()))
