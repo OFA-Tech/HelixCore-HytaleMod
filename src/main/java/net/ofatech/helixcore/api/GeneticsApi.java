@@ -2,6 +2,7 @@ package net.ofatech.helixcore.api;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -170,6 +171,15 @@ public interface GeneticsApi {
      * @param genome the new DNA
      */
     void adopt(PlayerId player, Genome genome);
+
+    /**
+     * Cures what radiation changed: every changed gene gets the pair it had before its first change. Works whether
+     * or not the setting that lets radiation change genes is on.
+     *
+     * @param player the player
+     * @return the genes put back; a conflict if there is none
+     */
+    Result<List<String>> restore(PlayerId player);
 
     /**
      * @param player the player

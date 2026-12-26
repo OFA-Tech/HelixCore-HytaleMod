@@ -32,7 +32,8 @@ public final class JsonGeneticsStore implements GeneticsStore {
             Map<String, String> expression,
             List<String> revealed,
             String sire,
-            String race) {}
+            String race,
+            Map<String, List<String>> originals) {}
 
     @Override
     public GeneticState load(PlayerId player) {
@@ -46,12 +47,19 @@ public final class JsonGeneticsStore implements GeneticsStore {
             saved.genome().forEach((gene, alleles) -> pairs.put(gene, new Genome.Pair(alleles.get(0), alleles.get(1))));
             Map<String, Expression> expression = new HashMap<>();
             saved.expression().forEach((gene, state) -> expression.put(gene, Expression.valueOf(state)));
+            Map<String, Genome.Pair> originals = new HashMap<>();
+            if (saved.originals() != null) {
+                saved.originals()
+                        .forEach((gene, alleles) ->
+                                originals.put(gene, new Genome.Pair(alleles.get(0), alleles.get(1))));
+            }
             return new GeneticState(
                     new Genome(pairs),
                     expression,
                     Set.copyOf(saved.revealed()),
                     Optional.ofNullable(saved.sire()).map(UUID::fromString),
-                    Optional.ofNullable(saved.race()));
+                    Optional.ofNullable(saved.race()),
+                    originals);
         } catch (JsonParseException | NullPointerException | IllegalArgumentException | IndexOutOfBoundsException e) {
             // Keep what could not be read, so the next save does not destroy it.
             data.keepBroken(player, KEY, json.get());
@@ -65,6 +73,8 @@ public final class JsonGeneticsStore implements GeneticsStore {
         state.genome().pairs().forEach((gene, pair) -> genome.put(gene, List.of(pair.first(), pair.second())));
         Map<String, String> expression = new HashMap<>();
         state.expression().forEach((gene, value) -> expression.put(gene, value.name()));
+        Map<String, List<String>> originals = new HashMap<>();
+        state.originals().forEach((gene, pair) -> originals.put(gene, List.of(pair.first(), pair.second())));
         data.put(
                 player,
                 KEY,
@@ -73,6 +83,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
                         expression,
                         List.copyOf(state.revealed()),
                         state.sire().map(UUID::toString).orElse(null),
-                        state.race().orElse(null))));
+                        state.race().orElse(null),
+                        originals.isEmpty() ? null : originals)));
     }
 }

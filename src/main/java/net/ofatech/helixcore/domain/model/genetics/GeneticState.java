@@ -16,13 +16,15 @@ import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
  * @param revealed dormant genes the player has discovered
  * @param sire the player whose genes were last passed to this one, if any
  * @param race the race preset the DNA started from, if any
+ * @param originals the pair each radiation-changed gene had before its first change, for the cure
  */
 public record GeneticState(
         Genome genome,
         Map<String, Expression> expression,
         Set<String> revealed,
         Optional<UUID> sire,
-        Optional<String> race) {
+        Optional<String> race,
+        Map<String, Genome.Pair> originals) {
 
     public static final GeneticState EMPTY =
             new GeneticState(Genome.EMPTY, Map.of(), Set.of(), Optional.empty(), Optional.empty());
@@ -30,25 +32,39 @@ public record GeneticState(
     public GeneticState {
         expression = Map.copyOf(expression);
         revealed = Set.copyOf(revealed);
+        originals = Map.copyOf(originals);
+    }
+
+    public GeneticState(
+            Genome genome,
+            Map<String, Expression> expression,
+            Set<String> revealed,
+            Optional<UUID> sire,
+            Optional<String> race) {
+        this(genome, expression, revealed, sire, race, Map.of());
     }
 
     public GeneticState withGenome(Genome next) {
-        return new GeneticState(next, expression, revealed, sire, race);
+        return new GeneticState(next, expression, revealed, sire, race, originals);
     }
 
     public GeneticState withExpression(String geneId, Expression state) {
         Map<String, Expression> next = new HashMap<>(expression);
         next.put(geneId, state);
-        return new GeneticState(genome, next, revealed, sire, race);
+        return new GeneticState(genome, next, revealed, sire, race, originals);
     }
 
     public GeneticState withRevealed(String geneId) {
         Set<String> next = new HashSet<>(revealed);
         next.add(geneId);
-        return new GeneticState(genome, expression, next, sire, race);
+        return new GeneticState(genome, expression, next, sire, race, originals);
+    }
+
+    public GeneticState withOriginals(Map<String, Genome.Pair> next) {
+        return new GeneticState(genome, expression, revealed, sire, race, next);
     }
 
     public GeneticState withSire(UUID giver) {
-        return new GeneticState(genome, expression, revealed, Optional.of(giver), race);
+        return new GeneticState(genome, expression, revealed, Optional.of(giver), race, originals);
     }
 }

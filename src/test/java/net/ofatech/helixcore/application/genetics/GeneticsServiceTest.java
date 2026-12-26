@@ -156,6 +156,57 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void radiationSwapsOneAlleleOfACarriedGeneThatAllowsItAndACureRestoresTheFirstPair() {
+        genetics.register(Gene.of("demo:open", new Allele("a", 0, List.of()), new Allele("b", 0, List.of()))
+                .openToRadiation());
+        genetics.register(
+                Gene.of("demo:single", new Allele("only", 0, List.of())).openToRadiation());
+        genetics.register(Gene.of("demo:absent", new Allele("a", 0, List.of()), new Allele("b", 0, List.of()))
+                .openToRadiation());
+        genetics.assign(ANA, "demo:vampire", Map.of());
+        assertThat(genetics.open(ANA)).isFalse();
+        assertThat(genetics.irradiate(ANA)).isEmpty();
+        genetics.mutate(ANA, "demo:open", "a", "a");
+        genetics.mutate(ANA, "demo:single", "only", "only");
+        var before = genetics.of(ANA).genome().pairs();
+
+        assertThat(genetics.open(ANA)).isTrue();
+        var first = genetics.irradiate(ANA).orElseThrow();
+
+        assertThat(first.gene()).isEqualTo("demo:open");
+        assertThat(first.before()).isEqualTo(new Pair("a", "a"));
+        assertThat(List.of(first.after().first(), first.after().second())).containsExactlyInAnyOrder("a", "b");
+        assertThat(genetics.of(ANA).genome().pairs().get("demo:open")).isEqualTo(first.after());
+
+        genetics.irradiate(ANA).orElseThrow();
+        assertThat(new JsonGeneticsStore(playerData).load(ANA).originals())
+                .containsExactly(Map.entry("demo:open", new Pair("a", "a")));
+
+        assertThat(genetics.restore(ANA).value()).containsExactly("demo:open");
+        assertThat(genetics.of(ANA).genome().pairs()).isEqualTo(before);
+        assertThat(genetics.of(ANA).originals()).isEmpty();
+        assertThat(genetics.restore(ANA).error().code()).isEqualTo("Genetics.NothingToRestore");
+    }
+
+    @Test
+    void aNewBodyOwesNothingAndAGeneNoModRegistersIsKeptForLater() {
+        var open = genetics.register(
+                "my",
+                0,
+                Gene.of("demo:open", new Allele("a", 0, List.of()), new Allele("b", 0, List.of()))
+                        .openToRadiation());
+        genetics.mutate(ANA, "demo:open", "a", "a");
+        genetics.irradiate(ANA).orElseThrow();
+        open.close();
+
+        assertThat(genetics.restore(ANA).isSuccess()).isFalse();
+        assertThat(genetics.of(ANA).originals()).containsOnlyKeys("demo:open");
+
+        genetics.adopt(ANA, Genome.EMPTY);
+        assertThat(genetics.of(ANA).originals()).isEmpty();
+    }
+
+    @Test
     void aTemporaryExpressionEndsByItself() {
         genetics.assign(ANA, "demo:vampire", Map.of());
 

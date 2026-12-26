@@ -136,6 +136,7 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
 - A `Race` is a preset for the starting DNA: each gene `Fixed`, `Rolled` from weights, or `Chosen` by the player: the race picker asks
   for each one after the race.
 - DNA changes through `mutate`, `transmit` (which records the giver as sire) and `heir` + `adopt`.
+- `restore` puts back the pair each radiation-changed gene had before its first change.
 
 ## Progress (`api.progress()`)
 

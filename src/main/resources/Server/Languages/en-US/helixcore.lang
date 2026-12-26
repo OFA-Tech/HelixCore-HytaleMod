@@ -244,6 +244,7 @@ refusal.constructs_none_chosen = You have not chosen a construct; save or choose
 refusal.constructs_unknown = You have no construct called {name}.
 refusal.genetics_unknown_race = There is no race {race}.
 refusal.genetics_not_rolled = The gene {gene} is not one your race rolls.
+refusal.genetics_nothing_to_restore = There is no changed gene to restore.
 refusal.genetics_unknown_gene = There is no gene {gene}.
 refusal.genetics_unknown_allele = Gene {gene} has no allele {allele}.
 refusal.genetics_not_carried = This character does not carry the gene {gene}.

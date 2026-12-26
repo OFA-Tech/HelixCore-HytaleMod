@@ -3,12 +3,14 @@ package net.ofatech.helixcore.application.genetics;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -267,6 +269,95 @@ public final class GeneticsService implements GeneticsApi {
                 Genome next = of(player).genome().with(geneId, new Genome.Pair(first, second));
                 change(player, of(player).withGenome(next));
                 return Result.success(next);
+            }
+        }
+    }
+
+    /** One gene as radiation changed it. */
+    public record GeneChanged(String gene, Genome.Pair before, Genome.Pair after) {}
+
+    /** Whether the player carries a gene whose author lets radiation change it, with another allele to change to. */
+    public synchronized boolean open(PlayerId player) {
+        return !changes(player).isEmpty();
+    }
+
+    /** Turns one allele of one such gene into another one, and keeps the gene's first pair for the cure. */
+    public Optional<GeneChanged> irradiate(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                List<List<GeneChanged>> genesOpen = changes(player);
+                if (genesOpen.isEmpty()) {
+                    return Optional.empty();
+                }
+                List<GeneChanged> ways = genesOpen.get(random.nextInt(genesOpen.size()));
+                GeneChanged made = ways.get(random.nextInt(ways.size()));
+                GeneticState state = of(player);
+                Map<String, Genome.Pair> originals = new HashMap<>(state.originals());
+                originals.putIfAbsent(made.gene(), made.before());
+                change(
+                        player,
+                        state.withGenome(state.genome().with(made.gene(), made.after()))
+                                .withOriginals(originals));
+                return Optional.of(made);
+            }
+        }
+    }
+
+    // Every change radiation could make, gene by gene.
+    private List<List<GeneChanged>> changes(PlayerId player) {
+        List<List<GeneChanged>> found = new ArrayList<>();
+        new TreeMap<>(of(player).genome().pairs()).forEach((id, pair) -> {
+            Gene gene = genes.get(id);
+            if (gene == null || !gene.radiation()) {
+                return;
+            }
+            List<GeneChanged> ways = new ArrayList<>();
+            for (Gene.Allele other : gene.alleles()) {
+                if (!other.id().equals(pair.first())) {
+                    ways.add(new GeneChanged(id, pair, new Genome.Pair(other.id(), pair.second())));
+                }
+                if (!other.id().equals(pair.second())) {
+                    ways.add(new GeneChanged(id, pair, new Genome.Pair(pair.first(), other.id())));
+                }
+            }
+            if (gene.alleles().size() > 1) {
+                found.add(ways);
+            }
+        });
+        return found;
+    }
+
+    @Override
+    public Result<List<String>> restore(PlayerId player) {
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                GeneticState state = of(player);
+                Genome genome = state.genome();
+                Map<String, Genome.Pair> left = new HashMap<>(state.originals());
+                List<String> restored = new ArrayList<>();
+                for (var entry : new TreeMap<>(state.originals()).entrySet()) {
+                    // A gene whose mod is missing is kept for later; one the player no longer carries is not put back.
+                    Gene gene = genes.get(entry.getKey());
+                    if (gene == null) {
+                        continue;
+                    }
+                    left.remove(entry.getKey());
+                    if (genome.pairs().containsKey(entry.getKey())) {
+                        genome = genome.with(entry.getKey(), entry.getValue());
+                        restored.add(entry.getKey());
+                    }
+                }
+                if (!left.equals(state.originals())) {
+                    change(player, state.withGenome(genome).withOriginals(left));
+                }
+                if (restored.isEmpty()) {
+                    return Result.failure(Error.conflict(
+                            "Genetics.NothingToRestore",
+                            Text.key(
+                                    "helixcore.refusal.genetics_nothing_to_restore",
+                                    "There is no changed gene to restore.")));
+                }
+                return Result.success(restored);
             }
         }
     }

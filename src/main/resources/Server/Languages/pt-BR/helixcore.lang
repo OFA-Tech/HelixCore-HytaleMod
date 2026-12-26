@@ -244,6 +244,7 @@ refusal.constructs_none_chosen = Você não escolheu uma construção; salve ou 
 refusal.constructs_unknown = Você não tem uma construção chamada {name}.
 refusal.genetics_unknown_race = Não existe a raça {race}.
 refusal.genetics_not_rolled = O gene {gene} não é um dos que a sua raça sorteia.
+refusal.genetics_nothing_to_restore = Não há nenhum gene alterado para restaurar.
 refusal.genetics_unknown_gene = Não existe o gene {gene}.
 refusal.genetics_unknown_allele = O gene {gene} não tem o alelo {allele}.
 refusal.genetics_not_carried = Este personagem não carrega o gene {gene}.
