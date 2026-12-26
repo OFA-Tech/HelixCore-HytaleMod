@@ -6,9 +6,12 @@ import com.google.gson.TypeAdapter;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,6 +52,11 @@ public final class JsonCampStore implements CampStore {
                     }.nullSafe())
             .create();
     private static final String JSON = ".json";
+    static final Duration LIST_AGAIN = Duration.ofMinutes(1);
+
+    interface Listing {
+        Stream<Path> list(Path folder) throws IOException;
+    }
 
     private final Function<Path, Save> files;
     private final Path folder;
@@ -57,8 +65,24 @@ public final class JsonCampStore implements CampStore {
     private final Set<UUID> broken = new HashSet<>();
     // Null until the files have been listed.
     private Map<UUID, Camp> camps;
+    private final InstantSource time;
+    private final Listing listing;
+    // Set while the folder cannot be listed: when to try again.
+    private Instant listAgain;
 
-    public JsonCampStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
+    public JsonCampStore(
+            Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors, InstantSource time) {
+        this(files, folder, errors, time, Files::list);
+    }
+
+    JsonCampStore(
+            Function<Path, Save> files,
+            Path folder,
+            BiConsumer<String, Throwable> errors,
+            InstantSource time,
+            Listing listing) {
+        this.time = time;
+        this.listing = listing;
         this.files = files;
         this.folder = folder;
         this.errors = errors;
@@ -66,7 +90,7 @@ public final class JsonCampStore implements CampStore {
 
     @Override
     public synchronized List<Camp> load() {
-        if (camps == null) {
+        if (camps == null && (listAgain == null || !time.instant().isBefore(listAgain))) {
             read();
         }
         return camps == null ? List.of() : List.copyOf(camps.values());
@@ -79,7 +103,7 @@ public final class JsonCampStore implements CampStore {
             camps = read;
             return;
         }
-        try (Stream<Path> found = Files.list(folder)) {
+        try (Stream<Path> found = listing.list(folder)) {
             found.forEach(file -> {
                 String name = file.getFileName().toString();
                 if (name.length() != 36 + JSON.length() || !name.endsWith(JSON)) {
@@ -98,10 +122,14 @@ public final class JsonCampStore implements CampStore {
                     read.put(id, camp);
                 }
             });
-        } catch (IOException e) {
-            errors.accept("Could not list the camps in " + folder, e);
+        } catch (IOException | UncheckedIOException e) {
+            if (listAgain == null) {
+                errors.accept("Could not list the camps in " + folder + "; trying again every minute", e);
+            }
+            listAgain = time.instant().plus(LIST_AGAIN);
             return;
         }
+        listAgain = null;
         camps = read;
     }
 

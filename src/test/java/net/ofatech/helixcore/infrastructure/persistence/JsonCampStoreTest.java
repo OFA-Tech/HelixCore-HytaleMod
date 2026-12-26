@@ -6,11 +6,16 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
@@ -30,7 +35,8 @@ class JsonCampStoreTest {
     private final TestSaves saves = new TestSaves();
 
     private JsonCampStore store() {
-        return new JsonCampStore(file -> saves.file(file, JsonCampStore.FORMAT), folder, (message, error) -> {});
+        return new JsonCampStore(
+                file -> saves.file(file, JsonCampStore.FORMAT), folder, (message, error) -> {}, Clock.systemUTC());
     }
 
     private static Camp camp() {
@@ -116,7 +122,10 @@ class JsonCampStoreTest {
         saves.restart();
         var reads = new AtomicInteger();
         var store = new JsonCampStore(
-                file -> counting(saves.file(file, JsonCampStore.FORMAT), reads), folder, (message, error) -> {});
+                file -> counting(saves.file(file, JsonCampStore.FORMAT), reads),
+                folder,
+                (message, error) -> {},
+                Clock.systemUTC());
 
         for (int tick = 0; tick < 100; tick++) {
             assertThat(store.load()).containsExactlyInAnyOrder(first, second);
@@ -142,6 +151,45 @@ class JsonCampStoreTest {
         assertThat(store.save(Camp.founded(id, "trork", "trork", camp().centre())))
                 .isFalse();
         assertThat(store.delete(id)).isFalse();
+    }
+
+    @Test
+    void aFolderThatCannotBeListedIsTriedAgainNowAndThenAndReportedOnce() {
+        Camp camp = camp();
+        JsonCampStore written = store();
+        written.save(camp);
+        saves.restart();
+        var now = new AtomicReference<>(Instant.parse("2026-12-26T00:00:00Z"));
+        var failing = new AtomicBoolean(true);
+        var listings = new AtomicInteger();
+        List<String> reported = new ArrayList<>();
+        var store = new JsonCampStore(
+                file -> saves.file(file, JsonCampStore.FORMAT),
+                folder,
+                (message, error) -> reported.add(message),
+                now::get,
+                path -> {
+                    listings.incrementAndGet();
+                    if (failing.get()) {
+                        throw new IOException("no");
+                    }
+                    return Files.list(path);
+                });
+
+        for (int tick = 0; tick < 100; tick++) {
+            assertThat(store.load()).isEmpty();
+        }
+        assertThat(store.save(camp)).isFalse();
+        assertThat(listings).hasValue(1);
+
+        now.set(now.get().plus(JsonCampStore.LIST_AGAIN));
+        store.load();
+        assertThat(listings).hasValue(2);
+        assertThat(reported).hasSize(1);
+
+        failing.set(false);
+        now.set(now.get().plus(JsonCampStore.LIST_AGAIN));
+        assertThat(store.load()).containsExactly(camp);
     }
 
     private static Save counting(Save save, AtomicInteger reads) {
