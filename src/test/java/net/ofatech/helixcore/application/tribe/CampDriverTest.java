@@ -662,6 +662,20 @@ class CampDriverTest {
     }
 
     @Test
+    void aSavedWaitSurvivesARestartAndBringsOneMemberOnly() {
+        JsonCampStore disk = fromFile(folder);
+        disk.save(camp.with(Map.of(Bush.BERRY.food(), 2 * Growth.FOOD_FOR_MEMBER)));
+        driverOn(disk, ground).tick("default", Duration.ofHours(5), c -> false, 1);
+
+        JsonCampStore reread = fromFile(folder);
+        assertThat(reread.load().getFirst().growth().sinceMember()).isEqualTo(Growth.BETWEEN_MEMBERS);
+        driverOn(reread, ground).tick("default", Duration.ofHours(5), c -> false, 1);
+        Camp still = fromFile(folder).load().getFirst();
+        assertThat(still.growth().sinceMember()).isEqualTo(Growth.BETWEEN_MEMBERS);
+        assertThat(still.members()).hasSameSizeAs(camp.members());
+    }
+
+    @Test
     void cuttingIsKeptAndNotWrittenOnEveryTick() {
         BlockSpot base = tree(10);
         files.put(camp.id(), camp.working(new Camp.Work(Duration.ZERO, CampLife.FELLING, List.of(base))));
