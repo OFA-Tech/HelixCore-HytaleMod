@@ -612,4 +612,71 @@ class BuilderTest {
         assertThat(Builder.walls(camp, DESIGNS))
                 .contains(new Plant(on(0, 0, 0, 0), WALL), new Plant(on(0, -1, 0, 0), "Big_Wall"));
     }
+
+    @Test
+    void aBlockAPlayerPlacedIsNotTakenDownWithTheOldHut() {
+        Camp camp = upgraded(twoStanding(3)).orElseThrow().noted(on(0, 0, 0, 0));
+
+        camp = builder.work(camp, BIG, HUT, Set.of(), 16);
+
+        assertThat(blocks).containsEntry(on(0, 0, 0, 0), WALL);
+        assertThat(camp.huts()).first().matches(Hut::begun);
+    }
+
+    @Test
+    void aBlockBothDesignsHaveAtTheSameSpotStaysStanding() {
+        List<Piece> shared = List.of(
+                new Piece(-1, 0, 0, "Big_Wall", 0), new Piece(1, 0, 0, WALL, 0), new Piece(0, 1, 0, "Big_Wall", 0));
+        Camp camp = upgraded(twoStanding(0)).orElseThrow();
+
+        camp = builder.work(camp, shared, HUT, Set.of(), 16);
+
+        // Two old blocks came down, not the shared one: their two trunks pay the new layer exactly.
+        assertThat(blocks).containsEntry(on(0, 1, 0, 0), WALL);
+        assertThat(camp.huts().getFirst().paid()).isEqualTo(1);
+        assertThat(camp.store().getOrDefault(WOOD, 0)).isZero();
+    }
+
+    // Approved for now: a hut's middle moves with its reach, and what the new plot does not cover stays standing.
+    @Test
+    void aWiderNorthHutLeavesTheOldBlocksOutsideItsPlot() {
+        List<Piece> old =
+                List.of(new Piece(0, 0, 0, WALL, 0), new Piece(0, 0, 5, WALL, 0), new Piece(0, 1, 0, WALL, 0));
+        BlockSpot inside = Hut.spots(CENTRE, 2, old).get(0);
+        BlockSpot outside = Hut.spots(CENTRE, 2, old).get(1);
+
+        Camp camp = rebuilding(2, old, WIDE);
+
+        assertThat(blocks).doesNotContainKey(inside).containsEntry(outside, WALL);
+        assertThat(camp.huts()).first().matches(Hut::finished);
+    }
+
+    @Test
+    void aNarrowerHutLeavesTheOuterPartOfTheOldOne() {
+        List<Piece> old =
+                List.of(new Piece(0, 0, 0, WALL, 0), new Piece(7, 0, 0, WALL, 0), new Piece(0, 1, 0, WALL, 0));
+        BlockSpot inside = Hut.spots(CENTRE, 0, old).get(0);
+        BlockSpot outside = Hut.spots(CENTRE, 0, old).get(1);
+
+        Camp camp = rebuilding(0, old, BIG);
+
+        assertThat(blocks).doesNotContainKey(inside).containsEntry(outside, WALL);
+        assertThat(camp.huts()).first().matches(Hut::finished);
+    }
+
+    private static final List<Piece> WIDE = List.of(
+            new Piece(-7, 0, 0, "Big_Wall", 0), new Piece(7, 0, 0, "Big_Wall", 0), new Piece(0, 1, 0, "Big_Wall", 0));
+
+    private Camp rebuilding(int plot, List<Piece> old, List<Piece> design) {
+        List<BlockSpot> spots = Hut.spots(CENTRE, plot, old);
+        for (int i = 0; i < old.size(); i++) {
+            blocks.put(spots.get(i), old.get(i).block());
+        }
+        saved = camp(10).housed(List.of(new Hut(plot, 2, 0, 0, false, "Big", "")), 0, Duration.ZERO);
+        Camp camp = saved;
+        for (int i = 0; i < 4; i++) {
+            camp = builder.work(camp, design, old, Set.of(), 16);
+        }
+        return camp;
+    }
 }
