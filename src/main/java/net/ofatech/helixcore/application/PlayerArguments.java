@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -17,5 +18,13 @@ public final class PlayerArguments {
         } catch (IllegalArgumentException e) {
             return online.apply(player).orElse(null);
         }
+    }
+
+    /** @return the id of the known player with this name, whatever its case */
+    public static Optional<PlayerId> known(String name, Map<PlayerId, String> names) {
+        return names.entrySet().stream()
+                .filter(entry -> entry.getValue().equalsIgnoreCase(name))
+                .map(Map.Entry::getKey)
+                .findFirst();
     }
 }
