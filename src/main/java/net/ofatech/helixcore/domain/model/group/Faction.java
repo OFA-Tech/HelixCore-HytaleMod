@@ -31,7 +31,8 @@ public record Faction(String id, String name, String lead, Map<String, Long> joi
         return new Faction(id, name, lead, next);
     }
 
-    /** Without that group; when it led, the longest-standing one left leads. At least one must be left. */
+    /** Without that group; when it led, the longest-standing one left leads,
+     * and of those that joined at the same moment the one with the lowest id. At least one must be left. */
     public Faction without(String groupId) {
         Map<String, Long> next = new HashMap<>(joined);
         next.remove(groupId);

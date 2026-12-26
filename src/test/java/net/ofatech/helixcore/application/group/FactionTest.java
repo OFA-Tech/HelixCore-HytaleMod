@@ -270,6 +270,31 @@ class FactionTest {
     }
 
     @Test
+    void aSavedFactionWhoseLeadIsGoneIsLedByTheLongestStandingGroup() {
+        String longest = longestStandingFirst();
+        store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(
+                store.saved.groups().stream().filter(g -> !g.id().equals(ana)).toList(),
+                List.of(),
+                Map.of(),
+                store.saved.factions());
+
+        assertThat(start().factions().all())
+                .singleElement()
+                .extracting(Faction::lead)
+                .isEqualTo(longest);
+    }
+
+    @Test
+    void ofGroupsThatJoinedAtTheSameMomentTheLowestIdTakesTheLead() {
+        Map<String, Long> joined = new java.util.HashMap<>();
+        for (char id = 'a'; id <= 'z'; id++) {
+            joined.put(String.valueOf(id), 1L);
+        }
+
+        assertThat(new Faction("f", "Pact", "a", joined).without("a").lead()).isEqualTo("b");
+    }
+
+    @Test
     void whatIsLeftOutOfASavedFactionIsSaid() {
         Faction pact = three();
         store.saved = new net.ofatech.helixcore.domain.model.group.SavedGroups(

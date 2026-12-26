@@ -152,6 +152,9 @@ when your group is in one already), and `/hx-faction-accept`, `/hx-faction-leave
 `/hx-faction-lead` do the rest. Admins end a faction on the All groups tab or with `/hx-faction-end`; they are told first
 which wars that ends. Faction refusals are said in English, Portuguese or Spanish, following the player's game language.
 
+When the leading group leaves, is disbanded or is gone after a restart, the group that has been in the faction longest
+takes the lead. Of groups that joined at the same moment, the one with the lowest id takes it.
+
 ## War
 `war(player, groupId, otherGroupId)` declares war, in place of what the groups were to each other. Both types must
 allow war. The fighting starts after a warning, 24 hours unless an admin changed it, and `onRelation` tells of
