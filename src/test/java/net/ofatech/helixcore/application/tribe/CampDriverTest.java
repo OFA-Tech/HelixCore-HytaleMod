@@ -581,4 +581,40 @@ class CampDriverTest {
                 .containsEntry(WOOD, 2)
                 .doesNotContainKey("Ingredient_1");
     }
+
+    private UUID otherCamp(int x) {
+        UUID member = UUID.randomUUID();
+        records.add(member);
+        Camp other = Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot("default", x, 64, 0))
+                .settled(List.of(new Member(member, "chief", Duration.ZERO, Duration.ZERO, 0)), List.of());
+        files.put(other.id(), other);
+        return member;
+    }
+
+    @Test
+    void oneLoadedCampATickInTurnAndEachGetsAllItsTime() {
+        files.put(camp.id(), camp);
+        UUID other = otherCamp(500);
+        tick();
+        assertThat(embodied).containsExactly(CHIEF, SECOND);
+        tick();
+        assertThat(embodied).containsExactly(CHIEF, SECOND, other);
+        ticks(23);
+        // 25 ticks: a camp that got only the tick of its own turn would have 12 at most.
+        assertThat(files.values())
+                .allSatisfy(c -> assertThat(c.work().sinceRound()).isGreaterThanOrEqualTo(TICK.multipliedBy(18)));
+    }
+
+    @Test
+    void afterAFewUnloadedCampsTheTickEndsAndALoadedOneIsNotHeldUp() {
+        for (int i = 0; i < 9; i++) {
+            otherCamp(1000 + 100 * i);
+        }
+        files.put(camp.id(), camp);
+        Runnable one = () -> driver.tick("default", TICK, c -> c.id().equals(camp.id()), 10);
+        one.run();
+        assertThat(embodied).isEmpty();
+        one.run();
+        assertThat(embodied).containsExactly(CHIEF, SECOND);
+    }
 }

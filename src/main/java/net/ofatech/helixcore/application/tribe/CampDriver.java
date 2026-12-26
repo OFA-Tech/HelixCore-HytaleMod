@@ -31,6 +31,7 @@ import net.ofatech.helixcore.domain.ports.Settlers;
 public final class CampDriver {
 
     private static final Duration SAVE_EVERY = Duration.ofMinutes(1);
+    private static final int MOST_A_TICK = 8;
 
     private final CampStore camps;
     private final Settlers settlers;
@@ -46,6 +47,11 @@ public final class CampDriver {
     private final Supplier<TribeRules> rules;
     // Time each camp has not been given yet, so that it is written once a minute and not on every tick.
     private final Map<UUID, Pending> pending = new HashMap<>();
+
+    // Camps take turns: server time per world, where each camp's last turn was, and whose turn is next.
+    private final Map<String, Duration> clock = new HashMap<>();
+    private final Map<UUID, Duration> turns = new HashMap<>();
+    private final Map<String, Integer> next = new HashMap<>();
 
     private record Pending(Duration time, boolean loaded, boolean runs) {}
 
@@ -73,18 +79,29 @@ public final class CampDriver {
     }
 
     /**
-     * Call on the world's thread, every few seconds.
+     * Call on the world's thread, every tick. One call serves one loaded camp, or removal, and at most
+     * {@value #MOST_A_TICK} camps in all; the others wait their turn and then get all the time since their last one.
      *
      * @param elapsed server time since the last call for this world
      * @param loaded whether a camp's land is loaded
      * @param blocks how many blocks a camp may change
      */
     public synchronized void tick(String world, Duration elapsed, Predicate<Camp> loaded, int blocks) {
-        for (Camp camp : camps.load()) {
-            if (camp.centre().world().equals(world) && camp.state() != Camp.State.FOUNDING) {
-                tick(camp, elapsed, loaded.test(camp), blocks);
+        Duration now = clock.merge(world, elapsed, Duration::plus);
+        List<Camp> here = camps.load().stream()
+                .filter(camp -> camp.centre().world().equals(world) && camp.state() != Camp.State.FOUNDING)
+                .toList();
+        int at = next.getOrDefault(world, 0);
+        for (int i = 0; i < Math.min(here.size(), MOST_A_TICK); i++) {
+            Camp camp = here.get(at++ % here.size());
+            Duration last = turns.put(camp.id(), now);
+            boolean near = loaded.test(camp);
+            tick(camp, last == null ? elapsed : now.minus(last), near, blocks);
+            if (near || camp.state() == Camp.State.REMOVING) {
+                break;
             }
         }
+        next.put(world, here.isEmpty() ? 0 : at % here.size());
     }
 
     private void tick(Camp camp, Duration elapsed, boolean loaded, int blocks) {
