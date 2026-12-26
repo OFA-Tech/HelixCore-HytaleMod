@@ -47,6 +47,7 @@ application/progress/TravelService.java 3
 application/rival/RivalService.java 2
 application/rival/RivalSettings.java 4
 application/runtime/HelixCommands.java 22
+application/summon/Adoptable.java 1
 application/summon/NameCommands.java 11
 application/summon/SummonService.java 11
 application/summon/SummonSettings.java 18
@@ -102,7 +103,6 @@ domain/model/world/HomeRules.java 13
 infrastructure/platforms/hytale/HxCommand.java 1
 infrastructure/platforms/hytale/HytaleAccessories.java 4
 infrastructure/platforms/hytale/HytaleActions.java 4
-infrastructure/platforms/hytale/HytaleAdopted.java 1
 infrastructure/platforms/hytale/HytaleCreatureMemory.java 1
 infrastructure/platforms/hytale/HytaleDrill.java 1
 infrastructure/platforms/hytale/HytaleEncounters.java 8

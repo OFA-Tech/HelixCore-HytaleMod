@@ -46,4 +46,9 @@ public final class Leash {
             }
         }
     }
+
+    /** Whether a hit on a summon is split with its owner. */
+    public static boolean shares(double shared, boolean cancelled, float amount) {
+        return shared > 0 && Strikes.counts(cancelled, amount);
+    }
 }

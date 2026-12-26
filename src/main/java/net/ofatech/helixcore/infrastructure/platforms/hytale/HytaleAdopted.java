@@ -54,7 +54,7 @@ import net.ofatech.helixcore.domain.ports.WildCreatures;
 public final class HytaleAdopted implements WildCreatures {
 
     private static final Duration PATIENCE = Duration.ofSeconds(5);
-    private static final String LINEAGE = "helixcore:";
+    private static final String LINEAGE = Adoptable.LINEAGE;
     private static final double LOOK = 16;
 
     // Every loaded creature, as any of them may be adopted.
@@ -335,9 +335,7 @@ public final class HytaleAdopted implements WildCreatures {
             store.tryRemoveComponent(ref, type);
         }
         SpawnLineage lineage = store.getComponent(ref, SpawnLineage.getComponentType());
-        if (lineage != null
-                && lineage.getLineageId() != null
-                && lineage.getLineageId().startsWith(LINEAGE)) {
+        if (lineage != null && Adoptable.ourLineage(lineage.getLineageId())) {
             store.removeComponent(ref, SpawnLineage.getComponentType());
         }
     }
@@ -406,16 +404,17 @@ public final class HytaleAdopted implements WildCreatures {
                 return;
             }
             String world = store.getExternalData().getWorld().getName();
-            boolean moved = mark != null && tokens.get(body) == mark.token;
+            Adoptable.Arrival arrival =
+                    Adoptable.arrival(tokens.get(body), mark == null ? null : mark.token, reason == AddReason.LOAD);
             if (mark != null) {
                 tokens.put(body, mark.token);
             }
-            if (!moved && reason != AddReason.LOAD) {
+            if (arrival == Adoptable.Arrival.NEW) {
                 return;
             }
             UUID record = mark == null ? null : mark.record;
             boolean member = mark != null && mark.member;
-            SummonService.Fate fate = moved
+            SummonService.Fate fate = arrival == Adoptable.Arrival.MOVED
                     ? summons.adoptedChangedWorld(body, record, world, member)
                     : summons.adoptedArrived(body, record, world, member);
             switch (fate) {

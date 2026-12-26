@@ -482,9 +482,9 @@ public final class HytaleSummons implements Summoner {
             }
             NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
             UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
-            String what = npc != null && npc.getNPCTypeId() != null
-                    ? npc.getNPCTypeId()
-                    : store.getComponent(ref, PlayerRef.getComponentType()) != null ? "player" : "";
+            String what = Strikes.what(
+                    npc == null ? null : npc.getNPCTypeId(),
+                    store.getComponent(ref, PlayerRef.getComponentType()) != null);
             listener.killed(
                     player.getUuid(), id == null ? null : id.getUuid(), what, HytaleSignals.details(death, ref, store));
         }
@@ -498,7 +498,7 @@ public final class HytaleSummons implements Summoner {
             Ref<EntityStore> target, Store<EntityStore> store, CommandBuffer<EntityStore> commands, Damage damage) {
         var owned = bodies.of(target).orElse(null);
         double shared = owned == null ? 0 : bond(owned.summonId())[1];
-        if (shared <= 0 || damage.getAmount() <= 0 || damage.isCancelled()) {
+        if (!Leash.shares(shared, damage.isCancelled(), damage.getAmount())) {
             return;
         }
         PlayerRef owner = com.hypixel.hytale.server.core.universe.Universe.get()

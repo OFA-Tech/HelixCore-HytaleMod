@@ -48,4 +48,19 @@ class LeashTest {
         Leash.bring(all, One::here, One::distance, One::leash, true, one -> brought.add(one.name()));
         assertThat(brought).containsExactly("near", "far", "free");
     }
+
+    @org.junit.jupiter.api.Test
+    void onlyARealHitOnASharingSummonIsSplit() {
+        org.assertj.core.api.Assertions.assertThat(Leash.shares(0.5, false, 10)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(Leash.shares(0, false, 10)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(Leash.shares(0.5, true, 10)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(Leash.shares(0.5, false, 0)).isFalse();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aKillIsCountedUnderTheRoleOrAsAPlayer() {
+        org.assertj.core.api.Assertions.assertThat(Strikes.what("Wolf", false)).isEqualTo("Wolf");
+        org.assertj.core.api.Assertions.assertThat(Strikes.what(null, true)).isEqualTo("player");
+        org.assertj.core.api.Assertions.assertThat(Strikes.what(null, false)).isEmpty();
+    }
 }

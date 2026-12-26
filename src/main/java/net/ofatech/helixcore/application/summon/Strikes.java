@@ -52,4 +52,14 @@ public final class Strikes {
             errors.accept("Summons will not be pointed at targets: the game refused it", e);
         }
     }
+
+    /** Whether a hit is one at all: not cancelled and doing damage. */
+    public static boolean counts(boolean cancelled, float amount) {
+        return !cancelled && amount > 0;
+    }
+
+    /** The name a kill is counted under: the creature's role, "player" for a player, or else nothing. */
+    public static String what(String role, boolean player) {
+        return role != null ? role : player ? "player" : "";
+    }
 }

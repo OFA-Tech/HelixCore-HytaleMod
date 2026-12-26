@@ -38,4 +38,29 @@ public final class Adoptable {
                 "Individual.NotThere",
                 Text.key("helixcore.refusal.creature_not_there", "That creature is not here any more."));
     }
+
+    /** How a body came to be among the loaded ones. */
+    public enum Arrival {
+        /** Just made: whoever made it knows about it. */
+        NEW,
+        /** The game handed the same adopted body over to another world. */
+        MOVED,
+        /** Read from disk. */
+        LOADED
+    }
+
+    /**
+     * @param seen the mark this body had here before, or {@code null}
+     * @param mark the mark it has now, or {@code null} for a creature that is not adopted
+     */
+    public static Arrival arrival(Object seen, Object mark, boolean loaded) {
+        return mark != null && seen == mark ? Arrival.MOVED : loaded ? Arrival.LOADED : Arrival.NEW;
+    }
+
+    /** Whether a spawn lineage is one HelixCore gave, and so one that a release takes away. */
+    public static boolean ourLineage(String lineage) {
+        return lineage != null && lineage.startsWith(LINEAGE);
+    }
+
+    public static final String LINEAGE = "helixcore:";
 }

@@ -38,4 +38,26 @@ class AdoptableTest {
     void anyOtherLivingCreatureCanBe() {
         assertThat(code("Deer", false, false, false)).isEmpty();
     }
+
+    @org.junit.jupiter.api.Test
+    void aBodyIsNewMovedOrReadFromDisk() {
+        Object mark = new Object();
+        org.assertj.core.api.Assertions.assertThat(Adoptable.arrival(null, mark, true))
+                .isEqualTo(Adoptable.Arrival.LOADED);
+        org.assertj.core.api.Assertions.assertThat(Adoptable.arrival(mark, mark, false))
+                .isEqualTo(Adoptable.Arrival.MOVED);
+        org.assertj.core.api.Assertions.assertThat(Adoptable.arrival(new Object(), mark, false))
+                .isEqualTo(Adoptable.Arrival.NEW);
+        org.assertj.core.api.Assertions.assertThat(Adoptable.arrival(null, null, false))
+                .isEqualTo(Adoptable.Arrival.NEW);
+    }
+
+    @org.junit.jupiter.api.Test
+    void onlyOurOwnLineageIsOursToTakeAway() {
+        org.assertj.core.api.Assertions.assertThat(Adoptable.ourLineage("helixcore:abc"))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(Adoptable.ourLineage("encounter:abc"))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(Adoptable.ourLineage(null)).isFalse();
+    }
 }
