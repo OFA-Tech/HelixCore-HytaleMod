@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.application.Locks;
@@ -27,6 +28,7 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
@@ -284,6 +286,152 @@ class AdoptedCreatureTest {
 
     private Individual adopted(PlayerId owner) {
         return summons.adopt(boar(), owner).value();
+    }
+
+    private static final Camp CAMP =
+            Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot("orbis", 1, 70, 2));
+
+    private List<UUID> settled(int count) {
+        List<UUID> ids = summons.reserve(count).orElseThrow();
+        assertThat(summons.settle(ids, CAMP)).isTrue();
+        return ids;
+    }
+
+    @Test
+    void aCampsMembersAreSavedRecordsThatNoPlayerAndNoGroupOwns() {
+        List<UUID> ids = settled(2);
+
+        assertThat(ids).allSatisfy(id -> {
+            Individual member = files.get(id);
+            assertThat(member.camp()).isEqualTo(CAMP.id());
+            assertThat(member.role()).isEqualTo("Trork_Unarmed");
+            assertThat(member.world()).isEqualTo("orbis");
+            assertThat(member.owner()).isNull();
+            assertThat(member.group()).isNull();
+            assertThat(member.unowned()).isFalse();
+            assertThatThrownBy(() -> member.ownedBy(ANA.value())).hasMessageContaining("that alone");
+            assertThatThrownBy(() -> member.heldBy("g1", ANA.value())).hasMessageContaining("that alone");
+        });
+        assertThat(changes)
+                .extracting(IndividualsApi.Change::kind)
+                .containsExactly(IndividualsApi.Change.Kind.MADE, IndividualsApi.Change.Kind.MADE);
+    }
+
+    @Test
+    void aCrashBetweenTheCampAndItsMembersIsFinishedWithoutMakingAnyTwice() {
+        List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        assertThat(summons.settle(ids.subList(0, 1), CAMP)).isTrue();
+        Individual first = files.get(ids.getFirst()).named("Grum");
+        files.put(first.id(), first);
+        start();
+        changes.clear();
+
+        assertThat(summons.settle(ids, CAMP)).isTrue();
+        assertThat(files).containsOnlyKeys(ids.toArray(UUID[]::new));
+        assertThat(files.get(first.id())).isEqualTo(first);
+        assertThat(changes).hasSize(2);
+    }
+
+    @Test
+    void reservedRoomCountsUnderTheServerLimitUntilItIsGivenBack() {
+        server = 3;
+        List<UUID> ids = summons.reserve(3).orElseThrow();
+        assertThat(summons.reserve(1)).isEmpty();
+        assertThat(summons.adopt(boar(), null).isSuccess()).isFalse();
+
+        assertThat(summons.delete(ids.subList(0, 1))).isTrue();
+        assertThat(summons.reserve(1)).isPresent();
+        assertThat(summons.reserve(1)).isEmpty();
+        summons.release(ids);
+        start();
+        server = 3;
+        ids = summons.reserve(3).orElseThrow();
+        summons.release(ids);
+        assertThat(summons.adopt(boar(), null).isSuccess()).isTrue();
+        assertThat(summons.reserve(3)).isEmpty();
+        assertThat(summons.reserve(2)).isPresent();
+    }
+
+    @Test
+    void aReservationBecomesItsRecordsAndIsNotCountedTwice() {
+        server = 4;
+        settled(2);
+
+        assertThat(summons.reserve(2)).isPresent();
+    }
+
+    @Test
+    void afterARestartTooLittleRoomMakesNoMember() {
+        server = 1;
+
+        assertThat(summons.settle(List.of(UUID.randomUUID(), UUID.randomUUID()), CAMP))
+                .isFalse();
+        assertThat(files).isEmpty();
+        assertThat(summons.reserve(1)).isPresent();
+    }
+
+    @Test
+    void aMemberThatCannotBeSavedIsSaidAndMadeByTheNextTry() {
+        List<UUID> ids = summons.reserve(2).orElseThrow();
+        disk = false;
+        assertThat(summons.settle(ids, CAMP)).isFalse();
+        disk = true;
+
+        assertThat(summons.settle(ids, CAMP)).isTrue();
+        assertThat(files).hasSize(2);
+    }
+
+    @Test
+    void deletedMembersLoseTheirRecordAndBodyAndAskingAgainIsFine() {
+        List<UUID> ids = settled(2);
+        UUID body = UUID.randomUUID();
+        files.put(ids.getFirst(), files.get(ids.getFirst()).at(body, "orbis"));
+        start();
+        loaded.add(body);
+        changes.clear();
+
+        disk = false;
+        assertThat(summons.delete(ids)).isFalse();
+        assertThat(removed).isEmpty();
+        disk = true;
+        assertThat(summons.delete(ids)).isTrue();
+        assertThat(files).isEmpty();
+        assertThat(removed).containsExactly(body);
+        assertThat(changes).extracting(IndividualsApi.Change::kind).containsOnly(IndividualsApi.Change.Kind.ENDED);
+        assertThat(summons.delete(ids)).isTrue();
+        assertThat(calledUnderLock).isEmpty();
+    }
+
+    @Test
+    void deletingACampsMembersTouchesNoOtherCreature() {
+        Individual pet = adopted(ANA);
+
+        assertThat(summons.delete(List.of(pet.id()))).isTrue();
+        assertThat(files).containsKey(pet.id());
+    }
+
+    @Test
+    void aMemberCannotBeAdoptedGivenReleasedOrRevived() {
+        UUID id = settled(1).getFirst();
+        UUID body = boar();
+        files.put(id, files.get(id).at(body, "orbis"));
+        start();
+
+        assertThat(summons.isMember(body)).isTrue();
+        assertThat(summons.adopt(body, ANA).isSuccess()).isFalse();
+        assertThat(summons.give(id, IndividualsApi.Recipient.player(ANA))
+                        .error()
+                        .code())
+                .isEqualTo("Individual.CampMember");
+        assertThat(summons.releaseUnowned(id).isSuccess()).isFalse();
+        summons.died(body);
+        assertThat(summons.revive(id).error().code()).isEqualTo("Individual.CampMember");
+        assertThat(files.get(id).diedAt()).isNotNull();
+        assertThat(names().dead()).isEmpty();
+        String said = names().handOver(ANA, id.toString(), IndividualsApi.Recipient.player(BO), "Bo");
+        assertThat(said).doesNotContain("again");
+        names().handOver(ANA, id.toString(), IndividualsApi.Recipient.player(BO), "Bo");
+        assertThat(files.get(id).owner()).isNull();
     }
 
     @Test

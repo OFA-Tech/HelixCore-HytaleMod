@@ -610,7 +610,8 @@ class NamedSummonTest {
                         null,
                         null,
                         null,
-                        0))
+                        0,
+                        null))
                 .hasMessageContaining("not both");
     }
 

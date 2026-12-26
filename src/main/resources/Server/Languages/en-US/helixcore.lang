@@ -111,6 +111,7 @@ refusal.press_failed = That failed. Part of it may have happened, so check befor
 refusal.creature_already_one = That one already has a record.
 refusal.creature_dead = It died, so it cannot be called. Nothing is lost: its record is kept.
 refusal.creature_group_owned = It is the group's: only an admin can move it.
+refusal.creature_camp_member = It lives in a tribe camp.
 refusal.creature_not_member = You are not in that group.
 refusal.creature_offer_open = You already have an offer waiting for an answer.
 refusal.creature_summon_stays = A named summon stays yours: only an adopted creature can be given.

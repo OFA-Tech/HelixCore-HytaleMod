@@ -74,6 +74,17 @@ class JsonIndividualStoreTest {
     }
 
     @Test
+    void aCampsMemberComesBackWithItsCamp() {
+        Individual member = Individual.settled(UUID.randomUUID(), UUID.randomUUID(), "Trork_Unarmed", "default");
+        JsonIndividualStore store = store();
+        store.load();
+        assertThat(store.save(member)).isTrue();
+        saves.restart();
+
+        assertThat(store().load()).containsExactly(member);
+    }
+
+    @Test
     void levelAndMemoryComeBackAndAFileOfTheFirstVersionHasNone() throws IOException {
         var memory = new CreatureMemory(
                 Map.of(UUID.randomUUID(), new CreatureMemory.Row(0.5, -0.25, Instant.parse("2026-12-25T10:00:00Z"))));
@@ -129,7 +140,7 @@ class JsonIndividualStoreTest {
         saves.restart();
 
         assertThat(held.owner()).isNull();
-        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":4");
+        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":5");
         assertThat(store().load()).containsExactlyInAnyOrder(held, old);
     }
 

@@ -111,6 +111,7 @@ refusal.press_failed = Eso ha fallado. Puede que se haya hecho una parte, así q
 refusal.creature_already_one = Ese ya tiene un registro.
 refusal.creature_dead = Murió, así que no se le puede llamar. No se pierde nada: su registro se conserva.
 refusal.creature_group_owned = Es del grupo: solo un administrador puede moverla.
+refusal.creature_camp_member = Vive en un campamento de tribu.
 refusal.creature_not_member = No estás en ese grupo.
 refusal.creature_offer_open = Ya tienes una oferta esperando respuesta.
 refusal.creature_summon_stays = Una invocación con nombre sigue siendo tuya: solo se puede dar una criatura adoptada.

@@ -29,6 +29,8 @@ public record TribeRules(
         int banked,
         int replaceHours) {
 
+    public static final String MEMBER_ROLE = "Trork_Unarmed";
+
     public static final int CLAIM_MARGIN = 32;
 
     public TribeRules {

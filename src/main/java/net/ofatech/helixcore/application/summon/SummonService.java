@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 import java.util.function.ToIntBiFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -55,13 +56,16 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.summon.Summon;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
+import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
 
-public final class SummonService implements SummonsApi, IndividualsApi {
+public final class SummonService implements SummonsApi, IndividualsApi, Settlers {
 
     private static final String KILL = "kill:";
 
@@ -1296,6 +1300,100 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         return Result.success(found);
     }
 
+    // Ids held for a camp's members until their records are made; each counts as one creature on its way.
+    private final Set<UUID> settling = new HashSet<>();
+
+    @Override
+    public synchronized Optional<List<UUID>> reserve(int count) {
+        List<UUID> ids = Stream.generate(UUID::randomUUID).limit(count).toList();
+        return hold(ids) ? Optional.of(ids) : Optional.empty();
+    }
+
+    // With the monitor held: all of them or none.
+    private boolean hold(List<UUID> ids) {
+        if (records.size() + damaged().records() + naming + ids.size() > perServer.getAsInt()) {
+            return false;
+        }
+        settling.addAll(ids);
+        naming += ids.size();
+        return true;
+    }
+
+    @Override
+    public synchronized void release(List<UUID> ids) {
+        ids.forEach(this::unhold);
+    }
+
+    private synchronized void unhold(UUID id) {
+        if (settling.remove(id)) {
+            naming--;
+        }
+    }
+
+    @Override
+    public boolean settle(List<UUID> ids, Camp camp) {
+        List<UUID> missing;
+        synchronized (this) {
+            missing = ids.stream().filter(id -> !records.containsKey(id)).toList();
+            // After a restart nothing is held yet.
+            List<UUID> unheld =
+                    missing.stream().filter(id -> !settling.contains(id)).toList();
+            if (!unheld.isEmpty() && !hold(unheld)) {
+                return false;
+            }
+        }
+        for (UUID id : missing) {
+            Individual made = Individual.settled(
+                    id, camp.id(), TribeRules.MEMBER_ROLE, camp.centre().world());
+            if (!save(made)) {
+                return false;
+            }
+            unhold(id);
+            tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made));
+        }
+        return true;
+    }
+
+    @Override
+    public boolean delete(List<UUID> ids) {
+        boolean all = true;
+        for (UUID id : ids) {
+            all &= claimed(id, () -> deleteMember(id)).isSuccess();
+        }
+        return all;
+    }
+
+    private Result<Boolean> deleteMember(UUID id) {
+        Individual found;
+        synchronized (files) {
+            synchronized (this) {
+                found = records.get(id);
+            }
+            if (found != null && found.camp() == null) {
+                return Result.success(false);
+            }
+            // Also without a record: a damaged file is not deleted, and the camp waits for it.
+            if (!individuals.delete(id)) {
+                return notSaved();
+            }
+            found = drop(id);
+        }
+        unhold(id);
+        if (found != null) {
+            if (found.body() != null && found.diedAt() == null) {
+                wild.remove(found.body());
+            }
+            tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, found));
+        }
+        return Result.success(true);
+    }
+
+    /** Whether this body is a member of a tribe camp. */
+    public synchronized boolean isMember(UUID body) {
+        Individual found = records.get(bodyRecords.get(body));
+        return found != null && found.camp() != null;
+    }
+
     // With the files lock held, after the file is gone.
     private synchronized Individual drop(UUID id) {
         Individual gone = records.remove(id);
@@ -1312,6 +1410,12 @@ public final class SummonService implements SummonsApi, IndividualsApi {
         if (gone.body() != null && gone.diedAt() == null) {
             wild.release(gone.body(), gone.lived());
         }
+    }
+
+    private static <T> Result<T> campMember() {
+        return refused(
+                "Individual.CampMember",
+                Text.key("helixcore.refusal.creature_camp_member", "It lives in a tribe camp."));
     }
 
     private static <T> Result<T> isDead() {
@@ -1427,6 +1531,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
             Individual found = find(id).orElse(null);
             if (found == null) {
                 return noRecord();
+            }
+            if (found.camp() != null) {
+                return campMember();
             }
             if (found.diedAt() == null) {
                 return isAlive();
@@ -1860,6 +1967,9 @@ public final class SummonService implements SummonsApi, IndividualsApi {
 
     // Why this creature cannot go there, whatever the limits; null when it can.
     private static Result<Individual> stays(Individual found, IndividualsApi.Recipient to) {
+        if (found.camp() != null) {
+            return campMember();
+        }
         if (!found.isAdopted()) {
             return refused(
                     "Individual.Summon",

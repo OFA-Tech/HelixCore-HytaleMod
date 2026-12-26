@@ -498,7 +498,9 @@ public final class NameCommands {
 
     /** Every dead creature, for admins. */
     public List<Individual> dead() {
-        return summons.all().stream().filter(one -> one.diedAt() != null).toList();
+        return summons.all().stream()
+                .filter(one -> one.diedAt() != null && one.camp() == null)
+                .toList();
     }
 
     /** For admins: revives any dead creature at once and for nothing. */
@@ -773,7 +775,7 @@ public final class NameCommands {
     /** For admins: hands over a creature that no player owns, on the second use. */
     public String handOver(PlayerId admin, String which, IndividualsApi.Recipient to, String toName) {
         List<Individual> movable = summons.all().stream()
-                .filter(one -> one.isAdopted() && one.owner() == null)
+                .filter(one -> one.isAdopted() && one.owner() == null && one.camp() == null)
                 .toList();
         return among(admin, movable, which, found -> {
             Text asks = to.groupId() != null
