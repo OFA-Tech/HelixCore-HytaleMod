@@ -34,8 +34,13 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nonnull;
+import net.ofatech.controlcore.api.BlockChangesApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockActor;
+import net.ofatech.controlcore.domain.model.block.BlockChange;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.api.MovementApi;
+import net.ofatech.helixcore.application.action.PowerBreaks;
 import org.joml.Vector3d;
 import org.joml.Vector3i;
 
@@ -105,6 +110,7 @@ public final class HytaleMovement implements MovementApi {
         final Flight flight;
         double fallSpeed;
         Vector3i lastCell;
+        List<Vector3i> toBreak = List.of();
 
         Flying(Flight flight) {
             this.flight = flight;
@@ -117,6 +123,7 @@ public final class HytaleMovement implements MovementApi {
     private final Map<UUID, Thrown> thrown = new ConcurrentHashMap<>();
     private volatile BiPredicate<UUID, UUID> spared = (holder, target) -> false;
     private final Predicate<PlayerId> mayBreakBlocks;
+    private final BlockChangesApi changes;
     private final Consumer<PlayerId> movementRestored;
     private final BiConsumer<String, Throwable> errors;
 
@@ -128,9 +135,11 @@ public final class HytaleMovement implements MovementApi {
      */
     public HytaleMovement(
             Predicate<PlayerId> mayBreakBlocks,
+            BlockChangesApi changes,
             Consumer<PlayerId> movementRestored,
             BiConsumer<String, Throwable> errors) {
         this.mayBreakBlocks = mayBreakBlocks;
+        this.changes = changes;
         this.movementRestored = movementRestored;
         this.errors = errors;
     }
@@ -541,21 +550,43 @@ public final class HytaleMovement implements MovementApi {
             Vector3d ahead = new Vector3d(moving).normalize(1.5).add(position).add(0, 1, 0);
             Vector3i cell =
                     new Vector3i((int) Math.floor(ahead.x), (int) Math.floor(ahead.y), (int) Math.floor(ahead.z));
-            if (cell.equals(state.lastCell) || !mayBreakBlocks.test(PlayerId.of(player.getUuid()))) {
+            if (!mayBreakBlocks.test(PlayerId.of(player.getUuid()))) {
                 return;
             }
-            state.lastCell = cell;
-            List<Vector3i> blocks = new ArrayList<>(27);
-            for (int x = -1; x <= 1; x++) {
-                for (int y = -1; y <= 1; y++) {
-                    for (int z = -1; z <= 1; z++) {
-                        blocks.add(new Vector3i(cell.x + x, cell.y + y, cell.z + z));
+            if (!cell.equals(state.lastCell)) {
+                state.lastCell = cell;
+                List<Vector3i> blocks = new ArrayList<>(27);
+                for (int x = -1; x <= 1; x++) {
+                    for (int y = -1; y <= 1; y++) {
+                        for (int z = -1; z <= 1; z++) {
+                            blocks.add(new Vector3i(cell.x + x, cell.y + y, cell.z + z));
+                        }
                     }
                 }
+                state.toBreak = blocks;
+            }
+            if (state.toBreak.isEmpty()) {
+                return;
             }
             World world = store.getExternalData().getWorld();
-            BlockHarvestUtils.performBlockBreak(
-                    entity, null, blocks, 0, commands, world.getChunkStore().getStore());
+            BlockActor actor = BlockActor.player("helixcore", PlayerId.of(player.getUuid()));
+            // ControlCore answers only outside tick systems.
+            world.execute(() -> {
+                if (!entity.isValid()) {
+                    return;
+                }
+                state.toBreak = PowerBreaks.run(
+                        state.toBreak,
+                        at -> changes.ask(
+                                actor, new BlockSpot(world.getName(), at.x, at.y, at.z), BlockChange.Kind.BREAK),
+                        allowed -> BlockHarvestUtils.performBlockBreak(
+                                entity,
+                                null,
+                                allowed,
+                                0,
+                                store,
+                                world.getChunkStore().getStore()));
+            });
         }
     }
 }

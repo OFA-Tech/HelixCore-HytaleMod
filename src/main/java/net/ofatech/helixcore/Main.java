@@ -586,7 +586,10 @@ public final class Main extends JavaPlugin {
         powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.GUARD, Trait.Stacking.MAX, 0));
         powers.register("helixcore", Entries.BUILT_IN, new Trait(HytaleTraitSystems.PIERCE, Trait.Stacking.MAX, 0));
         HytaleMovement movement = new HytaleMovement(
-                player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS), powers::reapply, errors);
+                player -> controlCore.permissions().has(player, FLIGHT_BREAKS_BLOCKS),
+                controlCore.blockChanges(),
+                powers::reapply,
+                errors);
         getEntityStoreRegistry().registerSystem(movement.system());
         // Powered flight is its own source of fall immunity, so a flight kit needs no trait to be safe.
         ToDoubleBiFunction<UUID, String> trait =
@@ -1105,7 +1108,8 @@ public final class Main extends JavaPlugin {
                 new JsonConstructStore(
                         saved(saves, "constructs.tsv", JsonConstructStore.FORMAT),
                         getDataDirectory().resolve("constructs.tsv"),
-                        errors));
+                        errors),
+                controlCore.blockChanges());
         ConstructService designs = new ConstructService(
                 new JsonStateStore<>(data, "constructs", Blueprint.State.class, Blueprint.State.EMPTY), constructs);
         actions.onConstruct(new net.ofatech.helixcore.application.action.WorldActions(

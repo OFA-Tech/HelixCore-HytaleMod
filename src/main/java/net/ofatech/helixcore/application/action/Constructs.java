@@ -11,6 +11,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.action.ConstructBlock;
 import net.ofatech.helixcore.domain.ports.ConstructStore;
 
@@ -35,11 +39,21 @@ public final class Constructs<W> {
 
         boolean loaded(W world, int x, int y, int z);
 
+        /** Places a player's block if ControlCore allows it. Must run on the world's thread. */
+        Result<Void> put(W world, PlayerId player, int x, int y, int z, String blockId);
+
+        /** Runs the task on the world's thread in a later tick. */
+        void later(W world, Runnable task);
+
         /** Runs the task on the world's thread; throws if the world takes no more work. */
         void run(W world, Runnable task);
     }
 
     private record Placed<W>(W world, int x, int y, int z, String name, long until) {}
+
+    private record Order<W>(W world, PlayerId player, String blockId, long until, Consumer<Text> refused) {}
+
+    private static final Set<String> NOT_A_REFUSAL = Set.of("Blocks.NoRoom", "Blocks.NotLoaded");
 
     private static final long GONE_AFTER_MILLIS = 7L * 24 * 60 * 60 * 1000;
 
@@ -53,6 +67,7 @@ public final class Constructs<W> {
     // Where the blocks still standing are written, so a crash does not leave them in the world for ever.
     private final ConstructStore store;
     private volatile boolean changed;
+    private volatile boolean stopped;
     private final Clock clock;
     private final BiConsumer<String, Throwable> errors;
 
@@ -69,18 +84,41 @@ public final class Constructs<W> {
         }
     }
 
-    /** Fills the empty ones of these cells, each as x, y and z in the world. Must run on the world's thread. */
-    public void place(W world, List<int[]> cells, String blockId, Duration lasts) {
+    /**
+     * Fills those of these cells, each as x, y and z in the world, that are empty and may be built in. What the tick's
+     * limit leaves out follows in later ticks. Must run on the world's thread.
+     *
+     * @param refused told why, once, when nothing at all could be built because it is not allowed
+     */
+    public void place(
+            W world, PlayerId player, List<int[]> cells, String blockId, Duration lasts, Consumer<Text> refused) {
         if (!ground.has(blockId)) {
             errors.accept("The game has no block " + blockId + " to build a construct of", null);
             return;
         }
-        long until = clock.millis() + lasts.toMillis();
-        for (int[] at : cells) {
-            if (ground.swap(world, at[0], at[1], at[2], null, blockId)) {
-                placed.add(new Placed<>(world, at[0], at[1], at[2], blockId, until));
+        fill(new Order<>(world, player, blockId, clock.millis() + lasts.toMillis(), refused), cells, 0, false, null);
+    }
+
+    private void fill(Order<W> order, List<int[]> cells, int from, boolean built, Text why) {
+        for (int i = from; i < cells.size() && !stopped; i++) {
+            int[] at = cells.get(i);
+            Result<Void> put = ground.put(order.world(), order.player(), at[0], at[1], at[2], order.blockId());
+            if (put.isSuccess()) {
+                placed.add(new Placed<>(order.world(), at[0], at[1], at[2], order.blockId(), order.until()));
                 changed = true;
+                built = true;
+            } else if (put.error().code().equals(PowerBreaks.BUSY)) {
+                int next = i;
+                boolean any = built;
+                Text said = why;
+                ground.later(order.world(), () -> fill(order, cells, next, any, said));
+                return;
+            } else if (!NOT_A_REFUSAL.contains(put.error().code())) {
+                why = put.error().message();
             }
+        }
+        if (!built && why != null) {
+            order.refused().accept(why);
         }
     }
 
@@ -95,6 +133,7 @@ public final class Constructs<W> {
 
     /** Takes every construct away now, for when the server stops. */
     public void clear() {
+        stopped = true;
         remove(Long.MAX_VALUE);
     }
 

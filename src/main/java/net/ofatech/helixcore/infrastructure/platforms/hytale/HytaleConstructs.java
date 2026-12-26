@@ -14,8 +14,16 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import net.ofatech.controlcore.api.BlockChangesApi;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockActor;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.controlcore.domain.result.Error;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.action.Constructs;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
@@ -50,7 +58,8 @@ public final class HytaleConstructs implements ConstructWorld {
      * @param errors receives what went wrong
      * @param store where the blocks still standing are kept between runs; null keeps them in memory only
      */
-    public HytaleConstructs(Clock clock, BiConsumer<String, Throwable> errors, ConstructStore store) {
+    public HytaleConstructs(
+            Clock clock, BiConsumer<String, Throwable> errors, ConstructStore store, BlockChangesApi changes) {
         this.errors = errors;
         this.ledger = new Constructs<>(clock, errors, store, new Constructs.Ground<World>() {
             @Override
@@ -85,6 +94,33 @@ public final class HytaleConstructs implements ConstructWorld {
             public boolean loaded(World world, int x, int y, int z) {
                 Ref<ChunkStore> section = world.getChunkStore().getChunkSectionReferenceAtBlock(x, y, z);
                 return section != null && section.isValid();
+            }
+
+            @Override
+            public Result<Void> put(World world, PlayerId player, int x, int y, int z, String blockId) {
+                // Only empty space, whatever the game would let a block replace.
+                if (block(world, x, y, z) != BlockType.EMPTY_ID) {
+                    return Result.failure(Error.conflict(
+                            "Blocks.NoRoom",
+                            Text.key("controlcore.errors.blocks.no_room", "There is no room for the block.")));
+                }
+                return changes.place(
+                        BlockActor.player("helixcore", player),
+                        new BlockSpot(world.getName(), x, y, z),
+                        blockId,
+                        PLAIN);
+            }
+
+            @Override
+            public void later(World world, Runnable task) {
+                // world.execute alone could run it again in this same tick.
+                CompletableFuture.delayedExecutor(50, TimeUnit.MILLISECONDS).execute(() -> {
+                    try {
+                        world.execute(task);
+                    } catch (RuntimeException e) {
+                        errors.accept("Could not finish a construct", e);
+                    }
+                });
             }
 
             @Override
@@ -150,12 +186,14 @@ public final class HytaleConstructs implements ConstructWorld {
                 if (stand != null) {
                     ledger.place(
                             world,
+                            player,
                             shape.cells(stand.forwardX(), stand.forwardZ()).stream()
                                     .map(cell ->
                                             new int[] {stand.x() + cell[0], stand.y() + cell[1], stand.z() + cell[2]})
                                     .toList(),
                             blockId,
-                            lasts);
+                            lasts,
+                            why -> HytalePlayers.say(player, HytalePlayers.words(player, why)));
                 }
             } catch (RuntimeException e) {
                 errors.accept("Could not build a construct for " + playerRef.getUsername(), e);

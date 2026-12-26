@@ -4,6 +4,8 @@
 
 ### Added
 
+- Constructs and breaking flight now ask ControlCore before changing a block, so claims and other mods that guard
+  land are respected. Before, constructs could be built inside someone else's claim.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,
   with `campRaces` in a data pack or `api.tribes().registerLook`.
 - Personal rivals: a creature that beats a player can get a name, come back and grow stronger. Off until an admin
