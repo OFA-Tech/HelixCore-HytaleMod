@@ -933,6 +933,26 @@ class CampDriverTest {
     }
 
     @Test
+    void theRemovalWarningSaysWhichCampAndWhatGoes() {
+        files.put(camp.id(), camp);
+        CampCommands commands = commands();
+        assertThat(commands.removalWarning(ADMIN, "1")).isEmpty();
+        commands.list(ADMIN);
+
+        assertThat(commands.removalWarning(ADMIN, "1"))
+                .contains(net.ofatech.controlcore.domain.model.text.Text.key(
+                                "helixcore.tribe.remove_warning",
+                                "Remove the {kind} camp at {x} {y} {z}? Its members ({n}), what they remember and its store "
+                                        + "are deleted for good. Its huts stay as blocks.")
+                        .with("kind", "Trork", "x", 0, "y", 64, "z", 0, "n", 2));
+        assertThat(commands.rows(ADMIN).getFirst().removal())
+                .isEqualTo("Remove the Trork camp at 0 64 0? Its members (2), what they remember and its store are "
+                        + "deleted for good. Its huts stay as blocks.");
+        commands.remove(ADMIN, "1");
+        assertThat(commands.removalWarning(ADMIN, "1")).isEmpty();
+    }
+
+    @Test
     void anUnsavedOrHalfFoundedCampIsNotChanged() {
         files.put(camp.id(), camp);
         CampCommands commands = commands();
@@ -1044,6 +1064,7 @@ class CampDriverTest {
         assertThat(saved().members()).extracting(Member::rank).containsExactly("chief", "elder");
         Card remove = card(tab, "Remove camp at 0, 64, 0", "Remove");
         assertThat(remove.danger()).isTrue();
+        assertThat(remove.body()).startsWith("Remove the Trork camp at 0 64 0?").contains("members (2)", "remember");
         assertThat(press(tab, remove, "")).isEqualTo("The camp is being removed.");
         assertThat(tab.page(ADMIN).cards()).extracting(Card::button).containsOnly("");
     }

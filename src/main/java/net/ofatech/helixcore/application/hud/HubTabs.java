@@ -1907,11 +1907,7 @@ public final class HubTabs {
                             Text.key("helixcore.hub.camp_remove", "Remove camp at {x}, {y}, {z}")
                                     .with("x", row.x(), "y", row.y(), "z", row.z())),
                     "",
-                    say(
-                            player,
-                            Text.key(
-                                    "helixcore.hub.camp_remove_stakes",
-                                    "Its members and store are gone for good. Its huts stay.")),
+                    row.removal(),
                     say(player, Text.key("helixcore.hub.camp_remove_button", "Remove")),
                     "camp-remove|" + row.camp()));
         }

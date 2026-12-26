@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
@@ -211,6 +212,13 @@ public final class Irreversible {
         onlyWhen.put(command, loses);
     }
 
+    private final Map<String, BiFunction<PlayerId, List<String>, Optional<Text>>> warnings = new HashMap<>();
+
+    /** For a warning that names what would be lost. Empty: nothing would be, and the command answers at once. */
+    public void asks(String command, BiFunction<PlayerId, List<String>, Optional<Text>> warning) {
+        warnings.put(command, warning);
+    }
+
     public static Set<String> commands() {
         return STAKES.keySet();
     }
@@ -224,12 +232,21 @@ public final class Irreversible {
         }
         return (player, args) -> {
             var loses = onlyWhen.get(command);
+            var warning = warnings.get(command);
+            Optional<Text> own = warning == null ? Optional.empty() : warning.apply(player, args);
+            // A warning of its own is part of the key: the same words for something else ask again.
             if (loses != null && !loses.test(player, args)
-                    || confirmations.confirmed(player, command + args + selected.apply(player))) {
+                    || warning != null && own.isEmpty()
+                    || confirmations.confirmed(
+                            player,
+                            command
+                                    + args
+                                    + selected.apply(player)
+                                    + own.map(text -> words.apply(player, text)).orElse(""))) {
                 return handler.apply(player, args);
             }
-            Text says = stakes.says();
-            for (int i = 0; i < stakes.arguments().size(); i++) {
+            Text says = own.orElse(stakes.says());
+            for (int i = 0; own.isEmpty() && i < stakes.arguments().size(); i++) {
                 says = says.with(stakes.arguments().get(i), args.get(i));
             }
             return words.apply(player, says) + " "

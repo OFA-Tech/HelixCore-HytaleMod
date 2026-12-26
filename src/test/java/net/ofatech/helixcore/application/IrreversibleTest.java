@@ -101,4 +101,29 @@ class IrreversibleTest {
                         .containsPattern("(\\b(command|groupCommand)|commands\\.add)\\(\\s*\"" + name + "\","));
         assertThat(registered).contains("irreversible.guard(name, handler)");
     }
+
+    @Test
+    void aCommandWithItsOwnWarningSaysItAndAsksAgainWhenItChanges() {
+        List<String> done = new java.util.ArrayList<>();
+        java.util.concurrent.atomic.AtomicReference<String> camp =
+                new java.util.concurrent.atomic.AtomicReference<>("A");
+        irreversible.asks(
+                "hx-tribe-remove",
+                (player, args) -> java.util.Optional.ofNullable(camp.get())
+                        .map(name -> net.ofatech.controlcore.domain.model.text.Text.of("Remove camp " + name + "?")));
+        var remove = irreversible.guard("hx-tribe-remove", (player, args) -> {
+            done.add(args.get(0));
+            return "removed";
+        });
+        var admin = net.ofatech.controlcore.domain.model.PlayerId.of(java.util.UUID.randomUUID());
+
+        assertThat(remove.apply(admin, List.of("1"))).startsWith("Remove camp A?");
+        camp.set("B");
+        assertThat(remove.apply(admin, List.of("1"))).startsWith("Remove camp B?");
+        assertThat(done).isEmpty();
+        assertThat(remove.apply(admin, List.of("1"))).isEqualTo("removed");
+        camp.set(null);
+        assertThat(remove.apply(admin, List.of("2"))).isEqualTo("removed");
+        assertThat(done).containsExactly("1", "2");
+    }
 }

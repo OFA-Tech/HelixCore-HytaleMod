@@ -45,7 +45,8 @@ public final class CampCommands {
     }
 
     /** A camp as an admin reads it. */
-    public record Row(UUID camp, Camp.State state, int x, int y, int z, String line, List<Seat> members) {}
+    public record Row(
+            UUID camp, Camp.State state, int x, int y, int z, String line, List<Seat> members, String removal) {}
 
     /** A member of a camp, by the name of its rank. */
     public record Seat(UUID id, String rank) {}
@@ -151,12 +152,10 @@ public final class CampCommands {
                                         .with("layer", hut.done() + 1, "layers", hut.layers()));
             }
         }
-        String kind = camp.kind().substring(camp.kind().lastIndexOf(':') + 1);
         return new Here(
                 say(
                         player,
-                        Text.key("helixcore.tribe.here_title", "{kind} camp")
-                                .with("kind", Character.toUpperCase(kind.charAt(0)) + kind.substring(1))),
+                        Text.key("helixcore.tribe.here_title", "{kind} camp").with("kind", name(camp.kind()))),
                 body);
     }
 
@@ -230,7 +229,8 @@ public final class CampCommands {
                 camp.centre().y(),
                 camp.centre().z(),
                 line,
-                seats);
+                seats,
+                say(by, removal(camp)));
     }
 
     public String stop(PlayerId by, String number) {
@@ -311,6 +311,38 @@ public final class CampCommands {
                     Text.key("helixcore.tribe.ranked", "That member is now {rank}.")
                             .with("rank", say(by, wanted.get().name())));
         });
+    }
+
+    /** What removing the camp shown under this number would delete; empty if there is none to remove. */
+    public Optional<Text> removalWarning(PlayerId by, String number) {
+        List<Shown> listed = shown.getOrDefault(by, List.of());
+        int at = index(number);
+        if (at < 0 || at >= listed.size()) {
+            return Optional.empty();
+        }
+        UUID id = listed.get(at).camp();
+        return camps.load().stream()
+                .filter(camp -> camp.id().equals(id))
+                .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
+                .findFirst()
+                .map(CampCommands::removal);
+    }
+
+    private static Text removal(Camp camp) {
+        return Text.key(
+                        "helixcore.tribe.remove_warning",
+                        "Remove the {kind} camp at {x} {y} {z}? Its members ({n}), what they remember and its store are deleted for good. Its huts stay as blocks.")
+                .with(
+                        "kind", name(camp.kind()),
+                        "x", camp.centre().x(),
+                        "y", camp.centre().y(),
+                        "z", camp.centre().z(),
+                        "n", camp.members().size());
+    }
+
+    private static String name(String kind) {
+        String id = kind.substring(kind.lastIndexOf(':') + 1);
+        return Character.toUpperCase(id.charAt(0)) + id.substring(1);
     }
 
     private String numbered(PlayerId by, String number, Function<Shown, String> action) {

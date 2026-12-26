@@ -4279,6 +4279,7 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("number"),
                 (admin, args) -> tribes.start(admin, args.get(0)));
+        irreversible.asks("hx-tribe-remove", (admin, args) -> tribes.removalWarning(admin, args.get(0)));
         command(
                 "hx-tribe-remove",
                 "Removes a camp for good, by its number in /hx-tribe-list",
