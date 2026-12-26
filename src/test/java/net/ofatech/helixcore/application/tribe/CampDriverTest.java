@@ -713,4 +713,13 @@ class CampDriverTest {
         driver.placed(onPlot, "Wood_Softwood_Planks");
         assertThat(writes).isEqualTo(before);
     }
+
+    @Test
+    void aCampBeingRemovedWritesNoPlacementDown() {
+        files.put(camp.id(), camp.in(Camp.State.REMOVING));
+
+        driver.placed(Hut.middle(CENTRE, 0), "Wood_Softwood_Planks");
+
+        assertThat(saved().placed()).isEmpty();
+    }
 }
