@@ -141,11 +141,11 @@ public final class Bodies<R> {
         return loaded;
     }
 
-    /** Whose summon this body is, loaded or not. */
     public synchronized boolean unread(UUID body) {
         return unread.contains(body);
     }
 
+    /** Whose summon this body is, loaded or not. */
     public synchronized Optional<PlayerId> owner(UUID body) {
         return Optional.ofNullable(out.get(body)).map(entry -> entry.owner);
     }
