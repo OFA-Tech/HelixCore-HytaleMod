@@ -204,6 +204,9 @@ With the setting "Riding needs familiarity" on (off by default), the creature mu
 and not be hostile to them. A refused rider is told which. Only kinds with memory rules ask this: Hytale's tamed horse,
 camel and ram remember nobody unless a pack gives them rules, so they are ridden as before.
 
+The server log gets one line when a ride ends, with the kind, its length and the fastest sideways speed seen
+(up and down does not count). Nothing limits or punishes speed.
+
 ## Bosses and dungeons
 
 A boss is a creature with a high level and tactics. A dungeon is the `EnterInstance`

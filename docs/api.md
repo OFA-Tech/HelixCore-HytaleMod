@@ -381,6 +381,9 @@ for a creature nobody adopted.
 With the "Riding needs familiarity" setting on, it is also false for a rider the creature does not know well enough or is
 hostile to; Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules.
 
+The server log gets one line when a ride ends, with the kind, its length and the fastest sideways speed seen
+(up and down does not count). Nothing limits or punishes speed.
+
 `answererOf(entity)` says who answers for any creature, an unnamed summon included, as HelixCore's rules for a hit do:
 an `Answerer` with a `player` or a `groupId`, never both, or empty for a creature of nobody and for an id HelixCore does
 not know. Call it on any thread, a world thread included; it saves nothing and waits for no world. A saved creature

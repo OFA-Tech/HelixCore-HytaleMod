@@ -19,6 +19,7 @@ import com.hypixel.hytale.server.core.entity.reference.InvalidatablePersistentRe
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
+import com.hypixel.hytale.server.core.modules.entity.teleport.TeleportRecord;
 import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.modules.time.WorldTimeResource;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -55,6 +56,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.summon.Adoptable;
+import net.ofatech.helixcore.application.summon.RideSpeeds;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
@@ -83,6 +85,7 @@ public final class HytaleAdopted implements WildCreatures {
     private final Predicate<String> encounterLineage;
     private final BiConsumer<String, Throwable> errors;
     private final HytaleActors actors;
+    private final RideSpeeds speeds;
 
     public HytaleAdopted(
             HytaleSummons summonWorld,
@@ -90,7 +93,9 @@ public final class HytaleAdopted implements WildCreatures {
             SummonService summons,
             Predicate<String> encounterLineage,
             BiConsumer<String, Throwable> errors,
-            HytaleActors actors) {
+            HytaleActors actors,
+            Consumer<String> log) {
+        this.speeds = new RideSpeeds(log);
         this.actors = actors;
         type = summonWorld.mark();
         this.memory = memory;
@@ -146,6 +151,7 @@ public final class HytaleAdopted implements WildCreatures {
 
     /** Called every second: the right to ride can end while somebody is riding. */
     public void riders() {
+        speeds.sweep(System.nanoTime());
         ridden.forEach(body -> later(body, "check a rider", (ref, store) -> dismountStranger(body, ref, store)));
     }
 
@@ -165,12 +171,37 @@ public final class HytaleAdopted implements WildCreatures {
         if (player == null || mount == null || player.getMountEntityId() != mount.getId()) {
             return;
         }
+        measure(body, rider.getUuid(), ref, at, store);
         PlayerId who = PlayerId.of(rider.getUuid());
         SummonService.Ride ride = summons.ride(who, body);
         if (ride != SummonService.Ride.YES) {
             MountPlugin.checkDismountNpc(store, at, player);
             summons.dismissal(who, ride).ifPresent(why -> HytalePlayers.say(who, HytalePlayers.words(who, why)));
         }
+    }
+
+    private void measure(UUID body, UUID rider, Ref<EntityStore> mount, Ref<EntityStore> at, Store<EntityStore> store) {
+        TransformComponent where = store.getComponent(mount, TransformComponent.getComponentType());
+        NPCComponent npc = store.getComponent(mount, NPCComponent.getComponentType());
+        String kind = npc == null ? null : role(mount, npc, store);
+        if (where != null && kind != null) {
+            speeds.seen(
+                    body,
+                    rider,
+                    kind,
+                    store.getExternalData().getWorld().getName(),
+                    teleported(mount, store) + teleported(at, store),
+                    where.getPosition().x,
+                    where.getPosition().z,
+                    System.nanoTime());
+        }
+    }
+
+    private static long teleported(Ref<EntityStore> ref, Store<EntityStore> store) {
+        TeleportRecord record = store.getComponent(ref, TeleportRecord.getComponentType());
+        return record == null || record.getLastTeleport() == null
+                ? 0
+                : record.getLastTeleport().timestampNanos();
     }
 
     private static Result<Wild> notThere() {

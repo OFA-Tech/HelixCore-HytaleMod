@@ -2961,8 +2961,14 @@ public final class Main extends JavaPlugin {
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;
         rivals.follow(memories);
-        HytaleAdopted adopted =
-                new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors, actors);
+        HytaleAdopted adopted = new HytaleAdopted(
+                summonWorld,
+                creatureMemory,
+                summons,
+                encounters::isRunning,
+                errors,
+                actors,
+                line -> getLogger().at(Level.INFO).log("%s", line));
         ticks.put("riders", adopted::riders);
         summons.wild(
                 adopted,
