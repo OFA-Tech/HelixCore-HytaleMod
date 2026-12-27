@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Only its owner, or a member of the group that owns it, can ride an adopted creature; anyone else is put down at
+  once. A creature nobody adopted is ridden as before. Mods can ask with `api.individuals().mayRide(...)`. Not yet
+  tried in game.
 - Camp files are saved in a newer format, so that a group can befriend a camp.
 - A rank holder with the creatures right can befriend the camp they stand in with 20 berries (`/hx-tribe-befriend`) and part from it (`/hx-tribe-part`); an admin can end any tie (`/hx-tribe-untie`). One camp per group (a setting) and one per paying player. The camp's members count towards the group's creature limit. A group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. The camp's card on the Home page has Befriend and Part buttons (Part asks first), names the group, and members of the group see it from anywhere. Other mods use `api.tribes()` to befriend, part, untie and list, are told of ties and their end, and can refuse one. The card also tells a visitor when their group is at war or allied with the camp's group, and tells members of that group the nearest 4 camps within 400 blocks (also `api.tribes().neighbours`). With the new setting "Camp warriors fight in group wars" (off by default, not timed on a server, not yet tried in game), a befriended camp's warriors attack war enemies who come within 16 blocks. An older HelixCore leaves such a file alone: that camp is missing until you update again.
 - Admins can turn a whole group of abilities off for the server, with `/hx-ability-groups` or the "Abilities turned off" setting. The abilities stay owned and show as locked; switches that are on go off. Built-in powers are now in the groups Movement, Senses, Combat and Healing. Custom spells are not covered.

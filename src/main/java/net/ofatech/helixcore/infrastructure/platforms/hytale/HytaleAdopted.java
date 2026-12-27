@@ -5,6 +5,7 @@ import com.hypixel.hytale.builtin.mounts.NPCMountComponent;
 import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.ComponentAccessor;
 import com.hypixel.hytale.component.ComponentType;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
@@ -13,11 +14,14 @@ import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.reference.InvalidatablePersistentRef;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
+import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.modules.time.WorldTimeResource;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -38,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -68,6 +73,9 @@ public final class HytaleAdopted implements WildCreatures {
     private final Map<UUID, Ref<EntityStore>> loaded = new ConcurrentHashMap<>();
     // The mark each adopted body had here: the game hands the same one over when it moves a body to another world.
     private final Map<UUID, Object> tokens = new ConcurrentHashMap<>();
+
+    // Bodies somebody may be riding.
+    private final Set<UUID> ridden = ConcurrentHashMap.newKeySet();
 
     private final ComponentType<EntityStore, HytaleSummons.Mark> type;
     private final HytaleCreatureMemory memory;
@@ -127,11 +135,39 @@ public final class HytaleAdopted implements WildCreatures {
     }
 
     // While somebody rides it, Hytale gives a creature the role Empty_Role and keeps its own aside.
-    private static String role(Ref<EntityStore> ref, NPCComponent npc, Store<EntityStore> store) {
-        NPCMountComponent mounted = MountPlugin.getInstance() == null
-                ? null
-                : store.getComponent(ref, NPCMountComponent.getComponentType());
+    static String role(Ref<EntityStore> ref, NPCComponent npc, ComponentAccessor<EntityStore> store) {
+        NPCMountComponent mounted = mount(ref, store);
         return Adoptable.role(npc.getNPCTypeId(), mounted == null ? null : mounted.getOriginalRoleName());
+    }
+
+    private static NPCMountComponent mount(Ref<EntityStore> ref, ComponentAccessor<EntityStore> store) {
+        return MountPlugin.getInstance() == null ? null : store.getComponent(ref, NPCMountComponent.getComponentType());
+    }
+
+    /** Called every second: the right to ride can end while somebody is riding. */
+    public void riders() {
+        ridden.forEach(body -> later(body, "check a rider", (ref, store) -> dismountStranger(body, ref, store)));
+    }
+
+    private void dismountStranger(UUID body, Ref<EntityStore> ref, Store<EntityStore> store) {
+        NPCMountComponent mounted = mount(ref, store);
+        PlayerRef rider = mounted == null ? null : mounted.getOwnerPlayerRef();
+        if (rider == null) {
+            ridden.remove(body);
+            return;
+        }
+        Ref<EntityStore> at = rider.getReference();
+        if (at == null || !at.isValid() || at.getStore() != store) {
+            return;
+        }
+        Player player = store.getComponent(at, Player.getComponentType());
+        NetworkId mount = store.getComponent(ref, NetworkId.getComponentType());
+        if (player != null
+                && mount != null
+                && player.getMountEntityId() == mount.getId()
+                && !summons.mayRide(PlayerId.of(rider.getUuid()), body)) {
+            MountPlugin.checkDismountNpc(store, at, player);
+        }
     }
 
     private static Result<Wild> notThere() {
@@ -501,6 +537,12 @@ public final class HytaleAdopted implements WildCreatures {
             }
             UUID body = id.getUuid();
             loaded.put(body, ref);
+            // Mounting swaps the creature's role, so it arrives here again with its rider. Looked at afterwards,
+            // once Hytale has told the rider and this creature's record is read.
+            if (mount(ref, store) != null) {
+                ridden.add(body);
+                later(ref, "check a rider", into -> dismountStranger(body, ref, into));
+            }
             HytaleSummons.Mark mark = commands.getComponent(ref, type);
             if (mark != null && !mark.adopted) {
                 return;

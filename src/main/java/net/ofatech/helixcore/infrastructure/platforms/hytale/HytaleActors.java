@@ -440,7 +440,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 @Nonnull CommandBuffer<EntityStore> commands) {
             NPCComponent npc = commands.getComponent(ref, NPCComponent.getComponentType());
             UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
-            String role = npc == null ? null : npc.getNPCTypeId();
+            String role = npc == null ? null : HytaleAdopted.role(ref, npc, commands);
             if (id == null || role == null) {
                 return;
             }

@@ -501,6 +501,91 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void onlyTheOwnerRidesTheirOwnCreature() {
+        Individual pet = adopted(ANA);
+
+        assertThat(summons.mayRide(ANA, pet.body())).isTrue();
+        assertThat(summons.mayRide(BO, pet.body())).isFalse();
+    }
+
+    @Test
+    void anyMemberOfTheOwningGroupRidesAndNobodyElse() {
+        Individual held = held();
+
+        for (PlayerId member : List.of(ANA, BO, CY)) {
+            assertThat(summons.mayRide(member, held.body())).as("%s", member).isTrue();
+        }
+        assertThat(summons.mayRide(DI, held.body())).isFalse();
+        groups.leave(CY, clan);
+        assertThat(summons.mayRide(CY, held.body())).isFalse();
+    }
+
+    @Test
+    void aCreatureNobodyAdoptedIsAnyonesToRide() {
+        UUID member = embodied();
+
+        assertThat(summons.mayRide(BO, UUID.randomUUID())).isTrue();
+        assertThat(summons.mayRide(BO, bodyOf(member))).as("a camp's member").isTrue();
+    }
+
+    @Test
+    void nobodyRidesACreatureWhoseRecordCannotBeReadAndItIsLoggedOnce() {
+        summons.log(logged::add);
+        UUID body = UUID.randomUUID();
+        UUID record = UUID.randomUUID();
+        damaged.put(record, new IndividualStore.Owner(ANA.value(), null));
+        start();
+        summons.log(logged::add);
+        summons.adoptedArrived(body, record, HOME.world());
+
+        assertThat(summons.mayRide(ANA, body)).isFalse();
+        assertThat(summons.mayRide(BO, body)).isFalse();
+        assertThat(logged).filteredOn(line -> line.contains("ride")).hasSize(1);
+    }
+
+    @Test
+    void nobodyRidesAGroupsCreatureWhileTheGroupCannotBeReadAndItIsLoggedOnce() {
+        Individual held = held();
+        // The next start cannot read the group.
+        groupStore.saved = net.ofatech.helixcore.domain.model.group.SavedGroups.EMPTY;
+        groupStore.unread.add(clan);
+        var damagedGroups = new net.ofatech.helixcore.application.group.GroupService(
+                TestTables.fresh(), groupStore, (net.ofatech.helixcore.api.PowersApi)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
+                                (proxy, method, args) -> null));
+        summons.groups(damagedGroups, () -> perGroup, (leader, by, creature) -> {});
+        summons.log(logged::add);
+
+        assertThat(summons.mayRide(ANA, held.body())).isFalse();
+        assertThat(summons.mayRide(BO, held.body())).isFalse();
+        assertThat(logged).filteredOn(line -> line.contains("ride")).hasSize(1);
+    }
+
+    @Test
+    void ridingAnUnloadWhileRiddenAndTheRiderLeavingChangeNothingInTheRecord() {
+        Individual pet = adopted(ANA);
+        Individual before = files.get(pet.id());
+
+        // Mounting and dismounting each take the body out and add it back; a rider who leaves dismounts.
+        for (String mounted : new String[] {"Empty_Role", "Boar"}) {
+            summons.bodyLeft(pet.body());
+            assertThat(summons.adoptedChangedWorld(pet.body(), pet.id(), before.world()))
+                    .isEqualTo(SummonService.Fate.KEEP);
+            summons.adoptedRole(pet.body(), Adoptable.role(mounted, "Boar"));
+        }
+        // Saved while ridden, and read from disk later.
+        summons.bodyLeft(pet.body());
+        assertThat(summons.adoptedArrived(pet.body(), pet.id(), before.world())).isEqualTo(SummonService.Fate.KEEP);
+        summons.adoptedRole(pet.body(), Adoptable.role("Empty_Role", "Boar"));
+        summons.keep();
+
+        assertThat(files.get(pet.id())).isEqualTo(before);
+        assertThat(summons.find(pet.id())).contains(before);
+    }
+
+    @Test
     void theRoleOfARiddenCreatureIsNeverSaved() {
         Individual one = adopted(ANA);
 

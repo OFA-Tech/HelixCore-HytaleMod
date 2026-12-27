@@ -499,7 +499,7 @@ public final class HytaleSummons implements Summoner {
             NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
             UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
             String what = Strikes.what(
-                    npc == null ? null : npc.getNPCTypeId(),
+                    npc == null ? null : HytaleAdopted.role(ref, npc, store),
                     store.getComponent(ref, PlayerRef.getComponentType()) != null);
             listener.killed(
                     player.getUuid(), id == null ? null : id.getUuid(), what, HytaleSignals.details(death, ref, store));

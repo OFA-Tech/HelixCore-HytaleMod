@@ -94,6 +94,12 @@ public interface IndividualsApi {
     record Answerer(PlayerId player, String groupId) {}
 
     /**
+     * Whether this player may ride the creature with this entity id: its owner, or anyone in the group that owns it.
+     * One nobody adopted is anybody's, as in Hytale. What cannot be read is refused.
+     */
+    boolean mayRide(PlayerId rider, UUID body);
+
+    /**
      * Who answers for the creature with this entity id, as HelixCore's own rules for a hit see it: the player of a
      * summon, named or not, or the owner or group of a saved creature.
      *

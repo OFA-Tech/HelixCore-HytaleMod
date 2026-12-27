@@ -1340,6 +1340,40 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return adoptedArrived(body, record, world, member);
     }
 
+    @Override
+    public boolean mayRide(PlayerId rider, UUID body) {
+        Individual found;
+        GroupService asked;
+        synchronized (this) {
+            if (unread.contains(body)) {
+                unrideable("its record cannot be read");
+                return false;
+            }
+            found = records.get(bodyRecords.get(body));
+            asked = groups;
+        }
+        if (found == null || !found.isAdopted() || found.camp() != null || found.unowned()) {
+            return true;
+        }
+        String group = found.group();
+        if (group == null) {
+            return rider.value().equals(found.owner());
+        }
+        Optional<Group> known = asked == null ? Optional.empty() : asked.find(group);
+        if (known.isEmpty() && (asked == null || !asked.gone(group))) {
+            unrideable("its group cannot be read");
+        }
+        return known.map(one -> one.ranks().containsKey(rider.value())).orElse(false);
+    }
+
+    private final Set<String> saidUnrideable = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private void unrideable(String why) {
+        if (saidUnrideable.add(why)) {
+            log.accept("Not letting anyone ride a creature, as " + why);
+        }
+    }
+
     /** A body died. Only an adopted creature remembers it: what that means for it is not decided here. */
     public void died(UUID body) {
         Individual dead;

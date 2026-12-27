@@ -376,6 +376,9 @@ refuses `PROTECT` (`Individual.CannotProtect`). Sending a creature away, calling
 order. An admin can set a wait before the same creature can be called again (`Individual.CallWait`); it is off
 unless set.
 
+`mayRide(player, entity)` says whether that player may ride the creature: its owner or the owning group, and anyone
+for a creature nobody adopted.
+
 `answererOf(entity)` says who answers for any creature, an unnamed summon included, as HelixCore's rules for a hit do:
 an `Answerer` with a `player` or a `groupId`, never both, or empty for a creature of nobody and for an id HelixCore does
 not know. Call it on any thread, a world thread included; it saves nothing and waits for no world. A saved creature
@@ -393,6 +396,7 @@ its amount.
 ```java
 // The player or the group that answers for a creature, such as the one that killed somebody.
 var who = api.individuals().answererOf(entity);
+boolean rides = api.individuals().mayRide(player, entity);
 var leaveIt = api.individuals().keeps(entity);
 ```
 

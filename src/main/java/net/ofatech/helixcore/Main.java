@@ -2963,6 +2963,7 @@ public final class Main extends JavaPlugin {
         rivals.follow(memories);
         HytaleAdopted adopted =
                 new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors, actors);
+        ticks.put("riders", adopted::riders);
         summons.wild(
                 adopted,
                 body -> homes.isResident(body)

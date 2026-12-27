@@ -195,6 +195,11 @@ The game has no built-in "fights for this player". A summon is put on its owner'
 have: a shared spawn lineage, which NPCs treat as friendly, and the owner's target set as the summon's target.
 Whether it then fights depends on its NPC role.
 
+## Riding
+
+A creature Hytale lets you mount, such as a tamed horse, can be ridden after adoption only by its owner, or by
+members of the group that owns it. Anyone else is put down at once. A creature nobody adopted is ridden as before.
+
 ## Bosses and dungeons
 
 A boss is a creature with a high level and tactics. A dungeon is the `EnterInstance`
