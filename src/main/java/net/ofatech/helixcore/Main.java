@@ -2886,7 +2886,8 @@ public final class Main extends JavaPlugin {
                 powers,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body),
-                flags::has);
+                flags::has,
+                clock);
         RivalSettings rivalsOn = new RivalSettings(controlCore.settings());
         RivalService rivals = new RivalService(
                 tables,
@@ -3133,6 +3134,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
+        getEntityStoreRegistry().registerSystem(rooms.deaths(homes::died));
         tribeCamps(controlCore, homes, summons, clock, errors, places, notices, genetics, powers);
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(

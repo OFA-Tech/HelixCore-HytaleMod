@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
+import com.hypixel.hytale.component.Archetype;
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Ref;
@@ -14,6 +15,8 @@ import com.hypixel.hytale.server.core.event.events.ecs.BreakBlockEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.PlaceBlockEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.UseBlockEvent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathSystems;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
@@ -164,6 +167,34 @@ public final class HytaleHomes {
             Ref<EntityStore> ref = world.getEntityStore().getRefFromUUID(entity);
             return ref != null && ref.isValid() ? ref : null;
         }
+    }
+
+    /** Hears every death; who was a townsperson is for the listener to know. */
+    public DeathSystems.OnDeathSystem deaths(java.util.function.Consumer<UUID> died) {
+        return new DeathSystems.OnDeathSystem() {
+            @Nonnull
+            @Override
+            public Query<EntityStore> getQuery() {
+                return Archetype.empty();
+            }
+
+            @Override
+            public void onComponentAdded(
+                    @Nonnull Ref<EntityStore> ref,
+                    @Nonnull DeathComponent component,
+                    @Nonnull Store<EntityStore> store,
+                    @Nonnull CommandBuffer<EntityStore> commands) {
+                UUIDComponent id = store.getComponent(ref, UUIDComponent.getComponentType());
+                if (id == null) {
+                    return;
+                }
+                try {
+                    died.accept(id.getUuid());
+                } catch (RuntimeException e) {
+                    errors.accept("Could not record the death of a townsperson", e);
+                }
+            }
+        };
     }
 
     /** Hears a home block being placed: the room is looked at once the block is there. */

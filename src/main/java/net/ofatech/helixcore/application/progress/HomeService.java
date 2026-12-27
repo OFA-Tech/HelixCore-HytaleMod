@@ -1,10 +1,13 @@
 package net.ofatech.helixcore.application.progress;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -48,6 +51,14 @@ public final class HomeService implements HomesApi {
     private final NeedService.Warnings notices;
     private final Predicate<String> flags;
     private volatile HomeRules rules = HomeRules.DEFAULT;
+    private final java.time.Clock clock;
+    private static final Duration LOST_AFTER = Duration.ofSeconds(30);
+
+    private record Missing(Instant since, Instant asked) {}
+
+    // By body: who was not found at the last looks, and who is known to have died.
+    private final Map<UUID, Missing> missing = new ConcurrentHashMap<>();
+    private final Set<UUID> dead = ConcurrentHashMap.newKeySet();
     // The home each player was last seen in; and where each last stood outside every home.
     private final Map<PlayerId, String> inside = new ConcurrentHashMap<>();
     private final Map<PlayerId, Home.Spot> lastOutside = new ConcurrentHashMap<>();
@@ -70,7 +81,8 @@ public final class HomeService implements HomesApi {
             PowersApi powers,
             BiConsumer<PlayerId, String> signal,
             NeedService.Warnings notices,
-            Predicate<String> flags) {
+            Predicate<String> flags,
+            java.time.Clock clock) {
         residents = new Entries<>(tables, "residents", "Residents");
         this.store = store;
         this.places = places;
@@ -79,6 +91,7 @@ public final class HomeService implements HomesApi {
         this.signal = signal;
         this.notices = notices;
         this.flags = flags;
+        this.clock = clock;
         store.load().forEach(home -> homes.put(home.id(), home));
     }
 
@@ -247,6 +260,31 @@ public final class HomeService implements HomesApi {
         return homes.values().stream().anyMatch(home -> home.near(spot, blocks));
     }
 
+    /** A body died, a townsperson's or not: a townsperson's bed is free as soon as the body is gone. */
+    public void died(UUID entity) {
+        if (isResident(entity)) {
+            dead.add(entity);
+        }
+    }
+
+    // A body that is not found may only be late to load: it is gone once missed for this long without a break.
+    private boolean lost(UUID entity) {
+        if (dead.remove(entity)) {
+            missing.remove(entity);
+            return true;
+        }
+        Instant now = clock.instant();
+        Missing last = missing.get(entity);
+        Instant since =
+                last == null || Duration.between(last.asked(), now).compareTo(LOST_AFTER) > 0 ? now : last.since();
+        if (Duration.between(since, now).compareTo(LOST_AFTER) < 0) {
+            missing.put(entity, new Missing(since, now));
+            return false;
+        }
+        missing.remove(entity);
+        return true;
+    }
+
     /** Whether this entity is a townsperson who moved into a home. */
     public synchronized boolean isResident(UUID entity) {
         return homes.values().stream().anyMatch(home -> home.residents().containsValue(entity.toString()));
@@ -386,13 +424,10 @@ public final class HomeService implements HomesApi {
         for (Home home : close) {
             boolean lost = false;
             for (Map.Entry<String, String> resident : home.residents().entrySet()) {
-                if (!rooms.keep(
-                        home.world(),
-                        home.x(),
-                        home.y(),
-                        home.z(),
-                        UUID.fromString(resident.getValue()),
-                        home.radius() + 6)) {
+                UUID body = UUID.fromString(resident.getValue());
+                if (rooms.keep(home.world(), home.x(), home.y(), home.z(), body, home.radius() + 6)) {
+                    missing.remove(body);
+                } else if (lost(body)) {
                     // They died or were lost: their bed is free, and someone moves in again next time.
                     lost = true;
                     synchronized (this) {

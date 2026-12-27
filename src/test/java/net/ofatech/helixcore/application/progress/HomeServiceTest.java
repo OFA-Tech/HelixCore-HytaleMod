@@ -122,7 +122,93 @@ class HomeServiceTest {
                     signals.add(player.value().toString().substring(35) + " " + signal);
                 },
                 (player, title, body) -> told.add(title + " " + body),
-                flags::contains);
+                flags::contains,
+                new java.time.Clock() {
+                    @Override
+                    public java.time.ZoneId getZone() {
+                        return java.time.ZoneOffset.UTC;
+                    }
+
+                    @Override
+                    public java.time.Clock withZone(java.time.ZoneId zone) {
+                        return this;
+                    }
+
+                    @Override
+                    public java.time.Instant instant() {
+                        return now;
+                    }
+                });
+    }
+
+    private java.time.Instant now = java.time.Instant.EPOCH;
+
+    // A look at the homes near Ana, once a second as the game does it.
+    private void watchFor(HomeService homes, int seconds) {
+        for (int second = 0; second < seconds; second++) {
+            now = now.plusSeconds(1);
+            homes.watch(ANA);
+        }
+    }
+
+    @Test
+    void aTownspersonWhoseBodyIsOnlyMissingForAWhileIsNotReplaced() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        beds = 2;
+        HomeService homes = service();
+        homes.register(new Resident("merchant", "Merchant", "Merchant_Role", ""));
+        homes.settle(ANA, "world", 100, 64, 100);
+        stands.put(ANA, at(100.5, 100.5));
+        UUID body = townsfolk.keySet().iterator().next();
+
+        townsfolk.remove(body);
+        watchFor(homes, 30);
+        assertThat(homes.of(ANA).get(0).residents()).containsEntry("merchant", body.toString());
+        assertThat(townsfolk).as("nobody is spawned").isEmpty();
+
+        townsfolk.put(body, "Merchant_Role");
+        watchFor(homes, 1);
+        townsfolk.remove(body);
+        watchFor(homes, 30);
+        assertThat(homes.of(ANA).get(0).residents())
+                .as("being seen again starts the count anew")
+                .containsEntry("merchant", body.toString());
+
+        // Nobody near for a minute: that time does not count.
+        now = now.plusSeconds(60);
+        watchFor(homes, 30);
+        assertThat(townsfolk).isEmpty();
+
+        watchFor(homes, 1);
+        assertThat(homes.of(ANA).get(0).residents()).as("the bed is free").isEmpty();
+        assertThat(townsfolk).isEmpty();
+        watchFor(homes, 1);
+        assertThat(townsfolk).hasSize(1);
+    }
+
+    @Test
+    void aTownspersonKnownToHaveDiedFreesTheBedAsSoonAsTheBodyIsGone() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        beds = 2;
+        HomeService homes = service();
+        homes.register(new Resident("merchant", "Merchant", "Merchant_Role", ""));
+        homes.settle(ANA, "world", 100, 64, 100);
+        stands.put(ANA, at(100.5, 100.5));
+        UUID body = townsfolk.keySet().iterator().next();
+
+        homes.died(body);
+        watchFor(homes, 1);
+        assertThat(homes.of(ANA).get(0).residents())
+                .as("the body still lies there")
+                .containsKey("merchant");
+
+        townsfolk.remove(body);
+        watchFor(homes, 1);
+        assertThat(homes.of(ANA).get(0).residents()).isEmpty();
+        watchFor(homes, 1);
+        assertThat(townsfolk).hasSize(1);
     }
 
     private static Home.Spot at(double x, double z) {
@@ -304,6 +390,7 @@ class HomeServiceTest {
         assertThat(townsfolk).containsValues("Merchant_Role", "Wizard_Role");
 
         // The wizard dies: the bed is free, and since no one else is homeless, the wizard comes again.
+        homes.died(UUID.fromString(homes.of(ANA).get(0).residents().get("wizard")));
         townsfolk.values().removeIf("Wizard_Role"::equals);
         homes.watch(ANA);
         assertThat(homes.of(ANA).get(0).residents().keySet())
