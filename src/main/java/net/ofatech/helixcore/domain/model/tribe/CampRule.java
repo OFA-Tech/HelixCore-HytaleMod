@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.domain.model.tribe;
 
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 
 /**
@@ -13,6 +14,14 @@ public interface CampRule {
     }
 
     default boolean mayFell(Camp camp, BlockSpot base) {
+        return true;
+    }
+
+    /**
+     * Whether a group may befriend a camp. Unlike the others it is asked twice, on the thread of whoever asks: before
+     * the berries are taken, and again as the tie is saved.
+     */
+    default boolean mayTie(Camp camp, String group, PlayerId player) {
         return true;
     }
 

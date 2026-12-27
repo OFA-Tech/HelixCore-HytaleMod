@@ -9,6 +9,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -54,6 +55,11 @@ public final class CampRules implements CampRule {
     @Override
     public boolean mayFell(Camp camp, BlockSpot base) {
         return all(rule -> rule.mayFell(camp, base));
+    }
+
+    @Override
+    public boolean mayTie(Camp camp, String group, PlayerId player) {
+        return all(rule -> rule.mayTie(camp, group, player));
     }
 
     @Override

@@ -425,6 +425,7 @@ public final class Main extends JavaPlugin {
                 new HytaleItems(errors),
                 summons::room,
                 rules::campsPerGroup,
+                mods,
                 clock,
                 errors);
         summons.campMembers(group -> campFiles.tiedMembers(group, kinds::has));
@@ -444,7 +445,7 @@ public final class Main extends JavaPlugin {
                 (player, args) -> Refusals.said(player, ties.part(player, places.where(player))));
         campScreen = new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, kinds);
         tribes = new net.ofatech.helixcore.application.tribe.Tribes(
-                kinds, camps, driver, campAdmin, founding, mods, looks);
+                kinds, camps, driver, campAdmin, founding, mods, looks, ties);
         campCommands(
                 campScreen,
                 founding,
@@ -454,7 +455,10 @@ public final class Main extends JavaPlugin {
         campCard = controlCore
                 .hub()
                 .home()
-                .register("helixcore", 0, net.ofatech.helixcore.application.tribe.CampHomeCard.of(campScreen, places));
+                .register(
+                        "helixcore",
+                        0,
+                        net.ofatech.helixcore.application.tribe.CampHomeCard.of(campScreen, ties, places));
     }
 
     public Main(@Nonnull JavaPluginInit init) {

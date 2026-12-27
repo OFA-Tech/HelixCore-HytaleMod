@@ -325,3 +325,7 @@ All of this is built and none of it has been seen in a game.
 - Leave with a choice open and join again: the same options and time left are told again.
 - A dead player's `--pick` is refused, and works after respawn. `/hx-offer --refuse=yes` closes the choice.
 - The wheel shows the built-in groups in a middle ring, in the player's language.
+- Tribes: standing in a camp with 20 berries, `/hx-tribe-befriend` takes them and the camp's store gets them; with 19 nothing is taken. `/hx-tribe-part` ends it, and an admin's `/hx-tribe-untie` does the same by list number.
+- Tribes: the camp card on Home shows Befriend inside the camp; pressed, the berries leave the bag (also with berries in the hand, a full bag, or the hand changed meanwhile) and the answer shows at once. Part asks for a second press. From far away only members of the group see the card; a card left open after parting refuses its button.
+- Tribes: disband a group with a befriended camp; within 5 seconds the camp card no longer names it, also for a camp whose land is not loaded and after a restart.
+- Tribes: with the group at its creature limit, befriending is refused; a befriended camp with the group full gets no birth and no wild joiner, and adopting one more creature into the group is refused.

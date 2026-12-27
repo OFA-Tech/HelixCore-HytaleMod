@@ -17,6 +17,7 @@ import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.PlayerItems;
@@ -34,6 +35,7 @@ public final class CampTies {
     // Whether a group may take this many more creatures.
     private final BiPredicate<String, Integer> room;
     private final IntSupplier perGroup;
+    private final CampRule rules;
     private final InstantSource time;
     private final BiConsumer<String, Throwable> errors;
 
@@ -47,6 +49,7 @@ public final class CampTies {
             PlayerItems items,
             BiPredicate<String, Integer> room,
             IntSupplier perGroup,
+            CampRule rules,
             InstantSource time,
             BiConsumer<String, Throwable> errors) {
         this.change = change;
@@ -55,6 +58,7 @@ public final class CampTies {
         this.items = items;
         this.room = room;
         this.perGroup = perGroup;
+        this.rules = rules;
         this.time = time;
         this.errors = errors;
     }
@@ -70,9 +74,28 @@ public final class CampTies {
         }
         Optional<Camp> here = here(at);
         if (here.isEmpty()) {
-            return Text.key("helixcore.tribe.tie_no_camp", "You are not standing in a camp.");
+            return noCamp();
         }
-        Optional<Text> refused = refusal(player, group, here.get());
+        return pay(player, group, here.get(), new boolean[1]);
+    }
+
+    /** As {@link #befriend(PlayerId, Optional)}, for a camp named by its id, wherever the player is. */
+    public boolean befriend(PlayerId player, UUID camp) {
+        String group = groups.selectedId(player);
+        boolean[] tied = {false};
+        if (!group.isEmpty() && groups.may(player, group, Group.Permission.CREATURES)) {
+            find(camp).ifPresent(found -> pay(player, group, found, tied));
+        }
+        return tied[0];
+    }
+
+    /** The card's button: only while the player still stands in the camp the card showed. */
+    Text befriendShown(PlayerId player, UUID shown, Optional<Home.Spot> at) {
+        return here(at).filter(camp -> camp.id().equals(shown)).isPresent() ? befriend(player, at) : noCamp();
+    }
+
+    private Text pay(PlayerId player, String group, Camp found, boolean[] tied) {
+        Optional<Text> refused = refusal(player, group, found);
         if (refused.isPresent()) {
             return refused.get();
         }
@@ -82,10 +105,9 @@ public final class CampTies {
             return Text.key("helixcore.tribe.tie_berries", "You need {count} berries.")
                     .with("count", PRICE);
         }
-        boolean[] tied = {false};
         Text said;
         try {
-            said = change.apply(here.get().id(), camp -> {
+            said = change.apply(found.id(), camp -> {
                         Optional<Text> late = refusal(player, group, camp);
                         if (late.isPresent()) {
                             return late.get();
@@ -138,6 +160,96 @@ public final class CampTies {
                 .orElseGet(CampTies::gone);
     }
 
+    /** Ends the tie of this camp, if it is to one of the player's groups. */
+    Text partShown(PlayerId player, UUID camp) {
+        return part(player, camp, new boolean[1]);
+    }
+
+    /** As {@link #part(PlayerId, Optional)}, for a camp named by its id. */
+    public boolean part(PlayerId player, UUID camp) {
+        boolean[] parted = {false};
+        part(player, camp, parted);
+        return parted[0];
+    }
+
+    private Text part(PlayerId player, UUID id, boolean[] parted) {
+        return change.apply(id, camp -> {
+                    Optional<Group> group = holder(camp).filter(found -> has(found, player));
+                    if (group.isEmpty()) {
+                        return Text.key("helixcore.tribe.tie_not_yours", "Your group has not befriended that camp.");
+                    }
+                    if (!groups.may(player, group.get().id(), Group.Permission.CREATURES)) {
+                        return noRight();
+                    }
+                    parted[0] = camps.save(camp.tied(null));
+                    return parted[0]
+                            ? Text.key("helixcore.tribe.tie_parted", "Your group and the camp have parted.")
+                            : unsaved();
+                })
+                .orElseGet(CampTies::gone);
+    }
+
+    /** The camps this group has befriended. */
+    public List<Camp> of(String group) {
+        return camps.load().stream()
+                .filter(camp -> camp.state() != Camp.State.REMOVING && of(camp, group) && !groups.gone(group))
+                .toList();
+    }
+
+    /** The camp a group of the player's has befriended; their chosen group's first. */
+    Optional<Camp> mine(PlayerId player) {
+        String chosen = groups.selectedId(player);
+        return of(chosen).stream()
+                .findFirst()
+                .or(() -> camps.load().stream()
+                        .filter(camp -> camp.state() != Camp.State.REMOVING)
+                        .filter(camp ->
+                                holder(camp).filter(group -> has(group, player)).isPresent())
+                        .findFirst());
+    }
+
+    /** What the camp's card says of its tie. */
+    List<Text> lines(PlayerId player, Camp camp) {
+        return holder(camp)
+                .map(group -> {
+                    Text by = Text.key("helixcore.tribe.tie_by", "Befriended by {group}.")
+                            .with("group", group.name());
+                    return has(group, player)
+                            ? List.of(
+                                    by,
+                                    Text.key(
+                                            "helixcore.tribe.tie_claim",
+                                            "A claim of your own close to the camp stops its work."))
+                            : List.of(by);
+                })
+                .orElseGet(List::of);
+    }
+
+    boolean mayBefriend(PlayerId player, Camp camp) {
+        String group = groups.selectedId(player);
+        return !group.isEmpty() && holder(camp).isEmpty() && groups.may(player, group, Group.Permission.CREATURES);
+    }
+
+    boolean mayPart(PlayerId player, Camp camp) {
+        return holder(camp)
+                .filter(group -> has(group, player) && groups.may(player, group.id(), Group.Permission.CREATURES))
+                .isPresent();
+    }
+
+    private Optional<Group> holder(Camp camp) {
+        return camp.tie() == null || groups.gone(camp.tie().group())
+                ? Optional.empty()
+                : groups.find(camp.tie().group());
+    }
+
+    private static boolean has(Group group, PlayerId player) {
+        return group.ranks().containsKey(player.value());
+    }
+
+    private Optional<Camp> find(UUID id) {
+        return camps.load().stream().filter(camp -> camp.id().equals(id)).findFirst();
+    }
+
     /** Takes the ties of ended groups out of the camp files, whether or not their land is loaded. */
     public void sweep() {
         for (Camp found : camps.load()) {
@@ -181,6 +293,9 @@ public final class CampTies {
         if (!room.test(group, camp.members().size())) {
             return Optional.of(Text.key("helixcore.tribe.tie_full", "Your group has no room for that many creatures."));
         }
+        if (!rules.mayTie(camp, group, player)) {
+            return Optional.of(Text.key("helixcore.tribe.tie_refused", "Another mod does not allow that."));
+        }
         return Optional.empty();
     }
 
@@ -197,6 +312,10 @@ public final class CampTies {
 
     private static Text noRight() {
         return Text.key("helixcore.tribe.tie_no_right", "Your rank in your group may not do this.");
+    }
+
+    private static Text noCamp() {
+        return Text.key("helixcore.tribe.tie_no_camp", "You are not standing in a camp.");
     }
 
     private static Text gone() {

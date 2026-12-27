@@ -87,6 +87,23 @@ class CampNewsTest {
     }
 
     @Test
+    void aTieAndItsEndAreToldWithTheGroupTheyConcern() {
+        founded();
+        List<String> groups = new ArrayList<>();
+        news.onChange(change -> groups.add(change.camp().tie().group()));
+        Camp red = camp.tied(new Camp.Tie("red", new UUID(9, 9), 1));
+
+        news.save(red);
+        assertThat(told()).containsExactly("TIED");
+        news.save(camp.tied(new Camp.Tie("blue", new UUID(8, 8), 2)));
+        assertThat(told()).containsExactly("UNTIED", "TIED");
+        news.save(camp);
+        assertThat(told()).containsExactly("UNTIED");
+
+        assertThat(groups).containsExactly("red", "red", "blue", "blue");
+    }
+
+    @Test
     void aCampIsFoundedOnceItRunsAndItsMembersJoinThen() {
         listen();
         news.save(camp.in(Camp.State.FOUNDING));

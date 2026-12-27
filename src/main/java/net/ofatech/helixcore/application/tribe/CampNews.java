@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.tribe;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -98,6 +99,14 @@ public final class CampNews implements CampStore {
             tell(now, What.FOUNDED, null, null);
             now.members().forEach(member -> tell(now, What.MEMBER_JOINED, member.id(), null));
             return;
+        }
+        if (!Objects.equals(was.tie(), now.tie())) {
+            if (was.tie() != null) {
+                tell(now.tied(was.tie()), What.UNTIED, null, null);
+            }
+            if (now.tie() != null) {
+                tell(now, What.TIED, null, null);
+            }
         }
         Map<UUID, String> ranks = new HashMap<>();
         was.members().forEach(member -> ranks.put(member.id(), member.rank()));

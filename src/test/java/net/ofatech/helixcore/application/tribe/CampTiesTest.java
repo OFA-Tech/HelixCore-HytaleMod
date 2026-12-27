@@ -29,6 +29,7 @@ import net.ofatech.helixcore.application.group.MemoryGroupStore;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.CampStore;
@@ -73,6 +74,8 @@ class CampTiesTest {
     };
 
     private final Object lock = new Object();
+    private final List<String> logged = new java.util.ArrayList<>();
+    private final CampRules rules = new CampRules((message, error) -> logged.add(message));
     private CampTies ties;
 
     @BeforeEach
@@ -126,6 +129,7 @@ class CampTiesTest {
                 items,
                 (group, more) -> more <= limit,
                 () -> 1,
+                rules,
                 Clock.systemUTC(),
                 (message, error) -> {});
     }
@@ -189,6 +193,104 @@ class CampTiesTest {
 
         assertThat(tie(camp)).isNull();
         assertThat(berries).containsEntry(ANA, 19).containsEntry(BO, 50);
+    }
+
+    // Says yes the given number of times, then no.
+    private List<Integer> ruleAllowing(int times) {
+        List<Integer> berriesWhenAsked = new java.util.ArrayList<>();
+        rules.add(new CampRule() {
+            @Override
+            public boolean mayTie(Camp camp, String group, PlayerId player) {
+                berriesWhenAsked.add(berries.get(player));
+                return berriesWhenAsked.size() <= times;
+            }
+        });
+        return berriesWhenAsked;
+    }
+
+    @Test
+    void aModsRuleIsAskedBeforeTheBerriesAreTakenAndAgainInsideTheChange() {
+        camp(0);
+        List<Integer> asked = ruleAllowing(2);
+
+        ties.befriend(ANA, at(0));
+
+        assertThat(asked).containsExactly(50, 30);
+    }
+
+    @Test
+    void aModsRuleThatRefusesBeforehandTakesNothing() {
+        Camp camp = camp(0);
+        List<Integer> asked = ruleAllowing(0);
+
+        assertThat(said(ties.befriend(ANA, at(0)))).isEqualTo("Another mod does not allow that.");
+        assertThat(asked).containsExactly(50);
+        assertThat(tie(camp)).isNull();
+        assertThat(berries.get(ANA)).isEqualTo(50);
+    }
+
+    @Test
+    void aModsRuleThatRefusesInsideTheChangeGivesTheBerriesBack() {
+        Camp camp = camp(0);
+        ruleAllowing(1);
+
+        assertThat(said(ties.befriend(ANA, at(0)))).isEqualTo("Another mod does not allow that.");
+        assertThat(tie(camp)).isNull();
+        assertThat(berries.get(ANA)).isEqualTo(50);
+    }
+
+    @Test
+    void aModsRuleThatThrowsRefusesAndIsLoggedOnce() {
+        Camp camp = camp(0);
+        rules.add(new CampRule() {
+            @Override
+            public boolean mayTie(Camp camp, String group, PlayerId player) {
+                throw new IllegalStateException("broken");
+            }
+        });
+
+        ties.befriend(ANA, at(0));
+        ties.befriend(ANA, at(0));
+
+        assertThat(tie(camp)).isNull();
+        assertThat(berries.get(ANA)).isEqualTo(50);
+        assertThat(logged).hasSize(1);
+    }
+
+    @Test
+    void anotherModBefriendsAndPartsByCampWithoutAnyoneStandingThere() {
+        Camp camp = camp(500);
+
+        assertThat(ties.befriend(ANA, camp.id())).isTrue();
+        assertThat(ties.of(clan)).extracting(Camp::id).containsExactly(camp.id());
+        assertThat(ties.befriend(ANA, camp.id())).isFalse();
+        assertThat(ties.befriend(BO, camp.id())).isFalse();
+        assertThat(ties.part(BO, camp.id())).isFalse();
+        assertThat(ties.part(ANA, camp.id())).isTrue();
+        assertThat(ties.part(ANA, camp.id())).isFalse();
+        assertThat(ties.of(clan)).isEmpty();
+        assertThat(berries).containsEntry(ANA, 30).containsEntry(BO, 50);
+    }
+
+    @Test
+    void aDisbandedGroupHasNoCampsEvenBeforeTheSweep() {
+        camp(0);
+        ties.befriend(ANA, at(0));
+
+        assertThat(groups.disband(ANA, clan).isSuccess()).isTrue();
+
+        assertThat(ties.of(clan)).isEmpty();
+    }
+
+    // Main cannot be built without a server, so its wiring is read as text.
+    @Test
+    void mainWiresTheCleanUpAndBothLimits() throws java.io.IOException {
+        assertThat(java.nio.file.Files.readString(Path.of("src/main/java/net/ofatech/helixcore/Main.java"))
+                        .replaceAll("\\s+", ""))
+                .contains("guarded(\"campties\",ties::sweep)")
+                .contains("summons.campMembers(group->campFiles.tiedMembers(group,kinds::has))")
+                .contains("driver.groupRoom(group->summons.room(group,1))")
+                .contains("\"hx-tribe-befriend\"", "\"hx-tribe-part\"", "\"hx-tribe-untie\"");
     }
 
     @Test

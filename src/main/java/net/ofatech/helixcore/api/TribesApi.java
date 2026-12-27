@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampChange;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -133,6 +134,33 @@ public interface TribesApi {
      * @return false if the camp, member or rank is not there
      */
     boolean rank(UUID camp, UUID member, String rank);
+
+    /**
+     * The player's chosen group befriends a camp, wherever the player is, and 20 berries leave their bag for the camp's
+     * store. It can wait for the player's world, so do not call it holding the thread of another world.
+     *
+     * @return false, with nothing taken, if the group, the camp, the berries or a rule do not allow it, or the tie
+     *     could not be saved
+     */
+    boolean befriend(PlayerId player, UUID camp);
+
+    /**
+     * One of the player's groups parts from the camp. The player needs the right over creatures in that group. No
+     * berries come back.
+     *
+     * @return false if it was not their group's camp, they may not, or it could not be saved
+     */
+    boolean part(PlayerId player, UUID camp);
+
+    /**
+     * Ends a camp's tie, whichever group it is to, as an admin's command does.
+     *
+     * @return false if the camp had no tie, or it could not be saved
+     */
+    boolean untie(UUID camp);
+
+    /** The camps a group has befriended; none once the group is gone. */
+    List<Camp> of(String group);
 
     /** Told after the change is saved, on a thread of its own. */
     Subscription onChange(Consumer<CampChange> listener);

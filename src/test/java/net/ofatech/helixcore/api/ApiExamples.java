@@ -230,7 +230,7 @@ final class ApiExamples {
         // end
     }
 
-    static void tribes(HelixCoreApi api) {
+    static void tribes(HelixCoreApi api, PlayerId player) {
         // example: tribes
         TribeRank digger = new TribeRank(
                 "digger",
@@ -245,6 +245,13 @@ final class ApiExamples {
         api.tribes().found("mymod:kobold", "default", 100, 200, answer -> System.out.println(answer));
         api.tribes().camps().forEach(camp -> api.tribes().stop(camp.id()));
         api.tribes().onChange(change -> System.out.println(change.what()));
+        api.tribes().camps().forEach(camp -> {
+            if (api.tribes().befriend(player, camp.id())) {
+                api.tribes().part(player, camp.id());
+            }
+            api.tribes().untie(camp.id());
+        });
+        api.tribes().of("my-group").forEach(ours -> System.out.println(ours.tie()));
         api.tribes().rule(new CampRule() {
             @Override
             public boolean mayFell(Camp camp, BlockSpot base) {

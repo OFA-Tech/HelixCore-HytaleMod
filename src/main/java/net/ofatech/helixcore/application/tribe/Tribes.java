@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.event.Subscription;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.TribesApi;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampChange;
@@ -25,6 +26,7 @@ public final class Tribes implements TribesApi {
     private final Founding founding;
     private final CampRules rules;
     private final CampLooks looks;
+    private final CampTies ties;
 
     public Tribes(
             CampKinds kinds,
@@ -33,8 +35,10 @@ public final class Tribes implements TribesApi {
             CampAdmin admin,
             Founding founding,
             CampRules rules,
-            CampLooks looks) {
+            CampLooks looks,
+            CampTies ties) {
         this.looks = looks;
+        this.ties = ties;
         this.kinds = kinds;
         this.camps = camps;
         this.driver = driver;
@@ -142,6 +146,29 @@ public final class Tribes implements TribesApi {
             Camp next = found.settled(kinds.ranks(found.kind()).set(found.members(), member, rank), found.plants());
             return camps.save(next) ? Optional.of(next) : Optional.empty();
         });
+    }
+
+    @Override
+    public boolean befriend(PlayerId player, UUID camp) {
+        return ties.befriend(player, camp);
+    }
+
+    @Override
+    public boolean part(PlayerId player, UUID camp) {
+        return ties.part(player, camp);
+    }
+
+    @Override
+    public boolean untie(UUID camp) {
+        return change(camp, found -> {
+            Camp next = found.tied(null);
+            return found.tie() != null && camps.save(next) ? Optional.of(next) : Optional.empty();
+        });
+    }
+
+    @Override
+    public List<Camp> of(String group) {
+        return ties.of(group);
     }
 
     @Override

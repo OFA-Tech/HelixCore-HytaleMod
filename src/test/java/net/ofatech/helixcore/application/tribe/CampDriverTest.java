@@ -1392,15 +1392,7 @@ class CampDriverTest {
         BlockSpot centre = camp.centre();
         Home.Spot inside = new Home.Spot(centre.world(), centre.x(), centre.y(), centre.z());
         AtomicReference<Home.Spot> at = new AtomicReference<>(inside);
-        HomeCard card = CampHomeCard.of(commands(), new Places() {
-            @Override
-            public Optional<Home.Spot> where(PlayerId player) {
-                return Optional.of(at.get());
-            }
-
-            @Override
-            public void move(PlayerId player, Home.Spot to) {}
-        });
+        HomeCard card = CampHomeCard.of(commands(), ties(), places(at));
 
         assertThat(card.visibleTo().test(ADMIN)).isTrue();
         assertThat(card.card().apply(ADMIN).title().fallbackText()).isEqualTo("Trork camp");
@@ -1411,6 +1403,124 @@ class CampDriverTest {
         assertThat(card.card().apply(ADMIN).body().fallbackText()).isEqualTo("You are no longer in a camp.");
     }
 
+    private net.ofatech.helixcore.application.group.GroupService groups;
+
+    private static Places places(AtomicReference<Home.Spot> at) {
+        return new Places() {
+            @Override
+            public Optional<Home.Spot> where(PlayerId player) {
+                return Optional.of(at.get());
+            }
+
+            @Override
+            public void move(PlayerId player, Home.Spot to) {}
+        };
+    }
+
+    private CampTies ties() {
+        if (groups == null) {
+            groups = new net.ofatech.helixcore.application.group.GroupService(
+                    net.ofatech.helixcore.application.TestTables.fresh(),
+                    new net.ofatech.helixcore.application.group.MemoryGroupStore(),
+                    (net.ofatech.helixcore.api.PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                            getClass().getClassLoader(),
+                            new Class<?>[] {net.ofatech.helixcore.api.PowersApi.class},
+                            (proxy, method, args) -> null),
+                    (center, others, radius) -> Set.of(),
+                    java.time.Clock.systemUTC());
+            groups.register(new net.ofatech.helixcore.domain.model.group.Group.Type(
+                    "clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 2, true, Map.of()));
+        }
+        var items = (net.ofatech.helixcore.domain.ports.PlayerItems) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {net.ofatech.helixcore.domain.ports.PlayerItems.class},
+                (proxy, method, args) -> method.getName().equals("take") ? true : List.of());
+        return new CampTies(
+                driver::change,
+                store,
+                groups,
+                items,
+                (group, more) -> true,
+                () -> 1,
+                new CampRules((message, error) -> logged.add(message)),
+                java.time.Clock.systemUTC(),
+                (message, error) -> logged.add(message));
+    }
+
+    private static net.ofatech.controlcore.domain.model.hub.HubButton button(HomeCard card, PlayerId player) {
+        return card.card().apply(player).button().orElseThrow();
+    }
+
+    private static String press(HomeCard card, PlayerId player, String button) {
+        return card.onClick()
+                .apply(net.ofatech.controlcore.domain.model.hub.HubClick.of(player, "home", button))
+                .notice()
+                .fallbackText();
+    }
+
+    @Test
+    void theCardBefriendsFromInsideAndShowsTheCampAnywhereOnlyToItsGroupUntilTheyPart() {
+        files.put(camp.id(), camp);
+        BlockSpot centre = camp.centre();
+        Home.Spot inside = new Home.Spot(centre.world(), centre.x(), centre.y(), centre.z());
+        Home.Spot far = new Home.Spot(centre.world(), centre.x() + 100, centre.y(), centre.z());
+        AtomicReference<Home.Spot> at = new AtomicReference<>(inside);
+        CampTies ties = ties();
+        HomeCard card = CampHomeCard.of(commands(), ties, places(at));
+        PlayerId outsider = PlayerId.of(new UUID(77, 77));
+        groups.load(ADMIN);
+        groups.load(outsider);
+        assertThat(card.card().apply(ADMIN).button()).isEmpty();
+        groups.create(ADMIN, "clan", "Red Clan");
+
+        var befriend = button(card, ADMIN);
+        assertThat(befriend.danger()).isFalse();
+        assertThat(card.card().apply(outsider).button()).isEmpty();
+        assertThat(press(card, ADMIN, "befriend|" + new UUID(5, 5))).isEqualTo("You are not standing in a camp.");
+        assertThat(files.get(camp.id()).tie()).isNull();
+        at.set(far);
+        assertThat(press(card, ADMIN, befriend.id())).isEqualTo("You are not standing in a camp.");
+        at.set(inside);
+        assertThat(press(card, ADMIN, befriend.id())).isEqualTo("Your group has befriended this camp.");
+
+        at.set(far);
+        assertThat(card.visibleTo().test(ADMIN)).isTrue();
+        assertThat(card.visibleTo().test(outsider)).isFalse();
+        assertThat(card.card().apply(ADMIN).body().fallbackText())
+                .contains("Befriended by Red Clan.", "A claim of your own close to the camp stops its work.");
+        at.set(inside);
+        assertThat(card.card().apply(outsider).body().fallbackText())
+                .contains("Befriended by Red Clan.")
+                .doesNotContain("claim");
+        var part = button(card, ADMIN);
+        assertThat(part.danger()).isTrue();
+        assertThat(press(card, outsider, part.id())).isEqualTo("Your group has not befriended that camp.");
+
+        at.set(far);
+        assertThat(press(card, ADMIN, part.id())).isEqualTo("Your group and the camp have parted.");
+        assertThat(card.visibleTo().test(ADMIN)).isFalse();
+        assertThat(card.card().apply(ADMIN).body().fallbackText()).isEqualTo("You are no longer in a camp.");
+        assertThat(card.card().apply(ADMIN).button()).isEmpty();
+        assertThat(press(card, ADMIN, part.id())).isEqualTo("Your group has not befriended that camp.");
+    }
+
+    @Test
+    void theApiBefriendsListsPartsAndUnties() {
+        files.put(camp.id(), camp);
+        Tribes api = tribes();
+        groups.load(ADMIN);
+        String clan = groups.create(ADMIN, "clan", "Red Clan").value().id();
+
+        assertThat(api.befriend(ADMIN, camp.id())).isTrue();
+        assertThat(api.of(clan)).extracting(Camp::id).containsExactly(camp.id());
+        assertThat(api.part(ADMIN, camp.id())).isTrue();
+        assertThat(api.of(clan)).isEmpty();
+        assertThat(api.untie(camp.id())).isFalse();
+        assertThat(api.befriend(ADMIN, camp.id())).isTrue();
+        assertThat(api.untie(camp.id())).isTrue();
+        assertThat(api.of(clan)).isEmpty();
+    }
+
     private Tribes tribes() {
         return new Tribes(
                 kinds,
@@ -1419,7 +1529,8 @@ class CampDriverTest {
                 new CampAdmin(store, settlers, lumber, builder),
                 null,
                 new CampRules((message, error) -> logged.add(message)),
-                looks);
+                looks,
+                ties());
     }
 
     private static Ranks kobolds() {

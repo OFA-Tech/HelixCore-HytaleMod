@@ -634,6 +634,13 @@ api.tribes().register("mymod:kobold", new Ranks(List.of(digger, boss)), TreeKind
 api.tribes().found("mymod:kobold", "default", 100, 200, answer -> System.out.println(answer));
 api.tribes().camps().forEach(camp -> api.tribes().stop(camp.id()));
 api.tribes().onChange(change -> System.out.println(change.what()));
+api.tribes().camps().forEach(camp -> {
+    if (api.tribes().befriend(player, camp.id())) {
+        api.tribes().part(player, camp.id());
+    }
+    api.tribes().untie(camp.id());
+});
+api.tribes().of("my-group").forEach(ours -> System.out.println(ours.tie()));
 api.tribes().rule(new CampRule() {
     @Override
     public boolean mayFell(Camp camp, BlockSpot base) {
@@ -642,7 +649,9 @@ api.tribes().rule(new CampRule() {
 });
 ```
 
-A `CampRule` has a say before a founding, a felling and a hut layer. A founding a rule says no to is refused for good: that land never gets a camp. A rule that throws does not allow the step either, but the land keeps waiting and is asked about again later. `mayFell` and `mayBuild` are asked again on the camp's later turns, so a no there only holds the camp back while you keep saying it.
+`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed.
+
+A `CampRule` has a say before a founding, a felling, a hut layer and a tie. `mayTie` is asked before the berries are taken and again as the tie is saved, on the caller's thread; one that throws refuses. A founding a rule says no to is refused for good: that land never gets a camp. A rule that throws does not allow the step either, but the land keeps waiting and is asked about again later. `mayFell` and `mayBuild` are asked again on the camp's later turns, so a no there only holds the camp back while you keep saying it.
 
 A rank's rights may also be `FORAGE`: the built-in Trork camp gives it to workers, who pick the camp's ripe berries. Picking never depends on the job - a camp without a Forager right, or without one alive, picks as today - and it adds no food, only the camp's work time. The Home card names the camp's forager with one line.
 
@@ -650,7 +659,7 @@ A rank's rights may also be `FORAGE`: the built-in Trork camp gives it to worker
 
 `registerHuts(race, learningSpeed, huts, from)` gives the camps of a race bigger huts to learn from their own finished work, each a `HutDesign(prefab, knowledge, beds)`; `huts(race)` lists them in the order they are learnt. `registerHuts(race, huts, from)` sets no speed: the race then learns as fast as the `helixcore:training-gain` its genes are sure to give, from 0.5 to 2, and 1 without one. What a camp has learnt is `camp.growth().knowledge()`.
 
-Listeners hear about camps founded and ended, members joining, dying and changing rank, trees felled and huts finished. They run on a thread of their own, after the change is saved.
+Listeners hear about camps founded and ended, members joining, dying and changing rank, trees felled, huts finished, and camps tied (`TIED`) and untied (`UNTIED`, where `camp().tie()` is the tie that ended). They run on a thread of their own, after the change is saved.
 
 ## Calendar (`api.calendar()`)
 

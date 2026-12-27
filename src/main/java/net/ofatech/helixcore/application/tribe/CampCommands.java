@@ -59,11 +59,14 @@ public final class CampCommands {
 
     /** The camp a player at this spot stands in, if any. */
     public Optional<Here> here(PlayerId player, String world, double x, double z) {
+        return at(world, x, z).map(camp -> here(player, camp));
+    }
+
+    Optional<Camp> at(String world, double x, double z) {
         return camps.load().stream()
                 .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
                 .filter(camp -> stands(camp, world, x, z))
-                .findFirst()
-                .map(camp -> here(player, camp));
+                .findFirst();
     }
 
     static boolean stands(Camp camp, String world, double x, double z) {
@@ -145,7 +148,7 @@ public final class CampCommands {
                 say(player, Text.key("helixcore.tribe.here_gone", "You are no longer in a camp.")));
     }
 
-    private Here here(PlayerId player, Camp camp) {
+    Here here(PlayerId player, Camp camp) {
         List<Seat> seats = row(player, camp).members();
         String store = camp.store().isEmpty()
                 ? say(player, Text.key("helixcore.tribe.store_empty", "empty"))
@@ -453,7 +456,7 @@ public final class CampCommands {
                 .orElse(id);
     }
 
-    private String say(PlayerId by, Text text) {
+    String say(PlayerId by, Text text) {
         return words.apply(by, text);
     }
 }
