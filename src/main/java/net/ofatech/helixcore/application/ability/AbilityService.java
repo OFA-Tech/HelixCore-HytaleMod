@@ -965,6 +965,8 @@ public final class AbilityService implements AbilitiesApi {
         boolean done;
         Instant released;
         boolean cancelled;
+        // Its release overtook it, so how long the key was down is not known.
+        boolean overtaken;
 
         Press(Instant at) {
             this.at = at;
@@ -981,6 +983,7 @@ public final class AbilityService implements AbilitiesApi {
             if (early != null && Duration.between(early, press.at).compareTo(TAP) < 0) {
                 press.released = early;
                 press.cancelled = true;
+                press.overtaken = true;
             }
             session.held.put(slot, press);
         }
@@ -1026,6 +1029,10 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     private Optional<Result<AbilityUse>> letGo(PlayerId player, Session session, Press press) {
+        // A tap keeps its charge for the second press, also when something broke it off.
+        if (!press.overtaken && Duration.between(press.at, press.released).compareTo(TAP) < 0) {
+            return Optional.empty();
+        }
         synchronized (session) {
             // Only the charge this press started: one fired or dropped since is not started again.
             if (press.charge == null || !press.charge.equals(session.charging.get(press.ability))) {
@@ -1039,9 +1046,7 @@ public final class AbilityService implements AbilitiesApi {
             changed(player);
             return Optional.empty();
         }
-        return Duration.between(press.at, press.released).compareTo(TAP) < 0
-                ? Optional.empty()
-                : Optional.of(use(player, press.ability));
+        return Optional.of(use(player, press.ability));
     }
 
     /** Drops every charge of a player, free: nothing was spent yet. */

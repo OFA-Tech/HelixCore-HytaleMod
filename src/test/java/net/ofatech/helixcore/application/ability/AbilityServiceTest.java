@@ -176,6 +176,27 @@ class AbilityServiceTest {
     }
 
     @Test
+    void aHoldBrokenOffUnderThreeHundredMillisecondsIsStillATap() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(299);
+
+        assertThat(abilities.releaseSlot(ANA, 1, true)).isEmpty();
+        assertThat(charging()).isTrue();
+    }
+
+    @Test
+    void aHoldBrokenOffAtThreeHundredMillisecondsDropsTheCharge() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(300);
+
+        assertThat(abilities.releaseSlot(ANA, 1, true)).isEmpty();
+        assertThat(charging()).isFalse();
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
     void aDeathDropsTheChargeAndTheReleaseAfterItDoesNothing() {
         wave(0, 0);
         abilities.pressSlot(ANA, 1);
@@ -277,6 +298,7 @@ class AbilityServiceTest {
     void aReleaseThatArrivesWhileThePressIsStillRunningIsNotLost() {
         wave(0, 0);
         abilities.beforeUse((player, ability) -> {
+            clock.advance(300);
             abilities.releaseSlot(ANA, 1, true);
             return Optional.empty();
         });
