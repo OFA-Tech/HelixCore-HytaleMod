@@ -22,6 +22,7 @@ public final class HubPages {
     /** In the old hub's order. Not every button that saves is here yet. */
     public static List<HubPage> all(
             Function<PlayerId, Tab> info,
+            Tab character,
             Tab skills,
             Tab abilities,
             Tab traits,
@@ -33,6 +34,11 @@ public final class HubPages {
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
         return List.of(
+                        pressing(
+                                "helixcore:character",
+                                Text.key("helixcore.hub.tab_character", "Character"),
+                                player -> character,
+                                open),
                         pressing(
                                 "helixcore:skills",
                                 Text.key("helixcore.hub.tab_skills", "Skills"),

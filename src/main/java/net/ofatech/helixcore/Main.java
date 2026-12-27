@@ -3754,8 +3754,20 @@ public final class Main extends JavaPlugin {
                 accessories.open(player);
             }
         };
+        HubSession.Tab character = HubTabs.character(
+                levels,
+                choices,
+                genetics,
+                energies,
+                standings,
+                afflictions,
+                needs,
+                aging,
+                viewer -> net.ofatech.helixcore.application.genetics.LineageText.of(
+                        viewer, viewer, genetics, playerNames, 8));
         HubPages.all(
                         infoTabs::of,
+                        character,
                         HubTabs.skills(progress, abilityName),
                         HubTabs.abilities(abilities),
                         HubTabs.traits(powers),
@@ -3772,17 +3784,7 @@ public final class Main extends JavaPlugin {
                     java.util.function.Predicate<PlayerId> mayRun =
                             admin -> controlCore.permissions().has(admin, ENCOUNTERS);
                     java.util.List<HubSession.Tab> tabs = new java.util.ArrayList<>(java.util.List.of(
-                            HubTabs.character(
-                                    levels,
-                                    choices,
-                                    genetics,
-                                    energies,
-                                    standings,
-                                    afflictions,
-                                    needs,
-                                    aging,
-                                    viewer -> net.ofatech.helixcore.application.genetics.LineageText.of(
-                                            viewer, viewer, genetics, playerNames, 8)),
+                            character,
                             HubTabs.skills(progress, abilityName),
                             HubTabs.abilities(abilities),
                             HubTabs.traits(powers),

@@ -72,6 +72,7 @@ class HubPagesTest {
     void thePagesAreMadeWithTheirIdsAndTranslatedNames() {
         List<HubPage> pages = HubPages.all(
                 player -> tab("info", "Info card"),
+                tab("character", "Character"),
                 tab("skills", "Skills"),
                 tab("abilities", "Abilities"),
                 tab("traits", "Traits"),
@@ -86,6 +87,7 @@ class HubPagesTest {
         assertThat(pages)
                 .extracting(HubPage::id)
                 .containsExactly(
+                        "helixcore:character",
                         "helixcore:skills",
                         "helixcore:abilities",
                         "helixcore:traits",
@@ -98,6 +100,7 @@ class HubPagesTest {
         assertThat(pages)
                 .extracting(page -> page.name().key().orElse(""))
                 .containsExactly(
+                        "helixcore.hub.tab_character",
                         "helixcore.hub.tab_skills",
                         "helixcore.hub.tab_abilities",
                         "helixcore.hub.tab_traits",
@@ -130,6 +133,7 @@ class HubPagesTest {
                 Clock.systemUTC());
         List<HubPage> pages = HubPages.all(
                 player -> HubTabs.info(() -> List.of("Bo"), who -> Optional.empty(), (who, name) -> ""),
+                tab("character", "Character"),
                 tab("skills", "Skills"),
                 HubTabs.abilities(abilities),
                 HubTabs.traits(powers),
@@ -290,10 +294,10 @@ class HubPagesTest {
                 return "Done " + action;
             }
         };
-        List<HubPage> pages =
-                HubPages.all(player -> tab, tab, tab, tab, tab, tab, tab, tab, tab, (what, who) -> {}, player -> true);
+        List<HubPage> pages = HubPages.all(
+                player -> tab, tab, tab, tab, tab, tab, tab, tab, tab, tab, (what, who) -> {}, player -> true);
 
-        for (String id : List.of("helixcore:quests", "helixcore:bonds")) {
+        for (String id : List.of("helixcore:character", "helixcore:quests", "helixcore:bonds")) {
             ran.clear();
             HubPage page = pages.stream()
                     .filter(one -> one.id().equals(id))
@@ -329,7 +333,18 @@ class HubPagesTest {
     void everyModHubPageStartsWithTheWarningWhileProgressIsNotKept() {
         Tab tab = tab("x", "X");
         List<HubPage> pages = HubPages.all(
-                player -> tab, tab, tab, tab, tab, tab, tab, tab, tab, (what, who) -> {}, player -> !player.equals(BO));
+                player -> tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                (what, who) -> {},
+                player -> !player.equals(BO));
 
         assertThat(pages).allSatisfy(page -> {
             assertThat(page.content().apply(BO).get(0))
