@@ -2395,8 +2395,8 @@ class AdoptedCreatureTest {
                 .as("a new name does not wake the dead")
                 .isNotNull();
 
-        summons.townsperson("merchant", "Merchant_Role", "orbis", UUID.randomUUID(), "Brose");
-        assertThat(summons.find(id).orElseThrow().name()).isEqualTo("Brose");
+        summons.townsperson("merchant", "Merchant_Role", "orbis", UUID.randomUUID(), "Amber");
+        assertThat(summons.find(id).orElseThrow().name()).isEqualTo("Amber");
         assertThat(summons.find(id).orElseThrow().diedAt()).isNull();
         assertThat(summons.townspersonRecord("merchant")).isEqualTo(summons.find(id));
         assertThat(summons.townspersonRecord("wizard")).isEmpty();
