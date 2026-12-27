@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.model.individual;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -216,6 +217,23 @@ public record Individual(
 
     public boolean isAdopted() {
         return role != null;
+    }
+
+    /** The field with the body a townsperson had when their home was broken. */
+    public static final String LEFT = "helixcore:left";
+
+    public UUID left() {
+        String body = fields.get(LEFT);
+        return body == null ? null : UUID.fromString(body);
+    }
+
+    /** The same one, with no body until they have a home again. */
+    public Individual unhoused() {
+        Map<String, String> next = new HashMap<>(fields);
+        next.put(LEFT, body.toString());
+        return new Individual(
+                id, owner, summonId, name, null, lived, role, null, diedAt, group, heir, ties, next, revivals, camp,
+                kind, gear);
     }
 
     /** The same one, alive, in a new body where they live now. */

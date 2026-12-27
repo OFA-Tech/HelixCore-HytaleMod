@@ -2379,6 +2379,38 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aBrokenHomeLeavesTheRecordWaitingForTheNextOne() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID id = townspersonId("merchant");
+        summons.townsperson("merchant", "Merchant_Role", "orbis", first);
+        summons.lives(first, new Individual.Lived(3, CreatureMemory.EMPTY));
+
+        summons.unhoused("merchant");
+
+        Individual waiting = summons.find(id).orElseThrow();
+        assertThat(waiting.body()).isNull();
+        assertThat(waiting.diedAt()).isNull();
+        assertThat(files.get(id)).isEqualTo(waiting);
+        SummonService restarted = withRecords(store);
+        for (SummonService each : List.of(summons, restarted)) {
+            assertThat(each.adoptedArrived(first, id, "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+            assertThat(each.adoptedArrived(first, null, "orbis"))
+                    .as("a body that was not loaded and never got its mark")
+                    .isEqualTo(SummonService.Fate.REMOVE);
+        }
+
+        summons.townsperson("merchant", "Merchant_Role", "orbis", second);
+
+        assertThat(summons.lived(second)).isEqualTo(new Individual.Lived(3, CreatureMemory.EMPTY));
+        assertThat(summons.adoptedArrived(second, id, "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(summons.adoptedArrived(first, null, "orbis"))
+                .as("the old one loads only after they moved in again")
+                .isEqualTo(SummonService.Fate.REMOVE);
+        assertThat(code(summons.setField(id, Individual.LEFT, null))).isEqualTo("Individual.Townsperson");
+    }
+
+    @Test
     void noModCanMakeAPlayersCreatureATownsperson() {
         UUID mine = adopted(ANA).id();
 

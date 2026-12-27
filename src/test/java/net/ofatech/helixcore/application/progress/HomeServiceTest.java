@@ -231,6 +231,26 @@ class HomeServiceTest {
     }
 
     @Test
+    void breakingAHomeTellsOfEveryTownspersonWhoLeftIt() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        beds = 3;
+        HomeService homes = service();
+        List<String> left = new ArrayList<>();
+        homes.townspeopleLeft(left::add);
+        homes.register(new Resident("merchant", "Merchant", "Merchant_Role", ""));
+        homes.register(new Resident("wizard", "Wizard", "Wizard_Role", ""));
+        homes.settle(ANA, "world", 100, 64, 100);
+        stands.put(ANA, at(100.5, 100.5));
+        watchFor(homes, 1);
+
+        homes.unsettle(BO, "world", 100, 64, 100);
+        assertThat(left).isEmpty();
+        homes.unsettle(ANA, "world", 100, 64, 100);
+        assertThat(left).containsExactlyInAnyOrder("merchant", "wizard");
+    }
+
+    @Test
     void aTownspersonKnownToHaveDiedFreesTheBedAsSoonAsTheBodyIsGone() {
         blocks.put("Door", 1);
         blocks.put("Torch", 1);

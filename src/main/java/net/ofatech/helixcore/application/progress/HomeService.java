@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -205,7 +206,10 @@ public final class HomeService implements HomesApi {
             homes.remove(home.id());
             store.save(List.copyOf(homes.values()));
         }
-        home.residents().values().forEach(entity -> rooms.dismiss(home.world(), UUID.fromString(entity)));
+        home.residents().forEach((resident, entity) -> {
+            rooms.dismiss(home.world(), UUID.fromString(entity));
+            left.accept(resident);
+        });
         return Optional.empty();
     }
 
@@ -270,6 +274,12 @@ public final class HomeService implements HomesApi {
     }
 
     private volatile Townsfolk townsfolk = (resident, role, world, body) -> {};
+
+    public void townspeopleLeft(Consumer<String> next) {
+        left = next;
+    }
+
+    private volatile Consumer<String> left = resident -> {};
 
     private void known(Home home, String resident, UUID body) {
         Resident registered = residents.get(resident);

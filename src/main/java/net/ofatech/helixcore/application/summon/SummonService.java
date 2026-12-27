@@ -788,7 +788,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 Text.key(
                         "helixcore.refusal.creature_field",
                         "That cannot be kept: the key is mymod:name, at most 16 of them, each at most 256 characters."));
-        if (Individual.TOWNSPERSON.equals(key)) {
+        if (Individual.TOWNSPERSON.equals(key) || Individual.LEFT.equals(key)) {
             return townsperson();
         }
         if (key == null
@@ -866,6 +866,11 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
         }
         records.put(next.id(), next);
+        // Still theirs, so that it is removed when it loads, also if it never got a mark.
+        UUID left = next.left();
+        if (left != null) {
+            bodyRecords.put(left, next.id());
+        }
         if (next.body() != null) {
             bodyRecords.put(next.body(), next.id());
             if (next.camp() != null) {
@@ -1255,7 +1260,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         if (individuals == null) {
             return;
         }
-        UUID id = UUID.nameUUIDFromBytes(("resident/" + resident).getBytes(StandardCharsets.UTF_8));
+        UUID id = townspersonId(resident);
         if (individuals.broken().containsKey(id)
                 || find(id).map(known -> body.equals(known.body())).orElse(false)) {
             return;
@@ -1299,6 +1304,15 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
         tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made));
         return Result.success(made);
+    }
+
+    /** Their home is gone: the record waits, with no body, for their next one. */
+    public void unhoused(String resident) {
+        find(townspersonId(resident)).filter(found -> found.body() != null).ifPresent(found -> save(found.unhoused()));
+    }
+
+    private static UUID townspersonId(String resident) {
+        return UUID.nameUUIDFromBytes(("resident/" + resident).getBytes(StandardCharsets.UTF_8));
     }
 
     // Not save(): that keeps the dead dead unless revived, and a townsperson who comes back still drops loot.

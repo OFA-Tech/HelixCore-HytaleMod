@@ -6,6 +6,7 @@
 - Riding can also ask for trust (setting "Riding needs familiarity", off by default): the rider must be at least half familiar to the creature and not one it is hostile to, and is told which. Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules, so they are not asked. Not yet checked in game.
 - Townspeople are now saved creatures, counted in the server's named-creature limit. Nobody owns them: they cannot be given, released, renamed, called, ordered or given gear. Mods find them through the individuals API.
 - A townsperson who dies comes back as the same one, free and as soon as before. They remember what happened, so they may be hostile to whoever killed them.
+- A townsperson whose home is broken still remembers when they move in again, and none is left behind in an unloaded area.
 - A townsperson whose body is merely not loaded is no longer replaced by a second one. Missing bodies now count as gone after 30 seconds of looking; a death frees the bed as before.
 - For admins: when a ride ends, the server log has one line with the creature's kind, how long it was ridden and the fastest sideways speed seen. Nothing limits or punishes speed. Rides with under 3 measured seconds write nothing.
 - Only its owner, or a member of the group that owns it, can ride an adopted creature; anyone else is told why and put down at
