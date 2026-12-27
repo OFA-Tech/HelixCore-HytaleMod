@@ -48,6 +48,7 @@ import net.ofatech.helixcore.api.SummonsApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.need.NeedService;
@@ -949,6 +950,41 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 .toList();
     }
 
+    /** Whether a gear move to or from this creature is still open. */
+    private boolean creatureHasOpenGearMove(UUID id) {
+        return contracts != null && contracts.gearMoveIsOpen(id);
+    }
+
+    /** Refuses when a gear move to or from this creature is open; null when it may proceed. */
+    private Result<Individual> creatureMoving(UUID id) {
+        if (creatureHasOpenGearMove(id)) {
+            return refused(
+                    "Gear.CreatureMoving",
+                    Text.key(
+                            "helixcore.refusal.gear_creature_moving",
+                            "That creature still has items on their way. Wait for them to finish or settle the move."));
+        }
+        return null;
+    }
+
+    /** Refuses giving a creature that wears gear to a player or to nobody; a group may still take it. */
+    private Result<Individual> creatureWearsGear(Individual found, IndividualsApi.Recipient to) {
+        // The record copy can be stale: GearMoves writes gear to the store, but nothing updates this record's gear
+        // until a restart. Read the store so a creature that just got gear is not handed away with it still on.
+        Individual current = found;
+        if (individuals != null) {
+            current = individuals.find(found.id()).orElse(found);
+        }
+        if (to.groupId() != null || current.gear().isEmpty()) {
+            return null;
+        }
+        return refused(
+                "Gear.CreatureWearsGear",
+                Text.key(
+                        "helixcore.refusal.gear_creature_wears_gear",
+                        "That creature wears gear. Give it to a group, or take its gear off first."));
+    }
+
     @Override
     public synchronized List<Individual> all() {
         return List.copyOf(records.values());
@@ -1528,6 +1564,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             }
             if (found == null || !found.unowned()) {
                 return noRecord();
+            }
+            Result<Individual> moving = creatureMoving(id);
+            if (moving != null) {
+                return moving;
             }
             if (!individuals.delete(id)) {
                 return notSaved();
@@ -2243,6 +2283,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             if (held.isPresent()) {
                 return Result.failure(held.get());
             }
+            Result<Individual> moving = creatureMoving(id);
+            if (moving != null) {
+                return moving;
+            }
             if (!asWarned.test(found)) {
                 return changed();
             }
@@ -2269,6 +2313,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     private volatile GroupService groups;
+    private volatile ContractService contracts;
     private volatile Released released = (leader, by, creature) -> {};
     // The records being changed now: a group's creature has several players who may act on it at once.
     private final Set<UUID> handled = new HashSet<>();
@@ -2278,6 +2323,11 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         this.perGroup = perGroup;
         this.released = released;
         this.groups = groups;
+    }
+
+    /** Lets gear moves on a creature block what happens to that creature. */
+    public void contracts(ContractService next) {
+        contracts = Guard.notNull(next, "contracts");
     }
 
     /** Tells a player that they were offered a creature. */
@@ -2313,6 +2363,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             if (found == null) {
                 return noRecord();
             }
+            Result<Individual> moving = creatureMoving(id);
+            if (moving != null) {
+                return moving;
+            }
             Result<Individual> refused = stays(found, to);
             return refused != null ? refused : moved(turn, found, to);
         });
@@ -2331,6 +2385,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                     "Individual.GroupOwned",
                     Text.key(
                             "helixcore.refusal.creature_group_owned", "It is the group's: only an admin can move it."));
+        }
+        Result<Individual> moving = creatureMoving(id);
+        if (moving != null) {
+            return moving;
         }
         Result<Individual> refused = stays(found, to);
         if (refused != null) {
@@ -2414,6 +2472,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                     if (gone.isPresent()) {
                         return Result.failure(gone.get());
                     }
+                    Result<Individual> moving = creatureMoving(offer.record());
+                    if (moving != null) {
+                        return moving;
+                    }
                     return moved(turn, found, offer.to());
                 }));
     }
@@ -2455,6 +2517,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             return refused(
                     "Individual.Dead",
                     Text.key("helixcore.refusal.creature_dead_stays", "It died, so it cannot be given."));
+        }
+        Result<Individual> wearing = creatureWearsGear(found, to);
+        if (wearing != null) {
+            return wearing;
         }
         boolean there = to.player() != null
                 ? to.player().value().equals(found.owner())
@@ -2498,6 +2564,10 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     // With the record claimed, and for a player their turn held.
     private Result<Individual> moved(Turn turn, Individual found, IndividualsApi.Recipient to) {
+        Result<Individual> wearing = creatureWearsGear(found, to);
+        if (wearing != null) {
+            return wearing;
+        }
         String group = to.groupId();
         Object place = group != null ? group : to.player();
         synchronized (this) {
@@ -2600,6 +2670,13 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             synchronized (this) {
                 handled.remove(id);
             }
+        }
+    }
+
+    /** Whether this record is being changed right now; the caller holds no lock of this service. */
+    public boolean recordIsBeingChanged(UUID id) {
+        synchronized (this) {
+            return handled.contains(id);
         }
     }
 

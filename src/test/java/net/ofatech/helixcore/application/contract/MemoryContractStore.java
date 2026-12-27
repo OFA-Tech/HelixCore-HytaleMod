@@ -22,7 +22,7 @@ public final class MemoryContractStore implements ContractStore {
     public int damaged;
     public boolean unread;
     /** Runs while a write is under way. */
-    Runnable whileSaving = () -> {};
+    public Runnable whileSaving = () -> {};
 
     @Override
     public boolean unread() {

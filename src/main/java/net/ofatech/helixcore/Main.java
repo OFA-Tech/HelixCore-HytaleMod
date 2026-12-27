@@ -144,6 +144,7 @@ import net.ofatech.helixcore.domain.model.ability.Discovery;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -2493,6 +2494,16 @@ public final class Main extends JavaPlugin {
         contracts.countsOn(Thread::startVirtualThread);
         contracts.rules(new ContractSettings(controlCore.settings()));
         contractsLater.set(contracts);
+        summons.contracts(contracts);
+        groups.openGearMove(groupId -> contracts.moves().stream()
+                .filter(move -> move.creature() != null)
+                .map(ItemMove::creature)
+                .distinct()
+                .anyMatch(creature -> creatureRecords
+                        .find(creature)
+                        .map(Individual::group)
+                        .filter(groupId::equals)
+                        .isPresent()));
         ContractWords contractWords = new ContractWords(contracts, groups);
         diplomacy.warCost(contractWords::brokenByWar);
         diplomacy.stakes(
@@ -2629,7 +2640,8 @@ public final class Main extends JavaPlugin {
                 groups,
                 Thread::startVirtualThread,
                 errors,
-                item -> equipment.givesSomethingWhenCarried(item.itemId()));
+                item -> equipment.givesSomethingWhenCarried(item.itemId()),
+                summons::recordIsBeingChanged);
         ContractAdmin contractAdmin = new ContractAdmin(
                 contracts,
                 contractWords,

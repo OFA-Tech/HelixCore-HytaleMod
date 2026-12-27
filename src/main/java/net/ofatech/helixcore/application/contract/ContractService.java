@@ -952,6 +952,17 @@ public final class ContractService implements ContractsApi {
         return saved;
     }
 
+    /** Whether a gear move to or from this creature is open; read without this service's lock. */
+    public boolean gearMoveIsOpen(UUID creature) {
+        return saved.moves().stream()
+                .anyMatch(move -> move.creature() != null && move.creature().equals(creature));
+    }
+
+    /** The moves that are not finished; exposed so other modules can inspect open gear moves. */
+    public List<ItemMove> moves() {
+        return saved.moves();
+    }
+
     ContractRules rules() {
         return rules;
     }

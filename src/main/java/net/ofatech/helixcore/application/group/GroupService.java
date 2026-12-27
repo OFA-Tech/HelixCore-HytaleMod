@@ -22,6 +22,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -83,6 +84,9 @@ public final class GroupService implements GroupsApi {
     private final Relations relations;
 
     private final Factions factions = new Factions(this);
+
+    /** Lets gear moves on a group's creatures block the end of that group. */
+    private volatile Predicate<String> openGearMove;
 
     private final List<Consumer<Group.Change>> listeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<Group>> leadListeners = new CopyOnWriteArrayList<>();
@@ -540,9 +544,16 @@ public final class GroupService implements GroupsApi {
     public Result<Group> leave(PlayerId player, String groupId) {
         try (var _ = Later.hold()) {
             synchronized (this) {
-                return isIn(player, groupId)
-                        ? Result.success(remove(groups.get(groupId), player.value()))
-                        : Result.failure(notIn());
+                if (!isIn(player, groupId)) {
+                    return Result.failure(notIn());
+                }
+                Group group = groups.get(groupId);
+                Group next = group.withoutMember(player.value());
+                // Only the member that would end the group is refused while a gear move is open.
+                if (next.members().isEmpty() && groupHasOpenGearMove(group.id())) {
+                    return creatureMoving();
+                }
+                return remove(group, player.value());
             }
         }
     }
@@ -568,7 +579,7 @@ public final class GroupService implements GroupsApi {
                 if (ban != null && !ban.isZero() && !ban.isNegative()) {
                     group = put(group.withBan(member.value(), now() + ban.toSeconds()));
                 }
-                return Result.success(remove(group, member.value()));
+                return remove(group, member.value());
             }
         }
     }
@@ -643,15 +654,24 @@ public final class GroupService implements GroupsApi {
     public Result<Group> disband(PlayerId owner, String groupId) {
         try (var _ = Later.hold()) {
             synchronized (this) {
-                return owned(owner, groupId).map(group -> {
-                    Set<String> wars = end(group);
-                    group.members().forEach(member -> left(group, member, wars));
-                    settleWaiting();
-                    save();
-                    group.members().forEach(this::refresh);
-                    tell();
-                    return group;
-                });
+                Result<Group> owned = owned(owner, groupId);
+                if (!owned.isSuccess()) {
+                    return owned;
+                }
+                Group group = owned.value();
+                // Never hold the group lock and the SummonService lock at once: this check reads contracts.moves()
+                // (volatile) and the creature records through IndividualStore.find, neither of which takes the
+                // SummonService lock, so it cannot deadlock with a gear move in progress.
+                if (groupHasOpenGearMove(group.id())) {
+                    return creatureMoving();
+                }
+                Set<String> wars = end(group);
+                group.members().forEach(member -> left(group, member, wars));
+                settleWaiting();
+                save();
+                group.members().forEach(this::refresh);
+                tell();
+                return Result.success(group);
             }
         }
     }
@@ -716,6 +736,15 @@ public final class GroupService implements GroupsApi {
         }
         joinBarSet = true;
         joinBar = Guard.notNull(bar, "bar");
+    }
+
+    /** Lets gear moves on this group's creatures block the end of the group; read without the SummonService lock. */
+    public void openGearMove(Predicate<String> check) {
+        openGearMove = Guard.notNull(check, "check");
+    }
+
+    private boolean groupHasOpenGearMove(String groupId) {
+        return openGearMove != null && openGearMove.test(groupId);
     }
 
     Optional<Error> joinBarred(Set<String> there, Set<String> coming) {
@@ -2009,7 +2038,7 @@ public final class GroupService implements GroupsApi {
         tell();
     }
 
-    private Group remove(Group group, UUID member) {
+    private Result<Group> remove(Group group, UUID member) {
         Group next = group.withoutMember(member);
         Set<String> gone = Set.of();
         if (next.members().isEmpty()) {
@@ -2026,7 +2055,7 @@ public final class GroupService implements GroupsApi {
         sync(next);
         refresh(member);
         tell();
-        return next;
+        return Result.success(next);
     }
 
     // A member is out of a group: if it was their main one, the one they are in longest takes its place, but only
@@ -2216,6 +2245,15 @@ public final class GroupService implements GroupsApi {
                 Text.key(
                         "helixcore.refusal.group_no_permission",
                         "Your rank in the group is not high enough for that."));
+    }
+
+    /** Refuses ending a group that owns a creature with an open gear move. */
+    private static Result<Group> creatureMoving() {
+        return Result.failure(Error.validation(
+                "Gear.CreatureMoving",
+                Text.key(
+                        "helixcore.refusal.gear_creature_moving",
+                        "That creature still has items on their way. Wait for them to finish or settle the move.")));
     }
 
     private static Error notOwner() {

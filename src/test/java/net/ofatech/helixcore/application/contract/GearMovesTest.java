@@ -105,7 +105,8 @@ class GearMovesTest {
                 groups,
                 Runnable::run,
                 (message, cause) -> problems.add(message),
-                item -> KEEPABLE.contains(item.itemId()));
+                item -> KEEPABLE.contains(item.itemId()),
+                id -> false);
     }
 
     private void moving() {
@@ -370,7 +371,8 @@ class GearMovesTest {
                 groups,
                 threads,
                 (message, cause) -> problems.add(message),
-                item -> KEEPABLE.contains(item.itemId()));
+                item -> KEEPABLE.contains(item.itemId()),
+                id -> false);
 
         CompletableFuture<Result<Boolean>> first = two.give(ANA, rex, GEM);
         CompletableFuture<Result<Boolean>> second = two.give(BO, rex, GEM);
@@ -521,7 +523,8 @@ class GearMovesTest {
                 groups,
                 Runnable::run,
                 (message, cause) -> problems.add(message),
-                item -> KEEPABLE.contains(item.itemId()));
+                item -> KEEPABLE.contains(item.itemId()),
+                id -> false);
         rejoin();
         assertThat(gearOf(rex)).isEmpty();
         assertThat(bag()).isEqualTo(1);
@@ -606,7 +609,8 @@ class GearMovesTest {
                 groups,
                 Runnable::run,
                 (message, cause) -> problems.add(message),
-                item -> KEEPABLE.contains(item.itemId()));
+                item -> KEEPABLE.contains(item.itemId()),
+                id -> false);
 
         assertThat(gear.give(ANA, rex, GOLD).join().isSuccess()).isFalse();
         assertThat(gearOf(rex)).isEmpty(); // damaged record never written
@@ -848,7 +852,15 @@ class GearMovesTest {
         gear.give(ANA, rex, GOLD);
         world.stop = World.Stop.NOWHERE;
         GearMoves again = new GearMoves(
-                contracts, transfers, world, individuals, groups, Runnable::run, (message, cause) -> {}, item -> true);
+                contracts,
+                transfers,
+                world,
+                individuals,
+                groups,
+                Runnable::run,
+                (message, cause) -> {},
+                item -> true,
+                id -> false);
 
         assertThat(again.give(ANA, pet(), GOLD).join().error().code()).isEqualTo("Gear.Moving");
         assertThat(contracts.saved().moves()).hasSize(1);
@@ -1016,7 +1028,8 @@ class GearMovesTest {
                 groups,
                 Runnable::run,
                 (message, cause) -> problems.add(message),
-                item -> KEEPABLE.contains(item.itemId()));
+                item -> KEEPABLE.contains(item.itemId()),
+                id -> false);
         ItemMove move = contracts
                 .saved()
                 .move(contracts.saved().moves().get(0).number())

@@ -45,6 +45,8 @@ public final class GearMoves {
     private final BiConsumer<String, Throwable> errors;
     /** Whether an item may be kept as gear; an item that gives nothing when carried is refused. */
     private final Predicate<Stored> itemMayBeKept;
+    /** Whether a creature's record is being changed by another hand-over right now; no lock is held by the caller. */
+    private final Predicate<UUID> recordIsBeingChanged;
 
     public GearMoves(
             ContractService contracts,
@@ -54,7 +56,8 @@ public final class GearMoves {
             GroupService groups,
             Executor executor,
             BiConsumer<String, Throwable> errors,
-            Predicate<Stored> itemMayBeKept) {
+            Predicate<Stored> itemMayBeKept,
+            Predicate<UUID> recordIsBeingChanged) {
         this.contracts = contracts;
         this.transfers = transfers;
         this.mover = mover;
@@ -63,6 +66,7 @@ public final class GearMoves {
         this.executor = executor;
         this.errors = errors;
         this.itemMayBeKept = itemMayBeKept;
+        this.recordIsBeingChanged = recordIsBeingChanged;
         individuals.keepWhile(
                 creature -> contracts.saved().moves().stream().anyMatch(move -> creature.equals(move.creature())));
         transfers.keeps(new ItemTransfers.Creatures() {
@@ -252,10 +256,22 @@ public final class GearMoves {
             return Result.success(saved.begun(ItemMove.gear(
                     saved.nextMoveNumber(contracts.now()), Way.IN, playerId, creature, stack.item(), contracts.now())));
         });
-        // A delete that ran before the move was saved did not see it, so the record is looked for once more.
-        if (begun.isSuccess() && individuals.find(creature).isEmpty()) {
-            finishMove(begun.value().moveOf(playerId).orElseThrow().number());
-            return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
+        // A delete, an end or a lost right that ran after the move was saved must not let the bag change.
+        if (begun.isSuccess()) {
+            if (recordIsBeingChanged.test(creature)) {
+                finishMove(begun.value().moveOf(playerId).orElseThrow().number());
+                return CompletableFuture.completedFuture(Result.failure(beingChanged()));
+            }
+            Optional<Individual> again = individuals.find(creature);
+            if (again.isEmpty() || individuals.ended(creature)) {
+                finishMove(begun.value().moveOf(playerId).orElseThrow().number());
+                return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
+            }
+            Result<?> may = mayKeep(player, again.get());
+            if (!may.isSuccess()) {
+                finishMove(begun.value().moveOf(playerId).orElseThrow().number());
+                return CompletableFuture.completedFuture(Result.failure(may.error()));
+            }
         }
         return run(player, begun, move -> mover.take(player, stack, move.number()));
     }
@@ -272,6 +288,23 @@ public final class GearMoves {
             }
             return beginOut(saved, playerId, creature, current.get(), item);
         });
+        // A delete or an end that ran after the move was saved must not let the bag change.
+        if (begun.isSuccess()) {
+            if (recordIsBeingChanged.test(creature)) {
+                finishMove(begun.value().moveOf(playerId).orElseThrow().number());
+                return CompletableFuture.completedFuture(Result.failure(beingChanged()));
+            }
+            Optional<Individual> again = individuals.find(creature);
+            if (again.isEmpty() || individuals.ended(creature)) {
+                finishMove(begun.value().moveOf(playerId).orElseThrow().number());
+                return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
+            }
+            Result<?> may = mayKeep(player, again.get());
+            if (!may.isSuccess()) {
+                finishMove(begun.value().moveOf(playerId).orElseThrow().number());
+                return CompletableFuture.completedFuture(Result.failure(may.error()));
+            }
+        }
         return run(player, begun, move -> mover.give(player, item, move.number()));
     }
 
@@ -355,6 +388,14 @@ public final class GearMoves {
     private static Error moving() {
         return Error.validation(
                 "Gear.Moving", Text.key("helixcore.refusal.gear_moving", "Your last items are still on their way."));
+    }
+
+    private static Error beingChanged() {
+        return Error.validation(
+                "Gear.BeingChanged",
+                Text.key(
+                        "helixcore.refusal.gear_being_changed",
+                        "That creature is being handed to another owner right now."));
     }
 
     private static Error notSaved() {
