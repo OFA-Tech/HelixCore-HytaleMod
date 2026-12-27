@@ -2233,6 +2233,97 @@ class AdoptedCreatureTest {
         assertThat(service.mayRide(BO, before.get(living).body())).isTrue();
     }
 
+    private static UUID townspersonId(String resident) {
+        return UUID.nameUUIDFromBytes(("resident/" + resident).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aTownspersonGetsOneRecordHoweverOftenItIsAskedFor() {
+        UUID body = UUID.randomUUID();
+        loaded.add(body);
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body);
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body);
+
+        Individual made = summons.find(townspersonId("merchant")).orElseThrow();
+        assertThat(files).containsOnlyKeys(made.id());
+        assertThat(made.body()).isEqualTo(body);
+        assertThat(made.role()).isEqualTo("Merchant_Role");
+        assertThat(made.world()).isEqualTo("orbis");
+        assertThat(made.unowned()).isTrue();
+        assertThat(made.name()).isNull();
+        assertThat(made.fields()).containsEntry(Individual.TOWNSPERSON, "merchant");
+        assertThat(marks).containsEntry(body, made.id());
+        assertThat(changes).extracting(IndividualsApi.Change::kind).containsExactly(IndividualsApi.Change.Kind.MADE);
+    }
+
+    @Test
+    void aTownspersonWhoseBodyIsNotLoadedIsMarkedWhenItArrives() {
+        UUID body = UUID.randomUUID();
+        claims = false;
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body);
+
+        assertThat(summons.adoptedArrived(body, null, "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(summons.recordOf(body)).map(Individual::id).contains(townspersonId("merchant"));
+    }
+
+    @Test
+    void aDamagedTownspersonRecordIsNeverWrittenOver() {
+        damaged.put(townspersonId("merchant"), new IndividualStore.Owner(null, null, null));
+        summons = bare();
+        summons.records(store, () -> perPlayer, () -> server, Runnable::run, (message, error) -> logged.add(message));
+        summons.wild(world, taken::contains);
+
+        summons.townsperson("merchant", "Merchant_Role", "orbis", UUID.randomUUID());
+
+        assertThat(files).isEmpty();
+        assertThat(marks).isEmpty();
+    }
+
+    @Test
+    void aFullServerLeavesTheTownspersonWithoutARecordUntilThereIsRoom() {
+        UUID body = UUID.randomUUID();
+        server = 0;
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body);
+        assertThat(files).isEmpty();
+
+        server = 1;
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body);
+        assertThat(files).containsOnlyKeys(townspersonId("merchant"));
+    }
+
+    @Test
+    void aTownspersonWhoDiedAndWasReplacedIsNotRemovedAsOutdated() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID id = townspersonId("merchant");
+        summons.townsperson("merchant", "Merchant_Role", "orbis", first);
+        summons.lives(first, new Individual.Lived(3, CreatureMemory.EMPTY));
+        summons.died(first);
+
+        assertThat(summons.adoptedArrived(second, null, "orbis"))
+                .as("before the record hears of the new body")
+                .isEqualTo(SummonService.Fate.NONE);
+        server = 1;
+        summons.townsperson("merchant", "Merchant_Role", "orbis", second);
+
+        Individual now = summons.find(id).orElseThrow();
+        assertThat(now.body()).isEqualTo(second);
+        assertThat(now.diedAt()).isNull();
+        assertThat(now.lived()).as("as today, a new one remembers nothing").isNull();
+        assertThat(summons.adoptedArrived(second, id, "orbis")).isEqualTo(SummonService.Fate.KEEP);
+        assertThat(summons.adoptedArrived(first, id, "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+    }
+
+    @Test
+    void noModCanMakeAPlayersCreatureATownsperson() {
+        UUID mine = adopted(ANA).id();
+
+        assertThat(code(summons.setField(mine, Individual.TOWNSPERSON, "merchant")))
+                .isEqualTo("Individual.Townsperson");
+        assertThat(summons.find(mine).orElseThrow().isTownsperson()).isFalse();
+        assertThat(code(summons.rename(ANA, mine, "Bob"))).isEqualTo("");
+    }
+
     private Individual held() {
         var powers = (net.ofatech.helixcore.api.PowersApi) java.lang.reflect.Proxy.newProxyInstance(
                 getClass().getClassLoader(),

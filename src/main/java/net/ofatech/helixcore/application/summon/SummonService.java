@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application.summon;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -787,7 +788,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 Text.key(
                         "helixcore.refusal.creature_field",
                         "That cannot be kept: the key is mymod:name, at most 16 of them, each at most 256 characters."));
-        if (Individual.TOWNSPERSON.equals(key) && isTownsperson(id)) {
+        if (Individual.TOWNSPERSON.equals(key)) {
             return townsperson();
         }
         if (key == null
@@ -1244,6 +1245,69 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     public void wild(WildCreatures wild, Predicate<UUID> taken) {
         this.wild = wild;
         this.taken = taken;
+    }
+
+    /**
+     * Gives the townsperson living in this body their record, once. A new body gets a new record, so that whoever
+     * replaces one who died starts as new.
+     */
+    public void townsperson(String resident, String role, String world, UUID body) {
+        if (individuals == null) {
+            return;
+        }
+        UUID id = UUID.nameUUIDFromBytes(("resident/" + resident).getBytes(StandardCharsets.UTF_8));
+        if (individuals.broken().containsKey(id)
+                || find(id).map(known -> body.equals(known.body())).orElse(false)) {
+            return;
+        }
+        claimed(id, () -> lodge(id, resident, role, world, body));
+    }
+
+    private Result<Individual> lodge(UUID id, String resident, String role, String world, UUID body) {
+        Individual old = null;
+        synchronized (files) {
+            if (find(id).isPresent()) {
+                if (!individuals.delete(id)) {
+                    return notSaved();
+                }
+                old = drop(id);
+            }
+        }
+        if (old != null) {
+            tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, old));
+        }
+        synchronized (this) {
+            if (!hold(List.of(id))) {
+                return noRecord();
+            }
+        }
+        Individual made = new Individual(
+                id,
+                null,
+                null,
+                null,
+                body,
+                null,
+                role,
+                world,
+                null,
+                null,
+                null,
+                null,
+                Map.of(Individual.TOWNSPERSON, resident),
+                0,
+                null,
+                null,
+                null);
+        if (!save(made, () -> unhold(id))) {
+            unhold(id);
+            return notSaved();
+        }
+        if (wild != null) {
+            wild.claim(body, id);
+        }
+        tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made));
+        return Result.success(made);
     }
 
     /** What to do with a body of an adopted creature that loads. */
@@ -2884,7 +2948,6 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
     }
 
-    // A change the player asks for to one record: theirs, or their group's.
     // A townsperson has a record so that it is somebody, not so that anyone owns it.
     private static <T> Result<T> townsperson() {
         return refused(
@@ -2895,6 +2958,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return find(id).map(Individual::isTownsperson).orElse(false);
     }
 
+    // A change the player asks for to one record: theirs, or their group's.
     private <T> Result<T> handling(PlayerId actor, UUID id, BiFunction<Turn, Individual, Result<T>> change) {
         if (actor == null) {
             return noRecord();

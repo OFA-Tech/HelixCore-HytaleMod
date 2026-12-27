@@ -41,6 +41,7 @@ class HomeServiceTest {
     private boolean closed = true;
     private int beds = 1;
     private int roomCount = 1;
+    private int saves;
 
     private final Places places = new Places() {
         @Override
@@ -110,6 +111,7 @@ class HomeServiceTest {
 
                     @Override
                     public void save(Collection<Home> all) {
+                        saves++;
                         saved.clear();
                         saved.addAll(all);
                     }
@@ -185,6 +187,47 @@ class HomeServiceTest {
         assertThat(townsfolk).isEmpty();
         watchFor(homes, 1);
         assertThat(townsfolk).hasSize(1);
+    }
+
+    @Test
+    void everyTownspersonNearAPlayerIsToldOfAtEachLookAndTheHomesAreNotRewritten() {
+        blocks.put("Door", 1);
+        blocks.put("Torch", 1);
+        beds = 3;
+        HomeService homes = service();
+        List<String> heard = new ArrayList<>();
+        homes.townsfolk((resident, role, world, body) -> heard.add(resident + " " + role + " " + world + " " + body));
+        String long40 = "Ambrose the Extraordinarily Long Winded!";
+        homes.register(new Resident("merchant", long40, "Merchant_Role", ""));
+        homes.register(new Resident("wizard", "Wizard", "Wizard_Role", ""));
+        homes.settle(ANA, "world", 100, 64, 100);
+        stands.put(ANA, at(100.5, 100.5));
+        assertThat(told).contains(long40 + " has moved into your home.");
+        Map<String, String> living = homes.of(ANA).get(0).residents();
+        List<Home> before = List.copyOf(saved);
+        int writes = saves;
+
+        // Missing is not dead: the record is made from what the home says.
+        townsfolk.remove(UUID.fromString(living.get("wizard")));
+        watchFor(homes, 1);
+        assertThat(heard)
+                .containsExactlyInAnyOrder(
+                        "merchant Merchant_Role world " + living.get("merchant"),
+                        "wizard Wizard_Role world " + living.get("wizard"));
+        assertThat(saved).isEqualTo(before);
+        assertThat(saves).isEqualTo(writes);
+
+        heard.clear();
+        homes.died(UUID.fromString(living.get("merchant")));
+        watchFor(homes, 1);
+        assertThat(heard).as("no record is made for the dead").noneMatch(line -> line.startsWith("merchant"));
+
+        // A home read back after the mod that gave a townsperson is gone.
+        heard.clear();
+        HomeService later = service();
+        later.townsfolk((resident, role, world, body) -> heard.add(resident));
+        watchFor(later, 1);
+        assertThat(heard).isEmpty();
     }
 
     @Test

@@ -255,7 +255,14 @@ public final class HytaleAdopted implements WildCreatures {
         later(body, "mark an adopted creature", (ref, store) -> {
             store.putComponent(ref, type, mark(body, record));
             actors.follow(body, ref, record);
-            memory.clear(ref, store);
+            if (summons.find(record).map(Individual::isTownsperson).orElse(false)) {
+                // Their memory stays on the body, which also says they are a townsperson.
+                if (summons.lived(body) == null) {
+                    summons.lives(body, memory.read(body, ref, store));
+                }
+            } else {
+                memory.clear(ref, store);
+            }
             settle(ref, store);
             summons.find(record)
                     .map(Individual::owner)

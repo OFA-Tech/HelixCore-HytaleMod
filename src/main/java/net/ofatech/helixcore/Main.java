@@ -2888,6 +2888,7 @@ public final class Main extends JavaPlugin {
                 (player, title, body) -> notices.post(player, title, body),
                 flags::has,
                 clock);
+        homes.townsfolk(summons::townsperson);
         RivalSettings rivalsOn = new RivalSettings(controlCore.settings());
         RivalService rivals = new RivalService(
                 tables,

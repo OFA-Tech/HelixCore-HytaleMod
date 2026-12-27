@@ -260,6 +260,24 @@ public final class HomeService implements HomesApi {
         return homes.values().stream().anyMatch(home -> home.near(spot, blocks));
     }
 
+    /** Told of every townsperson of a home near a player, at each look. */
+    public interface Townsfolk {
+        void lives(String resident, String role, String world, UUID body);
+    }
+
+    public void townsfolk(Townsfolk next) {
+        townsfolk = next;
+    }
+
+    private volatile Townsfolk townsfolk = (resident, role, world, body) -> {};
+
+    private void known(Home home, String resident, UUID body) {
+        Resident registered = residents.get(resident);
+        if (registered != null && !dead.contains(body)) {
+            townsfolk.lives(resident, registered.role(), home.world(), body);
+        }
+    }
+
     /** A body died, a townsperson's or not: a townsperson's bed is free as soon as the body is gone. */
     public void died(UUID entity) {
         if (isResident(entity)) {
@@ -427,6 +445,7 @@ public final class HomeService implements HomesApi {
                 UUID body = UUID.fromString(resident.getValue());
                 if (rooms.keep(home.world(), home.x(), home.y(), home.z(), body, home.radius() + 6)) {
                     missing.remove(body);
+                    known(home, resident.getKey(), body);
                 } else if (lost(body)) {
                     // They died or were lost: their bed is free, and someone moves in again next time.
                     lost = true;
@@ -437,6 +456,8 @@ public final class HomeService implements HomesApi {
                             store.save(List.copyOf(homes.values()));
                         }
                     }
+                } else {
+                    known(home, resident.getKey(), body);
                 }
             }
             if (!lost) {
