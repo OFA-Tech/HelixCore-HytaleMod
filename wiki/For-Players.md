@@ -25,6 +25,10 @@ Rivals, Encounters and admin tabs when the server and your permissions allow. Ev
 used now, one with a lock says why it is locked, one with a check is done. Disbanding or leaving a group asks
 for a second press.
 
+ControlCore's Mod Hub also has Traits, Quests, Bonds, Forms and Info card pages. Forms lists the forms your abilities
+can put you in: what each gives, how long it lasts, and whether it is ready or why it is locked. These pages only show
+for now; you act through `/hx-hub`, your ability keys and commands.
+
 Above your slots, one bar shows each energy you have. A slot shows its ability's icon and key, and is lit while
 the ability is ready or switched on. The label under it is the ability's name, or `ON`, the seconds of cooldown
 left, `Locked` or `Empty`. A level gained or a quest
