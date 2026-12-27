@@ -3782,6 +3782,8 @@ public final class Main extends JavaPlugin {
                         HubTabs.bonds(bonds, Main::nameOf),
                         spellTabs::of,
                         HubTabs.forms(forms, abilities, clock),
+                        HubTabs.rivals(rivals),
+                        player -> rivalsOn.getAsBoolean(),
                         openPage,
                         data::keeps)
                 .forEach(page -> hubPages.add(controlCore.hub().pages().register("helixcore", 0, page)));

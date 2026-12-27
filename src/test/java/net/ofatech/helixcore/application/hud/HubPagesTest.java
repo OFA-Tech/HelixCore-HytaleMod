@@ -86,6 +86,8 @@ class HubPagesTest {
                 tab("bonds", "Bonds"),
                 player -> tab("spell", "Spell"),
                 tab("forms", "Forms"),
+                tab("rivals", "Rivals"),
+                player -> true,
                 (what, who) -> {},
                 player -> true);
 
@@ -106,7 +108,8 @@ class HubPagesTest {
                         "helixcore:bonds",
                         "helixcore:spell",
                         "helixcore:forms",
-                        "helixcore:info");
+                        "helixcore:info",
+                        "helixcore:rivals");
         assertThat(pages)
                 .extracting(page -> page.name().key().orElse(""))
                 .containsExactly(
@@ -124,7 +127,8 @@ class HubPagesTest {
                         "helixcore.hub.tab_bonds",
                         "helixcore.hub.tab_spell",
                         "helixcore.hub.tab_forms",
-                        "helixcore.hub.tab_info");
+                        "helixcore.hub.tab_info",
+                        "helixcore.hub.tab_rivals");
         assertThat(pages).allMatch(page -> page.visibleTo().test(ANA));
     }
 
@@ -166,6 +170,8 @@ class HubPagesTest {
                                 TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC()),
                         null,
                         Clock.systemUTC()),
+                tab("rivals", "Rivals"),
+                player -> true,
                 (what, who) -> {},
                 player -> true);
         Refusals.words((player, text) -> (player.equals(BO) ? "pt " : "") + text.fallbackText());
@@ -330,10 +336,13 @@ class HubPagesTest {
                 tab,
                 player -> tab,
                 tab,
+                tab,
+                player -> true,
                 (what, who) -> {},
                 player -> true);
 
         for (String id : List.of(
+                "helixcore:rivals",
                 "helixcore:constructs",
                 "helixcore:weapons",
                 "helixcore:spell",
@@ -375,6 +384,38 @@ class HubPagesTest {
     }
 
     @Test
+    void theRivalsPageIsThereOnlyWhileRivalsAreOn() {
+        Tab tab = tab("x", "X");
+        for (boolean on : new boolean[] {true, false}) {
+            List<HubPage> pages = HubPages.all(
+                    player -> tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    tab,
+                    player -> tab,
+                    tab,
+                    tab,
+                    player -> on,
+                    (what, who) -> {},
+                    player -> true);
+
+            assertThat(pages)
+                    .filteredOn(page -> page.id().equals("helixcore:rivals"))
+                    .singleElement()
+                    .satisfies(page -> assertThat(page.visibleTo().test(ANA)).isEqualTo(on));
+        }
+    }
+
+    @Test
     void theOldHubSaysSoOnlyToAPlayerWhoseProgressIsNotKept() {
         List<Tab> tabs = List.of(tab("a", "A"));
 
@@ -403,6 +444,8 @@ class HubPagesTest {
                 tab,
                 player -> tab,
                 tab,
+                tab,
+                player -> true,
                 (what, who) -> {},
                 player -> !player.equals(BO));
 

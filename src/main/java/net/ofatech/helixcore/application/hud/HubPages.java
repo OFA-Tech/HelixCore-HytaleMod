@@ -36,6 +36,8 @@ public final class HubPages {
             Tab bonds,
             Function<PlayerId, Tab> spell,
             Tab forms,
+            Tab rivals,
+            Predicate<PlayerId> rivalsOn,
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
         return List.of(
@@ -86,7 +88,13 @@ public final class HubPages {
                                 "helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds, open),
                         pressing("helixcore:spell", Text.key("helixcore.hub.tab_spell", "Spell"), spell, open),
                         of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
-                        pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open))
+                        pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open),
+                        pressing(
+                                        "helixcore:rivals",
+                                        Text.key("helixcore.hub.tab_rivals", "Rivals"),
+                                        player -> rivals,
+                                        open)
+                                .onlyFor(rivalsOn))
                 .stream()
                 .map(page -> warned(page, keeps))
                 .toList();

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Rivals page in ControlCore's Mod Hub, shown while rivals are on.
 - A Constructs page in ControlCore's Mod Hub, with its buttons.
 - A Weapons page in ControlCore's Mod Hub, with its buttons.
 - A Spell page in ControlCore's Mod Hub, where each player picks and composes their own spell.
