@@ -186,6 +186,8 @@ class JsonCampStoreTest {
         assertThat(store.tiedTo(camp.id())).isEmpty();
         assertThat(store.save(tied)).isTrue();
         assertThat(store.tiedTo(camp.id())).contains("group");
+        // An older HelixCore must see that this file is newer than it knows.
+        assertThat(folder.resolve(camp.id() + ".json")).content().contains("\"saveVersion\": 3");
         saves.restart();
 
         JsonCampStore again = store();

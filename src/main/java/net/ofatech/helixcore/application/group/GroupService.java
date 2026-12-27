@@ -1372,14 +1372,18 @@ public final class GroupService implements GroupsApi {
 
     // The attacker is a player's groups, or the one group a creature belongs to.
     private HarmRule harm(Group mine, Collection<Group> all, PlayerId target) {
-        Group theirs = mainOf(target.value());
+        boolean shared = all.stream()
+                .anyMatch(group -> group.ranks().containsKey(target.value())
+                        && !type(group).friendlyFire());
+        return harm(mine, mainOf(target.value()), shared);
+    }
+
+    private HarmRule harm(Group mine, Group theirs, boolean shared) {
         Optional<Relation> sides = mine == null || theirs == null ? Optional.empty() : between(mine.id(), theirs.id());
         if (sides.isPresent() && sides.get().fighting(now())) {
             return HarmRule.WAR;
         }
-        if (all.stream()
-                .anyMatch(group -> group.ranks().containsKey(target.value())
-                        && !type(group).friendlyFire())) {
+        if (shared) {
             return HarmRule.SHARED_GROUP;
         }
         if (mine != null
@@ -1414,26 +1418,10 @@ public final class GroupService implements GroupsApi {
     synchronized boolean protectedBetweenGroups(String groupId, String otherId) {
         Group one = groups.get(groupId);
         Group other = groups.get(otherId);
-        if (one == null || other == null) {
-            return false;
-        }
-        if (one.id().equals(other.id())) {
-            return !type(one).friendlyFire();
-        }
-        Optional<Relation> sides = between(one.id(), other.id());
-        if (sides.isPresent() && sides.get().fighting(now())) {
-            return false;
-        }
-        boolean faction = factions.of(one.id())
-                        .filter(found -> found.joined().containsKey(other.id()))
-                        .isPresent()
-                && !type(one).friendlyFire()
-                && !type(other).friendlyFire();
-        return faction
-                || sides.isPresent()
-                        && sides.get().kind() == Relation.Kind.ALLY
-                        && type(one).alliesProtected()
-                        && type(other).alliesProtected();
+        return one != null
+                && other != null
+                && spares(harm(
+                        one, other, one.id().equals(other.id()) && !type(one).friendlyFire()));
     }
 
     private static boolean spares(HarmRule rule) {
