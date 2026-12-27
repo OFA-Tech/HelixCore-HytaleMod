@@ -20,11 +20,15 @@ public final class CreatureHarm<R> {
     private final Function<R, Optional<PlayerId>> summoner;
     private final Function<UUID, Optional<Individual>> record;
     private final GroupService groups;
+    private final Function<UUID, Optional<String>> befriended;
 
+    /** @param befriended the group that befriended the camp this live body is a member of */
     public CreatureHarm(
             Function<R, Optional<PlayerId>> summoner,
             Function<UUID, Optional<Individual>> record,
-            GroupService groups) {
+            GroupService groups,
+            Function<UUID, Optional<String>> befriended) {
+        this.befriended = befriended;
         this.summoner = summoner;
         this.record = record;
         this.groups = groups;
@@ -61,27 +65,36 @@ public final class CreatureHarm<R> {
         if (one.isPresent()) {
             return groups.protectedFrom(PlayerId.of(one.get()), hurt);
         }
-        return saved(body)
-                .map(Individual::group)
-                .map(group -> groups.protectedFromGroup(group, hurt))
-                .orElse(false);
+        return group(body).map(group -> groups.protectedFromGroup(group, hurt)).orElse(false);
     }
 
     /**
      * Whether a hit does no harm to a player's summon or adopted creature: anybody else needs PvP on in that world and
-     * has to be one the groups let harm the owner. Creatures of a group or of nobody are not covered, and neither is
-     * a hit by a wild creature.
+     * has to be one the groups let harm the owner. A befriended camp's member is spared by whom the groups let harm
+     * that group's creatures. Other creatures of a group or of nobody are not covered, and neither is a hit by a wild
+     * creature.
      *
      * @param pvp whether PvP is on where the creature is
      */
     public boolean sparedCreature(UUID player, R ref, UUID body, R victim, UUID victimBody, BooleanSupplier pvp) {
         Optional<UUID> owner = answers(null, victim, victimBody);
-        if (owner.isEmpty()) {
-            return false;
-        }
         Optional<UUID> one = answers(player, ref, body);
+        if (owner.isEmpty()) {
+            Optional<String> tied = tied(victimBody);
+            if (tied.isEmpty()) {
+                return false;
+            }
+            return one.map(hitter -> groups.protectedFromGroup(tied.get(), PlayerId.of(hitter)))
+                    .orElseGet(() -> group(body)
+                            .map(group -> groups.protectedBetweenGroups(group, tied.get()))
+                            .orElse(false));
+        }
         if (one.equals(owner)) {
             return false;
+        }
+        // A befriended camp stays wild to everyone its group does not protect, PvP or not.
+        if (!playersOwn(player, ref, body) && tied(body).isPresent()) {
+            return spared(player, ref, body, owner.get());
         }
         return playersOwn(player, ref, body) && (!pvp.getAsBoolean() || spared(player, ref, body, owner.get()));
     }
@@ -90,6 +103,15 @@ public final class CreatureHarm<R> {
     public boolean playersOwn(UUID player, R ref, UUID body) {
         return answers(player, ref, body).isPresent()
                 || saved(body).map(Individual::group).isPresent();
+    }
+
+    // The group a creature strikes for: its own, or the one that befriended its camp.
+    private Optional<String> group(UUID body) {
+        return saved(body).map(Individual::group).or(() -> tied(body));
+    }
+
+    private Optional<String> tied(UUID body) {
+        return body == null ? Optional.empty() : befriended.apply(body);
     }
 
     private Optional<Individual> saved(UUID body) {

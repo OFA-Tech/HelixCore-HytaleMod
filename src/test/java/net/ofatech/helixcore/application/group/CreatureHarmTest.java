@@ -31,6 +31,8 @@ class CreatureHarmTest {
     // The body is told apart by a ref for a summon, and by its id for a saved creature.
     private PlayerId summoner;
     private Individual record;
+    // Live bodies of the members of befriended camps, and the group each camp is tied to.
+    private final Map<UUID, String> befriended = new java.util.HashMap<>();
     private CreatureHarm<String> harm;
 
     @BeforeEach
@@ -67,7 +69,8 @@ class CreatureHarmTest {
         harm = new CreatureHarm<>(
                 ref -> ref.equals("summon") ? Optional.ofNullable(summoner) : Optional.empty(),
                 body -> body.equals(BODY) ? Optional.ofNullable(record) : Optional.empty(),
-                groups);
+                groups,
+                body -> Optional.ofNullable(befriended.get(body)));
     }
 
     @Test
@@ -229,6 +232,106 @@ class CreatureHarmTest {
         summoner = CY;
         assertThat(harm.sparedCreature(null, "other", BODY, "summon", UUID.randomUUID(), () -> true))
                 .isTrue();
+    }
+
+    private static final UUID CAMPER = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+    private static final UUID OTHER_CAMPER = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+
+    private boolean camperSpares(PlayerId target) {
+        return harm.spared(null, "camper", CAMPER, target.value());
+    }
+
+    private boolean spareCamper(UUID player, String ref, UUID body) {
+        return harm.sparedCreature(player, ref, body, "camper", CAMPER, () -> true);
+    }
+
+    @Test
+    void aBefriendedCampAndItsGroupsMembersCannotHurtEachOther() {
+        clan = group(ANA, "clan", "Ana Clan");
+        join(ANA, clan, BO);
+        assertThat(camperSpares(BO)).as("before the tie").isFalse();
+        assertThat(spareCamper(BO.value(), "other", UUID.randomUUID()))
+                .as("before the tie")
+                .isFalse();
+
+        befriended.put(CAMPER, clan);
+        assertThat(camperSpares(BO)).isTrue();
+        assertThat(camperSpares(CY)).as("a stranger").isFalse();
+        assertThat(spareCamper(BO.value(), "other", UUID.randomUUID())).isTrue();
+        assertThat(spareCamper(CY.value(), "other", UUID.randomUUID()))
+                .as("a stranger")
+                .isFalse();
+        // A member's summon, and its own target.
+        summoner = BO;
+        assertThat(spareCamper(null, "summon", UUID.randomUUID()))
+                .as("a member's summon")
+                .isTrue();
+        assertThat(harm.sparedCreature(null, "camper", CAMPER, "summon", UUID.randomUUID(), () -> true))
+                .as("against a member's summon")
+                .isTrue();
+        summoner = CY;
+        assertThat(spareCamper(null, "summon", UUID.randomUUID()))
+                .as("a stranger's summon")
+                .isFalse();
+        assertThat(harm.sparedCreature(null, "camper", CAMPER, "summon", UUID.randomUUID(), () -> false))
+                .as("a camp is wild to a stranger, with PvP off too")
+                .isFalse();
+        assertThat(harm.sparedCreature(null, "wolf", UUID.randomUUID(), "camper", CAMPER, () -> false))
+                .as("a wild creature")
+                .isFalse();
+    }
+
+    @Test
+    void aBefriendedCampFollowsItsGroupsAlliancesWarsAndEnd() {
+        String first = group(ANA, "clan", "Ana Clan");
+        String second = group(BO, "clan", "Bo Clan");
+        befriended.put(CAMPER, first);
+        record = creature(null).heldBy(second, BO.value());
+        assertThat(camperSpares(BO)).isFalse();
+        assertThat(spareCamper(null, "other", BODY))
+                .as("another group's creature")
+                .isFalse();
+        befriended.put(OTHER_CAMPER, second);
+        assertThat(spareCamper(null, "other", OTHER_CAMPER)).isFalse();
+
+        groups.offer(ANA, first, second, Kind.ALLY);
+        groups.offer(BO, second, first, Kind.ALLY);
+        assertThat(camperSpares(BO)).isTrue();
+        assertThat(spareCamper(BO.value(), "other", UUID.randomUUID())).isTrue();
+        assertThat(spareCamper(null, "other", BODY)).as("an ally's creature").isTrue();
+        assertThat(spareCamper(null, "other", OTHER_CAMPER))
+                .as("an ally's camp")
+                .isTrue();
+
+        groups.war(ANA, first, second);
+        assertThat(camperSpares(BO)).isFalse();
+        assertThat(spareCamper(BO.value(), "other", UUID.randomUUID())).isFalse();
+        assertThat(spareCamper(null, "other", BODY)).isFalse();
+        assertThat(spareCamper(null, "other", OTHER_CAMPER)).isFalse();
+
+        record = creature(null).heldBy(first, ANA.value());
+        befriended.put(OTHER_CAMPER, first);
+        assertThat(spareCamper(null, "other", BODY))
+                .as("its own group's creature")
+                .isTrue();
+        assertThat(spareCamper(null, "other", OTHER_CAMPER))
+                .as("the group's other camp")
+                .isTrue();
+        assertThat(groups.disband(ANA, first).isSuccess()).isTrue();
+        assertThat(camperSpares(ANA)).isFalse();
+        assertThat(spareCamper(ANA.value(), "other", UUID.randomUUID())).isFalse();
+        assertThat(spareCamper(null, "other", OTHER_CAMPER)).isFalse();
+    }
+
+    @Test
+    void aBefriendedCampOfAFriendlyFireGroupMayBeHit() {
+        clan = group(ANA, "brawl", "Brawlers");
+        befriended.put(CAMPER, clan);
+        record = creature(null).heldBy(clan, ANA.value());
+
+        assertThat(camperSpares(ANA)).isFalse();
+        assertThat(spareCamper(ANA.value(), "other", UUID.randomUUID())).isFalse();
+        assertThat(spareCamper(null, "other", BODY)).isFalse();
     }
 
     @Test

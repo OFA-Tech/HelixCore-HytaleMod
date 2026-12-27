@@ -1410,6 +1410,32 @@ public final class GroupService implements GroupsApi {
         return group != null && spares(harm(group, List.of(group), target));
     }
 
+    /** {@link #protectedFromGroup} between two groups' creatures, neither of them a player. */
+    synchronized boolean protectedBetweenGroups(String groupId, String otherId) {
+        Group one = groups.get(groupId);
+        Group other = groups.get(otherId);
+        if (one == null || other == null) {
+            return false;
+        }
+        if (one.id().equals(other.id())) {
+            return !type(one).friendlyFire();
+        }
+        Optional<Relation> sides = between(one.id(), other.id());
+        if (sides.isPresent() && sides.get().fighting(now())) {
+            return false;
+        }
+        boolean faction = factions.of(one.id())
+                        .filter(found -> found.joined().containsKey(other.id()))
+                        .isPresent()
+                && !type(one).friendlyFire()
+                && !type(other).friendlyFire();
+        return faction
+                || sides.isPresent()
+                        && sides.get().kind() == Relation.Kind.ALLY
+                        && type(one).alliesProtected()
+                        && type(other).alliesProtected();
+    }
+
     private static boolean spares(HarmRule rule) {
         return rule == HarmRule.SHARED_GROUP || rule == HarmRule.SHARED_FACTION || rule == HarmRule.ALLIED;
     }

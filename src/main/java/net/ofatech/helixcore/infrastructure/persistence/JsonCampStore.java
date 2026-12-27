@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,7 +35,8 @@ import net.ofatech.helixcore.domain.ports.CampStore;
  */
 public final class JsonCampStore implements CampStore {
 
-    public static final SaveFormat FORMAT = SaveFormat.version(2).upgrade(1, old -> old);
+    public static final SaveFormat FORMAT =
+            SaveFormat.version(3).upgrade(1, old -> old).upgrade(2, old -> old);
 
     private static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter(
@@ -63,6 +65,8 @@ public final class JsonCampStore implements CampStore {
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Set<UUID> broken = new HashSet<>();
+    // The befriended camps' groups, asked on every hit on a camp member and so without the lock a write holds.
+    private final Map<UUID, String> ties = new ConcurrentHashMap<>();
     // Null until the files have been listed.
     private Map<UUID, Camp> camps;
     private final InstantSource time;
@@ -104,6 +108,19 @@ public final class JsonCampStore implements CampStore {
         return camps != null;
     }
 
+    /** The group that befriended a camp, among the camps read so far. */
+    public Optional<String> tiedTo(UUID camp) {
+        return Optional.ofNullable(ties.get(camp));
+    }
+
+    private void note(Camp camp) {
+        if (camp.tie() == null) {
+            ties.remove(camp.id());
+        } else {
+            ties.put(camp.id(), camp.tie().group());
+        }
+    }
+
     private void read() {
         broken.clear();
         Map<UUID, Camp> read = new LinkedHashMap<>();
@@ -128,6 +145,7 @@ public final class JsonCampStore implements CampStore {
                     broken.add(id);
                 } else {
                     read.put(id, camp);
+                    note(camp);
                 }
             });
         } catch (IOException | UncheckedIOException e) {
@@ -165,13 +183,14 @@ public final class JsonCampStore implements CampStore {
             return false;
         }
         camps.put(camp.id(), camp);
+        note(camp);
         return true;
     }
 
     @Override
     public synchronized void keep(Camp camp) {
-        if (camps != null) {
-            camps.replace(camp.id(), camp);
+        if (camps != null && camps.replace(camp.id(), camp) != null) {
+            note(camp);
         }
     }
 
@@ -185,6 +204,7 @@ public final class JsonCampStore implements CampStore {
             Files.deleteIfExists(file(id));
             saves.remove(id);
             camps.remove(id);
+            ties.remove(id);
             return true;
         } catch (IOException e) {
             errors.accept("Could not delete " + file(id), e);

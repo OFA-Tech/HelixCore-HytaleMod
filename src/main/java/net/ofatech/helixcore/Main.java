@@ -260,6 +260,9 @@ public final class Main extends JavaPlugin {
                     HytalePlayers::words,
                     player -> groupsAtStop == null ? "" : groupsAtStop.selectedId(player));
     private SummonService summonsAtStop;
+    // The group that befriended a camp; the camps are set up after the rules that ask.
+    private volatile java.util.function.Function<java.util.UUID, java.util.Optional<String>> campTies =
+            camp -> java.util.Optional.empty();
     private net.ofatech.helixcore.application.creature.BestiaryService bestiaryAtStop;
     private final java.util.concurrent.ExecutorService news = java.util.concurrent.Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("helixcore-news").factory());
@@ -306,14 +309,16 @@ public final class Main extends JavaPlugin {
             PowerService powers) {
         TribeSettings rules = new TribeSettings(controlCore.settings());
         SavesApi saves = controlCore.saves();
-        net.ofatech.helixcore.application.tribe.CampNews camps = new net.ofatech.helixcore.application.tribe.CampNews(
-                new JsonCampStore(
-                        file -> saves.file("helixcore", file, JsonCampStore.FORMAT),
-                        getDataDirectory().resolve("tribes"),
-                        errors,
-                        clock),
-                listeners,
-                errors);
+        JsonCampStore campFiles = new JsonCampStore(
+                file -> saves.file("helixcore", file, JsonCampStore.FORMAT),
+                getDataDirectory().resolve("tribes"),
+                errors,
+                clock);
+        // Read now, so that a tie protects from the first hit.
+        campFiles.load();
+        campTies = campFiles::tiedTo;
+        net.ofatech.helixcore.application.tribe.CampNews camps =
+                new net.ofatech.helixcore.application.tribe.CampNews(campFiles, listeners, errors);
         Ground ground = new Ground(
                 controlCore.blockChanges(),
                 controlCore.claims(),
@@ -1580,7 +1585,10 @@ public final class Main extends JavaPlugin {
                         com.hypixel.hytale.component.Ref<
                                 com.hypixel.hytale.server.core.universe.world.storage.EntityStore>>
                 creatureHarm = new CreatureHarm<>(
-                        ref -> summonBodies.of(ref).map(Bodies.Live::owner), summons::findByBody, groups);
+                        ref -> summonBodies.of(ref).map(Bodies.Live::owner),
+                        summons::findByBody,
+                        groups,
+                        body -> summons.member(body).flatMap(of -> campTies.apply(of.camp())));
         getEntityStoreRegistry().registerSystem(actors.protection(creatureHarm));
         getEntityStoreRegistry()
                 .registerSystem(summonWorld.assist(

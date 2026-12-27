@@ -145,11 +145,83 @@ class JsonCampStoreTest {
                 if (from >= 0) {
                     Files.writeString(
                             file,
-                            text.replace("\"growth\"", "\"unused\"").replaceFirst("(\"version\"\\s*:\\s*)2", "$11"));
+                            text.replace("\"growth\"", "\"unused\"").replaceFirst("(\"version\"\\s*:\\s*)3", "$11"));
                 }
             }
         }
         assertThat(store().load()).singleElement().extracting(Camp::growth).isEqualTo(Growth.NONE);
+    }
+
+    // camps-format-2.json was written by the code before camps could be befriended, with every field filled.
+    @Test
+    void aFormatTwoFileLoadsWholeAndNotBefriended() throws IOException {
+        UUID id = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+        try (var fixture = getClass().getResourceAsStream("/camps-format-2.json")) {
+            Files.copy(fixture, folder.resolve(id + ".json"));
+        }
+
+        Camp camp = store().load().getFirst();
+
+        assertThat(camp.tie()).isNull();
+        assertThat(camp.id()).isEqualTo(id);
+        assertThat(camp.members()).singleElement().extracting(Member::merit).isEqualTo(1.5);
+        assertThat(camp.store()).containsEntry("wood", 7);
+        assertThat(camp.debts()).hasSize(2);
+        assertThat(camp.plants()).hasSize(1);
+        assertThat(camp.huts()).containsExactly(new Hut(1, 3, 1, 0, true, "demo:hut", "Wood_Old"));
+        assertThat(camp.cleared()).hasSize(1);
+        assertThat(camp.placed()).hasSize(1);
+        assertThat(camp.lost()).isEqualTo(1);
+        assertThat(camp.rest()).isEqualTo(Duration.ofHours(5));
+        assertThat(camp.work().banked()).isEqualTo(Duration.ofMinutes(20));
+        assertThat(camp.growth().knowledge()).isEqualTo(2.5);
+    }
+
+    @Test
+    void theTieIsSavedAndKeptAndCanBeAskedForByCamp() {
+        Camp camp = camp();
+        Camp tied = camp.tied(new Camp.Tie("group", UUID.randomUUID(), 1234));
+        JsonCampStore store = store();
+        store.load();
+        assertThat(store.tiedTo(camp.id())).isEmpty();
+        assertThat(store.save(tied)).isTrue();
+        assertThat(store.tiedTo(camp.id())).contains("group");
+        saves.restart();
+
+        JsonCampStore again = store();
+        assertThat(again.load()).containsExactly(tied);
+        assertThat(again.tiedTo(camp.id())).contains("group");
+        again.keep(tied.tied(null));
+        assertThat(again.tiedTo(camp.id())).isEmpty();
+        again.keep(tied);
+        assertThat(again.tiedTo(camp.id())).contains("group");
+        assertThat(again.save(tied.tied(null))).isTrue();
+        assertThat(again.tiedTo(camp.id())).isEmpty();
+        again.save(tied);
+        assertThat(again.delete(camp.id())).isTrue();
+        assertThat(again.tiedTo(camp.id())).isEmpty();
+    }
+
+    @Test
+    void everyCopyOfACampKeepsItsTie() {
+        Camp.Tie tie = new Camp.Tie("group", UUID.randomUUID(), 1234);
+        Camp camp = camp().tied(tie);
+        BlockSpot spot = new BlockSpot("default", 9, 64, 9);
+
+        assertThat(List.of(
+                        camp.in(Camp.State.RUNNING),
+                        camp.stored(Map.of()),
+                        camp.owing(List.of(), List.of()),
+                        camp.settled(List.of(), List.of()),
+                        camp.housed(List.of(), 0, Duration.ZERO),
+                        camp.clearing(List.of()),
+                        camp.noted(spot),
+                        camp.working(Camp.Work.NONE),
+                        camp.grown(Growth.NONE),
+                        camp.with(Map.of("wood", 1)),
+                        camp.restarted(),
+                        camp.aged(Duration.ofMinutes(1))))
+                .allSatisfy(copy -> assertThat(copy.tie()).isEqualTo(tie));
     }
 
     @Test
@@ -161,7 +233,12 @@ class JsonCampStoreTest {
         store.load();
         store.save(good);
         Files.writeString(folder.resolve(damaged + ".json"), "{\"id\":");
-        saves.file(folder.resolve(newer + ".json"), SaveFormat.version(2).upgrade(1, old -> old))
+        saves.file(
+                        folder.resolve(newer + ".json"),
+                        SaveFormat.version(4)
+                                .upgrade(1, old -> old)
+                                .upgrade(2, old -> old)
+                                .upgrade(3, old -> old))
                 .write("{\"id\":\"" + newer + "\"}");
         saves.restart();
 
