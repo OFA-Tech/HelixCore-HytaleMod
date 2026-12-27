@@ -1573,3 +1573,4 @@ ride.hostile = Es hostil contigo y no te deja montar.
 ride.unreadable = No se puede leer cuánto te conoce, así que no puedes montar.
 summon.settings.ride = Montar exige familiaridad
 summon.settings.ride.about = Una criatura adoptada solo deja montar a quien conoce al menos a medias y con quien no es hostil. El caballo, el camello y el carnero domados de Hytale no recuerdan a nadie sin reglas de un paquete, así que se montan como antes.
+ride.stranger = Esta criatura pertenece a otra persona, así que no puedes montarla.

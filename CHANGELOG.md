@@ -4,7 +4,7 @@
 
 - Riding can also ask for trust (setting "Riding needs familiarity", off by default): the rider must be at least half familiar to the creature and not one it is hostile to, and is told which. Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules, so they are not asked. Not yet checked in game.
 - For admins: when a ride ends, the server log has one line with the creature's kind, how long it was ridden and the fastest sideways speed seen. Nothing limits or punishes speed. Rides with under 3 measured seconds write nothing.
-- Only its owner, or a member of the group that owns it, can ride an adopted creature; anyone else is put down at
+- Only its owner, or a member of the group that owns it, can ride an adopted creature; anyone else is told why and put down at
   once. A creature nobody adopted is ridden as before. Mods can ask with `api.individuals().mayRide(...)`. Not yet
   tried in game.
 - Camp files are saved in a newer format, so that a group can befriend a camp.

@@ -1439,7 +1439,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             case HOSTILE -> Text.key("helixcore.ride.hostile", "It is hostile to you and will not let you ride it.");
             case UNREADABLE ->
                 Text.key("helixcore.ride.unreadable", "How well it knows you cannot be read, so you cannot ride it.");
-            case YES, STRANGER -> null;
+            case STRANGER ->
+                Text.key("helixcore.ride.stranger", "This creature belongs to someone else, so you cannot ride it.");
+            case YES -> null;
         };
         Instant now = clock.instant();
         Instant last = why == null ? null : toldRider.get(rider);

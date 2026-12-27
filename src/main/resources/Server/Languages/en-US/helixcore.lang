@@ -1573,3 +1573,4 @@ ride.hostile = It is hostile to you and will not let you ride it.
 ride.unreadable = How well it knows you cannot be read, so you cannot ride it.
 summon.settings.ride = Riding needs familiarity
 summon.settings.ride.about = An adopted creature lets a rider on only when half familiar with them and not hostile. Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules, so they are ridden as before.
+ride.stranger = This creature belongs to someone else, so you cannot ride it.

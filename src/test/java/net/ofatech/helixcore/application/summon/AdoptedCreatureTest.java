@@ -595,7 +595,10 @@ class AdoptedCreatureTest {
         assertThat(summons.dismissal(BO, SummonService.Ride.UNFAMILIAR))
                 .hasValueSatisfying(text -> assertThat(text.fallbackText()).contains("well enough"));
         assertThat(summons.dismissal(CY, SummonService.Ride.UNREADABLE)).isPresent();
+        assertThat(summons.dismissal(DI, SummonService.Ride.STRANGER))
+                .hasValueSatisfying(text -> assertThat(text.fallbackText()).contains("someone else"));
         assertThat(summons.dismissal(DI, SummonService.Ride.STRANGER)).isEmpty();
+        assertThat(summons.dismissal(DI, SummonService.Ride.YES)).isEmpty();
         now = now.plusSeconds(10);
         assertThat(summons.dismissal(ANA, SummonService.Ride.UNFAMILIAR)).isPresent();
     }
