@@ -1,7 +1,7 @@
 {
     "Group": "OFATech",
     "Name": "HelixCore",
-    "Version": "0.1.0",
+    "Version": "0.2.0",
     "Description": "HelixCore, a Hytale framework for player powers, abilities, combos, genetics, skill trees and quests.",
     "Authors": [
         {
