@@ -26,17 +26,20 @@ class AbilityGroupsOffTest {
     private final List<String> used = new ArrayList<>();
     private final List<String> off = new ArrayList<>();
     private double mana = 100;
+    private final java.util.Map<PlayerId, PlayerAbilities> saved = new java.util.HashMap<>();
 
     private final AbilityService abilities = new AbilityService(
             TestTables.fresh(),
             new AbilityStore() {
                 @Override
                 public PlayerAbilities load(PlayerId player) {
-                    return PlayerAbilities.EMPTY;
+                    return saved.getOrDefault(player, PlayerAbilities.EMPTY);
                 }
 
                 @Override
-                public void save(PlayerId player, PlayerAbilities saved) {}
+                public void save(PlayerId player, PlayerAbilities now) {
+                    saved.put(player, now);
+                }
             },
             new Energy() {
                 @Override
@@ -169,6 +172,121 @@ class AbilityGroupsOffTest {
         assertThat(read.isFailure()).isTrue();
         assertThat(read.error().code()).isEqualTo("Ability.Refused");
         assertThat(taken).isEmpty();
+        assertThat(used).isEmpty();
+    }
+
+    private final class Aura extends Ability {
+
+        Aura(String id, Activation activation, String category) {
+            super(id, activation);
+            this.category = category;
+            abilities.register("demo", 0, this);
+            abilities.grant(ANA, id);
+        }
+
+        private final String category;
+
+        @Override
+        public String category() {
+            return category;
+        }
+
+        @Override
+        public void onUse(PlayerId player, AbilityUse use) {
+            used.add(id() + " " + use.kind());
+        }
+
+        @Override
+        public void onCombo(PlayerId player, net.ofatech.helixcore.domain.model.combo.ComboMatch match) {
+            used.add(id() + " COMBO");
+        }
+    }
+
+    private boolean toggled(String abilityId) {
+        return abilities.of(ANA).instance(abilityId).toggled();
+    }
+
+    @Test
+    void aToggleGoesOffWithItsGroupAndStaysOff() {
+        new Aura("demo:aura", Activation.TOGGLE, "Demo");
+        new Aura("demo:glow", Activation.TOGGLE, "Other");
+        abilities.use(ANA, "demo:aura");
+        abilities.use(ANA, "demo:glow");
+        used.clear();
+
+        off.add("Demo");
+        abilities.groupsChanged();
+
+        assertThat(toggled("demo:aura")).isFalse();
+        assertThat(toggled("demo:glow")).isTrue();
+        assertThat(used).containsExactly("demo:aura TOGGLED_OFF");
+        off.clear();
+        abilities.groupsChanged();
+        assertThat(toggled("demo:aura")).isFalse();
+    }
+
+    @Test
+    void aPlayerWhoWasAwayHasTheToggleSwitchedOffOnJoining() {
+        new Aura("demo:aura", Activation.TOGGLE, "Demo");
+        abilities.use(ANA, "demo:aura");
+        abilities.forget(ANA);
+
+        off.add("Demo");
+        abilities.switchOffGroups(ANA);
+
+        assertThat(toggled("demo:aura")).isFalse();
+    }
+
+    @Test
+    void aGroupTurnedOffAndOnWhileAwayLeavesTheToggleOn() {
+        new Aura("demo:aura", Activation.TOGGLE, "Demo");
+        abilities.use(ANA, "demo:aura");
+        abilities.forget(ANA);
+
+        off.add("Demo");
+        abilities.groupsChanged();
+        off.clear();
+        abilities.groupsChanged();
+        abilities.switchOffGroups(ANA);
+
+        assertThat(toggled("demo:aura")).isTrue();
+    }
+
+    @Test
+    void aComboWhoseResultIsOffDoesNotFire() {
+        new Aura("demo:jab", Activation.PRESS, "Other");
+        new Aura("demo:uppercut", Activation.PRESS, "Demo");
+        abilities.register(
+                "demo",
+                0,
+                new net.ofatech.helixcore.domain.model.combo.Combo(
+                        "demo:finisher",
+                        List.of(
+                                net.ofatech.helixcore.domain.model.combo.ComboStep.of(
+                                        "demo:jab", java.time.Duration.ofHours(1)),
+                                net.ofatech.helixcore.domain.model.combo.ComboStep.of(
+                                        "demo:jab", java.time.Duration.ofHours(1))),
+                        "demo:uppercut"));
+        List<String> signals = new ArrayList<>();
+        abilities.onSignal((player, signal) -> signals.add(signal));
+        off.add("Demo");
+
+        abilities.use(ANA, "demo:jab");
+        abilities.use(ANA, "demo:jab");
+
+        assertThat(used).containsExactly("demo:jab PRESSED", "demo:jab PRESSED");
+        assertThat(signals).doesNotContain("combo:demo:finisher");
+    }
+
+    @Test
+    void aChargeStartedBeforeTheSwitchIsRefusedAndDropped() {
+        new Aura("demo:beam", Activation.CHARGE, "Demo");
+        abilities.use(ANA, "demo:beam");
+        off.add("Demo");
+        used.clear();
+
+        assertThat(abilities.use(ANA, "demo:beam").isFailure()).isTrue();
+        assertThat(abilities.charging(ANA, "demo:beam")).isEmpty();
         assertThat(used).isEmpty();
     }
 }

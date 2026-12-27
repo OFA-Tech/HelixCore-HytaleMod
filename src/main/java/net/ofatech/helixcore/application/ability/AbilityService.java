@@ -186,6 +186,31 @@ public final class AbilityService implements AbilitiesApi {
         off = names;
     }
 
+    /** Switches off, for everyone in memory, the toggles whose group is off; call when the list changes. */
+    public void groupsChanged() {
+        sessions.keySet().forEach(this::switchOffGroups);
+    }
+
+    /** As {@link #groupsChanged}, for one player; call when they join. */
+    public void switchOffGroups(PlayerId player) {
+        for (String id : session(player).saved.instances().keySet()) {
+            Ability ability = abilities.get(id);
+            if (ability == null || !of(player).instance(id).toggled() || !isOff(ability)) {
+                continue;
+            }
+            onSession(player, (session, after) -> {
+                AbilityInstance instance = session.saved.instance(id);
+                if (instance.toggled()) {
+                    AbilityUse off = AbilityRules.use(ability, instance, 0, clock.instant())
+                            .value();
+                    change(player, session, session.saved.withInstance(id, off.instance()), after);
+                    after.add(() -> ability.onUse(player, off));
+                }
+                return true;
+            });
+        }
+    }
+
     /**
      * Makes an item a scroll: reading it uses an ability once, whether or not the reader has the ability, and
      * uses the scroll up. It costs no energy and starts no cooldown.
@@ -1091,11 +1116,16 @@ public final class AbilityService implements AbilitiesApi {
                 if (one.steps().stream().noneMatch(session.unsettled::contains)) {
                     left.remove();
                     ComboMatch match = one.match();
-                    due.add(() -> signal(player, "combo:" + match.combo().id()));
                     Ability result = abilities.get(match.combo().result());
-                    if (result != null) {
-                        due.add(() -> result.onCombo(player, match));
-                    }
+                    due.add(() -> {
+                        if (result != null && isOff(result)) {
+                            return;
+                        }
+                        signal(player, "combo:" + match.combo().id());
+                        if (result != null) {
+                            result.onCombo(player, match);
+                        }
+                    });
                 }
             }
         }

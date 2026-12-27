@@ -1048,6 +1048,11 @@ public final class Main extends JavaPlugin {
                 .subscribe(
                         PlayerJoined.class,
                         joined -> actions.restore(joined.player().id()));
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerJoined.class,
+                        joined -> abilities.switchOffGroups(joined.player().id()));
         actions.present(holder -> npc.test(holder)
                 || com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(holder.value()) != null);
         java.util.function.Predicate<PlayerId> isOnline =
