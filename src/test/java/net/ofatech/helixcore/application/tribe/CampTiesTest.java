@@ -54,6 +54,8 @@ class CampTiesTest {
     private final Map<UUID, Camp> files = new LinkedHashMap<>();
     private final Map<PlayerId, Integer> berries = new ConcurrentHashMap<>();
     private boolean cannotSave;
+    private final Map<PlayerId, Integer> wood = new ConcurrentHashMap<>();
+    private int woodRoom = 1000;
     private int limit = 200;
     private CyclicBarrier bothPay;
 
@@ -119,10 +121,18 @@ class CampTiesTest {
                 berries.merge(who, -count, Integer::sum);
                 return true;
             }
+            List<Object> left = new java.util.ArrayList<>();
             for (Object item : (List<?>) args[1]) {
-                berries.merge(who, ((ItemCost) item).count(), Integer::sum);
+                ItemCost cost = (ItemCost) item;
+                if (!cost.itemId().endsWith("_Trunk")) {
+                    berries.merge(who, cost.count(), Integer::sum);
+                } else if (wood.getOrDefault(who, 0) + cost.count() <= woodRoom) {
+                    wood.merge(who, cost.count(), Integer::sum);
+                } else {
+                    left.add(cost);
+                }
             }
-            return List.of();
+            return left;
         };
         PlayerItems items = (PlayerItems)
                 Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {PlayerItems.class}, bag);
@@ -598,5 +608,96 @@ class CampTiesTest {
     private static CampStore files(Path folder, TestSaves saves) {
         return new JsonCampStore(
                 file -> saves.file(file, JsonCampStore.FORMAT), folder, (message, error) -> {}, Clock.systemUTC());
+    }
+
+    private static final String OAK = "Wood_Oak_Trunk";
+    private static final String BIRCH = "Wood_Birch_Trunk";
+    private static final String FOOD = net.ofatech.helixcore.domain.model.tribe.Bush.BERRY.food();
+
+    private Camp stocked(Map<String, Integer> store) {
+        Camp camp = befriended();
+        files.put(camp.id(), camp.with(Map.of(FOOD, -20)).with(store));
+        return files.get(camp.id());
+    }
+
+    private int held(Camp camp, String item) {
+        return files.get(camp.id()).store().getOrDefault(item, 0);
+    }
+
+    @Test
+    void theTiedGroupBuysTenTrunksForTenBerriesAndAHundredStay() {
+        Camp camp = stocked(Map.of(OAK, 105, BIRCH, 7));
+
+        assertThat(said(ties.buy(ANA, camp.id(), at(0)))).isEqualTo("You bought 10 wood.");
+
+        assertThat(berries.get(ANA)).isEqualTo(20);
+        assertThat(wood.get(ANA)).isEqualTo(10);
+        assertThat(held(camp, FOOD)).isEqualTo(10);
+        assertThat(held(camp, OAK) + held(camp, BIRCH)).isEqualTo(102);
+    }
+
+    @Test
+    void everyRefusedSaleTakesNothing() {
+        Camp camp = stocked(Map.of(OAK, 110));
+        groups.invite(ANA, clan, BO);
+        groups.accept(BO, clan);
+        assertThat(said(ties.buy(BO, camp.id(), at(0)))).isEqualTo("Your rank in your group may not do this.");
+        stranger();
+        assertThat(said(ties.buy(DEE, camp.id(), at(0)))).isEqualTo("Your group has not befriended that camp.");
+        assertThat(said(ties.buy(ANA, camp.id(), at(900)))).isEqualTo("You are not standing in a camp.");
+        files.put(camp.id(), camp.in(Camp.State.STOPPED));
+        assertThat(said(ties.buy(ANA, camp.id(), at(0)))).isEqualTo("The camp is not working now.");
+        files.put(camp.id(), camp.with(Map.of(OAK, -1)));
+        assertThat(said(ties.buy(ANA, camp.id(), at(0)))).isEqualTo("The camp has no wood to spare.");
+        files.put(camp.id(), camp.with(Map.of(FOOD, 991)));
+        assertThat(said(ties.buy(ANA, camp.id(), at(0)))).isEqualTo("The camp has no room for more berries.");
+        files.put(camp.id(), camp);
+        berries.put(ANA, 9);
+        assertThat(said(ties.buy(ANA, camp.id(), at(0)))).isEqualTo("You need 10 berries.");
+
+        assertThat(berries.get(ANA)).isEqualTo(9);
+        assertThat(wood).isEmpty();
+        assertThat(files.get(camp.id())).isEqualTo(camp);
+    }
+
+    @Test
+    void aSaleThatCannotBeSavedGivesTheBerriesBack() {
+        Camp camp = stocked(Map.of(OAK, 110));
+        cannotSave = true;
+
+        assertThat(said(ties.buy(ANA, camp.id(), at(0)))).isEqualTo("That could not be saved; try again.");
+
+        assertThat(berries.get(ANA)).isEqualTo(30);
+        assertThat(wood).isEmpty();
+        assertThat(files.get(camp.id())).isEqualTo(camp);
+    }
+
+    @Test
+    void twoBuyersAtTheSameMomentShareOneLot() throws Exception {
+        Camp camp = stocked(Map.of(OAK, 110));
+        bothPay = new CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(() -> ties.buyWood(ANA, camp.id()));
+            var two = pool.submit(() -> ties.buyWood(ANA, camp.id()));
+            assertThat(List.of(one.get(), two.get())).containsExactlyInAnyOrder(true, false);
+        }
+
+        assertThat(berries.get(ANA)).isEqualTo(20);
+        assertThat(wood.get(ANA)).isEqualTo(10);
+        assertThat(held(camp, OAK)).isEqualTo(100);
+    }
+
+    @Test
+    void woodThatDoesNotFitGoesBackWithItsBerries() {
+        Camp camp = stocked(Map.of(OAK, 110));
+        woodRoom = 4;
+
+        assertThat(said(ties.buy(ANA, camp.id(), at(0))))
+                .isEqualTo("You bought 4 wood; the rest did not fit, and its berries came back.");
+
+        assertThat(berries.get(ANA)).isEqualTo(26);
+        assertThat(wood.get(ANA)).isEqualTo(4);
+        assertThat(held(camp, OAK)).isEqualTo(106);
+        assertThat(held(camp, FOOD)).isEqualTo(4);
     }
 }

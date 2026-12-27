@@ -1,10 +1,14 @@
 package net.ofatech.helixcore.application.tribe;
 
 import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -22,6 +26,7 @@ import net.ofatech.helixcore.domain.model.group.Standing;
 import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
+import net.ofatech.helixcore.domain.model.tribe.TreeScan;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.PlayerItems;
@@ -31,6 +36,11 @@ public final class CampTies {
 
     /** How many berries a tie costs; they go into the camp's store. */
     static final int PRICE = 20;
+
+    /** How much wood a camp sells at once, a berry a trunk, and how much it keeps for its own huts. */
+    static final int LOT = 10;
+
+    private static final int KEPT = 100;
 
     private static final int NEAR = 400;
     private static final int SHOWN = 4;
@@ -139,6 +149,123 @@ public final class CampTies {
         return said;
     }
 
+    /** The card's button: the tied group buys wood, while the player stands in the camp the card showed. */
+    Text buy(PlayerId player, UUID shown, Optional<Home.Spot> at) {
+        return here(at).filter(camp -> camp.id().equals(shown))
+                .map(camp -> sell(player, camp, new boolean[1]))
+                .orElseGet(CampTies::noCamp);
+    }
+
+    /** As {@link #buy}, for a camp named by its id, wherever the player is. */
+    public boolean buyWood(PlayerId player, UUID camp) {
+        boolean[] sold = {false};
+        find(camp).ifPresent(found -> sell(player, found, sold));
+        return sold[0];
+    }
+
+    private Text sell(PlayerId player, Camp found, boolean[] sold) {
+        Optional<Text> refused = saleRefusal(player, found);
+        if (refused.isPresent()) {
+            return refused.get();
+        }
+        String food = Bush.BERRY.food();
+        if (!items.take(player, food, LOT)) {
+            return Text.key("helixcore.tribe.tie_berries", "You need {count} berries.")
+                    .with("count", LOT);
+        }
+        List<ItemCost> lot = new ArrayList<>();
+        Text said;
+        try {
+            said = change.apply(found.id(), camp -> {
+                        Optional<Text> late = saleRefusal(player, camp);
+                        if (late.isPresent()) {
+                            return late.get();
+                        }
+                        Map<String, Integer> moved = new HashMap<>();
+                        moved.put(food, LOT);
+                        for (var held : new TreeMap<>(camp.store()).entrySet()) {
+                            int some = Math.min(held.getValue(), LOT - lot.size());
+                            if (TreeScan.isTrunk(held.getKey()) && some > 0) {
+                                moved.put(held.getKey(), -some);
+                                // One by one, so that a bag takes as much as it has room for.
+                                lot.addAll(Collections.nCopies(some, new ItemCost(held.getKey(), 1)));
+                            }
+                        }
+                        sold[0] = camps.save(camp.with(moved));
+                        return sold[0] ? null : unsaved();
+                    })
+                    .orElse(null);
+        } finally {
+            if (!sold[0]) {
+                refund(player, LOT);
+            }
+        }
+        if (!sold[0]) {
+            return said == null ? gone() : said;
+        }
+        List<ItemCost> left = items.giveAll(player, lot);
+        if (left.isEmpty()) {
+            return Text.key("helixcore.tribe.trade_done", "You bought {count} wood.")
+                    .with("count", LOT);
+        }
+        putBack(player, found.id(), left);
+        return Text.key(
+                        "helixcore.tribe.trade_part",
+                        "You bought {count} wood; the rest did not fit, and its berries came back.")
+                .with("count", LOT - left.size());
+    }
+
+    // Wood the buyer had no room for, and a berry for each trunk of it.
+    private void putBack(PlayerId player, UUID id, List<ItemCost> left) {
+        boolean[] saved = {false};
+        change.apply(id, camp -> {
+            Map<String, Integer> moved = new HashMap<>();
+            moved.put(Bush.BERRY.food(), -left.size());
+            left.forEach(one -> moved.merge(one.itemId(), one.count(), Integer::sum));
+            saved[0] = camps.save(camp.with(moved));
+            return null;
+        });
+        if (saved[0]) {
+            refund(player, left.size());
+        } else {
+            errors.accept("Could not take back " + left.size() + " wood " + player.value() + " had no room for", null);
+        }
+    }
+
+    private void refund(PlayerId player, int berries) {
+        if (!items.giveAll(player, List.of(new ItemCost(Bush.BERRY.food(), berries)))
+                .isEmpty()) {
+            errors.accept(
+                    "Could not give " + berries + " " + Bush.BERRY.food() + " back to " + player.value()
+                            + " after a camp did not sell",
+                    null);
+        }
+    }
+
+    private Optional<Text> saleRefusal(PlayerId player, Camp camp) {
+        Optional<Group> friend = holder(camp).filter(group -> has(group, player));
+        if (friend.isEmpty()) {
+            return Optional.of(notYours());
+        }
+        if (!groups.may(player, friend.get().id(), Group.Permission.CREATURES)) {
+            return Optional.of(noRight());
+        }
+        if (camp.state() != Camp.State.RUNNING) {
+            return Optional.of(Text.key("helixcore.tribe.trade_stopped", "The camp is not working now."));
+        }
+        int trunks = camp.store().entrySet().stream()
+                .filter(held -> TreeScan.isTrunk(held.getKey()))
+                .mapToInt(Map.Entry::getValue)
+                .sum();
+        if (trunks < KEPT + LOT) {
+            return Optional.of(Text.key("helixcore.tribe.trade_no_wood", "The camp has no wood to spare."));
+        }
+        if (camp.store().getOrDefault(Bush.BERRY.food(), 0) + LOT > Camp.STORE_EACH) {
+            return Optional.of(Text.key("helixcore.tribe.trade_no_room", "The camp has no room for more berries."));
+        }
+        return Optional.empty();
+    }
+
     /** Ends the tie between the chosen group and the camp the player stands in, or its only camp. */
     public Text part(PlayerId player, Optional<Home.Spot> at) {
         String group = groups.selectedId(player);
@@ -183,7 +310,7 @@ public final class CampTies {
         return change.apply(id, camp -> {
                     Optional<Group> group = holder(camp).filter(found -> has(found, player));
                     if (group.isEmpty()) {
-                        return Text.key("helixcore.tribe.tie_not_yours", "Your group has not befriended that camp.");
+                        return notYours();
                     }
                     if (!groups.may(player, group.get().id(), Group.Permission.CREATURES)) {
                         return noRight();
@@ -376,6 +503,10 @@ public final class CampTies {
 
     private static Text noRight() {
         return Text.key("helixcore.tribe.tie_no_right", "Your rank in your group may not do this.");
+    }
+
+    private static Text notYours() {
+        return Text.key("helixcore.tribe.tie_not_yours", "Your group has not befriended that camp.");
     }
 
     private static Text noCamp() {

@@ -669,7 +669,7 @@ api.tribes().rule(new CampRule() {
 });
 ```
 
-`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
+`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `buyWood(player, camp)` lets a member of the tied group with the creatures right buy 10 of the camp's wood for 10 berries; the camp keeps 100 trunks, and wood with no room in the bag goes back with its berries. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
 
 `neighbours(player, camp)` gives what the camp's card tells a member of the tied group: the nearest 4 camps of the same world within 400 blocks, each with `WAR`, `WAR_SOON`, `ALLY` or `NEUTRAL`. It is empty for anyone else and while the groups cannot be read.
 

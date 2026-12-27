@@ -154,6 +154,15 @@ public interface TribesApi {
     boolean part(PlayerId player, UUID camp);
 
     /**
+     * A member of the group that befriended a camp, with the right over creatures, buys 10 of its wood for 10 berries,
+     * wherever they are. Wood their bag has no room for goes back with its berries. It can wait for the player's world,
+     * so do not call it holding the thread of another world.
+     *
+     * @return false, with nothing taken, if the tie, the camp, its wood, the berries or the save do not allow it
+     */
+    boolean buyWood(PlayerId player, UUID camp);
+
+    /**
      * Ends a camp's tie, whichever group it is to, as an admin's command does.
      *
      * @return false if the camp had no tie, or it could not be saved
