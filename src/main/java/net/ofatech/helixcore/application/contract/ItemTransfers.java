@@ -129,7 +129,7 @@ public final class ItemTransfers {
                     .get(owed.side())
                     .groupId());
             return Result.success(new ItemMove(
-                    nextNumber(saved),
+                    saved.nextMoveNumber(contracts.now()),
                     Way.IN,
                     player.value(),
                     contractId,
@@ -193,7 +193,7 @@ public final class ItemTransfers {
             }
             Held first = list.getFirst();
             return Result.success(new ItemMove(
-                    nextNumber(saved),
+                    saved.nextMoveNumber(contracts.now()),
                     Way.OUT,
                     player.value(),
                     "",
@@ -401,7 +401,7 @@ public final class ItemTransfers {
 
     private Result<ItemMove> begin(PlayerId player, Function<SavedContracts, Result<ItemMove>> next) {
         return contracts
-                .update(saved -> saved.moveOf(player.value()).isPresent()
+                .update(saved -> saved.moveIsOpen(player.value())
                         ? Result.failure(moving())
                         : next.apply(saved).map(saved::begun))
                 .map(saved -> saved.moveOf(player.value()).orElseThrow());
@@ -480,11 +480,6 @@ public final class ItemTransfers {
                         Text.key(
                                 "helixcore.refusal.contract_nothing_owed_other",
                                 "Your group has nothing left to hand in there."))));
-    }
-
-    // From the clock, so that numbers still rise if the contracts' file is ever lost: bags remember the old ones.
-    private long nextNumber(SavedContracts saved) {
-        return Math.max(saved.lastMove() + 1, contracts.now() * 1000);
     }
 
     private static CompletableFuture<Result<Held>> refused(String code, String text) {

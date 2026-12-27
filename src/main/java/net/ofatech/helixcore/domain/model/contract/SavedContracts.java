@@ -77,6 +77,20 @@ public record SavedContracts(List<Contract> contracts, List<Listed> lists, List<
                 .toList();
     }
 
+    /** A player has one unfinished move at most, whatever kind it is. */
+    public boolean moveIsOpen(UUID player) {
+        return moveOf(player).isPresent();
+    }
+
+    /**
+     * One counter for every kind of move: a bag remembers only the last number, so a later move must be higher.
+     *
+     * @param now the current second; numbers still rise if this file is lost, while bags remember the old ones
+     */
+    public long nextMoveNumber(long now) {
+        return Math.max(lastMove + 1, now * 1000);
+    }
+
     /** The same with that contract added, or in the place of its earlier version. */
     public SavedContracts with(Contract contract) {
         List<Contract> next = new ArrayList<>(contracts);
