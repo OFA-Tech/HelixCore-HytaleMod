@@ -30,12 +30,13 @@ import net.ofatech.helixcore.domain.ports.IndividualStore;
 /** One file per creature, {@code individuals/<id>.json}, so one damaged file cannot stop the others. */
 public final class JsonIndividualStore implements IndividualStore {
 
-    public static final SaveFormat FORMAT = SaveFormat.version(6)
+    public static final SaveFormat FORMAT = SaveFormat.version(7)
             .upgrade(1, old -> old)
             .upgrade(2, old -> old)
             .upgrade(3, old -> old)
             .upgrade(4, old -> old)
-            .upgrade(5, old -> old);
+            .upgrade(5, old -> old)
+            .upgrade(6, old -> old);
 
     private static final Gson GSON = new Gson();
     private static final String JSON = ".json";
@@ -45,6 +46,8 @@ public final class JsonIndividualStore implements IndividualStore {
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Map<UUID, Owner> broken = new HashMap<>();
+    // Ended records, which stay on disk only for the gear still in them.
+    private final Set<UUID> ended = new HashSet<>();
     // Read without the lock, which is held while a file is written.
     private volatile Map<UUID, Owner> damaged = Map.of();
 
@@ -75,6 +78,7 @@ public final class JsonIndividualStore implements IndividualStore {
     @Override
     public synchronized List<Individual> load() {
         broken.clear();
+        ended.clear();
         whole = true;
         List<Individual> read = new ArrayList<>();
         if (!Files.isDirectory(folder)) {
@@ -100,11 +104,17 @@ public final class JsonIndividualStore implements IndividualStore {
             errors.accept("Could not list the creatures in " + folder, e);
         }
         for (UUID id : present) {
-            read(id).ifPresentOrElse(read::add, () -> {
-                // Reading may just now have moved the file aside, after the folder was listed.
-                Path moved = Files.exists(file(id)) ? aside.get(id) : movedAside(id);
-                broken.put(id, owner(file(id), moved));
-            });
+            read(id).ifPresentOrElse(
+                            one -> {
+                                if (!ended.contains(id)) {
+                                    read.add(one);
+                                }
+                            },
+                            () -> {
+                                // Reading may just now have moved the file aside, after the folder was listed.
+                                Path moved = Files.exists(file(id)) ? aside.get(id) : movedAside(id);
+                                broken.put(id, owner(file(id), moved));
+                            });
         }
         aside.forEach((id, file) -> {
             if (!present.contains(id)) {
@@ -153,7 +163,13 @@ public final class JsonIndividualStore implements IndividualStore {
         try {
             return save(id).read().map(json -> {
                 Individual found = parse(json);
-                return found.id().equals(id) ? found : null;
+                if (!found.id().equals(id)) {
+                    return null;
+                }
+                if (JsonParser.parseString(json).getAsJsonObject().has("ended")) {
+                    ended.add(id);
+                }
+                return found;
             });
         } catch (RuntimeException e) {
             errors.accept("Could not read " + file(id) + "; it is left as it is", e);
@@ -180,9 +196,15 @@ public final class JsonIndividualStore implements IndividualStore {
         return found.living(read.lived());
     }
 
-    private static String text(Individual individual) {
+    private static String text(Individual individual, boolean over) {
         // Gson cannot write an Instant by itself.
         JsonObject next = GSON.toJsonTree(individual.living(null).died(null)).getAsJsonObject();
+        if (individual.gear().isEmpty()) {
+            next.remove("gear");
+        }
+        if (over) {
+            next.addProperty("ended", true);
+        }
         if (individual.diedAt() != null) {
             next.addProperty("diedAt", individual.diedAt().toString());
         }
@@ -220,15 +242,31 @@ public final class JsonIndividualStore implements IndividualStore {
 
     @Override
     public synchronized boolean save(Individual individual) {
-        return !broken.containsKey(individual.id())
-                && SavedJson.write(
-                        save(individual.id()), text(individual), "a creature", file(individual.id()), errors);
+        return !broken.containsKey(individual.id()) && !ended.contains(individual.id()) && write(individual, false);
+    }
+
+    private boolean write(Individual individual, boolean over) {
+        UUID id = individual.id();
+        return SavedJson.write(save(id), text(individual, over), "a creature", file(id), errors);
     }
 
     @Override
     public synchronized boolean delete(UUID id) {
         if (broken.containsKey(id)) {
             return false;
+        }
+        if (Files.exists(file(id))) {
+            Optional<Individual> saved = read(id);
+            if (saved.isEmpty()) {
+                return false;
+            }
+            if (!saved.get().gear().isEmpty()) {
+                if (!write(saved.get(), true)) {
+                    return false;
+                }
+                ended.add(id);
+                return true;
+            }
         }
         try {
             Files.deleteIfExists(file(id));

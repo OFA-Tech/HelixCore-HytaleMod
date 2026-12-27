@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,6 +32,7 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.ports.CreatureSight;
@@ -40,8 +42,11 @@ import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import net.ofatech.helixcore.domain.ports.WildCreatures;
+import net.ofatech.helixcore.infrastructure.persistence.JsonIndividualStore;
+import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class AdoptedCreatureTest {
 
@@ -645,6 +650,84 @@ class AdoptedCreatureTest {
         UUID body = bodyOf(id);
         assertThat(summons.delete(List.of(id))).isTrue();
         assertThat(summons.member(body)).as("deleted").isEmpty();
+    }
+
+    @Test
+    void releasedAndDeletedGearRecordsAreOnlyWaitingItemsAfterRestart(@TempDir Path folder) throws Exception {
+        Stored item = new Stored("removed:amulet", "{\"durability\":3}");
+        UUID camp = UUID.randomUUID();
+        Individual owned = equipped(ANA.value(), null, item);
+        Individual unowned = equipped(null, null, item);
+        Individual member = equipped(null, camp, item);
+        var store = diskRecords(folder);
+        for (Individual one : List.of(owned, unowned, member)) {
+            assertThat(store.save(one)).isTrue();
+        }
+        var before = withRecords(store);
+        assertThat(before.of(ANA)).containsExactly(owned);
+        assertThat(before.answererOf(owned.body())).isPresent();
+        assertThat(before.release(ANA, owned.id()).isSuccess()).isTrue();
+        assertThat(before.releaseUnowned(unowned.id()).isSuccess()).isTrue();
+        assertThat(before.delete(List.of(member.id()))).isTrue();
+        assertThat(before.all()).isEmpty();
+
+        var after = withRecords(diskRecords(folder));
+        assertThat(after.all()).isEmpty();
+        assertThat(after.of(ANA)).isEmpty();
+        assertThat(after.reserve(3)).isPresent();
+        assertThat(after.call(ANA, owned.id()).isSuccess()).isFalse();
+        assertThat(after.rename(ANA, owned.id(), "Fox").isSuccess()).isFalse();
+        assertThat(after.embody(member.id(), HOME)).isFalse();
+        assertThat(after.adoptedArrived(member.body(), member.id(), HOME.world(), true))
+                .isEqualTo(SummonService.Fate.REMOVE);
+        for (Individual one : List.of(owned, unowned, member)) {
+            assertThat(after.findByBody(one.body())).isEmpty();
+            assertThat(after.answererOf(one.body())).isEmpty();
+            var payload = com.google.gson.JsonParser.parseString(
+                            java.nio.file.Files.readString(folder.resolve(one.id() + ".json")))
+                    .getAsJsonObject()
+                    .getAsJsonObject("data");
+            assertThat(payload.get("ended").getAsBoolean()).isTrue();
+            assertThat(payload.getAsJsonArray("gear")
+                            .get(0)
+                            .getAsJsonObject()
+                            .get("data")
+                            .getAsString())
+                    .isEqualTo(item.data());
+        }
+    }
+
+    private static Individual equipped(UUID owner, UUID camp, Stored item) {
+        return new Individual(
+                UUID.randomUUID(),
+                owner,
+                null,
+                "Rex",
+                UUID.randomUUID(),
+                null,
+                "Wolf_Black",
+                HOME.world(),
+                null,
+                null,
+                null,
+                List.of(),
+                Map.of(),
+                0,
+                camp,
+                null,
+                List.of(item));
+    }
+
+    private static JsonIndividualStore diskRecords(Path folder) {
+        var saves = new TestSaves();
+        return new JsonIndividualStore(file -> saves.file(file, JsonIndividualStore.FORMAT), folder, (text, e) -> {});
+    }
+
+    private SummonService withRecords(IndividualStore store) {
+        var service = bare();
+        service.records(store, () -> 1, () -> 3, Runnable::run, (message, error) -> logged.add(message));
+        service.wild(world, taken::contains);
+        return service;
     }
 
     // Asked for every hit on the server, from every world's thread.
@@ -2195,6 +2278,29 @@ class AdoptedCreatureTest {
         assertThat(files.get(held.id()).owner()).isEqualTo(ANA.value());
         assertThat(files.get(held.id()).group()).isNull();
         assertThat(files.get(held.id()).heir()).isNull();
+    }
+
+    @Test
+    void aGroupDisbandAndAdminNameResetKeepGearAfterRestart(@TempDir Path folder) {
+        held();
+        Stored item = new Stored("removed:amulet", "{\"durability\":3}");
+        Individual creature = equipped(null, null, item).heldBy(clan, ANA.value());
+        var store = diskRecords(folder);
+        assertThat(store.save(creature)).isTrue();
+        var service = withRecords(store);
+        service.groups(groups, () -> 3, (leader, by, released) -> {});
+
+        assertThat(groups.disband(ANA, clan).isSuccess()).isTrue();
+        service.keep();
+        assertThat(service.resetName(creature.id()).isSuccess()).isTrue();
+
+        var restarted = withRecords(diskRecords(folder));
+        assertThat(restarted.of(ANA)).singleElement().satisfies(found -> {
+            assertThat(found.id()).isEqualTo(creature.id());
+            assertThat(found.group()).isNull();
+            assertThat(found.name()).isNull();
+            assertThat(found.gear()).containsExactly(item);
+        });
     }
 
     @Test

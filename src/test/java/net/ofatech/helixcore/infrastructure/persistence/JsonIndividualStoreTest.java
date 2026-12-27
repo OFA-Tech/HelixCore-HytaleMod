@@ -2,6 +2,9 @@ package net.ofatech.helixcore.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +15,7 @@ import java.util.UUID;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -128,7 +132,7 @@ class JsonIndividualStoreTest {
     }
 
     @Test
-    void theFilesWrittenByFormatFiveAreSavedAsSixWithNothingLost() throws IOException {
+    void theFilesWrittenByFormatFiveAreSavedAsSevenWithNothingLost() throws IOException {
         for (Individual one : formatFive()) {
             String name = one.id() + ".json";
             Files.copy(Path.of("src/test/resources/individuals-format-5", name), folder.resolve(name));
@@ -140,7 +144,7 @@ class JsonIndividualStoreTest {
         read.forEach(one -> assertThat(store.save(one)).isTrue());
         saves.restart();
         for (Individual one : formatFive()) {
-            assertThat(Files.readString(file(one))).contains("\"saveVersion\": 6");
+            assertThat(Files.readString(file(one))).contains("\"saveVersion\": 7");
         }
         assertThat(store().load()).containsExactlyInAnyOrderElementsOf(formatFive());
     }
@@ -224,7 +228,7 @@ class JsonIndividualStoreTest {
         saves.restart();
 
         assertThat(held.owner()).isNull();
-        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":6");
+        assertThat(Files.readString(file(held)).replace(" ", "")).contains("\"saveVersion\":7");
         assertThat(store().load()).containsExactlyInAnyOrder(held, old);
     }
 
@@ -351,5 +355,186 @@ class JsonIndividualStoreTest {
         assertThat(store.save(damaged)).isFalse();
         assertThat(store.delete(damaged.id())).isFalse();
         assertThat(Files.readString(file(damaged))).isEqualTo("not json at all");
+    }
+
+    private static final String ITEM = """
+            {"itemId":"removed:amulet","data":"{\\\"durability\\\":3,\\\"mod\\\":{\\\"key\\\":\\\"雪\\\"}}"}
+            """.strip();
+
+    private void fixture(Individual one, int version, String extra) throws IOException {
+        Files.writeString(file(one), """
+                {"saveVersion":%d,"data":{"id":"%s","owner":"%s","role":"Wolf_Black","name":"Rex","body":"%s",%s}}
+                """.formatted(version, one.id(), one.owner(), one.body(), extra));
+    }
+
+    private static Individual wolf() {
+        return Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Wolf_Black", null, UUID.randomUUID(), null)
+                .named("Rex");
+    }
+
+    private JsonObject data(Individual one) throws IOException {
+        return JsonParser.parseString(Files.readString(file(one)))
+                .getAsJsonObject()
+                .getAsJsonObject("data");
+    }
+
+    @Test
+    void threeWholeItemsIncludingMissingModsAndIdenticalStacksSurviveChangeAndRestart() throws IOException {
+        Individual one = wolf();
+        String gear = "[" + ITEM + "," + ITEM + "," + ITEM + "]";
+        fixture(one, 7, "\"gear\":" + gear);
+        var store = store();
+        assertThat(store.load()).hasSize(1);
+        assertThat(store.save(store.load().getFirst().named("Bo"))).isTrue();
+        saves.restart();
+
+        assertThat(store().load()).extracting(Individual::name).containsExactly("Bo");
+        assertThat(data(one).get("gear")).isEqualTo(JsonParser.parseString(gear));
+    }
+
+    @Test
+    void endingWritesTheWaitingListInPlaceAndNeitherRetryNorAStaleWriterCanBringItBack() throws IOException {
+        Individual one = wolf();
+        fixture(one, 7, "\"gear\":[" + ITEM + "]");
+        var store = store();
+        assertThat(store.load()).hasSize(1);
+        Individual live = store.load().getFirst();
+        assertThat(store.delete(one.id())).isTrue();
+        assertThat(file(one)).exists();
+        assertThat(data(one).get("ended")).isEqualTo(new JsonPrimitive(true));
+        assertThat(data(one).get("gear")).isEqualTo(JsonParser.parseString("[" + ITEM + "]"));
+        assertThat(data(one).get("owner").getAsString()).isEqualTo(one.owner().toString());
+        String waiting = Files.readString(file(one));
+        saves.restart();
+
+        var restarted = store();
+        assertThat(restarted.load()).isEmpty();
+        assertThat(restarted.broken()).isEmpty();
+        assertThat(restarted.save(live)).isFalse();
+        assertThat(restarted.delete(one.id())).isTrue();
+        assertThat(Files.readString(file(one))).isEqualTo(waiting);
+    }
+
+    @Test
+    void failedEndLeavesLastGoodRecordAndGearLiveAfterRestart() throws IOException {
+        Individual one = wolf();
+        fixture(one, 7, "\"gear\":[" + ITEM + "]");
+        String before = Files.readString(file(one));
+        var store = store();
+        assertThat(store.load()).hasSize(1);
+        Path temporary = Files.createDirectory(folder.resolve(one.id() + ".json.tmp"));
+        assertThat(store.delete(one.id())).isFalse();
+        assertThat(Files.readString(file(one))).isEqualTo(before);
+        saves.restart();
+        var restarted = store();
+        assertThat(restarted.load()).hasSize(1);
+        Files.delete(temporary);
+        assertThat(restarted.delete(one.id())).isTrue();
+        assertThat(data(one).get("gear")).isEqualTo(JsonParser.parseString("[" + ITEM + "]"));
+    }
+
+    @Test
+    void deathAndRevivalKeepGearInTheLivingRecord() throws IOException {
+        Individual one = wolf();
+        fixture(one, 7, "\"gear\":[" + ITEM + "]");
+        var store = store();
+        assertThat(store.load()).hasSize(1);
+        Instant death = Instant.parse("2026-12-25T11:00:00Z");
+        assertThat(store.save(store.load().getFirst().died(death))).isTrue();
+        saves.restart();
+        var restarted = store();
+        assertThat(restarted.load()).extracting(Individual::diedAt).containsExactly(death);
+        assertThat(restarted.save(restarted.load().getFirst().revived(UUID.randomUUID())))
+                .isTrue();
+        saves.restart();
+
+        assertThat(store().load()).extracting(Individual::revivals).containsExactly(1);
+        assertThat(data(one).get("gear")).isEqualTo(JsonParser.parseString("[" + ITEM + "]"));
+    }
+
+    @Test
+    void badGearAndNewerRecordsAreNeitherWrittenOverNorDeleted() throws IOException {
+        String tooMany = "\"gear\":[" + String.join(",", java.util.Collections.nCopies(4, ITEM)) + "]";
+        for (String extra : List.of(tooMany, "\"gear\":[{\"itemId\":\"mod:item\"}]", "\"gear\":[{\"data\":\"{}\"}]")) {
+            Individual one = wolf();
+            fixture(one, 7, extra);
+            assertProtected(one);
+        }
+        Individual newer = wolf();
+        fixture(newer, 8, "\"gear\":[" + ITEM + "]");
+        assertProtected(newer);
+    }
+
+    private void assertProtected(Individual one) throws IOException {
+        String before = Files.readString(file(one));
+        saves.restart();
+        var store = store();
+        assertThat(store.load()).extracting(Individual::id).doesNotContain(one.id());
+        assertThat(store.broken()).containsKey(one.id());
+        assertThat(store.save(one)).isFalse();
+        assertThat(store.delete(one.id())).isFalse();
+        try (var files = Files.list(folder)) {
+            assertThat(files.filter(file ->
+                            file.getFileName().toString().startsWith(one.id().toString())))
+                    .anySatisfy(file -> assertThat(Files.readString(file)).isEqualTo(before));
+        }
+    }
+
+    @Test
+    void aStoreThatHasNotLoadedStillKeepsTheGearWhenItEndsARecord() throws IOException {
+        Individual one = wolf();
+        fixture(one, 7, "\"gear\":[" + ITEM + "]");
+        saves.restart();
+
+        assertThat(store().delete(one.id())).isTrue();
+        assertThat(data(one).get("ended")).isEqualTo(new JsonPrimitive(true));
+        saves.restart();
+        assertThat(store().delete(one.id())).isTrue();
+        assertThat(data(one).get("gear")).isEqualTo(JsonParser.parseString("[" + ITEM + "]"));
+    }
+
+    @Test
+    void aRecordThatCannotBeReadIsNotDeletedByAStoreThatHasNotLoaded() throws IOException {
+        Individual one = wolf();
+        Files.writeString(file(one), "{\"saveVersion\":7,\"data\":{\"gear\":");
+
+        assertThat(store().delete(one.id())).isFalse();
+    }
+
+    @Test
+    void olderHelixCoreCannotReadOrReplaceGear() throws IOException {
+        Individual one = new Individual(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "wolf",
+                "Rex",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                Map.of(),
+                0,
+                null,
+                null,
+                List.of(new Stored("removed:amulet", "{\"durability\":3}")));
+        assertThat(store().save(one)).isTrue();
+        String before = Files.readString(file(one));
+        saves.restart();
+        var older = saves.file(
+                file(one),
+                SaveFormat.version(6)
+                        .upgrade(1, old -> old)
+                        .upgrade(2, old -> old)
+                        .upgrade(3, old -> old)
+                        .upgrade(4, old -> old)
+                        .upgrade(5, old -> old));
+        assertThat(older.read()).isEmpty();
+        assertThat(older.state()).isEqualTo(net.ofatech.controlcore.api.Save.State.NEWER);
+        assertThat(older.write("{}").isFailure()).isTrue();
+        assertThat(Files.readString(file(one))).isEqualTo(before);
     }
 }

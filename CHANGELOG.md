@@ -224,3 +224,9 @@
 - A toggle whose state changed while it was being checked is refused (`Ability.Interrupted`).
 - What cannot be saved is now said and not done: `Skills.NotSaved`, `Summon.NotSaved`, `Individual.NotSaved`,
   `Contract.NotSaved`. A shop offer that fails halfway says so (`Shop.Failed`).
+
+### Changed
+
+- Creature records are saved in a newer format. After going back to an older HelixCore, it leaves the records this
+  one saved alone, so those creatures are not there until you update again.
+

@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 
 /**
  * The saved record of one creature. The record is the creature; a body is only its picture and can be made again.
@@ -27,6 +28,7 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
  * @param fields what mods keep on it, under their own prefix
  * @param revivals how often it came back from death; one that did drops nothing when it dies again
  * @param camp the tribe camp this creature lives in, which then owns it; null otherwise
+ * @param gear whole items kept by the record
  */
 public record Individual(
         UUID id,
@@ -44,7 +46,8 @@ public record Individual(
         Map<String, String> fields,
         int revivals,
         UUID camp,
-        String kind) {
+        String kind,
+        List<Stored> gear) {
 
     /**
      * One relationship, such as {@code parent} or a mod's {@code mymod:rider}.
@@ -92,6 +95,28 @@ public record Individual(
         this(id, owner, summonId, name, body, lived, null, null, null, null, null, null, null, 0, null, null);
     }
 
+    public Individual(
+            UUID id,
+            UUID owner,
+            String summonId,
+            String name,
+            UUID body,
+            Lived lived,
+            String role,
+            String world,
+            Instant diedAt,
+            String group,
+            UUID heir,
+            List<Tie> ties,
+            Map<String, String> fields,
+            int revivals,
+            UUID camp,
+            String kind) {
+        this(
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
+                kind, List.of());
+    }
+
     public static Individual adopted(UUID id, UUID owner, String role, Lived lived, UUID body, String world) {
         return new Individual(
                 id, owner, null, null, body, lived, role, world, null, null, null, null, null, 0, null, null);
@@ -117,6 +142,10 @@ public record Individual(
         Guard.notNull(id, "id");
         ties = ties == null ? List.of() : List.copyOf(ties);
         fields = fields == null ? Map.of() : Map.copyOf(fields);
+        gear = gear == null ? List.of() : List.copyOf(gear);
+        if (gear.size() > 3) {
+            throw new IllegalArgumentException("A creature can keep at most three gear items");
+        }
         if (group == null) {
             heir = null;
         } else {
@@ -157,25 +186,25 @@ public record Individual(
     public Individual of(String nextKind) {
         return new Individual(
                 id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
-                nextKind);
+                nextKind, gear);
     }
 
     public Individual named(String next) {
         return new Individual(
                 id, owner, summonId, next, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
-                kind);
+                kind, gear);
     }
 
     public Individual calling(UUID next) {
         return new Individual(
                 id, owner, summonId, name, next, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
-                kind);
+                kind, gear);
     }
 
     public Individual living(Lived next) {
         return new Individual(
                 id, owner, summonId, name, body, next, role, world, diedAt, group, heir, ties, fields, revivals, camp,
-                kind);
+                kind, gear);
     }
 
     public boolean isAdopted() {
@@ -186,19 +215,19 @@ public record Individual(
     public Individual at(UUID nextBody, String nextWorld) {
         return new Individual(
                 id, owner, summonId, name, nextBody, lived, role, nextWorld, diedAt, group, heir, ties, fields,
-                revivals, camp, kind);
+                revivals, camp, kind, gear);
     }
 
     public Individual as(String nextRole) {
         return new Individual(
                 id, owner, summonId, name, body, lived, nextRole, world, diedAt, group, heir, ties, fields, revivals,
-                camp, kind);
+                camp, kind, gear);
     }
 
     public Individual died(Instant at) {
         return new Individual(
                 id, owner, summonId, name, body, lived, role, world, at, group, heir, ties, fields, revivals, camp,
-                kind);
+                kind, gear);
     }
 
     /** The same record alive again, with a new body that is not out yet. */
@@ -219,7 +248,8 @@ public record Individual(
                 fields,
                 revivals + 1,
                 camp,
-                kind);
+                kind,
+                gear);
     }
 
     /** Neither a player, a group nor a camp owns it. */
@@ -231,25 +261,25 @@ public record Individual(
     public Individual ownedBy(UUID next) {
         return new Individual(
                 id, next, summonId, name, body, lived, role, world, diedAt, null, null, ties, fields, revivals, camp,
-                kind);
+                kind, gear);
     }
 
     /** The same record owned by a group, and by no player. */
     public Individual heldBy(String nextGroup, UUID nextHeir) {
         return new Individual(
                 id, null, summonId, name, body, lived, role, world, diedAt, nextGroup, nextHeir, ties, fields, revivals,
-                camp, kind);
+                camp, kind, gear);
     }
 
     public Individual tied(List<Tie> next) {
         return new Individual(
                 id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, next, fields, revivals, camp,
-                kind);
+                kind, gear);
     }
 
     public Individual noting(Map<String, String> next) {
         return new Individual(
                 id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next, revivals, camp,
-                kind);
+                kind, gear);
     }
 }
