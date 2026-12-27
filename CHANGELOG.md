@@ -231,6 +231,10 @@
 
 ### Changed
 
+- `groups.json` now uses save format 4 to remember who last led each disbanded group. Only that leader
+  can collect a released creature's gear once the group's end is saved. Older HelixCore versions cannot
+  read the new groups file.
+
 - Creature records are saved in a newer format. After going back to an older HelixCore, it leaves the records this
   one saved alone, so those creatures are not there until you update again.
 - Contracts are saved in a newer format too. An older HelixCore leaves that file alone, so contracts and the items

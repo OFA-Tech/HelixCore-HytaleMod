@@ -124,6 +124,8 @@ public final class GroupService implements GroupsApi {
     }
 
     private final Map<String, UUID> lastOwners = new HashMap<>();
+    private final Map<String, UUID> endedLeaders = new HashMap<>();
+    private volatile Map<String, UUID> savedEndedLeaders;
     private UnaryOperator<String> sideRule = this::factionSide;
     private BiFunction<String, String, Optional<Error>> warBar = (groupId, otherGroupId) -> Optional.empty();
     private Function<List<Set<String>>, Optional<Error>> joinBar = together -> Optional.empty();
@@ -153,11 +155,17 @@ public final class GroupService implements GroupsApi {
         // A group from before groups had an age starts ageing now.
         long loaded = clock.instant().getEpochSecond();
         SavedGroups saved = store.load();
+        endedLeaders.putAll(saved.endedLeaders());
+        savedEndedLeaders = saved.endedLeaders();
         writer = new BackgroundWriter<>(
                 "groups",
                 state -> {
                     store.save(state);
-                    return store.kept();
+                    if (!store.kept()) {
+                        return false;
+                    }
+                    savedEndedLeaders = state.endedLeaders();
+                    return true;
                 },
                 store::writable,
                 state -> state.groups().stream().map(Group::id).collect(Collectors.toSet()),
@@ -685,6 +693,7 @@ public final class GroupService implements GroupsApi {
     // Returns the wars its members still wait for: those of its faction, which go on without it.
     private Set<String> end(Group group) {
         lastOwners.put(group.id(), group.owner());
+        endedLeaders.put(group.id(), group.owner());
         Optional<Faction> faction = factions.of(group.id());
         groups.remove(group.id());
         nearbyCounts.remove(group.id());
@@ -1471,6 +1480,11 @@ public final class GroupService implements GroupsApi {
         return !groups.containsKey(groupId) && !store.unread(groupId) && !writer.mayBeOnDisk(groupId);
     }
 
+    /** Who led a group that is both gone and recorded as ended in the groups save. */
+    public synchronized Optional<UUID> savedLastLeader(String groupId) {
+        return gone(groupId) ? Optional.ofNullable(savedEndedLeaders.get(groupId)) : Optional.empty();
+    }
+
     /** Who led a group that ended since the start, so what it was owed can still reach them. */
     public synchronized Optional<UUID> lastOwner(String groupId) {
         return Optional.ofNullable(lastOwners.get(groupId));
@@ -2141,7 +2155,8 @@ public final class GroupService implements GroupsApi {
                 Stream.concat(relations.all().stream(), strandedRelations.stream())
                         .toList(),
                 Map.copyOf(waiting),
-                Stream.concat(factions.all().stream(), stranded.stream()).toList()));
+                Stream.concat(factions.all().stream(), stranded.stream()).toList(),
+                endedLeaders));
     }
 
     private boolean fits(Group.Perk perk, Group group) {

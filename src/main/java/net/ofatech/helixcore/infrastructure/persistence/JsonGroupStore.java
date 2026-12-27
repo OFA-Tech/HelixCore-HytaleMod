@@ -33,12 +33,13 @@ public final class JsonGroupStore implements GroupStore {
 
     /**
      * Version 0 was a plain list of groups that each named their allies; factions came with version 2 and secret
-     * memberships with version 3.
+     * memberships with version 3. Version 4 remembers the last leader of each group that ends.
      */
-    public static final SaveFormat FORMAT = SaveFormat.version(3)
+    public static final SaveFormat FORMAT = SaveFormat.version(4)
             .upgrade(0, GroupUpgrades::relations)
             .upgrade(1, old -> old)
-            .upgrade(2, old -> old);
+            .upgrade(2, old -> old)
+            .upgrade(3, old -> old);
 
     private static final Gson GSON = new Gson();
 
@@ -52,6 +53,7 @@ public final class JsonGroupStore implements GroupStore {
     private final List<JsonElement> keptRelations = new ArrayList<>();
 
     private final List<JsonElement> keptFactions = new ArrayList<>();
+    private final List<JsonElement> keptEndedLeaders = new ArrayList<>();
     /** The groups named by a faction that was set aside. */
     private final Set<String> heldBack = new HashSet<>();
 
@@ -92,6 +94,7 @@ public final class JsonGroupStore implements GroupStore {
         setAside = "";
         keptRelations.clear();
         keptFactions.clear();
+        keptEndedLeaders.clear();
         heldBack.clear();
         partUnread = false;
         // Empty also when ControlCore protects the save or moved it aside; it reports that itself.
@@ -115,6 +118,7 @@ public final class JsonGroupStore implements GroupStore {
         JsonArray relations;
         JsonObject waiting;
         JsonArray factions;
+        JsonArray endedLeaders;
         try {
             JsonObject saved = GSON.fromJson(json.get(), JsonObject.class);
             if (!saved.has("groups")) {
@@ -130,6 +134,12 @@ public final class JsonGroupStore implements GroupStore {
             }
             waiting = waits != null && waits.isJsonObject() ? waits.getAsJsonObject() : new JsonObject();
             factions = listed(saved, "factions", keptFactions);
+            JsonElement ended = saved.get("endedLeaders");
+            if (ended != null && !ended.isJsonNull() && !ended.isJsonArray()) {
+                keptEndedLeaders.add(ended);
+                wrongShape("endedLeaders");
+            }
+            endedLeaders = ended != null && ended.isJsonArray() ? ended.getAsJsonArray() : new JsonArray();
         } catch (RuntimeException e) {
             Optional<Path> copy = SafeFile.keepBroken(file, e);
             uncopied = copy.isEmpty();
@@ -203,7 +213,39 @@ public final class JsonGroupStore implements GroupStore {
         });
         Map<UUID, Waiting> waits = waiting(waiting);
         publish();
-        return new SavedGroups(read, between, waits, joined);
+        return new SavedGroups(read, between, waits, joined, endedLeaders(endedLeaders));
+    }
+
+    private record EndedLeader(String group, UUID leader) {}
+
+    private Map<String, UUID> endedLeaders(JsonArray entries) {
+        Map<String, UUID> leaders = new HashMap<>();
+        Set<String> disputed = new HashSet<>();
+        for (EndedLeader entry : JsonEntries.each(
+                entries,
+                file,
+                "ended group leader",
+                element -> {
+                    JsonObject ended = element.getAsJsonObject();
+                    String group =
+                            text(ended, "group").filter(id -> !id.isBlank()).orElseThrow();
+                    UUID leader =
+                            text(ended, "leader").flatMap(JsonGroupStore::uuid).orElseThrow();
+                    return new EndedLeader(group, leader);
+                },
+                errors,
+                (entry, cause) -> keptEndedLeaders.add(entry))) {
+            UUID previous = leaders.putIfAbsent(entry.group(), entry.leader());
+            if (previous != null && !previous.equals(entry.leader())) {
+                disputed.add(entry.group());
+                keptEndedLeaders.add(GSON.toJsonTree(entry));
+            }
+        }
+        for (String group : disputed) {
+            keptEndedLeaders.add(GSON.toJsonTree(new EndedLeader(group, leaders.remove(group))));
+            errors.accept("Conflicting last leaders for " + group + " in " + file + "; kept for repair", null);
+        }
+        return leaders;
     }
 
     private static boolean toldRelation(JsonElement entry) {
@@ -288,6 +330,13 @@ public final class JsonGroupStore implements GroupStore {
         keptWaiting.forEach(waits::add);
         all.add("waiting", waits);
         all.add("factions", list(groups.factions(), keptFactions));
+        all.add(
+                "endedLeaders",
+                list(
+                        groups.endedLeaders().entrySet().stream()
+                                .map(entry -> new EndedLeader(entry.getKey(), entry.getValue()))
+                                .toList(),
+                        keptEndedLeaders));
         Result<Void> written = save.write(GSON.toJson(all));
         kept = written.isSuccess();
         // Groups are saved at every change, so a save that keeps failing is reported once.

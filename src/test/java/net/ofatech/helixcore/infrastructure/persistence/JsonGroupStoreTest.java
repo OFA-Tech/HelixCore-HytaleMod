@@ -533,11 +533,12 @@ class JsonGroupStoreTest {
         saves.restart();
         saves.file(
                         file,
-                        SaveFormat.version(4)
+                        SaveFormat.version(5)
                                 .upgrade(0, old -> old)
                                 .upgrade(1, old -> old)
                                 .upgrade(2, old -> old)
-                                .upgrade(3, old -> old))
+                                .upgrade(3, old -> old)
+                                .upgrade(4, old -> old))
                 .write("{\"later\":true}");
         String newer = Files.readString(file);
         JsonGroupStore older = restarted();

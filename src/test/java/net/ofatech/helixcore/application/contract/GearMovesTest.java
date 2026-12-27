@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,19 +16,21 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.ofatech.controlcore.api.Save;
+import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.group.GroupService;
-import net.ofatech.helixcore.application.group.MemoryGroupStore;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Waiting;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.ItemMover;
+import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonIndividualStore;
 import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +57,6 @@ class GearMovesTest {
 
     private final TestSaves saves = new TestSaves();
     private final MemoryContractStore store = new MemoryContractStore();
-    private final MemoryGroupStore groupStore = new MemoryGroupStore();
     private final List<String> problems = new ArrayList<>();
     private final World world = new World();
     private Instant now = Instant.parse("2026-12-24T12:00:00Z");
@@ -81,6 +83,7 @@ class GearMovesTest {
     private ItemTransfers transfers;
     private String ana;
     private boolean recordWritesFail;
+    private boolean groupWritesFail;
 
     @BeforeEach
     void start() {
@@ -88,9 +91,14 @@ class GearMovesTest {
     }
 
     private void restartServices() {
+        restartServices(true);
+    }
+
+    private void restartServices(boolean makeClan) {
         world.restart();
         recordWritesFail = false;
-        groups = groups();
+        groupWritesFail = false;
+        groups = groups(makeClan);
         store.refuses = false;
         store.failing = 0;
         contracts = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
@@ -107,6 +115,13 @@ class GearMovesTest {
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()),
                 id -> false);
+        groups.openGearMove(group -> contracts.moves().stream()
+                .filter(move -> move.creature() != null)
+                .anyMatch(move -> individuals
+                        .find(move.creature())
+                        .map(Individual::group)
+                        .filter(group::equals)
+                        .isPresent()));
     }
 
     private void moving() {
@@ -144,15 +159,18 @@ class GearMovesTest {
         });
     }
 
-    private GroupService groups() {
+    private GroupService groups(boolean makeClan) {
         PowersApi powers = (PowersApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         GroupService service =
-                new GroupService(TestTables.fresh(), groupStore, powers, (center, others, radius) -> Set.of(), clock);
+                new GroupService(TestTables.fresh(), groupStore(), powers, (center, others, radius) -> Set.of(), clock);
         java.util.Map<Group.Permission, String> permissions = new java.util.HashMap<>();
         permissions.put(Group.Permission.CREATURES, "officer");
         service.register(new Group.Type(
                 "clan", "Clan", 0, List.of("member", "officer", "chief"), false, true, 0, 3, true, permissions));
+        if (!makeClan) {
+            return service;
+        }
         List.of(ANA, BO, CY).forEach(service::load);
         ana = service.create(ANA, "clan", "Ana Clan").value().id();
         service.invite(ANA, ana, BO);
@@ -162,15 +180,29 @@ class GearMovesTest {
         return service;
     }
 
-    private JsonIndividualStore individualStore() {
-        return new JsonIndividualStore(
-                file -> failable(saves.file(file, JsonIndividualStore.FORMAT)), folder, (message, error) -> {});
+    private JsonGroupStore groupStore() {
+        Path file = groupFile();
+        return new JsonGroupStore(
+                failable(saves.file(file, JsonGroupStore.FORMAT), () -> groupWritesFail),
+                file,
+                (message, error) -> problems.add(message));
     }
 
-    private Save failable(Save real) {
+    private Path groupFile() {
+        return folder.resolve("group-save").resolve("groups.json");
+    }
+
+    private JsonIndividualStore individualStore() {
+        return new JsonIndividualStore(
+                file -> failable(saves.file(file, JsonIndividualStore.FORMAT), () -> recordWritesFail),
+                folder,
+                (message, error) -> {});
+    }
+
+    private Save failable(Save real, java.util.function.BooleanSupplier refuses) {
         return (Save) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {Save.class}, (proxy, method, args) -> {
-                    if (recordWritesFail && method.getName().equals("write")) {
+                    if (refuses.getAsBoolean() && method.getName().equals("write")) {
                         return Result.failure(Error.failure("Test.DiskFull", "Disk full"));
                     }
                     return method.invoke(real, args);
@@ -511,7 +543,7 @@ class GearMovesTest {
         gear.give(ANA, rex, GOLD);
         assertThat(contracts.saved().moves()).hasSize(1);
         // Rebuild the services from files without touching the world: a server stop.
-        groups = groups();
+        groups = groups(true);
         contracts = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
         individuals = individualStore();
         moving();
@@ -695,7 +727,7 @@ class GearMovesTest {
         assertThat(gave.join().isSuccess()).isFalse();
         assertThat(contracts.saved().moves()).hasSize(1);
         try (var files = Files.list(folder)) {
-            assertThat(files.map(file -> {
+            assertThat(files.filter(Files::isRegularFile).map(file -> {
                         try {
                             return Files.readString(file);
                         } catch (java.io.IOException e) {
@@ -832,16 +864,263 @@ class GearMovesTest {
         assertThat(contracts.saved().moves()).isEmpty();
     }
 
-    // Who may collect after the group is gone is not decided. Until it is, the item stays in the record.
     @Test
-    void theGearOfAnEndedRecordStaysWhenItsGroupEnds() {
-        UUID rex = groupPet(GOLD);
-        assertThat(individuals.delete(rex)).isTrue();
+    void onlyTheLastLeaderCollectsAfterDisband() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.promote(ANA, BO, true).isSuccess()).isTrue();
         assertThat(groups.disband(ANA).isSuccess()).isTrue();
 
+        assertThat(gear.collect(BO, rex).join().isSuccess()).isFalse();
+        assertThat(gear.collect(CY, rex).join().isSuccess()).isFalse();
+        assertThat(world.bagOf(BO)).isZero();
+        assertThat(world.bagOf(CY)).isZero();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+        assertThat(Files.exists(folder.resolve(rex + ".json"))).isFalse();
+    }
+
+    @Test
+    void theLastLeaderCollectsLaterWhenNobodyWasOnlineAtDisband() {
+        UUID rex = releasedGroupPet(GOLD);
+        List.of(ANA, BO, CY).forEach(groups::forget);
+        world.online = false;
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+
+        groups.load(ANA);
+        world.online = true;
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+    }
+
+    @Test
+    void theLastMemberWhoLeavesCollects() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.leave(BO, ana).isSuccess()).isTrue();
+        assertThat(groups.leave(CY, ana).isSuccess()).isTrue();
+        assertThat(groups.leave(ANA, ana).isSuccess()).isTrue();
+        assertThat(groups.gone(ana)).isTrue();
+
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+    }
+
+    @Test
+    void aTransferRightBeforeDisbandGivesGearToTheNewLeader() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(individuals.find(rex).orElseThrow().heir()).isEqualTo(ANA.value());
+        assertThat(groups.transfer(ANA, ana, BO).isSuccess()).isTrue();
+        assertThat(groups.disband(BO, ana).isSuccess()).isTrue();
+
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isFalse();
+        assertThat(gear.collect(BO, rex).join().isSuccess()).isTrue();
+        assertThat(world.bagOf(BO)).isEqualTo(1);
+        assertThat(bag()).isZero();
+    }
+
+    @Test
+    void collectionSurvivesRestartAndContractsForgettingTheLastOwner() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        groups.forgetOwners(Set.of(ana));
+        assertThat(groups.lastOwner(ana)).isEmpty();
+        assertThat(groups.create(BO, "clan", "Another Clan").isSuccess()).isTrue();
+        restartServices(false);
+
+        assertThat(groups.gone(ana)).isTrue();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+    }
+
+    @Test
+    void gearFromTwoReleasedCreaturesCanBeCollectedAndTheLivingRecordIsUntouched() {
+        UUID rex = releasedGroupPet(GOLD);
+        UUID fox = releasedGroupPet(IRON);
+        UUID living = groupPet(GEM);
+        Individual before = individuals.find(living).orElseThrow();
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(gear.collect(ANA, fox).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(2);
+        assertThat(individuals.find(living)).contains(before);
+        assertThat(gear.collect(ANA, living).join().isSuccess()).isFalse();
+        assertThat(gear.take(ANA, living, GEM).join().isSuccess()).isFalse();
+    }
+
+    @Test
+    void aFailedGroupWriteKeepsGearInPlaceUntilDisbandIsSaved() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.promote(ANA, BO, true).isSuccess()).isTrue();
+        groupWritesFail = true;
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        assertThat(groups.gone(ana)).isFalse();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isFalse();
+        assertThat(gear.collect(BO, rex).join().isSuccess()).isFalse();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(groupStore().load().groups()).extracting(Group::id).contains(ana);
+
+        groupWritesFail = false;
+        assertThat(groups.flush(java.time.Duration.ofSeconds(2))).isTrue();
+        assertThat(groups.gone(ana)).isTrue();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+        assertThat(world.bagOf(BO)).isZero();
+    }
+
+    @Test
+    void upgradingOldGroupsPreservesTheirContentsAndDoesNotGuessAnOrphansLeader() throws Exception {
+        var existing = individuals
+                .find(groupPet(GOLD))
+                .orElseThrow()
+                .heldBy("f0dea1d0-7c00-434a-b69b-ec2e159a5c1e", ANA.value());
+        assertThat(individuals.save(existing)).isTrue();
+        assertThat(individuals.delete(existing.id())).isTrue();
+        Path file = groupFile();
+        try (var fixture = getClass().getResourceAsStream("/groups-format-3.json")) {
+            Files.copy(fixture, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        var old = groupStore().load();
+        assertThat(old.groups()).extracting(Group::id).containsExactly("g1", "g2", "g3");
+        assertThat(old.groups().getFirst().hidden()).containsExactly(CY.value());
+        assertThat(old.relations()).extracting(relation -> relation.id()).containsExactly("g1|g3|8");
+        assertThat(old.waiting()).isEqualTo(Map.of(CY.value(), new Waiting(Set.of("g1|g3|8"), 700)));
+        assertThat(old.factions()).extracting(faction -> faction.id()).containsExactly("faction:p");
+        groupStore().save(old);
+        assertThat(groupStore().load()).isEqualTo(old);
+        restartServices(false);
+
+        assertThat(groups.gone(existing.group())).isTrue();
+        for (PlayerId player : List.of(ANA, BO, CY)) {
+            assertThat(gear.collect(player, existing.id()).join().isSuccess()).isFalse();
+            assertThat(world.bagOf(player)).isZero();
+        }
+        assertThat(gearOf(existing.id())).containsExactly(GOLD);
+        assertThat(Files.readString(file)).contains("\"saveVersion\": 4");
+        Save legacyReader = new TestSaves()
+                .file(
+                        file,
+                        SaveFormat.version(3)
+                                .upgrade(0, data -> data)
+                                .upgrade(1, data -> data)
+                                .upgrade(2, data -> data));
+        assertThat(legacyReader.read()).isEmpty();
+        assertThat(legacyReader.state()).isEqualTo(Save.State.NEWER);
+    }
+
+    @Test
+    void aSavedLeaderCannotCollectIfTheGroupIsNotCertainlyGone() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        Save file = saves.file(groupFile(), JsonGroupStore.FORMAT);
+        String intact = file.read().orElseThrow();
+        String damaged = intact.replace("\"groups\":[]", "\"groups\":[{\"id\":\"" + ana + "\"}]");
+        assertThat(damaged).isNotEqualTo(intact);
+        assertThat(file.write(damaged).isSuccess()).isTrue();
+        restartServices(false);
+
+        assertThat(groups.gone(ana)).isFalse();
         assertThat(gear.collect(ANA, rex).join().isSuccess()).isFalse();
         assertThat(gearOf(rex)).containsExactly(GOLD);
-        assertThat(Files.exists(folder.resolve(rex + ".json"))).isTrue();
+    }
+
+    @Test
+    void theSameLeaderCollectingTwiceAtOnceGetsOneCopy() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        world.held = new CompletableFuture<>();
+        world.stop = World.Stop.AFTER_READING_THE_HAND;
+        var first = gear.collect(ANA, rex);
+        assertThat(first.isDone()).isFalse();
+        var second = gear.collect(ANA, rex);
+        assertThat(second.isDone()).isTrue();
+        assertThat(second.join().error().code()).isEqualTo("Gear.NothingToCollect");
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+
+        world.stop = World.Stop.NOWHERE;
+        world.held.complete(null);
+        assertThat(first.join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+    }
+
+    @Test
+    void theLastLeaderCanTryAgainAfterMakingRoomInTheBag() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        world.room = 0;
+        Result<Integer> first = gear.collect(ANA, rex).join();
+        assertThat(first.isSuccess()).isTrue();
+        assertThat(first.value()).isZero();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(contracts.moves()).isEmpty();
+
+        world.room = 1;
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+    }
+
+    @Test
+    void anOpenCollectionStillBlocksDisbandEvenWhenTheCreatureWasReleased() {
+        UUID rex = releasedGroupPet(GOLD);
+        world.held = new CompletableFuture<>();
+        world.stop = World.Stop.AFTER_READING_THE_HAND;
+        var collection = gear.collect(ANA, rex);
+        assertThat(groups.disband(ANA, ana).isSuccess()).isFalse();
+        assertThat(groups.find(ana)).isPresent();
+        world.stop = World.Stop.NOWHERE;
+        world.held.complete(null);
+        assertThat(collection.join().isSuccess()).isTrue();
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+    }
+
+    @Test
+    void nobodyCanCollectFromAReleasedCreatureOfNobody() {
+        UUID rex = UUID.randomUUID();
+        assertThat(individuals.save(
+                        Individual.adopted(rex, null, "Wolf", null, null, "den").withGear(List.of(GOLD))))
+                .isTrue();
+        assertThat(individuals.delete(rex)).isTrue();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isFalse();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(bag()).isZero();
+    }
+
+    @Test
+    void anUnwrittenGroupEndNeverPaysOutEvenIfItsGroupWasNeverOnDisk() {
+        groupWritesFail = true;
+        ana = groups.create(ANA, "clan", "Unwritten Clan").value().id();
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isFalse();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+
+        groupWritesFail = false;
+        assertThat(groups.flush(java.time.Duration.ofSeconds(2))).isTrue();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(1);
+    }
+
+    @Test
+    void anOfficersCollectionIsRefusedIfDisbandWinsTheRaceToSave() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.promote(ANA, BO, true).isSuccess()).isTrue();
+        store.whileSaving = () -> {
+            store.whileSaving = () -> {};
+            assertThat(groups.disband(ANA, ana).isSuccess()).isTrue();
+        };
+
+        assertThat(gear.collect(BO, rex).join().isSuccess()).isFalse();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(world.bagOf(BO)).isZero();
+        assertThat(contracts.moves()).isEmpty();
+        assertThat(gear.collect(ANA, rex).join().isSuccess()).isTrue();
+    }
+
+    private UUID releasedGroupPet(Stored item) {
+        UUID creature = groupPet(item);
+        assertThat(individuals.delete(creature)).isTrue();
+        return creature;
     }
 
     @Test

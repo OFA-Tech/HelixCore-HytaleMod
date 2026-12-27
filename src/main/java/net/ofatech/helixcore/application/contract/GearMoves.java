@@ -114,7 +114,7 @@ public final class GearMoves {
             if (!individuals.ended(creature)) {
                 return CompletableFuture.completedFuture(Result.failure(notEnded()));
             }
-            Result<?> may = mayKeep(player, individual);
+            Result<?> may = mayCollect(player, individual);
             if (!may.isSuccess()) {
                 return CompletableFuture.completedFuture(Result.failure(may.error()));
             }
@@ -139,7 +139,7 @@ public final class GearMoves {
             if (current.isEmpty()) {
                 return Result.failure(unknownCreature());
             }
-            Result<?> may = mayKeep(player, current.get());
+            Result<?> may = mayCollect(player, current.get());
             if (!may.isSuccess()) {
                 return Result.failure(may.error());
             }
@@ -156,6 +156,15 @@ public final class GearMoves {
         }
         ItemMove move =
                 begun.value().moveOf(playerId).orElseThrow(() -> new IllegalStateException("begun move missing"));
+        // A group can end just before the open move reaches the contracts save.
+        Optional<Individual> current = individuals.find(creature);
+        if (current.isPresent() && current.get().group() != null) {
+            Result<?> may = mayCollect(player, current.get());
+            if (!may.isSuccess()) {
+                finishMove(move.number());
+                return CompletableFuture.completedFuture(Result.failure(may.error()));
+            }
+        }
         return transfers
                 .end(move, mover.give(player, move.item(), move.number()))
                 .thenComposeAsync(
@@ -324,6 +333,16 @@ public final class GearMoves {
 
     private void finishMove(long number) {
         contracts.update(saved -> Result.success(saved.finished(number, false)));
+    }
+
+    private Result<?> mayCollect(PlayerId player, Individual individual) {
+        if (individual.group() != null) {
+            Optional<UUID> leader = groups.savedLastLeader(individual.group());
+            if (leader.isPresent()) {
+                return leader.get().equals(player.value()) ? Result.success() : Result.failure(notYourCreature());
+            }
+        }
+        return mayKeep(player, individual);
     }
 
     private Result<?> mayKeep(PlayerId player, Individual individual) {
