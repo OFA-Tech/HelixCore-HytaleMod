@@ -79,6 +79,7 @@ class HubPagesTest {
                 tab("races", "Races"),
                 tab("quests", "Quests"),
                 tab("shop", "Shop"),
+                tab("constructs", "Constructs"),
                 tab("weapons", "Weapons"),
                 tab("training", "Training"),
                 tab("travel", "Travel"),
@@ -98,6 +99,7 @@ class HubPagesTest {
                         "helixcore:races",
                         "helixcore:quests",
                         "helixcore:shop",
+                        "helixcore:constructs",
                         "helixcore:weapons",
                         "helixcore:training",
                         "helixcore:travel",
@@ -115,6 +117,7 @@ class HubPagesTest {
                         "helixcore.hub.tab_races",
                         "helixcore.hub.tab_quests",
                         "helixcore.hub.tab_shop",
+                        "helixcore.hub.tab_constructs",
                         "helixcore.hub.tab_weapons",
                         "helixcore.hub.tab_training",
                         "helixcore.hub.tab_travel",
@@ -152,6 +155,7 @@ class HubPagesTest {
                 tab("races", "Races"),
                 HubTabs.quests(progress),
                 tab("shop", "Shop"),
+                tab("constructs", "Constructs"),
                 tab("weapons", "Weapons"),
                 tab("training", "Training"),
                 tab("travel", "Travel"),
@@ -323,12 +327,14 @@ class HubPagesTest {
                 tab,
                 tab,
                 tab,
+                tab,
                 player -> tab,
                 tab,
                 (what, who) -> {},
                 player -> true);
 
         for (String id : List.of(
+                "helixcore:constructs",
                 "helixcore:weapons",
                 "helixcore:spell",
                 "helixcore:travel",
@@ -383,6 +389,7 @@ class HubPagesTest {
         Tab tab = tab("x", "X");
         List<HubPage> pages = HubPages.all(
                 player -> tab,
+                tab,
                 tab,
                 tab,
                 tab,

@@ -29,6 +29,7 @@ public final class HubPages {
             Tab races,
             Tab quests,
             Tab shop,
+            Tab constructs,
             Tab weapons,
             Tab training,
             Tab travel,
@@ -61,6 +62,11 @@ public final class HubPages {
                                 player -> quests,
                                 open),
                         pressing("helixcore:shop", Text.key("helixcore.hub.tab_shop", "Shop"), player -> shop, open),
+                        pressing(
+                                "helixcore:constructs",
+                                Text.key("helixcore.hub.tab_constructs", "Constructs"),
+                                player -> constructs,
+                                open),
                         pressing(
                                 "helixcore:weapons",
                                 Text.key("helixcore.hub.tab_weapons", "Weapons"),

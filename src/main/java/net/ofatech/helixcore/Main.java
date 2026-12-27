@@ -3775,6 +3775,7 @@ public final class Main extends JavaPlugin {
                         HubTabs.races(genetics, genetics::races),
                         HubTabs.quests(progress, tracker),
                         HubTabs.shop(shop, energies),
+                        HubTabs.constructs(designs),
                         HubTabs.weapons(weapons, progress),
                         HubTabs.training(training),
                         HubTabs.travel(travel),
