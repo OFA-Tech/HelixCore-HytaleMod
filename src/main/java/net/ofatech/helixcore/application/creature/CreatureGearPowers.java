@@ -89,38 +89,20 @@ public final class CreatureGearPowers {
         }
     }
 
-    /** Turns creature gear powers off for every body that is out, or back on again. Bodies stay tracked. */
-    public void gearOn(boolean on) {
-        if (on) {
-            if (!gearEnabled.get()) {
-                return;
-            }
-            List<Map.Entry<UUID, UUID>> bodies;
+    /**
+     * The creature-gear setting changed: every body that is out gets what the setting says now. It is asked again
+     * for each body, so a change delivered late never undoes a newer one. Bodies stay tracked.
+     */
+    public void settingChanged() {
+        List<UUID> bodies;
+        synchronized (lock) {
+            bodies = new ArrayList<>(out.keySet());
+        }
+        for (UUID body : bodies) {
             synchronized (lock) {
-                bodies = new ArrayList<>(out.entrySet());
-            }
-            for (var entry : bodies) {
-                synchronized (lock) {
-                    if (!gearEnabled.get()) {
-                        continue; // switched off in the middle: no more powers
-                    }
-                    if (!entry.getValue().equals(out.get(entry.getKey()))) {
-                        continue; // the body left or was replaced in between
-                    }
-                    setPowers(entry.getKey(), contributions(gearOf.apply(entry.getValue())));
-                }
-            }
-        } else {
-            List<UUID> bodies;
-            synchronized (lock) {
-                bodies = new ArrayList<>(out.keySet());
-            }
-            for (UUID body : bodies) {
-                synchronized (lock) {
-                    if (!out.containsKey(body)) {
-                        continue; // already left
-                    }
-                    setPowers(body, List.of());
+                UUID creature = out.get(body);
+                if (creature != null) {
+                    setPowers(body, gearEnabled.get() ? contributions(gearOf.apply(creature)) : List.of());
                 }
             }
         }

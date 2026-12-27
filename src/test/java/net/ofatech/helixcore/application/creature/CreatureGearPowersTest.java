@@ -213,10 +213,21 @@ class CreatureGearPowersTest {
         gearPowers.bodyAppeared(body, rex(body, creature, HEALTH_RING));
         assertThat(lastGear(body)).containsExactly(new TraitBonus("helixcore:max-health", 10));
         gearOn = false;
-        gearPowers.gearOn(false);
+        gearPowers.settingChanged();
         assertThat(lastGear(body)).isEmpty();
         gearOn = true;
-        gearPowers.gearOn(true); // body did not leave, powers come back
+        gearPowers.settingChanged(); // body did not leave, powers come back
+        assertThat(lastGear(body)).containsExactly(new TraitBonus("helixcore:max-health", 10));
+    }
+
+    // Off then quickly on: the "off" notice may be handled after the setting is on again.
+    @Test
+    void aLateOffNoticeDoesNotTakeAwayWhatTheSettingAllowsAgain() {
+        UUID body = UUID.randomUUID();
+        UUID creature = UUID.randomUUID();
+        gearPowers.bodyAppeared(body, rex(body, creature, HEALTH_RING));
+        gearOn = true; // already back on when the older change is delivered
+        gearPowers.settingChanged();
         assertThat(lastGear(body)).containsExactly(new TraitBonus("helixcore:max-health", 10));
     }
 
@@ -237,10 +248,10 @@ class CreatureGearPowersTest {
         assertThat(lastGear(body)).containsExactly(new TraitBonus("helixcore:max-health", 10));
     }
 
-    // gearOn(true) reads the setting again inside the lock for each body:
-    // switching off between bodies leaves the second untouched.
+    // The setting is read again inside the lock for each body:
+    // switched off between bodies, the second gets nothing.
     @Test
-    void gearOnReadsTheSettingAgainForEachBody() {
+    void theSettingIsReadAgainForEachBody() {
         UUID bodyA = UUID.randomUUID();
         UUID bodyB = UUID.randomUUID();
         UUID creatureA = UUID.randomUUID();
@@ -251,13 +262,13 @@ class CreatureGearPowersTest {
                 powers,
                 (message, throwable) -> {},
                 gearByCreature::get,
-                () -> reads.getAndIncrement() < 4); // true for two appearances + start + body A, false for body B
+                () -> reads.getAndIncrement() < 3); // true for two appearances and one body, false for the other
         toggling.bodyAppeared(bodyA, rex(bodyA, creatureA, HEALTH_RING));
         toggling.bodyAppeared(bodyB, rex(bodyB, creatureB, HEALTH_RING));
         int before = set.size();
-        toggling.gearOn(true);
-        // the setting went off after the first body: the second got no new call, whichever it was
-        assertThat(set.size()).isEqualTo(before + 1);
+        toggling.settingChanged();
+        assertThat((List<?>) set.get(before)[2]).isNotEmpty();
+        assertThat((List<?>) set.get(before + 1)[2]).isEmpty();
     }
 
     @Test
@@ -268,7 +279,7 @@ class CreatureGearPowersTest {
         gearPowers.bodyAppeared(body, rex(body, creature, HEALTH_RING));
         assertThat(lastGear(body)).isEmpty();
         gearOn = true;
-        gearPowers.gearOn(true);
+        gearPowers.settingChanged();
         assertThat(lastGear(body)).containsExactly(new TraitBonus("helixcore:max-health", 10));
     }
 
@@ -335,7 +346,7 @@ class CreatureGearPowersTest {
     }
 
     @Test
-    void gearOnKeepsGoingWhenOneBodyFails() {
+    void aSettingChangeKeepsGoingWhenOneBodyFails() {
         UUID bodyA = UUID.randomUUID();
         UUID bodyB = UUID.randomUUID();
         UUID creatureA = UUID.randomUUID();
@@ -361,7 +372,7 @@ class CreatureGearPowersTest {
         gearByCreature.put(creatureB, List.of(HEALTH_RING));
         failingPowers.bodyAppeared(bodyA, rex(bodyA, creatureA, HEALTH_RING));
         failingPowers.bodyAppeared(bodyB, rex(bodyB, creatureB, HEALTH_RING));
-        failingPowers.gearOn(true);
+        failingPowers.settingChanged();
         assertThat(errors).hasSize(1);
         assertThat(lastGear(bodyB)).containsExactly(new TraitBonus("helixcore:max-health", 10));
     }

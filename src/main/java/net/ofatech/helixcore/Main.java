@@ -2647,7 +2647,7 @@ public final class Main extends JavaPlugin {
                 contractSettings::gear);
         summons.gearPowers(gearPowers);
         actors.onRecordBody(gearPowers::bodyAppeared, gearPowers::bodyLeft);
-        contractSettings.onGearChanged(on -> gearPowers.gearOn(on));
+        contractSettings.onGearChanged(on -> gearPowers.settingChanged());
         new GearMoves(
                 contracts,
                 transfers,
