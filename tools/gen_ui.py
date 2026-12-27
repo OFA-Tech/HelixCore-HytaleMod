@@ -97,7 +97,8 @@ $C.@PageOverlay {
       LayoutMode: Top;
 
       Group #Tabs {
-        LayoutMode: Top;
+        LayoutMode: TopScrolling;
+        ScrollbarStyle: $C.@DefaultScrollbarStyle;
         FlexWeight: 1;
       }
 
@@ -882,7 +883,7 @@ $C.@PageOverlay {
     Background: $K.@Cover;
     Padding: (Full: 42);
 
-    Label {
+    Label #Heading {
       Text: "Choose your race";
       Anchor: (Height: 44, Bottom: 8);
       Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
@@ -915,12 +916,19 @@ LAYOUTS["RaceRow.ui"] = """$K = "Kit.ui";
 
 // One race, or one choice a race leaves open.
 Group {
-  LayoutMode: Top;
+  LayoutMode: Left;
   Anchor: (Height: 48);
+
+  // Shown only for a choice that gives a colour.
+  Group #Swatch {
+    Visible: false;
+    Anchor: (Width: 42, Height: 42, Right: 8);
+  }
 
   TextButton #Button {
     Text: "";
     Style: $K.@ButtonStyle;
+    FlexWeight: 1;
     Anchor: (Height: 42);
   }
 }
@@ -1259,13 +1267,16 @@ def kit_ui(colours):
 def main():
     source = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SOURCE
     # The icons an ability can name: 16 texels for the HUD, 32 for the wheel. They belong to no look.
+    # Only the ones already here are redrawn, as the source mod adds its own; to add one, create its file first.
     for size in ("16", "32"):
         icons = OUT / "Icons" / size
         icons.mkdir(parents=True, exist_ok=True)
         for png in sorted((source.parent / "icons" / size).glob("*.png")):
+            out = icons / f"{png.stem}@2x.png"
+            if not out.exists():
+                continue
             image = Image.open(png).convert("RGBA")
-            image.resize((image.width * TEXEL * 2, image.height * TEXEL * 2), Image.NEAREST).save(
-                icons / f"{png.stem}@2x.png")
+            image.resize((image.width * TEXEL * 2, image.height * TEXEL * 2), Image.NEAREST).save(out)
     for folder, kit, dark, light, accents, muteds in KITS:
         out = OUT / folder
         out.mkdir(parents=True, exist_ok=True)
