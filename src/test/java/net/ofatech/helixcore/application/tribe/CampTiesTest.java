@@ -270,6 +270,32 @@ class CampTiesTest {
     }
 
     @Test
+    void theTimeToTheFightIsRoundedUpToWholeMinutesThenSplit() {
+        long[][] cases = {{1, 0, 1}, {3599, 1, 0}, {3600, 1, 0}, {3601, 1, 1}, {7199, 2, 0}};
+        for (long[] one : cases) {
+            assertThat(CampTies.timeToFight(one[0]).params())
+                    .as("%d seconds", one[0])
+                    .containsEntry("hours", "" + one[1])
+                    .containsEntry("minutes", "" + one[2]);
+        }
+    }
+
+    @Test
+    void aNeighbourWhoseStandingIsNotKnownIsLeftOutBeforeTheLimit() {
+        Camp camp = befriended();
+        String dees = stranger();
+        Camp hidden = camp(50, 0, "default", Camp.State.RUNNING);
+        files.put(hidden.id(), hidden.tied(new Camp.Tie(dees, DEE.value(), 0)));
+        List<UUID> others = java.util.stream.IntStream.of(100, 150, 200, 250)
+                .mapToObj(at -> camp(at, 0, "default", Camp.State.RUNNING).id())
+                .toList();
+
+        groupSave.heldBack.add(dees);
+
+        assertThat(near(ANA, camp)).containsExactlyElementsOf(others);
+    }
+
+    @Test
     void aRunningWarIsSaidAndMarksTheNeighbour() {
         warring(0);
         Camp camp = befriended();

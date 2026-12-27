@@ -244,18 +244,19 @@ public final class CampTies {
                 .flatMap(mine -> groups.standing(friend.id(), mine.id()))
                 .flatMap(standing -> switch (standing.kind()) {
                     case WAR -> Optional.of(Text.key("helixcore.tribe.stance_war", "At war with your group."));
-                    case WAR_SOON ->
-                        Optional.of(Text.key(
-                                        "helixcore.tribe.stance_war_soon",
-                                        "War with your group: fighting starts in {hours} h {minutes} min.")
-                                .with(
-                                        "hours",
-                                        standing.secondsToFight() / 3600,
-                                        "minutes",
-                                        (standing.secondsToFight() + 59) / 60 % 60));
+                    case WAR_SOON -> Optional.of(timeToFight(standing.secondsToFight()));
                     case ALLY -> Optional.of(Text.key("helixcore.tribe.stance_ally", "Allied with your group."));
                     case NEUTRAL -> Optional.empty();
                 });
+    }
+
+    // Rounded up to whole minutes once, so the hours and minutes agree.
+    static Text timeToFight(long seconds) {
+        long minutes = (seconds + 59) / 60;
+        return Text.key(
+                        "helixcore.tribe.stance_war_soon",
+                        "War with your group: fighting starts in {hours} h {minutes} min.")
+                .with("hours", minutes / 60, "minutes", minutes % 60);
     }
 
     /** The nearest camps around this one, for the members of the group it befriended only. */
@@ -271,13 +272,14 @@ public final class CampTies {
                 .filter(other -> distance(camp, other) <= NEAR)
                 .sorted(Comparator.<Camp>comparingDouble(other -> distance(camp, other))
                         .thenComparing(Camp::id))
+                // A camp whose standing with us cannot be read is left out, not called neutral.
+                .map(other -> holder(other)
+                        .map(theirs ->
+                                groups.standing(friend.get().id(), theirs.id()).map(Standing::kind))
+                        .orElse(Optional.of(Standing.Kind.NEUTRAL))
+                        .map(kind -> new TribesApi.Neighbour(other, kind)))
+                .flatMap(Optional::stream)
                 .limit(SHOWN)
-                .map(other -> new TribesApi.Neighbour(
-                        other,
-                        holder(other)
-                                .flatMap(theirs -> groups.standing(friend.get().id(), theirs.id()))
-                                .map(Standing::kind)
-                                .orElse(Standing.Kind.NEUTRAL)))
                 .toList();
     }
 
