@@ -142,7 +142,7 @@ final class ApiExamples {
         // end
     }
 
-    static void individuals(HelixCoreApi api, UUID entity) {
+    static void individuals(HelixCoreApi api, PlayerId player, UUID entity) {
         // example: individuals
         // The player or the group that answers for a creature, such as the one that killed somebody.
         var who = api.individuals().answererOf(entity);
