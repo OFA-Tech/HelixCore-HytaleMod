@@ -22,6 +22,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
@@ -54,7 +55,7 @@ public final class JsonIndividualStore implements IndividualStore {
     private final Map<UUID, Kept> kept = new HashMap<>();
     private Predicate<UUID> gearOnItsWay = id -> false;
 
-    private record Kept(List<Stored> gear, Set<Long> moves) {}
+    private record Kept(String group, List<Stored> gear, Set<Long> moves) {}
 
     // Read without the lock, which is held while a file is written.
     private volatile Map<UUID, Owner> damaged = Map.of();
@@ -65,6 +66,7 @@ public final class JsonIndividualStore implements IndividualStore {
 
     private final Listing listing;
     private boolean whole = true;
+    private boolean loaded;
 
     public JsonIndividualStore(Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors) {
         this(files, folder, errors, Files::list);
@@ -89,6 +91,7 @@ public final class JsonIndividualStore implements IndividualStore {
         ended.clear();
         kept.clear();
         whole = true;
+        loaded = true;
         List<Individual> read = new ArrayList<>();
         if (!Files.isDirectory(folder)) {
             return read;
@@ -183,7 +186,7 @@ public final class JsonIndividualStore implements IndividualStore {
                 if (saved.has("gearMoves")) {
                     saved.getAsJsonArray("gearMoves").forEach(number -> moves.add(number.getAsLong()));
                 }
-                kept.put(id, new Kept(found.gear(), moves));
+                kept.put(id, new Kept(found.group(), found.gear(), moves));
                 return found;
             });
         } catch (RuntimeException e) {
@@ -200,6 +203,17 @@ public final class JsonIndividualStore implements IndividualStore {
     @Override
     public synchronized boolean ended(UUID id) {
         return ended.contains(id);
+    }
+
+    @Override
+    public synchronized Optional<Set<String>> groupsWithGear() {
+        if (!loaded || !whole || !broken.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(kept.values().stream()
+                .filter(one -> one.group() != null && !one.gear().isEmpty())
+                .map(Kept::group)
+                .collect(Collectors.toSet()));
     }
 
     // Level and memory are written as on a body, by the same code.
@@ -327,7 +341,7 @@ public final class JsonIndividualStore implements IndividualStore {
         if (!SavedJson.write(save(id), text(individual, over, moves), "a creature", file(id), errors)) {
             return false;
         }
-        kept.put(id, new Kept(individual.gear(), Set.copyOf(moves)));
+        kept.put(id, new Kept(individual.group(), individual.gear(), Set.copyOf(moves)));
         return true;
     }
 

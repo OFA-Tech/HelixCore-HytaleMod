@@ -702,6 +702,7 @@ public final class ContractService implements ContractsApi {
         Set<String> ended = groups.ended();
         if (judge(known())) {
             groups.forgetOwners(ended);
+            groups.cleanUpEndedLeaders();
         }
     }
 
@@ -942,6 +943,11 @@ public final class ContractService implements ContractsApi {
     @Override
     public int damaged() {
         return store.damaged();
+    }
+
+    /** Whether nothing saved was left out: false for a protected, damaged or newer file, or a damaged entry. */
+    public boolean readInFull() {
+        return !store.unread() && store.damaged() == 0;
     }
 
     Result<Group> mayHandle(PlayerId player, String groupId) {

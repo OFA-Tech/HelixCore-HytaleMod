@@ -3,6 +3,7 @@ package net.ofatech.helixcore.domain.ports;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -15,6 +16,14 @@ public interface IndividualStore {
      * @return every readable creature record that has not ended
      */
     List<Individual> load();
+
+    /**
+     * @return the groups named by a record that holds gear, ended ones too, without reading anything again; empty
+     *     when that cannot be told because a record was not read
+     */
+    default Optional<Set<String>> groupsWithGear() {
+        return Optional.empty();
+    }
 
     /** The record with this id, whether it has ended or not; empty when it cannot be read. */
     default Optional<Individual> find(UUID id) {

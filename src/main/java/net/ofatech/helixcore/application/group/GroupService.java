@@ -23,6 +23,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -50,6 +51,7 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
 import net.ofatech.helixcore.domain.model.progress.Leveling.Attribute.Scaling;
 import net.ofatech.helixcore.domain.ports.GroupStore;
+import net.ofatech.helixcore.domain.ports.IndividualStore;
 import net.ofatech.helixcore.domain.ports.Nearby;
 
 public final class GroupService implements GroupsApi {
@@ -126,6 +128,8 @@ public final class GroupService implements GroupsApi {
     private final Map<String, UUID> lastOwners = new HashMap<>();
     private final Map<String, UUID> endedLeaders = new HashMap<>();
     private volatile Map<String, UUID> savedEndedLeaders;
+    private IndividualStore individuals;
+    private volatile Supplier<Boolean> contractsReadable = () -> true;
     private UnaryOperator<String> sideRule = this::factionSide;
     private BiFunction<String, String, Optional<Error>> warBar = (groupId, otherGroupId) -> Optional.empty();
     private Function<List<Set<String>>, Optional<Error>> joinBar = together -> Optional.empty();
@@ -750,6 +754,16 @@ public final class GroupService implements GroupsApi {
     /** Lets gear moves on this group's creatures block the end of the group; read without the SummonService lock. */
     public void openGearMove(Predicate<String> check) {
         openGearMove = Guard.notNull(check, "check");
+    }
+
+    /** Lets the clean-up read creature records, including released ones whose gear still waits. */
+    public void creatureRecords(IndividualStore store) {
+        individuals = Guard.notNull(store, "store");
+    }
+
+    /** Says whether the contracts could be read in full, so the clean-up may drop entries. */
+    public void contractsReadable(Supplier<Boolean> readable) {
+        contractsReadable = Guard.notNull(readable, "readable");
     }
 
     private boolean groupHasOpenGearMove(String groupId) {
@@ -1498,6 +1512,34 @@ public final class GroupService implements GroupsApi {
     /** Called by the contracts once theirs are up to date. */
     public synchronized void forgetOwners(Set<String> groupIds) {
         groupIds.forEach(lastOwners::remove);
+    }
+
+    /**
+     * Forgets the leader of each ended group that nothing waits on any more: no creature record of it holds gear and
+     * no gear move for it is open. Nothing is forgotten when the records or the contracts were not read in full.
+     */
+    public void cleanUpEndedLeaders() {
+        // Groups and open moves first: a group that ends, or a move that finishes, meanwhile is not misjudged.
+        Set<String> ended;
+        synchronized (this) {
+            ended = endedLeaders.keySet().stream()
+                    .filter(groupId -> !groupHasOpenGearMove(groupId))
+                    .collect(Collectors.toSet());
+        }
+        if (ended.isEmpty() || individuals == null || !contractsReadable.get()) {
+            return;
+        }
+        // Asked without the group lock: the store has its own.
+        Optional<Set<String>> waiting = individuals.groupsWithGear();
+        if (waiting.isEmpty()) {
+            return;
+        }
+        ended.removeAll(waiting.get());
+        synchronized (this) {
+            if (endedLeaders.keySet().removeAll(ended)) {
+                save();
+            }
+        }
     }
 
     @Override

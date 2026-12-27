@@ -2504,6 +2504,9 @@ public final class Main extends JavaPlugin {
                         .map(Individual::group)
                         .filter(groupId::equals)
                         .isPresent()));
+        groups.creatureRecords(creatureRecords);
+        groups.contractsReadable(contracts::readInFull);
+        groups.cleanUpEndedLeaders();
         ContractWords contractWords = new ContractWords(contracts, groups);
         diplomacy.warCost(contractWords::brokenByWar);
         diplomacy.stakes(
