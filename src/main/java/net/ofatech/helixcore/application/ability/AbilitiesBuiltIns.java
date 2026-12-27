@@ -2,6 +2,7 @@ package net.ofatech.helixcore.application.ability;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.ActionsApi;
@@ -19,6 +20,21 @@ import net.ofatech.helixcore.domain.ports.PlayerFacts;
  */
 public final class AbilitiesBuiltIns {
 
+    // Named as an admin types them to switch one off.
+    private enum Group {
+        Movement,
+        Combat,
+        Senses,
+        Healing
+    }
+
+    /** The built-in powers' groups by the name an admin switches them off with, and what a player reads. */
+    public static final Map<String, Text> GROUP_NAMES = Map.of(
+            Group.Movement.name(), Text.key("helixcore.ability_group.movement", "Movement"),
+            Group.Combat.name(), Text.key("helixcore.ability_group.combat", "Combat"),
+            Group.Senses.name(), Text.key("helixcore.ability_group.senses", "Senses"),
+            Group.Healing.name(), Text.key("helixcore.ability_group.healing", "Healing"));
+
     private AbilitiesBuiltIns() {}
 
     public static void register(AbilityService abilities, ActionsApi actions, PlayerFacts facts) {
@@ -27,6 +43,7 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:second-wind", Activation.PRESS)
+                                .group(Group.Healing.name())
                                 .name(Text.key("helixcore.ability.second_wind.name", "Second Wind"))
                                 .description(Text.key(
                                         "helixcore.ability.second_wind.description",
@@ -38,6 +55,7 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:leap", Activation.PRESS)
+                                .group(Group.Movement.name())
                                 .name(Text.key("helixcore.ability.leap.name", "Leap"))
                                 .description(Text.key(
                                         "helixcore.ability.leap.description", "Launch yourself forward and up."))
@@ -49,6 +67,7 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:shove", Activation.PRESS)
+                                .group(Group.Combat.name())
                                 .name(Text.key("helixcore.ability.shove.name", "Shove"))
                                 .description(Text.key(
                                         "helixcore.ability.shove.description", "Push away what is in front of you."))
@@ -57,6 +76,7 @@ public final class AbilitiesBuiltIns {
         Ability nightEyes = new ScriptedAbility(
                 actions,
                 new ScriptedAbility.Spec("helixcore:night-eyes", Activation.PRESS)
+                        .group(Group.Senses.name())
                         .name(Text.key("helixcore.ability.night_eyes.name", "Night Eyes"))
                         .description(Text.key("helixcore.ability.night_eyes.description", "See in the dark at night."))
                         .onUse(List.of(new Action.Bonus("helixcore:dark-vision", 1, Duration.ofSeconds(600)))));
@@ -65,6 +85,7 @@ public final class AbilitiesBuiltIns {
                 new ScriptedAbility(
                         actions,
                         new ScriptedAbility.Spec("helixcore:sense-life", Activation.PRESS)
+                                .group(Group.Senses.name())
                                 .name(Text.key("helixcore.ability.sense_life.name", "Sense Life"))
                                 .description(Text.key(
                                         "helixcore.ability.sense_life.description",

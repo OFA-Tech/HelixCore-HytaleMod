@@ -13,6 +13,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.AbilitiesApi;
 import net.ofatech.helixcore.application.Refusals;
+import net.ofatech.helixcore.application.ability.AbilitiesBuiltIns;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.AbilityInstance;
 import net.ofatech.helixcore.domain.model.ability.AbilityUse;
@@ -277,7 +278,9 @@ public final class WheelSession {
                         1,
                         index,
                         names.size(),
-                        name.isEmpty() ? Refusals.said(player, Text.key("helixcore.wheel.general", "General")) : name,
+                        name.isEmpty()
+                                ? Refusals.said(player, Text.key("helixcore.wheel.general", "General"))
+                                : groupName(category, name),
                         "grp:" + name,
                         "",
                         name.equals(group),
@@ -378,7 +381,9 @@ public final class WheelSession {
                                                 .with("time", badge));
         return new Detail(
                 Refusals.said(player, ability.nameText()),
-                ability.group().isEmpty() ? ability.category() : ability.category() + " - " + ability.group(),
+                ability.group().isEmpty()
+                        ? ability.category()
+                        : ability.category() + " - " + groupName(ability.category(), ability.group()),
                 ability.activation() == Activation.TOGGLE
                         ? Refusals.said(
                                 player, Text.key("helixcore.wheel.how_toggle", "Toggle: stays on until used again"))
@@ -439,5 +444,11 @@ public final class WheelSession {
         // The two inner rings open on hover; a power shows itself in the side panel.
         String hover = ring >= 2 ? "see:" + action.substring(action.indexOf(':') + 1) : action;
         return new Cell(label, action, assign, x, y, WIDTH[ring], HEIGHT[ring], chosen, ring, hover, icon, badge);
+    }
+
+    // Only the built-in groups have words of their own; a mod's or pack's group is shown as it wrote it.
+    private String groupName(String category, String group) {
+        Text own = category.equalsIgnoreCase("helixcore") ? AbilitiesBuiltIns.GROUP_NAMES.get(group) : null;
+        return own == null ? group : Refusals.said(player, own);
     }
 }

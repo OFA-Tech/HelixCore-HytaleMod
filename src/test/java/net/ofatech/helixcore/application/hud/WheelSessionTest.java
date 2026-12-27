@@ -119,6 +119,23 @@ class WheelSessionTest {
     }
 
     @Test
+    void theBuiltInGroupsAreInThePlayersWordsAndAModsOwnAreNot() {
+        add("helixcore:leap", Activation.PRESS, "Movement", 0);
+        add("helixcore:shove", Activation.PRESS, "Combat", 0);
+        add("magic:dash", Activation.PRESS, "Movement", 0);
+        net.ofatech.helixcore.application.Refusals.words((player, text) -> "pt " + text.fallbackText());
+        try {
+            wheel.act("cat:Helixcore");
+            assertThat(labels(wheel.view())).contains("pt Movement", "pt Combat");
+            assertThat(wheel.act("see:helixcore:leap").detail().kind()).isEqualTo("Helixcore - pt Movement");
+            wheel.act("cat:Magic");
+            assertThat(labels(wheel.view())).contains("Movement").doesNotContain("pt Movement");
+        } finally {
+            net.ofatech.helixcore.application.Refusals.words((player, text) -> text.fallbackText());
+        }
+    }
+
+    @Test
     void theCentreRepeatsTheLastPowerUsedWhereverItIs() {
         assertThat(wheel.view().cells()).as("nothing used yet").noneMatch(cell -> cell.ring() == 3);
 

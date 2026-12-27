@@ -38,6 +38,23 @@ class AbilitiesBuiltInsTest {
     }
 
     @Test
+    void everyBuiltInIsInAGroupThatHasItsOwnWords() {
+        AbilityService abilities = service();
+        AbilitiesBuiltIns.register(abilities, nullActions(), facts());
+
+        assertThat(abilities.registered())
+                .extracting(ability -> ability.id() + " " + ability.group())
+                .containsExactly(
+                        "helixcore:leap Movement",
+                        "helixcore:night-eyes Senses",
+                        "helixcore:second-wind Healing",
+                        "helixcore:sense-life Senses",
+                        "helixcore:shove Combat");
+        assertThat(AbilitiesBuiltIns.GROUP_NAMES.keySet())
+                .containsExactlyInAnyOrder("Movement", "Senses", "Healing", "Combat");
+    }
+
+    @Test
     void secondWindHealsWithALongCooldown() {
         ScriptedAbility secondWind = serviceFind("helixcore:second-wind");
         assertThat(secondWind.cooldown(null)).isEqualTo(Duration.ofSeconds(300));
