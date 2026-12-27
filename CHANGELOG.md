@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An All rivals page in ControlCore's Mod Hub for admins who may end rivals.
 - The Character page in ControlCore's Mod Hub opens the skill wheel and the accessories.
 - A Rivals page in ControlCore's Mod Hub, shown while rivals are on.
 - A Constructs page in ControlCore's Mod Hub, with its buttons.

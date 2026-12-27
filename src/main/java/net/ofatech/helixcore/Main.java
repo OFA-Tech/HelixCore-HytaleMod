@@ -3766,6 +3766,8 @@ public final class Main extends JavaPlugin {
                 aging,
                 viewer -> net.ofatech.helixcore.application.genetics.LineageText.of(
                         viewer, viewer, genetics, playerNames, 8));
+        java.util.function.Predicate<PlayerId> mayEnd =
+                admin -> controlCore.permissions().has(admin, RIVALS);
         HubPages.all(
                         infoTabs::of,
                         character,
@@ -3784,6 +3786,8 @@ public final class Main extends JavaPlugin {
                         HubTabs.forms(forms, abilities, clock),
                         HubTabs.rivals(rivals),
                         player -> rivalsOn.getAsBoolean(),
+                        HubTabs.rivalAdmin(rivals, rivalCommands, mayEnd),
+                        mayEnd,
                         openPage,
                         data::keeps)
                 .forEach(page -> hubPages.add(controlCore.hub().pages().register("helixcore", 0, page)));
@@ -3837,8 +3841,6 @@ public final class Main extends JavaPlugin {
                     if (rivalsOn.getAsBoolean()) {
                         tabs.add(HubTabs.rivals(rivals));
                     }
-                    java.util.function.Predicate<PlayerId> mayEnd =
-                            admin -> controlCore.permissions().has(admin, RIVALS);
                     if (mayEnd.test(player)) {
                         tabs.add(HubTabs.rivalAdmin(rivals, rivalCommands, mayEnd));
                     }

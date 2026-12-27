@@ -88,6 +88,8 @@ class HubPagesTest {
                 tab("forms", "Forms"),
                 tab("rivals", "Rivals"),
                 player -> true,
+                tab("rival-admin", "All rivals"),
+                player -> true,
                 (what, who) -> {},
                 player -> true);
 
@@ -109,7 +111,8 @@ class HubPagesTest {
                         "helixcore:spell",
                         "helixcore:forms",
                         "helixcore:info",
-                        "helixcore:rivals");
+                        "helixcore:rivals",
+                        "helixcore:rival-admin");
         assertThat(pages)
                 .extracting(page -> page.name().key().orElse(""))
                 .containsExactly(
@@ -128,7 +131,8 @@ class HubPagesTest {
                         "helixcore.hub.tab_spell",
                         "helixcore.hub.tab_forms",
                         "helixcore.hub.tab_info",
-                        "helixcore.hub.tab_rivals");
+                        "helixcore.hub.tab_rivals",
+                        "helixcore.hub.tab_all_rivals");
         assertThat(pages).allMatch(page -> page.visibleTo().test(ANA));
     }
 
@@ -171,6 +175,8 @@ class HubPagesTest {
                         null,
                         Clock.systemUTC()),
                 tab("rivals", "Rivals"),
+                player -> true,
+                tab("rival-admin", "All rivals"),
                 player -> true,
                 (what, who) -> {},
                 player -> true);
@@ -353,10 +359,13 @@ class HubPagesTest {
                 tab,
                 tab,
                 player -> true,
+                tab,
+                player -> true,
                 (what, who) -> {},
                 player -> true);
 
         for (String id : List.of(
+                "helixcore:rival-admin",
                 "helixcore:rivals",
                 "helixcore:constructs",
                 "helixcore:weapons",
@@ -424,6 +433,8 @@ class HubPagesTest {
                     tab,
                     tab,
                     player -> on,
+                    tab,
+                    player -> true,
                     (what, who) -> {},
                     player -> true);
 
@@ -456,6 +467,8 @@ class HubPagesTest {
                         tab,
                         tab,
                         player -> true,
+                        tab,
+                        player -> true,
                         (what, who) -> opened.add(what),
                         player -> true)
                 .stream()
@@ -470,6 +483,42 @@ class HubPagesTest {
         buttons.forEach(button -> character.onClick().apply(HubClick.of(ANA, "helixcore:character", button.id())));
 
         assertThat(opened).containsExactly("wheel", "accessories");
+    }
+
+    @Test
+    void theRivalAdminPageIsOnlyForWhoMayEndRivals() {
+        Tab tab = tab("x", "X");
+        List<HubPage> pages = HubPages.all(
+                player -> tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                player -> tab,
+                tab,
+                tab,
+                player -> true,
+                tab,
+                ANA::equals,
+                (what, who) -> {},
+                player -> true);
+
+        HubPage admin = pages.stream()
+                .filter(page -> page.id().equals("helixcore:rival-admin"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(admin.visibleTo().test(ANA)).isTrue();
+        assertThat(admin.visibleTo().test(new PlayerId(java.util.UUID.randomUUID())))
+                .isFalse();
     }
 
     @Test
@@ -501,6 +550,8 @@ class HubPagesTest {
                 tab,
                 player -> tab,
                 tab,
+                tab,
+                player -> true,
                 tab,
                 player -> true,
                 (what, who) -> {},

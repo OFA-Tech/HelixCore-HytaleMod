@@ -39,6 +39,8 @@ public final class HubPages {
             Tab forms,
             Tab rivals,
             Predicate<PlayerId> rivalsOn,
+            Tab rivalAdmin,
+            Predicate<PlayerId> mayEnd,
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
         return List.of(
@@ -97,7 +99,13 @@ public final class HubPages {
                                         Text.key("helixcore.hub.tab_rivals", "Rivals"),
                                         player -> rivals,
                                         open)
-                                .onlyFor(rivalsOn))
+                                .onlyFor(rivalsOn),
+                        pressing(
+                                        "helixcore:rival-admin",
+                                        Text.key("helixcore.hub.tab_all_rivals", "All rivals"),
+                                        player -> rivalAdmin,
+                                        open)
+                                .onlyFor(mayEnd))
                 .stream()
                 .map(page -> warned(page, keeps))
                 .toList();
