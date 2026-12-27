@@ -345,6 +345,18 @@ class CampDriverTest {
     }
 
     @Test
+    void whoHasHurtAMemberLatelyIsListedAndThenForgotten() {
+        guarded(Camp.State.RUNNING);
+        Camp camp = files.values().iterator().next();
+        driver.struck(WOLF, SECOND, false);
+        assertThat(driver.attackers(camp)).containsExactly(WOLF);
+        for (int i = 0; i < 4; i++) {
+            tick();
+        }
+        assertThat(driver.attackers(camp)).isEmpty();
+    }
+
+    @Test
     void aCreatureThatHasNotAttackedLatelyGivesNoMerit() {
         guarded(Camp.State.RUNNING);
         double chief = merit(CHIEF);
