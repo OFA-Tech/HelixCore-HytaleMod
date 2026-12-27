@@ -416,7 +416,7 @@ public final class CampCommands {
                         "n", camp.members().size());
     }
 
-    private static String name(String kind) {
+    static String name(String kind) {
         String id = kind.substring(kind.lastIndexOf(':') + 1);
         return Character.toUpperCase(id.charAt(0)) + id.substring(1);
     }

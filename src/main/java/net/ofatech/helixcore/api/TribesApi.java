@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.group.Standing;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampChange;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -161,6 +162,18 @@ public interface TribesApi {
 
     /** The camps a group has befriended; none once the group is gone. */
     List<Camp> of(String group);
+
+    /**
+     * @param camp a camp near another
+     * @param standing how its group stands to the other camp's group; neutral for a camp with none
+     */
+    record Neighbour(Camp camp, Standing.Kind standing) {}
+
+    /**
+     * What a camp's card tells a member of the group that befriended it: the nearest 4 camps of its world within 400
+     * blocks. Empty for anyone else, and while the groups cannot be read.
+     */
+    List<Neighbour> neighbours(PlayerId player, UUID camp);
 
     /** Told after the change is saved, on a thread of its own. */
     Subscription onChange(Consumer<CampChange> listener);

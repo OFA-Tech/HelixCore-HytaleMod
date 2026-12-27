@@ -46,6 +46,7 @@ import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.HarmRule;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.group.SavedGroups;
+import net.ofatech.helixcore.domain.model.group.Standing;
 import net.ofatech.helixcore.domain.model.group.Waiting;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -1421,6 +1422,22 @@ public final class GroupService implements GroupsApi {
                 && !store.warsUnread()
                 && !store.heldBack(groupId)
                 && harm(group, List.of(group), target) == HarmRule.WAR;
+    }
+
+    /** Empty when the saves cannot say. An {@code otherId} of no group stands neutral. */
+    public synchronized Optional<Standing> standing(String groupId, String otherId) {
+        Group one = groups.get(groupId);
+        if (one == null || store.warsUnread() || store.heldBack(groupId) || store.heldBack(otherId)) {
+            return Optional.empty();
+        }
+        Group other = groups.get(otherId);
+        Optional<Relation> sides = other == null ? Optional.empty() : between(groupId, otherId);
+        if (sides.isPresent() && sides.get().kind() == Relation.Kind.WAR) {
+            long wait = Math.max(0, sides.get().fightsFrom() - now());
+            return Optional.of(new Standing(wait > 0 ? Standing.Kind.WAR_SOON : Standing.Kind.WAR, wait));
+        }
+        boolean allies = other != null && (one == other || spares(harm(one, other, false)));
+        return Optional.of(new Standing(allies ? Standing.Kind.ALLY : Standing.Kind.NEUTRAL, 0));
     }
 
     /** {@link #protectedFromGroup} between two groups' creatures, neither of them a player. */

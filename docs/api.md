@@ -640,7 +640,10 @@ api.tribes().camps().forEach(camp -> {
     }
     api.tribes().untie(camp.id());
 });
-api.tribes().of("my-group").forEach(ours -> System.out.println(ours.tie()));
+api.tribes().of("my-group").forEach(ours -> {
+    System.out.println(ours.tie());
+    api.tribes().neighbours(player, ours.id()).forEach(near -> System.out.println(near.standing()));
+});
 api.tribes().rule(new CampRule() {
     @Override
     public boolean mayFell(Camp camp, BlockSpot base) {
@@ -650,6 +653,8 @@ api.tribes().rule(new CampRule() {
 ```
 
 `befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
+
+`neighbours(player, camp)` gives what the camp's card tells a member of the tied group: the nearest 4 camps of the same world within 400 blocks, each with `WAR`, `WAR_SOON`, `ALLY` or `NEUTRAL`. It is empty for anyone else and while the groups cannot be read.
 
 A `CampRule` has a say before a founding, a felling, a hut layer and a tie. `mayTie` is asked before the berries are taken and again as the tie is saved, on the caller's thread; one that throws refuses. A founding a rule says no to is refused for good: that land never gets a camp. A rule that throws does not allow the step either, but the land keeps waiting and is asked about again later. `mayFell` and `mayBuild` are asked again on the camp's later turns, so a no there only holds the camp back while you keep saying it.
 

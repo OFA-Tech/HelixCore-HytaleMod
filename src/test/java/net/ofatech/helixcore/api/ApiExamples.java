@@ -251,7 +251,10 @@ final class ApiExamples {
             }
             api.tribes().untie(camp.id());
         });
-        api.tribes().of("my-group").forEach(ours -> System.out.println(ours.tie()));
+        api.tribes().of("my-group").forEach(ours -> {
+            System.out.println(ours.tie());
+            api.tribes().neighbours(player, ours.id()).forEach(near -> System.out.println(near.standing()));
+        });
         api.tribes().rule(new CampRule() {
             @Override
             public boolean mayFell(Camp camp, BlockSpot base) {

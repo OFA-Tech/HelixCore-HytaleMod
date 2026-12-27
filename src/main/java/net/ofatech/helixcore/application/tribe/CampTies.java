@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.tribe;
 
 import java.time.InstantSource;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,11 +11,14 @@ import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.api.TribesApi;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Standing;
 import net.ofatech.helixcore.domain.model.tribe.Bush;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
@@ -27,6 +31,9 @@ public final class CampTies {
 
     /** How many berries a tie costs; they go into the camp's store. */
     static final int PRICE = 20;
+
+    private static final int NEAR = 400;
+    private static final int SHOWN = 4;
 
     private final BiFunction<UUID, Function<Camp, Text>, Optional<Text>> change;
     private final CampStore camps;
@@ -189,6 +196,11 @@ public final class CampTies {
                 .orElseGet(CampTies::gone);
     }
 
+    /** As {@link #neighbours(PlayerId, Camp)}, for a camp named by its id. */
+    List<TribesApi.Neighbour> neighbours(PlayerId player, UUID camp) {
+        return find(camp).map(found -> neighbours(player, found)).orElseGet(List::of);
+    }
+
     /** The camps this group has befriended. */
     public List<Camp> of(String group) {
         return camps.load().stream()
@@ -220,9 +232,59 @@ public final class CampTies {
                                     Text.key(
                                             "helixcore.tribe.tie_claim",
                                             "A claim of your own close to the camp stops its work."))
-                            : List.of(by);
+                            : Stream.concat(Stream.of(by), stance(player, group).stream())
+                                    .toList();
                 })
                 .orElseGet(List::of);
+    }
+
+    // What the camp's friend is to the reader's group, when that is worth saying.
+    private Optional<Text> stance(PlayerId player, Group friend) {
+        return groups.of(player)
+                .flatMap(mine -> groups.standing(friend.id(), mine.id()))
+                .flatMap(standing -> switch (standing.kind()) {
+                    case WAR -> Optional.of(Text.key("helixcore.tribe.stance_war", "At war with your group."));
+                    case WAR_SOON ->
+                        Optional.of(Text.key(
+                                        "helixcore.tribe.stance_war_soon",
+                                        "War with your group: fighting starts in {hours} h {minutes} min.")
+                                .with(
+                                        "hours",
+                                        standing.secondsToFight() / 3600,
+                                        "minutes",
+                                        (standing.secondsToFight() + 59) / 60 % 60));
+                    case ALLY -> Optional.of(Text.key("helixcore.tribe.stance_ally", "Allied with your group."));
+                    case NEUTRAL -> Optional.empty();
+                });
+    }
+
+    /** The nearest camps around this one, for the members of the group it befriended only. */
+    List<TribesApi.Neighbour> neighbours(PlayerId player, Camp camp) {
+        Optional<Group> friend = holder(camp).filter(group -> has(group, player));
+        if (friend.isEmpty() || groups.standing(friend.get().id(), "").isEmpty()) {
+            return List.of();
+        }
+        return camps.load().stream()
+                .filter(other -> !other.id().equals(camp.id()))
+                .filter(other -> other.state() == Camp.State.RUNNING || other.state() == Camp.State.STOPPED)
+                .filter(other -> other.centre().world().equals(camp.centre().world()))
+                .filter(other -> distance(camp, other) <= NEAR)
+                .sorted(Comparator.<Camp>comparingDouble(other -> distance(camp, other))
+                        .thenComparing(Camp::id))
+                .limit(SHOWN)
+                .map(other -> new TribesApi.Neighbour(
+                        other,
+                        holder(other)
+                                .flatMap(theirs -> groups.standing(friend.get().id(), theirs.id()))
+                                .map(Standing::kind)
+                                .orElse(Standing.Kind.NEUTRAL)))
+                .toList();
+    }
+
+    private static double distance(Camp one, Camp other) {
+        return Math.hypot(
+                other.centre().x() - one.centre().x(),
+                other.centre().z() - one.centre().z());
     }
 
     boolean mayBefriend(PlayerId player, Camp camp) {

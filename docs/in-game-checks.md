@@ -339,4 +339,7 @@ Switch on "Camp warriors fight in group wars" (off by default). One group befrie
 - Tribes: standing in a camp with 20 berries, `/hx-tribe-befriend` takes them and the camp's store gets them; with 19 nothing is taken. `/hx-tribe-part` ends it, and an admin's `/hx-tribe-untie` does the same by list number.
 - Tribes: the camp card on Home shows Befriend inside the camp; pressed, the berries leave the bag (also with berries in the hand, a full bag, or the hand changed meanwhile) and the answer shows at once. Part asks for a second press. From far away only members of the group see the card; a card left open after parting refuses its button.
 - Tribes: disband a group with a befriended camp; within 5 seconds the camp card no longer names it, also for a camp whose land is not loaded and after a restart.
+- Tribes: a befriended camp's card, seen by a member, lists camps within 400 blocks; walk north of the camp and check that a camp said to be north is that way. Leave the group and open the card again: the list is gone.
+- Tribes: with a second group at war with the tied one, its player standing in the camp reads the war line, with the time left during the warning.
+- Tribes: the camp card with four neighbours and a stance line is not clipped.
 - Tribes: with the group at its creature limit, befriending is refused; a befriended camp with the group full gets no birth and no wild joiner, and adopting one more creature into the group is refused.

@@ -10,6 +10,8 @@ import net.ofatech.controlcore.domain.model.hub.HubClick;
 import net.ofatech.controlcore.domain.model.hub.HubElement;
 import net.ofatech.controlcore.domain.model.hub.HubReply;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.api.TribesApi;
+import net.ofatech.helixcore.domain.model.group.Standing;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.ports.Places;
 
@@ -41,6 +43,9 @@ public final class CampHomeCard {
         for (Text line : ties.lines(player, camp)) {
             body += " " + camps.say(player, line);
         }
+        for (TribesApi.Neighbour near : ties.neighbours(player, camp)) {
+            body += " " + camps.say(player, neighbour(camps, player, camp, near));
+        }
         HubElement.Card card = card(new CampCommands.Here(here.title(), body));
         if (ties.mayPart(player, camp)) {
             return card.withButton(HubButton.of(PART + camp.id(), Text.key("helixcore.tribe.card_part", "Part"))
@@ -52,6 +57,40 @@ public final class CampHomeCard {
                         Text.key("helixcore.tribe.card_befriend", "Befriend ({count} berries)")
                                 .with("count", CampTies.PRICE)))
                 : card;
+    }
+
+    private static Text neighbour(CampCommands camps, PlayerId player, Camp from, TribesApi.Neighbour near) {
+        return Text.key("helixcore.tribe.near", "Nearby: {kind} camp to the {direction}, {stance}.")
+                .with(
+                        "kind", CampCommands.name(near.camp().kind()),
+                        "direction", camps.say(player, direction(from, near.camp())),
+                        "stance", camps.say(player, stance(near.standing())));
+    }
+
+    // North is towards negative z, as in the game.
+    private static Text direction(Camp from, Camp to) {
+        double angle = Math.atan2(
+                to.centre().x() - from.centre().x(),
+                from.centre().z() - to.centre().z());
+        return switch ((int) Math.floorMod(Math.round(angle / (Math.PI / 4)), 8L)) {
+            case 0 -> Text.key("helixcore.tribe.north", "north");
+            case 1 -> Text.key("helixcore.tribe.north_east", "north-east");
+            case 2 -> Text.key("helixcore.tribe.east", "east");
+            case 3 -> Text.key("helixcore.tribe.south_east", "south-east");
+            case 4 -> Text.key("helixcore.tribe.south", "south");
+            case 5 -> Text.key("helixcore.tribe.south_west", "south-west");
+            case 6 -> Text.key("helixcore.tribe.west", "west");
+            default -> Text.key("helixcore.tribe.north_west", "north-west");
+        };
+    }
+
+    private static Text stance(Standing.Kind kind) {
+        return switch (kind) {
+            case WAR -> Text.key("helixcore.tribe.near_war", "at war");
+            case WAR_SOON -> Text.key("helixcore.tribe.near_war_soon", "war declared");
+            case ALLY -> Text.key("helixcore.tribe.near_ally", "allied");
+            case NEUTRAL -> Text.key("helixcore.tribe.near_neutral", "neutral");
+        };
     }
 
     // The button names its camp, so a card left open never acts on another one.

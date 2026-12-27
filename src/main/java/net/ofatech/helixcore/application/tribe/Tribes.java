@@ -167,6 +167,11 @@ public final class Tribes implements TribesApi {
     }
 
     @Override
+    public List<Neighbour> neighbours(PlayerId player, UUID camp) {
+        return ties.neighbours(player, camp);
+    }
+
+    @Override
     public List<Camp> of(String group) {
         return ties.of(group);
     }

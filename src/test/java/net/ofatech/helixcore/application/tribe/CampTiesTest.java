@@ -23,11 +23,15 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.api.TribesApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.MemoryGroupStore;
+import net.ofatech.helixcore.application.group.WarRules;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.group.Relation;
+import net.ofatech.helixcore.domain.model.group.Standing;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Member;
@@ -84,7 +88,7 @@ class CampTiesTest {
                 getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
         groups = new GroupService(
                 TestTables.fresh(),
-                new MemoryGroupStore(),
+                groupSave = new MemoryGroupStore(),
                 powers,
                 (center, others, radius) -> Set.of(),
                 Clock.systemUTC());
@@ -159,6 +163,164 @@ class CampTiesTest {
 
     private static String said(Text text) {
         return text.fallbackText();
+    }
+
+    private static final PlayerId DEE = PlayerId.of(new UUID(4, 4));
+
+    private MemoryGroupStore groupSave;
+
+    private Camp camp(int x, int z, String world, Camp.State state) {
+        Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(world, x, 64, z))
+                .settled(List.of(new Member(UUID.randomUUID(), "chief", Duration.ZERO, Duration.ZERO, 0)), List.of())
+                .in(state);
+        files.put(camp.id(), camp);
+        return camp;
+    }
+
+    private Camp befriended() {
+        Camp camp = camp(0);
+        ties.befriend(ANA, at(0));
+        return files.get(camp.id());
+    }
+
+    private List<UUID> near(PlayerId player, Camp camp) {
+        return ties.neighbours(player, camp).stream()
+                .map(one -> one.camp().id())
+                .toList();
+    }
+
+    private void warring(int hours) {
+        groups.wars(new WarRules() {
+            @Override
+            public boolean allowed() {
+                return true;
+            }
+
+            @Override
+            public int warningHours() {
+                return hours;
+            }
+
+            @Override
+            public int declaredAtOnce() {
+                return 0;
+            }
+        });
+    }
+
+    private String stranger() {
+        groups.load(DEE);
+        return groups.create(DEE, "clan", "Dee Clan").value().id();
+    }
+
+    private List<String> cardLines(PlayerId player, Camp camp) {
+        return ties.lines(player, camp).stream().map(Text::fallbackText).toList();
+    }
+
+    @Test
+    void onlyMembersSeeTheNeighboursAndNotAfterLeavingOrParting() {
+        Camp camp = befriended();
+        Camp other = camp(100, 0, "default", Camp.State.RUNNING);
+        groups.invite(ANA, clan, BO);
+        groups.accept(BO, clan);
+        assertThat(near(BO, camp)).containsExactly(other.id());
+        assertThat(ties.neighbours(BO, camp.id())).hasSize(1);
+        assertThat(ties.neighbours(BO, UUID.randomUUID())).isEmpty();
+
+        assertThat(groups.leave(BO, clan).isSuccess()).isTrue();
+        assertThat(near(BO, camp)).isEmpty();
+        assertThat(near(ANA, camp)).containsExactly(other.id());
+
+        ties.part(ANA, camp.id());
+        // The card that was open hands over the camp it was drawn for.
+        assertThat(near(ANA, files.get(camp.id()))).isEmpty();
+    }
+
+    @Test
+    void theNearestFourWithinRangeInTheSameWorldAreListed() {
+        Camp camp = befriended();
+        assertThat(near(ANA, camp)).isEmpty();
+        camp(401, 0, "default", Camp.State.RUNNING);
+        camp(50, 0, "nether", Camp.State.RUNNING);
+        camp(60, 0, "default", Camp.State.REMOVING);
+        camp(70, 0, "default", Camp.State.FOUNDING);
+        assertThat(near(ANA, camp)).isEmpty();
+
+        Camp edge = camp(400, 0, "default", Camp.State.RUNNING);
+        assertThat(near(ANA, camp)).containsExactly(edge.id());
+        Camp stopped = camp(0, -90, "default", Camp.State.STOPPED);
+        Camp a = camp(200, 0, "default", Camp.State.RUNNING);
+        Camp b = camp(0, 300, "default", Camp.State.RUNNING);
+        Camp c = camp(-350, 0, "default", Camp.State.RUNNING);
+        assertThat(near(ANA, camp)).containsExactly(stopped.id(), a.id(), b.id(), c.id());
+    }
+
+    @Test
+    void anOutsiderIsToldOfWarAndAllianceAndNothingElse() {
+        Camp camp = befriended();
+        String dees = stranger();
+        assertThat(cardLines(DEE, camp)).containsExactly("Befriended by Ana Clan.");
+
+        warring(2);
+        assertThat(groups.war(DEE, dees, clan).isSuccess()).isTrue();
+        assertThat(ties.lines(DEE, camp).get(1).key()).contains("helixcore.tribe.stance_war_soon");
+        assertThat(ties.lines(DEE, camp).get(1).params())
+                .containsEntry("hours", "2")
+                .containsEntry("minutes", "0");
+    }
+
+    @Test
+    void aRunningWarIsSaidAndMarksTheNeighbour() {
+        warring(0);
+        Camp camp = befriended();
+        String dees = stranger();
+        Camp other = camp(100, 0, "default", Camp.State.RUNNING);
+        files.put(other.id(), other.tied(new Camp.Tie(dees, DEE.value(), 0)));
+        assertThat(ties.neighbours(ANA, camp))
+                .extracting(TribesApi.Neighbour::standing)
+                .containsExactly(Standing.Kind.NEUTRAL);
+
+        groups.war(DEE, dees, clan);
+
+        assertThat(cardLines(DEE, camp)).contains("At war with your group.");
+        assertThat(ties.neighbours(ANA, camp))
+                .extracting(TribesApi.Neighbour::standing)
+                .containsExactly(Standing.Kind.WAR);
+    }
+
+    @Test
+    void anAllyIsSaidAndMarksTheNeighbour() {
+        Camp camp = befriended();
+        String dees = stranger();
+        Camp other = camp(100, 0, "default", Camp.State.RUNNING);
+        files.put(other.id(), other.tied(new Camp.Tie(dees, DEE.value(), 0)));
+        assertThat(groups.offer(ANA, clan, dees, Relation.Kind.ALLY).isSuccess())
+                .isTrue();
+        assertThat(groups.offer(DEE, dees, clan, Relation.Kind.ALLY).isSuccess())
+                .isTrue();
+
+        assertThat(cardLines(DEE, camp)).contains("Allied with your group.");
+        assertThat(ties.neighbours(ANA, camp))
+                .extracting(TribesApi.Neighbour::standing)
+                .containsExactly(Standing.Kind.ALLY);
+    }
+
+    @Test
+    void unreadableGroupsSayNothingOfStandingOrNeighbours() {
+        warring(0);
+        Camp camp = befriended();
+        String dees = stranger();
+        camp(100, 0, "default", Camp.State.RUNNING);
+        groups.war(DEE, dees, clan);
+
+        groupSave.warsUnread = true;
+        assertThat(near(ANA, camp)).isEmpty();
+        assertThat(cardLines(DEE, camp)).containsExactly("Befriended by Ana Clan.");
+
+        groupSave.warsUnread = false;
+        groupSave.heldBack.add(clan);
+        assertThat(near(ANA, camp)).isEmpty();
+        assertThat(cardLines(DEE, camp)).containsExactly("Befriended by Ana Clan.");
     }
 
     @Test
