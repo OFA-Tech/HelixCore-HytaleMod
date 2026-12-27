@@ -21,13 +21,13 @@ public final class CampHomeCard {
     private static final String ID = "helixcore:tribe-camp";
     private static final String BEFRIEND = "befriend|";
     private static final String PART = "part|";
+    private static final String TRADE = "helixcore:tribe-trade";
+    private static final String BUY = "buy|";
 
     private CampHomeCard() {}
 
     public static HomeCard of(CampCommands camps, CampTies ties, Places places) {
-        Function<PlayerId, Optional<Camp>> shown = player -> places.where(player)
-                .flatMap(spot -> camps.at(spot.world(), spot.x(), spot.z()))
-                .or(() -> ties.mine(player));
+        Function<PlayerId, Optional<Camp>> shown = shown(camps, ties, places);
         return HomeCard.of(
                         ID,
                         player -> shown.apply(player)
@@ -35,6 +35,41 @@ public final class CampHomeCard {
                                 .orElseGet(() -> card(camps.left(player))))
                 .onlyFor(player -> shown.apply(player).isPresent())
                 .onClick(click -> pressed(ties, places, click));
+    }
+
+    /**
+     * What the befriended camp sells, to those of the tied group who manage creatures. A card of its own, because a card
+     * has one button.
+     */
+    public static HomeCard trade(CampCommands camps, CampTies ties, Places places) {
+        Function<PlayerId, Optional<Camp>> shown = shown(camps, ties, places);
+        Function<PlayerId, Optional<Camp>> sold =
+                player -> shown.apply(player).filter(camp -> ties.mayPart(player, camp));
+        Text title = Text.key("helixcore.tribe.card_trade", "Camp trade");
+        Text body = Text.key("helixcore.tribe.card_trade_body", "The camp sells the wood it has above {count}.")
+                .with("count", CampTies.KEPT);
+        return HomeCard.of(TRADE, player -> {
+                    HubElement.Card empty = HubElement.Card.of(TRADE, title, body);
+                    return sold.apply(player)
+                            .map(camp -> empty.withButton(HubButton.of(
+                                    BUY + camp.id(),
+                                    Text.key("helixcore.tribe.card_buy", "Buy {count} wood ({count} berries)")
+                                            .with("count", CampTies.LOT))))
+                            .orElse(empty);
+                })
+                .onlyFor(player -> sold.apply(player).isPresent())
+                .onClick(click -> HubReply.of(ties.buy(click.player(), named(click), places.where(click.player()))));
+    }
+
+    private static Function<PlayerId, Optional<Camp>> shown(CampCommands camps, CampTies ties, Places places) {
+        return player -> places.where(player)
+                .flatMap(spot -> camps.at(spot.world(), spot.x(), spot.z()))
+                .or(() -> ties.mine(player));
+    }
+
+    private static UUID named(HubClick click) {
+        String button = click.elementId();
+        return UUID.fromString(button.substring(button.indexOf('|') + 1));
     }
 
     private static HubElement.Card card(CampCommands camps, CampTies ties, PlayerId player, Camp camp) {
@@ -99,7 +134,7 @@ public final class CampHomeCard {
     // The button names its camp, so a card left open never acts on another one.
     private static HubReply pressed(CampTies ties, Places places, HubClick click) {
         String button = click.elementId();
-        UUID camp = UUID.fromString(button.substring(button.indexOf('|') + 1));
+        UUID camp = named(click);
         return HubReply.of(
                 button.startsWith(PART)
                         ? ties.partShown(click.player(), camp)

@@ -40,7 +40,7 @@ public final class CampTies {
     /** How much wood a camp sells at once, a berry a trunk, and how much it keeps for its own huts. */
     static final int LOT = 10;
 
-    private static final int KEPT = 100;
+    static final int KEPT = 100;
 
     private static final int NEAR = 400;
     private static final int SHOWN = 4;

@@ -472,6 +472,13 @@ public final class Main extends JavaPlugin {
                         "helixcore",
                         0,
                         net.ofatech.helixcore.application.tribe.CampHomeCard.of(campScreen, ties, places));
+        tradeCard = controlCore
+                .hub()
+                .home()
+                .register(
+                        "helixcore",
+                        0,
+                        net.ofatech.helixcore.application.tribe.CampHomeCard.trade(campScreen, ties, places));
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -4442,6 +4449,9 @@ public final class Main extends JavaPlugin {
         if (campCard != null) {
             campCard.close();
         }
+        if (tradeCard != null) {
+            tradeCard.close();
+        }
         if (looksFollowed != null) {
             looksFollowed.close();
         }
@@ -5009,6 +5019,7 @@ public final class Main extends JavaPlugin {
     private net.ofatech.helixcore.api.TribesApi tribes;
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
+    private net.ofatech.controlcore.domain.event.Subscription tradeCard;
     private net.ofatech.controlcore.domain.event.Subscription looksFollowed;
     private final java.util.List<net.ofatech.controlcore.domain.event.Subscription> hubPages =
             new java.util.ArrayList<>();

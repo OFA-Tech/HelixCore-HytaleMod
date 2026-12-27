@@ -139,6 +139,10 @@ and 24 members. A befriended town still does not grow past its group's creature 
 A camp learns from the trees it fells and the huts it builds. At 50 knowledge a new member costs 8 berries instead of
 10. At 150 knowledge it has one more warrior place. The camp card shows what it has learnt and what comes next.
 
+The group that befriended a camp can buy wood from it on the Home page's Camp trade card: 10 trunks for 10 berries,
+while you stand in the camp and hold the creatures right. The camp sells only what it has above 100 trunks. Wood your bag
+has no room for stays with the camp, and you get its berries back.
+
 ### Accessories
 
 | Command | Does |

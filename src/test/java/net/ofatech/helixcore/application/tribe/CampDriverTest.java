@@ -1499,6 +1499,37 @@ class CampDriverTest {
     }
 
     @Test
+    void theTradeCardShowsOnlyToTheTiedGroupsCreatureHoldersAndSaysWhyItRefuses() {
+        files.put(camp.id(), camp);
+        BlockSpot centre = camp.centre();
+        AtomicReference<Home.Spot> at =
+                new AtomicReference<>(new Home.Spot(centre.world(), centre.x(), centre.y(), centre.z()));
+        CampTies ties = ties();
+        HomeCard card = CampHomeCard.trade(commands(), ties, places(at));
+        PlayerId member = PlayerId.of(new UUID(77, 77));
+        PlayerId outsider = PlayerId.of(new UUID(88, 88));
+        groups.load(ADMIN);
+        groups.load(member);
+        groups.load(outsider);
+        String clan = groups.create(ADMIN, "clan", "Red Clan").value().id();
+        groups.invite(ADMIN, clan, member);
+        groups.accept(member, clan);
+        assertThat(card.visibleTo().test(ADMIN)).isFalse();
+        ties.befriend(ADMIN, camp.id());
+
+        assertThat(card.visibleTo().test(ADMIN)).isTrue();
+        assertThat(card.visibleTo().test(member)).isFalse();
+        assertThat(card.visibleTo().test(outsider)).isFalse();
+        assertThat(card.card().apply(member).button()).isEmpty();
+        var buy = button(card, ADMIN);
+        assertThat(buy.label().fallbackText()).isEqualTo("Buy 10 wood (10 berries)");
+        assertThat(press(card, member, buy.id())).isEqualTo("Your rank in your group may not do this.");
+        assertThat(press(card, ADMIN, buy.id())).isEqualTo("The camp has no wood to spare.");
+        at.set(new Home.Spot(centre.world(), centre.x() + 100, centre.y(), centre.z()));
+        assertThat(press(card, ADMIN, buy.id())).isEqualTo("You are not standing in a camp.");
+    }
+
+    @Test
     void theCardBefriendsFromInsideAndShowsTheCampAnywhereOnlyToItsGroupUntilTheyPart() {
         files.put(camp.id(), camp);
         BlockSpot centre = camp.centre();
