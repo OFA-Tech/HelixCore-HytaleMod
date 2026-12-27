@@ -197,7 +197,7 @@ Whether it then fights depends on its NPC role.
 
 ## Riding
 
-A creature Hytale lets you mount, such as a tamed horse, can be ridden after adoption only by its owner, or by
+A summoned creature can be ridden only by the player who summoned it. A creature Hytale lets you mount, such as a tamed horse, can be ridden after adoption only by its owner, or by
 members of the group that owns it. Anyone else is put down at once. A creature nobody adopted is ridden as before.
 
 With the setting "Riding needs familiarity" on (off by default), the creature must also know the rider at least halfway

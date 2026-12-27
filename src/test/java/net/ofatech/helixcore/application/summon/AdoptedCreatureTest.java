@@ -501,6 +501,21 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void onlyWhoeverSummonedACreatureRidesIt() {
+        trusted();
+        feels(1, true);
+        UUID horse = UUID.randomUUID();
+        summoned.put(horse, ANA);
+
+        assertThat(summons.ride(ANA, horse)).as("no trust is asked of a summon").isEqualTo(SummonService.Ride.YES);
+        assertThat(summons.ride(BO, horse)).isEqualTo(SummonService.Ride.STRANGER);
+
+        UUID unreadable = UUID.randomUUID();
+        unreadSummons.add(unreadable);
+        assertThat(summons.ride(ANA, unreadable)).isEqualTo(SummonService.Ride.UNREADABLE);
+    }
+
+    @Test
     void onlyTheOwnerRidesTheirOwnCreature() {
         Individual pet = adopted(ANA);
 

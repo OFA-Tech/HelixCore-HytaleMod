@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A summoned creature can be ridden only by the player who summoned it; before, anyone could. Not yet checked in game.
 - Riding can also ask for trust (setting "Riding needs familiarity", off by default): the rider must be at least half familiar to the creature and not one it is hostile to, and is told which. Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules, so they are not asked. Not yet checked in game.
 - Townspeople are now saved creatures, counted in the server's named-creature limit. Nobody owns them: they cannot be given, released, renamed, called, ordered or given gear. Mods find them through the individuals API.
 - A townsperson whose body is merely not loaded is no longer replaced by a second one. Missing bodies now count as gone after 30 seconds of looking; a death frees the bed as before.

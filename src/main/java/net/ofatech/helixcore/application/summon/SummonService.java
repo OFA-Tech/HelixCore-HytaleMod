@@ -1415,13 +1415,17 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     /** Whether they may ride it, and if not, why. */
     public Ride ride(PlayerId rider, UUID body) {
+        if (unread(body)) {
+            unrideable("record");
+            return Ride.UNREADABLE;
+        }
+        Optional<PlayerId> by = summoner.owner(body);
+        if (by.isPresent()) {
+            return by.get().equals(rider) ? Ride.YES : Ride.STRANGER;
+        }
         Individual found;
         GroupService asked;
         synchronized (this) {
-            if (unread.contains(body)) {
-                unrideable("record");
-                return Ride.UNREADABLE;
-            }
             found = records.get(bodyRecords.get(body));
             asked = groups;
         }

@@ -376,8 +376,8 @@ refuses `PROTECT` (`Individual.CannotProtect`). Sending a creature away, calling
 order. An admin can set a wait before the same creature can be called again (`Individual.CallWait`); it is off
 unless set.
 
-`mayRide(player, entity)` says whether that player may ride the creature: its owner or the owning group, and anyone
-for a creature nobody adopted.
+`mayRide(player, entity)` says whether that player may ride the creature: a summoned one only whoever summoned it, an
+adopted one its owner or the owning group, and anyone for a wild one.
 With the "Riding needs familiarity" setting on, it is also false for a rider the creature does not know well enough or is
 hostile to; Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules.
 

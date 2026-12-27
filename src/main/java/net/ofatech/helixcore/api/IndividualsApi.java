@@ -94,8 +94,9 @@ public interface IndividualsApi {
     record Answerer(PlayerId player, String groupId) {}
 
     /**
-     * Whether this player may ride the creature with this entity id: its owner, or anyone in the group that owns it.
-     * One nobody adopted is anybody's, as in Hytale. What cannot be read is refused.
+     * Whether this player may ride the creature with this entity id: a summoned one only whoever summoned it, an
+     * adopted one its owner or anyone in the group that owns it. A wild one is anybody's, as in Hytale. What cannot
+     * be read is refused.
      */
     boolean mayRide(PlayerId rider, UUID body);
 
