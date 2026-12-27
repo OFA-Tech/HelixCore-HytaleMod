@@ -38,6 +38,7 @@ class RivalServiceTest {
     private int level = 5;
     private boolean dueling;
     private boolean on = true;
+    private final List<String> errors = new ArrayList<>();
     private double roll = 0.2;
     private final RandomGenerator random = new RandomGenerator() {
         @Override
@@ -119,7 +120,7 @@ class RivalServiceTest {
                 (player, prize) -> true,
                 () -> on,
                 (player, line) -> told.add(player.value().getLeastSignificantBits() + " " + line.fallbackText()),
-                (message, cause) -> {},
+                (message, cause) -> errors.add(message),
                 random,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         rivals.register(
@@ -340,5 +341,17 @@ class RivalServiceTest {
         assertThat(rivals.killed(BO, wolf.get()).join())
                 .as("someone else still may")
                 .isPresent();
+    }
+
+    @Test
+    void aKindThatWandersOffNeverBecomesARivalAndTheLogSaysWhy() {
+        RivalService rivals = started();
+        rivals.register(
+                "pack", 0, "Wolf_Trork_Shaman", new RivalKind(1, 2, List.of("Grak"), Map.of(), Map.of(), List.of()));
+
+        assertThat(rivals.killed(ANA, new Killer(BODY, "Wolf_Trork_Shaman", 7, false, false, false, false))
+                        .join())
+                .isEmpty();
+        assertThat(errors).anySatisfy(line -> assertThat(line).contains("Wolf_Trork_Shaman", "wanders off by itself"));
     }
 }

@@ -293,6 +293,8 @@ it has no button; a repeat gets `-2`, `-3` and so on. An id made from a title fo
 A `Summon` is a creature a player owns a number of and calls to their side: its NPC role, how many one player
 can own, and optionally the NPC role it is captured from. After killing that role a player has 30 seconds to
 `captureRecent` (the `capture` action). `call` spawns one next to them; `dismiss` sends them away.
+A role that the game takes away by itself is refused here and as a rival kind: nothing is registered and the
+log says why.
 
 The game has no built-in "fights for this player", so a summon is put on its owner's side with what the game
 does have: a shared spawn lineage (NPCs treat it as friendly) and the owner's target set as the summon's locked

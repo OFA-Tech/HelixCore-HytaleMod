@@ -38,6 +38,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.creature.EncounterService;
+import net.ofatech.helixcore.application.summon.Adoptable;
 import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
 import net.ofatech.helixcore.domain.model.rival.Killer;
@@ -254,6 +255,13 @@ public final class RivalService implements RivalsApi {
 
     @Override
     public Subscription register(String modId, int priority, String role, RivalKind kind) {
+        if (Adoptable.leaves(role)) {
+            errors.accept(
+                    "The rival kind " + role + " of " + modId + " is refused: it wanders off by itself, so the game"
+                            + " would take it away.",
+                    null);
+            return () -> {};
+        }
         Subscription registered = kinds.put(modId, priority, role, Guard.notNull(kind, "kind"));
         synchronized (this) {
             unchecked.add(role);

@@ -1823,4 +1823,13 @@ class NamedSummonTest {
         assertThat(summons.sendAway(ANA)).isTrue();
         assertThat(summons.sendAway(ANA)).isFalse();
     }
+
+    @Test
+    void aKindThatWandersOffIsRefusedAsASummonAndTheLogSaysWhy() {
+        summons.register("pack", 0, new Summon("shaman", "Shaman", "Wolf_Trork_Shaman", java.util.Optional.empty(), 1));
+
+        assertThat(summons.give(ANA, "shaman").isSuccess()).isFalse();
+        assertThat(logged)
+                .anySatisfy(line -> assertThat(line).contains("shaman", "Wolf_Trork_Shaman", "wanders off by itself"));
+    }
 }

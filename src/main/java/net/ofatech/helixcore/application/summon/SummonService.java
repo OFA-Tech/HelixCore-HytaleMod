@@ -159,8 +159,12 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     @Override
     public Subscription register(String modId, int priority, Summon summon) {
-        Subscription added =
-                summons.put(modId, priority, Guard.notNull(summon, "summon").id(), summon);
+        if (Adoptable.leaves(Guard.notNull(summon, "summon").role())) {
+            log.accept("The summon " + summon.id() + " of " + modId + " is refused: its kind " + summon.role()
+                    + " wanders off by itself, so the game would take it away.");
+            return () -> {};
+        }
+        Subscription added = summons.put(modId, priority, summon.id(), summon);
         bind(summon.id());
         return () -> {
             added.close();

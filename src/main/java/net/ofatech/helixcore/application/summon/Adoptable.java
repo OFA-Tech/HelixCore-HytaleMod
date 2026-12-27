@@ -29,6 +29,11 @@ public final class Adoptable {
 
     private Adoptable() {}
 
+    /** Whether the game takes a creature of this role away by itself, so nothing lasting may be made of one. */
+    public static boolean leaves(String role) {
+        return LEAVES.contains(role);
+    }
+
     /**
      * @param role the creature's role, or {@code null} for what is no creature, such as a player
      * @param summon whether it is out as somebody's summon
@@ -38,7 +43,7 @@ public final class Adoptable {
         if (role == null || dead) {
             return Optional.of(notThere());
         }
-        if (LEAVES.contains(role)) {
+        if (leaves(role)) {
             return Optional.of(Error.conflict(
                     "Individual.Leaves",
                     Text.key(
