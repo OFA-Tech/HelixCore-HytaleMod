@@ -90,6 +90,11 @@ public final class CreatureMemoryService implements MemoryApi {
         forgetting.add(Guard.notNull(also, "also"));
     }
 
+    /** Whether this creature's memory is at hand. */
+    public boolean knows(PlayerId creature) {
+        return known.containsKey(creature);
+    }
+
     /** A creature whose kind remembers players entered the world, with what was saved on it. */
     public void appeared(PlayerId creature, String role, Rules rules, CreatureMemory memory) {
         CreatureMemory kept = memory.forgetting(forgotten);

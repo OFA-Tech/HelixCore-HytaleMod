@@ -378,6 +378,8 @@ unless set.
 
 `mayRide(player, entity)` says whether that player may ride the creature: its owner or the owning group, and anyone
 for a creature nobody adopted.
+With the "Riding needs familiarity" setting on, it is also false for a rider the creature does not know well enough or is
+hostile to; Hytale's tamed horse, camel and ram remember nobody unless a pack gives them rules.
 
 `answererOf(entity)` says who answers for any creature, an unnamed summon included, as HelixCore's rules for a hit do:
 an `Answerer` with a `player` or a `groupId`, never both, or empty for a creature of nobody and for an id HelixCore does

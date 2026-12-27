@@ -26,6 +26,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
@@ -1342,28 +1343,111 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     @Override
     public boolean mayRide(PlayerId rider, UUID body) {
+        return ride(rider, body) == Ride.YES;
+    }
+
+    /** Whether they may ride it, and if not, why. */
+    public Ride ride(PlayerId rider, UUID body) {
         Individual found;
         GroupService asked;
         synchronized (this) {
             if (unread.contains(body)) {
                 unrideable("record");
-                return false;
+                return Ride.UNREADABLE;
             }
             found = records.get(bodyRecords.get(body));
             asked = groups;
         }
         if (found == null || !found.isAdopted() || found.camp() != null || found.unowned()) {
-            return true;
+            return Ride.YES;
         }
         String group = found.group();
         if (group == null) {
-            return rider.value().equals(found.owner());
+            return rider.value().equals(found.owner()) ? trusting(rider, body, found.role()) : Ride.STRANGER;
         }
         Optional<Group> known = asked == null ? Optional.empty() : asked.find(group);
         if (known.isEmpty() && (asked == null || !asked.gone(group))) {
             unrideable("group");
         }
-        return known.map(one -> one.ranks().containsKey(rider.value())).orElse(false);
+        return known.map(one -> one.ranks().containsKey(rider.value())).orElse(false)
+                ? trusting(rider, body, found.role())
+                : Ride.STRANGER;
+    }
+
+    private Ride trusting(PlayerId rider, UUID body, String role) {
+        if (!trustOn.getAsBoolean()) {
+            return Ride.YES;
+        }
+        if (!remembers.test(role)) {
+            if (saidUnrideable.add("kind#" + role)) {
+                log.accept("Riding asks no trust of " + role + ", as that kind remembers nobody");
+            }
+            return Ride.YES;
+        }
+        Optional<Feeling> felt = feels.apply(body, rider);
+        if (felt.isEmpty()) {
+            if (saidUnrideable.add("familiarity")) {
+                log.accept("Not letting a rider on a creature whose familiarity cannot be read");
+            }
+            return Ride.UNREADABLE;
+        }
+        if (felt.get().hostile()) {
+            return Ride.HOSTILE;
+        }
+        return felt.get().familiarity() < TRUSTED ? Ride.UNFAMILIAR : Ride.YES;
+    }
+
+    public enum Ride {
+        YES,
+        STRANGER,
+        UNFAMILIAR,
+        HOSTILE,
+        UNREADABLE
+    }
+
+    /** What a creature feels about one player. */
+    public record Feeling(double familiarity, boolean hostile) {}
+
+    private static final double TRUSTED = 0.5;
+    private static final Duration TOLD_EVERY = Duration.ofSeconds(10);
+
+    private volatile BooleanSupplier trustOn = () -> false;
+    private volatile java.util.function.Predicate<String> remembers = role -> false;
+    private volatile java.util.function.BiFunction<UUID, PlayerId, Optional<Feeling>> feels =
+            (body, rider) -> Optional.empty();
+    private final Map<PlayerId, Instant> toldRider = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * @param on whether riding asks for trust
+     * @param remembers whether a kind of creature remembers players
+     * @param feels what a living body feels about a player; empty while its memory is not at hand
+     */
+    public void trust(
+            BooleanSupplier on,
+            java.util.function.Predicate<String> remembers,
+            java.util.function.BiFunction<UUID, PlayerId, Optional<Feeling>> feels) {
+        this.trustOn = on;
+        this.remembers = remembers;
+        this.feels = feels;
+    }
+
+    /** Why a rider is put down, to tell them; empty when nothing is to be said, or was said a moment ago. */
+    public Optional<Text> dismissal(PlayerId rider, Ride ride) {
+        Text why = switch (ride) {
+            case UNFAMILIAR ->
+                Text.key("helixcore.ride.unfamiliar", "It does not know you well enough to let you ride it.");
+            case HOSTILE -> Text.key("helixcore.ride.hostile", "It is hostile to you and will not let you ride it.");
+            case UNREADABLE ->
+                Text.key("helixcore.ride.unreadable", "How well it knows you cannot be read, so you cannot ride it.");
+            case YES, STRANGER -> null;
+        };
+        Instant now = clock.instant();
+        Instant last = why == null ? null : toldRider.get(rider);
+        if (why == null || last != null && now.isBefore(last.plus(TOLD_EVERY))) {
+            return Optional.empty();
+        }
+        toldRider.put(rider, now);
+        return Optional.of(why);
     }
 
     private final Set<String> saidUnrideable = java.util.concurrent.ConcurrentHashMap.newKeySet();

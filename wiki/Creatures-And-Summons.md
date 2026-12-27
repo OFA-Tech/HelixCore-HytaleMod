@@ -200,6 +200,10 @@ Whether it then fights depends on its NPC role.
 A creature Hytale lets you mount, such as a tamed horse, can be ridden after adoption only by its owner, or by
 members of the group that owns it. Anyone else is put down at once. A creature nobody adopted is ridden as before.
 
+With the setting "Riding needs familiarity" on (off by default), the creature must also know the rider at least halfway
+and not be hostile to them. A refused rider is told which. Only kinds with memory rules ask this: Hytale's tamed horse,
+camel and ram remember nobody unless a pack gives them rules, so they are ridden as before.
+
 ## Bosses and dungeons
 
 A boss is a creature with a high level and tactics. A dungeon is the `EnterInstance`

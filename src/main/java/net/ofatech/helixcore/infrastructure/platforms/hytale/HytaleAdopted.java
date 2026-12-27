@@ -162,11 +162,14 @@ public final class HytaleAdopted implements WildCreatures {
         }
         Player player = store.getComponent(at, Player.getComponentType());
         NetworkId mount = store.getComponent(ref, NetworkId.getComponentType());
-        if (player != null
-                && mount != null
-                && player.getMountEntityId() == mount.getId()
-                && !summons.mayRide(PlayerId.of(rider.getUuid()), body)) {
+        if (player == null || mount == null || player.getMountEntityId() != mount.getId()) {
+            return;
+        }
+        PlayerId who = PlayerId.of(rider.getUuid());
+        SummonService.Ride ride = summons.ride(who, body);
+        if (ride != SummonService.Ride.YES) {
             MountPlugin.checkDismountNpc(store, at, player);
+            summons.dismissal(who, ride).ifPresent(why -> HytalePlayers.say(who, HytalePlayers.words(who, why)));
         }
     }
 

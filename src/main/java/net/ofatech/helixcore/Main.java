@@ -2969,6 +2969,15 @@ public final class Main extends JavaPlugin {
                 body -> homes.isResident(body)
                         || rivals.isBody(body)
                         || hunters.visit(body).isPresent());
+        summons.trust(creatureLimits::rideTrust, role -> creatures.memory(role).isPresent(), (body, rider) -> {
+            PlayerId creature = PlayerId.of(body);
+            return memories.knows(creature)
+                    ? java.util.Optional.of(new net.ofatech.helixcore.application.summon.SummonService.Feeling(
+                            memories.of(creature, rider).familiarity(),
+                            memories.view(creature, rider)
+                                    == net.ofatech.helixcore.domain.model.creature.CreatureMemory.View.HOSTILE))
+                    : java.util.Optional.empty();
+        });
         summons.offers(
                 (player, giver) -> controlCore.messages().ignored(player).contains(giver),
                 (to, giver, creature) -> notices.post(

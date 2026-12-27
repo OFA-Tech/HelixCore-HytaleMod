@@ -520,6 +520,86 @@ class AdoptedCreatureTest {
         assertThat(summons.mayRide(CY, held.body())).isFalse();
     }
 
+    private boolean trustOn = true;
+    private boolean remembering = true;
+    private Optional<SummonService.Feeling> feeling = Optional.of(new SummonService.Feeling(0.5, false));
+
+    private void trusted() {
+        summons.log(logged::add);
+        summons.trust(() -> trustOn, role -> remembering, (body, rider) -> feeling);
+    }
+
+    private void feels(double familiarity, boolean hostile) {
+        feeling = Optional.of(new SummonService.Feeling(familiarity, hostile));
+    }
+
+    @Test
+    void theTrustedStageLetsOnAFamiliarRiderAndNotAStrangerOrAnEnemy() {
+        trusted();
+        UUID body = adopted(ANA).body();
+
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.YES);
+        feels(0.49, false);
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.UNFAMILIAR);
+        assertThat(summons.mayRide(ANA, body)).isFalse();
+        feels(1, true);
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.HOSTILE);
+        assertThat(summons.ride(BO, body)).isEqualTo(SummonService.Ride.STRANGER);
+        trustOn = false;
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.YES);
+    }
+
+    @Test
+    void aGroupsCreatureAsksHowWellItKnowsTheRiderThemself() {
+        trusted();
+        Individual held = held();
+        summons.trust(
+                () -> true,
+                role -> true,
+                (body, rider) -> Optional.of(new SummonService.Feeling(rider.equals(BO) ? 0.5 : 0, false)));
+
+        assertThat(summons.ride(BO, held.body())).isEqualTo(SummonService.Ride.YES);
+        assertThat(summons.ride(ANA, held.body())).isEqualTo(SummonService.Ride.UNFAMILIAR);
+    }
+
+    @Test
+    void aKindThatRemembersNobodyIsRiddenAsBeforeAndSaidOnce() {
+        trusted();
+        remembering = false;
+        feels(0, true);
+        UUID body = adopted(ANA).body();
+
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.YES);
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.YES);
+        assertThat(logged).filteredOn(line -> line.contains("Boar")).hasSize(1);
+    }
+
+    @Test
+    void anUnreadableFamiliarityRefusesAndIsSaidOnce() {
+        trusted();
+        feeling = Optional.empty();
+        UUID body = adopted(ANA).body();
+
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.UNREADABLE);
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.UNREADABLE);
+        assertThat(logged).filteredOn(line -> line.contains("familiarity")).hasSize(1);
+        trustOn = false;
+        assertThat(summons.ride(ANA, body)).isEqualTo(SummonService.Ride.YES);
+    }
+
+    @Test
+    void aRefusedRiderIsToldWhyButNotAgainStraightAway() {
+        assertThat(summons.dismissal(ANA, SummonService.Ride.HOSTILE))
+                .hasValueSatisfying(text -> assertThat(text.fallbackText()).contains("hostile"));
+        assertThat(summons.dismissal(ANA, SummonService.Ride.HOSTILE)).isEmpty();
+        assertThat(summons.dismissal(BO, SummonService.Ride.UNFAMILIAR))
+                .hasValueSatisfying(text -> assertThat(text.fallbackText()).contains("well enough"));
+        assertThat(summons.dismissal(CY, SummonService.Ride.UNREADABLE)).isPresent();
+        assertThat(summons.dismissal(DI, SummonService.Ride.STRANGER)).isEmpty();
+        now = now.plusSeconds(10);
+        assertThat(summons.dismissal(ANA, SummonService.Ride.UNFAMILIAR)).isPresent();
+    }
+
     @Test
     void aCreatureNobodyAdoptedIsAnyonesToRide() {
         UUID member = embodied();
