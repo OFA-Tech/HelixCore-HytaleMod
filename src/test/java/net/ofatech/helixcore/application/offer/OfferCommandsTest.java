@@ -225,5 +225,7 @@ class OfferCommandsTest {
         assertThat(main).containsPattern("\"hx-offer-give\",\\s*\"[^\"]*\",\\s*HelixCommands\\.ADMIN,");
         assertThat(main).containsPattern(Pattern.quote("OfferSettings.register(controlCore.settings())"));
         assertThat(main).contains("actions.offers(offers::give)").contains("packs.chooseOffers(");
+        // The Actions tab lists what /hx-offer-give can give, not what the shop sells.
+        assertThat(main).contains("command.equals(\"hx-offer-give\")");
     }
 }

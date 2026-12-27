@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.offer;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,10 @@ public final class OfferService {
 
     public Subscription register(String modId, int priority, Offer offer) {
         return offers.put(modId, priority, Guard.notNull(offer, "offer").id(), offer);
+    }
+
+    public Collection<Offer> registered() {
+        return List.copyOf(offers.values());
     }
 
     public Result<Offer.State> give(PlayerId player, String offerId) {

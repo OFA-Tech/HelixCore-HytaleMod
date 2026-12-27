@@ -3629,7 +3629,12 @@ public final class Main extends JavaPlugin {
                     case "form" ->
                         forms.registered().stream().map(one -> one.id()).toList();
                     case "encounter" -> encounters.installed();
-                    case "offer" -> shop.offers().stream().map(one -> one.id()).toList();
+                    case "offer" ->
+                        command.equals("hx-offer-give")
+                                ? offers.registered().stream()
+                                        .map(one -> one.id())
+                                        .toList()
+                                : shop.offers().stream().map(one -> one.id()).toList();
                     case "drill" ->
                         training.drills().stream().map(one -> one.id()).toList();
                     case "place" ->
