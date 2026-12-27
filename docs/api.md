@@ -649,7 +649,7 @@ api.tribes().rule(new CampRule() {
 });
 ```
 
-`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed.
+`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
 
 A `CampRule` has a say before a founding, a felling, a hut layer and a tie. `mayTie` is asked before the berries are taken and again as the tie is saved, on the caller's thread; one that throws refuses. A founding a rule says no to is refused for good: that land never gets a camp. A rule that throws does not allow the step either, but the land keeps waiting and is asked about again later. `mayFell` and `mayBuild` are asked again on the camp's later turns, so a no there only holds the camp back while you keep saying it.
 
