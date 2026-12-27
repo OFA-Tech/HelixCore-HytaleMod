@@ -477,6 +477,9 @@ public sealed interface Action {
     /** Unlocks an option of a group, such as a class or a title, for the player. */
     record Unlock(String choiceId) implements Action {}
 
+    /** Hands the player a "choose one" offer. */
+    record Offer(String offerId) implements Action {}
+
     /** Calls one of the player's summons to their side. */
     record Summon(String summonId) implements Action {}
 

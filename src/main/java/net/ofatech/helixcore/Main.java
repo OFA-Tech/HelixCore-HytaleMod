@@ -1039,6 +1039,7 @@ public final class Main extends JavaPlugin {
                 net.ofatech.helixcore.application.offer.OfferSettings.register(controlCore.settings())::get,
                 new java.util.Random());
         net.ofatech.helixcore.application.offer.OfferBuiltIns.register(offers, builtInPowers);
+        actions.offers(offers::give);
         var offerCommands = new net.ofatech.helixcore.application.offer.OfferCommands(offers, HytalePlayers::byName);
         register(new HxCommand(
                         "hx-offer",
@@ -4245,6 +4246,7 @@ public final class Main extends JavaPlugin {
             }
         };
         JsonPacks packs = new JsonPacks(api);
+        packs.chooseOffers(offer -> offers.register("packs", 0, offer));
         packs.areas(areas::packArea);
         packs.scrolls(abilities::scroll);
         packs.raceResets(genetics::raceResetItem);

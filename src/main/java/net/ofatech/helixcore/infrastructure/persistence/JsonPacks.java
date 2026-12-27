@@ -119,6 +119,16 @@ public final class JsonPacks implements PacksApi {
         this.areas = areas;
     }
 
+    private volatile java.util.function.Consumer<net.ofatech.helixcore.domain.model.offer.Offer> chooseOffers =
+            offer -> {};
+
+    /**
+     * @param chooseOffers takes a "choose one" offer of a pack; {@code offers} is the shop's key
+     */
+    public void chooseOffers(java.util.function.Consumer<net.ofatech.helixcore.domain.model.offer.Offer> chooseOffers) {
+        this.chooseOffers = chooseOffers;
+    }
+
     /**
      * @param calendars takes the server's calendar; the last pack that has one decides
      */
@@ -1047,6 +1057,7 @@ public final class JsonPacks implements PacksApi {
         });
         each(pack, "quests", name, problems, o -> api.progress().register(PACKS, 0, quest(o)));
         each(pack, "forms", name, problems, o -> api.forms().register(PACKS, 0, form(o)));
+        each(pack, "chooseOffers", name, problems, o -> chooseOffers.accept(chooseOffer(o)));
         each(
                 pack,
                 "encounterScales",
@@ -1639,6 +1650,7 @@ public final class JsonPacks implements PacksApi {
                         case "afflict" -> new Action.Afflict(text(a, "id"));
                         case "cure" -> new Action.Cure(text(a, "id"));
                         case "unlock" -> new Action.Unlock(text(a, "choice"));
+                        case "offer" -> new Action.Offer(text(a, "offer"));
                         case "signal" -> new Action.Signal(text(a, "name"), (int) number(a, "amount", 1));
                         default -> throw new DomainException("unknown action " + text(a, "do"));
                     });
@@ -1666,6 +1678,24 @@ public final class JsonPacks implements PacksApi {
             }
         }
         o.entrySet().forEach(e -> refuseBelowZero(e.getValue()));
+    }
+
+    private static net.ofatech.helixcore.domain.model.offer.Offer chooseOffer(JsonObject o) {
+        List<net.ofatech.helixcore.domain.model.offer.Offer.Option> options = new ArrayList<>();
+        for (JsonElement element : array(o, "options")) {
+            JsonObject option = element.getAsJsonObject();
+            options.add(new net.ofatech.helixcore.domain.model.offer.Offer.Option(
+                    text(option, "id"),
+                    Text.of(text(option, "name")),
+                    option.has("ability") ? text(option, "ability") : null,
+                    actions(option, "do")));
+        }
+        return new net.ofatech.helixcore.domain.model.offer.Offer(
+                text(o, "id"),
+                Text.of(text(o, "name")),
+                (int) number(o, "count", 3),
+                (int) number(o, "seconds", 0),
+                options);
     }
 
     // One wrong entry is reported with where it is and does not stop the rest.

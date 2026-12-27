@@ -224,5 +224,6 @@ class OfferCommandsTest {
         assertThat(main).contains("() -> offers.left(player)").contains("ticks.put(\"offers\", offers::tick)");
         assertThat(main).containsPattern("\"hx-offer-give\",\\s*\"[^\"]*\",\\s*HelixCommands\\.ADMIN,");
         assertThat(main).containsPattern(Pattern.quote("OfferSettings.register(controlCore.settings())"));
+        assertThat(main).contains("actions.offers(offers::give)").contains("packs.chooseOffers(");
     }
 }

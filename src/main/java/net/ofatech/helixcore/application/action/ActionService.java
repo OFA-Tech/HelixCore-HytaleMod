@@ -297,10 +297,32 @@ public final class ActionService implements ActionsApi {
     // Whether an action says only later if it happened.
     private static boolean answersLater(Action action) {
         return action instanceof Action.Summon
+                || action instanceof Action.Offer
                 || action instanceof Action.Dismiss
                 || action instanceof Action.Capture
                 || action instanceof Action.EnterInstance
                 || action instanceof Action.LeaveInstance;
+    }
+
+    /** Who hands out "choose one" offers. */
+    public void offers(java.util.function.BiFunction<PlayerId, String, Result<?>> giver) {
+        offering = giver;
+    }
+
+    private volatile java.util.function.BiFunction<PlayerId, String, Result<?>> offering =
+            (player, offer) -> Result.success(offer);
+
+    // Answers at once, but a refused one must give a price back like the others.
+    private void offer(PlayerId player, String offerId, Bought bought) {
+        Result<?> given = offering.apply(player, offerId);
+        if (bought == null) {
+            return;
+        }
+        if (given.isSuccess()) {
+            bought.did();
+        } else {
+            bought.didNot(given.error());
+        }
     }
 
     private void instance(PlayerId player, Action action, Bought bought) {
@@ -402,6 +424,7 @@ public final class ActionService implements ActionsApi {
                     case Action.OrderPartners order -> summons.order(player, order.order());
                     case Action.Capture capture -> summon(player, bought, () -> summons.captureRecent(player));
                     case Action.Unlock unlock -> choices.unlock(player, unlock.choiceId());
+                    case Action.Offer offer -> offer(player, offer.offerId(), bought);
                     case Action.Standing standing -> standings.accept(player, standing);
                     case Action.Evolve evolve -> weapons.accept(player, evolve);
                     case Action.Release release -> weapons.accept(player, release);

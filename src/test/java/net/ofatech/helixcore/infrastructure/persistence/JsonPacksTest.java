@@ -1018,4 +1018,33 @@ class JsonPacksTest {
                 .allMatch(one -> one instanceof net.ofatech.helixcore.domain.model.progress.Requirement.When)
                 .hasSize(1);
     }
+
+    @Test
+    void aPackWritesAChooseOneOfferAndTheActionThatHandsItOut() {
+        List<net.ofatech.helixcore.domain.model.offer.Offer> offers = new ArrayList<>();
+        packs.chooseOffers(offers::add);
+
+        assertThat(packs.load("offer.json", """
+                {"chooseOffers": [
+                   {"id": "demo:gift", "name": "A gift", "count": 2, "seconds": 45, "options": [
+                     {"id": "demo:leap", "name": "Leap", "ability": "helixcore:leap"},
+                     {"id": "demo:xp", "name": "Experience", "do": [{"do": "offer", "offer": "demo:plain"}]}]},
+                   {"id": "demo:plain", "name": "Plain", "options": [
+                     {"id": "demo:shove", "name": "Shove", "ability": "helixcore:shove"}]}]}""")).isEmpty();
+
+        assertThat(offers).hasSize(2);
+        var gift = offers.get(0);
+        assertThat(gift.id()).isEqualTo("demo:gift");
+        assertThat(gift.name().fallbackText()).isEqualTo("A gift");
+        assertThat(gift.count()).isEqualTo(2);
+        assertThat(gift.seconds()).isEqualTo(45);
+        assertThat(gift.options().get(0).abilityId()).isEqualTo("helixcore:leap");
+        assertThat(gift.options().get(0).actions()).isEmpty();
+        assertThat(gift.options().get(1).abilityId()).isNull();
+        assertThat(gift.options().get(1).actions()).containsExactly(new Action.Offer("demo:plain"));
+        assertThat(offers.get(1).count()).isEqualTo(3);
+        assertThat(offers.get(1).seconds()).isZero();
+        assertThat(packs.load("bad.json", """
+                {"chooseOffers": [{"id": "demo:empty", "name": "E", "options": [{"id": "demo:n", "name": "N"}]}]}""")).singleElement().asString().contains("chooseOffers[0]", "gives nothing");
+    }
 }

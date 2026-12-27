@@ -165,6 +165,7 @@ default. A timed trait is taken away once a second, so `"time": 1` protects for 
 | `signal` | `name`, `amount` | fires a signal for quests |
 | `xp` | `amount` | gives experience |
 | `unlock` | `choice` | unlocks a class, title or other option |
+| `offer` | `offer` | hands the player a "choose one" offer; nothing happens if one is already open, and a price paid for it is given back |
 | `giveItem` | `item`, `quantity` | gives one of the game's items |
 | `capture` | | captures a summon from what the player killed in the last 30 seconds |
 | `summon` / `dismiss` | `summon` | calls one of the player's summons, or sends them all away |
@@ -322,3 +323,15 @@ built-in.
 | `helixcore:night-eyes` | See in the dark for 10 minutes; only usable at night. |
 
 A player sees a ready-made power on their screens only once they own it.
+
+## Choose-one offers
+
+`chooseOffers` are offers where the player takes one option of a few. (`offers` is the shop.) An option needs an
+`ability`, a list of actions in `do`, or both. `count` (3) is how many options are drawn, `seconds` (0 takes the
+server's setting) is counted only while the player is online. Keep the option ids stable: they are saved.
+
+```json
+{"chooseOffers": [{"id": "mymod:gift", "name": "A gift", "count": 2, "options": [
+  {"id": "mymod:leap", "name": "Leap", "ability": "helixcore:leap"},
+  {"id": "mymod:coins", "name": "Coins", "do": [{"do": "xp", "amount": 100}]}]}]}
+```

@@ -627,4 +627,25 @@ class ActionServiceTest {
         org.assertj.core.api.Assertions.assertThat(ActionService.inOrder(java.util.Map.of("b", 2, "a", 1, "c", 3)))
                 .containsExactly(1, 2, 3);
     }
+
+    @Test
+    void anOfferActionGivesTheOfferAndARefusedPaidOneIsGivenBack() {
+        ActionService service = paying(NO, null);
+        List<String> given = new ArrayList<>();
+        service.offers((player, offer) -> {
+            given.add(offer);
+            return offer.equals("demo:busy")
+                    ? net.ofatech.controlcore.domain.result.Result.failure(
+                            net.ofatech.controlcore.domain.result.Error.conflict("Offer.Busy", "Busy."))
+                    : net.ofatech.controlcore.domain.result.Result.success("ok");
+        });
+
+        service.run(ANA, List.of(new Action.Offer("demo:busy")));
+        assertThat(told).as("nothing was paid").isEmpty();
+        assertThat(bought(service, new Action.Offer("demo:gift"))).isZero();
+        assertThat(bought(service, new Action.Offer("demo:busy"))).isEqualTo(1);
+
+        assertThat(given).containsExactly("demo:busy", "demo:gift", "demo:busy");
+        assertThat(told).containsExactly("Offer.Busy given back");
+    }
 }
