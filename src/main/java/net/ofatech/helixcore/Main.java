@@ -3733,13 +3733,36 @@ public final class Main extends JavaPlugin {
                 HytalePlayers::online, who -> movement.lookedAt(who, 16).map(other -> nameOf(other.value())), infoCard);
         // A hub page is asked again on every click, so each player keeps the tab that remembers their pick.
         PlayerTabs infoTabs = new PlayerTabs(infoTab);
+        java.util.function.BiFunction<PlayerId, String, String> abilityName = (viewer, id) -> abilities
+                .find(id)
+                .map(found -> Refusals.said(viewer, found.nameText()))
+                .orElse(id);
+        java.util.function.BiConsumer<String, PlayerId> openPage = (page, player) -> {
+            if (page.equals("wheel")) {
+                wheel.open(player);
+            } else if (page.startsWith("drill|")) {
+                training.open(player, page.substring(6));
+            } else if (page.startsWith("tree|")) {
+                treeLater.get().open(player, page.substring(5));
+            } else if (page.equals("races")) {
+                if (genetics.of(player).genome().pairs().isEmpty()) {
+                    picker.open(player, genetics.races());
+                }
+            } else {
+                accessories.open(player);
+            }
+        };
         HubPages.all(
                         infoTabs::of,
+                        HubTabs.skills(progress, abilityName),
                         HubTabs.abilities(abilities),
                         HubTabs.traits(powers),
+                        HubTabs.races(genetics, genetics::races),
                         HubTabs.quests(progress, tracker),
+                        HubTabs.training(training),
                         HubTabs.bonds(bonds, Main::nameOf),
-                        HubTabs.forms(forms, abilities, clock))
+                        HubTabs.forms(forms, abilities, clock),
+                        openPage)
                 .forEach(page -> hubPages.add(controlCore.hub().pages().register("helixcore", 0, page)));
         HytaleHub hub = new HytaleHub(
                 player -> {
@@ -3757,12 +3780,7 @@ public final class Main extends JavaPlugin {
                                     aging,
                                     viewer -> net.ofatech.helixcore.application.genetics.LineageText.of(
                                             viewer, viewer, genetics, playerNames, 8)),
-                            HubTabs.skills(
-                                    progress,
-                                    (viewer, id) -> abilities
-                                            .find(id)
-                                            .map(found -> Refusals.said(viewer, found.nameText()))
-                                            .orElse(id)),
+                            HubTabs.skills(progress, abilityName),
                             HubTabs.abilities(abilities),
                             HubTabs.traits(powers),
                             HubTabs.races(genetics, genetics::races),
@@ -3836,21 +3854,7 @@ public final class Main extends JavaPlugin {
                     return new HubSession(player, tabs);
                 },
                 lookOf,
-                (page, player) -> {
-                    if (page.equals("wheel")) {
-                        wheel.open(player);
-                    } else if (page.startsWith("drill|")) {
-                        training.open(player, page.substring(6));
-                    } else if (page.startsWith("tree|")) {
-                        treeLater.get().open(player, page.substring(5));
-                    } else if (page.equals("races")) {
-                        if (genetics.of(player).genome().pairs().isEmpty()) {
-                            picker.open(player, genetics.races());
-                        }
-                    } else {
-                        accessories.open(player);
-                    }
-                },
+                openPage,
                 errors,
                 hubWork);
         controlCore

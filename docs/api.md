@@ -278,10 +278,11 @@ HelixCore puts a player's chosen quest or contract into ControlCore's `hub().tra
 
 ## Hub pages
 
-HelixCore adds six pages to ControlCore's Mod Hub, open to every player: `helixcore:abilities`, `helixcore:traits`,
-`helixcore:quests`, `helixcore:bonds`, `helixcore:forms` and `helixcore:info`. An addon changes them through ControlCore's `hub().extensions()`.
+HelixCore adds nine pages to ControlCore's Mod Hub, open to every player: `helixcore:skills`, `helixcore:abilities`,
+`helixcore:traits`, `helixcore:races`, `helixcore:quests`, `helixcore:training`, `helixcore:bonds`,
+`helixcore:forms` and `helixcore:info`. An addon changes them through ControlCore's `hub().extensions()`.
 
-Only Info card has buttons (Look). Start, Claim, Track and End stay on `/hx-hub`.
+Skills, Races, Training and Info card have buttons. Start, Claim, Track and End stay on `/hx-hub`.
 
 Element ids: `heading`, `subtitle`, `numeral`, `bar-0`, `bar-1` and so on, `cards` (the grid), and `empty` when
 there are no cards, bars or subtitle. A card's id is `card|` followed by the action of its button, or by its title when

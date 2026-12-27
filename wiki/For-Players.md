@@ -25,8 +25,8 @@ Rivals, Encounters and admin tabs when the server and your permissions allow. Ev
 used now, one with a lock says why it is locked, one with a check is done. Disbanding or leaving a group asks
 for a second press.
 
-ControlCore's Mod Hub also has Abilities, Traits, Quests, Bonds, Forms and Info card pages. Forms lists the forms your abilities
-can put you in: what each gives, how long it lasts, and whether it is ready or why it is locked. Apart from Info card's Look buttons, these pages only show
+ControlCore's Mod Hub also has Skills, Abilities, Traits, Races, Training, Quests, Bonds, Forms and Info card pages. Forms lists the forms your abilities
+can put you in: what each gives, how long it lasts, and whether it is ready or why it is locked. Skills, Races, Training and Info card have buttons; the other pages only show
 for now; you act through `/hx-hub`, your ability keys and commands.
 
 Above your slots, one bar shows each energy you have. A slot shows its ability's icon and key, and is lit while

@@ -53,7 +53,7 @@ class HubPagesTest {
             @Override
             public Page page(PlayerId player) {
                 return new Page(
-                        name,
+                        Refusals.said(player, Text.of(name)),
                         "",
                         "",
                         "",
@@ -72,27 +72,37 @@ class HubPagesTest {
     void thePagesAreMadeWithTheirIdsAndTranslatedNames() {
         List<HubPage> pages = HubPages.all(
                 player -> tab("info", "Info card"),
+                tab("skills", "Skills"),
                 tab("abilities", "Abilities"),
                 tab("traits", "Traits"),
+                tab("races", "Races"),
                 tab("quests", "Quests"),
+                tab("training", "Training"),
                 tab("bonds", "Bonds"),
-                tab("forms", "Forms"));
+                tab("forms", "Forms"),
+                (what, who) -> {});
 
         assertThat(pages)
                 .extracting(HubPage::id)
                 .containsExactly(
+                        "helixcore:skills",
                         "helixcore:abilities",
                         "helixcore:traits",
+                        "helixcore:races",
                         "helixcore:quests",
+                        "helixcore:training",
                         "helixcore:bonds",
                         "helixcore:forms",
                         "helixcore:info");
         assertThat(pages)
                 .extracting(page -> page.name().key().orElse(""))
                 .containsExactly(
+                        "helixcore.hub.tab_skills",
                         "helixcore.hub.tab_abilities",
                         "helixcore.hub.tab_traits",
+                        "helixcore.hub.tab_races",
                         "helixcore.hub.tab_quests",
+                        "helixcore.hub.tab_training",
                         "helixcore.hub.tab_bonds",
                         "helixcore.hub.tab_forms",
                         "helixcore.hub.tab_info");
@@ -119,15 +129,19 @@ class HubPagesTest {
                 Clock.systemUTC());
         List<HubPage> pages = HubPages.all(
                 player -> HubTabs.info(() -> List.of("Bo"), who -> Optional.empty(), (who, name) -> ""),
+                tab("skills", "Skills"),
                 HubTabs.abilities(abilities),
                 HubTabs.traits(powers),
+                tab("races", "Races"),
                 HubTabs.quests(progress),
+                tab("training", "Training"),
                 HubTabs.bonds(bonds, id -> "Bo"),
                 HubTabs.forms(
                         new net.ofatech.helixcore.application.power.FormService(
                                 TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC()),
                         null,
-                        Clock.systemUTC()));
+                        Clock.systemUTC()),
+                (what, who) -> {});
         Refusals.words((player, text) -> (player.equals(BO) ? "pt " : "") + text.fallbackText());
         try {
             for (HubPage page : pages) {
@@ -160,7 +174,7 @@ class HubPagesTest {
     void lookOnTheInfoPageShowsThatPlayerToTheOneWhoClickedOnly() {
         PlayerTabs tabs = new PlayerTabs(
                 () -> HubTabs.info(() -> List.of("Bob"), who -> Optional.empty(), (who, name) -> name + ": level 3."));
-        HubPage page = HubPages.info(tabs::of);
+        HubPage page = HubPages.pressing("helixcore:info", Text.of("Info"), tabs::of, (what, who) -> {});
         var button = ((HubElement.CardGrid) page.content().apply(ANA).getLast())
                 .cards()
                 .getFirst()
@@ -178,6 +192,60 @@ class HubPagesTest {
         assertThat(shown.getFirst().body()).isEqualTo(Text.of("Bob: level 3."));
         assertThat(((HubElement.CardGrid) page.content().apply(BO).getLast()).cards())
                 .hasSize(1);
+    }
+
+    @Test
+    void openButtonsOpenOurPageForThePlayerWhoPressedAndAStaleOneDoesNothing() {
+        List<String> opened = new java.util.ArrayList<>();
+        java.util.concurrent.atomic.AtomicBoolean gone = new java.util.concurrent.atomic.AtomicBoolean();
+        Tab tab = HubTabs.info(() -> List.of(), who -> Optional.empty(), (who, name) -> "");
+        Tab opens = new Tab() {
+            @Override
+            public String id() {
+                return tab.id();
+            }
+
+            @Override
+            public String name() {
+                return tab.name();
+            }
+
+            @Override
+            public String name(PlayerId player) {
+                return tab.name();
+            }
+
+            @Override
+            public Page page(PlayerId player) {
+                List<Card> cards = new java.util.ArrayList<>();
+                cards.add(Card.press(Suit.RED, "Elf", "", "", HubSession.Mark.LIVE, "Open", HubSession.OPEN_RACES));
+                if (!gone.get()) {
+                    cards.add(Card.press(Suit.RED, "Orc", "", "", HubSession.Mark.LIVE, "Open", HubSession.OPEN_RACES));
+                }
+                return new Page("Races", "", "", "", List.of(), cards);
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                throw new AssertionError("an open button is not an act: " + action);
+            }
+        };
+        HubPage page = HubPages.pressing(
+                "helixcore:races",
+                Text.of("Races"),
+                player -> opens,
+                (what, who) -> opened.add(what + " " + who.value()));
+        var cards = ((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards();
+        assertThat(cards).allMatch(card -> card.button().isPresent());
+        String second = cards.get(1).button().orElseThrow().id();
+
+        page.onClick().apply(HubClick.of(ANA, "helixcore:races", second));
+        assertThat(opened).containsExactly("races " + ANA.value());
+
+        gone.set(true);
+        var reply = page.onClick().apply(HubClick.of(ANA, "helixcore:races", second));
+        assertThat(opened).hasSize(1);
+        assertThat(reply.notice().key()).contains("helixcore.hub.gone");
     }
 
     @Test

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Skills, Races and Training pages in ControlCore's Mod Hub, with their Open buttons.
 - The Info card page in ControlCore's Mod Hub has its Look buttons.
 - An Abilities page in ControlCore's Mod Hub: what there is, what is yours and the slot it is in.
 

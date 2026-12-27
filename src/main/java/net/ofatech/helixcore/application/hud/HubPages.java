@@ -1,11 +1,15 @@
 package net.ofatech.helixcore.application.hud;
 
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.hub.HubClick;
+import net.ofatech.controlcore.domain.model.hub.HubElement;
 import net.ofatech.controlcore.domain.model.hub.HubPage;
 import net.ofatech.controlcore.domain.model.hub.HubReply;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.hud.HubSession.Page;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
 
 /** The HelixCore tabs that are also pages on ControlCore's hub. */
@@ -13,31 +17,62 @@ public final class HubPages {
 
     private HubPages() {}
 
-    /** In the old hub's order. No buttons yet: those come with the late answer of step 3. */
+    /** In the old hub's order. Buttons that save are not here yet. */
     public static List<HubPage> all(
-            Function<PlayerId, Tab> info, Tab abilities, Tab traits, Tab quests, Tab bonds, Tab forms) {
+            Function<PlayerId, Tab> info,
+            Tab skills,
+            Tab abilities,
+            Tab traits,
+            Tab races,
+            Tab quests,
+            Tab training,
+            Tab bonds,
+            Tab forms,
+            BiConsumer<String, PlayerId> open) {
         return List.of(
+                pressing("helixcore:skills", Text.key("helixcore.hub.tab_skills", "Skills"), player -> skills, open),
                 of("helixcore:abilities", Text.key("helixcore.hub.tab_abilities", "Abilities"), player -> abilities),
                 of("helixcore:traits", Text.key("helixcore.hub.tab_traits", "Traits"), player -> traits),
+                pressing("helixcore:races", Text.key("helixcore.hub.tab_races", "Races"), player -> races, open),
                 of("helixcore:quests", Text.key("helixcore.hub.tab_quests", "Quests"), player -> quests),
+                pressing(
+                        "helixcore:training",
+                        Text.key("helixcore.hub.tab_training", "Training"),
+                        player -> training,
+                        open),
                 of("helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds),
                 of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
-                info(info));
+                pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open));
     }
 
-    static HubPage info(Function<PlayerId, Tab> tab) {
-        // Look, its only button, neither saves nor waits.
-        return HubPage.of(
-                        "helixcore:info",
-                        Text.key("helixcore.hub.tab_info", "Info card"),
-                        player -> HubPageView.of(tab.apply(player).page(player), player, true))
-                .onClick(click -> {
-                    if (click.elementId().startsWith("do|")) {
-                        tab.apply(click.player())
-                                .act(click.player(), click.elementId().substring(3));
+    /** Pages whose buttons neither save nor wait: a press opens one of our pages or changes what the tab holds. */
+    static HubPage pressing(String id, Text name, Function<PlayerId, Tab> tab, BiConsumer<String, PlayerId> open) {
+        return HubPage.of(id, name, player -> HubPageView.of(tab.apply(player).page(player), player, true))
+                .onClick(click -> press(tab.apply(click.player()), click, open));
+    }
+
+    // The button is looked up on the page as it is now, so a press on something gone does nothing.
+    private static HubReply press(Tab tab, HubClick click, BiConsumer<String, PlayerId> open) {
+        Page page = tab.page(click.player());
+        List<HubElement> drawn = HubPageView.of(page, click.player(), true);
+        if (drawn.get(drawn.size() - 1) instanceof HubElement.CardGrid grid) {
+            for (int index = 0; index < grid.cards().size(); index++) {
+                if (grid.cards()
+                        .get(index)
+                        .button()
+                        .filter(button -> button.id().equals(click.elementId()))
+                        .isPresent()) {
+                    String action = page.cards().get(index).action();
+                    if (action.startsWith("open|")) {
+                        open.accept(action.substring(5), click.player());
+                    } else {
+                        tab.act(click.player(), action);
                     }
                     return HubReply.none();
-                });
+                }
+            }
+        }
+        return HubReply.of(Text.key("helixcore.hub.gone", "That is no longer available."));
     }
 
     static HubPage of(String id, Text name, Function<PlayerId, Tab> tab) {
