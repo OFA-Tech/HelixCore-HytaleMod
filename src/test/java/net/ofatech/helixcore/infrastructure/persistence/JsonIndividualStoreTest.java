@@ -149,6 +149,44 @@ class JsonIndividualStoreTest {
         assertThat(store().load()).containsExactlyInAnyOrderElementsOf(formatFive());
     }
 
+    private static List<Individual> formatSix() {
+        UUID player = new UUID(0, 1);
+        var lived = new Individual.Lived(
+                3,
+                new CreatureMemory(Map.of(
+                        new UUID(0, 9), new CreatureMemory.Row(0.5, -0.25, Instant.parse("2026-12-25T10:00:00Z")))));
+        Individual adopted = Individual.adopted(new UUID(1, 1), player, "Boar", lived, new UUID(2, 1), "default")
+                .named("Rex");
+        Individual held = Individual.adopted(new UUID(1, 2), null, "Wolf_Black", lived, null, "default")
+                .heldBy("g1", player);
+        Individual member = Individual.settled(new UUID(1, 3), new UUID(3, 1), "Trork_Unarmed", "default");
+        Individual kind = Individual.adopted(new UUID(1, 4), player, "Boar", null, null, "default")
+                .of("mymod:dragon");
+        Individual revived = Individual.adopted(new UUID(1, 5), player, "Boar", lived, new UUID(2, 5), "default")
+                .died(Instant.parse("2026-12-25T11:00:00Z"))
+                .revived(new UUID(2, 6));
+        return List.of(adopted, held, member, kind, revived);
+    }
+
+    @Test
+    void theFilesWrittenByFormatSixLoadWithNoGearAndAreSavedAsSeven() throws IOException {
+        for (Individual one : formatSix()) {
+            String name = one.id() + ".json";
+            Files.copy(Path.of("src/test/resources/individuals-format-6", name), folder.resolve(name));
+        }
+        JsonIndividualStore store = store();
+
+        List<Individual> read = store.load();
+        assertThat(read).containsExactlyInAnyOrderElementsOf(formatSix());
+        assertThat(read).allSatisfy(one -> assertThat(one.gear()).isEmpty());
+        read.forEach(one -> assertThat(store.save(one)).isTrue());
+        saves.restart();
+        for (Individual one : formatSix()) {
+            assertThat(Files.readString(file(one))).contains("\"saveVersion\": 7");
+        }
+        assertThat(store().load()).containsExactlyInAnyOrderElementsOf(formatSix());
+    }
+
     @Test
     void aCreaturesKindComesBack() {
         Individual dragon = Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Boar", null, null, "default")
