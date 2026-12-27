@@ -47,6 +47,13 @@ class CommandGuideTest {
     }
 
     @Test
+    void onlyAnAdminMayListOrSwitchAbilityGroups() throws java.io.IOException {
+        assertThat(java.nio.file.Files.readString(
+                        java.nio.file.Path.of("src/main/java/net/ofatech/helixcore/Main.java")))
+                .containsPattern("\\\"hx-ability-groups\\\",\\s*\\\"[^\\\"]*\\\",\\s*HelixCommands\\.ADMIN,");
+    }
+
+    @Test
     void everyCommandBuiltIsHandedToTheRegistry() throws IOException {
         String main = Files.readString(Path.of(SOURCES[0]));
         long built = Pattern.compile("new HxCommand\\(").matcher(main).results().count();

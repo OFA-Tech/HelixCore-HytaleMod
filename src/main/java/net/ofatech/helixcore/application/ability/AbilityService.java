@@ -99,6 +99,7 @@ public final class AbilityService implements AbilitiesApi {
     };
     private final Set<Ability> unlisted = ConcurrentHashMap.newKeySet();
     private volatile java.util.function.Supplier<List<String>> off = List::of;
+    private volatile java.util.function.Function<List<String>, Result<Void>> saveOff = names -> Result.success();
     private final Entries<Combo> combos;
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
@@ -182,8 +183,67 @@ public final class AbilityService implements AbilitiesApi {
     /**
      * @param names the groups an admin turned off, each {@code category} or {@code category/group}; asked every time
      */
-    public void turnedOff(java.util.function.Supplier<List<String>> names) {
+    public void turnedOff(
+            java.util.function.Supplier<List<String>> names,
+            java.util.function.Function<List<String>, Result<Void>> save) {
         off = names;
+        saveOff = save;
+    }
+
+    @Override
+    public List<AbilityGroup> groups() {
+        Map<String, List<String>> groups = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Ability ability : registered()) {
+            String category = ability.category();
+            groups.computeIfAbsent(category, name -> new ArrayList<>()).add(ability.id());
+            if (!ability.group().isEmpty()) {
+                groups.computeIfAbsent(category + "/" + ability.group(), name -> new ArrayList<>())
+                        .add(ability.id());
+            }
+        }
+        List<String> turnedOff = off.get();
+        turnedOff.forEach(name -> groups.computeIfAbsent(name, unknown -> new ArrayList<>()));
+        return groups.entrySet().stream()
+                .map(group -> new AbilityGroup(
+                        group.getKey(), List.copyOf(group.getValue()), covers(turnedOff, group.getKey())))
+                .toList();
+    }
+
+    // shortcut: two changes at the same instant can lose one; lock here if mods start switching groups.
+    @Override
+    public Result<Void> setGroupOff(String name, boolean turnOff) {
+        String wanted = name == null ? "" : name.trim();
+        if (wanted.isEmpty()) {
+            return Result.failure(Error.validation(
+                    "Ability.NoGroup", Text.key("helixcore.refusal.ability_group_name", "Enter a group name.")));
+        }
+        List<String> next = new ArrayList<>(off.get());
+        boolean listed = next.stream().anyMatch(wanted::equalsIgnoreCase);
+        if (turnOff == listed) {
+            return Result.success();
+        }
+        if (turnOff) {
+            next.add(groups().stream()
+                    .map(AbilityGroup::name)
+                    .filter(wanted::equalsIgnoreCase)
+                    .findFirst()
+                    .orElse(wanted));
+        } else {
+            next.removeIf(wanted::equalsIgnoreCase);
+        }
+        return saveOff.apply(List.copyOf(next));
+    }
+
+    @Override
+    public boolean isOff(String abilityId) {
+        return find(abilityId).map(this::isOff).orElse(false);
+    }
+
+    // A name covers itself, and a category covers its groups.
+    private static boolean covers(List<String> names, String group) {
+        return names.stream()
+                .anyMatch(name ->
+                        group.equalsIgnoreCase(name) || group.regionMatches(true, 0, name + "/", 0, name.length() + 1));
     }
 
     /** Switches off, for everyone in memory, the toggles whose group is off; call when the list changes. */
@@ -788,10 +848,7 @@ public final class AbilityService implements AbilitiesApi {
 
     private boolean isOff(Ability ability) {
         String category = ability.category();
-        String group = category + "/" + ability.group();
-        return off.get().stream()
-                .anyMatch(name ->
-                        name.equalsIgnoreCase(category) || !ability.group().isEmpty() && name.equalsIgnoreCase(group));
+        return covers(off.get(), ability.group().isEmpty() ? category : category + "/" + ability.group());
     }
 
     @Override

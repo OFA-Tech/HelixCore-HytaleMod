@@ -249,6 +249,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 
 | Command | Does |
 |---|---|
+| `/hx-ability-groups [--off=group] [--on=group]` | Lists the ability groups, and turns one off or on for the whole server. A group is a category (`Helixcore`) or `category/group` (`Helixcore/Movement`). Players keep the abilities and see them locked. Custom spells are not covered |
 | `/hx-grant <ability>` | Gives you an ability |
 | `/hx-revoke <ability>` | Takes an ability you were granted. Use it twice within 30 seconds |
 | `/hx-use <ability>` | Uses one of your abilities without a key |

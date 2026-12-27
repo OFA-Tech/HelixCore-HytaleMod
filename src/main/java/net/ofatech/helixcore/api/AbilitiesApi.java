@@ -218,4 +218,33 @@ public interface AbilitiesApi {
      * Ends a player's cooldowns and daily limits, as {@code /hx-refresh} does. No right is asked for.
      */
     void refresh(PlayerId player);
+
+    /**
+     * A category of abilities, or one group inside it, as an admin switches it off.
+     *
+     * @param name {@code category} or {@code category/group}
+     * @param abilityIds the abilities in it now; empty for a turned-off name that no mod registers now
+     * @param off whether its abilities are turned off on this server
+     */
+    record AbilityGroup(String name, List<String> abilityIds, boolean off) {}
+
+    /**
+     * @return every category and group, and every turned-off name, sorted by name
+     */
+    List<AbilityGroup> groups();
+
+    /**
+     * Turns a category or group off for the whole server, or on again. Like the rest of this API it checks no
+     * rights.
+     *
+     * @param name {@code category} or {@code category/group}, in any casing; a name no mod has yet is kept
+     * @param off whether to turn it off
+     * @return whether it was saved
+     */
+    Result<Void> setGroupOff(String name, boolean off);
+
+    /**
+     * @return whether the ability is in a turned-off category or group; {@code false} for one that is not registered
+     */
+    boolean isOff(String abilityId);
 }

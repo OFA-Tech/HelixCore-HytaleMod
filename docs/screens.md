@@ -9,6 +9,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | Command | Screen | Control | Right | |
 | --- | --- | --- | --- | --- |
 | `/hx-abilities` | Abilities | the tab itself |  | had |
+| `/hx-ability-groups [--off=group] [--on=group]` | Actions > Ability groups | Choose "Ability groups", fill in, Run | admin right | built |
 | `/hx-accessories` | Any tab | Accessories button |  | had |
 | `/hx-adopt <owner>` | All groups | Look around, then Adopt (twice) | admin right | had |
 | `/hx-absent-creatures` | All groups | creature cards of absent players | admin right | built |

@@ -20,7 +20,16 @@ class LanguageFilesTest {
             Pattern.compile("Text\\.key\\(\\s*\"helixcore\\.([a-z_.]+)\",\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
 
     private static final List<String> SAME_WORD = List.of(
-            "Gene", "General", "Combo", "Trork", "Goblin", "{xp} xp", "{why}.", "{name}: {why}.", "{name}: {order}.");
+            "Gene",
+            "General",
+            "Combo",
+            "Trork",
+            "Goblin",
+            "{xp} xp",
+            "{why}.",
+            "{name}: {why}.",
+            "{name}: {order}.",
+            "{name}: {state} - {abilities}");
 
     private static Map<String, String> used() throws IOException {
         Map<String, String> used = new TreeMap<>();
@@ -57,6 +66,22 @@ class LanguageFilesTest {
                 .map(found -> found.group())
                 .sorted()
                 .toList();
+    }
+
+    @Test
+    void noTextWasSavedThroughTheWrongEncoding() throws IOException {
+        // UTF-8 read as Windows-1252 leaves a lead letter followed by what a second byte becomes there.
+        byte[] second = new byte[64];
+        for (int index = 0; index < second.length; index++) {
+            second[index] = (byte) (0x80 + index);
+        }
+        String after = new String(second, java.nio.charset.Charset.forName("windows-1252"));
+        Pattern broken = Pattern.compile("[\\u00c2\\u00c3][" + Pattern.quote(after) + "]|\\u00e2\\u20ac|\\ufffd");
+        for (String language : new String[] {"en-US", "pt-BR", "es-ES"}) {
+            assertThat(file(language).values())
+                    .as(language)
+                    .noneMatch(text -> broken.matcher(text).find());
+        }
     }
 
     @Test

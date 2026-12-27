@@ -315,3 +315,9 @@ All of this is built and none of it has been seen in a game.
 | `helixcore:shove` pushes what is in front of you | Use it looking at a target; they are pushed back | Check the push action and its range |
 | `helixcore:night-eyes` gives dark vision at night | Use it at night; you can see in the dark. By day it says it only works at night | Check the dark vision trait |
 
+## Ability groups
+
+- With a built-in power switched on or in a slot, run `/hx-ability-groups --off=Helixcore`: it shows locked on the wheel, pressing it says it is turned off, and nothing is spent.
+- Change the "Abilities turned off" row in ControlCore's Settings: the same happens without the command.
+- A player who is not an admin cannot run `/hx-ability-groups`.
+- The wheel shows the built-in groups in a middle ring, in the player's language.

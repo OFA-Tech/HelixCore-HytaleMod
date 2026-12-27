@@ -1025,6 +1025,15 @@ public final class Main extends JavaPlugin {
         ActionService actions = new ActionService(
                 stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
         AbilitiesBuiltIns.register(abilities, actions, facts);
+        net.ofatech.helixcore.application.ability.AbilityGroupSettings.register(controlCore.settings(), abilities);
+        register(new HxCommand(
+                "hx-ability-groups",
+                "Lists the ability groups, and turns one off or on for the whole server",
+                HelixCommands.ADMIN,
+                java.util.List.of(),
+                java.util.List.of("off", "on"),
+                (admin, args) -> net.ofatech.helixcore.application.ability.AbilityGroupCommands.run(
+                        admin, abilities, args.get(0), args.get(1))));
         progress.onPenalty(actions::run);
         progressLater.set(progress);
         actions.conditions(facts);

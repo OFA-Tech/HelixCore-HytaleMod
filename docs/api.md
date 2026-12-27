@@ -37,6 +37,10 @@ Ids are `yourmod:name` everywhere. Players are ControlCore `PlayerId`s. Expected
 
 ## Abilities and combos (`api.abilities()`)
 
+An admin can turn a whole category, or one `category/group`, off for the server. `groups()` lists each as an
+`AbilityGroup` with its ability ids, `setGroupOff(name, off)` switches it and checks no rights, and
+`isOff(abilityId)` says whether an ability is turned off.
+
 Subclass `Ability` and override what it needs: `cooldown`, `cost`, `maxMastery`, `displayName`, `category` and
 `group` (where the skill wheel lists it), and the hooks `onUse` and `onCombo`.
 

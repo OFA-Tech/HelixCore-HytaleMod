@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Admins can turn a whole group of abilities off for the server, with `/hx-ability-groups` or the "Abilities turned off" setting. The abilities stay owned and show as locked; switches that are on go off. Built-in powers are now in the groups Movement, Senses, Combat and Healing. Custom spells are not covered.
+
 ### Changed
 
 - HelixCore's HUD, notices and pages follow each player's ControlCore look (Grimoire, Blood Moon, Azure; anything
