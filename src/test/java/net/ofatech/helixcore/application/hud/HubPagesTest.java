@@ -150,11 +150,12 @@ class HubPagesTest {
                 List<HubElement> ana = page.content().apply(ANA);
                 List<HubElement> bo = page.content().apply(BO);
                 assertThat(ana).as(page.id()).hasSizeGreaterThan(1);
-                // Info has its Look buttons.
+                // Info, Quests and Bonds have buttons.
                 assertThat(ana)
                         .as(page.id())
-                        .filteredOn(e ->
-                                e instanceof HubElement.CardGrid && !page.id().equals("helixcore:info"))
+                        .filteredOn(e -> e instanceof HubElement.CardGrid
+                                && !List.of("helixcore:info", "helixcore:quests", "helixcore:bonds")
+                                        .contains(page.id()))
                         .allSatisfy(e -> assertThat(((HubElement.CardGrid) e).cards())
                                 .allMatch(c -> c.button().isEmpty()));
                 assertThat(((HubElement.Heading) bo.get(0)).text().fallbackText())
@@ -248,6 +249,70 @@ class HubPagesTest {
         var reply = page.onClick().apply(HubClick.of(ANA, "helixcore:races", second));
         assertThat(opened).hasSize(1);
         assertThat(reply.notice().key()).contains("helixcore.hub.gone");
+    }
+
+    @Test
+    void aSavingPageRunsWhatTheCardShowedAndSaysTheAnswer() {
+        List<String> ran = new java.util.ArrayList<>();
+        Tab tab = new Tab() {
+            @Override
+            public String id() {
+                return "x";
+            }
+
+            @Override
+            public String name() {
+                return "X";
+            }
+
+            @Override
+            public Page page(PlayerId player) {
+                return new Page(
+                        "X",
+                        "",
+                        "",
+                        "",
+                        List.of(),
+                        List.of(
+                                Card.press(Suit.RED, "Start", "", "", HubSession.Mark.LIVE, "Start", "start|a"),
+                                new Card(
+                                        Suit.RED, "End", "", "", HubSession.Mark.LIVE, "", "End", "end|b", true, "3")));
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                throw new AssertionError("a press goes through confirmed: " + action);
+            }
+
+            @Override
+            public String confirmed(PlayerId player, String action, String stakes) {
+                ran.add(action + " " + stakes);
+                return "Done " + action;
+            }
+        };
+        List<HubPage> pages =
+                HubPages.all(player -> tab, tab, tab, tab, tab, tab, tab, tab, tab, (what, who) -> {}, player -> true);
+
+        for (String id : List.of("helixcore:quests", "helixcore:bonds")) {
+            ran.clear();
+            HubPage page = pages.stream()
+                    .filter(one -> one.id().equals(id))
+                    .findFirst()
+                    .orElseThrow();
+            var cards = ((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards();
+            assertThat(cards).as(id).allMatch(card -> card.button().isPresent());
+            assertThat(cards.get(1).button().orElseThrow().danger()).isTrue();
+
+            var started = page.onClick()
+                    .apply(HubClick.of(
+                            ANA, id, cards.get(0).button().orElseThrow().id()));
+            page.onClick()
+                    .apply(HubClick.of(
+                            ANA, id, cards.get(1).button().orElseThrow().id()));
+
+            assertThat(started.notice()).isEqualTo(Text.of("Done start|a"));
+            assertThat(ran).as(id).containsExactly("start|a ", "end|b 3");
+        }
     }
 
     @Test

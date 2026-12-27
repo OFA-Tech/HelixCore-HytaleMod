@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Quests and Bonds pages in ControlCore's Mod Hub have their buttons: Start, Claim, Track and End.
 - While a player's progress cannot be saved, the shop and paid journeys take nothing and say so (`Shop.NotSaved`,
   `Travel.NotSaved`), and the HelixCore pages of both hubs show a warning.
 - Known limit: a server that crashes within 5 minutes of a purchase or journey can keep one half of it, such as the
