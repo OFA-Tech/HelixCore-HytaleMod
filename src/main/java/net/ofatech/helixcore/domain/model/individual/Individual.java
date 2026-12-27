@@ -218,6 +218,13 @@ public record Individual(
         return role != null;
     }
 
+    /** The same one, alive, in a new body where they live now. */
+    public Individual housed(UUID nextBody, String nextRole, String nextWorld) {
+        return new Individual(
+                id, owner, summonId, name, nextBody, lived, nextRole, nextWorld, null, group, heir, ties, fields,
+                revivals, camp, kind, gear);
+    }
+
     /** The same record with its body here; both null when it has none. */
     public Individual at(UUID nextBody, String nextWorld) {
         return new Individual(

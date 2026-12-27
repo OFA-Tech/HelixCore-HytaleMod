@@ -96,6 +96,13 @@ public final class HytaleActors implements ActorFacts, Nearby {
         bodyCame.accept(body, record);
     }
 
+    /** A body was given what its record holds after it had appeared, so whoever was told is told again. */
+    void reappeared(UUID body, String role, Lived kept, String world) {
+        if (known.test(role)) {
+            appeared.appeared(body, role, kept, world, false);
+        }
+    }
+
     public void onGrown(Grown grown) {
         this.grown = grown;
     }

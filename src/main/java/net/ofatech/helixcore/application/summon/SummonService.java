@@ -1248,8 +1248,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     /**
-     * Gives the townsperson living in this body their record, once. A new body gets a new record, so that whoever
-     * replaces one who died starts as new.
+     * Gives the townsperson living in this body their record. Whoever replaces one who died, or a body that was lost,
+     * is the same person: their record moves to the new body.
      */
     public void townsperson(String resident, String role, String world, UUID body) {
         if (individuals == null) {
@@ -1264,17 +1264,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     private Result<Individual> lodge(UUID id, String resident, String role, String world, UUID body) {
-        Individual old = null;
-        synchronized (files) {
-            if (find(id).isPresent()) {
-                if (!individuals.delete(id)) {
-                    return notSaved();
-                }
-                old = drop(id);
-            }
-        }
-        if (old != null) {
-            tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.ENDED, old));
+        if (find(id).isPresent()) {
+            return rehome(id, role, world, body);
         }
         synchronized (this) {
             if (!hold(List.of(id))) {
@@ -1308,6 +1299,34 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
         tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.MADE, made));
         return Result.success(made);
+    }
+
+    // Not save(): that keeps the dead dead unless revived, and a townsperson who comes back still drops loot.
+    private Result<Individual> rehome(UUID id, String role, String world, UUID body) {
+        Individual known;
+        Individual next;
+        synchronized (files) {
+            synchronized (this) {
+                known = records.get(id);
+                next = withoutReleased(known.housed(body, role, world));
+            }
+            if (!individuals.save(next)) {
+                return notSaved();
+            }
+            synchronized (this) {
+                records.remove(id);
+                bodyRecords.remove(known.body());
+                put(next);
+            }
+            gone(known.body());
+        }
+        if (wild != null) {
+            wild.claim(body, id);
+        }
+        tell(new IndividualsApi.Change(
+                known.diedAt() == null ? IndividualsApi.Change.Kind.CHANGED : IndividualsApi.Change.Kind.REVIVED,
+                next));
+        return Result.success(next);
     }
 
     /** What to do with a body of an adopted creature that loads. */

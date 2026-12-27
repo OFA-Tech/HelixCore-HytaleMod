@@ -257,8 +257,19 @@ public final class HytaleAdopted implements WildCreatures {
             actors.follow(body, ref, record);
             if (summons.find(record).map(Individual::isTownsperson).orElse(false)) {
                 // Their memory stays on the body, which also says they are a townsperson.
-                if (summons.lived(body) == null) {
+                Individual.Lived kept = summons.lived(body);
+                if (kept == null) {
                     summons.lives(body, memory.read(body, ref, store));
+                } else {
+                    memory.give(body, ref, store, kept);
+                    NPCComponent npc = store.getComponent(ref, NPCComponent.getComponentType());
+                    if (npc != null) {
+                        actors.reappeared(
+                                body,
+                                role(ref, npc, store),
+                                kept,
+                                store.getExternalData().getWorld().getName());
+                    }
                 }
             } else {
                 memory.clear(ref, store);

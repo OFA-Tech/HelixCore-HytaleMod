@@ -2313,7 +2313,9 @@ class AdoptedCreatureTest {
         UUID id = townspersonId("merchant");
         summons.townsperson("merchant", "Merchant_Role", "orbis", first);
         summons.lives(first, new Individual.Lived(3, CreatureMemory.EMPTY));
+        summons.setField(id, "mymod:mood", "glad");
         summons.died(first);
+        changes.clear();
 
         assertThat(summons.adoptedArrived(second, null, "orbis"))
                 .as("before the record hears of the new body")
@@ -2324,9 +2326,56 @@ class AdoptedCreatureTest {
         Individual now = summons.find(id).orElseThrow();
         assertThat(now.body()).isEqualTo(second);
         assertThat(now.diedAt()).isNull();
-        assertThat(now.lived()).as("as today, a new one remembers nothing").isNull();
+        assertThat(now.lived()).as("who comes back remembers").isEqualTo(new Individual.Lived(3, CreatureMemory.EMPTY));
+        assertThat(summons.lived(second)).isEqualTo(now.lived());
+        assertThat(now.fields()).containsEntry("mymod:mood", "glad");
+        assertThat(now.revivals())
+                .as("they still drop what any townsperson does")
+                .isZero();
+        assertThat(files.get(id)).isEqualTo(now);
+        assertThat(marks).containsEntry(second, id);
+        assertThat(changes).extracting(IndividualsApi.Change::kind).containsExactly(IndividualsApi.Change.Kind.REVIVED);
         assertThat(summons.adoptedArrived(second, id, "orbis")).isEqualTo(SummonService.Fate.KEEP);
         assertThat(summons.adoptedArrived(first, id, "orbis")).isEqualTo(SummonService.Fate.REMOVE);
+    }
+
+    @Test
+    void theHomesBodyWinsOverALivingRecordsBody() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID id = townspersonId("merchant");
+        summons.townsperson("merchant", "Merchant_Role", "orbis", first);
+        summons.lives(first, new Individual.Lived(3, CreatureMemory.EMPTY));
+        changes.clear();
+        server = 0;
+
+        summons.townsperson("merchant", "Merchant_Role", "zeta", second);
+
+        Individual now = summons.find(id).orElseThrow();
+        assertThat(now.body()).isEqualTo(second);
+        assertThat(now.world()).isEqualTo("zeta");
+        assertThat(summons.lived(second)).isEqualTo(new Individual.Lived(3, CreatureMemory.EMPTY));
+        assertThat(summons.recordOf(first)).isEmpty();
+        assertThat(changes).extracting(IndividualsApi.Change::kind).containsExactly(IndividualsApi.Change.Kind.CHANGED);
+    }
+
+    @Test
+    void aReturnThatCannotBeSavedLeavesTheRecordAsItWas() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID id = townspersonId("merchant");
+        summons.townsperson("merchant", "Merchant_Role", "orbis", first);
+        summons.died(first);
+        Individual dead = summons.find(id).orElseThrow();
+        changes.clear();
+        disk = false;
+
+        summons.townsperson("merchant", "Merchant_Role", "orbis", second);
+
+        assertThat(summons.find(id)).contains(dead);
+        assertThat(files.get(id)).isEqualTo(dead);
+        assertThat(marks).doesNotContainKey(second);
+        assertThat(changes).isEmpty();
     }
 
     @Test
