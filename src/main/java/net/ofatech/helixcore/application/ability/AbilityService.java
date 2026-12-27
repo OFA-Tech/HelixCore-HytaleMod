@@ -53,6 +53,7 @@ import net.ofatech.helixcore.domain.ports.PlayerItems;
 public final class AbilityService implements AbilitiesApi {
 
     private static final int REMEMBERED_INPUTS = 8;
+    private static final Text OFF = Text.key("helixcore.refusal.ability_off", "Turned off on this server.");
 
     private final AbilityStore store;
     private final Energy energy;
@@ -97,6 +98,7 @@ public final class AbilityService implements AbilitiesApi {
         }
     };
     private final Set<Ability> unlisted = ConcurrentHashMap.newKeySet();
+    private volatile java.util.function.Supplier<List<String>> off = List::of;
     private final Entries<Combo> combos;
     private final Map<PlayerId, Session> sessions = new ConcurrentHashMap<>();
     private final List<Consumer<PlayerId>> listeners = new CopyOnWriteArrayList<>();
@@ -178,6 +180,13 @@ public final class AbilityService implements AbilitiesApi {
     }
 
     /**
+     * @param names the groups an admin turned off, each {@code category} or {@code category/group}; asked every time
+     */
+    public void turnedOff(java.util.function.Supplier<List<String>> names) {
+        off = names;
+    }
+
+    /**
      * Makes an item a scroll: reading it uses an ability once, whether or not the reader has the ability, and
      * uses the scroll up. It costs no energy and starts no cooldown.
      *
@@ -198,6 +207,9 @@ public final class AbilityService implements AbilitiesApi {
         String held = inventory.held(player).orElse("");
         String abilityId = scrolls.get(held.toLowerCase(java.util.Locale.ROOT));
         Ability ability = abilityId == null ? null : abilities.get(abilityId);
+        if (ability != null && isOff(ability)) {
+            return Result.failure(Error.forbidden("Ability.Refused", Refusals.said(player, OFF)));
+        }
         if (ability == null || !inventory.take(player, held, 1)) {
             return Result.failure(Error.notFound(
                     "Scrolls.None", Text.key("helixcore.refusal.scroll_none", "You are holding no scroll.")));
@@ -395,15 +407,13 @@ public final class AbilityService implements AbilitiesApi {
         // Other mods' checks and the traits are asked with no lock held: they may want another service's lock.
         double haste = haste(player, rules.category());
         if (!on) {
-            for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
-                Optional<String> reason = check.apply(player, ability);
-                if (reason.isPresent()) {
-                    synchronized (session) {
-                        session.breakCombo();
-                        session.charging.remove(ability.id());
-                    }
-                    return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
+            Optional<String> reason = refusal(player, ability);
+            if (reason.isPresent()) {
+                synchronized (session) {
+                    session.breakCombo();
+                    session.charging.remove(ability.id());
                 }
+                return Result.failure(Error.forbidden("Ability.Refused", reason.get()));
             }
         }
         Instant now;
@@ -724,11 +734,9 @@ public final class AbilityService implements AbilitiesApi {
         if (instance.toggled()) {
             return Optional.empty();
         }
-        for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
-            Optional<String> reason = check.apply(player, ability);
-            if (reason.isPresent()) {
-                return reason;
-            }
+        Optional<String> refused = refusal(player, ability);
+        if (refused.isPresent()) {
+            return refused;
         }
         long day = Math.floorDiv(clock.instant().getEpochSecond(), 86_400L);
         return ability.dailyUses() > 0 && instance.usesOn(day) >= ability.dailyUses()
@@ -737,6 +745,28 @@ public final class AbilityService implements AbilitiesApi {
                         Text.key("helixcore.answer.used_today", "Used {times} time(s) today")
                                 .with("times", ability.dailyUses())))
                 : Optional.empty();
+    }
+
+    // Why it may not start now: its group is off, or a check says so.
+    private Optional<String> refusal(PlayerId player, Ability ability) {
+        if (isOff(ability)) {
+            return Optional.of(Refusals.said(player, OFF));
+        }
+        for (BiFunction<PlayerId, Ability, Optional<String>> check : checks) {
+            Optional<String> reason = check.apply(player, ability);
+            if (reason.isPresent()) {
+                return reason;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private boolean isOff(Ability ability) {
+        String category = ability.category();
+        String group = category + "/" + ability.group();
+        return off.get().stream()
+                .anyMatch(name ->
+                        name.equalsIgnoreCase(category) || !ability.group().isEmpty() && name.equalsIgnoreCase(group));
     }
 
     @Override

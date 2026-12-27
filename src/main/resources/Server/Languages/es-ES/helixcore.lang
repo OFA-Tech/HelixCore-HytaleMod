@@ -200,6 +200,7 @@ group.ask_rival = Tu rivalidad con {name} termina.
 group.ask_offer = Se retira lo que ofreciste a {name}.
 refusal.scroll_none = No tienes ningún pergamino en la mano.
 refusal.ability_failed = {name} ha fallado.
+refusal.ability_off = Desactivada en este servidor.
 refusal.ability_needs_items = {name} necesita {count} {item}.
 refusal.ability_busy = Tu última habilidad todavía se está usando.
 refusal.ability_interrupted = {name} se ha interrumpido.

@@ -200,6 +200,7 @@ group.ask_rival = Your rivalry with {name} ends.
 group.ask_offer = What you offered {name} is taken back.
 refusal.scroll_none = You are holding no scroll.
 refusal.ability_failed = {name} failed.
+refusal.ability_off = Turned off on this server.
 refusal.ability_needs_items = {name} needs {count} {item}.
 refusal.ability_busy = Your last ability is still being used.
 refusal.ability_interrupted = {name} was interrupted.
