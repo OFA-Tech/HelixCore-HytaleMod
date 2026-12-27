@@ -1428,6 +1428,21 @@ class CampDriverTest {
         assertThat(card.card().apply(ADMIN).body().fallbackText()).isEqualTo("You are no longer in a camp.");
     }
 
+    @Test
+    void theHomeCardSaysThatACampIsATown() {
+        files.put(camp.id(), camp);
+        BlockSpot centre = camp.centre();
+        HomeCard card = CampHomeCard.of(
+                commands(),
+                ties(),
+                places(new AtomicReference<>(new Home.Spot(centre.world(), centre.x(), centre.y(), centre.z()))));
+        assertThat(card.card().apply(ADMIN).body().fallbackText()).doesNotContain("This camp is a town.");
+
+        files.put(camp.id(), camp.grown(camp.growth().toVillage().toTown()));
+
+        assertThat(card.card().apply(ADMIN).body().fallbackText()).contains("This camp is a town.");
+    }
+
     private net.ofatech.helixcore.application.group.GroupService groups;
 
     private static Places places(AtomicReference<Home.Spot> at) {

@@ -98,6 +98,25 @@ class CampLifeTest {
     }
 
     @Test
+    void aTownHasTwiceTheWarriorPlacesAndNoMoreElders() {
+        Member[] members = new Member[11];
+        members[0] = member(100, "chief", 0);
+        for (int i = 1; i < members.length; i++) {
+            members[i] = new Member(new UUID(0, i), "worker", Duration.ZERO, Duration.ofHours(100), 100);
+        }
+        Camp village = camp(members);
+        village = village.grown(village.growth().toVillage());
+
+        assertThat(held(life.lived(village, HOUR, true)))
+                .filteredOn("warrior"::equals)
+                .hasSize(3);
+        List<String> town = held(life.lived(village.grown(village.growth().toTown()), HOUR, true));
+        assertThat(town).filteredOn("warrior"::equals).hasSize(6);
+        assertThat(town).filteredOn("elder"::equals).hasSize(2);
+        assertThat(town).filteredOn("chief"::equals).hasSize(1);
+    }
+
+    @Test
     void seventyTwoHoursHalveMerit() {
         Camp camp = camp(member(1, "worker", 0));
         camp = camp(member(2, "chief", 0), member(1, "worker", 1000));

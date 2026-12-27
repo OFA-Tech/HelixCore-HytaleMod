@@ -173,4 +173,23 @@ class RanksTest {
         assertThatThrownBy(() -> new Ranks(List.of(chief, open))).isInstanceOf(RuntimeException.class);
         assertThat(new Ranks(List.of(open, chief)).ranks()).hasSize(2);
     }
+
+    @Test
+    void aTownStillHasOneChiefWhoGuards() {
+        TribeRank open = Ranks.standard().ranks().getFirst();
+        TribeRank chief = Ranks.standard().ranks().getLast();
+        TribeRank guarding = new TribeRank(
+                chief.id(),
+                chief.name(),
+                1,
+                java.util.Set.of(TribeRank.Right.LEAD, TribeRank.Right.GUARD),
+                0,
+                java.time.Duration.ZERO,
+                0);
+
+        Ranks ranks = new Ranks(java.util.List.of(open, guarding));
+
+        org.assertj.core.api.Assertions.assertThatCode(ranks::town).doesNotThrowAnyException();
+        assertThat(ranks.town().ranks()).containsExactly(open, guarding);
+    }
 }

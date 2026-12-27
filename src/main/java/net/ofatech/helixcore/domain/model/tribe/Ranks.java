@@ -75,6 +75,22 @@ public record Ranks(List<TribeRank> ranks) {
                         0)));
     }
 
+    /** A town's ranks: twice the places in every rank that guards, and still one chief. */
+    public Ranks town() {
+        return new Ranks(ranks.stream()
+                .map(rank -> rank == ranks.getLast() || !rank.rights().contains(Right.GUARD)
+                        ? rank
+                        : new TribeRank(
+                                rank.id(),
+                                rank.name(),
+                                rank.holders() * 2,
+                                rank.rights(),
+                                rank.merit(),
+                                rank.served(),
+                                rank.pace()))
+                .toList());
+    }
+
     /** The hourly round: who is under half its rank's need falls, then free places go to the most deserving. */
     public List<Member> review(List<Member> members) {
         Map<UUID, Member> now = byId(members);

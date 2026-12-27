@@ -40,6 +40,9 @@ public final class CampHomeCard {
     private static HubElement.Card card(CampCommands camps, CampTies ties, PlayerId player, Camp camp) {
         CampCommands.Here here = camps.here(player, camp);
         String body = here.body();
+        if (camp.growth().town()) {
+            body += " " + camps.say(player, Text.key("helixcore.tribe.card_town", "This camp is a town."));
+        }
         for (Text line : ties.lines(player, camp)) {
             body += " " + camps.say(player, line);
         }

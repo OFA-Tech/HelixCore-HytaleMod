@@ -130,6 +130,12 @@ lists and text fields. Commands stay for the console.
 | `/hx-tribe-befriend` | Your selected group befriends the camp you stand in, for 20 berries, which go into its store. You need the creatures right in that group. One camp per group and one per paying player. The camp and the group cannot hurt each other. The camp card on the Home page does the same. A group can end up over its creature limit (a lowered limit, a returning camp mod, an heir); nobody is removed. With the limit above 1, the card seen from far away shows only one of the camps. The card tells a visitor whose group is at war or allied with the camp's group, and tells members of the tied group the nearest 4 camps within 400 blocks, with direction and stance. If an admin turns on "Camp warriors fight in group wars" (off by default, not timed on a server), the camp's warriors attack war enemies within 16 blocks |
 | `/hx-tribe-part` | Your selected group parts from the camp you stand in, or from its only camp. The berries are not returned |
 
+A camp with 2 finished huts and 8 members becomes a village. A village with 4 finished huts and 16 members becomes a
+town and stays one: up to 6 huts and 24 members, with the new huts on the corners, and twice the warrior places of a
+village. The places fill as members earn them. The camp card says when a camp is a town. Admins set the huts and
+members of a town, or switch "Villages become towns" off. Off only stops new towns: an existing town keeps its 6 huts
+and 24 members. A befriended town still does not grow past its group's creature limit. There are no cities.
+
 ### Accessories
 
 | Command | Does |

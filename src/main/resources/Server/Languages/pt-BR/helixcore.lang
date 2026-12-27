@@ -1375,6 +1375,7 @@ tribe.near_war_soon = guerra declarada
 tribe.near_ally = aliado
 tribe.near_neutral = neutro
 tribe.tie_claim = Uma reivindicação sua perto do acampamento para o trabalho dele.
+tribe.card_town = Este acampamento é uma cidade pequena.
 tribe.card_part = Separar
 tribe.card_befriend = Fazer amizade ({count} bagas)
 tribe.untied = Esse acampamento não tem mais grupo.

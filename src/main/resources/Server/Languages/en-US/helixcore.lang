@@ -1389,6 +1389,7 @@ tribe.near_war_soon = war declared
 tribe.near_ally = allied
 tribe.near_neutral = neutral
 tribe.tie_claim = A claim of your own close to the camp stops its work.
+tribe.card_town = This camp is a town.
 tribe.card_part = Part
 tribe.card_befriend = Befriend ({count} berries)
 tribe.untied = That camp has no group now.

@@ -13,6 +13,7 @@ import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Felling;
 import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Member;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
 
@@ -60,9 +61,9 @@ public final class CampLife {
         Camp.Work work = camp.work();
         if (runs) {
             Duration since = work.sinceRound().plus(elapsed);
+            Ranks ranks = camp.growth().town() ? kinds.ranks(camp.kind()).town() : kinds.ranks(camp.kind());
             while (since.compareTo(ROUND) >= 0) {
-                members =
-                        kinds.ranks(camp.kind()).review(kinds.ranks(camp.kind()).age(members, ROUND));
+                members = ranks.review(ranks.age(members, ROUND));
                 since = since.minus(ROUND);
             }
             Duration banked = work.banked();
