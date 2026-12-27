@@ -1504,6 +1504,15 @@ class CampDriverTest {
         assertThat(card.card().apply(outsider).body().fallbackText())
                 .contains("Befriended by Red Clan.")
                 .doesNotContain("claim");
+        BlockSpot north = new BlockSpot(centre.world(), centre.x(), centre.y(), centre.z() - 100);
+        Camp neighbour =
+                Camp.founded(UUID.randomUUID(), "trork", "trork", north).in(Camp.State.RUNNING);
+        files.put(neighbour.id(), neighbour);
+        at.set(inside);
+        assertThat(card.card().apply(ADMIN).body().fallbackText())
+                .contains("Nearby: Trork camp to the north, neutral.");
+        assertThat(card.card().apply(outsider).body().fallbackText()).doesNotContain("Nearby");
+        files.remove(neighbour.id());
         var part = button(card, ADMIN);
         assertThat(part.danger()).isTrue();
         assertThat(press(card, outsider, part.id())).isEqualTo("Your group has not befriended that camp.");
