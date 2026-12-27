@@ -69,7 +69,8 @@
   creature of their own kind nearby joins first), and with 2 huts and 8 members become villages of up to 4 huts and
   16 members. A camp away from loaded land saves up its wait for one member, and no wood or food.
 - Tribe camps learn from their own felling and building, and rebuild their huts bigger when a pack or mod gives their
-  race bigger designs, with `campRaces` or `api.tribes().registerHuts`. The camp card on Home shows what a camp knows.
+  race bigger designs, with `campRaces` or `api.tribes().registerHuts`. A race with no `learningSpeed` learns as fast as
+  its sure genes' `helixcore:training-gain` says, from 0.5 to 2. The camp card on Home shows what a camp knows.
   A rebuild takes down the old hut's blocks it does not use, and leaves what players placed, changed or claimed.
 - Tribe camps of a pack or mod can have their own members and huts: a race names an NPC role and a hut prefab,
   with `campRaces` in a data pack or `api.tribes().registerLook`.

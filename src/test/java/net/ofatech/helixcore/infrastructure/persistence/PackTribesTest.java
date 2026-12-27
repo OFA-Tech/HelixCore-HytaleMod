@@ -48,6 +48,12 @@ class PackTribesTest {
                     if (method.getName().equals("newLand")) {
                         return kinds.newLand((String) args[0], (boolean) args[1]);
                     }
+                    if (method.getName().equals("registerHuts") && args.length == 3) {
+                        return looks.learning(
+                                (String) args[0],
+                                (List<net.ofatech.helixcore.domain.model.tribe.HutDesign>) args[1],
+                                (String) args[2]);
+                    }
                     if (method.getName().equals("registerHuts")) {
                         return looks.learning(
                                 (String) args[0],
@@ -186,5 +192,20 @@ class PackTribesTest {
                 .asString()
                 .startsWith("looks.json: campRaces[0]: ");
         assertThat(looks.designs("mypack:kobold")).isEmpty();
+    }
+
+    @Test
+    void onlyAPackThatSetsNoSpeedLeavesItToTheRacesTraits() {
+        looks.aptitudes(
+                race -> new net.ofatech.helixcore.domain.model.genetics.RaceGifts(List.of(), false),
+                gives -> java.util.Map.of(net.ofatech.helixcore.application.tribe.CampLooks.LEARNING_TRAIT, 1.5));
+        packs.load(
+                "a.json",
+                "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"huts\": "
+                        + "[{\"prefab\": \"Hall\", \"knowledge\": 40, \"beds\": 6}]}]}");
+        assertThat(looks.speed(KOBOLD, 0)).isEqualTo(1.5);
+
+        packs.load("a.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"learningSpeed\": 1}]}");
+        assertThat(looks.speed(KOBOLD, 0)).isEqualTo(1);
     }
 }

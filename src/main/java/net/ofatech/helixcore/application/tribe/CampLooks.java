@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -11,9 +12,12 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.genetics.RaceGifts;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.HutDesign;
@@ -46,13 +50,17 @@ public final class CampLooks {
         }
     }
 
-    private record Learning(double speed, List<HutDesign> designs, String from) {}
+    /** The trait that says how fast a race with no speed of its own learns. */
+    public static final String LEARNING_TRAIT = "helixcore:training-gain";
+
+    private record Learning(OptionalDouble speed, List<HutDesign> designs, String from) {}
 
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
     private final Map<String, Learning> learnings = new ConcurrentHashMap<>();
     private final Set<String> noUpgrade = ConcurrentHashMap.newKeySet();
     private final Set<String> noBody = ConcurrentHashMap.newKeySet();
     private final Set<String> noHut = ConcurrentHashMap.newKeySet();
+    private volatile ToDoubleFunction<String> aptitude = race -> 1;
     // Misses too: camps ask on every turn and on every block placed.
     private final Map<String, Optional<List<Piece>>> designs = new ConcurrentHashMap<>();
     private final BooleanSupplier booted;
@@ -148,12 +156,21 @@ public final class CampLooks {
      * @return closing it takes them away
      */
     public Subscription learning(String race, double speed, List<HutDesign> designs, String from) {
+        if (!(speed >= 0) || Double.isInfinite(speed)) {
+            throw new IllegalArgumentException("a learning speed is 0 or more");
+        }
+        return learning(race, OptionalDouble.of(speed), designs, from);
+    }
+
+    /** Huts for a race that learns as fast as its traits say. */
+    public Subscription learning(String race, List<HutDesign> designs, String from) {
+        return learning(race, OptionalDouble.empty(), designs, from);
+    }
+
+    private Subscription learning(String race, OptionalDouble speed, List<HutDesign> designs, String from) {
         Guard.notBlank(race, "race");
         if (race.equals(CampKinds.TRORK)) {
             throw new IllegalArgumentException("the built-in race keeps its look");
-        }
-        if (!(speed >= 0) || Double.isInfinite(speed)) {
-            throw new IllegalArgumentException("a learning speed is 0 or more");
         }
         Learning learning = new Learning(
                 speed,
@@ -196,13 +213,35 @@ public final class CampLooks {
     public double speed(String race, double knowledge) {
         Learning learning = learnings.get(race);
         if (learning == null) {
-            return 1;
+            return aptitude(race);
         }
         long learnt = learning.designs.stream()
                 .filter(design -> design.knowledge() <= knowledge)
                 .count();
         // A tenth faster for each design learnt, at most half as fast again.
-        return learning.speed * (10 + Math.min(5, learnt)) / 10;
+        return learning.speed.orElseGet(() -> aptitude(race)) * (10 + Math.min(5, learnt)) / 10;
+    }
+
+    /**
+     * Where a race's traits are read from, set once genetics exists; until then every race learns at 1.
+     *
+     * @param gifts what a race is sure to have
+     * @param combined the total of each trait these give
+     */
+    public void aptitudes(
+            Function<String, RaceGifts> gifts, Function<List<Contribution>, Map<String, Double>> combined) {
+        aptitude = race -> {
+            RaceGifts sure = gifts.apply(race);
+            double total = combined.apply(sure.gives()).getOrDefault(LEARNING_TRAIT, 1.0);
+            return total
+                    * sure.scales().getOrDefault(LEARNING_TRAIT, sure.scales().getOrDefault("*", 1.0));
+        };
+    }
+
+    private double aptitude(String race) {
+        double total = race.equals(CampKinds.TRORK) ? 1 : aptitude.applyAsDouble(race);
+        // Between half and twice as fast, so a gene can neither stop a camp learning nor run away with it.
+        return Double.isNaN(total) ? 1 : Math.max(0.5, Math.min(2, total));
     }
 
     /** How many members a standing hut of this design houses. */

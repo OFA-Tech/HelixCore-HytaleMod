@@ -153,6 +153,42 @@ class CampLooksTest {
         assertThat(looks.speed("mypack:other", 1000)).isEqualTo(1);
     }
 
+    private static CampLooks clever(Map<String, Double> gain) {
+        CampLooks looks = CampLooks.trork(() -> TENT);
+        looks.aptitudes(
+                race -> new net.ofatech.helixcore.domain.model.genetics.RaceGifts(
+                        List.of(new net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus(
+                                race, gain.getOrDefault(race, 1.0))),
+                        false),
+                gives -> {
+                    var bonus = (net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus) gives.getFirst();
+                    return Map.of(CampLooks.LEARNING_TRAIT, bonus.value());
+                });
+        return looks;
+    }
+
+    @Test
+    void aRaceWithNoSpeedSetLearnsAsFastAsItsTraitsSayWithinTheLimits() {
+        CampLooks looks = clever(Map.of("quick", 1.5, "genius", 9.0, "dull", 0.0, "odd", Double.NaN, "trork", 2.0));
+
+        assertThat(looks.speed("quick", 0)).isEqualTo(1.5);
+        assertThat(looks.speed("genius", 0)).isEqualTo(2);
+        assertThat(looks.speed("dull", 0)).isEqualTo(0.5);
+        assertThat(looks.speed("odd", 0)).isEqualTo(1);
+        assertThat(looks.speed(CampKinds.TRORK, 0)).isEqualTo(1);
+
+        looks.learning("quick", List.of(new HutDesign("House", 10, 6)), "mypack");
+        assertThat(looks.speed("quick", 10)).isCloseTo(1.65, org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    void aSpeedSetByHandWinsOverTheTraitsAndKeepsNoLimits() {
+        CampLooks looks = clever(Map.of("quick", 1.5));
+        looks.learning("quick", 5, List.of(), "mypack");
+
+        assertThat(looks.speed("quick", 0)).isEqualTo(5);
+    }
+
     @Test
     void learningSpeedRisesByAtMostHalf() {
         CampLooks looks = CampLooks.trork(() -> TENT);

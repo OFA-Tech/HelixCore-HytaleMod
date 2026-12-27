@@ -1876,10 +1876,11 @@ public final class JsonPacks implements PacksApi {
             JsonObject hut = entry.getAsJsonObject();
             huts.add(new HutDesign(text(hut, "prefab"), number(hut, "knowledge"), (int) number(hut, "beds")));
         }
-        double speed = number(o, "learningSpeed", 1);
         api.tribes().registerLook(id, text(o, "body", null), text(o, "hut", null), from);
-        if (!huts.isEmpty() || o.has("learningSpeed")) {
-            api.tribes().registerHuts(id, speed, huts, from);
+        if (o.has("learningSpeed")) {
+            api.tribes().registerHuts(id, number(o, "learningSpeed"), huts, from);
+        } else if (!huts.isEmpty()) {
+            api.tribes().registerHuts(id, huts, from);
         }
     }
 

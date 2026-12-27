@@ -82,6 +82,12 @@ public interface TribesApi {
      */
     Subscription registerHuts(String race, double learningSpeed, List<HutDesign> huts, String from);
 
+    /**
+     * As {@link #registerHuts(String, double, List, String)}, leaving the speed to the race's traits: the {@code
+     * helixcore:training-gain} its genes are sure to give, from 0.5 to 2.
+     */
+    Subscription registerHuts(String race, List<HutDesign> huts, String from);
+
     /** The bigger huts of a race, in the order they are learnt. */
     List<HutDesign> huts(String race);
 

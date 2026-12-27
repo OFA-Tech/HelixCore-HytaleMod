@@ -137,6 +137,32 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void aCampOfARaceLearnsAsFastAsTheRacesSureGenesSay() {
+        powers.register(new Trait("helixcore:training-gain", Trait.Stacking.MULTIPLY, 1));
+        genetics.register(new Gene(
+                "mind",
+                List.of(new Allele("keen", 1, List.of(new TraitBonus("helixcore:training-gain", 1.5)))),
+                false,
+                Expression.ACTIVE));
+        genetics.register(new Race("sage", "Sage", Map.of("mind", new Race.Fixed("keen", "keen"))));
+        var looks = net.ofatech.helixcore.application.tribe.CampLooks.trork(List::of);
+        looks.aptitudes(race -> genetics.gifts(race, Map.of()), powers::combined);
+
+        assertThat(looks.speed("sage", 0)).isEqualTo(1.5);
+        assertThat(looks.speed("nobody", 0)).isEqualTo(1);
+
+        genetics.register(new Species(
+                "demo:slow", "Slow", Set.of("slow"), List.of(), List.of(), Map.of("helixcore:training-gain", 0.5)));
+        genetics.register(new Gene(
+                "kin", List.of(new Allele("slow", 1, List.of(new SpeciesTag("slow")))), false, Expression.ACTIVE));
+        genetics.register(new Race(
+                "sloth",
+                "Sloth",
+                Map.of("mind", new Race.Fixed("keen", "keen"), "kin", new Race.Fixed("slow", "slow"))));
+        assertThat(looks.speed("sloth", 0)).isEqualTo(0.75);
+    }
+
+    @Test
     void theResetItemOpensThePageAndIsNotTakenForLooking() {
         resetItems();
         genetics.assign(ANA, "demo:vampire", Map.of());

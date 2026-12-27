@@ -79,6 +79,11 @@ public final class Tribes implements TribesApi {
     }
 
     @Override
+    public Subscription registerHuts(String race, List<HutDesign> huts, String from) {
+        return looks.learning(race, huts, from);
+    }
+
+    @Override
     public List<HutDesign> huts(String race) {
         return looks.designs(race);
     }

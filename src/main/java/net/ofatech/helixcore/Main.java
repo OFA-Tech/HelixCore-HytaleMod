@@ -301,7 +301,9 @@ public final class Main extends JavaPlugin {
             Clock clock,
             BiConsumer<String, Throwable> errors,
             net.ofatech.helixcore.domain.ports.Places places,
-            NoticeService notices) {
+            NoticeService notices,
+            GeneticsService genetics,
+            PowerService powers) {
         TribeSettings rules = new TribeSettings(controlCore.settings());
         SavesApi saves = controlCore.saves();
         net.ofatech.helixcore.application.tribe.CampNews camps = new net.ofatech.helixcore.application.tribe.CampNews(
@@ -330,6 +332,7 @@ public final class Main extends JavaPlugin {
                 HytaleCamps::hut,
                 errors,
                 () -> com.hypixel.hytale.server.core.HytaleServer.get().isBooted());
+        looks.aptitudes(race -> genetics.gifts(race, java.util.Map.of()), powers::combined);
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,
@@ -3066,7 +3069,7 @@ public final class Main extends JavaPlugin {
         getEntityStoreRegistry().registerSystem(rooms.placed(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.used(id -> homes.rules().isBed(id), homeBlocks));
         getEntityStoreRegistry().registerSystem(rooms.broken(id -> homes.rules().isBed(id), homeBlocks));
-        tribeCamps(controlCore, homes, summons, clock, errors, places, notices);
+        tribeCamps(controlCore, homes, summons, clock, errors, places, notices, genetics, powers);
         // Each player's threshold is watched on their own world thread, where asking where they stand is free.
         ticks.put(
                 "aging",

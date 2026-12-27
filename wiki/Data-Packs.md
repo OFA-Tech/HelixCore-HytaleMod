@@ -230,7 +230,8 @@ A race can also give its camps bigger huts to learn:
     {"prefab": "Npc/Kobold/Hall.prefab.json", "knowledge": 40, "beds": 6}]}]}
 ```
 
-A camp learns 1 for each tree felled and each hut layer built, times `learningSpeed`, and a tenth faster for each design
+A camp learns 1 for each tree felled and each hut layer built, times `learningSpeed`. Leave `learningSpeed` out and the
+race learns as fast as the `helixcore:training-gain` its genes are sure to give, from 0.5 to 2 (1 without one). It learns and a tenth faster for each design
 it already knows, at most half as fast again. At `knowledge` it builds with that design, and rebuilds its finished huts
 with it on the same side of the camp, one at a time, at most one every 6 hours. `beds` is how many members that hut
 houses; the village limit still counts. A rebuild takes down every old block the new design does not use, also outside
