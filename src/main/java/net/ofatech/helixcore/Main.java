@@ -418,6 +418,30 @@ public final class Main extends JavaPlugin {
                             driver.placed(at, block);
                         },
                         errors));
+        var ties = new net.ofatech.helixcore.application.tribe.CampTies(
+                driver::change,
+                camps,
+                groupsAtStop,
+                new HytaleItems(errors),
+                summons::room,
+                rules::campsPerGroup,
+                clock,
+                errors);
+        summons.campMembers(group -> campFiles.tiedMembers(group, kinds::has));
+        driver.groupRoom(group -> summons.room(group, 1));
+        controlCore.scheduler().every(Duration.ofSeconds(5), guarded("camp ties", ties::sweep));
+        command(
+                "hx-tribe-befriend",
+                "Your selected group befriends the camp you stand in, for 20 berries",
+                null,
+                java.util.List.of(),
+                (player, args) -> Refusals.said(player, ties.befriend(player, places.where(player))));
+        command(
+                "hx-tribe-part",
+                "Your selected group parts from a camp it befriended",
+                null,
+                java.util.List.of(),
+                (player, args) -> Refusals.said(player, ties.part(player, places.where(player))));
         campScreen = new net.ofatech.helixcore.application.tribe.CampCommands(driver, campAdmin, camps, kinds);
         tribes = new net.ofatech.helixcore.application.tribe.Tribes(
                 kinds, camps, driver, campAdmin, founding, mods, looks);
@@ -4968,6 +4992,12 @@ public final class Main extends JavaPlugin {
                 HelixCommands.ADMIN,
                 java.util.List.of("number"),
                 (admin, args) -> tribes.remove(admin, args.get(0)));
+        command(
+                "hx-tribe-untie",
+                "Ends a camp's tie to a group, by its number in /hx-tribe-list",
+                HelixCommands.ADMIN,
+                java.util.List.of("number"),
+                (admin, args) -> tribes.untie(admin, args.get(0)));
         command(
                 "hx-tribe-rank",
                 "Sets the rank of a camp's member, by their numbers in /hx-tribe-list",

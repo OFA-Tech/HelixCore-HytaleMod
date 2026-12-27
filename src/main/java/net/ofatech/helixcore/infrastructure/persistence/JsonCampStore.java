@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
@@ -66,7 +67,9 @@ public final class JsonCampStore implements CampStore {
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Set<UUID> broken = new HashSet<>();
     // The befriended camps' groups, asked on every hit on a camp member and so without the lock a write holds.
-    private final Map<UUID, String> ties = new ConcurrentHashMap<>();
+    private final Map<UUID, Tied> ties = new ConcurrentHashMap<>();
+
+    private record Tied(String group, String kind, int members) {}
     // Null until the files have been listed.
     private Map<UUID, Camp> camps;
     private final InstantSource time;
@@ -110,14 +113,24 @@ public final class JsonCampStore implements CampStore {
 
     /** The group that befriended a camp, among the camps read so far. */
     public Optional<String> tiedTo(UUID camp) {
-        return Optional.ofNullable(ties.get(camp));
+        return Optional.ofNullable(ties.get(camp)).map(Tied::group);
+    }
+
+    /** The members of the camps a group befriended, among those read so far and of a kind that runs. */
+    public int tiedMembers(String group, Predicate<String> runs) {
+        return ties.values().stream()
+                .filter(tied -> tied.group().equals(group) && runs.test(tied.kind()))
+                .mapToInt(Tied::members)
+                .sum();
     }
 
     private void note(Camp camp) {
         if (camp.tie() == null) {
             ties.remove(camp.id());
         } else {
-            ties.put(camp.id(), camp.tie().group());
+            ties.put(
+                    camp.id(),
+                    new Tied(camp.tie().group(), camp.kind(), camp.members().size()));
         }
     }
 

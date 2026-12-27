@@ -228,6 +228,13 @@ public final class CampDriver {
     }
 
     /**
+     * @param next whether a group may take one more creature; a befriended camp takes nobody while it may not
+     */
+    public void groupRoom(java.util.function.Predicate<String> next) {
+        growth.room(next);
+    }
+
+    /**
      * An admin's change to one camp, never between a turn's read and its save.
      *
      * @return what the change returned; empty if there is no such camp, or it is not founded yet

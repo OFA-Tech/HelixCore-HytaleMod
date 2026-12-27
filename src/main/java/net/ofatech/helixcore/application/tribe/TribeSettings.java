@@ -28,6 +28,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
     private final Setting<Integer> radius;
     private final Setting<Integer> banked;
     private final Setting<Integer> replaceHours;
+    private final Setting<Integer> groupCamps;
 
     public TribeSettings(SettingsApi settings) {
         progress = register(
@@ -125,6 +126,13 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 DEFAULT.replaceHours(),
                 Text.key("helixcore.tribe.settings.hut_hours", "Hours before a lost hut is replaced"),
                 Text.key("helixcore.tribe.settings.hut_hours.about", "Hours the camp has been running."));
+        groupCamps = register(
+                settings,
+                "tribes-group-camps",
+                SettingType.integer(0, 100),
+                1,
+                Text.key("helixcore.tribe.settings.group_camps", "Befriended camps per group"),
+                Text.key("helixcore.tribe.settings.group_camps.about", "A lower number ends no tie."));
     }
 
     private static <T> Setting<T> register(
@@ -134,6 +142,10 @@ public final class TribeSettings implements Supplier<TribeRules> {
                         .describedAs(about)
                         .inCategory("Tribes"))
                 .value();
+    }
+
+    public int campsPerGroup() {
+        return groupCamps.get();
     }
 
     @Override

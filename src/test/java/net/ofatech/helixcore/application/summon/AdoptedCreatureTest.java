@@ -2238,6 +2238,23 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void theMembersOfABefriendedCampCountTowardsTheGroupsLimit() {
+        held();
+        offers();
+        Individual cys = summons.adopt(boar(), CY).value();
+        var group = IndividualsApi.Recipient.group(clan);
+        summons.offer(CY, cys.id(), group);
+        perGroup = 4;
+        summons.campMembers(id -> id.equals(clan) ? 3 : 0);
+
+        assertThat(summons.room(clan, 1)).isFalse();
+        assertThat(code(summons.accept(BO, CY))).isEqualTo("Individual.GroupFull");
+        summons.campMembers(id -> 2);
+        assertThat(summons.room(clan, 2)).isFalse();
+        assertThat(code(summons.accept(BO, CY))).isEmpty();
+    }
+
+    @Test
     void aMemberGivesToTheGroupAndOnlyAHolderAccepts() {
         Individual held = held();
         offers();

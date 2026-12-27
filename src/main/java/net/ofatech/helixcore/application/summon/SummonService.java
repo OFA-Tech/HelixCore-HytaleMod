@@ -2005,9 +2005,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         PlayerId owner = group != null || dead.owner() == null ? null : PlayerId.of(dead.owner());
         Object place = group != null ? group : owner;
         synchronized (this) {
-            boolean full = group != null
-                    ? alive(ofGroup(group)) + coming.getOrDefault(group, 0) >= perGroup.getAsInt()
-                    : owner != null && taken(owner) >= perPlayer.getAsInt();
+            boolean full = group != null ? !room(group, 1) : owner != null && taken(owner) >= perPlayer.getAsInt();
             if (full) {
                 return refused(
                         "Individual.Full",
@@ -2369,6 +2367,19 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         this.groups = groups;
     }
 
+    /**
+     * @param next how many members the camps that a group befriended have; they count towards its limit
+     */
+    public void campMembers(java.util.function.ToIntFunction<String> next) {
+        campMembers = next;
+    }
+
+    /** Whether a group may take this many more creatures. */
+    public synchronized boolean room(String groupId, int more) {
+        return alive(ofGroup(groupId)) + coming.getOrDefault(groupId, 0) + campMembers.applyAsInt(groupId) + more
+                <= perGroup.getAsInt();
+    }
+
     /** Lets gear moves on a creature block what happens to that creature. */
     public void contracts(ContractService next) {
         contracts = Guard.notNull(next, "contracts");
@@ -2393,6 +2404,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     // Places being filled right now, by group id or by player.
     private final Map<Object, Integer> coming = new HashMap<>();
     private volatile IntSupplier perGroup = () -> 200;
+    private volatile java.util.function.ToIntFunction<String> campMembers = group -> 0;
     private volatile BiPredicate<PlayerId, PlayerId> ignores = (player, giver) -> false;
     private volatile Offered offered = (to, giver, creature) -> {};
 
@@ -2601,7 +2613,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             return noRecord();
         }
         synchronized (this) {
-            return alive(ofGroup(to.groupId())) + coming.getOrDefault(to.groupId(), 0) < perGroup.getAsInt()
+            return room(to.groupId(), 1)
                     ? null
                     : refused(
                             "Individual.GroupFull",

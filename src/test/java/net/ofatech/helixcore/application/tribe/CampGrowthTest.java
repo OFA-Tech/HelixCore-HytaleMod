@@ -189,6 +189,17 @@ class CampGrowthTest {
     }
 
     @Test
+    void aBefriendedCampTakesNobodyWhileItsGroupHasNoRoom() {
+        Camp tied = camp(2, 1, 10).tied(new Camp.Tie("g", new UUID(1, 1), 0));
+        boolean[] room = {false};
+        growth.room(group -> room[0] || !group.equals("g"));
+
+        assertThat(growth.grow(tied).members()).hasSize(2);
+        room[0] = true;
+        assertThat(growth.grow(tied).members()).hasSize(3);
+    }
+
+    @Test
     void nobodyComesWithoutFoodAPlaceAHutOrTheWait() {
         assertThat(growth.grow(camp(2, 1, 9)).members()).hasSize(2);
         assertThat(growth.grow(camp(4, 1, 10)).members()).hasSize(4);

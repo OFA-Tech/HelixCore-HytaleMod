@@ -1180,6 +1180,17 @@ class CampDriverTest {
     }
 
     @Test
+    void anAdminEndsACampsTieByItsNumber() {
+        files.put(camp.id(), camp.tied(new Camp.Tie("g", new UUID(9, 9), 0)));
+        CampCommands commands = commands();
+        commands.list(ADMIN);
+
+        assertThat(commands.untie(ADMIN, "1")).isEqualTo("That camp has no group now.");
+        assertThat(files.get(camp.id()).tie()).isNull();
+        assertThat(commands.untie(ADMIN, "1")).isEqualTo("No group has befriended that camp.");
+    }
+
+    @Test
     void theRemovalWarningSaysWhichCampAndWhatGoes() {
         files.put(camp.id(), camp);
         CampCommands commands = commands();

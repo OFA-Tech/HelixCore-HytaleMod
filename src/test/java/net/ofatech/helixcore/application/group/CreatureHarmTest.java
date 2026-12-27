@@ -324,6 +324,23 @@ class CreatureHarmTest {
     }
 
     @Test
+    void aWarLetsBothSidesHarmEvenForAMemberOfTheBefriendingGroup() {
+        String second = group(BO, "clan", "Bo Clan");
+        String first = group(ANA, "clan", "Ana Clan");
+        join(ANA, first, BO);
+        befriended.put(CAMPER, first);
+        assertThat(camperSpares(BO)).isTrue();
+        assertThat(spareCamper(BO.value(), "other", UUID.randomUUID())).isTrue();
+
+        assertThat(groups.war(ANA, first, second).isSuccess()).isTrue();
+
+        assertThat(camperSpares(BO)).as("the camp harms them").isFalse();
+        assertThat(spareCamper(BO.value(), "other", UUID.randomUUID()))
+                .as("they harm the camp")
+                .isFalse();
+    }
+
+    @Test
     void aBefriendedCampOfAFriendlyFireGroupMayBeHit() {
         clan = group(ANA, "brawl", "Brawlers");
         befriended.put(CAMPER, clan);

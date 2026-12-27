@@ -123,6 +123,13 @@ lists and text fields. Commands stay for the console.
 |---|---|
 | `/hx-offer [--pick=number] [--refuse=yes]` | Shows your open choice, takes an option or refuses it |
 
+### Tribe camps
+
+| Command | What it does |
+|---|---|
+| `/hx-tribe-befriend` | Your selected group befriends the camp you stand in, for 20 berries, which go into its store. You need the creatures right in that group. One camp per group and one per paying player. The camp and the group cannot hurt each other |
+| `/hx-tribe-part` | Your selected group parts from the camp you stand in, or from its only camp. The berries are not returned |
+
 ### Accessories
 
 | Command | Does |
@@ -316,6 +323,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-tribe-start <number>` | Lets a stopped camp go on |
 | `/hx-tribe-remove <number>` | Removes a camp for good, with its members and store. Its huts stay. Use it twice within 30 seconds |
 | `/hx-tribe-rank <camp> <member> <rank>` | Sets a member's rank: `worker`, `warrior`, `elder` or `chief`. A new chief moves the old one down |
+| `/hx-tribe-untie <number>` | Ends the tie between a camp and the group that befriended it |
 | `/hx-tribe-found [--kind=id]` | Founds a camp where you stand, on land of any age, and tells you later how it went. Without `--kind` it is a Trork camp; with it, any kind that is loaded. It refuses what new land would refuse, and its huts only go into air |
 
 ## Keys

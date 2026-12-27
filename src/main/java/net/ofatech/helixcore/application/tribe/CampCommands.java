@@ -61,11 +61,15 @@ public final class CampCommands {
     public Optional<Here> here(PlayerId player, String world, double x, double z) {
         return camps.load().stream()
                 .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
-                .filter(camp -> camp.centre().world().equals(world)
-                        && Math.abs(x - camp.centre().x()) <= HERE
-                        && Math.abs(z - camp.centre().z()) <= HERE)
+                .filter(camp -> stands(camp, world, x, z))
                 .findFirst()
                 .map(camp -> here(player, camp));
+    }
+
+    static boolean stands(Camp camp, String world, double x, double z) {
+        return camp.centre().world().equals(world)
+                && Math.abs(x - camp.centre().x()) <= HERE
+                && Math.abs(z - camp.centre().z()) <= HERE;
     }
 
     /** Asks for a camp of a kind where the admin stands; how it went is told later. */
@@ -296,6 +300,22 @@ public final class CampCommands {
 
     public String remove(PlayerId by, String number) {
         return numbered(by, number, shownCamp -> remove(by, shownCamp.camp()));
+    }
+
+    /** Ends a camp's tie to a group, whichever group that is. */
+    public String untie(PlayerId by, String number) {
+        return numbered(
+                by,
+                number,
+                shownCamp -> changed(by, shownCamp.camp(), camp -> {
+                    if (camp.tie() == null) {
+                        return Text.key("helixcore.tribe.tie_not", "No group has befriended that camp.");
+                    }
+                    Camp next = camp.tied(null);
+                    return saved(
+                            camps.save(next) ? Optional.of(next) : Optional.empty(),
+                            Text.key("helixcore.tribe.untied", "That camp has no group now."));
+                }));
     }
 
     public String rank(PlayerId by, String number, String member, String rank) {

@@ -1,0 +1,311 @@
+package net.ofatech.helixcore.application.tribe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.group.MemoryGroupStore;
+import net.ofatech.helixcore.domain.model.ability.ItemCost;
+import net.ofatech.helixcore.domain.model.group.Group;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
+import net.ofatech.helixcore.domain.model.tribe.Member;
+import net.ofatech.helixcore.domain.model.world.Home;
+import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.PlayerItems;
+import net.ofatech.helixcore.infrastructure.persistence.JsonCampStore;
+import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CampTiesTest {
+
+    private static final PlayerId ANA = PlayerId.of(new UUID(1, 1));
+    private static final PlayerId BO = PlayerId.of(new UUID(2, 2));
+
+    private GroupService groups;
+    private String clan;
+    private final Map<UUID, Camp> files = new LinkedHashMap<>();
+    private final Map<PlayerId, Integer> berries = new ConcurrentHashMap<>();
+    private boolean cannotSave;
+    private int limit = 200;
+    private CyclicBarrier bothPay;
+
+    private final CampStore store = new CampStore() {
+        @Override
+        public synchronized List<Camp> load() {
+            return List.copyOf(files.values());
+        }
+
+        @Override
+        public synchronized boolean save(Camp camp) {
+            if (!cannotSave) {
+                files.put(camp.id(), camp);
+            }
+            return !cannotSave;
+        }
+
+        @Override
+        public synchronized boolean delete(UUID id) {
+            return files.remove(id) != null;
+        }
+    };
+
+    private final Object lock = new Object();
+    private CampTies ties;
+
+    @BeforeEach
+    void start() {
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null);
+        groups = new GroupService(
+                TestTables.fresh(),
+                new MemoryGroupStore(),
+                powers,
+                (center, others, radius) -> Set.of(),
+                Clock.systemUTC());
+        groups.register(
+                new Group.Type("clan", "Clan", 0, List.of("member", "chief"), false, true, 0, 2, true, Map.of()));
+        List.of(ANA, BO).forEach(groups::load);
+        clan = groups.create(ANA, "clan", "Ana Clan").value().id();
+        berries.put(ANA, 50);
+        berries.put(BO, 50);
+        ties = ties(store, (id, action) -> {
+            synchronized (lock) {
+                return Optional.ofNullable(files.get(id)).map(action);
+            }
+        });
+    }
+
+    private CampTies ties(CampStore camps, BiFunction<UUID, Function<Camp, Text>, Optional<Text>> change) {
+        InvocationHandler bag = (proxy, method, args) -> {
+            PlayerId who = (PlayerId) args[0];
+            if (method.getName().equals("take")) {
+                if (bothPay != null) {
+                    bothPay.await(5, TimeUnit.SECONDS);
+                }
+                int count = (int) args[2];
+                if (berries.getOrDefault(who, 0) < count) {
+                    return false;
+                }
+                berries.merge(who, -count, Integer::sum);
+                return true;
+            }
+            for (Object item : (List<?>) args[1]) {
+                berries.merge(who, ((ItemCost) item).count(), Integer::sum);
+            }
+            return List.of();
+        };
+        PlayerItems items = (PlayerItems)
+                Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {PlayerItems.class}, bag);
+        return new CampTies(
+                change,
+                camps,
+                groups,
+                items,
+                (group, more) -> more <= limit,
+                () -> 1,
+                Clock.systemUTC(),
+                (message, error) -> {});
+    }
+
+    private static Camp campAt(int x) {
+        Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot("default", x, 64, 0));
+        return camp.settled(
+                List.of(
+                        new Member(UUID.randomUUID(), "chief", Duration.ZERO, Duration.ZERO, 0),
+                        new Member(UUID.randomUUID(), "worker", Duration.ZERO, Duration.ZERO, 0)),
+                List.of());
+    }
+
+    private Camp camp(int x) {
+        Camp camp = campAt(x);
+        files.put(camp.id(), camp);
+        return camp;
+    }
+
+    private static Optional<Home.Spot> at(int x) {
+        return Optional.of(new Home.Spot("default", x, 64, 0));
+    }
+
+    private Camp.Tie tie(Camp camp) {
+        return files.get(camp.id()).tie();
+    }
+
+    private static String said(Text text) {
+        return text.fallbackText();
+    }
+
+    @Test
+    void aHolderInTheCampPaysTwentyBerriesIntoItsStore() {
+        Camp camp = camp(0);
+
+        assertThat(said(ties.befriend(ANA, at(5)))).isEqualTo("Your group has befriended this camp.");
+
+        assertThat(tie(camp).group()).isEqualTo(clan);
+        assertThat(tie(camp).by()).isEqualTo(ANA.value());
+        assertThat(files.get(camp.id()).store()).containsValue(20);
+        assertThat(berries.get(ANA)).isEqualTo(30);
+    }
+
+    @Test
+    void everyRefusalTakesNothingAndTiesNothing() {
+        Camp camp = camp(0);
+        assertThat(said(ties.befriend(BO, at(0)))).isEqualTo("You are in no group.");
+        groups.invite(ANA, clan, BO);
+        assertThat(groups.accept(BO, clan).isSuccess()).isTrue();
+        assertThat(said(ties.befriend(BO, at(0)))).isEqualTo("Your rank in your group may not do this.");
+        assertThat(said(ties.part(BO, at(0)))).isEqualTo("Your rank in your group may not do this.");
+        assertThat(said(ties.befriend(ANA, at(40)))).isEqualTo("You are not standing in a camp.");
+        limit = 1;
+        assertThat(said(ties.befriend(ANA, at(0)))).isEqualTo("Your group has no room for that many creatures.");
+        limit = 200;
+        files.put(camp.id(), camp.settled(List.of(), List.of()));
+        assertThat(said(ties.befriend(ANA, at(0)))).isEqualTo("That camp is not there to change.");
+        files.put(camp.id(), camp);
+        berries.put(ANA, 19);
+        assertThat(said(ties.befriend(ANA, at(0)))).contains("berries");
+
+        assertThat(tie(camp)).isNull();
+        assertThat(berries).containsEntry(ANA, 19).containsEntry(BO, 50);
+    }
+
+    @Test
+    void aTieThatCannotBeSavedGivesTheBerriesBack() {
+        Camp camp = camp(0);
+        cannotSave = true;
+
+        assertThat(said(ties.befriend(ANA, at(0)))).isEqualTo("That could not be saved; try again.");
+
+        assertThat(tie(camp)).isNull();
+        assertThat(berries.get(ANA)).isEqualTo(50);
+    }
+
+    @Test
+    void twoHoldersAtTheSameMomentMakeOneTieAndOnePayment() {
+        Camp camp = camp(0);
+        String other = groups.create(BO, "clan", "Bo Clan").value().id();
+        bothPay = new CyclicBarrier(2);
+
+        CompletableFuture<Text> first = CompletableFuture.supplyAsync(() -> ties.befriend(ANA, at(0)));
+        CompletableFuture<Text> second = CompletableFuture.supplyAsync(() -> ties.befriend(BO, at(0)));
+        first.join();
+        second.join();
+
+        assertThat(tie(camp).group()).isIn(clan, other);
+        assertThat(berries.get(ANA) + berries.get(BO)).isEqualTo(80);
+        assertThat(files.get(camp.id()).store()).containsValue(20);
+    }
+
+    @Test
+    void oneCampPerGroupAndOnePerPayingPlayerUntilTheTieEnds() {
+        Camp one = camp(0);
+        camp(100);
+        ties.befriend(ANA, at(0));
+
+        assertThat(said(ties.befriend(ANA, at(100)))).isEqualTo("Your group has as many befriended camps as it may.");
+        String second = groups.create(ANA, "clan", "Second").value().id();
+        assertThat(groups.select(ANA, second).isSuccess()).isTrue();
+        assertThat(said(ties.befriend(ANA, at(100)))).isEqualTo("You have befriended a camp already.");
+        assertThat(said(ties.befriend(ANA, at(0)))).isEqualTo("A group has befriended that camp already.");
+        assertThat(berries.get(ANA)).isEqualTo(30);
+
+        assertThat(groups.select(ANA, clan).isSuccess()).isTrue();
+        assertThat(said(ties.part(ANA, at(0)))).isEqualTo("Your group and the camp have parted.");
+        assertThat(tie(one)).isNull();
+        assertThat(said(ties.befriend(ANA, at(100)))).isEqualTo("Your group has befriended this camp.");
+    }
+
+    @Test
+    void anotherGroupCanNeitherPartNorTakeATiedCamp() {
+        Camp camp = camp(0);
+        ties.befriend(ANA, at(0));
+        groups.create(BO, "clan", "Bo Clan");
+
+        assertThat(said(ties.part(BO, at(0)))).isEqualTo("Your group has befriended no camp.");
+        assertThat(said(ties.befriend(BO, at(0)))).isEqualTo("A group has befriended that camp already.");
+        assertThat(tie(camp).group()).isEqualTo(clan);
+        assertThat(berries.get(BO)).isEqualTo(50);
+    }
+
+    @Test
+    void aDisbandedGroupsTieIsClearedAfterARestartWithNoLandLoaded(@TempDir Path folder) {
+        TestSaves saves = new TestSaves();
+        CampStore before = files(folder, saves);
+        before.save(campAt(0));
+        ties(before, changing(before)).befriend(ANA, at(0));
+        assertThat(files(folder, saves).load().getFirst().tie()).isNotNull();
+        JsonCampStore counted = (JsonCampStore) files(folder, saves);
+        counted.load();
+        assertThat(counted.tiedMembers(clan, kind -> true)).isEqualTo(2);
+        assertThat(counted.tiedMembers(clan, kind -> false))
+                .as("a kind whose mod is missing")
+                .isZero();
+        ties(before, changing(before)).sweep();
+        assertThat(files(folder, saves).load().getFirst().tie())
+                .as("a live group keeps it")
+                .isNotNull();
+
+        assertThat(groups.disband(ANA, clan).isSuccess()).isTrue();
+        CampStore restarted = files(folder, saves);
+        ties(restarted, changing(restarted)).sweep();
+
+        assertThat(files(folder, saves).load().getFirst().tie()).isNull();
+    }
+
+    @Test
+    void theTieOfACampBeingRemovedUsesUpNoLimit() {
+        Camp one = camp(0);
+        camp(100);
+        ties.befriend(ANA, at(0));
+        files.put(one.id(), files.get(one.id()).in(Camp.State.REMOVING));
+
+        assertThat(said(ties.befriend(ANA, at(100)))).isEqualTo("Your group has befriended this camp.");
+    }
+
+    @Test
+    void aTieOfAnEndedGroupNoLongerUsesUpThePlayersOneCamp() {
+        camp(0);
+        Camp two = camp(100);
+        ties.befriend(ANA, at(0));
+        groups.disband(ANA, clan);
+        groups.create(ANA, "clan", "Again");
+
+        ties.befriend(ANA, at(100));
+
+        assertThat(tie(two)).isNotNull();
+    }
+
+    private static BiFunction<UUID, Function<Camp, Text>, Optional<Text>> changing(CampStore camps) {
+        return (id, action) -> camps.load().stream()
+                .filter(camp -> camp.id().equals(id))
+                .findFirst()
+                .map(action);
+    }
+
+    private static CampStore files(Path folder, TestSaves saves) {
+        return new JsonCampStore(
+                file -> saves.file(file, JsonCampStore.FORMAT), folder, (message, error) -> {}, Clock.systemUTC());
+    }
+}

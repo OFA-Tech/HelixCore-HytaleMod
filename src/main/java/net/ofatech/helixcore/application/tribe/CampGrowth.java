@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Bush;
@@ -34,6 +35,14 @@ public final class CampGrowth {
     private final Bush bush = Bush.BERRY;
     // The wait each camp had at its last try: it grows once a minute, so a refused try is not repeated every turn.
     private final Map<UUID, Duration> tried = new HashMap<>();
+
+    // Whether a group may take one more creature.
+    private volatile Predicate<String> room = group -> true;
+
+    /** A befriended camp takes nobody new while its group has no room. */
+    void room(Predicate<String> next) {
+        room = next;
+    }
 
     public CampGrowth(
             CampStore camps,
@@ -106,6 +115,7 @@ public final class CampGrowth {
         if (waited.compareTo(Growth.BETWEEN_MEMBERS) < 0
                 || food(camp) < Growth.FOOD_FOR_MEMBER
                 || camp.members().size() >= Math.min(now.membersFor(camp), beds(camp))
+                || camp.tie() != null && !room.test(camp.tie().group())
                 || waited.equals(tried.put(camp.id(), waited))) {
             return camp;
         }

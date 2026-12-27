@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Camp files are saved in a newer format, so that a group can befriend a camp (the command comes next). An older HelixCore leaves such a file alone: that camp is missing until you update again.
+- Camp files are saved in a newer format, so that a group can befriend a camp.
+- A rank holder with the creatures right can befriend the camp they stand in with 20 berries (`/hx-tribe-befriend`) and part from it (`/hx-tribe-part`); an admin can end any tie (`/hx-tribe-untie`). One camp per group (a setting) and one per paying player. The camp's members count towards the group's creature limit. An older HelixCore leaves such a file alone: that camp is missing until you update again.
 - Admins can turn a whole group of abilities off for the server, with `/hx-ability-groups` or the "Abilities turned off" setting. The abilities stay owned and show as locked; switches that are on go off. Built-in powers are now in the groups Movement, Senses, Combat and Healing. Custom spells are not covered.
 - "Choose one" offers: an admin can give a player a choice with `/hx-offer-give`, and the player takes or refuses it with `/hx-offer`. `helixcore:random-power` offers three built-in powers. The "Seconds to choose" setting counts only while the player is online. Data packs can add offers in `chooseOffers` and hand one out with the `offer` action. Mods use `api.offers()`.
 - Mods: `api.forms().learned(player)` lists the forms a player's abilities can put them in. An ability written in code overrides `entersForm()` to appear.
