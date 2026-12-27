@@ -36,6 +36,13 @@ public interface IndividualStore {
     }
 
     /**
+     * @return every ended record whose gear still waits, by id; empty when that cannot be told
+     */
+    default Set<UUID> endedIds() {
+        return Set.of();
+    }
+
+    /**
      * Puts an item into a record's gear or takes one out, once for each move number. {@link #save} never changes the
      * gear of a record that is already saved.
      *

@@ -935,7 +935,7 @@ public final class NameCommands {
     }
 
     // Their own, and those of their groups.
-    private String with(PlayerId player, String which, Function<Individual, String> then) {
+    public String with(PlayerId player, String which, Function<Individual, String> then) {
         return among(player, summons.reachable(player), which, then);
     }
 

@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -29,15 +30,24 @@ import net.ofatech.helixcore.api.IndividualsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.contract.ContractRules;
+import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.contract.GearCommands;
+import net.ofatech.helixcore.application.contract.GearMoves;
+import net.ofatech.helixcore.application.contract.ItemTransfers;
+import net.ofatech.helixcore.application.contract.MemoryContractStore;
+import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.ports.Energy;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
+import net.ofatech.helixcore.domain.ports.ItemMover;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
 import org.junit.jupiter.api.Assertions;
@@ -64,6 +74,7 @@ class NamedSummonTest {
     private int perPlayer = 30;
     private int server = 5000;
     private SummonService summons;
+    private GearCommands gearCommands;
     private Runnable duringLoad = () -> {};
     private int loads;
     private Runnable duringMana = () -> {};
@@ -386,6 +397,79 @@ class NamedSummonTest {
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", java.util.Optional.empty(), 3));
         summons.listen(changes::add);
         summons.log(logged::add);
+        gearCommands = gearCommands();
+    }
+
+    private GearCommands gearCommands() {
+        GroupService groups = new GroupService(
+                TestTables.fresh(),
+                new net.ofatech.helixcore.application.group.MemoryGroupStore(),
+                (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null));
+        ContractService contracts = new ContractService(
+                TestTables.fresh(), new MemoryContractStore(), groups, clock, (one, other) -> false);
+        contracts.rules(new ContractRules() {
+            @Override
+            public int offerDays() {
+                return 7;
+            }
+
+            @Override
+            public int openAtOnce() {
+                return 10;
+            }
+
+            @Override
+            public boolean items() {
+                return true;
+            }
+
+            @Override
+            public boolean gear() {
+                return false;
+            }
+        });
+        ItemMover itemMover = new ItemMover() {
+            @Override
+            public CompletableFuture<Result<ItemMover.Stack>> inHand(PlayerId player, int most) {
+                return CompletableFuture.completedFuture(Result.failure(
+                        net.ofatech.controlcore.domain.result.Error.validation("Contract.NothingHeld", "")));
+            }
+
+            @Override
+            public CompletableFuture<Boolean> take(PlayerId player, ItemMover.Stack exactly, long number) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            @Override
+            public CompletableFuture<Boolean> give(PlayerId player, Stored item, long number) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            @Override
+            public CompletableFuture<Boolean> save(PlayerId player) {
+                return CompletableFuture.completedFuture(true);
+            }
+
+            @Override
+            public CompletableFuture<Optional<Long>> lastNumber(PlayerId player) {
+                return CompletableFuture.completedFuture(Optional.of(0L));
+            }
+        };
+        ItemTransfers transfers = new ItemTransfers(contracts, itemMover, Runnable::run, (message, cause) -> {});
+        contracts.movesWith(transfers);
+        GearMoves gear = new GearMoves(
+                contracts,
+                transfers,
+                itemMover,
+                store,
+                groups,
+                Runnable::run,
+                (message, cause) -> {},
+                item -> true,
+                id -> false,
+                null);
+        return new GearCommands(commands(), gear, store, clock, (player, text) -> {});
     }
 
     private void own(int count) {
@@ -1422,7 +1506,7 @@ class NamedSummonTest {
     }
 
     private HubSession hub(PlayerId player) {
-        return new HubSession(player, List.of(HubTabs.summons(summons, commands())));
+        return new HubSession(player, List.of(HubTabs.summons(summons, commands(), gearCommands)));
     }
 
     private static HubSession.Card card(HubSession.View view, String action) {

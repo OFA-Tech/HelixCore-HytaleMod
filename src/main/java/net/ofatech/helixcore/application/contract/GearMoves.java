@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.contract;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -29,8 +30,8 @@ import net.ofatech.helixcore.domain.ports.ItemMover;
  * is written before the bag changes, done once, and its record goes only when both sides are on disk. The move
  * counter and the one-open-move-per-player check are shared with contract moves.
  *
- * <p>Nothing a player can reach: no command, screen or public API. Gear is kept at most three per creature. The record
- * is written before the move is finished, so a crash never loses or doubles an item. {@link ItemTransfers} ends,
+ * <p>Kept at most three per creature. Gear can be reached through {@link #gear}, {@link #giveHeld}, {@link #take},
+ * {@link #collectable} and {@link #collect}, and through commands and hub cards. {@link ItemTransfers} ends,
  * recovers and settles these moves, as it does the contract ones.
  */
 public final class GearMoves {
@@ -109,6 +110,11 @@ public final class GearMoves {
         return move(player, creature, Way.OUT, item);
     }
 
+    /** Gives the item in the player's hand to the creature's record; false when nothing moved. */
+    public CompletableFuture<Result<Boolean>> giveHeld(PlayerId player, UUID creature) {
+        return move(player, creature, Way.IN, null);
+    }
+
     /**
      * Collects the gear of an ended creature's record into the player's bag, and deletes the record file once its last
      * item is collected and saved.
@@ -134,6 +140,53 @@ public final class GearMoves {
             }
             return collectOne(player, creature, 0, new ArrayList<>());
         });
+    }
+
+    /**
+     * The ended creatures whose waiting gear this player may collect, by id. The same {@link #mayCollect} check that
+     * collect uses, so the list and the button can never disagree. Reads files: call it when the page opens and after
+     * a collect, not on every refresh.
+     */
+    public Set<UUID> collectable(PlayerId player) {
+        Set<UUID> waiting = new java.util.LinkedHashSet<>();
+        for (UUID id : individuals.endedIds()) {
+            Optional<Individual> found = individuals.find(id);
+            if (found.isEmpty() || found.get().gear().isEmpty()) {
+                continue;
+            }
+            if (mayCollect(player, found.get()).isSuccess()) {
+                waiting.add(id);
+            }
+        }
+        return waiting;
+    }
+
+    /** Whether gear may be given on this server: {@link ContractRules#gear()}. */
+    public boolean gearOn() {
+        return contracts.rules().gear();
+    }
+
+    /** The items a creature keeps as gear, by item id; an item whose mod is gone is listed by its id. Refused when the
+     * record is unknown or has ended: ended records are collected, not listed. */
+    public Result<List<Stored>> gear(UUID creature) {
+        Optional<Individual> found = individuals.find(creature);
+        if (found.isEmpty()) {
+            return Result.failure(unknownCreature());
+        }
+        if (individuals.ended(creature)) {
+            return Result.failure(notListed());
+        }
+        return Result.success(found.get().gear());
+    }
+
+    /** As {@link #gear(UUID)}, for a player: only for one who may keep gear on the creature. */
+    public Result<List<Stored>> gear(PlayerId player, UUID creature) {
+        Result<List<Stored>> kept = gear(creature);
+        if (!kept.isSuccess()) {
+            return kept;
+        }
+        Result<?> may = mayKeep(player, individuals.find(creature).orElseThrow());
+        return may.isSuccess() ? kept : Result.failure(may.error());
     }
 
     // stuck holds the items the bag did not take, such as one whose mod is gone: they stay and block nothing.
@@ -206,6 +259,7 @@ public final class GearMoves {
                 saved.nextMoveNumber(contracts.now()), Way.OUT, playerId, creature, item, contracts.now())));
     }
 
+    // A null item on the way in means whatever the player holds.
     private CompletableFuture<Result<Boolean>> move(PlayerId player, UUID creature, Way way, Stored item) {
         UUID playerId = player.value();
         return transfers.alone(player, Result.failure(moving()), () -> {
@@ -221,7 +275,7 @@ public final class GearMoves {
             if (way == Way.IN && !contracts.rules().gear()) {
                 return CompletableFuture.completedFuture(Result.failure(gearOff()));
             }
-            if (way == Way.IN && !itemMayBeKept.test(item)) {
+            if (way == Way.IN && item != null && !itemMayBeKept.test(item)) {
                 return CompletableFuture.completedFuture(Result.failure(givesNothing()));
             }
             if (way == Way.OUT && !individual.gear().contains(item)) {
@@ -236,7 +290,7 @@ public final class GearMoves {
                                         return CompletableFuture.completedFuture(Result.failure(hand.error()));
                                     }
                                     ItemMover.Stack stack = hand.value();
-                                    if (!stack.item().equals(item)) {
+                                    if (item != null && !stack.item().equals(item)) {
                                         return CompletableFuture.completedFuture(Result.failure(wrongItem()));
                                     }
                                     if (!itemMayBeKept.test(stack.item())) {
@@ -439,6 +493,14 @@ public final class GearMoves {
     private static Error notEnded() {
         return Error.validation(
                 "Gear.NotEnded", Text.key("helixcore.refusal.gear_not_ended", "That creature's record has not ended."));
+    }
+
+    private static Error notListed() {
+        return Error.validation(
+                "Gear.NotListed",
+                Text.key(
+                        "helixcore.refusal.gear_not_listed",
+                        "That creature's record has ended. Collect its gear instead of listing it."));
     }
 
     private static Error notSavedYet() {

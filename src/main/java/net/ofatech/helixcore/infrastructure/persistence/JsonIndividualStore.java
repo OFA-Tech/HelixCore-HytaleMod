@@ -206,6 +206,11 @@ public final class JsonIndividualStore implements IndividualStore {
     }
 
     @Override
+    public synchronized Set<UUID> endedIds() {
+        return Set.copyOf(ended);
+    }
+
+    @Override
     public synchronized Optional<Set<String>> groupsWithGear() {
         if (!loaded || !whole || !broken.isEmpty()) {
             return Optional.empty();

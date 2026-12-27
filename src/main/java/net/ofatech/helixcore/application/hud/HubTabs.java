@@ -27,6 +27,7 @@ import net.ofatech.helixcore.application.contract.ContractAdmin;
 import net.ofatech.helixcore.application.contract.ContractCommands;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractWords;
+import net.ofatech.helixcore.application.contract.GearCommands;
 import net.ofatech.helixcore.application.group.FactionCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
@@ -41,6 +42,7 @@ import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.StandingService;
+import net.ofatech.helixcore.application.summon.NameCommands;
 import net.ofatech.helixcore.application.summon.SummonService;
 import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
@@ -56,6 +58,7 @@ import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
 import net.ofatech.helixcore.domain.model.hud.BarView;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.model.item.Weapon;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -1587,6 +1590,7 @@ public final class HubTabs {
             Tab group,
             SummonService summons,
             net.ofatech.helixcore.application.summon.NameCommands names,
+            GearCommands gear,
             GroupService groups) {
         return new Slowly(
                 group,
@@ -1599,7 +1603,7 @@ public final class HubTabs {
                         boolean holder = groups.may(player, mine.id(), Group.Permission.CREATURES);
                         for (var one : summons.ofGroup(mine.id())) {
                             if (holder) {
-                                creatureCards(player, names, summons, one, cards);
+                                creatureCards(player, names, summons, gear, one, cards);
                             } else {
                                 cards.add(Card.show(
                                         Suit.VIOLET,
@@ -1625,6 +1629,9 @@ public final class HubTabs {
                         case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
                         case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
                         case "named-revive" -> () -> names.reviveShown(player, asked[1], stakes);
+                        case "gear-give" -> () -> gear.giveById(player, idOf(asked[1]));
+                        case "gear-take" -> takeShown(player, asked[1], gear, names);
+                        case "gear-collect" -> () -> gear.collect(player, asked[1]);
                         default -> null;
                     };
                     return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
@@ -2180,7 +2187,8 @@ public final class HubTabs {
     }
 
     /** The summons the player owns, to call, name or send away. */
-    public static Tab summons(SummonService summons, net.ofatech.helixcore.application.summon.NameCommands names) {
+    public static Tab summons(
+            SummonService summons, net.ofatech.helixcore.application.summon.NameCommands names, GearCommands gear) {
         Tab kinds = new Simple(
                 "summons",
                 Text.key("helixcore.hub.tab_summons", "Summons"),
@@ -2233,7 +2241,7 @@ public final class HubTabs {
                                     Text.key("helixcore.hub.summon_here", "{name} is at your side.")
                                             .with("name", summon.name())));
                 });
-        return new Slowly(kinds, player -> ownCards(player, names, summons), (player, action, stakes, text) -> {
+        return new Slowly(kinds, player -> ownCards(player, names, summons, gear), (player, action, stakes, text) -> {
             String[] asked = action.split("\\|", 2);
             Supplier<String> work = switch (asked[0]) {
                 // Calling or dismissing a kind reaches its named ones too.
@@ -2246,6 +2254,9 @@ public final class HubTabs {
                 case "named-call-lost" -> () -> names.callShown(player, asked[1], stakes);
                 case "named-release" -> () -> names.releaseShown(player, asked[1], stakes);
                 case "named-revive" -> () -> names.reviveShown(player, asked[1], stakes);
+                case "gear-give" -> () -> gear.giveById(player, idOf(asked[1]));
+                case "gear-take" -> takeShown(player, asked[1], gear, names);
+                case "gear-collect" -> () -> gear.collect(player, asked[1]);
                 default -> null;
             };
             return Optional.ofNullable(work).map(found -> slowly(player, names, names.once(player, found)));
@@ -2254,10 +2265,14 @@ public final class HubTabs {
 
     // Each named summon to call or send away, rename and release, and one card to name an unnamed one of each kind.
     private static List<Card> ownCards(
-            PlayerId player, net.ofatech.helixcore.application.summon.NameCommands names, SummonService summons) {
+            PlayerId player,
+            net.ofatech.helixcore.application.summon.NameCommands names,
+            SummonService summons,
+            GearCommands gear) {
         List<Card> cards = new ArrayList<>(unsavedCreatures(player, names, summons));
         List<net.ofatech.helixcore.domain.model.individual.Individual> mine = summons.of(player);
-        mine.forEach(one -> creatureCards(player, names, summons, one, cards));
+        mine.forEach(one -> creatureCards(player, names, summons, gear, one, cards));
+        cards.addAll(waitingCards(player, names, gear));
         Map<String, Integer> owned = summons.owned(player);
         summons.registered().stream()
                 .filter(summon -> owned.getOrDefault(summon.id(), 0)
@@ -2288,11 +2303,28 @@ public final class HubTabs {
                         ""));
     }
 
+    // One card per ended creature whose waiting gear this player may collect, with a Collect button by id.
+    private static List<Card> waitingCards(PlayerId player, NameCommands names, GearCommands gear) {
+        List<Card> cards = new ArrayList<>();
+        for (GearCommands.Waiting waiting : gear.collectableCards(player)) {
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    waiting.name(),
+                    "",
+                    names.say(player, Text.key("helixcore.hub.gear_collect_waiting", "Waiting gear to collect.")),
+                    Mark.PLAIN,
+                    names.say(player, Text.key("helixcore.hub.gear_collect", "Collect")),
+                    "gear-collect|" + waiting.id()));
+        }
+        return cards;
+    }
+
     // What can be done with one creature: call or send it away, rename and release.
     private static void creatureCards(
             PlayerId player,
             net.ofatech.helixcore.application.summon.NameCommands names,
             SummonService summons,
+            GearCommands gear,
             net.ofatech.helixcore.domain.model.individual.Individual one,
             List<Card> cards) {
         boolean out = summons.isOut(one);
@@ -2375,6 +2407,50 @@ public final class HubTabs {
                 Mark.PLAIN,
                 names.say(player, Text.key("helixcore.creature.button_rename", "Rename")),
                 "named-rename|" + one.id()));
+        // Give and take gear: checked again on every click; identify the item, not just its position.
+        Result<List<Stored>> kept = gear.gear(one.id());
+        if (kept.isSuccess() && !kept.value().isEmpty()) {
+            cards.add(Card.show(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    names.say(
+                            player,
+                            Text.key("helixcore.hub.gear_keeps", "Keeps: {items}.")
+                                    .with("items", String.join(", ", itemIds(kept.value())))),
+                    Mark.PLAIN,
+                    ""));
+            // Remember what was drawn for this player and creature, so a take-back button names the item, not its
+            // position, and a redrawn page cannot make it act on a different item.
+            gear.shownHub(player, one.id(), kept.value());
+            int number = 1;
+            for (Stored item : kept.value()) {
+                cards.add(Card.press(
+                        Suit.VIOLET,
+                        title,
+                        "",
+                        names.say(
+                                player,
+                                Text.key("helixcore.hub.gear_take_tip", "Takes {item} back into your bag.")
+                                        .with("item", item.itemId())),
+                        Mark.PLAIN,
+                        names.say(
+                                player,
+                                Text.key("helixcore.hub.gear_take", "Take {item} back")
+                                        .with("item", item.itemId())),
+                        "gear-take|" + one.id() + "|" + number++ + "|" + item.itemId()));
+            }
+        }
+        if (gear.gearOn()) {
+            cards.add(Card.press(
+                    Suit.VIOLET,
+                    title,
+                    "",
+                    names.say(player, Text.key("helixcore.hub.gear_give_tip", "Gives the item in your hand.")),
+                    Mark.PLAIN,
+                    names.say(player, Text.key("helixcore.hub.gear_give", "Give held item")),
+                    "gear-give|" + one.id()));
+        }
         var held = summons.heldByKind(one);
         if (held.isPresent()) {
             cards.add(
@@ -2393,6 +2469,52 @@ public final class HubTabs {
                 "named-release|" + one.id(),
                 true,
                 warning));
+    }
+
+    private static List<String> itemIds(List<Stored> items) {
+        List<String> ids = new ArrayList<>();
+        int number = 1;
+        for (Stored item : items) {
+            ids.add(number++ + ". " + item.itemId());
+        }
+        return ids;
+    }
+
+    private static UUID idOf(String text) {
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static Supplier<String> takeShown(PlayerId player, String text, GearCommands gear, NameCommands names) {
+        String[] parts = text.split("\\|", 3);
+        if (parts.length != 3) {
+            return () -> names.say(
+                    player, Text.key("helixcore.refusal.gear_not_held", "The creature does not have that item."));
+        }
+        UUID creatureId = idOf(parts[0]);
+        if (creatureId == null) {
+            return () -> names.say(
+                    player, Text.key("helixcore.refusal.gear_not_held", "The creature does not have that item."));
+        }
+        int number;
+        try {
+            number = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return () -> names.say(
+                    player, Text.key("helixcore.refusal.gear_not_held", "The creature does not have that item."));
+        }
+        String itemId = parts[2];
+        Stored item = gear.shownHubItem(player, creatureId, number);
+        if (item == null || !item.itemId().equals(itemId)) {
+            // The page was redrawn or the item changed since the button was drawn: refuse, never act on a different
+            // item.
+            return () -> names.say(
+                    player, Text.key("helixcore.refusal.gear_not_held", "The creature does not have that item."));
+        }
+        return () -> gear.takeByItem(player, creatureId, item);
     }
 
     /**

@@ -25,8 +25,16 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.IndividualsApi;
+import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Locks;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.contract.ContractRules;
+import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.contract.GearCommands;
+import net.ofatech.helixcore.application.contract.GearMoves;
+import net.ofatech.helixcore.application.contract.ItemTransfers;
+import net.ofatech.helixcore.application.contract.MemoryContractStore;
+import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
@@ -38,6 +46,7 @@ import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.ports.CreatureSight;
 import net.ofatech.helixcore.domain.ports.CreatureSight.Sight;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
+import net.ofatech.helixcore.domain.ports.ItemMover;
 import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.StateStore;
 import net.ofatech.helixcore.domain.ports.Summoner;
@@ -77,6 +86,7 @@ class AdoptedCreatureTest {
     private int perPlayer = 30;
     private int server = 5000;
     private SummonService summons;
+    private GearCommands gearCommands;
 
     private Instant now = Instant.parse("2026-12-25T00:00:00Z");
     private UUID lookedAt;
@@ -273,6 +283,79 @@ class AdoptedCreatureTest {
         summons.wild(world, taken::contains);
         summons.register("test", 0, new Summon("wolf", "Wolf", "Wolf_Black", Optional.empty(), 3));
         summons.listen(changes::add);
+        gearCommands = gearCommands();
+    }
+
+    private GearCommands gearCommands() {
+        GroupService groups = new GroupService(
+                TestTables.fresh(),
+                new net.ofatech.helixcore.application.group.MemoryGroupStore(),
+                (PowersApi) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> null));
+        ContractService contracts = new ContractService(
+                TestTables.fresh(), new MemoryContractStore(), groups, clock, (one, other) -> false);
+        contracts.rules(new ContractRules() {
+            @Override
+            public int offerDays() {
+                return 7;
+            }
+
+            @Override
+            public int openAtOnce() {
+                return 10;
+            }
+
+            @Override
+            public boolean items() {
+                return true;
+            }
+
+            @Override
+            public boolean gear() {
+                return false;
+            }
+        });
+        ItemMover itemMover = new ItemMover() {
+            @Override
+            public CompletableFuture<Result<ItemMover.Stack>> inHand(PlayerId player, int most) {
+                return CompletableFuture.completedFuture(Result.failure(
+                        net.ofatech.controlcore.domain.result.Error.validation("Contract.NothingHeld", "")));
+            }
+
+            @Override
+            public CompletableFuture<Boolean> take(PlayerId player, ItemMover.Stack exactly, long number) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            @Override
+            public CompletableFuture<Boolean> give(PlayerId player, Stored item, long number) {
+                return CompletableFuture.completedFuture(false);
+            }
+
+            @Override
+            public CompletableFuture<Boolean> save(PlayerId player) {
+                return CompletableFuture.completedFuture(true);
+            }
+
+            @Override
+            public CompletableFuture<Optional<Long>> lastNumber(PlayerId player) {
+                return CompletableFuture.completedFuture(Optional.of(0L));
+            }
+        };
+        ItemTransfers transfers = new ItemTransfers(contracts, itemMover, Runnable::run, (message, cause) -> {});
+        contracts.movesWith(transfers);
+        GearMoves gear = new GearMoves(
+                contracts,
+                transfers,
+                itemMover,
+                store,
+                groups,
+                Runnable::run,
+                (message, cause) -> {},
+                item -> true,
+                id -> false,
+                null);
+        return new GearCommands(names(), gear, store, clock, (player, text) -> {});
     }
 
     private SummonService bare() {
@@ -1370,7 +1453,7 @@ class AdoptedCreatureTest {
         summons.tie(one.id(), new Individual.Tie("parent", other.id(), null));
         summons.tie(one.id(), new Individual.Tie("partner", null, BO.value()));
 
-        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names, gearCommands);
         assertThat(tab.page(ANA).cards().toString()).contains("Parent: Old", "Partner: Bo", "Child: Rex");
         var admin = net.ofatech.helixcore.application.hud.HubTabs.namedAdmin(
                 bare("admin"), names, summons, id -> "Ana", name -> null, player -> true);
@@ -1396,7 +1479,7 @@ class AdoptedCreatureTest {
         });
         Individual one = adopted(ANA);
         UUID body = bodyOf(one.id());
-        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names, gearCommands);
 
         summons.watch(List.of(ANA));
         assertThat(watched).containsExactly(body);
@@ -1431,7 +1514,7 @@ class AdoptedCreatureTest {
     void theScreensSayWhenCreaturesAreNotBeingSaved() {
         NameCommands names = names();
         Individual one = adopted(ANA);
-        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names, gearCommands);
         disk = false;
         summons.lives(one.body(), new Individual.Lived(7, CreatureMemory.EMPTY));
         summons.keep();
@@ -1597,7 +1680,10 @@ class AdoptedCreatureTest {
         Individual one = adopted(ANA);
         loaded.remove(one.body());
 
-        var card = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names).page(ANA).cards().stream()
+        var card = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names, gearCommands)
+                .page(ANA)
+                .cards()
+                .stream()
                 .filter(found -> found.action().equals("named-call-lost|" + one.id()))
                 .findFirst()
                 .orElseThrow();
@@ -1635,7 +1721,7 @@ class AdoptedCreatureTest {
     }
 
     private String mineScreen() {
-        return net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names())
+        return net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names(), gearCommands)
                 .page(ANA)
                 .cards()
                 .toString();
@@ -1787,7 +1873,7 @@ class AdoptedCreatureTest {
         Individual dead = dragon();
         summons.died(dead.body());
         NameCommands names = names();
-        var cards = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names)
+        var cards = net.ofatech.helixcore.application.hud.HubTabs.summons(summons, names, gearCommands)
                 .page(ANA)
                 .cards();
         String release = stakes(cards, "named-release|" + one.id());
@@ -2831,7 +2917,8 @@ class AdoptedCreatureTest {
     @Test
     void theGroupTabLetsAHolderActAndAMemberOnlyLook() {
         Individual held = held();
-        var tab = net.ofatech.helixcore.application.hud.HubTabs.groupCreatures(bare("group"), summons, names(), groups);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.groupCreatures(
+                bare("group"), summons, names(), gearCommands, groups);
 
         assertThat(buttons(tab, BO)).contains("Send away", "Rename", "Release");
         assertThat(tab.page(CY).cards()).hasSize(1);

@@ -49,6 +49,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.contract.GearMoves;
 import net.ofatech.helixcore.application.creature.CreatureGearPowers;
 import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.group.GroupService;
@@ -59,6 +60,7 @@ import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
@@ -989,6 +991,31 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     @Override
     public synchronized List<Individual> all() {
         return List.copyOf(records.values());
+    }
+
+    @Override
+    public Result<List<Stored>> gear(UUID id) {
+        return gearMoves.gear(id);
+    }
+
+    @Override
+    public CompletableFuture<Result<Boolean>> giveGear(PlayerId player, UUID creature) {
+        return gearMoves.giveHeld(player, creature);
+    }
+
+    @Override
+    public CompletableFuture<Result<Boolean>> takeGear(PlayerId player, UUID creature, Stored item) {
+        return gearMoves.take(player, creature, item);
+    }
+
+    @Override
+    public Set<UUID> collectableGear(PlayerId player) {
+        return gearMoves.collectable(player);
+    }
+
+    @Override
+    public CompletableFuture<Result<Integer>> collectGear(PlayerId player, UUID creature) {
+        return gearMoves.collect(player, creature);
     }
 
     @Override
@@ -2323,6 +2350,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     private volatile ContractService contracts;
     /** Puts the creature's gear powers on its body while it is out; null until wired from Main. */
     private volatile CreatureGearPowers gearPowers;
+    /** Moves items between a player's bag and a creature's record; null until wired from Main. */
+    private volatile GearMoves gearMoves;
 
     private volatile Released released = (leader, by, creature) -> {};
 
@@ -2343,6 +2372,11 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     /** Lets gear moves on a creature block what happens to that creature. */
     public void contracts(ContractService next) {
         contracts = Guard.notNull(next, "contracts");
+    }
+
+    /** Lets the API and the commands move items between a bag and a creature's record. */
+    public void gearMoves(GearMoves next) {
+        gearMoves = Guard.notNull(next, "gearMoves");
     }
 
     /** Tells a player that they were offered a creature. */

@@ -934,6 +934,54 @@ class GearMovesTest {
     }
 
     @Test
+    void onlyTheOwnerMayCollectAnEndedCreature() {
+        UUID rex = pet(GOLD);
+        assertThat(individuals.delete(rex)).isTrue();
+        assertThat(gear.collectable(ANA)).containsExactly(rex);
+        assertThat(gear.collectable(BO)).isEmpty();
+        assertThat(gear.collectable(CY)).isEmpty();
+    }
+
+    @Test
+    void afterDisbandOnlyTheLastLeaderCollects() {
+        UUID rex = releasedGroupPet(GOLD);
+        assertThat(groups.promote(ANA, BO, true).isSuccess()).isTrue();
+        assertThat(groups.disband(ANA).isSuccess()).isTrue();
+        assertThat(gear.collectable(ANA)).containsExactly(rex);
+        assertThat(gear.collectable(BO)).isEmpty();
+        assertThat(gear.collectable(CY)).isEmpty();
+    }
+
+    @Test
+    void anEndedCreatureWhoseGearWasCollectedIsNotListed() {
+        UUID rex = pet(GOLD);
+        assertThat(individuals.delete(rex)).isTrue();
+        assertThat(gear.collect(ANA, rex).join().value()).isEqualTo(1);
+        assertThat(gear.collectable(ANA)).isEmpty();
+    }
+
+    @Test
+    void anUnreadableEndedFileIsSkippedWithoutHidingTheOthers() throws Exception {
+        UUID rex = pet(GOLD);
+        UUID fox = pet(IRON);
+        assertThat(individuals.delete(rex)).isTrue();
+        assertThat(individuals.delete(fox)).isTrue();
+        Files.writeString(folder.resolve(rex + ".json"), "{ not valid json ");
+
+        assertThat(gear.collectable(ANA)).containsExactly(fox);
+    }
+
+    @Test
+    void theListIsStillRightAfterAReload() {
+        UUID rex = pet(GOLD);
+        assertThat(individuals.delete(rex)).isTrue();
+        assertThat(gear.collectable(ANA)).containsExactly(rex);
+        restartServices(false);
+        individuals.load();
+        assertThat(gear.collectable(ANA)).containsExactly(rex);
+    }
+
+    @Test
     void onlyTheLastLeaderCollectsAfterDisband() {
         UUID rex = releasedGroupPet(GOLD);
         assertThat(groups.promote(ANA, BO, true).isSuccess()).isTrue();

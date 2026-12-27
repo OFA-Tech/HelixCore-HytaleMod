@@ -351,6 +351,12 @@ var who = api.individuals().answererOf(entity);
 var leaveIt = api.individuals().keeps(entity);
 ```
 
+Creature gear: `gear(id)` lists what a living record keeps (it asks no permission, as `find` does; show it only
+to who may act on the creature). `giveGear(player, id)`, `takeGear(player, id, item)` and `collectGear(player, id)`
+check the player, wait for the player's world, and answer `false` or `0` when nothing moved. `collectableGear(player)`
+is the ended records whose items that player may collect. Giving is refused with `Gear.GearOff` while the
+`helixcore:creature-gear` setting is off; taking and collecting still work.
+
 ## Constructs (`api.constructs()`)
 
 The shapes players save and build. The calls are the ones behind `/hx-construct-save`, `-choose` and `-delete`, with

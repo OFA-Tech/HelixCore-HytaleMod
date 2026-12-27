@@ -39,6 +39,10 @@
 - With ScienceCore installed, races change the radiation a body takes (immune, resistant, weak or stronger, for
   each kind of radiation), and groups count where an admin lets sources hurt only where PvP is on. ScienceCore is
   optional.
+- Creature gear can be used: `/hx-gear-list`, `/hx-gear-give`, `/hx-gear-take` and `/hx-gear-collect`, buttons
+  on the creature cards of the Summons and Group tabs, and `api.individuals()` calls. Items left on a released
+  creature are collected by whoever may still collect them. Giving stays off by default until it has been tested
+  in Hytale.
 - An admin lists and settles the item moves a crash left for a creature's gear with `/hx-item-moves` and
   `/hx-item-settle`: `moved` writes the creature's record and closes the move, `not-moved` closes it without
   changing the gear. Creature gear is off by default (`helixcore:creature-gear`); what a creature already carries

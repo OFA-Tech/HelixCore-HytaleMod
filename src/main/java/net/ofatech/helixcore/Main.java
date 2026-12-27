@@ -75,6 +75,7 @@ import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractSettings;
 import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.contract.CreatureDeeds;
+import net.ofatech.helixcore.application.contract.GearCommands;
 import net.ofatech.helixcore.application.contract.GearMoves;
 import net.ofatech.helixcore.application.contract.ItemTransfers;
 import net.ofatech.helixcore.application.creature.AreaService;
@@ -1855,6 +1856,7 @@ public final class Main extends JavaPlugin {
                             // Before the powers are forgotten, as it takes back what partners gave.
                             () -> summons.forget(player),
                             () -> nameCommands.forget(player),
+                            () -> gearCommands.forget(player),
                             () -> movement.forget(player),
                             () -> appearance.forget(player),
                             () -> energies.forget(player),
@@ -2648,7 +2650,7 @@ public final class Main extends JavaPlugin {
         summons.gearPowers(gearPowers);
         actors.onRecordBody(gearPowers::bodyAppeared, gearPowers::bodyLeft);
         contractSettings.onGearChanged(on -> gearPowers.settingChanged());
-        new GearMoves(
+        GearMoves gearMoves = new GearMoves(
                 contracts,
                 transfers,
                 itemMoves,
@@ -2659,6 +2661,13 @@ public final class Main extends JavaPlugin {
                 item -> equipment.givesSomethingToACreature(item.itemId()),
                 summons::recordIsBeingChanged,
                 gearPowers);
+        summons.gearMoves(gearMoves);
+        gearCommands = new GearCommands(
+                nameCommands,
+                gearMoves,
+                creatureRecords,
+                clock,
+                (player, text) -> controlCore.notifications().message(player, text));
         ContractAdmin contractAdmin = new ContractAdmin(
                 contracts,
                 contractWords,
@@ -3616,9 +3625,10 @@ public final class Main extends JavaPlugin {
                                             tracker),
                                     summons,
                                     nameCommands,
+                                    gearCommands,
                                     groups),
                             HubTabs.giving(
-                                    HubTabs.summons(summons, nameCommands),
+                                    HubTabs.summons(summons, nameCommands, gearCommands),
                                     summons,
                                     nameCommands,
                                     groups,
@@ -4721,6 +4731,30 @@ public final class Main extends JavaPlugin {
                             admin, args.get(0), args.get(1), to, to == null ? "" : nameOrId(to.value()), groups.all());
                 });
         slowCommand(
+                "hx-gear-list",
+                "Lists what a creature keeps as gear",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> gearCommands.list(player, args.get(0)));
+        slowCommand(
+                "hx-gear-give",
+                "Gives the item in your hand to a creature you may keep gear on; waits for your world",
+                null,
+                java.util.List.of("name"),
+                (player, args) -> gearCommands.give(player, args.get(0)));
+        slowCommand(
+                "hx-gear-take",
+                "Takes one item back from a creature's gear, by its number in /hx-gear-list",
+                null,
+                java.util.List.of("name", "number"),
+                (player, args) -> gearCommands.take(player, args.get(0), args.get(1)));
+        slowCommand(
+                "hx-gear-collect",
+                "Lists the ended creatures whose waiting gear you may collect, or collects one of them",
+                null,
+                java.util.List.of("creature"),
+                (player, args) -> gearCommands.collect(player, args.isEmpty() ? null : args.get(0)));
+        slowCommand(
                 "hx-summon-name-reset",
                 "Takes a summon's name away",
                 HelixCommands.ADMIN,
@@ -4770,6 +4804,7 @@ public final class Main extends JavaPlugin {
     }
 
     private net.ofatech.helixcore.application.summon.NameCommands nameCommands;
+    private GearCommands gearCommands;
 
     private void slowCommand(
             String name,

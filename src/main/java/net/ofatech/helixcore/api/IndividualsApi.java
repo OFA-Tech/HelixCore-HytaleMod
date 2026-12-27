@@ -3,7 +3,9 @@ package net.ofatech.helixcore.api;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -12,6 +14,7 @@ import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.ability.ItemCost;
 import net.ofatech.helixcore.domain.model.individual.CreatureKind;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.CreatureSight;
 
 /** Creatures with a saved record of their own. Named summons and adopted creatures. */
@@ -34,6 +37,36 @@ public interface IndividualsApi {
 
     /** Every record there is, for admins. */
     List<Individual> all();
+
+    /**
+     * The items a creature keeps as gear, by item id; an item whose mod is gone is listed by its id and never deleted.
+     * Refused when the record is unknown or has ended.
+     */
+    Result<List<Stored>> gear(UUID id);
+
+    /**
+     * Gives the item in the player's hand to the creature's record. Waits for the player's world. False when nothing
+     * moved.
+     */
+    CompletableFuture<Result<Boolean>> giveGear(PlayerId player, UUID creature);
+
+    /**
+     * Takes one item of the creature's gear back into the player's bag, by its item. Waits for the player's world.
+     * False when nothing moved, such as with a full bag.
+     */
+    CompletableFuture<Result<Boolean>> takeGear(PlayerId player, UUID creature, Stored item);
+
+    /**
+     * The ended creatures whose waiting gear this player may collect, by id. Reads files: call it when the page opens
+     * and after a collect, not on every refresh.
+     */
+    Set<UUID> collectableGear(PlayerId player);
+
+    /**
+     * Collects the waiting gear of an ended creature into the player's bag, and deletes the record once its last item
+     * is collected and saved. Waits for the player's world.
+     */
+    CompletableFuture<Result<Integer>> collectGear(PlayerId player, UUID creature);
 
     Optional<Individual> find(UUID id);
 
