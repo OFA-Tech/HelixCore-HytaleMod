@@ -165,7 +165,9 @@ class AbilityGroupsOffTest {
         off.add("Demo");
 
         assertThat(abilities.useSlot(ANA, 1).isFailure()).isTrue();
-        assertThat(abilities.read(ANA).error().code()).isEqualTo("Ability.Refused");
+        var read = abilities.read(ANA);
+        assertThat(read.isFailure()).isTrue();
+        assertThat(read.error().code()).isEqualTo("Ability.Refused");
         assertThat(taken).isEmpty();
         assertThat(used).isEmpty();
     }
