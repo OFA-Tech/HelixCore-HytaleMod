@@ -62,6 +62,9 @@ public final class CampLife {
         if (runs) {
             Duration since = work.sinceRound().plus(elapsed);
             Ranks ranks = camp.growth().town() ? kinds.ranks(camp.kind()).town() : kinds.ranks(camp.kind());
+            if (camp.growth().drilled()) {
+                ranks = ranks.drilled();
+            }
             while (since.compareTo(ROUND) >= 0) {
                 members = ranks.review(ranks.age(members, ROUND));
                 since = since.minus(ROUND);

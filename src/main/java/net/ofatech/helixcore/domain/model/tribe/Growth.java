@@ -22,6 +22,20 @@ public record Growth(
 
     public static final Duration BETWEEN_MEMBERS = Duration.ofMinutes(30);
     public static final int FOOD_FOR_MEMBER = 10;
+    /** What every camp learns: at the first mark a member costs less, at the second there is one more warrior. */
+    public static final int KNOWS_STORES = 50;
+
+    public static final int FOOD_FOR_MEMBER_STORED = 8;
+    public static final int KNOWS_DRILL = 150;
+
+    public int memberCost() {
+        return knowledge >= KNOWS_STORES ? FOOD_FOR_MEMBER_STORED : FOOD_FOR_MEMBER;
+    }
+
+    public boolean drilled() {
+        return knowledge >= KNOWS_DRILL;
+    }
+
     public static final int MEMBERS_PER_HUT = 4;
     public static final int MOST_BUSHES = 16;
     public static final int HUTS_FOR_VILLAGE = 2;

@@ -1960,4 +1960,26 @@ class CampDriverTest {
                         .body())
                 .contains("Knowledge: 3. A bigger hut at 10.");
     }
+
+    @Test
+    void theHomeCardTellsWhatEveryCampLearnsAtFiftyAndAHundredAndFifty() {
+        kobolds(List.of());
+        store.save(saved().grown(saved().growth().learned(3)));
+        assertThat(card()).contains("At 50 knowledge a new member costs 8 berries.");
+        store.save(saved().grown(saved().growth().learned(47)));
+        assertThat(card())
+                .contains("A new member costs 8 berries.", "At 150, one more warrior.")
+                .doesNotContain("At 50 knowledge");
+        store.save(saved().grown(saved().growth().learned(100)));
+        assertThat(card())
+                .contains("A new member costs 8 berries.", "It has one more warrior place.")
+                .doesNotContain("At 150");
+    }
+
+    private String card() {
+        return commands()
+                .here(ADMIN, CENTRE.world(), CENTRE.x(), CENTRE.z())
+                .orElseThrow()
+                .body();
+    }
 }

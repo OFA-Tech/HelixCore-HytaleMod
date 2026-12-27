@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Camps learn two things. At 50 knowledge a new member costs 8 berries instead of 10, and at 150 a camp has one more
+  warrior place. A camp that already knows enough gets both at once.
 - A summon or rival kind whose creature wanders off by itself is refused, and the log says why.
 - Dying drops a charging ability, free.
 - In the Mod Hub, a button that would save your progress changes nothing and says so while progress cannot be saved. `/hx-hub` is unchanged.

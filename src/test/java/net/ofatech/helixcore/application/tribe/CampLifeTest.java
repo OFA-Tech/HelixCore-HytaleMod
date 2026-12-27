@@ -302,4 +302,27 @@ class CampLifeTest {
                 .containsExactly("chief");
         assertThat(life.lived(camp(), HOUR, true).members()).isEmpty();
     }
+
+    @Test
+    void aCampThatKnowsAHundredAndFiftyHasOneMoreWarriorPlaceAlsoAsATown() {
+        Member[] members = new Member[12];
+        members[0] = member(100, "chief", 0);
+        for (int i = 1; i < members.length; i++) {
+            members[i] = new Member(new UUID(0, i), "worker", Duration.ZERO, Duration.ofHours(100), 100);
+        }
+        Camp village = camp(members);
+        village = village.grown(village.growth().toVillage().learned(149.9));
+
+        assertThat(held(life.lived(village, HOUR, true)))
+                .filteredOn("warrior"::equals)
+                .hasSize(3);
+        Camp learnt = village.grown(village.growth().learned(0.1));
+        List<String> ranks = held(life.lived(learnt, HOUR, true));
+        assertThat(ranks).filteredOn("warrior"::equals).hasSize(4);
+        assertThat(ranks).filteredOn("elder"::equals).hasSize(2);
+        assertThat(ranks).filteredOn("chief"::equals).hasSize(1);
+        assertThat(held(life.lived(learnt.grown(learnt.growth().toTown()), HOUR, true)))
+                .filteredOn("warrior"::equals)
+                .hasSize(7);
+    }
 }

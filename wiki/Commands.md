@@ -136,6 +136,9 @@ village. The places fill as members earn them. The camp card says when a camp is
 members of a town, or switch "Villages become towns" off. Off only stops new towns: an existing town keeps its 6 huts
 and 24 members. A befriended town still does not grow past its group's creature limit. There are no cities.
 
+A camp learns from the trees it fells and the huts it builds. At 50 knowledge a new member costs 8 berries instead of
+10. At 150 knowledge it has one more warrior place. The camp card shows what it has learnt and what comes next.
+
 ### Accessories
 
 | Command | Does |

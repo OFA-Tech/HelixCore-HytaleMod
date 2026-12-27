@@ -83,7 +83,7 @@ public final class CampGrowth {
 
     /** Starts on a ripe bush, when the camp has less food than its next member costs. */
     public Optional<Camp> pick(Camp camp) {
-        if (food(camp) >= Growth.FOOD_FOR_MEMBER) {
+        if (food(camp) >= camp.growth().memberCost()) {
             return Optional.empty();
         }
         for (BlockSpot at : camp.growth().bushes()) {
@@ -130,7 +130,7 @@ public final class CampGrowth {
         }
         Duration waited = camp.growth().sinceMember();
         if (waited.compareTo(Growth.BETWEEN_MEMBERS) < 0
-                || food(camp) < Growth.FOOD_FOR_MEMBER
+                || food(camp) < camp.growth().memberCost()
                 || camp.members().size() >= Math.min(now.membersFor(camp), beds(camp))
                 || camp.tie() != null && !room.test(camp.tie().group())
                 || waited.equals(tried.put(camp.id(), waited))) {
@@ -153,7 +153,7 @@ public final class CampGrowth {
         String newcomer = kinds.ranks(camp.kind()).ranks().getFirst().id();
         members.add(new Member(id, newcomer, Duration.ZERO, Duration.ZERO, 0));
         Camp grown = camp.settled(members, camp.plants())
-                .with(Map.of(bush.food(), -Growth.FOOD_FOR_MEMBER))
+                .with(Map.of(bush.food(), -camp.growth().memberCost()))
                 .grown(camp.growth().arrived());
         return camps.save(grown) ? grown : camp;
     }

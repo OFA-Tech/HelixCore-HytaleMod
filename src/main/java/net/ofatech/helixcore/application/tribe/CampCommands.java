@@ -14,6 +14,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
+import net.ofatech.helixcore.domain.model.tribe.Growth;
 import net.ofatech.helixcore.domain.model.tribe.Hut;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
@@ -198,6 +199,9 @@ public final class CampCommands {
                             Text.key("helixcore.tribe.here_next", "A bigger hut at {knowledge}.")
                                     .with("knowledge", (long)
                                             Math.ceil(next.get().knowledge())));
+        }
+        if (knowledge >= 1 || next.isPresent()) {
+            body += " " + learnt(player, camp.growth());
         }
         Optional<Member> forager = driver.forager(camp.id());
         if (forager.isPresent()) {
@@ -454,6 +458,26 @@ public final class CampCommands {
                 .findFirst()
                 .map(rank -> say(by, rank.name()))
                 .orElse(id);
+    }
+
+    private String learnt(PlayerId player, Growth growth) {
+        if (growth.knowledge() < Growth.KNOWS_STORES) {
+            return say(
+                    player,
+                    Text.key(
+                                    "helixcore.tribe.here_stores_at",
+                                    "At {knowledge} knowledge a new member costs {berries} berries.")
+                            .with("knowledge", Growth.KNOWS_STORES, "berries", Growth.FOOD_FOR_MEMBER_STORED));
+        }
+        String stores = say(
+                player,
+                Text.key("helixcore.tribe.here_stores", "A new member costs {berries} berries.")
+                        .with("berries", Growth.FOOD_FOR_MEMBER_STORED));
+        Text drill = growth.drilled()
+                ? Text.key("helixcore.tribe.here_drilled", "It has one more warrior place.")
+                : Text.key("helixcore.tribe.here_drill_at", "At {knowledge}, one more warrior.")
+                        .with("knowledge", Growth.KNOWS_DRILL);
+        return stores + " " + say(player, drill);
     }
 
     String say(PlayerId by, Text text) {

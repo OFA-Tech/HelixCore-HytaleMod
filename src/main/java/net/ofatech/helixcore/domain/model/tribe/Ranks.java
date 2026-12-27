@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.domain.model.tribe;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -80,15 +81,25 @@ public record Ranks(List<TribeRank> ranks) {
         return new Ranks(ranks.stream()
                 .map(rank -> rank == ranks.getLast() || !rank.rights().contains(Right.GUARD)
                         ? rank
-                        : new TribeRank(
-                                rank.id(),
-                                rank.name(),
-                                rank.holders() * 2,
-                                rank.rights(),
-                                rank.merit(),
-                                rank.served(),
-                                rank.pace()))
+                        : held(rank, rank.holders() * 2))
                 .toList());
+    }
+
+    /** One place more in the lowest rank that guards. */
+    public Ranks drilled() {
+        List<TribeRank> next = new ArrayList<>(ranks);
+        for (int at = 1; at < next.size() - 1; at++) {
+            TribeRank rank = next.get(at);
+            if (rank.holders() > 0 && rank.rights().contains(Right.GUARD)) {
+                next.set(at, held(rank, rank.holders() + 1));
+                break;
+            }
+        }
+        return new Ranks(next);
+    }
+
+    private static TribeRank held(TribeRank rank, int holders) {
+        return new TribeRank(rank.id(), rank.name(), holders, rank.rights(), rank.merit(), rank.served(), rank.pace());
     }
 
     /** The hourly round: who is under half its rank's need falls, then free places go to the most deserving. */

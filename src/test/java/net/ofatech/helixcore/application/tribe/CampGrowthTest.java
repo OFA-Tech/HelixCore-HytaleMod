@@ -421,4 +421,28 @@ class CampGrowthTest {
                 .housed(List.of(hut), 0, Duration.ZERO);
         return other.grown(camp.growth());
     }
+
+    @Test
+    void aCampThatKnowsFiftyPaysEightBerriesForAMember() {
+        Camp young = camp(2, 1, 8);
+        young = young.grown(young.growth().learned(49.9));
+        Camp learnt = young.grown(young.growth().learned(0.1));
+
+        assertThat(growth.grow(young).members()).hasSize(2);
+        Camp grown = growth.grow(learnt);
+        assertThat(grown.members()).hasSize(3);
+        assertThat(food(grown)).isZero();
+        Camp stocked = camp(2, 1, 10);
+        assertThat(food(growth.grow(stocked.grown(stocked.growth().learned(50)))))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void aCampThatKnowsFiftyStopsForagingAtEightBerries() {
+        Camp camp = growth.note(camp(2, 1, 8), List.of(BUSH));
+        blocks.put(BUSH, BERRY.ripe());
+
+        assertThat(growth.pick(camp)).isPresent();
+        assertThat(growth.pick(camp.grown(camp.growth().learned(50)))).isEmpty();
+    }
 }
