@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Shop page in ControlCore's Mod Hub, with its Buy buttons.
 - A Character page in ControlCore's Mod Hub, with its buttons to spend points and make choices.
 - The Quests and Bonds pages in ControlCore's Mod Hub have their buttons: Start, Claim, Track and End.
 - While a player's progress cannot be saved, the shop and paid journeys take nothing and say so (`Shop.NotSaved`,

@@ -3773,6 +3773,7 @@ public final class Main extends JavaPlugin {
                         HubTabs.traits(powers),
                         HubTabs.races(genetics, genetics::races),
                         HubTabs.quests(progress, tracker),
+                        HubTabs.shop(shop, energies),
                         HubTabs.training(training),
                         HubTabs.bonds(bonds, Main::nameOf),
                         HubTabs.forms(forms, abilities, clock),
