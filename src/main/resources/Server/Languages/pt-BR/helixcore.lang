@@ -1469,6 +1469,7 @@ hub.gear_take = Pegar {item} de volta
 hub.gear_take_tip = Pega {item} de volta para a sua bolsa.
 hub.gear_collect_waiting = Equipamento esperando para coletar.
 hub.gear_collect = Coletar
+hub.empty = Nada por aqui ainda.
 refusal.gear_failed = Não funcionou. Veja suas criaturas antes de tentar novamente.
 race.reset_intro = Ao escolher uma nova raça você perde a raça antiga, os genes e o que eles davam. Nível, habilidades, criaturas, grupos e itens ficam. Fechar esta página não muda nada e você mantém o item.
 race.reset_lose = Você vai perder a raça antiga, os genes e o que eles davam.

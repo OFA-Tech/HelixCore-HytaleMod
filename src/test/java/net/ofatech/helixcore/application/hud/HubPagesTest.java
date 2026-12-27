@@ -1,0 +1,170 @@
+package net.ofatech.helixcore.application.hud;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.hub.HubElement;
+import net.ofatech.controlcore.domain.model.hub.HubPage;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.api.PowersApi;
+import net.ofatech.helixcore.application.Refusals;
+import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.group.BondService;
+import net.ofatech.helixcore.application.hud.HubSession.Card;
+import net.ofatech.helixcore.application.hud.HubSession.Page;
+import net.ofatech.helixcore.application.hud.HubSession.Suit;
+import net.ofatech.helixcore.application.hud.HubSession.Tab;
+import net.ofatech.helixcore.application.progress.ProgressService;
+import net.ofatech.helixcore.domain.ports.BondStore;
+import org.junit.jupiter.api.Test;
+
+/** A player's hub tab turned into one ControlCore hub page. */
+class HubPagesTest {
+
+    private static final PlayerId ANA = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    private static final PlayerId BO = PlayerId.of(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+
+    private static Tab tab(String id, String name) {
+        return new Tab() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public String name(PlayerId player) {
+                return name;
+            }
+
+            @Override
+            public Page page(PlayerId player) {
+                return new Page(
+                        name,
+                        "",
+                        "",
+                        "",
+                        List.of(),
+                        List.of(Card.show(Suit.RED, player.value().toString(), "", "", HubSession.Mark.PLAIN, "")));
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return "";
+            }
+        };
+    }
+
+    @Test
+    void exactlyFourPagesAreMadeWithTheirIdsAndTranslatedNames() {
+        List<HubPage> pages = HubPages.all(
+                player -> tab("info", "Info card"),
+                tab("traits", "Traits"),
+                tab("quests", "Quests"),
+                tab("bonds", "Bonds"));
+
+        assertThat(pages)
+                .extracting(HubPage::id)
+                .containsExactly("helixcore:traits", "helixcore:quests", "helixcore:bonds", "helixcore:info");
+        assertThat(pages)
+                .extracting(page -> page.name().key().orElse(""))
+                .containsExactly(
+                        "helixcore.hub.tab_traits",
+                        "helixcore.hub.tab_quests",
+                        "helixcore.hub.tab_bonds",
+                        "helixcore.hub.tab_info");
+        assertThat(pages).allMatch(page -> page.visibleTo().test(ANA));
+    }
+
+    @Test
+    void theRealTabsDrawForAPlayerWithNoDataInTheirOwnLanguage() {
+        PowersApi powers = stub(PowersApi.class, Map.of("traits", Map.of(), "looks", Map.of()));
+        BondStore store = stub(BondStore.class, Map.of("load", List.of()));
+        BondService bonds = new BondService(
+                TestTables.fresh(),
+                store,
+                powers,
+                (player, other) -> false,
+                (player, signal) -> {},
+                (player, title, body) -> {},
+                Clock.systemUTC());
+        ProgressService progress = net.ofatech.helixcore.application.tracking.GoalsTest.progress();
+        List<HubPage> pages = HubPages.all(
+                player -> HubTabs.info(() -> List.of("Bo"), who -> Optional.empty(), (who, name) -> ""),
+                HubTabs.traits(powers),
+                HubTabs.quests(progress),
+                HubTabs.bonds(bonds, id -> "Bo"));
+        Refusals.words((player, text) -> (player.equals(BO) ? "pt " : "") + text.fallbackText());
+        try {
+            for (HubPage page : pages) {
+                List<HubElement> ana = page.content().apply(ANA);
+                List<HubElement> bo = page.content().apply(BO);
+                assertThat(ana).as(page.id()).hasSizeGreaterThan(1);
+                assertThat(ana)
+                        .as(page.id())
+                        .filteredOn(e -> e instanceof HubElement.CardGrid)
+                        .allSatisfy(e -> assertThat(((HubElement.CardGrid) e).cards())
+                                .allMatch(c -> c.button().isEmpty()));
+                assertThat(((HubElement.Heading) bo.get(0)).text().fallbackText())
+                        .as(page.id())
+                        .isEqualTo(
+                                "pt " + ((HubElement.Heading) ana.get(0)).text().fallbackText());
+            }
+        } finally {
+            Refusals.words((player, text) -> text.fallbackText());
+        }
+    }
+
+    private static <T> T stub(Class<T> type, Map<String, Object> answers) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(
+                type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> answers.get(method.getName())));
+    }
+
+    @Test
+    void eachPlayerGetsTheirOwnContent() {
+        HubPage page = HubPages.of("helixcore:info", Text.of("Info"), player -> tab("info", "Info card"));
+
+        List<HubElement> ana = page.content().apply(ANA);
+        List<HubElement> bo = page.content().apply(BO);
+        assertThat(ana).extracting(HubElement::id).containsExactly("heading", "cards");
+        assertThat(bo).extracting(HubElement::id).containsExactly("heading", "cards");
+        var anaCard = (HubElement.CardGrid) ana.get(1);
+        var boCard = (HubElement.CardGrid) bo.get(1);
+        assertThat(anaCard.cards().get(0).title()).isEqualTo(Text.of(ANA.value().toString()));
+        assertThat(boCard.cards().get(0).title()).isEqualTo(Text.of(BO.value().toString()));
+    }
+
+    @Test
+    void oneInfoTabPerPlayerKeptBetweenCallsNeverSharedDroppedOnLeave() {
+        PlayerTabs tabs = new PlayerTabs(
+                () -> HubTabs.info(() -> List.of("Ann"), who -> Optional.empty(), (who, name) -> name + ": level 3."));
+
+        Tab ana = tabs.of(ANA);
+        assertThat(tabs.of(ANA)).isSameAs(ana);
+        assertThat(tabs.of(BO)).isNotSameAs(ana);
+
+        ana.act(ANA, "look|Bob");
+        Page first = ana.page(ANA);
+        assertThat(first.cards().get(0).title()).isEqualTo("Bob");
+        assertThat(first.cards().get(0).body()).isEqualTo("Bob: level 3.");
+        // A pick survives a second read of the same page.
+        assertThat(ana.page(ANA).cards().get(0).title()).isEqualTo("Bob");
+        // Ana's pick is not Bo's page.
+        assertThat(tabs.of(BO).page(BO).cards()).extracting(Card::title).noneMatch(title -> title.equals("Bob"));
+
+        // Leaving drops it: a rejoining player starts fresh.
+        tabs.forget(ANA);
+        Tab fresh = tabs.of(ANA);
+        assertThat(fresh).isNotSameAs(ana);
+        assertThat(fresh.page(ANA).cards()).extracting(Card::title).noneMatch(title -> title.equals("Bob"));
+    }
+}

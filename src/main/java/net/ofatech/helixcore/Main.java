@@ -94,10 +94,12 @@ import net.ofatech.helixcore.application.group.FactionCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.GroupSettings;
 import net.ofatech.helixcore.application.group.RelationNews;
+import net.ofatech.helixcore.application.hud.HubPages;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
 import net.ofatech.helixcore.application.hud.HudLooks;
 import net.ofatech.helixcore.application.hud.NoticeService;
+import net.ofatech.helixcore.application.hud.PlayerTabs;
 import net.ofatech.helixcore.application.hud.SlotHudService;
 import net.ofatech.helixcore.application.hud.TreeSession;
 import net.ofatech.helixcore.application.hud.WheelSession;
@@ -3595,6 +3597,16 @@ public final class Main extends JavaPlugin {
                     case "look" -> java.util.List.of("grimoire", "bloodmoon", "tensura");
                     default -> java.util.List.of();
                 };
+        java.util.function.Supplier<HubSession.Tab> infoTab = () -> HubTabs.info(
+                HytalePlayers::online, who -> movement.lookedAt(who, 16).map(other -> nameOf(other.value())), infoCard);
+        // A hub page is asked again on every click, so each player keeps the tab that remembers their pick.
+        PlayerTabs infoTabs = new PlayerTabs(infoTab);
+        HubPages.all(
+                        infoTabs::of,
+                        HubTabs.traits(powers),
+                        HubTabs.quests(progress, tracker),
+                        HubTabs.bonds(bonds, Main::nameOf))
+                .forEach(page -> hubPages.add(controlCore.hub().pages().register("helixcore", 0, page)));
         HytaleHub hub = new HytaleHub(
                 player -> {
                     java.util.function.Predicate<PlayerId> mayRun =
@@ -3649,10 +3661,7 @@ public final class Main extends JavaPlugin {
                             HubTabs.travel(travel),
                             HubTabs.bonds(bonds, Main::nameOf),
                             HubTabs.spell(spells),
-                            HubTabs.info(
-                                    HytalePlayers::online,
-                                    who -> movement.lookedAt(who, 16).map(other -> nameOf(other.value())),
-                                    infoCard),
+                            infoTab.get(),
                             net.ofatech.helixcore.application.hud.CommandScreen.tab(
                                     () -> screened,
                                     (who, right) -> controlCore.permissions().has(who, right),
@@ -3710,6 +3719,10 @@ public final class Main extends JavaPlugin {
                 },
                 errors,
                 hubWork);
+        controlCore
+                .events()
+                .subscribe(
+                        PlayerLeft.class, left -> infoTabs.forget(left.player().id()));
         treeLater.set(new HytaleTree(
                 (player, treeId) -> progress.tree(treeId).map(tree -> new TreeSession(player, tree, progress)),
                 lookOf,
@@ -4272,6 +4285,7 @@ public final class Main extends JavaPlugin {
         if (looksFollowed != null) {
             looksFollowed.close();
         }
+        hubPages.forEach(net.ofatech.controlcore.domain.event.Subscription::close);
         fast.shutdownNow();
         // Presses already being saved are finished while the saves still work.
         hubWork.shutdown();
@@ -4836,6 +4850,8 @@ public final class Main extends JavaPlugin {
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
     private net.ofatech.controlcore.domain.event.Subscription looksFollowed;
+    private final java.util.List<net.ofatech.controlcore.domain.event.Subscription> hubPages =
+            new java.util.ArrayList<>();
 
     private void campCommands(
             net.ofatech.helixcore.application.tribe.CampCommands tribes,

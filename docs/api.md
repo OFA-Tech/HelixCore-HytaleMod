@@ -242,6 +242,17 @@ to it with an `EnergyAccess` contribution.
 HelixCore puts a player's chosen quest or contract into ControlCore's `hub().tracking()` box, with the id
 `helixcore:goal`. There is no HelixCore call for it: it happens only when the player presses Track or runs `/hx-track`.
 
+## Hub pages
+
+HelixCore adds four pages to ControlCore's Mod Hub, open to every player: `helixcore:traits`, `helixcore:quests`,
+`helixcore:bonds` and `helixcore:info`. An addon changes them through ControlCore's `hub().extensions()`.
+
+The pages have no buttons yet (Start, Claim, Track, End and Look stay on `/hx-hub`).
+
+Element ids: `heading`, `subtitle`, `numeral`, `bar-0`, `bar-1` and so on, `cards` (the grid), and `empty` when
+there are no cards, bars or subtitle. A card's id is `card|` followed by the action of its button, or by its title when
+it has no button; a repeat gets `-2`, `-3` and so on. An id made from a title follows the player's language.
+
 ## Summons (`api.summons()`)
 
 A `Summon` is a creature a player owns a number of and calls to their side: its NPC role, how many one player

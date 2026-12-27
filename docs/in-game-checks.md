@@ -13,6 +13,14 @@ All of this is built and none of it has been seen in a game.
 | Choosing a look in ControlCore rebuilds the slot HUD and a showing notice at once, for that player only, also from another world | Two players with different looks, one in another world. One changes look | The HUD mixes or keeps the old look: see `HytaleSlotHud.restyle` |
 | `/hx-theme` rebuilds the HUD of everyone who chose no look, and an open page keeps its look until reopened | Run it with a HUD showing and the race picker open | The default-change listener or the page's kept look is wrong |
 
+## Mod Hub (HX-839 step 2)
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| The four HelixCore pages are in the Mod Hub for every player | As a player without admin rights, open ControlCore's Mod Hub and each of Traits, Quests, Bonds and Info card | A page id is missing or wrong: `helixcore:info`, `helixcore:traits`, `helixcore:bonds`, `helixcore:quests` |
+| Each page shows its own cards and no buttons yet | Open each page: the heading, any bars and the cards appear; no card has a button | `HubPageView.of(page, player, false)` drew buttons or the wrong elements |
+| Card text is not clipped in the card's 360 by 176 area | Open a page whose card body wraps several lines; the last line still shows | Long bodies are cut off; shorten the texts or put them in card details |
+
 ## First: what could lose items, creatures or saves (26)
 
 | Assumed | How to check | If it is wrong |

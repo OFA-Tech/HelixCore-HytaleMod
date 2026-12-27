@@ -1483,6 +1483,7 @@ hub.gear_take = Take {item} back
 hub.gear_take_tip = Takes {item} back into your bag.
 hub.gear_collect_waiting = Waiting gear to collect.
 hub.gear_collect = Collect
+hub.empty = Nothing here yet.
 refusal.gear_failed = That did not work. Look at your creatures before you try it again.
 race.reset_intro = Choosing a new race makes you lose your old race, genes and what they gave. Level, skills, creatures, groups and items stay. Closing this page changes nothing and keeps the item.
 race.reset_lose = You will lose your old race, genes and what they gave.

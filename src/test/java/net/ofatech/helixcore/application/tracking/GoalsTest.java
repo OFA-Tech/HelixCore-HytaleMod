@@ -21,7 +21,7 @@ import net.ofatech.helixcore.infrastructure.persistence.PlayerValues;
 import net.ofatech.helixcore.infrastructure.persistence.TestSaves;
 import org.junit.jupiter.api.Test;
 
-class GoalsTest {
+public class GoalsTest {
 
     private final ContractWorld world = new ContractWorld();
     private final ProgressService progress = progress();
@@ -69,7 +69,7 @@ class GoalsTest {
                         goal -> assertThat(goal.action()).isEqualTo("track|contract:" + peace.ana + ":" + signed.id()));
     }
 
-    static ProgressService progress() {
+    public static ProgressService progress() {
         TestSaves saves = new TestSaves();
         PlayerValues data = saves.players();
         AbilityService abilities = new AbilityService(
