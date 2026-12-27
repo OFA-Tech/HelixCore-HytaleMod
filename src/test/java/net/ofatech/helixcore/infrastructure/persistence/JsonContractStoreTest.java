@@ -136,7 +136,7 @@ class JsonContractStoreTest {
         assertThat(loaded.finished(10, true).lists()).isEmpty();
     }
 
-    // Written by the code of c5f7791, the last one with format 1: keep it as it is.
+    // Written by the code of ef521e7, the last one with format 1: keep it as it is.
     private static final String FORMAT_1 =
             "{\"saveVersion\": 1, \"data\": {\"contracts\":[{\"id\":\"one\",\"offer\":{\"term\":\"helixcore:hired-fighters\",\"offeredBy\":\"DOER\",\"owed\":[{\"side\":\"PAYER\",\"part\":\"PAYMENT\",\"itemId\":\"Gold\",\"count\":10}],\"targetGroupId\":\"target\",\"goal\":3,\"days\":7},\"parties\":{\"PAYER\":{\"groupId\":\"a\",\"name\":\"Payers\",\"owner\":\"00000000-0000-0000-0000-000000000001\",\"signed\":true},\"DOER\":{\"groupId\":\"b\",\"name\":\"Doers\",\"owner\":\"00000000-0000-0000-0000-000000000002\",\"signed\":true}},\"state\":\"SIGNED\",\"offeredAt\":100,\"signedAt\":200,\"held\":[{\"number\":5,\"from\":\"PAYER\",\"part\":\"PAYMENT\",\"item\":{\"itemId\":\"Gold\",\"data\":\"{\\\"Wear\\\":1}\"},\"count\":10},{\"number\":10,\"from\":\"PAYER\",\"part\":\"PAYMENT\",\"item\":{\"itemId\":\"Gold\",\"data\":\"{}\"},\"count\":4}],\"progress\":2,\"counted\":{\"00000000-0000-0000-0000-000000000009\":300},\"cancelAgreed\":[\"DOER\"],\"history\":[{\"at\":100,\"text\":\"Doers offered it\"}]}],\"lists\":[{\"owner\":\"group:a\",\"stack\":{\"number\":11,\"from\":\"PAYER\",\"part\":\"PAYMENT\",\"item\":{\"itemId\":\"Iron\",\"data\":\"{}\"},\"count\":2}}],\"moves\":[{\"number\":12,\"way\":\"IN\",\"player\":\"00000000-0000-0000-0000-000000000002\",\"contractId\":\"one\",\"side\":\"DOER\",\"part\":\"PAYMENT\",\"owner\":\"group:a\",\"item\":{\"itemId\":\"Gem\",\"data\":\"{}\"},\"count\":1,\"at\":1}],\"lastMove\":12}}";
 
