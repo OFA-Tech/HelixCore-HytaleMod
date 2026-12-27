@@ -39,7 +39,7 @@ public final class HytaleHub {
     private static final String CARDS = "#Cards";
 
     private final Function<PlayerId, HubSession> sessions;
-    private final Supplier<Theme> theme;
+    private final Function<PlayerId, Theme> theme;
     private final BiConsumer<String, PlayerId> others;
     private final BiConsumer<String, Throwable> errors;
     private final java.util.concurrent.Executor slow;
@@ -53,7 +53,7 @@ public final class HytaleHub {
      */
     public HytaleHub(
             Function<PlayerId, HubSession> sessions,
-            Supplier<Theme> theme,
+            Function<PlayerId, Theme> theme,
             BiConsumer<String, PlayerId> others,
             BiConsumer<String, Throwable> errors,
             java.util.concurrent.Executor slow) {
@@ -91,10 +91,11 @@ public final class HytaleHub {
         private final HubSession session;
         private volatile boolean dismissed;
         // Kept for the life of the page: a look changed while it is open would mix two sets of layouts.
-        private final Theme look = theme.get();
+        private final Theme look;
 
         Page(PlayerRef playerRef, PlayerId player, HubSession session) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
+            this.look = theme.apply(PlayerId.of(playerRef.getUuid()));
             this.player = player;
             this.session = session;
         }

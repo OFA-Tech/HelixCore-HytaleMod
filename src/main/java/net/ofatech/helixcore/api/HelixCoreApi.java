@@ -247,8 +247,10 @@ public interface HelixCoreApi {
     PacksApi packs();
 
     /**
-     * Chooses the look of HelixCore's HUD and pages, for every player, from the next redraw: one of the three
-     * that ship with HelixCore, or a folder of a content mod's own asset pack. The last call wins.
+     * Sets the fallback look of HelixCore's own HUD and pages: one of the three that ship with HelixCore, or a folder
+     * of a content mod's own asset pack. It applies to players whose ControlCore look is not Grimoire, Blood Moon or
+     * Azure (such as Slate, ControlCore's default), saves nothing and leaves the server's default alone. A HUD takes
+     * it at its next redraw, a page when next opened. The last call wins.
      *
      * @param theme the look
      */

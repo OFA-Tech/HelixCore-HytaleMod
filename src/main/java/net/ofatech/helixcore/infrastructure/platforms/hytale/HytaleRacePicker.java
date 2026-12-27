@@ -19,12 +19,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.hud.RacePick;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 
 /** The page a new character picks their race on: one button per race, then per option of each gene to choose. */
 public final class HytaleRacePicker {
@@ -33,7 +35,7 @@ public final class HytaleRacePicker {
 
     private final BiFunction<PlayerId, RacePick.Done, String> pick;
     private final BiConsumer<String, Throwable> errors;
-    private final java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme;
+    private final Function<PlayerId, Theme> theme;
 
     /**
      * @param pick gives a player the race they picked and answers with one line to show them
@@ -42,7 +44,7 @@ public final class HytaleRacePicker {
      */
     public HytaleRacePicker(
             BiFunction<PlayerId, RacePick.Done, String> pick,
-            java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme,
+            Function<PlayerId, Theme> theme,
             BiConsumer<String, Throwable> errors) {
         this.theme = theme;
         this.pick = pick;
@@ -132,12 +134,13 @@ public final class HytaleRacePicker {
     private final class Page extends InteractiveCustomUIPage<Event> {
 
         private final RacePick session;
-        private final net.ofatech.helixcore.domain.model.hud.Theme look = theme.get();
+        private final Theme look;
 
         private final java.util.function.Function<RacePick.Done, String> finish;
 
         Page(PlayerRef playerRef, RacePick session, java.util.function.Function<RacePick.Done, String> finish) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
+            this.look = theme.apply(PlayerId.of(playerRef.getUuid()));
             this.session = session;
             this.finish = finish;
         }

@@ -20,12 +20,14 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.item.EquipmentService;
+import net.ofatech.helixcore.domain.model.hud.Theme;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 
 /**
@@ -42,7 +44,7 @@ public final class HytaleAccessories {
     private static final int BAG_SECTION = -1072;
 
     private final EquipmentService equipment;
-    private final java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme;
+    private final Function<PlayerId, Theme> theme;
     private final BiConsumer<String, Throwable> errors;
 
     /**
@@ -50,9 +52,7 @@ public final class HytaleAccessories {
      * @param errors receives what went wrong while opening or moving
      */
     public HytaleAccessories(
-            EquipmentService equipment,
-            java.util.function.Supplier<net.ofatech.helixcore.domain.model.hud.Theme> theme,
-            BiConsumer<String, Throwable> errors) {
+            EquipmentService equipment, Function<PlayerId, Theme> theme, BiConsumer<String, Throwable> errors) {
         this.theme = theme;
         this.equipment = equipment;
         this.errors = errors;
@@ -92,9 +92,11 @@ public final class HytaleAccessories {
     private final class Page extends InteractiveCustomUIPage<Event> {
 
         private final PlayerId player;
+        private final Theme look;
 
         Page(PlayerRef playerRef, PlayerId player) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
+            this.look = theme.apply(PlayerId.of(playerRef.getUuid()));
             this.player = player;
         }
 
@@ -104,7 +106,7 @@ public final class HytaleAccessories {
                 @Nonnull UICommandBuilder commands,
                 @Nonnull UIEventBuilder events,
                 @Nonnull Store<EntityStore> store) {
-            commands.append(theme.get().layout("Accessories.ui"));
+            commands.append(look.layout("Accessories.ui"));
             for (String grid : List.of(ACCESSORIES, BAG)) {
                 events.addEventBinding(
                         CustomUIEventBindingType.Dropped, grid, new EventData().append(Event.GRID, grid), false);

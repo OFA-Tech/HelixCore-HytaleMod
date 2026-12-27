@@ -19,7 +19,6 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -38,7 +37,7 @@ public final class HytaleWheel {
     private static final String CELLS = "#Cells";
 
     private final Function<PlayerId, WheelSession> sessions;
-    private final Supplier<Theme> theme;
+    private final Function<PlayerId, Theme> theme;
     private final BiConsumer<PlayerId, String> trees;
     private final BiConsumer<String, Throwable> errors;
 
@@ -50,7 +49,7 @@ public final class HytaleWheel {
      */
     public HytaleWheel(
             Function<PlayerId, WheelSession> sessions,
-            Supplier<Theme> theme,
+            Function<PlayerId, Theme> theme,
             BiConsumer<PlayerId, String> trees,
             BiConsumer<String, Throwable> errors) {
         this.trees = trees;
@@ -84,11 +83,12 @@ public final class HytaleWheel {
 
         private final WheelSession session;
         // Kept for the life of the page: a look changed while it is open would mix two sets of layouts.
-        private final Theme look = theme.get();
+        private final Theme look;
         private WheelSession.View shown;
 
         Page(PlayerRef playerRef, WheelSession session) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
+            this.look = theme.apply(PlayerId.of(playerRef.getUuid()));
             this.session = session;
         }
 

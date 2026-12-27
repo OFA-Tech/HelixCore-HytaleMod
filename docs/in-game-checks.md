@@ -6,6 +6,13 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 
 All of this is built and none of it has been seen in a game.
 
+## Looks (HX-839 step 1)
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| Choosing a look in ControlCore rebuilds the slot HUD and a showing notice at once, for that player only, also from another world | Two players with different looks, one in another world. One changes look | The HUD mixes or keeps the old look: see `HytaleSlotHud.restyle` |
+| `/hx-theme` rebuilds the HUD of everyone who chose no look, and an open page keeps its look until reopened | Run it with a HUD showing and the race picker open | The default-change listener or the page's kept look is wrong |
+
 ## First: what could lose items, creatures or saves (26)
 
 | Assumed | How to check | If it is wrong |

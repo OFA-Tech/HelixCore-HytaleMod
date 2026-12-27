@@ -96,6 +96,7 @@ import net.ofatech.helixcore.application.group.GroupSettings;
 import net.ofatech.helixcore.application.group.RelationNews;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.HubTabs;
+import net.ofatech.helixcore.application.hud.HudLooks;
 import net.ofatech.helixcore.application.hud.NoticeService;
 import net.ofatech.helixcore.application.hud.SlotHudService;
 import net.ofatech.helixcore.application.hud.TreeSession;
@@ -439,7 +440,8 @@ public final class Main extends JavaPlugin {
         }
         controlCore.settings().setModName("helixcore", "HelixCore");
         Clock clock = Clock.systemUTC();
-        AtomicReference<Theme> theme = new AtomicReference<>(Theme.GRIMOIRE);
+        HudLooks hudLooks = new HudLooks(controlCore.themes());
+        java.util.function.Function<PlayerId, Theme> lookOf = hudLooks::of;
         AtomicReference<NoticeService> noticesLater = new AtomicReference<>();
         SavesApi saves = controlCore.saves();
         Tables tables = controlCore.clashes()::table;
@@ -1555,7 +1557,8 @@ public final class Main extends JavaPlugin {
         shop.log(line -> getLogger().at(Level.WARNING).log(line));
         shop.requirements(progress::facts);
 
-        NoticeService notices = new NoticeService(new HytaleNotice(theme::get, errors), clock);
+        HytaleNotice noticeHud = new HytaleNotice(lookOf, errors);
+        NoticeService notices = new NoticeService(noticeHud, clock);
 
         noticesLater.set(notices);
         memories.onGrudge((player, role) -> notices.post(
@@ -1718,12 +1721,18 @@ public final class Main extends JavaPlugin {
             }
         });
 
+        HytaleSlotHud slotHud = new HytaleSlotHud(lookOf, errors);
+        looksFollowed = hudLooks.follow(
+                controlCore.events(),
+                () -> com.hypixel.hytale.server.core.universe.Universe.get().getPlayers().stream()
+                        .map(online -> PlayerId.of(online.getUuid()))
+                        .toList(),
+                player -> {
+                    slotHud.restyle(player);
+                    noticeHud.restyle(player);
+                });
         SlotHudService hud = new SlotHudService(
-                abilities,
-                new HytaleSlotHud(theme::get, errors),
-                (player, slot) -> slotKeys(controlCore, player, slot),
-                energies::bars,
-                clock);
+                abilities, slotHud, (player, slot) -> slotKeys(controlCore, player, slot), energies::bars, clock);
         abilities.onChange(hud::refresh);
         // Registered with ControlCore so players turn it on and off with their other HUDs.
         controlCore
@@ -1926,7 +1935,7 @@ public final class Main extends JavaPlugin {
                                 .map(net.ofatech.helixcore.domain.model.progress.SkillTree::id)
                                 .findFirst()
                                 .orElse("")),
-                theme::get,
+                lookOf,
                 (player, tree) -> openTree.get().accept(player, tree),
                 errors);
         controlCore
@@ -1942,7 +1951,7 @@ public final class Main extends JavaPlugin {
                             player, Text.key("helixcore.command.opening_wheel", "Opening the skill wheel"));
                 }));
         HytaleRacePicker picker = new HytaleRacePicker(
-                (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), theme::get, errors);
+                (player, done) -> genetics.pick(player, done.raceIds(), done.choices()), lookOf, errors);
         picker.mixing(genetics::mixing);
         var resetTwice = new net.ofatech.helixcore.application.Confirmations(java.time.Clock.systemUTC());
         HytaleItems resetItems = new HytaleItems(errors);
@@ -2320,7 +2329,7 @@ public final class Main extends JavaPlugin {
                 java.util.List.of("slot", "number"),
                 (player, args) ->
                         accessory(player, args, (slot, index) -> equipment.unequip(player, slot + "#" + index))));
-        HytaleAccessories accessories = new HytaleAccessories(equipment, theme::get, errors);
+        HytaleAccessories accessories = new HytaleAccessories(equipment, lookOf, errors);
         controlCore
                 .keymaps()
                 .register(KeyAction.of("helixcore", "accessories")
@@ -3474,7 +3483,7 @@ public final class Main extends JavaPlugin {
                 (player, ability) -> ability.id().equals(net.ofatech.helixcore.domain.model.ability.CustomSpell.ABILITY)
                         ? java.util.Optional.of(spells.refusal(player)).filter(reason -> !reason.isEmpty())
                         : java.util.Optional.empty());
-        HytaleDrill drillPage = new HytaleDrill(theme::get, errors);
+        HytaleDrill drillPage = new HytaleDrill(lookOf, errors);
         TrainingService training = new TrainingService(tables, energies, powers, progress::signal);
         training.onOpen(drillPage::open);
         controlCore
@@ -3683,7 +3692,7 @@ public final class Main extends JavaPlugin {
                     }
                     return new HubSession(player, tabs);
                 },
-                theme::get,
+                lookOf,
                 (page, player) -> {
                     if (page.equals("wheel")) {
                         wheel.open(player);
@@ -3703,7 +3712,7 @@ public final class Main extends JavaPlugin {
                 hubWork);
         treeLater.set(new HytaleTree(
                 (player, treeId) -> progress.tree(treeId).map(tree -> new TreeSession(player, tree, progress)),
-                theme::get,
+                lookOf,
                 hub::open,
                 errors));
         openTree.set(treeLater.get()::open);
@@ -3884,27 +3893,26 @@ public final class Main extends JavaPlugin {
             abilities.refresh(player);
             return Refusals.said(player, Text.key("helixcore.command.abilities_ready", "Your abilities are ready."));
         });
-        command(
+        slowCommand(
                 "hx-theme",
-                "Sets the look of the HUD and pages: grimoire, bloodmoon or tensura",
+                "Deprecated: sets the server's default look: grimoire, bloodmoon or tensura",
                 admin,
                 java.util.List.of("look"),
                 (player, args) -> {
-                    Theme look = switch (args.get(0).toLowerCase(java.util.Locale.ROOT)) {
-                        case "grimoire" -> Theme.GRIMOIRE;
-                        case "bloodmoon" -> Theme.BLOOD_MOON;
-                        case "tensura" -> Theme.TENSURA;
-                        default -> null;
-                    };
-                    if (look == null) {
+                    var set = hudLooks.serverDefault(player, args.get(0));
+                    if (set.isEmpty()) {
                         return Refusals.said(
                                 player,
                                 Text.key("helixcore.command.looks", "The looks are grimoire, bloodmoon and tensura."));
                     }
-                    theme.set(look);
+                    if (set.get().isFailure()) {
+                        return Refusals.said(player, set.get().error());
+                    }
                     return Refusals.said(
                             player,
-                            Text.key("helixcore.command.look_now", "The look is now {look}; reopen a page to see it.")
+                            Text.key(
+                                            "helixcore.command.look_default",
+                                            "The server's default look is now {look}. Players who chose their own keep it.")
                                     .with("look", args.get(0)));
                 });
         command("hx-hub", "Opens your character page", null, java.util.List.of(), (player, args) -> {
@@ -4113,7 +4121,7 @@ public final class Main extends JavaPlugin {
 
             @Override
             public void theme(Theme next) {
-                theme.set(java.util.Objects.requireNonNull(next, "theme"));
+                hudLooks.fallback(next);
             }
 
             @Override
@@ -4260,6 +4268,9 @@ public final class Main extends JavaPlugin {
     protected void shutdown() {
         if (campCard != null) {
             campCard.close();
+        }
+        if (looksFollowed != null) {
+            looksFollowed.close();
         }
         fast.shutdownNow();
         // Presses already being saved are finished while the saves still work.
@@ -4824,6 +4835,7 @@ public final class Main extends JavaPlugin {
     private net.ofatech.helixcore.api.TribesApi tribes;
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
+    private net.ofatech.controlcore.domain.event.Subscription looksFollowed;
 
     private void campCommands(
             net.ofatech.helixcore.application.tribe.CampCommands tribes,

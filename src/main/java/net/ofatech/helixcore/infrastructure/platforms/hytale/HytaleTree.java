@@ -21,7 +21,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -39,7 +39,7 @@ public final class HytaleTree {
     private static final String NODES = "#Nodes";
 
     private final BiFunction<PlayerId, String, Optional<TreeSession>> sessions;
-    private final Supplier<Theme> theme;
+    private final Function<PlayerId, Theme> theme;
     private final Consumer<PlayerId> back;
     private final BiConsumer<String, Throwable> errors;
 
@@ -51,7 +51,7 @@ public final class HytaleTree {
      */
     public HytaleTree(
             BiFunction<PlayerId, String, Optional<TreeSession>> sessions,
-            Supplier<Theme> theme,
+            Function<PlayerId, Theme> theme,
             Consumer<PlayerId> back,
             BiConsumer<String, Throwable> errors) {
         this.sessions = sessions;
@@ -87,10 +87,11 @@ public final class HytaleTree {
         private final PlayerId player;
         private final TreeSession session;
         // Kept for the life of the page: a look changed while it is open would mix two sets of layouts.
-        private final Theme look = theme.get();
+        private final Theme look;
 
         Page(PlayerRef playerRef, PlayerId player, TreeSession session) {
             super(playerRef, CustomPageLifetime.CanDismiss, Event.CODEC);
+            this.look = theme.apply(PlayerId.of(playerRef.getUuid()));
             this.player = player;
             this.session = session;
         }

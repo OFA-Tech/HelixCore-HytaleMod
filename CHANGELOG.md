@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- HelixCore's HUD, notices and pages follow each player's ControlCore look (Grimoire, Blood Moon, Azure; anything
+  else gets Grimoire or a content mod's look). An open page keeps its look until reopened.
+- `/hx-theme` is deprecated and now saves ControlCore's default look. `HelixCoreApi.theme(...)` only sets the look of
+  players with none of those three.
+
 ### Added
 
 - Packs can list `hunters` in an area. A player at least 10 levels above the area's maximum may draw one

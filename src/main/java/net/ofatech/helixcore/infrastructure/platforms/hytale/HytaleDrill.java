@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -35,11 +35,11 @@ public final class HytaleDrill {
 
     private static final String TRACK = "#Track";
 
-    private final Supplier<Theme> theme;
+    private final Function<PlayerId, Theme> theme;
     private final BiConsumer<String, Throwable> errors;
     private final Map<UUID, Page> open = new ConcurrentHashMap<>();
 
-    public HytaleDrill(Supplier<Theme> theme, BiConsumer<String, Throwable> errors) {
+    public HytaleDrill(Function<PlayerId, Theme> theme, BiConsumer<String, Throwable> errors) {
         this.theme = theme;
         this.errors = errors;
     }
@@ -80,12 +80,13 @@ public final class HytaleDrill {
 
         private final DrillSession session;
         private final World world;
-        private final Theme look = theme.get();
+        private final Theme look;
         // What the player's screen shows now, so that only what changed is sent.
         private DrillSession.View shown;
 
         Page(PlayerRef playerRef, DrillSession session, World world) {
             super(playerRef, CustomPageLifetime.CanDismiss, HytaleHub.Event.CODEC);
+            this.look = theme.apply(PlayerId.of(playerRef.getUuid()));
             this.session = session;
             this.world = world;
         }

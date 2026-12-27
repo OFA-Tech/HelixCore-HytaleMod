@@ -90,7 +90,8 @@ Every public type has Javadoc.
 ## Make the screens yours
 
 HelixCore draws its HUD, its character page and its notices from what you registered, in one of three pixel-art
-looks. Choose one when your mod starts:
+looks. A player who chose Grimoire, Blood Moon or Azure in ControlCore gets that one. Set the look for everyone else
+(Slate, ControlCore's default, and other mods' looks) when your mod starts:
 
 ```java
 HelixCoreApi.get().theme(Theme.BLOOD_MOON); // or Theme.GRIMOIRE (the default), Theme.TENSURA
@@ -104,8 +105,8 @@ To ship your own look, copy one of the folders `Common/UI/Custom/Pages/HelixCore
 HelixCoreApi.get().theme(new Theme("Pages/MyMod/Look"));
 ```
 
-Keep every file name and every `#Id` in the layouts: HelixCore fills them by name. The look is for the whole
-server: if two mods set one, the last call wins.
+Keep every file name and every `#Id` in the layouts: HelixCore fills them by name. The call saves nothing and never
+changes the server's default look; if two mods make it, the last one wins.
 
 ## Testing in your dev server
 
