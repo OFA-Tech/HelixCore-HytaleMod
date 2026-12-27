@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Mod Hub, a button that would save your progress changes nothing and says so while progress cannot be saved. `/hx-hub` is unchanged.
 - An All rivals page in ControlCore's Mod Hub for admins who may end rivals.
 - The Character page in ControlCore's Mod Hub opens the skill wheel and the accessories.
 - A Rivals page in ControlCore's Mod Hub, shown while rivals are on.

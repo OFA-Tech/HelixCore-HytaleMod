@@ -299,6 +299,7 @@ refusal.skills_cannot_afford = That costs {amount} {resource}.
 refusal.skills_missing_items_other = That needs items you no longer have.
 refusal.skills_not_saved = That could not be saved, so nothing was done.
 refusal.progress_not_kept = Your progress is not being kept, so nothing was taken. Tell an admin.
+refusal.press_not_kept = Your progress is not being kept, so nothing was changed. Tell an admin.
 refusal.quests_already_claimed = You already claimed {name}.
 refusal.quests_needs_others = Claim {quests} first.
 refusal.quests_not_done = {name} is not finished yet.

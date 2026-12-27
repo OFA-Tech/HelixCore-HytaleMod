@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.hud;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -44,13 +45,15 @@ public final class HubPages {
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
         return List.of(
-                        withOwnPages(
-                                pressing(
-                                        "helixcore:character",
-                                        Text.key("helixcore.hub.tab_character", "Character"),
-                                        player -> character,
+                        saving(
+                                withOwnPages(
+                                        pressing(
+                                                "helixcore:character",
+                                                Text.key("helixcore.hub.tab_character", "Character"),
+                                                player -> character,
+                                                open),
                                         open),
-                                open),
+                                keeps),
                         pressing(
                                 "helixcore:skills",
                                 Text.key("helixcore.hub.tab_skills", "Skills"),
@@ -63,22 +66,28 @@ public final class HubPages {
                         of("helixcore:traits", Text.key("helixcore.hub.tab_traits", "Traits"), player -> traits),
                         pressing(
                                 "helixcore:races", Text.key("helixcore.hub.tab_races", "Races"), player -> races, open),
-                        pressing(
-                                "helixcore:quests",
-                                Text.key("helixcore.hub.tab_quests", "Quests"),
-                                player -> quests,
-                                open),
+                        saving(
+                                pressing(
+                                        "helixcore:quests",
+                                        Text.key("helixcore.hub.tab_quests", "Quests"),
+                                        player -> quests,
+                                        open),
+                                keeps),
                         pressing("helixcore:shop", Text.key("helixcore.hub.tab_shop", "Shop"), player -> shop, open),
-                        pressing(
-                                "helixcore:constructs",
-                                Text.key("helixcore.hub.tab_constructs", "Constructs"),
-                                player -> constructs,
-                                open),
-                        pressing(
-                                "helixcore:weapons",
-                                Text.key("helixcore.hub.tab_weapons", "Weapons"),
-                                player -> weapons,
-                                open),
+                        saving(
+                                pressing(
+                                        "helixcore:constructs",
+                                        Text.key("helixcore.hub.tab_constructs", "Constructs"),
+                                        player -> constructs,
+                                        open),
+                                keeps),
+                        saving(
+                                pressing(
+                                        "helixcore:weapons",
+                                        Text.key("helixcore.hub.tab_weapons", "Weapons"),
+                                        player -> weapons,
+                                        open),
+                                keeps),
                         pressing(
                                 "helixcore:training",
                                 Text.key("helixcore.hub.tab_training", "Training"),
@@ -89,17 +98,30 @@ public final class HubPages {
                                 Text.key("helixcore.hub.tab_travel", "Travel"),
                                 player -> travel,
                                 open),
-                        pressing(
-                                "helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds, open),
-                        pressing("helixcore:spell", Text.key("helixcore.hub.tab_spell", "Spell"), spell, open),
+                        saving(
+                                pressing(
+                                        "helixcore:bonds",
+                                        Text.key("helixcore.hub.tab_bonds", "Bonds"),
+                                        player -> bonds,
+                                        open),
+                                keeps),
+                        saving(
+                                pressing("helixcore:spell", Text.key("helixcore.hub.tab_spell", "Spell"), spell, open),
+                                keeps,
+                                "element|",
+                                "shape|",
+                                "stronger",
+                                "weaker"),
                         of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
                         pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open),
-                        pressing(
-                                        "helixcore:rivals",
-                                        Text.key("helixcore.hub.tab_rivals", "Rivals"),
-                                        player -> rivals,
-                                        open)
-                                .onlyFor(rivalsOn),
+                        saving(
+                                pressing(
+                                                "helixcore:rivals",
+                                                Text.key("helixcore.hub.tab_rivals", "Rivals"),
+                                                player -> rivals,
+                                                open)
+                                        .onlyFor(rivalsOn),
+                                keeps),
                         pressing(
                                         "helixcore:rival-admin",
                                         Text.key("helixcore.hub.tab_all_rivals", "All rivals"),
@@ -115,6 +137,24 @@ public final class HubPages {
     static HubPage pressing(String id, Text name, Function<PlayerId, Tab> tab, BiConsumer<String, PlayerId> open) {
         return HubPage.of(id, name, player -> HubPageView.of(tab.apply(player).page(player), player, true))
                 .onClick(click -> press(tab.apply(click.player()), click, open));
+    }
+
+    // A press that would save the player's data does nothing while that cannot be saved.
+    private static HubPage saving(HubPage page, Predicate<PlayerId> keeps, String... free) {
+        return new HubPage(
+                page.id(),
+                page.name(),
+                page.icon(),
+                page.order(),
+                page.visibleTo(),
+                page.content(),
+                click -> keeps.test(click.player())
+                                || Arrays.stream(free)
+                                        .anyMatch(start -> click.elementId().startsWith("do|" + start))
+                        ? page.onClick().apply(click)
+                        : HubReply.of(Text.key(
+                                "helixcore.refusal.press_not_kept",
+                                "Your progress is not being kept, so nothing was changed. Tell an admin.")));
     }
 
     // The old hub's header buttons.

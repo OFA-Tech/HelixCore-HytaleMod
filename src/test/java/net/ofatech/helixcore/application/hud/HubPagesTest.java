@@ -522,6 +522,97 @@ class HubPagesTest {
     }
 
     @Test
+    void aPressThatSavesIsRefusedWhileProgressIsNotKept() {
+        List<String> ran = new java.util.ArrayList<>();
+        java.util.concurrent.atomic.AtomicReference<String> action =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Tab tab = new Tab() {
+            @Override
+            public String id() {
+                return "x";
+            }
+
+            @Override
+            public String name() {
+                return "X";
+            }
+
+            @Override
+            public Page page(PlayerId player) {
+                return new Page(
+                        "X",
+                        "",
+                        "",
+                        "",
+                        List.of(),
+                        List.of(Card.press(Suit.RED, "A", "", "", HubSession.Mark.LIVE, "Go", action.get())));
+            }
+
+            @Override
+            public String act(PlayerId player, String pressed) {
+                ran.add(pressed);
+                return "Done";
+            }
+        };
+        List<HubPage> pages = HubPages.all(
+                player -> tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                player -> tab,
+                tab,
+                tab,
+                player -> true,
+                tab,
+                player -> true,
+                (what, who) -> {},
+                player -> false);
+        java.util.function.BiFunction<String, String, Text> press = (id, pressed) -> {
+            action.set(pressed);
+            HubPage page = pages.stream()
+                    .filter(one -> one.id().equals(id))
+                    .findFirst()
+                    .orElseThrow();
+            var button = page.content().apply(ANA).stream()
+                    .filter(e -> e instanceof HubElement.CardGrid)
+                    .flatMap(e -> ((HubElement.CardGrid) e).cards().stream())
+                    .findFirst()
+                    .orElseThrow()
+                    .button()
+                    .orElseThrow();
+            return page.onClick().apply(HubClick.of(ANA, id, button.id())).notice();
+        };
+
+        for (String id : List.of("character", "quests", "bonds", "spell", "weapons", "constructs", "rivals")) {
+            assertThat(press.apply("helixcore:" + id, id.equals("spell") ? "compose" : "spend|a"))
+                    .as(id)
+                    .isEqualTo(Text.key(
+                            "helixcore.refusal.press_not_kept",
+                            "Your progress is not being kept, so nothing was changed. Tell an admin."));
+        }
+        assertThat(ran).isEmpty();
+
+        // What saves nothing still answers; Shop and Travel refuse for themselves, and rival admin saves no player.
+        List<String> free = List.of("element|a", "shape|a", "stronger", "weaker");
+        free.forEach(pressed -> press.apply("helixcore:spell", pressed));
+        press.apply("helixcore:info", "look|a");
+        press.apply("helixcore:travel", "travel|a");
+        press.apply("helixcore:shop", "buy|a");
+        press.apply("helixcore:rival-admin", "send|a");
+        assertThat(ran)
+                .containsExactly("element|a", "shape|a", "stronger", "weaker", "look|a", "travel|a", "buy|a", "send|a");
+    }
+
+    @Test
     void theOldHubSaysSoOnlyToAPlayerWhoseProgressIsNotKept() {
         List<Tab> tabs = List.of(tab("a", "A"));
 
