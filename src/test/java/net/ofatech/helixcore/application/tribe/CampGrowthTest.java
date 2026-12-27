@@ -298,6 +298,54 @@ class CampGrowthTest {
     }
 
     @Test
+    void aTownHasSixHutsAndTwentyFourMembersAndNeverLessThanAVillage() {
+        Camp camp = camp(16, 4, 0);
+        Camp town = camp.grown(camp.growth().toVillage().toTown());
+
+        assertThat(rules.hutsFor(town)).isEqualTo(6);
+        assertThat(rules.membersFor(town)).isEqualTo(24);
+        TribeRules bigVillages =
+                new TribeRules(true, true, java.util.Set.of(), 30, 200, 64, 4, 8, 2, 3, 48, 5, 6, 32, 8, 24, 6);
+        assertThat(bigVillages.membersFor(town)).isEqualTo(32);
+        assertThat(bigVillages.hutsFor(town)).isEqualTo(8);
+    }
+
+    @Test
+    void aTownGrowsPastAVillageUpToItsOwnLimit() {
+        Camp at16 = camp(16, 6, 10);
+        Camp at24 = camp(24, 6, 10);
+
+        assertThat(growth.grow(at16.grown(at16.growth().toVillage().toTown())).members())
+                .hasSize(17);
+        assertThat(growth.grow(at24.grown(at24.growth().toVillage().toTown())).members())
+                .hasSize(24);
+    }
+
+    @Test
+    void aBefriendedTownStaysWithinItsGroupsRoom() {
+        Camp camp = camp(16, 6, 10);
+        Camp town = camp.grown(camp.growth().toVillage().toTown()).tied(new Camp.Tie("g", new UUID(1, 1), 0));
+        growth.room(group -> false);
+
+        assertThat(growth.grow(town).members()).hasSize(16);
+    }
+
+    @Test
+    void noTwoOfATownsEightPlotsTouch() {
+        for (int reach : new int[] {5, 6, 8}) {
+            for (int one = 0; one < Hut.TOWN_PLOTS; one++) {
+                for (int other = one + 1; other < Hut.TOWN_PLOTS; other++) {
+                    BlockSpot a = Hut.middle(CENTRE, one, reach);
+                    BlockSpot b = Hut.middle(CENTRE, other, reach);
+                    assertThat(Math.abs(a.x() - b.x()) > 2 * reach || Math.abs(a.z() - b.z()) > 2 * reach)
+                            .as("plots %s and %s at reach %s", one, other, reach)
+                            .isTrue();
+                }
+            }
+        }
+    }
+
+    @Test
     void aRipeBushIsPickedAndPutBackUnripe() {
         blocks.put(BUSH, BERRY.ripe());
         Camp camp = growth.note(camp(2, 1, 0), List.of(BUSH));

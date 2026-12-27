@@ -37,9 +37,12 @@ class TribeSettingsTest {
         values.put("helixcore:tribes-tree-radius", 17);
         values.put("helixcore:tribes-banked-fellings", 14);
         values.put("helixcore:tribes-hut-hours", 15);
+        values.put("helixcore:tribes-town-members", 25);
+        values.put("helixcore:tribes-town-huts", 7);
 
         assertThat(settings.get())
-                .isEqualTo(new TribeRules(false, false, Set.of("other"), 11, 111, 12, 4, 13, 1, 3, 17, 14, 15));
+                .isEqualTo(new TribeRules(
+                        false, false, Set.of("other"), 11, 111, 12, 4, 13, 1, 3, 17, 14, 15, 16, 4, 25, 7));
     }
 
     @Test

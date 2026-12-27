@@ -197,7 +197,7 @@ public final class CampTrees implements CampWoods {
                 .mapToInt(Hut::reach)
                 .max()
                 .orElse(Hut.reach(List.of()));
-        return Surveyor.plots(reach);
+        return Surveyor.plots(reach, camp.growth().town() ? Hut.TOWN_PLOTS : Hut.PLOTS);
     }
 
     @Override

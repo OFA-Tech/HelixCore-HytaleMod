@@ -107,7 +107,7 @@ public final class Builder {
                 || (replacing && camp.rest().isPositive())) {
             return Optional.empty();
         }
-        for (int plot = 0; plot < (camp.growth().village() ? Hut.PLOTS : Hut.CAMP_PLOTS); plot++) {
+        for (int plot = 0; plot < plots(camp); plot++) {
             int at = plot;
             if (camp.huts().stream().anyMatch(hut -> hut.plot() == at)) {
                 continue;
@@ -516,6 +516,13 @@ public final class Builder {
         return camps.save(next) ? Optional.of(next) : Optional.empty();
     }
 
+    private static int plots(Camp camp) {
+        if (camp.growth().town()) {
+            return Hut.TOWN_PLOTS;
+        }
+        return camp.growth().village() ? Hut.PLOTS : Hut.CAMP_PLOTS;
+    }
+
     private Plot look(Camp camp, int plot, List<Piece> design, Set<BlockSpot> trees) {
         List<BlockSpot> spots = Hut.spots(camp.centre(), plot, design);
         for (int i = 0; i < spots.size(); i++) {
@@ -523,6 +530,10 @@ public final class Builder {
             Optional<String> there = ground.block(at);
             if (there.isEmpty()) {
                 return Plot.UNREAD;
+            }
+            // Left for the next plot, or the lowest free one would be picked and refused for ever.
+            if (ground.offLimits(at)) {
+                return Plot.TAKEN;
             }
             if (design.get(i).y() == 0) {
                 Optional<String> soil = ground.block(new BlockSpot(at.world(), at.x(), at.y() - 1, at.z()));

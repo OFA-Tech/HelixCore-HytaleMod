@@ -289,7 +289,9 @@ public final class CampDriver {
                 || Stream.concat(camp.huts().stream().map(Hut::prefab), looks.prefabs(camp.race()))
                         .distinct()
                         .flatMap(prefab -> looks.design(prefab).stream())
-                        .flatMap(design -> Surveyor.plots(Hut.reach(design)).stream())
+                        .flatMap(design ->
+                                Surveyor.plots(Hut.reach(design), camp.growth().town() ? Hut.TOWN_PLOTS : Hut.PLOTS)
+                                        .stream())
                         .anyMatch(column -> column[0] == x && column[1] == z);
     }
 

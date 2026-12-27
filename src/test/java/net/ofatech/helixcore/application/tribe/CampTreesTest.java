@@ -128,6 +128,19 @@ class CampTreesTest {
     }
 
     @Test
+    void aTreeOnACornerPlotIsToldOnlyToATown() {
+        BlockSpot corner = Hut.middle(CENTRE, 4, 5);
+        BlockSpot base = oak(corner.x(), corner.z());
+        assertThat(onPlots().orElseThrow()).isEmpty();
+
+        Camp town = camp.grown(camp.growth().toVillage().toTown());
+
+        assertThat(over(100, () -> trees.onPlots(town)).orElseThrow())
+                .extracting(CampWoods.Tree::base)
+                .containsExactly(base);
+    }
+
+    @Test
     void theTreesOnTheWiderPlotsOfAWiderHutAreTold() {
         BlockSpot far = oak(18, 0);
         Camp wide = camp.housed(List.of(new Hut(0, 1, 1, 1, true, "House")), 0, camp.rest());

@@ -29,7 +29,9 @@ public record TribeRules(
         int banked,
         int replaceHours,
         int villageMembers,
-        int villageHuts) {
+        int villageHuts,
+        int townMembers,
+        int townHuts) {
 
     public static final String MEMBER_ROLE = "Trork_Unarmed";
 
@@ -68,14 +70,23 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 16,
-                4);
+                4,
+                24,
+                6);
     }
 
     public int hutsFor(Camp camp) {
+        // A town is never allowed less than a village.
+        if (camp.growth().town()) {
+            return Math.max(townHuts, villageHuts);
+        }
         return camp.growth().village() ? villageHuts : hutLimit;
     }
 
     public int membersFor(Camp camp) {
+        if (camp.growth().town()) {
+            return Math.max(townMembers, villageMembers);
+        }
         return camp.growth().village() ? villageMembers : memberLimit;
     }
 
@@ -109,7 +120,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withNewCamps(boolean next) {
@@ -128,7 +141,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withWorlds(Set<String> next) {
@@ -147,7 +162,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withCampLimit(int next) {
@@ -166,7 +183,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withSpawnGap(int next) {
@@ -185,7 +204,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withMemberLimit(int next) {
@@ -204,7 +225,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withHutLimit(int next) {
@@ -223,7 +246,9 @@ public record TribeRules(
                 banked,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 
     public TribeRules withBanked(int next) {
@@ -242,6 +267,8 @@ public record TribeRules(
                 next,
                 replaceHours,
                 villageMembers,
-                villageHuts);
+                villageHuts,
+                townMembers,
+                townHuts);
     }
 }

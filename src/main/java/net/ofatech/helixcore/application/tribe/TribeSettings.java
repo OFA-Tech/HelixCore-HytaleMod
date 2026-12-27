@@ -24,6 +24,8 @@ public final class TribeSettings implements Supplier<TribeRules> {
     private final Setting<Integer> villageMembers;
     private final Setting<Integer> villageHuts;
     private final Setting<Boolean> towns;
+    private final Setting<Integer> townMembers;
+    private final Setting<Integer> townHuts;
     private final Setting<Integer> apart;
     private final Setting<Integer> spawnGap;
     private final Setting<Integer> radius;
@@ -98,6 +100,20 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 true,
                 Text.key("helixcore.tribe.settings.towns", "Villages become towns"),
                 Text.key("helixcore.tribe.settings.towns.about", "Off makes no new towns; a town stays one."));
+        townMembers = register(
+                settings,
+                "tribes-town-members",
+                SettingType.integer(1, 32),
+                DEFAULT.townMembers(),
+                Text.key("helixcore.tribe.settings.town_members", "Members per town"),
+                Text.key("helixcore.tribe.settings.town_members.about", "A lower number removes nobody."));
+        townHuts = register(
+                settings,
+                "tribes-town-huts",
+                SettingType.integer(0, 8),
+                DEFAULT.townHuts(),
+                Text.key("helixcore.tribe.settings.town_huts", "Huts per town"),
+                Text.key("helixcore.tribe.settings.town_huts.about", "A lower number removes no hut."));
         apart = register(
                 settings,
                 "tribes-camp-distance",
@@ -191,6 +207,8 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 banked.get(),
                 replaceHours.get(),
                 villageMembers.get(),
-                villageHuts.get());
+                villageHuts.get(),
+                townMembers.get(),
+                townHuts.get());
     }
 }

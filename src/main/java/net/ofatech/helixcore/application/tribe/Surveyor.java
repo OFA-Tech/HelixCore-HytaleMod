@@ -339,7 +339,8 @@ public final class Surveyor {
         return plots(reach, Hut.PLOTS);
     }
 
-    private static List<int[]> plots(int reach, int count) {
+    /** The columns of the first {@code count} plots. */
+    static List<int[]> plots(int reach, int count) {
         BlockSpot nowhere = new BlockSpot("plot", 0, 0, 0);
         List<int[]> columns = new ArrayList<>();
         for (int plot = 0; plot < count; plot++) {

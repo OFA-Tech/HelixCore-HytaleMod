@@ -1109,6 +1109,19 @@ class CampDriverTest {
     }
 
     @Test
+    void aPlacementOnACornerPlotIsWrittenDownForATown() {
+        BlockSpot corner = Hut.middle(CENTRE, 4, 5);
+        files.put(camp.id(), camp);
+        driver.placed(corner, "Wood_Softwood_Planks");
+        assertThat(saved().placed()).isEmpty();
+
+        files.put(camp.id(), camp.grown(camp.growth().toVillage().toTown()));
+        driver.placed(corner, "Wood_Softwood_Planks");
+
+        assertThat(saved().placed()).containsExactly(corner);
+    }
+
+    @Test
     void aCampBeingRemovedWritesNoPlacementDown() {
         files.put(camp.id(), camp.in(Camp.State.REMOVING));
 

@@ -139,6 +139,35 @@ class BuilderTest {
     }
 
     @Test
+    void onlyATownBuildsOnTheCorners() {
+        Camp village = camp(3).housed(
+                        List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 2, 2), new Hut(2, 2, 2, 2)), 0, Duration.ZERO);
+        village = village.grown(village.growth().toVillage());
+        claimed.add(on(3, 0, 0, 0));
+        assertThat(builder.plan(village, HUT, Set.of())).isEmpty();
+
+        assertThat(planned(village.grown(village.growth().toTown()))
+                        .huts()
+                        .getLast()
+                        .plot())
+                .isEqualTo(4);
+    }
+
+    @Test
+    void aTakenCornerIsSkippedForTheNext() {
+        Camp town = camp(3).housed(
+                        List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 2, 2), new Hut(2, 2, 2, 2), new Hut(3, 2, 2, 2)),
+                        0,
+                        Duration.ZERO);
+        town = town.grown(town.growth().toVillage().toTown());
+        claimed.add(on(4, 0, 0, 0));
+        blocks.put(on(5, 0, 0, 0), "Wood_Oak_Planks");
+        blocks.put(on(6, 0, -1, 0), "Soil_Dirt_Tilled");
+
+        assertThat(planned(town).huts().getLast().plot()).isEqualTo(7);
+    }
+
+    @Test
     void onlyAVillageBuildsNorthAndSouth() {
         Camp two = camp(3).housed(List.of(new Hut(0, 2, 2, 2), new Hut(1, 2, 2, 2)), 0, Duration.ZERO);
         assertThat(builder.plan(two, HUT, Set.of())).isEmpty();
@@ -200,10 +229,11 @@ class BuilderTest {
     @Test
     void tilledSoilAClaimAndUnloadedLandAreNeverPlanned() {
         blocks.put(on(0, 0, -1, 0), "Soil_Dirt_Tilled");
-        claimed.add(on(1, 0, 0, 0));
-        // A claim shows when the camp asks to build.
         Camp camp = planned(camp(3));
         assertThat(camp.huts().getFirst().plot()).isEqualTo(1);
+        // A claim made after the plot was picked shows when the camp asks to build.
+        claimed.add(on(1, 0, 0, 0));
+        assertThat(builder.plan(camp(3), HUT, Set.of())).isEmpty();
         camp = built(camp);
         assertThat(camp.huts()).isEmpty();
         assertThat(camp.store()).containsEntry(WOOD, 3);

@@ -16,6 +16,8 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
 public record Hut(int plot, int layers, int paid, int done, boolean begun, String prefab, String was) {
 
     public static final int PLOTS = 4;
+    /** A town builds on the four corners too. */
+    public static final int TOWN_PLOTS = 8;
     /** A camp that is no village builds on the first two. */
     public static final int CAMP_PLOTS = 2;
 
@@ -50,11 +52,18 @@ public record Hut(int plot, int layers, int paid, int done, boolean begun, Strin
     }
 
     /**
-     * East and west of the camp's centre, then north and south; further out for a wider design. The last two lie so far
-     * out that no hut there touches an east or west one.
+     * East and west of the camp's centre, then north and south, then the four corners; further out for a wider design.
+     * North and south lie so far out that no hut there touches an east or west one.
      */
     public static BlockSpot middle(BlockSpot centre, int plot, int reach) {
         int side = plot % 2 == 0 ? 1 : -1;
+        if (plot >= PLOTS) {
+            return new BlockSpot(
+                    centre.world(),
+                    centre.x() + side * (2 * reach + 3),
+                    centre.y(),
+                    centre.z() + (plot < PLOTS + CAMP_PLOTS ? -1 : 1) * (2 * reach + 1));
+        }
         return plot < CAMP_PLOTS
                 ? new BlockSpot(centre.world(), centre.x() + side * (reach + 2), centre.y(), centre.z())
                 : new BlockSpot(centre.world(), centre.x(), centre.y(), centre.z() - side * (2 * reach + 1));
