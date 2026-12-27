@@ -62,7 +62,8 @@ answer radiation doses). HelixCore starts and works without them.
 
 Every command, and the screen that does the same, is listed in [docs/screens.md](docs/screens.md).
 
-Flight breaks blocks only for players with `ofatech.helixcore.flight.break`.
+Flight breaks blocks only for players with `ofatech.helixcore.flight.break`. Constructs place blocks only for players
+with `ofatech.helixcore.construct`, and the encounters admin tab needs `ofatech.helixcore.encounters`.
 
 Keys: Alt + Ability 4 ("Character", Alt+H on the default controls) opens the hub. "Ability slot 1" to "6", "Skill wheel" and "Accessories" have no default keys.
 All are ControlCore key actions; change them in ControlCore's Keymaps tab.
