@@ -3735,6 +3735,7 @@ public final class Main extends JavaPlugin {
         PlayerTabs infoTabs = new PlayerTabs(infoTab);
         HubPages.all(
                         infoTabs::of,
+                        HubTabs.abilities(abilities),
                         HubTabs.traits(powers),
                         HubTabs.quests(progress, tracker),
                         HubTabs.bonds(bonds, Main::nameOf),

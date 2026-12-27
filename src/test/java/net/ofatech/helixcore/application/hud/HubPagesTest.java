@@ -14,12 +14,15 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.group.BondService;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
 import net.ofatech.helixcore.application.hud.HubSession.Page;
 import net.ofatech.helixcore.application.hud.HubSession.Suit;
 import net.ofatech.helixcore.application.hud.HubSession.Tab;
 import net.ofatech.helixcore.application.progress.ProgressService;
+import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.BondStore;
 import org.junit.jupiter.api.Test;
 
@@ -68,6 +71,7 @@ class HubPagesTest {
     void thePagesAreMadeWithTheirIdsAndTranslatedNames() {
         List<HubPage> pages = HubPages.all(
                 player -> tab("info", "Info card"),
+                tab("abilities", "Abilities"),
                 tab("traits", "Traits"),
                 tab("quests", "Quests"),
                 tab("bonds", "Bonds"),
@@ -76,10 +80,16 @@ class HubPagesTest {
         assertThat(pages)
                 .extracting(HubPage::id)
                 .containsExactly(
-                        "helixcore:traits", "helixcore:quests", "helixcore:bonds", "helixcore:forms", "helixcore:info");
+                        "helixcore:abilities",
+                        "helixcore:traits",
+                        "helixcore:quests",
+                        "helixcore:bonds",
+                        "helixcore:forms",
+                        "helixcore:info");
         assertThat(pages)
                 .extracting(page -> page.name().key().orElse(""))
                 .containsExactly(
+                        "helixcore.hub.tab_abilities",
                         "helixcore.hub.tab_traits",
                         "helixcore.hub.tab_quests",
                         "helixcore.hub.tab_bonds",
@@ -101,8 +111,14 @@ class HubPagesTest {
                 (player, title, body) -> {},
                 Clock.systemUTC());
         ProgressService progress = net.ofatech.helixcore.application.tracking.GoalsTest.progress();
+        AbilityService abilities = new AbilityService(
+                TestTables.fresh(),
+                stub(AbilityStore.class, Map.of("load", PlayerAbilities.EMPTY)),
+                null,
+                Clock.systemUTC());
         List<HubPage> pages = HubPages.all(
                 player -> HubTabs.info(() -> List.of("Bo"), who -> Optional.empty(), (who, name) -> ""),
+                HubTabs.abilities(abilities),
                 HubTabs.traits(powers),
                 HubTabs.quests(progress),
                 HubTabs.bonds(bonds, id -> "Bo"),

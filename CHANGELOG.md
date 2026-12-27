@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An Abilities page in ControlCore's Mod Hub: what there is, what is yours and the slot it is in.
+
 ## 0.1.0 - 2026-12-27
 
 The first release, and an alpha.

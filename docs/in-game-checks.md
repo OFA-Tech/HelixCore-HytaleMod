@@ -28,7 +28,7 @@ Switch on "Camp warriors fight in group wars" (off by default). One group befrie
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
-| The five HelixCore pages are in the Mod Hub for every player | As a player without admin rights, open ControlCore's Mod Hub and each of Traits, Quests, Bonds, Forms and Info card | A page id is missing or wrong: `helixcore:info`, `helixcore:traits`, `helixcore:bonds`, `helixcore:quests`, `helixcore:forms` |
+| The six HelixCore pages are in the Mod Hub for every player | As a player without admin rights, open ControlCore's Mod Hub and each of Abilities, Traits, Quests, Bonds, Forms and Info card | A page id is missing or wrong: `helixcore:info`, `helixcore:abilities`, `helixcore:traits`, `helixcore:bonds`, `helixcore:quests`, `helixcore:forms` |
 | The Forms page shows learned forms | With an ability that enters a form, open the Mod Hub's Forms page, use the ability, and open it again; then revoke the ability | The card is missing, the current form is not marked, the cooldown text is wrong, or the card stays after the revoke |
 | Each page shows its own cards and no buttons yet | Open each page: the heading, any bars and the cards appear; no card has a button | `HubPageView.of(page, player, false)` drew buttons or the wrong elements |
 | Card text is not clipped in the card's 360 by 176 area | Open a page whose card body wraps several lines; the last line still shows | Long bodies are cut off; shorten the texts or put them in card details |
