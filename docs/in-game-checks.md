@@ -6,7 +6,7 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 
 All of this is built and none of it has been seen in a game.
 
-## First: what could lose items, creatures or saves (25)
+## First: what could lose items, creatures or saves (26)
 
 | Assumed | How to check | If it is wrong |
 |---|---|---|
@@ -35,6 +35,7 @@ All of this is built and none of it has been seen in a game.
 | A fight that unloads restarts with one boss, not two | Leave in mid-fight until it unloads, then return | Remove the encounter's creatures when it loads |
 | An adopted creature keeps one body across restart, unload and world change | Adopt, walk away, restart, come back; send it away and call it | `HytaleAdopted` and its load check |
 | Riding and taming leave an adopted creature yours | Adopt a horse, tame it with its food, ride it and get off: it keeps its name, owner and order. With a second player riding an unadopted horse, adopt it: the card says Horse, and calling it back gives a horse. Then send the tamed one away and call it: a tamed horse comes, not a wild one | `HytaleAdopted`, the role it reads; the rule is `Adoptable.role` |
+| An admin can list and settle the item moves a crash left for a creature's gear | With `helixcore:creature-gear` on, give a creature an item and kill the server mid-move; start again and open `/hx-item-moves`: the move is listed. Settle it as moved: the creature's record has the item and the move is gone. Settle it as not-moved: the move is gone and the record is unchanged. With the setting off, nothing new can be given, what is stored can still be taken, and open moves still recover and settle | `/hx-item-moves`, `/hx-item-settle` and `ContractAdmin` |
 
 ## One person, in one go (80)
 

@@ -195,15 +195,25 @@ public final class ContractAdmin {
     public String what(PlayerId reader, UnfinishedMove one) {
         ItemMove move = one.move();
         boolean in = move.way() == Way.IN;
-        String where = in
+        String where = move.creature() != null
                 ? Refusals.said(
                         reader,
-                        Text.key("helixcore.contract.handed_for", "Handed in for {name} {ago}: ")
-                                .with("name", owner(reader, move), "ago", ago(reader, now() - move.at())))
-                : Refusals.said(
-                        reader,
-                        Text.key("helixcore.contract.collected_from", "Collected from the list of {name} {ago}: ")
-                                .with("name", owner(reader, move), "ago", ago(reader, now() - move.at())));
+                        (in
+                                        ? Text.key("helixcore.contract.gear_given", "Given to a creature {ago}: ")
+                                        : Text.key(
+                                                "helixcore.contract.gear_taken", "Taken back from a creature {ago}: "))
+                                .with("ago", ago(reader, now() - move.at())))
+                : in
+                        ? Refusals.said(
+                                reader,
+                                Text.key("helixcore.contract.handed_for", "Handed in for {name} {ago}: ")
+                                        .with("name", owner(reader, move), "ago", ago(reader, now() - move.at())))
+                        : Refusals.said(
+                                reader,
+                                Text.key(
+                                                "helixcore.contract.collected_from",
+                                                "Collected from the list of {name} {ago}: ")
+                                        .with("name", owner(reader, move), "ago", ago(reader, now() - move.at())));
         return where
                 + switch (one.seen()) {
                     case RUNNING ->

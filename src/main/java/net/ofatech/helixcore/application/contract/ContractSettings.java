@@ -11,6 +11,7 @@ public final class ContractSettings implements ContractRules {
     private final Setting<Integer> offerDays;
     private final Setting<Integer> openAtOnce;
     private final Setting<Boolean> items;
+    private final Setting<Boolean> gear;
 
     public ContractSettings(SettingsApi settings) {
         offerDays = register(
@@ -36,6 +37,14 @@ public final class ContractSettings implements ContractRules {
                 "Contracts with items",
                 "Off until item payments are proven safe on this server's version of Hytale. "
                         + "What is already handed in can be collected either way.");
+        gear = register(
+                settings,
+                "creature-gear",
+                SettingType.bool(),
+                DEFAULT.gear(),
+                "Creature gear",
+                "Off until creature gear is proven safe on this server's version of Hytale. "
+                        + "What a creature already carries can still be taken off either way.");
     }
 
     private static <T> Setting<T> register(
@@ -60,5 +69,10 @@ public final class ContractSettings implements ContractRules {
     @Override
     public boolean items() {
         return items.get();
+    }
+
+    @Override
+    public boolean gear() {
+        return gear.get();
     }
 }

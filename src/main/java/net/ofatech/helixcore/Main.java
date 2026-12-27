@@ -74,6 +74,7 @@ import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractSettings;
 import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.contract.CreatureDeeds;
+import net.ofatech.helixcore.application.contract.GearMoves;
 import net.ofatech.helixcore.application.contract.ItemTransfers;
 import net.ofatech.helixcore.application.creature.AreaService;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
@@ -167,6 +168,7 @@ import net.ofatech.helixcore.domain.model.summon.Summon;
 import net.ofatech.helixcore.domain.model.world.Waypoint;
 import net.ofatech.helixcore.domain.ports.AbilityStore;
 import net.ofatech.helixcore.domain.ports.Energy;
+import net.ofatech.helixcore.domain.ports.ItemMover;
 import net.ofatech.helixcore.domain.ports.RivalFacts;
 import net.ofatech.helixcore.infrastructure.persistence.FileFlagStore;
 import net.ofatech.helixcore.infrastructure.persistence.FileForgottenStore;
@@ -2611,13 +2613,23 @@ public final class Main extends JavaPlugin {
         // So a group that ends right after a handover gives its items to the new lead.
         groups.onHandOver(contractTick);
         controlCore.scheduler().every(Duration.ofSeconds(5), contractTick);
+        ItemMover itemMoves = new HytaleItemMoves(getEntityStoreRegistry(), errors);
         ItemTransfers transfers = new ItemTransfers(
                 contracts,
-                new HytaleItemMoves(getEntityStoreRegistry(), errors),
+                itemMoves,
                 // Each write of the contracts waits for the disk, which no world may do.
                 Thread::startVirtualThread,
                 errors);
         contracts.movesWith(transfers);
+        new GearMoves(
+                contracts,
+                transfers,
+                itemMoves,
+                creatureRecords,
+                groups,
+                Thread::startVirtualThread,
+                errors,
+                item -> equipment.givesSomethingWhenCarried(item.itemId()));
         ContractAdmin contractAdmin = new ContractAdmin(
                 contracts,
                 contractWords,

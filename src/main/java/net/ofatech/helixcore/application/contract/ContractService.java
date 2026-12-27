@@ -952,6 +952,10 @@ public final class ContractService implements ContractsApi {
         return saved;
     }
 
+    ContractRules rules() {
+        return rules;
+    }
+
     /** Changes several things in one write. Contracts that come out different are news. */
     Result<SavedContracts> update(Function<SavedContracts, Result<SavedContracts>> change) {
         return locked(() -> updated(change));

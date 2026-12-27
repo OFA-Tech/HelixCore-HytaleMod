@@ -87,6 +87,16 @@ public final class EquipmentService implements ItemsApi {
     }
 
     /**
+     * @return whether the item gives the player something just by carrying it, so it is worth keeping as creature
+     *     gear; an item that only works in a slot does not count
+     */
+    public boolean givesSomethingWhenCarried(String itemId) {
+        return itemPowers.stream()
+                .anyMatch(power -> power.itemId().equals(itemId)
+                        && (power.where() == ItemPower.Where.HELD || power.where() == ItemPower.Where.ANY));
+    }
+
+    /**
      * Raises the player's level with the item in their hand by one, for its price.
      *
      * @return one line to tell the player

@@ -3,15 +3,12 @@ package net.ofatech.helixcore.application.contract;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
@@ -32,14 +29,15 @@ import net.ofatech.helixcore.domain.ports.ItemMover;
  * counter and the one-open-move-per-player check are shared with contract moves.
  *
  * <p>Nothing a player can reach: no command, screen or public API. Gear is kept at most three per creature. The record
- * is written before the move is finished, so a crash never loses or doubles an item; {@link #recover} settles the
- * moves a crash left open and must be run after the services are rebuilt from files.
+ * is written before the move is finished, so a crash never loses or doubles an item. {@link ItemTransfers} ends,
+ * recovers and settles these moves, as it does the contract ones.
  */
 public final class GearMoves {
 
     private static final int MAX_GEAR = 3;
 
     private final ContractService contracts;
+    private final ItemTransfers transfers;
     private final ItemMover mover;
     private final IndividualStore individuals;
     private final GroupService groups;
@@ -47,11 +45,10 @@ public final class GearMoves {
     private final BiConsumer<String, Throwable> errors;
     /** Whether an item may be kept as gear; an item that gives nothing when carried is refused. */
     private final Predicate<Stored> itemMayBeKept;
-    /** One move at a time for each player, whatever kind of move it is. */
-    private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
 
     public GearMoves(
             ContractService contracts,
+            ItemTransfers transfers,
             ItemMover mover,
             IndividualStore individuals,
             GroupService groups,
@@ -59,6 +56,7 @@ public final class GearMoves {
             BiConsumer<String, Throwable> errors,
             Predicate<Stored> itemMayBeKept) {
         this.contracts = contracts;
+        this.transfers = transfers;
         this.mover = mover;
         this.individuals = individuals;
         this.groups = groups;
@@ -67,6 +65,25 @@ public final class GearMoves {
         this.itemMayBeKept = itemMayBeKept;
         individuals.keepWhile(
                 creature -> contracts.saved().moves().stream().anyMatch(move -> creature.equals(move.creature())));
+        transfers.keeps(new ItemTransfers.Creatures() {
+            @Override
+            public boolean record(ItemMove move) {
+                return individuals.moveGear(move.creature(), move.number(), move.item(), move.way() == Way.IN);
+            }
+
+            @Override
+            public void closed(ItemMove move) {
+                UUID creature = move.creature();
+                individuals.forgetGearMove(creature, move.number());
+                if (individuals.ended(creature)
+                        && individuals
+                                .find(creature)
+                                .map(one -> one.gear().isEmpty())
+                                .orElse(false)) {
+                    individuals.delete(creature);
+                }
+            }
+        });
     }
 
     /** Gives one item from the player's bag to the creature's record. */
@@ -84,7 +101,7 @@ public final class GearMoves {
      * item is collected and saved.
      */
     public CompletableFuture<Result<Integer>> collect(PlayerId player, UUID creature) {
-        return alone(player, Result.failure(nothingToCollect()), () -> {
+        return transfers.alone(player, Result.failure(nothingToCollect()), () -> {
             Optional<Individual> found = individuals.find(creature);
             if (found.isEmpty()) {
                 return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
@@ -135,22 +152,20 @@ public final class GearMoves {
         }
         ItemMove move =
                 begun.value().moveOf(playerId).orElseThrow(() -> new IllegalStateException("begun move missing"));
-        return mover.give(player, move.item(), move.number())
+        return transfers
+                .end(move, mover.give(player, move.item(), move.number()))
                 .thenComposeAsync(
-                        moved -> {
-                            if (!endMove(move, moved)) {
-                                return CompletableFuture.completedFuture(Result.failure(notSaved()));
+                        end -> {
+                            if (end == ItemTransfers.End.UNFINISHED) {
+                                return CompletableFuture.completedFuture(Result.failure(notSavedYet()));
                             }
+                            boolean moved = end == ItemTransfers.End.MOVED;
                             if (!moved) {
                                 stuck.add(move.item());
                             }
                             return collectOne(player, creature, moved ? given + 1 : given, stuck);
                         },
-                        executor)
-                .exceptionally(failure -> {
-                    uncertain(move, failure);
-                    return Result.failure(notSavedYet());
-                });
+                        executor);
     }
 
     // Another member's open move of an equal item counts against the copies the record holds.
@@ -169,21 +184,9 @@ public final class GearMoves {
                 saved.nextMoveNumber(contracts.now()), Way.OUT, playerId, creature, item, contracts.now())));
     }
 
-    /** Reconciles the gear moves a crash left open, so a rebuild settles them exactly once. */
-    public CompletableFuture<Void> recover() {
-        List<ItemMove> open = contracts.saved().moves().stream()
-                .filter(move -> move.creature() != null)
-                .toList();
-        CompletableFuture<Void> all = CompletableFuture.completedFuture(null);
-        for (ItemMove move : open) {
-            all = all.thenComposeAsync(ignored -> reconcile(move), executor);
-        }
-        return all;
-    }
-
     private CompletableFuture<Result<Boolean>> move(PlayerId player, UUID creature, Way way, Stored item) {
         UUID playerId = player.value();
-        return alone(player, Result.failure(moving()), () -> {
+        return transfers.alone(player, Result.failure(moving()), () -> {
             Optional<Individual> found = individuals.find(creature);
             if (found.isEmpty()) {
                 return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
@@ -192,6 +195,9 @@ public final class GearMoves {
             Result<?> may = mayKeep(player, individual);
             if (!may.isSuccess()) {
                 return CompletableFuture.completedFuture(Result.failure(may.error()));
+            }
+            if (way == Way.IN && !contracts.rules().gear()) {
+                return CompletableFuture.completedFuture(Result.failure(gearOff()));
             }
             if (way == Way.IN && !itemMayBeKept.test(item)) {
                 return CompletableFuture.completedFuture(Result.failure(givesNothing()));
@@ -276,58 +282,15 @@ public final class GearMoves {
         }
         ItemMove move =
                 begun.value().moveOf(player.value()).orElseThrow(() -> new IllegalStateException("begun move missing"));
-        return doing.apply(move)
-                .handleAsync(
-                        (moved, failure) -> {
-                            if (failure != null) {
-                                uncertain(move, failure);
-                                return Result.failure(notSavedYet());
-                            }
-                            return endMove(move, moved) ? Result.success(moved) : Result.failure(notSaved());
-                        },
-                        executor);
-    }
-
-    // The record is written before the move is closed, and remembers the move until then.
-    private boolean endMove(ItemMove move, boolean moved) {
-        UUID creature = move.creature();
-        if (moved && !individuals.moveGear(creature, move.number(), move.item(), move.way() == Way.IN)) {
-            return false;
-        }
-        if (!contracts
-                .update(saved -> Result.success(saved.finished(move.number(), moved)))
-                .isSuccess()) {
-            return false;
-        }
-        individuals.forgetGearMove(creature, move.number());
-        if (individuals.ended(creature)
-                && individuals.find(creature).map(one -> one.gear().isEmpty()).orElse(false)) {
-            individuals.delete(creature);
-        }
-        return true;
+        return transfers
+                .end(move, doing.apply(move))
+                .thenApply(end -> end == ItemTransfers.End.UNFINISHED
+                        ? Result.<Boolean>failure(notSavedYet())
+                        : Result.success(end == ItemTransfers.End.MOVED));
     }
 
     private void finishMove(long number) {
         contracts.update(saved -> Result.success(saved.finished(number, false)));
-    }
-
-    private void uncertain(ItemMove move, Throwable failure) {
-        errors.accept(
-                "Could not save a player after moving gear for creature " + move.creature() + ", move " + move.number(),
-                failure);
-    }
-
-    private CompletableFuture<Void> reconcile(ItemMove move) {
-        PlayerId player = PlayerId.of(move.player());
-        return mover.lastNumber(player)
-                .thenAcceptAsync(
-                        last -> {
-                            if (last == null || last.isEmpty()) {
-                                return;
-                            }
-                            endMove(move, last.get() >= move.number());
-                        },
-                        executor);
     }
 
     private Result<?> mayKeep(PlayerId player, Individual individual) {
@@ -341,23 +304,6 @@ public final class GearMoves {
             return allowed.isSuccess() ? Result.success() : Result.failure(allowed.error());
         }
         return Result.failure(noOwner());
-    }
-
-    private <T> CompletableFuture<T> alone(PlayerId player, T otherwise, Supplier<CompletableFuture<T>> work) {
-        if (!busy.add(player.value())) {
-            return CompletableFuture.completedFuture(otherwise);
-        }
-        CompletableFuture<T> done;
-        try {
-            done = work.get();
-        } catch (RuntimeException e) {
-            done = CompletableFuture.failedFuture(e);
-        }
-        return done.whenComplete((result, failure) -> {
-            synchronized (this) {
-                busy.remove(player.value());
-            }
-        });
     }
 
     private static Error unknownCreature() {
@@ -426,5 +372,11 @@ public final class GearMoves {
         return Error.failure(
                 "Gear.NotSavedYet",
                 Text.key("helixcore.refusal.gear_not_saved_yet", "The server could not confirm this move yet."));
+    }
+
+    private static Error gearOff() {
+        return Error.validation(
+                "Gear.GearOff",
+                Text.key("helixcore.refusal.gear_off", "Creature gear is switched off on this server."));
     }
 }

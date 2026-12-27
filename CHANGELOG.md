@@ -39,6 +39,10 @@
 - With ScienceCore installed, races change the radiation a body takes (immune, resistant, weak or stronger, for
   each kind of radiation), and groups count where an admin lets sources hurt only where PvP is on. ScienceCore is
   optional.
+- An admin lists and settles the item moves a crash left for a creature's gear with `/hx-item-moves` and
+  `/hx-item-settle`: `moved` writes the creature's record and closes the move, `not-moved` closes it without
+  changing the gear. Creature gear is off by default (`helixcore:creature-gear`); what a creature already carries
+  can still be taken or collected, and open moves still recover and settle.
 - Cleanup mods can ask HelixCore which creatures it keeps (`api.individuals().keeps`), so they never remove pets,
   summons, townspeople, rivals or camp members.
 - Constructs and breaking flight now ask ControlCore before changing a block, so claims and other mods that guard

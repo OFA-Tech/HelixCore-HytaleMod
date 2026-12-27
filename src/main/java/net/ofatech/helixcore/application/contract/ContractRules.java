@@ -34,4 +34,11 @@ public interface ContractRules {
      * @return whether contracts may ask for items; what is already handed in can be collected either way
      */
     boolean items();
+
+    /**
+     * @return whether an item may be kept as a creature's gear; off by default, like contract items
+     */
+    default boolean gear() {
+        return false;
+    }
 }

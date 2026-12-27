@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
@@ -58,6 +59,21 @@ public final class ItemTransfers {
     private final Set<UUID> fromFile = new HashSet<>();
     /** Players who left while something was being moved for them. Guarded by this. */
     private final Set<UUID> leftMeanwhile = new HashSet<>();
+
+    /** The creature's side of a gear move. */
+    interface Creatures {
+        /** Writes the move into the creature's record; false when it cannot be written. */
+        boolean record(ItemMove move);
+
+        /** The move is closed. */
+        void closed(ItemMove move);
+    }
+
+    private volatile Creatures creatures;
+
+    void keeps(Creatures next) {
+        creatures = next;
+    }
 
     /**
      * @param executor where the contracts are saved, so that no world waits for the disk
@@ -237,15 +253,12 @@ public final class ItemTransfers {
         ItemMove move = may.value().move();
         String text = by + " decided that " + move.count() + " " + move.item().itemId()
                 + (moved ? " moved" : " did not move");
-        Result<SavedContracts> written = contracts.update(saved -> {
-            if (saved.move(number).isEmpty()) {
-                return Result.failure(noSuchMove());
-            }
-            SavedContracts next = saved.finished(number, moved);
-            return Result.success(next.find(move.contractId())
-                    .map(contract -> next.with(contract.settled(contracts.now(), text)))
-                    .orElse(next));
-        });
+        Result<SavedContracts> written = close(
+                move,
+                moved,
+                next -> next.find(move.contractId())
+                        .map(contract -> next.with(contract.settled(contracts.now(), text)))
+                        .orElse(next));
         if (!written.isSuccess()) {
             return Result.failure(written.error());
         }
@@ -260,8 +273,7 @@ public final class ItemTransfers {
             return Result.failure(noSuchMove());
         }
         boolean in = move.get().way() == Way.IN;
-        // Settling a creature's gear move here would close it without writing the record.
-        Seen known = move.get().creature() != null ? Seen.RUNNING : seen(move.get());
+        Seen known = seen(move.get());
         switch (known) {
             case RUNNING, UNSAVED -> {
                 return Result.failure(Error.validation(
@@ -361,15 +373,25 @@ public final class ItemTransfers {
             return;
         }
         long number = move.get().number();
-        mover.lastNumber(player).thenAccept(last -> {
-            synchronized (this) {
-                if (last.isPresent()
-                        && fromFile.contains(player.value())
-                        && contracts.saved().move(number).isPresent()) {
-                    seen.putIfAbsent(number, last.get() >= number ? Seen.MOVED : Seen.NOT_MOVED);
-                }
-            }
-        });
+        mover.lastNumber(player)
+                .thenAcceptAsync(
+                        last -> {
+                            boolean moved;
+                            synchronized (this) {
+                                if (last.isEmpty()
+                                        || !fromFile.contains(player.value())
+                                        || contracts.saved().move(number).isEmpty()) {
+                                    return;
+                                }
+                                moved = last.get() >= number;
+                                seen.putIfAbsent(number, moved ? Seen.MOVED : Seen.NOT_MOVED);
+                            }
+                            // Nothing is left to ask an admin about a creature's gear: the record is written now.
+                            if (move.get().creature() != null) {
+                                finish(move.get(), moved);
+                            }
+                        },
+                        executor);
     }
 
     private Seen seen(ItemMove move) {
@@ -381,7 +403,7 @@ public final class ItemTransfers {
     }
 
     // One thing at a time for each player, from the first look to the last write.
-    private <T> CompletableFuture<T> alone(
+    <T> CompletableFuture<T> alone(
             PlayerId player, T otherwise, java.util.function.Supplier<CompletableFuture<T>> work) {
         if (!busy.add(player.value())) {
             return CompletableFuture.completedFuture(otherwise);
@@ -408,13 +430,13 @@ public final class ItemTransfers {
                 .map(saved -> saved.moveOf(player.value()).orElseThrow());
     }
 
-    private enum End {
+    enum End {
         MOVED,
         NOT_MOVED,
         UNFINISHED
     }
 
-    private CompletableFuture<End> end(ItemMove move, CompletableFuture<Boolean> doing) {
+    CompletableFuture<End> end(ItemMove move, CompletableFuture<Boolean> doing) {
         return doing.handleAsync(
                 (moved, failure) -> {
                     if (failure != null) {
@@ -438,19 +460,40 @@ public final class ItemTransfers {
                 seen.put(move.number(), Seen.UNSAVED);
             }
         }
-        errors.accept("Could not save a player after moving items for a contract, move " + move.number(), failure);
+        errors.accept("Could not save a player after moving items, move " + move.number(), failure);
     }
 
     private boolean finish(ItemMove move, boolean moved) {
-        if (contracts
-                .update(saved -> Result.success(saved.finished(move.number(), moved)))
-                .isSuccess()) {
+        if (close(move, moved, next -> next).isSuccess()
+                || contracts.saved().move(move.number()).isEmpty()) {
             forget(move.number());
             return true;
         }
         seen.put(move.number(), moved ? Seen.MOVED : Seen.NOT_MOVED);
         unwritten.add(move.number());
         return false;
+    }
+
+    // A creature's record is written before its move is closed, so a crash never loses or doubles the item.
+    private Result<SavedContracts> close(ItemMove move, boolean moved, UnaryOperator<SavedContracts> after) {
+        boolean gear = move.creature() != null;
+        Result<SavedContracts> written = contracts.update(saved -> {
+            if (saved.move(move.number()).isEmpty()) {
+                return Result.failure(noSuchMove());
+            }
+            if (gear && moved && (creatures == null || !creatures.record(move))) {
+                return Result.failure(Error.failure(
+                        "Gear.NotSaved",
+                        Text.key(
+                                "helixcore.refusal.gear_not_saved",
+                                "The server cannot save right now, so nothing changed.")));
+            }
+            return Result.success(after.apply(saved.finished(move.number(), moved)));
+        });
+        if (written.isSuccess() && gear && creatures != null) {
+            creatures.closed(move);
+        }
+        return written;
     }
 
     private void forget(long number) {

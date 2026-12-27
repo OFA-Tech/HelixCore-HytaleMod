@@ -9,10 +9,13 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.Contract.Part;
 import net.ofatech.helixcore.domain.model.contract.Contract.Side;
 import net.ofatech.helixcore.domain.model.contract.Contract.State;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import org.junit.jupiter.api.Test;
 
 /** What admins can do about contracts and about item moves a crash left behind. Cy is the admin. */
@@ -156,5 +159,35 @@ class ContractAdminTest {
         world.unknownPayment();
         admin.logUnfinished();
         assertThat(world.logged).singleElement().asString().contains("player 1", "10 Gold", "/hx-item-moves");
+    }
+
+    /** A gear move that a crash left behind is listed like any other unfinished item move. */
+    private void aGearMove() {
+        UUID creature = UUID.randomUUID();
+        world.contracts.update(saved -> Result.success(
+                saved.begun(ItemMove.gear(7, ItemMove.Way.IN, ANA.value(), creature, new Stored("Gold", "{}"), 0))));
+    }
+
+    @Test
+    void gearMovesAreListedByTheAdmin() {
+        aGearMove();
+        assertThat(admin.moves(CY))
+                .contains("1. ", "1 Gold of player 1", "Given to a creature", "not known whether the items moved");
+    }
+
+    @Test
+    void anUnknownGearMoveNumberIsRefused() {
+        aGearMove();
+        admin.moves(CY);
+        assertThat(admin.settle(CY, "999", "moved")).contains("no move", "list you were shown");
+        assertThat(world.contracts.unfinishedMoves()).hasSize(1);
+    }
+
+    @Test
+    void onlyMovedOrNotMovedIsAnAnswerForAGearMove() {
+        aGearMove();
+        admin.moves(CY);
+        assertThat(admin.settle(CY, "1", "yes")).contains("moved", "not-moved");
+        assertThat(world.contracts.unfinishedMoves()).hasSize(1);
     }
 }

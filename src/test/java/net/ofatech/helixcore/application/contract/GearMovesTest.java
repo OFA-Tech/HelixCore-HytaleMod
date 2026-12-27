@@ -22,6 +22,7 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.group.MemoryGroupStore;
+import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -77,6 +78,7 @@ class GearMovesTest {
     private ContractService contracts;
     private JsonIndividualStore individuals;
     private GearMoves gear;
+    private ItemTransfers transfers;
     private String ana;
     private boolean recordWritesFail;
 
@@ -92,15 +94,53 @@ class GearMovesTest {
         store.refuses = false;
         store.failing = 0;
         contracts = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
+        gear(true);
         individuals = individualStore();
+        moving();
         gear = new GearMoves(
                 contracts,
+                transfers,
                 world,
                 individuals,
                 groups,
                 Runnable::run,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()));
+    }
+
+    private void moving() {
+        transfers = new ItemTransfers(contracts, world, Runnable::run, (message, cause) -> problems.add(message));
+        contracts.movesWith(transfers);
+    }
+
+    // What the running game does after a restart, when the players come back.
+    private void rejoin() {
+        transfers.joined(ANA);
+        transfers.joined(BO);
+    }
+
+    private void gear(boolean on) {
+        contracts.rules(new ContractRules() {
+            @Override
+            public int offerDays() {
+                return 7;
+            }
+
+            @Override
+            public int openAtOnce() {
+                return 10;
+            }
+
+            @Override
+            public boolean items() {
+                return true;
+            }
+
+            @Override
+            public boolean gear() {
+                return on;
+            }
+        });
     }
 
     private GroupService groups() {
@@ -324,6 +364,7 @@ class GearMovesTest {
         ExecutorService threads = Executors.newFixedThreadPool(2);
         GearMoves two = new GearMoves(
                 contracts,
+                transfers,
                 world,
                 individuals,
                 groups,
@@ -471,15 +512,17 @@ class GearMovesTest {
         groups = groups();
         contracts = new ContractService(TestTables.fresh(), store, groups, clock, (one, other) -> false);
         individuals = individualStore();
+        moving();
         gear = new GearMoves(
                 contracts,
+                transfers,
                 world,
                 individuals,
                 groups,
                 Runnable::run,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()));
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).isEmpty();
         assertThat(bag()).isEqualTo(1);
         assertThat(contracts.saved().moves()).isEmpty();
@@ -493,7 +536,7 @@ class GearMovesTest {
         gear.give(ANA, rex, GOLD);
         assertThat(contracts.saved().moves()).hasSize(1);
         restartServices();
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).isEmpty();
         assertThat(bag()).isEqualTo(1);
         assertThat(contracts.saved().moves()).isEmpty();
@@ -507,7 +550,7 @@ class GearMovesTest {
         gear.give(ANA, rex, GOLD);
         assertThat(contracts.saved().moves()).hasSize(1);
         restartServices();
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).isEmpty();
         assertThat(bag()).isEqualTo(1); // file state: still in the bag
         assertThat(contracts.saved().moves()).isEmpty();
@@ -521,7 +564,7 @@ class GearMovesTest {
         gear.give(ANA, rex, GOLD);
         assertThat(contracts.saved().moves()).hasSize(1);
         restartServices();
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).containsExactly(GOLD); // moved to the record
         assertThat(bag()).isZero();
         assertThat(contracts.saved().moves()).isEmpty();
@@ -540,7 +583,7 @@ class GearMovesTest {
         world.savesFail = false;
 
         restartServices();
-        gear.recover().join();
+        rejoin();
         // the file still says the item is in the bag, so the move settles as not moved
         assertThat(gearOf(rex)).isEmpty();
         assertThat(bag()).isEqualTo(1);
@@ -554,8 +597,10 @@ class GearMovesTest {
         Path file = folder.resolve(rex + ".json");
         Files.writeString(file, "{ not valid json ");
         individuals = individualStore(); // the damaged file cannot be read
+        moving();
         gear = new GearMoves(
                 contracts,
+                transfers,
                 world,
                 individuals,
                 groups,
@@ -585,7 +630,7 @@ class GearMovesTest {
         world.beforeAnswer = () -> {};
 
         restartServices();
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).containsExactly(GOLD, GOLD);
         assertThat(bag()).isZero();
         assertThat(contracts.saved().moves()).isEmpty();
@@ -600,7 +645,7 @@ class GearMovesTest {
         world.beforeAnswer = () -> {};
 
         restartServices();
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).containsExactly(GOLD);
         assertThat(bag()).isEqualTo(1);
         assertThat(contracts.saved().moves()).isEmpty();
@@ -615,7 +660,7 @@ class GearMovesTest {
         assertThat(contracts.saved().moves()).hasSize(1);
 
         restartServices();
-        gear.recover().join();
+        rejoin();
         assertThat(gearOf(rex)).containsExactly(GOLD);
         assertThat(bag()).isZero();
         assertThat(contracts.saved().moves()).isEmpty();
@@ -759,20 +804,6 @@ class GearMovesTest {
     }
 
     @Test
-    void anAdminCannotSettleAGearMove() {
-        UUID rex = pet();
-        world.carries(1);
-        world.stop = World.Stop.AFTER_THE_BAG;
-        gear.give(ANA, rex, GOLD);
-        long number = contracts.saved().moves().get(0).number();
-        ItemTransfers transfers = new ItemTransfers(contracts, world, Runnable::run, (message, cause) -> {});
-
-        assertThat(transfers.settle(number, true, "admin").isSuccess()).isFalse();
-        assertThat(transfers.settle(number, false, "admin").isSuccess()).isFalse();
-        assertThat(contracts.saved().moves()).hasSize(1);
-    }
-
-    @Test
     void aRecordDeletedWhileTheMoveIsBeingWrittenTakesNothingFromTheBag() {
         UUID rex = pet();
         world.carries(1);
@@ -817,7 +848,7 @@ class GearMovesTest {
         gear.give(ANA, rex, GOLD);
         world.stop = World.Stop.NOWHERE;
         GearMoves again = new GearMoves(
-                contracts, world, individuals, groups, Runnable::run, (message, cause) -> {}, item -> true);
+                contracts, transfers, world, individuals, groups, Runnable::run, (message, cause) -> {}, item -> true);
 
         assertThat(again.give(ANA, pet(), GOLD).join().error().code()).isEqualTo("Gear.Moving");
         assertThat(contracts.saved().moves()).hasSize(1);
@@ -849,6 +880,181 @@ class GearMovesTest {
         assertThat(gear.give(BO, rex, GOLD).join().error().code()).isEqualTo("Group.NoPermission");
         assertThat(world.bagOf(BO)).isEqualTo(1);
         assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    @Test
+    void whenCreatureGearIsOffNothingNewCanBeGivenButStoredCanStillBeTaken() {
+        UUID rex = pet(GOLD);
+        world.carries(1);
+
+        // Nothing new can be given while the setting is off.
+        gear(false);
+        assertThat(gear.give(ANA, rex, IRON).join().error().code()).isEqualTo("Gear.GearOff");
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(bag()).isEqualTo(1);
+
+        // What is already stored can still be taken back.
+        assertThat(moved(gear.take(ANA, rex, GOLD))).isTrue();
+        assertThat(gearOf(rex)).isEmpty();
+        assertThat(bag()).isEqualTo(2);
+
+        // ... and collected from an ended record.
+        UUID ended = pet(GOLD, IRON);
+        assertThat(individuals.delete(ended)).isTrue();
+        assertThat(gear.collect(ANA, ended).join().value()).isEqualTo(2);
+        assertThat(bag()).isEqualTo(4);
+        assertThat(Files.exists(folder.resolve(ended + ".json"))).isFalse();
+
+        // An open move still recovers while the setting is off.
+        UUID open = pet();
+        gear(true);
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.give(ANA, open, GOLD);
+        assertThat(contracts.saved().moves()).hasSize(1);
+        restartServices();
+        gear(false);
+        rejoin();
+        assertThat(gearOf(open)).isEmpty();
+        assertThat(bag()).isEqualTo(1);
+        assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    @Test
+    void recoveryTwiceKeepsOneCopy() {
+        UUID rex = pet();
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.give(ANA, rex, GOLD);
+        assertThat(contracts.saved().moves()).hasSize(1);
+        restartServices();
+        rejoin();
+        rejoin();
+        assertThat(gearOf(rex)).isEmpty();
+        assertThat(bag()).isEqualTo(1);
+        assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    @Test
+    void anAdminCannotSettleAGearMoveThatIsStillRunning() {
+        UUID rex = pet();
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.give(ANA, rex, GOLD);
+        long number = contracts.saved().moves().get(0).number();
+
+        assertThat(contracts.settle(number, false, "admin").error().code()).isEqualTo("Contract.StillMoving");
+        assertThat(contracts.saved().moves()).hasSize(1);
+    }
+
+    @Test
+    void settleMovedUpdatesTheRecordAndClosesTheMove() {
+        UUID rex = pet();
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_BAG;
+        gear.give(ANA, rex, GOLD);
+        assertThat(contracts.saved().moves()).hasSize(1);
+        restartServices();
+        ItemMove move = contracts
+                .saved()
+                .move(contracts.saved().moves().get(0).number())
+                .orElseThrow();
+        assertThat(contracts.settle(move.number(), true, "admin").isSuccess()).isTrue();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    @Test
+    void settleNotMovedClosesTheMoveWithoutChangingTheGear() {
+        UUID rex = pet(GOLD);
+        world.carries(0);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.take(ANA, rex, GOLD);
+        assertThat(contracts.saved().moves()).hasSize(1);
+        restartServices();
+        ItemMove move = contracts
+                .saved()
+                .move(contracts.saved().moves().get(0).number())
+                .orElseThrow();
+        assertThat(contracts.settle(move.number(), false, "admin").isSuccess()).isTrue();
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    @Test
+    void settleWhenTheRecordCannotBeWrittenKeepsTheMoveOpen() {
+        UUID rex = pet();
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.give(ANA, rex, GOLD);
+        restartServices();
+        recordWritesFail = true;
+        ItemMove move = contracts
+                .saved()
+                .move(contracts.saved().moves().get(0).number())
+                .orElseThrow();
+        assertThat(contracts.settle(move.number(), true, "admin").isSuccess()).isFalse();
+        assertThat(contracts.saved().moves()).hasSize(1);
+        recordWritesFail = false;
+    }
+
+    @Test
+    void settleADamagedRecordLosesNothingAndIsNotOverwritten() throws Exception {
+        UUID rex = pet();
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.give(ANA, rex, GOLD);
+        Path file = folder.resolve(rex + ".json");
+        Files.writeString(file, "{ not valid json ");
+        individuals = individualStore();
+        moving();
+        gear = new GearMoves(
+                contracts,
+                transfers,
+                world,
+                individuals,
+                groups,
+                Runnable::run,
+                (message, cause) -> problems.add(message),
+                item -> KEEPABLE.contains(item.itemId()));
+        ItemMove move = contracts
+                .saved()
+                .move(contracts.saved().moves().get(0).number())
+                .orElseThrow();
+        assertThat(contracts.settle(move.number(), true, "admin").isSuccess()).isFalse();
+        assertThat(contracts.saved().moves()).hasSize(1);
+        Path broken = Files.list(folder)
+                .filter(p -> p.getFileName().toString().startsWith(rex + ".json.broken-"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(Files.readString(broken)).isEqualTo("{ not valid json "); // not overwritten or lost
+    }
+
+    @Test
+    void settleAGoneRecordLosesNothingAndCreatesNothing() throws Exception {
+        UUID rex = pet();
+        world.carries(1);
+        world.stop = World.Stop.AFTER_THE_RECORD;
+        gear.give(ANA, rex, GOLD);
+        assertThat(Files.deleteIfExists(folder.resolve(rex + ".json"))).isTrue();
+        restartServices();
+        ItemMove move = contracts
+                .saved()
+                .move(contracts.saved().moves().get(0).number())
+                .orElseThrow();
+        assertThat(contracts.settle(move.number(), true, "admin").isSuccess()).isFalse();
+        assertThat(contracts.saved().moves()).hasSize(1);
+        assertThat(Files.exists(folder.resolve(rex + ".json"))).isFalse();
+    }
+
+    @Test
+    void theRecordForgetsAMoveOnceItIsClosed() throws Exception {
+        UUID rex = pet();
+        world.carries(1);
+        assertThat(moved(gear.give(ANA, rex, GOLD))).isTrue();
+
+        assertThat(Files.readString(folder.resolve(rex + ".json")))
+                .doesNotContain(Long.toString(contracts.saved().lastMove()));
     }
 
     /** A bag per player in the running game and in each file, able to pause a move at each crash point. */

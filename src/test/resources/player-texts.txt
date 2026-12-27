@@ -7,7 +7,7 @@ application/ability/DiscoveryService.java 2
 application/action/ActionService.java 4
 application/action/RiteService.java 3
 application/contract/ContractService.java 26
-application/contract/ContractSettings.java 9
+application/contract/ContractSettings.java 12
 application/contract/ItemTransfers.java 5
 application/creature/AreaService.java 2
 application/creature/BestiaryService.java 1
