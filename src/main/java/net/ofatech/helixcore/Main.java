@@ -4116,6 +4116,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public net.ofatech.helixcore.api.OffersApi offers() {
+                return offers;
+            }
+
+            @Override
             public StandingsApi standings() {
                 return standings;
             }

@@ -328,7 +328,7 @@ A player sees a ready-made power on their screens only once they own it.
 
 `chooseOffers` are offers where the player takes one option of a few. (`offers` is the shop.) An option needs an
 `ability`, a list of actions in `do`, or both. `count` (3) is how many options are drawn, `seconds` (0 takes the
-server's setting) is counted only while the player is online. Keep the option ids stable: they are saved.
+server's setting) is counted only while the player is online. The signals `offer:<id>`, `offer-refused:<id>` and `offer-timeout:<id>` can start reactions and quests. Keep the option ids stable: they are saved.
 
 ```json
 {"chooseOffers": [{"id": "mymod:gift", "name": "A gift", "count": 2, "options": [

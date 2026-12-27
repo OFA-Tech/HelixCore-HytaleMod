@@ -619,6 +619,28 @@ final class ApiExamples {
         // end
     }
 
+    static void offers(HelixCoreApi api, PlayerId player) {
+        // example: offers
+        var gift = api.offers()
+                .register(
+                        "mymod",
+                        0,
+                        new net.ofatech.helixcore.domain.model.offer.Offer(
+                                "mymod:gift",
+                                Text.of("A gift"),
+                                1,
+                                60,
+                                List.of(new net.ofatech.helixcore.domain.model.offer.Offer.Option(
+                                        "coins", Text.of("Coins"), null, List.of(new Action.Xp(100))))));
+        api.signals().listen("mymod", "offer:mymod:gift", event -> event.player());
+        api.signals().listen("mymod", "offer-refused:mymod:gift", event -> event.player());
+        api.signals().listen("mymod", "offer-timeout:mymod:gift", event -> event.player());
+        api.offers().give(player, "mymod:gift");
+        var open = api.offers().current(player);
+        // gift.close() takes the offer out again
+        // end
+    }
+
     static void registries(HelixCoreApi api) {
         // example: registries
         var abilities = api.abilities().registered();

@@ -76,6 +76,11 @@ public interface HelixCoreApi {
     ChoicesApi choices();
 
     /**
+     * @return "choose one" offers: a player is shown a few options and takes one
+     */
+    OffersApi offers();
+
+    /**
      * @return NPCs with powers, levels and tactics: bosses, ranked mobs
      */
     CreaturesApi creatures();

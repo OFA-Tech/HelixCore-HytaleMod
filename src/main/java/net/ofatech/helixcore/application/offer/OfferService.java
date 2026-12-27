@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.offer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +19,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.OffersApi;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
@@ -27,7 +29,7 @@ import net.ofatech.helixcore.domain.model.offer.Offer;
 import net.ofatech.helixcore.domain.ports.StateStore;
 
 /** "Choose one" offers: at most one open per player, its time running only while they are here. */
-public final class OfferService {
+public final class OfferService implements OffersApi {
 
     private final StateStore<Offer.State> store;
     private final AbilityService abilities;
@@ -65,14 +67,17 @@ public final class OfferService {
         this.teller = teller;
     }
 
+    @Override
     public Subscription register(String modId, int priority, Offer offer) {
         return offers.put(modId, priority, Guard.notNull(offer, "offer").id(), offer);
     }
 
+    @Override
     public Collection<Offer> registered() {
         return List.copyOf(offers.values());
     }
 
+    @Override
     public Result<Offer.State> give(PlayerId player, String offerId) {
         Result<Offer.State> made = draw(player, offerId);
         if (made.isSuccess()) {
@@ -114,14 +119,12 @@ public final class OfferService {
         return save(player, next) ? Result.success(next) : notSaved();
     }
 
+    @Override
     public Optional<Offer.State> current(PlayerId player) {
         return Optional.of(of(player)).filter(Offer.State::open);
     }
 
-    /**
-     * @param number the offering the button or command was made for
-     * @param index which shown option, from 1
-     */
+    @Override
     public Result<Void> pick(PlayerId player, int number, int index) {
         // Asked before the lock: it can wait for the player's world.
         boolean down = dead.test(player);
@@ -177,12 +180,21 @@ public final class OfferService {
         }
     }
 
-    public synchronized Result<Void> refuse(PlayerId player, int number) {
-        Offer.State now = of(player);
-        if (!now.open() || now.number() != number || now.picked() != null) {
-            return gone();
+    @Override
+    public Result<Void> refuse(PlayerId player, int number) {
+        String offerId;
+        synchronized (this) {
+            Offer.State now = of(player);
+            if (!now.open() || now.number() != number || now.picked() != null) {
+                return gone();
+            }
+            offerId = now.offerId();
+            if (!save(player, now.closed())) {
+                return notSaved();
+            }
         }
-        return save(player, now.closed()) ? Result.success() : notSaved();
+        signal.accept(player, "offer-refused:" + offerId);
+        return Result.success();
     }
 
     /** Call when a player's abilities are ready. Finishes a pick that a crash cut short. */
@@ -219,7 +231,15 @@ public final class OfferService {
     }
 
     /** Call every second. */
-    public synchronized void tick() {
+    public void tick() {
+        Map<PlayerId, String> over = new HashMap<>();
+        synchronized (this) {
+            count(over);
+        }
+        over.forEach((player, offerId) -> signal.accept(player, "offer-timeout:" + offerId));
+    }
+
+    private void count(Map<PlayerId, String> over) {
         states.forEach((player, now) -> {
             if (!now.open() || now.picked() != null) {
                 return;
@@ -227,6 +247,9 @@ public final class OfferService {
             int left = now.secondsLeft() - 1;
             Offer.State next = left > 0 ? now.withSecondsLeft(left) : now.closed();
             states.put(player, next);
+            if (left <= 0) {
+                over.put(player, now.offerId());
+            }
             // Leaving saves too; this bounds what a crash gives back.
             if (left <= 0 || left % 10 == 0) {
                 store.save(player, next);

@@ -42,6 +42,7 @@ class OfferServiceTest {
     private Runnable duringActions = () -> {};
     private Runnable duringGrant = () -> {};
     private Runnable duringSave = () -> {};
+    private Runnable duringSignal = () -> {};
     private net.ofatech.controlcore.domain.event.Subscription registeredA;
     private final AbilityService abilities = abilities();
     private OfferService offers = service();
@@ -118,7 +119,10 @@ class OfferServiceTest {
                     ran.add(actions);
                     duringActions.run();
                 },
-                (player, signal) -> signals.add(signal),
+                (player, signal) -> {
+                    signals.add(signal);
+                    duringSignal.run();
+                },
                 dead::contains,
                 () -> 120,
                 new Random(1));
@@ -238,7 +242,67 @@ class OfferServiceTest {
 
         assertThat(offers.current(ANA)).isEmpty();
         assertThat(ran).isEmpty();
+        assertThat(signals).containsExactly("offer-refused:demo:loot");
+    }
+
+    @Test
+    void aRunOutOfTimeIsHeardOnce() {
+        give("demo:loot");
+
+        seconds(29);
         assertThat(signals).isEmpty();
+        seconds(5);
+
+        assertThat(signals).containsExactly("offer-timeout:demo:loot");
+    }
+
+    @Test
+    void aRefusalThatCannotBeSavedIsNotHeard() {
+        Offer.State open = give("demo:loot");
+        full = true;
+
+        assertThat(code(offers.refuse(ANA, open.number()))).isEqualTo("Offer.NotSaved");
+
+        assertThat(signals).isEmpty();
+    }
+
+    // A listener may hand out the next one from a thread of its own: nothing may be held while it is told.
+    @Test
+    void theNextOfferCanBeGivenWhileARefusalOrATimeoutIsHeard() {
+        List<String> given = new ArrayList<>();
+        duringSignal = () -> given.add(giveFromAnotherThread());
+
+        offers.refuse(ANA, give("demo:loot").number());
+        duringSignal = () -> {};
+        offers.refuse(ANA, offers.current(ANA).orElseThrow().number());
+        give("demo:loot");
+        duringSignal = () -> given.add(giveFromAnotherThread());
+        seconds(30);
+
+        assertThat(given).containsExactly("", "");
+    }
+
+    // "blocked" rather than a thrown timeout, so that a held lock fails the assertion.
+    private String giveFromAnotherThread() {
+        try {
+            return java.util.concurrent.CompletableFuture.supplyAsync(() -> code(offers.give(ANA, "demo:loot")))
+                    .get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            return "blocked";
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void aModTakesItsOfferOutAgain() {
+        var added = offers.register("demo", 0, offer("demo:mine", 1, 0, ability("demo:b")));
+        assertThat(offers.registered()).extracting(Offer::id).contains("demo:mine");
+
+        added.close();
+
+        assertThat(offers.registered()).extracting(Offer::id).doesNotContain("demo:mine");
+        assertThat(code(offers.give(ANA, "demo:mine"))).isEqualTo("Offer.Unknown");
     }
 
     @Test

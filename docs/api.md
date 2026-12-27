@@ -225,6 +225,36 @@ also editable in ControlCore's settings screen.
 A `Choice` is one option of a group a player holds one of at a time. `open` options can be chosen by anyone;
 the others after `unlock`. The chosen option of each group gives its contributions.
 
+## Choose-one offers (`api.offers()`)
+
+An `Offer` shows a player a few of its options and they take one; an option grants an ability, runs actions, or both.
+Nothing hands an offer out by itself: your mod, a pack's `offer` action or an admin does. At most one is open per player,
+and its time (0 takes the server's setting) is counted only while they are online.
+
+`give` waits for no world, so call it from anywhere. `pick` can wait for the player's world: do not call it on another
+world's thread. The signals `offer:<id>`, `offer-refused:<id>` and `offer-timeout:<id>` say what became of an offer. As
+with every signal they do not say which option was taken; let the option's own actions do what depends on it.
+
+```java
+var gift = api.offers()
+        .register(
+                "mymod",
+                0,
+                new net.ofatech.helixcore.domain.model.offer.Offer(
+                        "mymod:gift",
+                        Text.of("A gift"),
+                        1,
+                        60,
+                        List.of(new net.ofatech.helixcore.domain.model.offer.Offer.Option(
+                                "coins", Text.of("Coins"), null, List.of(new Action.Xp(100))))));
+api.signals().listen("mymod", "offer:mymod:gift", event -> event.player());
+api.signals().listen("mymod", "offer-refused:mymod:gift", event -> event.player());
+api.signals().listen("mymod", "offer-timeout:mymod:gift", event -> event.player());
+api.offers().give(player, "mymod:gift");
+var open = api.offers().current(player);
+// gift.close() takes the offer out again
+```
+
 ## Daily quests (`api.progress()`)
 
 `progress.register(new Routine("mymod:daily", Duration.ofHours(24), penalty))` makes a registered quest come to
@@ -413,6 +443,7 @@ as a group's permissions for the acting player. Calls also do not ask twice, as 
 | `points`, `reveal`, `respec` | admin | `progress()` |
 | `xp` | admin | `levels().addXp` |
 | `unlock`, `choice-clear` | admin | `choices()` |
+| `offer-give` | admin | `offers().give` |
 | `form` | admin | `forms()` `enter`, `leave` |
 | `age-add`, `bond-age` | admin | `aging().add`, `bonds().age` |
 | `flag` | admin | `flags().set` |
