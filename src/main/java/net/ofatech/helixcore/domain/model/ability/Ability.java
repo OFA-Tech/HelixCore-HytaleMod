@@ -120,6 +120,13 @@ public abstract class Ability {
         return "";
     }
 
+    /**
+     * @return the ids of the forms using this ability can put its user in; a player who owns it has learned them
+     */
+    public java.util.List<String> entersForm() {
+        return java.util.List.of();
+    }
+
     private static String titleCase(String text) {
         StringBuilder name = new StringBuilder();
         for (String word : text.split("[-_. ]+")) {

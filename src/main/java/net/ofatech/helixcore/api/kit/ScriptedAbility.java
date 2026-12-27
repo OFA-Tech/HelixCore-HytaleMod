@@ -3,6 +3,7 @@ package net.ofatech.helixcore.api.kit;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -292,6 +293,21 @@ public final class ScriptedAbility extends Ability {
      */
     public List<List<Action>> uses() {
         return activation() == Activation.CHARGE && !spec.onTiers.isEmpty() ? spec.onTiers : List.of(spec.onUse);
+    }
+
+    @Override
+    public List<String> entersForm() {
+        return uses().stream().flatMap(ScriptedAbility::formsIn).distinct().toList();
+    }
+
+    private static Stream<String> formsIn(List<Action> actions) {
+        return actions.stream().flatMap(action -> switch (action) {
+            case Action.EnterForm enter -> Stream.of(enter.formId());
+            case Action.If either -> Stream.concat(formsIn(either.then()), formsIn(either.otherwise()));
+            case Action.Repeat repeat -> formsIn(repeat.actions());
+            case Action.After after -> formsIn(after.actions());
+            default -> Stream.empty();
+        });
     }
 
     @Override

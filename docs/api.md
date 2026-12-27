@@ -732,6 +732,10 @@ On joining, the player is in it again with the time that was left and no second 
 holds then (`keptOnLogout()` always holds). If it does not, the cooldown counts from when they left. If nobody can
 say, because the mod that answers or the form's own mod is missing, the save waits.
 
+`forms.learned(player)` lists the forms an ability the player owns can put them in, each with that ability. Nothing
+is saved for it: a form goes when the ability does. A `ScriptedAbility` answers from its actions; an ability written
+in code overrides `entersForm()` to appear.
+
 The condition is asked as the player enters the world, when blocks, items and places around them may not be loaded.
 If yours cannot tell yet, answer empty (`Condition.ask`), never `false`: empty keeps the save and asks again every 5
 seconds of that visit, `false` drops it.

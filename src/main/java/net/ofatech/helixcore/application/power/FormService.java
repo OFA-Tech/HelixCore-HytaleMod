@@ -23,6 +23,7 @@ import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.need.NeedService;
 import net.ofatech.helixcore.domain.model.ability.Cost;
 import net.ofatech.helixcore.domain.model.power.Contribution;
@@ -55,6 +56,7 @@ public final class FormService implements FormsApi {
     private final Set<String> missing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private Instant write = Instant.MIN;
     private volatile PlayerFacts facts;
+    private volatile AbilityService abilities;
     private volatile BiConsumer<String, Throwable> errors = (message, error) -> {};
     private volatile StateStore<FormSave> store = new StateStore<>() {
         @Override
@@ -89,6 +91,28 @@ public final class FormService implements FormsApi {
     public List<Form> registered() {
         return forms.values().stream()
                 .sorted((a, b) -> a.id().compareTo(b.id()))
+                .toList();
+    }
+
+    /** Where {@link #learned} reads the abilities from; nothing is learned before this is set. */
+    public void learnFrom(AbilityService abilities) {
+        this.abilities = abilities;
+    }
+
+    // Holds no lock of its own: asking what a player owns takes the abilities' one.
+    @Override
+    public List<Learned> learned(PlayerId player) {
+        AbilityService from = abilities;
+        if (from == null) {
+            return List.of();
+        }
+        Map<String, String> entering = new HashMap<>();
+        from.registered().stream()
+                .filter(ability -> from.owns(player, ability.id()))
+                .forEach(ability -> ability.entersForm().forEach(form -> entering.putIfAbsent(form, ability.id())));
+        return registered().stream()
+                .filter(form -> entering.containsKey(form.id()))
+                .map(form -> new Learned(form, entering.get(form.id())))
                 .toList();
     }
 

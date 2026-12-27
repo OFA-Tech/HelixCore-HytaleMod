@@ -895,6 +895,7 @@ public final class Main extends JavaPlugin {
         abilities.onSignal((player, signal) -> progress.signal(player, signal, 1));
         FormService forms =
                 new FormService(tables, powers, (player, signal) -> progress.signal(player, signal, 1), clock);
+        forms.learnFrom(abilities);
         forms.onSwitch(abilities::loadout);
         NpcMemory<FormSave> formStore =
                 new NpcMemory<>(new JsonStateStore<>(data, "form", FormSave.class, FormSave.NONE), npc, FormSave.NONE);

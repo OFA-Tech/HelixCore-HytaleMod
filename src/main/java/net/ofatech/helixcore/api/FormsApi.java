@@ -6,6 +6,7 @@ import java.util.Optional;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.domain.model.ability.Ability;
 import net.ofatech.helixcore.domain.model.power.Form;
 
 /**
@@ -69,4 +70,19 @@ public interface FormsApi {
      * @return every registered form, by id
      */
     List<Form> registered();
+
+    /**
+     * The forms a player has learned: those an ability they own can put them in ({@link Ability#entersForm()}). No list
+     * is saved, so a form goes when the ability does, and a form given only by an admin or an action is not in it.
+     *
+     * @param player the player
+     * @return one entry per form, by form id, with the first such ability by id
+     */
+    List<Learned> learned(PlayerId player);
+
+    /**
+     * @param form the form
+     * @param abilityId the ability that enters it
+     */
+    record Learned(Form form, String abilityId) {}
 }
