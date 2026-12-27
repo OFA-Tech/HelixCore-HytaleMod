@@ -1176,7 +1176,7 @@ class CampDriverTest {
     }
 
     private CampCommands commands() {
-        return new CampCommands(driver, new CampAdmin(store, settlers, lumber, builder), store, new CampKinds());
+        return new CampCommands(driver, new CampAdmin(store, settlers, lumber, builder), store, kinds);
     }
 
     @Test
@@ -1974,6 +1974,21 @@ class CampDriverTest {
         assertThat(card())
                 .contains("A new member costs 8 berries.", "It has one more warrior place.")
                 .doesNotContain("At 150");
+    }
+
+    @Test
+    void aCampWhoseRanksCannotGainAWarriorSaysNothingOfOne() {
+        TribeRank chief =
+                new TribeRank("chief", Text.of("Chief"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
+        TribeRank gatherer =
+                new TribeRank("gatherer", Text.of("Gatherer"), 0, Set.of(TribeRank.Right.FORAGE), 0, Duration.ZERO, 0);
+        kinds.register("mymod:gatherers", new Ranks(List.of(gatherer, chief)), List.of());
+        Camp plain = Camp.founded(camp.id(), "mymod:gatherers", "trork", CENTRE)
+                .settled(List.of(new Member(SECOND, "gatherer", Duration.ZERO, Duration.ZERO, 0)), List.of());
+        for (int knows : new int[] {50, 150}) {
+            store.save(plain.grown(plain.growth().learned(knows)));
+            assertThat(card()).contains("A new member costs 8 berries.").doesNotContain("warrior");
+        }
     }
 
     private String card() {

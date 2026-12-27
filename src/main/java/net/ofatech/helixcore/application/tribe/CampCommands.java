@@ -201,7 +201,7 @@ public final class CampCommands {
                                             Math.ceil(next.get().knowledge())));
         }
         if (knowledge >= 1 || next.isPresent()) {
-            body += " " + learnt(player, camp.growth());
+            body += " " + learnt(player, camp);
         }
         Optional<Member> forager = driver.forager(camp.id());
         if (forager.isPresent()) {
@@ -460,7 +460,8 @@ public final class CampCommands {
                 .orElse(id);
     }
 
-    private String learnt(PlayerId player, Growth growth) {
+    private String learnt(PlayerId player, Camp camp) {
+        Growth growth = camp.growth();
         if (growth.knowledge() < Growth.KNOWS_STORES) {
             return say(
                     player,
@@ -473,6 +474,11 @@ public final class CampCommands {
                 player,
                 Text.key("helixcore.tribe.here_stores", "A new member costs {berries} berries.")
                         .with("berries", Growth.FOOD_FOR_MEMBER_STORED));
+        // A pack's ranks may have no rank that could take the extra warrior.
+        Ranks ranks = growth.town() ? kinds.ranks(camp.kind()).town() : kinds.ranks(camp.kind());
+        if (ranks.drilled().equals(ranks)) {
+            return stores;
+        }
         Text drill = growth.drilled()
                 ? Text.key("helixcore.tribe.here_drilled", "It has one more warrior place.")
                 : Text.key("helixcore.tribe.here_drill_at", "At {knowledge}, one more warrior.")
