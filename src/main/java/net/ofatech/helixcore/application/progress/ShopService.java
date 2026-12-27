@@ -41,6 +41,13 @@ public final class ShopService implements ShopApi {
         this.signal = signal;
     }
 
+    /** @param saveable whether a player's progress is being kept; nothing is charged while it is not */
+    public void saveable(java.util.function.Predicate<PlayerId> saveable) {
+        this.saveable = saveable;
+    }
+
+    private volatile java.util.function.Predicate<PlayerId> saveable = player -> true;
+
     private volatile java.util.function.Consumer<String> log = line -> {};
 
     /** @param log where a paid offer that failed is written */
@@ -92,6 +99,13 @@ public final class ShopService implements ShopApi {
                     "Shop.Busy", Text.key("helixcore.refusal.shop_busy", "Your last purchase is still being made.")));
         }
         try {
+            if (!saveable.test(player)) {
+                return Result.failure(Error.conflict(
+                        "Shop.NotSaved",
+                        Text.key(
+                                "helixcore.refusal.progress_not_kept",
+                                "Your progress is not being kept, so nothing was taken. Tell an admin.")));
+            }
             var missing = missing(player, offer);
             if (missing.isPresent()) {
                 return Result.failure(Error.conflict("Shop.Requirement", missing.get()));

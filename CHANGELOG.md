@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- While a player's progress cannot be saved, the shop and paid journeys take nothing and say so (`Shop.NotSaved`,
+  `Travel.NotSaved`), and the HelixCore pages of both hubs show a warning.
+- Known limit: a server that crashes within 5 minutes of a purchase or journey can keep one half of it, such as the
+  items without the price paid.
 - Skills, Races and Training pages in ControlCore's Mod Hub, with their Open buttons.
 - The Info card page in ControlCore's Mod Hub has its Look buttons.
 - An Abilities page in ControlCore's Mod Hub: what there is, what is yours and the slot it is in.

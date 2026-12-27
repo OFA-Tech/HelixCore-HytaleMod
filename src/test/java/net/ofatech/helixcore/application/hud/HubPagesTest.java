@@ -80,7 +80,8 @@ class HubPagesTest {
                 tab("training", "Training"),
                 tab("bonds", "Bonds"),
                 tab("forms", "Forms"),
-                (what, who) -> {});
+                (what, who) -> {},
+                player -> true);
 
         assertThat(pages)
                 .extracting(HubPage::id)
@@ -141,7 +142,8 @@ class HubPagesTest {
                                 TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC()),
                         null,
                         Clock.systemUTC()),
-                (what, who) -> {});
+                (what, who) -> {},
+                player -> true);
         Refusals.words((player, text) -> (player.equals(BO) ? "pt " : "") + text.fallbackText());
         try {
             for (HubPage page : pages) {
@@ -246,6 +248,32 @@ class HubPagesTest {
         var reply = page.onClick().apply(HubClick.of(ANA, "helixcore:races", second));
         assertThat(opened).hasSize(1);
         assertThat(reply.notice().key()).contains("helixcore.hub.gone");
+    }
+
+    @Test
+    void theOldHubSaysSoOnlyToAPlayerWhoseProgressIsNotKept() {
+        List<Tab> tabs = List.of(tab("a", "A"));
+
+        assertThat(new HubSession(ANA, tabs).keeping(player -> false).view().notice())
+                .isEqualTo("Your progress is not being kept. Tell an admin.");
+        assertThat(new HubSession(ANA, tabs).keeping(player -> true).view().notice())
+                .isEmpty();
+    }
+
+    @Test
+    void everyModHubPageStartsWithTheWarningWhileProgressIsNotKept() {
+        Tab tab = tab("x", "X");
+        List<HubPage> pages = HubPages.all(
+                player -> tab, tab, tab, tab, tab, tab, tab, tab, tab, (what, who) -> {}, player -> !player.equals(BO));
+
+        assertThat(pages).allSatisfy(page -> {
+            assertThat(page.content().apply(BO).get(0))
+                    .as(page.id())
+                    .isInstanceOfSatisfying(
+                            HubElement.Paragraph.class,
+                            line -> assertThat(line.id()).isEqualTo("not-kept"));
+            assertThat(page.content().apply(ANA).get(0)).isInstanceOf(HubElement.Heading.class);
+        });
     }
 
     @Test

@@ -16,6 +16,7 @@ public final class JsonGeneExposureStore implements GeneExposureStore {
 
     public JsonGeneExposureStore(PlayerValues data) {
         this.data = data;
+        data.uses(KEY);
     }
 
     @Override

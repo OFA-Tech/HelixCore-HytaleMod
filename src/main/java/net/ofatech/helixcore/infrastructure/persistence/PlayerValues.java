@@ -20,6 +20,7 @@ public final class PlayerValues {
     private final Opener saves;
     private final Consumer<PlayerId> refused;
     private final Set<PlayerId> told = ConcurrentHashMap.newKeySet();
+    private final Set<String> keys = ConcurrentHashMap.newKeySet();
     // Values that could not be read and have no copy: saving them would destroy the only one there is.
     private final Set<String> uncopied = ConcurrentHashMap.newKeySet();
     private volatile BiConsumer<PlayerId, String> unread = (player, what) -> {};
@@ -31,6 +32,22 @@ public final class PlayerValues {
     public PlayerValues(Opener saves, Consumer<PlayerId> refused) {
         this.saves = saves;
         this.refused = refused;
+    }
+
+    /** Every store names its value here, so {@link #keeps} knows all of them. */
+    void uses(String key) {
+        keys.add(key);
+    }
+
+    /** @return whether every value the mod uses for this player can be saved */
+    public boolean keeps(PlayerId player) {
+        return keys.stream().allMatch(key -> {
+            if (uncopied.contains(player.value() + "|" + key)) {
+                return false;
+            }
+            Save.State state = saves.open(player, key).state();
+            return state != Save.State.NEWER && state != Save.State.UPGRADE_FAILED && state != Save.State.UNREADABLE;
+        });
     }
 
     Optional<String> get(PlayerId player, String key) {

@@ -22,6 +22,8 @@ class PlayerValuesTest {
     private final List<PlayerId> refused = new ArrayList<>();
     private final List<PlayerId> unread = new ArrayList<>();
     private boolean copiesFail;
+    private final java.util.Set<String> newer = new java.util.HashSet<>();
+    private Save.State refusing = Save.State.NEWER;
 
     private final PlayerValues data = new PlayerValues(
             (player, key) -> new Save() {
@@ -46,10 +48,60 @@ class PlayerValuesTest {
 
                 @Override
                 public State state() {
-                    return State.CURRENT;
+                    return newer.contains(key) ? refusing : State.CURRENT;
                 }
             },
             refused::add);
+
+    @Test
+    void progressIsKeptOnlyWhileEveryValueTheModUsesCanBeSaved() {
+        new JsonStateStore<>(data, "energies", String.class, "");
+        new JsonAbilityStore(data);
+        new JsonGeneticsStore(data);
+        new JsonGeneExposureStore(data);
+        assertThat(data.keeps(ANA)).isTrue();
+
+        for (String key : List.of("energies", "abilities", "genetics", "gene-exposure")) {
+            newer.add(key);
+            assertThat(data.keeps(ANA)).as(key).isFalse();
+            newer.clear();
+        }
+
+        for (Save.State state : List.of(Save.State.UPGRADE_FAILED, Save.State.UNREADABLE)) {
+            refusing = state;
+            newer.add("energies");
+            assertThat(data.keeps(ANA)).as(state.name()).isFalse();
+            newer.clear();
+        }
+
+        newer.add("travel");
+        assertThat(data.keeps(ANA)).as("not used yet").isTrue();
+        new JsonStateStore<>(data, "travel", String.class, "");
+        assertThat(data.keeps(ANA)).as("a store made late").isFalse();
+    }
+
+    @Test
+    void aValueThatCouldNotBeCopiedIsNotKept() {
+        new JsonStateStore<>(data, "skills", String.class, "");
+        saved.put("skills", "original");
+        copiesFail = true;
+
+        data.keepBroken(ANA, "skills", "original");
+
+        assertThat(data.keeps(ANA)).isFalse();
+    }
+
+    @Test
+    void theShopTravelAndBothHubsAskIt() throws java.io.IOException {
+        String main = java.nio.file.Files.readString(
+                        java.nio.file.Path.of("src/main/java/net/ofatech/helixcore/Main.java"))
+                .replaceAll("\\s+", "");
+        assertThat(main)
+                .contains("shop.saveable(data::keeps);")
+                .contains("travel.saveable(data::keeps);")
+                .contains("openPage,data::keeps)")
+                .contains(".keeping(data::keeps)");
+    }
 
     @Test
     void anEarlierCopyIsNeverWrittenOverAndAnIdenticalOneIsKeptOnce() {

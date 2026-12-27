@@ -31,6 +31,13 @@ public final class TravelService implements TravelApi {
     private final BiConsumer<PlayerId, String> signal;
     private final NeedService.Warnings notices;
 
+    /** @param saveable whether a player's progress is being kept; nothing is charged while it is not */
+    public void saveable(java.util.function.Predicate<PlayerId> saveable) {
+        this.saveable = saveable;
+    }
+
+    private volatile java.util.function.Predicate<PlayerId> saveable = player -> true;
+
     private volatile java.util.function.Consumer<String> log = line -> {};
 
     /** @param log where a payment that could not be given back is written */
@@ -161,6 +168,13 @@ public final class TravelService implements TravelApi {
             return Result.failure(held.get());
         }
         Cost fee = waypoint.fee().orElse(null);
+        if (fee != null && !saveable.test(player)) {
+            return Result.failure(Error.conflict(
+                    "Travel.NotSaved",
+                    Text.key(
+                            "helixcore.refusal.progress_not_kept",
+                            "Your progress is not being kept, so nothing was taken. Tell an admin.")));
+        }
         if (fee != null && !energy.spend(player, fee.resource(), fee.amount())) {
             return Result.failure(Error.conflict(
                     "Travel.Fee",

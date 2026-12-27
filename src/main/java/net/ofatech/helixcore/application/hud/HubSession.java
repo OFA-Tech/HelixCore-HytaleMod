@@ -214,6 +214,23 @@ public final class HubSession {
         this.chosen = tabs.get(0);
     }
 
+    /** Shows a warning under every view while the player's progress is not being kept. */
+    public HubSession keeping(java.util.function.Predicate<PlayerId> keeps) {
+        this.keeps = keeps;
+        return this;
+    }
+
+    private java.util.function.Predicate<PlayerId> keeps = player -> true;
+
+    private String warned(String said) {
+        if (keeps.test(player)) {
+            return said;
+        }
+        String warning = Refusals.said(
+                player, Text.key("helixcore.command.not_saved", "Your progress is not being kept. Tell an admin."));
+        return said.isEmpty() ? warning : said + " " + warning;
+    }
+
     public View view() {
         return view("");
     }
@@ -302,6 +319,6 @@ public final class HubSession {
     private View view(String open, Supplier<String> work, Page page) {
         List<TabView> rail = new ArrayList<>();
         tabs.forEach(tab -> rail.add(new TabView(tab.id(), tab.name(player), tab == chosen)));
-        return new View(rail, page, notice, open, work);
+        return new View(rail, page, warned(notice), open, work);
     }
 }

@@ -298,6 +298,7 @@ refusal.skills_not_enough_energy = {name} custa {amount} de {resource}.
 refusal.skills_cannot_afford = Isso custa {amount} de {resource}.
 refusal.skills_missing_items_other = Isso precisa de itens que você não tem mais.
 refusal.skills_not_saved = Não foi possível salvar, então nada foi feito.
+refusal.progress_not_kept = Seu progresso não está sendo salvo, então nada foi cobrado. Avise um admin.
 refusal.quests_already_claimed = Você já resgatou {name}.
 refusal.quests_needs_others = Antes, resgate: {quests}.
 refusal.quests_not_done = {name} ainda não foi concluída.

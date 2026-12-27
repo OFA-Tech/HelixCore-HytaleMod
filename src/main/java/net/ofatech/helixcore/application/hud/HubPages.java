@@ -1,8 +1,10 @@
 package net.ofatech.helixcore.application.hud;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.hub.HubClick;
 import net.ofatech.controlcore.domain.model.hub.HubElement;
@@ -28,21 +30,33 @@ public final class HubPages {
             Tab training,
             Tab bonds,
             Tab forms,
-            BiConsumer<String, PlayerId> open) {
+            BiConsumer<String, PlayerId> open,
+            Predicate<PlayerId> keeps) {
         return List.of(
-                pressing("helixcore:skills", Text.key("helixcore.hub.tab_skills", "Skills"), player -> skills, open),
-                of("helixcore:abilities", Text.key("helixcore.hub.tab_abilities", "Abilities"), player -> abilities),
-                of("helixcore:traits", Text.key("helixcore.hub.tab_traits", "Traits"), player -> traits),
-                pressing("helixcore:races", Text.key("helixcore.hub.tab_races", "Races"), player -> races, open),
-                of("helixcore:quests", Text.key("helixcore.hub.tab_quests", "Quests"), player -> quests),
-                pressing(
-                        "helixcore:training",
-                        Text.key("helixcore.hub.tab_training", "Training"),
-                        player -> training,
-                        open),
-                of("helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds),
-                of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
-                pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open));
+                        pressing(
+                                "helixcore:skills",
+                                Text.key("helixcore.hub.tab_skills", "Skills"),
+                                player -> skills,
+                                open),
+                        of(
+                                "helixcore:abilities",
+                                Text.key("helixcore.hub.tab_abilities", "Abilities"),
+                                player -> abilities),
+                        of("helixcore:traits", Text.key("helixcore.hub.tab_traits", "Traits"), player -> traits),
+                        pressing(
+                                "helixcore:races", Text.key("helixcore.hub.tab_races", "Races"), player -> races, open),
+                        of("helixcore:quests", Text.key("helixcore.hub.tab_quests", "Quests"), player -> quests),
+                        pressing(
+                                "helixcore:training",
+                                Text.key("helixcore.hub.tab_training", "Training"),
+                                player -> training,
+                                open),
+                        of("helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds),
+                        of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
+                        pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open))
+                .stream()
+                .map(page -> warned(page, keeps))
+                .toList();
     }
 
     /** Pages whose buttons neither save nor wait: a press opens one of our pages or changes what the tab holds. */
@@ -73,6 +87,32 @@ public final class HubPages {
             }
         }
         return HubReply.of(Text.key("helixcore.hub.gone", "That is no longer available."));
+    }
+
+    // The buttons of a page still answer while a save is refused, so the page says it.
+    private static HubPage warned(HubPage page, Predicate<PlayerId> keeps) {
+        return new HubPage(
+                page.id(),
+                page.name(),
+                page.icon(),
+                page.order(),
+                page.visibleTo(),
+                player -> {
+                    List<HubElement> content = page.content().apply(player);
+                    if (keeps.test(player)) {
+                        return content;
+                    }
+                    List<HubElement> warned = new ArrayList<>(content);
+                    warned.add(
+                            0,
+                            HubElement.Paragraph.of(
+                                    "not-kept",
+                                    Text.key(
+                                            "helixcore.command.not_saved",
+                                            "Your progress is not being kept. Tell an admin.")));
+                    return warned;
+                },
+                page.onClick());
     }
 
     static HubPage of(String id, Text name, Function<PlayerId, Tab> tab) {

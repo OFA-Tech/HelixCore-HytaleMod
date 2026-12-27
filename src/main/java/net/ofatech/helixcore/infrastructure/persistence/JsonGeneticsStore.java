@@ -43,6 +43,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
 
     public JsonGeneticsStore(PlayerValues data, Save index, Path file, BiConsumer<String, Throwable> errors) {
         this.data = data;
+        data.uses(KEY);
         this.index = index;
         this.file = file;
         this.errors = errors;

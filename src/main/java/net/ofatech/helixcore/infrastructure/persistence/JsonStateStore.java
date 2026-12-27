@@ -30,6 +30,7 @@ public final class JsonStateStore<T> implements StateStore<T> {
     public JsonStateStore(PlayerValues data, String key, Class<T> type, T empty) {
         this.data = data;
         this.key = key;
+        data.uses(key);
         this.type = type;
         this.empty = empty;
     }

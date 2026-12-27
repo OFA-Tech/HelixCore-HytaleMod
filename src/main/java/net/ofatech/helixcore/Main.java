@@ -1656,6 +1656,7 @@ public final class Main extends JavaPlugin {
                 new ShopService(tables, energies, actions::run, (player, signal) -> progress.signal(player, signal, 1));
         shop.log(line -> getLogger().at(Level.WARNING).log(line));
         shop.requirements(progress::facts);
+        shop.saveable(data::keeps);
 
         HytaleNotice noticeHud = new HytaleNotice(lookOf, errors);
         NoticeService notices = new NoticeService(noticeHud, clock);
@@ -3293,6 +3294,7 @@ public final class Main extends JavaPlugin {
                 energies,
                 (player, signal) -> progress.signal(player, signal, 1),
                 (player, title, body) -> notices.post(player, title, body));
+        travel.saveable(data::keeps);
         travel.log(line -> getLogger().at(Level.WARNING).log(line));
         // A warp of the game (a teleporter somebody set down) is a place of its maker: theirs, their group's and
         // their guests'. shortcut: the maker must be online for the others, since the game keeps only a name.
@@ -3762,7 +3764,8 @@ public final class Main extends JavaPlugin {
                         HubTabs.training(training),
                         HubTabs.bonds(bonds, Main::nameOf),
                         HubTabs.forms(forms, abilities, clock),
-                        openPage)
+                        openPage,
+                        data::keeps)
                 .forEach(page -> hubPages.add(controlCore.hub().pages().register("helixcore", 0, page)));
         HytaleHub hub = new HytaleHub(
                 player -> {
@@ -3851,7 +3854,7 @@ public final class Main extends JavaPlugin {
                                 campScreen,
                                 isAdmin));
                     }
-                    return new HubSession(player, tabs);
+                    return new HubSession(player, tabs).keeping(data::keeps);
                 },
                 lookOf,
                 openPage,

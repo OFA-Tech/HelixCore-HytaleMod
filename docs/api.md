@@ -625,6 +625,11 @@ show what would happen, ask again, and when that changed in between, show it aga
 A payment is taken before what it pays for is saved. A crash in between costs the payment; nothing is ever given
 without it. When a later step fails, what was taken is given back, and what cannot be given back is logged. An
 offer of the shop that fails while being given stays paid (`Shop.Failed`), because part of it may have arrived.
+While a player's progress cannot be saved (a value made by a newer HelixCore, or one that cannot be read), `buy` takes
+nothing and refuses with `Shop.NotSaved`.
+
+Known limit: saved values reach the disk within 5 minutes. A server that crashes, or a disk that refuses until
+the server dies, can keep one half of a recent purchase or journey, such as the items without the price paid.
 
 ## Camps of creatures (`api.tribes()`)
 
@@ -1163,7 +1168,7 @@ boolean opened = api.training().open(player, "mypack:strikes");
 
 ## Travel (`api.travel()`)
 
-Places players find and travel between. Finding one fires `discover:<id>`. `travel` sends a player to a place they have found, for its fee, or refuses with `Travel.Unknown`, `Travel.NotFound`, `Travel.Fee` or `Travel.Failed`.
+Places players find and travel between. Finding one fires `discover:<id>`. `travel` sends a player to a place they have found, for its fee, or refuses with `Travel.Unknown`, `Travel.NotFound`, `Travel.Fee` or `Travel.Failed`. A journey with a fee is also refused with `Travel.NotSaved` while the player's progress cannot be saved.
 
 ```java
 api.travel()

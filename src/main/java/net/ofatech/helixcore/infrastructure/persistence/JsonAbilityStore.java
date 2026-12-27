@@ -23,6 +23,7 @@ public final class JsonAbilityStore implements AbilityStore {
 
     public JsonAbilityStore(PlayerValues data) {
         this.data = data;
+        data.uses(KEY);
     }
 
     // loadouts is absent in data saved before forms kept their own slots.

@@ -75,6 +75,8 @@ need none of this.
   first.
 - **Quests**: `/hx-quests` shows them. Daily quests start by themselves; leaving one unfinished can cost you.
 - **Shop**: `/hx-shop` lists what is sold, `/hx-shop-buy <offer>` buys.
+- **Not being saved**: if the server cannot save your progress, the shop and paid journeys take nothing and the
+  HelixCore pages say so. Tell an admin. A server crash within 5 minutes of a purchase can keep only half of it.
 
 ## Accessories
 
