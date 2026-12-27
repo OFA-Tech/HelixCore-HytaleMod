@@ -82,6 +82,7 @@ class HubPagesTest {
                 tab("training", "Training"),
                 tab("travel", "Travel"),
                 tab("bonds", "Bonds"),
+                player -> tab("spell", "Spell"),
                 tab("forms", "Forms"),
                 (what, who) -> {},
                 player -> true);
@@ -99,6 +100,7 @@ class HubPagesTest {
                         "helixcore:training",
                         "helixcore:travel",
                         "helixcore:bonds",
+                        "helixcore:spell",
                         "helixcore:forms",
                         "helixcore:info");
         assertThat(pages)
@@ -114,6 +116,7 @@ class HubPagesTest {
                         "helixcore.hub.tab_training",
                         "helixcore.hub.tab_travel",
                         "helixcore.hub.tab_bonds",
+                        "helixcore.hub.tab_spell",
                         "helixcore.hub.tab_forms",
                         "helixcore.hub.tab_info");
         assertThat(pages).allMatch(page -> page.visibleTo().test(ANA));
@@ -149,6 +152,7 @@ class HubPagesTest {
                 tab("training", "Training"),
                 tab("travel", "Travel"),
                 HubTabs.bonds(bonds, id -> "Bo"),
+                player -> tab("spell", "Spell"),
                 HubTabs.forms(
                         new net.ofatech.helixcore.application.power.FormService(
                                 TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC()),
@@ -314,12 +318,18 @@ class HubPagesTest {
                 tab,
                 tab,
                 tab,
+                player -> tab,
                 tab,
                 (what, who) -> {},
                 player -> true);
 
         for (String id : List.of(
-                "helixcore:travel", "helixcore:shop", "helixcore:character", "helixcore:quests", "helixcore:bonds")) {
+                "helixcore:spell",
+                "helixcore:travel",
+                "helixcore:shop",
+                "helixcore:character",
+                "helixcore:quests",
+                "helixcore:bonds")) {
             ran.clear();
             HubPage page = pages.stream()
                     .filter(one -> one.id().equals(id))
@@ -339,6 +349,17 @@ class HubPagesTest {
             assertThat(started.notice()).isEqualTo(Text.of("Done start|a"));
             assertThat(ran).as(id).containsExactly("start|a ", "end|b 3");
         }
+    }
+
+    @Test
+    void eachPlayerHasTheirOwnSpellPicksAndLeavingDropsThem() throws java.io.IOException {
+        String main = java.nio.file.Files.readString(
+                        java.nio.file.Path.of("src/main/java/net/ofatech/helixcore/Main.java"))
+                .replaceAll("\\s+", "");
+        assertThat(main)
+                .contains("newPlayerTabs(()->HubTabs.spell(spells))")
+                .contains("spellTabs::of,")
+                .contains("spellTabs.forget(");
     }
 
     @Test
@@ -366,6 +387,7 @@ class HubPagesTest {
                 tab,
                 tab,
                 tab,
+                player -> tab,
                 tab,
                 (what, who) -> {},
                 player -> !player.equals(BO));

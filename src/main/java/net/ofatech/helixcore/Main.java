@@ -3735,6 +3735,7 @@ public final class Main extends JavaPlugin {
                 HytalePlayers::online, who -> movement.lookedAt(who, 16).map(other -> nameOf(other.value())), infoCard);
         // A hub page is asked again on every click, so each player keeps the tab that remembers their pick.
         PlayerTabs infoTabs = new PlayerTabs(infoTab);
+        PlayerTabs spellTabs = new PlayerTabs(() -> HubTabs.spell(spells));
         java.util.function.BiFunction<PlayerId, String, String> abilityName = (viewer, id) -> abilities
                 .find(id)
                 .map(found -> Refusals.said(viewer, found.nameText()))
@@ -3777,6 +3778,7 @@ public final class Main extends JavaPlugin {
                         HubTabs.training(training),
                         HubTabs.travel(travel),
                         HubTabs.bonds(bonds, Main::nameOf),
+                        spellTabs::of,
                         HubTabs.forms(forms, abilities, clock),
                         openPage,
                         data::keeps)
@@ -3864,10 +3866,10 @@ public final class Main extends JavaPlugin {
                 openPage,
                 errors,
                 hubWork);
-        controlCore
-                .events()
-                .subscribe(
-                        PlayerLeft.class, left -> infoTabs.forget(left.player().id()));
+        controlCore.events().subscribe(PlayerLeft.class, left -> {
+            infoTabs.forget(left.player().id());
+            spellTabs.forget(left.player().id());
+        });
         treeLater.set(new HytaleTree(
                 (player, treeId) -> progress.tree(treeId).map(tree -> new TreeSession(player, tree, progress)),
                 lookOf,

@@ -32,6 +32,7 @@ public final class HubPages {
             Tab training,
             Tab travel,
             Tab bonds,
+            Function<PlayerId, Tab> spell,
             Tab forms,
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
@@ -71,6 +72,7 @@ public final class HubPages {
                                 open),
                         pressing(
                                 "helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds, open),
+                        pressing("helixcore:spell", Text.key("helixcore.hub.tab_spell", "Spell"), spell, open),
                         of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
                         pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open))
                 .stream()
