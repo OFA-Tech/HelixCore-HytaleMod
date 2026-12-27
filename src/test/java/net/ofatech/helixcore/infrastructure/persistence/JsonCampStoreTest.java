@@ -177,6 +177,32 @@ class JsonCampStoreTest {
         assertThat(camp.growth().knowledge()).isEqualTo(2.5);
     }
 
+    // camps-format-3.json was written by the code before towns, with every field filled.
+    @Test
+    void aFormatThreeFileLoadsWholeAndIsNoTown() throws IOException {
+        UUID id = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+        try (var fixture = getClass().getResourceAsStream("/camps-format-3.json")) {
+            Files.copy(fixture, folder.resolve(id + ".json"));
+        }
+
+        Camp camp = store().load().getFirst();
+
+        assertThat(camp.growth().village()).isTrue();
+        assertThat(camp.growth().town()).isFalse();
+        assertThat(camp.growth().knowledge()).isEqualTo(2.5);
+        assertThat(camp.tie().group()).isEqualTo("group");
+    }
+
+    @Test
+    void aTownIsStillOneAfterItIsReadAgain() {
+        Camp camp = camp();
+        JsonCampStore store = store();
+        store.load();
+        assertThat(store.save(camp.grown(camp.growth().toTown()))).isTrue();
+
+        assertThat(store().load().getFirst().growth().town()).isTrue();
+    }
+
     @Test
     void theTieIsSavedAndKeptAndCanBeAskedForByCamp() {
         Camp camp = camp();
@@ -187,7 +213,7 @@ class JsonCampStoreTest {
         assertThat(store.save(tied)).isTrue();
         assertThat(store.tiedTo(camp.id())).contains("group");
         // An older HelixCore must see that this file is newer than it knows.
-        assertThat(folder.resolve(camp.id() + ".json")).content().contains("\"saveVersion\": 3");
+        assertThat(folder.resolve(camp.id() + ".json")).content().contains("\"saveVersion\": 4");
         saves.restart();
 
         JsonCampStore again = store();

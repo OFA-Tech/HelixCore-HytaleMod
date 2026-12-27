@@ -39,4 +39,9 @@ public interface CampRule {
     default boolean mayBuild(Camp camp, int layer) {
         return true;
     }
+
+    /** Asked while a village is big enough to become a town, each time it grows. A town is not asked about again. */
+    default boolean mayBecomeTown(Camp camp) {
+        return true;
+    }
 }

@@ -43,6 +43,13 @@ class TribeSettingsTest {
     }
 
     @Test
+    void townsAreOnUntilAnAdminSwitchesThemOff() {
+        assertThat(settings.towns()).isTrue();
+        values.put("helixcore:tribes-towns", false);
+        assertThat(settings.towns()).isFalse();
+    }
+
+    @Test
     void warriorsFightInGroupWarsOnlyWhenSwitchedOn() {
         assertThat(settings.warriorsFight()).isFalse();
         values.put("helixcore:tribes-war", true);

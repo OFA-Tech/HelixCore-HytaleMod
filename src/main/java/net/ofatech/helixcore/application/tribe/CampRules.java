@@ -68,6 +68,11 @@ public final class CampRules implements CampRule {
     }
 
     @Override
+    public boolean mayBecomeTown(Camp camp) {
+        return all(rule -> rule.mayBecomeTown(camp));
+    }
+
+    @Override
     public boolean mayBuild(Camp camp, int layer) {
         return all(rule -> rule.mayBuild(camp, layer));
     }

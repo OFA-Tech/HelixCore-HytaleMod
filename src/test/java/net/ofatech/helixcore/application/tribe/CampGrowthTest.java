@@ -168,6 +168,54 @@ class CampGrowthTest {
     }
 
     @Test
+    void aVillageWithFourHutsAndSixteenMembersBecomesATown() {
+        Camp grown = growth.grow(village(camp(16, 4, 0)));
+
+        assertThat(grown.growth().town()).isTrue();
+        assertThat(files.get(grown.id()).growth().town()).isTrue();
+    }
+
+    @Test
+    void aVillageShortOfAHutOrAMemberIsNoTown() {
+        assertThat(growth.grow(village(camp(16, 3, 0))).growth().town()).isFalse();
+        assertThat(growth.grow(village(camp(15, 4, 0))).growth().town()).isFalse();
+    }
+
+    @Test
+    void aTownStaysOneAfterItsLosses() {
+        Camp town = growth.grow(village(camp(16, 4, 0)));
+
+        Camp after = growth.grow(town.settled(List.of(), List.of()).housed(List.of(), 0, Duration.ZERO));
+
+        assertThat(after.growth().town()).isTrue();
+    }
+
+    @Test
+    void noTownWhileItIsSwitchedOffOrAModSaysNo() {
+        growth.towns(camp -> false);
+
+        assertThat(growth.grow(village(camp(16, 4, 0))).growth().town()).isFalse();
+    }
+
+    @Test
+    void everyCopyOfATownsGrowthKeepsIt() {
+        Growth town = Growth.NONE.toTown();
+
+        assertThat(List.of(
+                        town.learned(1),
+                        town.toVillage(),
+                        town.waited(Duration.ofMinutes(1)),
+                        town.noting(List.of()),
+                        town.expecting(new UUID(1, 1)),
+                        town.arrived()))
+                .allMatch(Growth::town);
+    }
+
+    private static Camp village(Camp camp) {
+        return camp.grown(camp.growth().toVillage());
+    }
+
+    @Test
     void aMemberCostsTenFoodAndStartsTheWaitAgain() {
         Camp grown = growth.grow(camp(2, 1, 11));
 

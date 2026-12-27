@@ -20,7 +20,7 @@ import net.ofatech.helixcore.domain.ports.CampStore;
 import net.ofatech.helixcore.domain.ports.Settlers;
 import net.ofatech.helixcore.domain.ports.TribeGround;
 
-/** A running camp on loaded land: it picks its food, gains members and becomes a village. */
+/** A running camp on loaded land: it picks its food, gains members and becomes a village, then a town. */
 public final class CampGrowth {
 
     private static final int WANDERER_RANGE = 16;
@@ -42,6 +42,13 @@ public final class CampGrowth {
     /** A befriended camp takes nobody new while its group has no room. */
     void room(Predicate<String> next) {
         room = next;
+    }
+
+    // Whether a village that is big enough may become a town.
+    private volatile Predicate<Camp> towns = camp -> true;
+
+    void towns(Predicate<Camp> next) {
+        towns = next;
     }
 
     public CampGrowth(
@@ -106,6 +113,16 @@ public final class CampGrowth {
                 return camp;
             }
             camp = village;
+        }
+        if (!camp.growth().town()
+                && standing >= Growth.HUTS_FOR_TOWN
+                && camp.members().size() >= Growth.MEMBERS_FOR_TOWN
+                && towns.test(camp)) {
+            Camp town = camp.grown(camp.growth().toTown());
+            if (!camps.save(town)) {
+                return camp;
+            }
+            camp = town;
         }
         // Left by a restart while its record was being made.
         if (camp.growth().arriving() != null) {

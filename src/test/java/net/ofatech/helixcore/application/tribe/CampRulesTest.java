@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import java.util.ArrayList;
 import java.util.List;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import org.junit.jupiter.api.Test;
 
@@ -15,6 +16,21 @@ class CampRulesTest {
 
     private final List<String> logged = new ArrayList<>();
     private final CampRules rules = new CampRules((what, error) -> logged.add(what));
+
+    @Test
+    void aModMayRefuseATownAndOneThatThrowsRefuses() {
+        Camp camp = Camp.founded(java.util.UUID.randomUUID(), "trork", "trork", SPOT);
+        assertThat(rules.mayBecomeTown(camp)).isTrue();
+
+        rules.add(new CampRule() {
+            @Override
+            public boolean mayBecomeTown(Camp asked) {
+                throw new IllegalStateException("mod");
+            }
+        });
+
+        assertThat(rules.mayBecomeTown(camp)).isFalse();
+    }
 
     @Test
     void oneModsNoIsEnoughUntilItLeaves() {

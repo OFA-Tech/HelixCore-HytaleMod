@@ -442,6 +442,7 @@ public final class Main extends JavaPlugin {
                 errors);
         summons.campMembers(group -> campFiles.tiedMembers(group, kinds::has));
         driver.groupRoom(group -> summons.room(group, 1));
+        driver.towns(camp -> rules.towns() && mods.mayBecomeTown(camp));
         controlCore.scheduler().every(Duration.ofSeconds(5), guarded("camp ties", ties::sweep));
         command(
                 "hx-tribe-befriend",

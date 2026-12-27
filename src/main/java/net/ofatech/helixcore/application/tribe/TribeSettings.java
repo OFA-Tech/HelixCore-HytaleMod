@@ -23,6 +23,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
     private final Setting<Integer> hutLimit;
     private final Setting<Integer> villageMembers;
     private final Setting<Integer> villageHuts;
+    private final Setting<Boolean> towns;
     private final Setting<Integer> apart;
     private final Setting<Integer> spawnGap;
     private final Setting<Integer> radius;
@@ -90,6 +91,13 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 DEFAULT.villageHuts(),
                 Text.key("helixcore.tribe.settings.village_huts", "Huts per village"),
                 Text.key("helixcore.tribe.settings.village_huts.about", "A lower number removes no hut."));
+        towns = register(
+                settings,
+                "tribes-towns",
+                SettingType.bool(),
+                true,
+                Text.key("helixcore.tribe.settings.towns", "Villages become towns"),
+                Text.key("helixcore.tribe.settings.towns.about", "Off makes no new towns; a town stays one."));
         apart = register(
                 settings,
                 "tribes-camp-distance",
@@ -156,6 +164,10 @@ public final class TribeSettings implements Supplier<TribeRules> {
 
     public int campsPerGroup() {
         return groupCamps.get();
+    }
+
+    public boolean towns() {
+        return towns.get();
     }
 
     public boolean warriorsFight() {

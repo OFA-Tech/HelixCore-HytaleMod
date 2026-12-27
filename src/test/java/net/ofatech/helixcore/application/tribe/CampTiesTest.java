@@ -478,6 +478,7 @@ class CampTiesTest {
                 .contains("guarded(\"campties\",ties::sweep)")
                 .contains("summons.campMembers(group->campFiles.tiedMembers(group,kinds::has))")
                 .contains("driver.groupRoom(group->summons.room(group,1))")
+                .contains("driver.towns(camp->rules.towns()&&mods.mayBecomeTown(camp))")
                 .contains("\"hx-tribe-befriend\"", "\"hx-tribe-part\"", "\"hx-tribe-untie\"");
     }
 
