@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -209,8 +209,7 @@ public final class AgingService implements AgingApi {
         if (!Double.isFinite(gain)) {
             return Result.failure(badGain());
         }
-        // The cap is how far it may go, so it sits on the same side of zero as the gain.
-        if (!Double.isFinite(cap) || (gain < 0 ? cap > 0 : cap < 0)) {
+        if (!capFits(gain, cap)) {
             return Result.failure(badCap());
         }
         var next = new TreeMap<>(overrides);
@@ -251,7 +250,7 @@ public final class AgingService implements AgingApi {
      * @return what a player's ages are now, in id order: each one's name with its days and its stage
      */
     public Map<String, String> current(PlayerId player) {
-        Map<String, String> found = new HashMap<>();
+        Map<String, String> found = new LinkedHashMap<>();
         Aging.State state = store.load(player);
         long today = facts.day(player);
         for (Aging aging : agings.values()) {
@@ -354,6 +353,11 @@ public final class AgingService implements AgingApi {
     public void forget(PlayerId player) {
         seconds.remove(player);
         given.keySet().removeIf(key -> key.startsWith(player.value() + "|"));
+    }
+
+    // The cap is how far the growth may go, so it sits on the same side of zero as the gain.
+    private static boolean capFits(double gain, double cap) {
+        return Double.isFinite(cap) && (gain < 0 ? cap <= 0 : cap >= 0);
     }
 
     private static boolean validId(String id) {
@@ -488,5 +492,12 @@ public final class AgingService implements AgingApi {
     }
 
     /** What one trait gains per whole year and the most it ever adds. */
-    private record TraitGain(double gain, double cap) {}
+    private record TraitGain(Double gain, Double cap) {
+
+        TraitGain {
+            if (gain == null || cap == null || !Double.isFinite(gain) || !capFits(gain, cap)) {
+                throw new IllegalArgumentException("A gain of " + gain + " cannot have a cap of " + cap);
+            }
+        }
+    }
 }

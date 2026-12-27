@@ -324,4 +324,62 @@ class AgingAdminTest {
         assertThat(folder.resolve("age-overrides.json.broken")).exists();
         assertThat(warnings).hasSize(1);
     }
+
+    @Test
+    void agesAreListedInIdOrder() {
+        List<String> names = List.of("Zeta", "Yew", "Xan", "Wisp", "Vale");
+        AgingService listed = new AgingService(
+                TestTables.fresh(),
+                new StateStore<>() {
+                    @Override
+                    public State load(PlayerId player) {
+                        State state = State.EMPTY;
+                        for (int i = 0; i < names.size(); i++) {
+                            state = state.began("age" + i, 0);
+                        }
+                        return state;
+                    }
+
+                    @Override
+                    public void save(PlayerId player, State state) {}
+                },
+                answering(PowersApi.class, (method, args) -> method.equals("trait") ? 1.0 : null),
+                answering(PlayerFacts.class, (method, args) -> 3L),
+                proxy(PlayerItems.class),
+                (player, actions) -> {},
+                (player, signal) -> {},
+                (player, title, body) -> {},
+                null,
+                file,
+                null);
+        for (int i = names.size() - 1; i >= 0; i--) {
+            listed.register(
+                    "demo", 0, new Aging("age" + i, names.get(i), Optional.empty(), true, List.of(), List.of()));
+        }
+
+        assertThat(listed.current(new PlayerId(java.util.UUID.randomUUID())).keySet())
+                .containsExactlyElementsOf(names);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {
+                "{\"gain\":1,\"cap\":-5}",
+                "{\"gain\":-1,\"cap\":5}",
+                "{\"gain\":1}",
+                "{\"cap\":5}",
+                "{\"gain\":\"NaN\",\"cap\":5}",
+                "{\"gain\":1,\"cap\":\"Infinity\"}"
+            })
+    void aGainOrCapThatCouldNotBeSetIsNotLoaded(String bad) throws java.io.IOException {
+        java.nio.file.Files.writeString(
+                file, "[{\"id\":\"vampire\",\"traits\":{\"strength\":" + bad + "}},{\"id\":\"elf\",\"yearDays\":730}]");
+        AgingService restarted = newService(new TestSaves(), file);
+        restarted.register("demo", 0, vampireWithYears());
+
+        assertThat(restarted.yearGain("vampire", "strength").value()).hasValue(new AgingApi.YearGain(1, 10));
+        assertThat(restarted.yearDays("elf").value()).hasValue(Duration.ofDays(730));
+        assertThat(folder.resolve("age-overrides.json.broken")).exists();
+        assertThat(warnings).hasSize(1);
+    }
 }
