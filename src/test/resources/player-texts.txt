@@ -31,6 +31,7 @@ application/kind/KindsService.java 9
 application/need/AfflictionService.java 2
 application/need/AgingService.java 6
 application/need/NeedService.java 7
+application/offer/OfferService.java 3
 application/power/EnergyService.java 1
 application/power/FormService.java 2
 application/power/FrozenStays.java 1
