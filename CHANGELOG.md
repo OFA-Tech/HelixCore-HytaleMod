@@ -179,6 +179,7 @@
   unloaded world and gives a warning. A bad entry in `areas.json` no longer hides the other areas or gets silently
   overwritten. The areas API refuses null or blank world names with `Areas.BadWorld`.
 
+- Forms is a new page in ControlCore's Mod Hub: the forms your abilities can put you in, what each gives and whether it is ready.
 - Traits, Quests, Bonds and Info card are also pages in ControlCore's Mod Hub. They only show for now; their buttons
   are still on `/hx-hub`.
 

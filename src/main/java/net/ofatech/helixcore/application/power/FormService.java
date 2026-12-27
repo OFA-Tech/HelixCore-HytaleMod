@@ -116,6 +116,22 @@ public final class FormService implements FormsApi {
                 .toList();
     }
 
+    /**
+     * @return how long until this player may enter the form again; empty if now
+     */
+    public synchronized Optional<Duration> cooling(PlayerId player, String formId) {
+        Instant readyAt = ready.getOrDefault(player, Map.of()).get(formId);
+        // The cooldown of a kept form is also saved, so leaving the server does not skip it.
+        Long savedAt = store.load(player).ready().get(formId);
+        if (savedAt != null && (readyAt == null || readyAt.toEpochMilli() < savedAt)) {
+            readyAt = Instant.ofEpochMilli(savedAt);
+        }
+        Instant now = clock.instant();
+        return readyAt != null && now.isBefore(readyAt)
+                ? Optional.of(Duration.between(now, readyAt))
+                : Optional.empty();
+    }
+
     @Override
     public Result<Form> enter(PlayerId player, String formId) {
         Result<Form> entered = entering(player, formId);
@@ -137,14 +153,9 @@ public final class FormService implements FormsApi {
                                     .with("name", formId)));
                 }
                 Instant now = clock.instant();
-                Instant readyAt = ready.getOrDefault(player, Map.of()).get(form.id());
-                // The cooldown of a kept form is also saved, so leaving the server does not skip it.
-                Long savedAt = store.load(player).ready().get(form.id());
-                if (savedAt != null && (readyAt == null || readyAt.toEpochMilli() < savedAt)) {
-                    readyAt = Instant.ofEpochMilli(savedAt);
-                }
-                if (readyAt != null && now.isBefore(readyAt)) {
-                    long seconds = Math.max(1, Duration.between(now, readyAt).toSeconds());
+                Optional<Duration> cooling = cooling(player, form.id());
+                if (cooling.isPresent()) {
+                    long seconds = Math.max(1, cooling.get().toSeconds());
                     return Result.failure(Error.conflict(
                             "Form.OnCooldown",
                             Text.key("helixcore.refusal.form_on_cooldown", "{name} is ready in {seconds} s.")

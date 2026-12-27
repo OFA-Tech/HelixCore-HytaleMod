@@ -278,8 +278,8 @@ HelixCore puts a player's chosen quest or contract into ControlCore's `hub().tra
 
 ## Hub pages
 
-HelixCore adds four pages to ControlCore's Mod Hub, open to every player: `helixcore:traits`, `helixcore:quests`,
-`helixcore:bonds` and `helixcore:info`. An addon changes them through ControlCore's `hub().extensions()`.
+HelixCore adds five pages to ControlCore's Mod Hub, open to every player: `helixcore:traits`, `helixcore:quests`,
+`helixcore:bonds`, `helixcore:forms` and `helixcore:info`. An addon changes them through ControlCore's `hub().extensions()`.
 
 The pages have no buttons yet (Start, Claim, Track, End and Look stay on `/hx-hub`).
 

@@ -65,22 +65,25 @@ class HubPagesTest {
     }
 
     @Test
-    void exactlyFourPagesAreMadeWithTheirIdsAndTranslatedNames() {
+    void thePagesAreMadeWithTheirIdsAndTranslatedNames() {
         List<HubPage> pages = HubPages.all(
                 player -> tab("info", "Info card"),
                 tab("traits", "Traits"),
                 tab("quests", "Quests"),
-                tab("bonds", "Bonds"));
+                tab("bonds", "Bonds"),
+                tab("forms", "Forms"));
 
         assertThat(pages)
                 .extracting(HubPage::id)
-                .containsExactly("helixcore:traits", "helixcore:quests", "helixcore:bonds", "helixcore:info");
+                .containsExactly(
+                        "helixcore:traits", "helixcore:quests", "helixcore:bonds", "helixcore:forms", "helixcore:info");
         assertThat(pages)
                 .extracting(page -> page.name().key().orElse(""))
                 .containsExactly(
                         "helixcore.hub.tab_traits",
                         "helixcore.hub.tab_quests",
                         "helixcore.hub.tab_bonds",
+                        "helixcore.hub.tab_forms",
                         "helixcore.hub.tab_info");
         assertThat(pages).allMatch(page -> page.visibleTo().test(ANA));
     }
@@ -102,7 +105,12 @@ class HubPagesTest {
                 player -> HubTabs.info(() -> List.of("Bo"), who -> Optional.empty(), (who, name) -> ""),
                 HubTabs.traits(powers),
                 HubTabs.quests(progress),
-                HubTabs.bonds(bonds, id -> "Bo"));
+                HubTabs.bonds(bonds, id -> "Bo"),
+                HubTabs.forms(
+                        new net.ofatech.helixcore.application.power.FormService(
+                                TestTables.fresh(), powers, (player, signal) -> {}, Clock.systemUTC()),
+                        null,
+                        Clock.systemUTC()));
         Refusals.words((player, text) -> (player.equals(BO) ? "pt " : "") + text.fallbackText());
         try {
             for (HubPage page : pages) {

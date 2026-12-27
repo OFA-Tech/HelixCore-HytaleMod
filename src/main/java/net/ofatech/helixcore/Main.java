@@ -3664,7 +3664,8 @@ public final class Main extends JavaPlugin {
                         infoTabs::of,
                         HubTabs.traits(powers),
                         HubTabs.quests(progress, tracker),
-                        HubTabs.bonds(bonds, Main::nameOf))
+                        HubTabs.bonds(bonds, Main::nameOf),
+                        HubTabs.forms(forms, abilities, clock))
                 .forEach(page -> hubPages.add(controlCore.hub().pages().register("helixcore", 0, page)));
         HytaleHub hub = new HytaleHub(
                 player -> {

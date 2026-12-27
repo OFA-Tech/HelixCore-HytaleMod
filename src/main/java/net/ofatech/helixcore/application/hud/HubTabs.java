@@ -484,6 +484,116 @@ public final class HubTabs {
                 (player, action) -> "");
     }
 
+    /** The forms a player has learned. No buttons: changing form waits for the late answer of HX-839 step 3. */
+    public static Tab forms(
+            net.ofatech.helixcore.application.power.FormService forms,
+            net.ofatech.helixcore.application.ability.AbilityService abilities,
+            java.time.Clock clock) {
+        return new Simple(
+                "forms",
+                Text.key("helixcore.hub.tab_forms", "Forms"),
+                player -> {
+                    Optional<String> worn = forms.current(player).map(form -> form.id());
+                    List<Card> cards = new ArrayList<>();
+                    for (var learned : forms.learned(player)) {
+                        var form = learned.form();
+                        boolean now = worn.filter(form.id()::equals).isPresent();
+                        List<String> lines = new ArrayList<>();
+                        if (!form.gives().isEmpty()) {
+                            lines.add(say(
+                                    player,
+                                    Text.key("helixcore.hub.form_gives", "Gives: {what}.")
+                                            .with(
+                                                    "what",
+                                                    form.gives().stream()
+                                                            .map(HubTabs::gift)
+                                                            .collect(java.util.stream.Collectors.joining(", ")))));
+                        }
+                        lines.add(say(
+                                player,
+                                form.lasts()
+                                        .map(time -> Text.key("helixcore.hub.form_lasts", "Lasts {seconds} s.")
+                                                .with("seconds", time.toSeconds()))
+                                        .orElseGet(() -> Text.key(
+                                                "helixcore.hub.form_until_left", "Lasts until you leave it."))));
+                        form.upkeep()
+                                .ifPresent(cost -> lines.add(say(
+                                        player,
+                                        Text.key("helixcore.hub.form_upkeep", "Costs {amount} {energy} every second.")
+                                                .with(
+                                                        "amount",
+                                                        plain(cost.amount()),
+                                                        "energy",
+                                                        label(cost.resource())))));
+                        lines.add(formState(player, forms, abilities, clock, learned));
+                        cards.add(Card.show(
+                                Suit.VIOLET,
+                                form.name(),
+                                "",
+                                String.join(" ", lines),
+                                now ? Mark.LIVE : Mark.PLAIN,
+                                now ? say(player, Text.key("helixcore.hub.form_now", "Your form now")) : ""));
+                    }
+                    return new Page(
+                            say(player, Text.key("helixcore.hub.tab_forms", "Forms")),
+                            cards.isEmpty()
+                                    ? say(player, Text.key("helixcore.hub.no_forms", "You have learned no forms."))
+                                    : "",
+                            "",
+                            "",
+                            List.of(),
+                            cards);
+                },
+                (player, action) -> "");
+    }
+
+    // Why its ability would not work now, or how long the ability and the form still cool down.
+    private static String formState(
+            PlayerId player,
+            net.ofatech.helixcore.application.power.FormService forms,
+            net.ofatech.helixcore.application.ability.AbilityService abilities,
+            java.time.Clock clock,
+            net.ofatech.helixcore.api.FormsApi.Learned learned) {
+        Optional<String> locked = abilities.locked(player, learned.abilityId());
+        if (locked.isPresent()) {
+            return locked.get();
+        }
+        java.time.Instant now = clock.instant();
+        java.time.Instant free =
+                abilities.of(player).instance(learned.abilityId()).cooldownUntil();
+        long ability = free.isAfter(now) ? java.time.Duration.between(now, free).toMillis() : 0;
+        long form = forms.cooling(player, learned.form().id())
+                .map(java.time.Duration::toMillis)
+                .orElse(0L);
+        long seconds = (Math.max(ability, form) + 999) / 1000;
+        return say(
+                player,
+                seconds > 0
+                        ? Text.key("helixcore.hub.form_ready_in", "Ready in {seconds} s.")
+                                .with("seconds", seconds)
+                        : Text.key("helixcore.hub.form_ready", "Ready"));
+    }
+
+    private static String plain(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    private static String gift(net.ofatech.helixcore.domain.model.power.Contribution given) {
+        return switch (given) {
+            case net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant grant -> label(grant.abilityId());
+            case net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus bonus ->
+                label(bonus.traitId()) + (bonus.value() < 0 ? " " : " +") + plain(bonus.value());
+            case net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag tag -> label(tag.tag());
+            case net.ofatech.helixcore.domain.model.power.Contribution.EnergyAccess access -> label(access.resource());
+            case net.ofatech.helixcore.domain.model.power.Contribution.EnergyDenied denied ->
+                "-" + label(denied.resource());
+            case net.ofatech.helixcore.domain.model.power.Contribution.Look look ->
+                label(look.feature()) + ": " + label(look.value());
+            case net.ofatech.helixcore.domain.model.power.Contribution.Trail trail -> label(trail.effectId());
+            case net.ofatech.helixcore.domain.model.power.Contribution.Custom custom -> label(custom.kind());
+        };
+    }
+
     /** Whether a character entering a world is asked for a race: no DNA yet, and there is one to pick. */
     public static boolean asksForRace(GeneticsApi genetics, List<Race> races, PlayerId player) {
         return genetics.of(player).genome().pairs().isEmpty() && !races.isEmpty();
