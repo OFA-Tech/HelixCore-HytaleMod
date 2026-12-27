@@ -1346,7 +1346,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         GroupService asked;
         synchronized (this) {
             if (unread.contains(body)) {
-                unrideable("its record cannot be read");
+                unrideable("record");
                 return false;
             }
             found = records.get(bodyRecords.get(body));
@@ -1361,16 +1361,16 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
         Optional<Group> known = asked == null ? Optional.empty() : asked.find(group);
         if (known.isEmpty() && (asked == null || !asked.gone(group))) {
-            unrideable("its group cannot be read");
+            unrideable("group");
         }
         return known.map(one -> one.ranks().containsKey(rider.value())).orElse(false);
     }
 
     private final Set<String> saidUnrideable = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    private void unrideable(String why) {
-        if (saidUnrideable.add(why)) {
-            log.accept("Not letting anyone ride a creature, as " + why);
+    private void unrideable(String what) {
+        if (saidUnrideable.add(what)) {
+            log.accept("Not letting anyone ride a creature whose " + what + " cannot be read");
         }
     }
 
