@@ -13,6 +13,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.application.creature.CreatureGearPowers;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.ItemMove.Way;
@@ -43,10 +44,12 @@ public final class GearMoves {
     private final GroupService groups;
     private final Executor executor;
     private final BiConsumer<String, Throwable> errors;
-    /** Whether an item may be kept as gear; an item that gives nothing when carried is refused. */
+    /** Whether an item may be kept as gear; an item that gives nothing to a creature body is refused. */
     private final Predicate<Stored> itemMayBeKept;
     /** Whether a creature's record is being changed by another hand-over right now; no lock is held by the caller. */
     private final Predicate<UUID> recordIsBeingChanged;
+    /** Puts the creature's gear powers on its body while it is out; null in tests that do not cover it. */
+    private final CreatureGearPowers gearPowers;
 
     public GearMoves(
             ContractService contracts,
@@ -57,7 +60,8 @@ public final class GearMoves {
             Executor executor,
             BiConsumer<String, Throwable> errors,
             Predicate<Stored> itemMayBeKept,
-            Predicate<UUID> recordIsBeingChanged) {
+            Predicate<UUID> recordIsBeingChanged,
+            CreatureGearPowers gearPowers) {
         this.contracts = contracts;
         this.transfers = transfers;
         this.mover = mover;
@@ -67,6 +71,7 @@ public final class GearMoves {
         this.errors = errors;
         this.itemMayBeKept = itemMayBeKept;
         this.recordIsBeingChanged = recordIsBeingChanged;
+        this.gearPowers = gearPowers;
         individuals.keepWhile(
                 creature -> contracts.saved().moves().stream().anyMatch(move -> creature.equals(move.creature())));
         transfers.keeps(new ItemTransfers.Creatures() {
@@ -79,6 +84,10 @@ public final class GearMoves {
             public void closed(ItemMove move) {
                 UUID creature = move.creature();
                 individuals.forgetGearMove(creature, move.number());
+                // The record now holds the moved item: put the creature's gear powers on its body at once.
+                if (gearPowers != null && creature != null) {
+                    gearPowers.gearChanged(creature);
+                }
                 if (individuals.ended(creature)
                         && individuals
                                 .find(creature)
@@ -314,6 +323,10 @@ public final class GearMoves {
                 return CompletableFuture.completedFuture(Result.failure(may.error()));
             }
         }
+        // The item gives nothing from here on, before the bag is touched.
+        if (begun.isSuccess() && gearPowers != null) {
+            gearPowers.gearChanged(creature);
+        }
         return run(player, begun, move -> mover.give(player, item, move.number()));
     }
 
@@ -385,7 +398,7 @@ public final class GearMoves {
     private static Error givesNothing() {
         return Error.validation(
                 "Gear.GivesNothing",
-                Text.key("helixcore.refusal.gear_gives_nothing", "That item gives nothing when carried."));
+                Text.key("helixcore.refusal.gear_gives_nothing", "That item gives a creature nothing it can use."));
     }
 
     private static Error wrongItem() {

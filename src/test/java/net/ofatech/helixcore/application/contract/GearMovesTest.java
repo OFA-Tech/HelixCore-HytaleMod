@@ -22,13 +22,17 @@ import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.creature.CreatureGearPowers;
 import net.ofatech.helixcore.application.group.GroupService;
+import net.ofatech.helixcore.application.item.EquipmentService;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Waiting;
 import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
+import net.ofatech.helixcore.domain.model.item.ItemPower;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.ports.ItemMover;
 import net.ofatech.helixcore.infrastructure.persistence.JsonGroupStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonIndividualStore;
@@ -114,7 +118,8 @@ class GearMovesTest {
                 Runnable::run,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()),
-                id -> false);
+                id -> false,
+                gearPowers());
         groups.openGearMove(group -> contracts.moves().stream()
                 .filter(move -> move.creature() != null)
                 .anyMatch(move -> individuals
@@ -122,6 +127,67 @@ class GearMovesTest {
                         .map(Individual::group)
                         .filter(group::equals)
                         .isPresent()));
+    }
+
+    private static final UUID BODY = new UUID(9, 9);
+    private List<Contribution> onBody = List.of();
+    private CreatureGearPowers bodyPowers;
+
+    private CreatureGearPowers gearPowers() {
+        EquipmentService items = new EquipmentService(TestTables.fresh(), null, null, null);
+        items.register(new ItemPower(
+                GOLD.itemId(), ItemPower.Where.HELD, List.of(new Contribution.TraitBonus("helixcore:guard", 1))));
+        PowersApi powers = (PowersApi) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {PowersApi.class}, (proxy, method, args) -> {
+                    if ("set".equals(method.getName())) {
+                        @SuppressWarnings("unchecked")
+                        List<Contribution> gives = (List<Contribution>) args[2];
+                        onBody = gives;
+                    }
+                    return null;
+                });
+        ContractService current = contracts;
+        JsonIndividualStore records = individuals;
+        bodyPowers = new CreatureGearPowers(
+                items,
+                powers,
+                (message, cause) -> problems.add(message),
+                id -> current.givingGear(
+                        id, records.find(id).map(Individual::gear).orElse(List.of())),
+                () -> true);
+        return bodyPowers;
+    }
+
+    @Test
+    void aGivenItemGivesItsPowerOnceTheMoveIsDone() {
+        UUID rex = pet();
+        bodyPowers.bodyAppeared(BODY, rex);
+        world.carries(1);
+        recordWritesFail = true;
+        gear.give(ANA, rex, GOLD).join();
+        assertThat(onBody).isEmpty();
+        assertThat(contracts.saved().moves()).hasSize(1);
+        restartServices(false); // the server comes back and the move is finished
+        bodyPowers.bodyAppeared(BODY, rex);
+        rejoin();
+        assertThat(contracts.saved().moves()).isEmpty();
+        assertThat(onBody).hasSize(1);
+    }
+
+    @Test
+    void anItemBeingTakenBackGivesNothingWhileItsMoveIsOpen() {
+        UUID rex = pet(GOLD);
+        bodyPowers.bodyAppeared(BODY, rex);
+        assertThat(onBody).hasSize(1);
+        world.carries(0);
+        recordWritesFail = true;
+        gear.take(ANA, rex, GOLD).join();
+        assertThat(contracts.saved().moves()).hasSize(1);
+        assertThat(bag()).isEqualTo(1);
+        assertThat(gearOf(rex)).containsExactly(GOLD);
+        assertThat(onBody).isEmpty();
+        bodyPowers.bodyAppeared(BODY, rex); // reload, or the first load after a restart
+        assertThat(onBody).isEmpty();
     }
 
     private void moving() {
@@ -404,7 +470,8 @@ class GearMovesTest {
                 threads,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()),
-                id -> false);
+                id -> false,
+                null);
 
         CompletableFuture<Result<Boolean>> first = two.give(ANA, rex, GEM);
         CompletableFuture<Result<Boolean>> second = two.give(BO, rex, GEM);
@@ -556,7 +623,8 @@ class GearMovesTest {
                 Runnable::run,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()),
-                id -> false);
+                id -> false,
+                null);
         rejoin();
         assertThat(gearOf(rex)).isEmpty();
         assertThat(bag()).isEqualTo(1);
@@ -642,7 +710,8 @@ class GearMovesTest {
                 Runnable::run,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()),
-                id -> false);
+                id -> false,
+                null);
 
         assertThat(gear.give(ANA, rex, GOLD).join().isSuccess()).isFalse();
         assertThat(gearOf(rex)).isEmpty(); // damaged record never written
@@ -1139,7 +1208,8 @@ class GearMovesTest {
                 Runnable::run,
                 (message, cause) -> {},
                 item -> true,
-                id -> false);
+                id -> false,
+                null);
 
         assertThat(again.give(ANA, pet(), GOLD).join().error().code()).isEqualTo("Gear.Moving");
         assertThat(contracts.saved().moves()).hasSize(1);
@@ -1308,7 +1378,8 @@ class GearMovesTest {
                 Runnable::run,
                 (message, cause) -> problems.add(message),
                 item -> KEEPABLE.contains(item.itemId()),
-                id -> false);
+                id -> false,
+                null);
         ItemMove move = contracts
                 .saved()
                 .move(contracts.saved().moves().get(0).number())

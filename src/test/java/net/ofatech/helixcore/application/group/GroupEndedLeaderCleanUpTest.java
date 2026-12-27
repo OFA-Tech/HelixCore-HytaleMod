@@ -12,6 +12,8 @@ import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.contract.MemoryContractStore;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.individual.Individual;
@@ -154,6 +156,19 @@ class GroupEndedLeaderCleanUpTest {
         String group = createAndEnd(ANA, "Pack");
         groups.contractsReadable(() -> false);
         store(groups);
+        groups.cleanUpEndedLeaders();
+        assertThat(groups.savedLastLeader(group)).contains(ANA.value());
+    }
+
+    @Test
+    void aProtectedContractsFileRemovesNothing() {
+        String group = createAndEnd(ANA, "Pack");
+        MemoryContractStore file = new MemoryContractStore();
+        file.unread = true; // protected, or written by a newer version
+        ContractService contracts = new ContractService(
+                TestTables.fresh(), file, groups, java.time.Clock.systemUTC(), (one, other) -> false);
+        store(groups);
+        groups.contractsReadable(contracts::readInFull);
         groups.cleanUpEndedLeaders();
         assertThat(groups.savedLastLeader(group)).contains(ANA.value());
     }

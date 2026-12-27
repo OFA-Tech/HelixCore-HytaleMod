@@ -74,13 +74,16 @@ public final class HytaleAdopted implements WildCreatures {
     private final SummonService summons;
     private final Predicate<String> encounterLineage;
     private final BiConsumer<String, Throwable> errors;
+    private final HytaleActors actors;
 
     public HytaleAdopted(
             HytaleSummons summonWorld,
             HytaleCreatureMemory memory,
             SummonService summons,
             Predicate<String> encounterLineage,
-            BiConsumer<String, Throwable> errors) {
+            BiConsumer<String, Throwable> errors,
+            HytaleActors actors) {
+        this.actors = actors;
         type = summonWorld.mark();
         this.memory = memory;
         this.summons = summons;
@@ -181,6 +184,7 @@ public final class HytaleAdopted implements WildCreatures {
     public void claim(UUID body, UUID record) {
         later(body, "mark an adopted creature", (ref, store) -> {
             store.putComponent(ref, type, mark(body, record));
+            actors.follow(body, ref, record);
             memory.clear(ref, store);
             settle(ref, store);
             summons.find(record)
@@ -342,6 +346,7 @@ public final class HytaleAdopted implements WildCreatures {
             HytaleSummons.Mark mark = new HytaleSummons.Mark(body, record, true);
             mark.member = true;
             store.putComponent(ref, type, mark);
+            actors.follow(body, ref, record);
             memory.clear(ref, store);
             settle(ref, store);
         });

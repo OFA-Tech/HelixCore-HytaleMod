@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application.contract;
 
+import java.util.function.Consumer;
 import net.ofatech.controlcore.api.Setting;
 import net.ofatech.controlcore.api.SettingsApi;
 import net.ofatech.controlcore.domain.model.settings.SettingDefinition;
@@ -74,5 +75,10 @@ public final class ContractSettings implements ContractRules {
     @Override
     public boolean gear() {
         return gear.get();
+    }
+
+    /** Told with the new value whenever the creature-gear setting changes. */
+    public void onGearChanged(Consumer<Boolean> onGearChanged) {
+        gear.onChange(change -> onGearChanged.accept(Boolean.parseBoolean(change.newValue())));
     }
 }

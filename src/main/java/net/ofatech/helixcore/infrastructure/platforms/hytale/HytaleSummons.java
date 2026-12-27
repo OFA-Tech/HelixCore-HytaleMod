@@ -78,7 +78,6 @@ public final class HytaleSummons implements Summoner {
     private volatile Stances stances = new Stances();
     private final BiConsumer<String, Throwable> errors;
     private final Strikes steering;
-
     /**
      * @param bodies which body of each summon is the live one
      * @param errors receives what went wrong while spawning or steering a summon

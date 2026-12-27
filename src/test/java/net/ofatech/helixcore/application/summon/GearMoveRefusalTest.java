@@ -120,7 +120,8 @@ class GearMoveRefusalTest {
                 Runnable::run,
                 (message, cause) -> {},
                 item -> KEEPABLE.contains(item.itemId()),
-                summons::recordIsBeingChanged);
+                summons::recordIsBeingChanged,
+                null);
         groups.openGearMove(groupId -> contracts.moves().stream()
                 .filter(move -> move.creature() != null)
                 .map(ItemMove::creature)
@@ -305,7 +306,8 @@ class GearMoveRefusalTest {
                 Runnable::run,
                 (message, cause) -> {},
                 item -> KEEPABLE.contains(item.itemId()),
-                summons::recordIsBeingChanged);
+                summons::recordIsBeingChanged,
+                null);
         groups.openGearMove(groupId -> contracts.moves().stream()
                 .filter(move -> move.creature() != null)
                 .map(ItemMove::creature)
@@ -437,7 +439,8 @@ class GearMoveRefusalTest {
                 Runnable::run,
                 (m, c) -> {},
                 item -> KEEPABLE.contains(item.itemId()),
-                id -> false);
+                id -> false,
+                null);
         SummonService sealedSummons =
                 new SummonService(TestTables.fresh(), new FakeSummoner(), new FakeStateStore<>(), (p, s) -> {}, clock);
         sealedSummons.records(individuals, () -> 100, () -> 1000, Runnable::run, (m, c) -> {});

@@ -5,6 +5,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -77,6 +78,7 @@ import net.ofatech.helixcore.application.contract.CreatureDeeds;
 import net.ofatech.helixcore.application.contract.GearMoves;
 import net.ofatech.helixcore.application.contract.ItemTransfers;
 import net.ofatech.helixcore.application.creature.AreaService;
+import net.ofatech.helixcore.application.creature.CreatureGearPowers;
 import net.ofatech.helixcore.application.creature.CreatureMemoryService;
 import net.ofatech.helixcore.application.creature.CreatureService;
 import net.ofatech.helixcore.application.creature.EncounterCommands;
@@ -2492,7 +2494,8 @@ public final class Main extends JavaPlugin {
         groups.joinBar(contracts::joinBarred);
         contracts.announce(news, errors);
         contracts.countsOn(Thread::startVirtualThread);
-        contracts.rules(new ContractSettings(controlCore.settings()));
+        ContractSettings contractSettings = new ContractSettings(controlCore.settings());
+        contracts.rules(contractSettings);
         contractsLater.set(contracts);
         summons.contracts(contracts);
         groups.openGearMove(groupId -> contracts.moves().stream()
@@ -2635,6 +2638,16 @@ public final class Main extends JavaPlugin {
                 Thread::startVirtualThread,
                 errors);
         contracts.movesWith(transfers);
+        CreatureGearPowers gearPowers = new CreatureGearPowers(
+                equipment,
+                powers,
+                errors,
+                id -> contracts.givingGear(
+                        id, creatureRecords.find(id).map(Individual::gear).orElse(List.of())),
+                contractSettings::gear);
+        summons.gearPowers(gearPowers);
+        actors.onRecordBody(gearPowers::bodyAppeared, gearPowers::bodyLeft);
+        contractSettings.onGearChanged(on -> gearPowers.gearOn(on));
         new GearMoves(
                 contracts,
                 transfers,
@@ -2643,8 +2656,9 @@ public final class Main extends JavaPlugin {
                 groups,
                 Thread::startVirtualThread,
                 errors,
-                item -> equipment.givesSomethingWhenCarried(item.itemId()),
-                summons::recordIsBeingChanged);
+                item -> equipment.givesSomethingToACreature(item.itemId()),
+                summons::recordIsBeingChanged,
+                gearPowers);
         ContractAdmin contractAdmin = new ContractAdmin(
                 contracts,
                 contractWords,
@@ -2822,7 +2836,8 @@ public final class Main extends JavaPlugin {
         rivals.writeOn(groupSaves, java.time.Duration.ofSeconds(5), news);
         rivalsAtStop = rivals;
         rivals.follow(memories);
-        HytaleAdopted adopted = new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors);
+        HytaleAdopted adopted =
+                new HytaleAdopted(summonWorld, creatureMemory, summons, encounters::isRunning, errors, actors);
         summons.wild(
                 adopted,
                 body -> homes.isResident(body)

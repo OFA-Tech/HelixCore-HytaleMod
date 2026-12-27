@@ -47,6 +47,7 @@ import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.SavedContracts;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot;
 import net.ofatech.helixcore.domain.ports.ContractStore;
 
 /**
@@ -956,6 +957,18 @@ public final class ContractService implements ContractsApi {
 
     SavedContracts saved() {
         return saved;
+    }
+
+    /**
+     * What of a creature's recorded gear may give its body powers: an item being taken back gives nothing from the
+     * moment the move is begun, as it may already be in the bag while the record still lists it.
+     */
+    public List<AccessorySlot.Stored> givingGear(UUID creature, List<AccessorySlot.Stored> recorded) {
+        List<AccessorySlot.Stored> giving = new ArrayList<>(recorded);
+        saved.moves().stream()
+                .filter(move -> creature.equals(move.creature()) && move.way() == ItemMove.Way.OUT)
+                .forEach(move -> giving.remove(move.item()));
+        return giving;
     }
 
     /** Whether a gear move to or from this creature is open; read without this service's lock. */

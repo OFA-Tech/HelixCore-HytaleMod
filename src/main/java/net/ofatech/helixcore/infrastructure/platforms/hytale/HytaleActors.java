@@ -81,6 +81,21 @@ public final class HytaleActors implements ActorFacts, Nearby {
         void grow(UUID id, Ref<EntityStore> ref, CommandBuffer<EntityStore> commands);
     }
 
+    private volatile BiConsumer<UUID, UUID> bodyCame = (body, record) -> {};
+    private volatile Consumer<UUID> bodyWent = body -> {};
+
+    /** Told of each loaded body that has a saved record, and of each tracked body that goes. */
+    public void onRecordBody(BiConsumer<UUID, UUID> came, Consumer<UUID> went) {
+        this.bodyCame = came;
+        this.bodyWent = went;
+    }
+
+    /** A body got a saved record: it is tracked whatever its role, so what the record gives reaches it. */
+    void follow(UUID body, Ref<EntityStore> ref, UUID record) {
+        npcs.put(body, ref);
+        bodyCame.accept(body, record);
+    }
+
     public void onGrown(Grown grown) {
         this.grown = grown;
     }
@@ -426,11 +441,17 @@ public final class HytaleActors implements ActorFacts, Nearby {
             NPCComponent npc = commands.getComponent(ref, NPCComponent.getComponentType());
             UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
             String role = npc == null ? null : npc.getNPCTypeId();
-            if (id == null || role == null || !known.test(role)) {
+            if (id == null || role == null) {
+                return;
+            }
+            HytaleSummons.Mark mark = commands.getComponent(ref, summons.mark());
+            if (mark != null && mark.record != null) {
+                follow(id.getUuid(), ref, mark.record);
+            }
+            if (!known.test(role)) {
                 return;
             }
             npcs.put(id.getUuid(), ref);
-            HytaleSummons.Mark mark = commands.getComponent(ref, summons.mark());
             boolean wild = mark == null || mark.adopted && mark.record == null && !mark.member;
             String world = store.getExternalData().getWorld().getName();
             memory.update(
@@ -454,6 +475,7 @@ public final class HytaleActors implements ActorFacts, Nearby {
             if (id != null && npcs.remove(id.getUuid()) != null) {
                 fought.remove(id.getUuid());
                 left.accept(id.getUuid());
+                bodyWent.accept(id.getUuid());
             }
         }
     }

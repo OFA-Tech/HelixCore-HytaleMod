@@ -49,6 +49,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.contract.ContractService;
+import net.ofatech.helixcore.application.creature.CreatureGearPowers;
 import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.need.NeedService;
@@ -2099,6 +2100,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         if (!save(away)) {
             return notSaved();
         }
+        if (gearPowers != null) {
+            gearPowers.bodyLeft(found.body());
+        }
         wild.remove(found.body());
         return Result.success(away);
     }
@@ -2296,6 +2300,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 }
                 drop(id);
             }
+            if (found.body() != null && found.diedAt() == null && gearPowers != null) {
+                gearPowers.bodyLeft(found.body());
+            }
             if (found.isAdopted()) {
                 letGo(found);
             } else {
@@ -2314,7 +2321,15 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     private volatile GroupService groups;
     private volatile ContractService contracts;
+    /** Puts the creature's gear powers on its body while it is out; null until wired from Main. */
+    private volatile CreatureGearPowers gearPowers;
+
     private volatile Released released = (leader, by, creature) -> {};
+
+    /** Wired from Main after the creature gear powers exist. */
+    public void gearPowers(CreatureGearPowers next) {
+        this.gearPowers = next;
+    }
     // The records being changed now: a group's creature has several players who may act on it at once.
     private final Set<UUID> handled = new HashSet<>();
 

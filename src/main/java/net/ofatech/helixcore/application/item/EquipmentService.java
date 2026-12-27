@@ -97,6 +97,56 @@ public final class EquipmentService implements ItemsApi {
     }
 
     /**
+     * What this item gives a creature body while it is kept as gear: only the contributions of its power that work
+     * on a creature body. The item must be carried ({@code HELD} or {@code ANY}), and each contribution must be one
+     * that works on a creature body ({@link #worksOnCreatureBody}).
+     */
+    public List<Contribution> creatureGives(String itemId) {
+        return itemPowers.stream()
+                .filter(power -> power.itemId().equals(itemId)
+                        && (power.where() == ItemPower.Where.HELD || power.where() == ItemPower.Where.ANY))
+                .flatMap(power -> power.gives().stream())
+                .filter(this::worksOnCreatureBody)
+                .toList();
+    }
+
+    /**
+     * ONE place: which contribution kinds work on a creature body, not only on a player. It follows what the
+     * adapters actually apply to an NPC: HytaleTraitEffects applies max-health to the NPC's health stat, and
+     * HytaleTraitSystems.Taken and Dealt judge invulnerability, fall immunity, resistance, reflect, guard, strength
+     * and the bane/weakness prefixes on whoever holds the stats component - an NPC holds it too. Movement speed and
+     * flight are players only. max-mana and max-stamina are left out: nothing here shows a creature body has those
+     * stats. second-chance is left out: it heals, and gear must not heal or kill. Everything else (granted abilities,
+     * energy, looks, trails, custom kinds) does not reach a creature body through these adapters. That is an open
+     * question, not a decision made here.
+     */
+    public boolean worksOnCreatureBody(Contribution contribution) {
+        if (!(contribution instanceof Contribution.TraitBonus bonus)) {
+            return false;
+        }
+        String trait = bonus.traitId();
+        return "helixcore:max-health".equals(trait)
+                || "helixcore:invulnerable".equals(trait)
+                || "helixcore:fall-immunity".equals(trait)
+                || "helixcore:reflect".equals(trait)
+                || "helixcore:guard".equals(trait)
+                || "helixcore:pierce".equals(trait)
+                || "helixcore:strength".equals(trait)
+                || trait.startsWith("helixcore:resistance-")
+                || trait.startsWith("helixcore:bane-")
+                || trait.startsWith("helixcore:weakness-to-")
+                || trait.startsWith("helixcore:weakness-item-");
+    }
+
+    /**
+     * @return whether this item gives a creature body something while it is kept as gear, so it may be refused as
+     *     gear otherwise
+     */
+    public boolean givesSomethingToACreature(String itemId) {
+        return !creatureGives(itemId).isEmpty();
+    }
+
+    /**
      * Raises the player's level with the item in their hand by one, for its price.
      *
      * @return one line to tell the player
