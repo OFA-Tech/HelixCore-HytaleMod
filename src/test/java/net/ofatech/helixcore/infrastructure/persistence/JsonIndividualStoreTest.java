@@ -532,6 +532,30 @@ class JsonIndividualStoreTest {
     }
 
     @Test
+    void anOrdinarySaveKeepsTheGearMoveReceipt() throws IOException {
+        Individual one = wolf();
+        fixture(one, 7, "\"gearMoves\":[42]");
+        saves.restart();
+        var store = store();
+        Individual loaded = store.load().getFirst();
+
+        assertThat(store.save(loaded)).isTrue();
+        assertThat(data(one).get("gearMoves").toString()).isEqualTo("[42]");
+    }
+
+    @Test
+    void aSaveOfAnOlderCopyKeepsTheGearAGearMoveWrote() {
+        Individual one = wolf();
+        var store = store();
+        assertThat(store.save(one)).isTrue();
+        var item = new net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored("Gold", "{}");
+        assertThat(store.moveGear(one.id(), 1, item, true)).isTrue();
+        assertThat(store.save(one)).isTrue();
+
+        assertThat(store.find(one.id()).orElseThrow().gear()).containsExactly(item);
+    }
+
+    @Test
     void aRecordThatCannotBeReadIsNotDeletedByAStoreThatHasNotLoaded() throws IOException {
         Individual one = wolf();
         Files.writeString(file(one), "{\"saveVersion\":7,\"data\":{\"gear\":");

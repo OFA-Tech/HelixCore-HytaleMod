@@ -2,8 +2,11 @@ package net.ofatech.helixcore.domain.ports;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 
 /** One saved file per creature. */
 public interface IndividualStore {
@@ -12,6 +15,32 @@ public interface IndividualStore {
      * @return every readable creature record that has not ended
      */
     List<Individual> load();
+
+    /** The record with this id, whether it has ended or not; empty when it cannot be read. */
+    default Optional<Individual> find(UUID id) {
+        return load().stream().filter(one -> one.id().equals(id)).findFirst();
+    }
+
+    /** @return whether the record with this id has ended and its gear waits to be collected */
+    default boolean ended(UUID id) {
+        return false;
+    }
+
+    /**
+     * Puts an item into a record's gear or takes one out, once for each move number. {@link #save} never changes the
+     * gear of a record that is already saved.
+     *
+     * @return whether the record on disk has the move
+     */
+    default boolean moveGear(UUID id, long move, Stored item, boolean in) {
+        return false;
+    }
+
+    /** The move is closed, so its number need not be remembered. */
+    default void forgetGearMove(UUID id, long move) {}
+
+    /** {@link #delete} keeps a record with no gear yet while this says that some is on its way. */
+    default void keepWhile(Predicate<UUID> gearOnItsWay) {}
 
     /** @return false when the last {@link #load} could not see every record, so a missing one may still exist */
     default boolean whole() {

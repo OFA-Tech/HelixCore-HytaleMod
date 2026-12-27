@@ -5,7 +5,7 @@ import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 
 /**
- * One stack on its way between a player's bag and a contract. It is saved before anything moves and dropped once both
+ * One stack on its way between a player's bag and a contract or creature record. It is saved before anything moves and dropped once both
  * sides are on disk, so whatever a crash interrupts is still here afterwards.
  *
  * @param number higher than that of every earlier move; the same number is saved with the player's bag
@@ -24,7 +24,38 @@ public record ItemMove(
         String owner,
         Stored item,
         int count,
-        long at) {
+        long at,
+        UUID creature) {
+
+    public ItemMove(
+            long number,
+            Way way,
+            UUID player,
+            String contractId,
+            Contract.Side side,
+            Contract.Part part,
+            String owner,
+            Stored item,
+            int count,
+            long at) {
+        this(number, way, player, contractId, side, part, owner, item, count, at, null);
+    }
+
+    public static ItemMove gear(long number, Way way, UUID player, UUID creature, Stored item, long at) {
+        Guard.notNull(creature, "creature");
+        return new ItemMove(
+                number,
+                way,
+                player,
+                "",
+                Contract.Side.PAYER,
+                Contract.Part.PAYMENT,
+                ownerOf(creature),
+                item,
+                1,
+                at,
+                creature);
+    }
 
     public enum Way {
         /** Out of the bag, into a contract. */
@@ -52,6 +83,13 @@ public record ItemMove(
         Guard.notNull(part, "part");
         Guard.notBlank(owner, "owner");
         Guard.notNull(item, "item");
+        if (creature != null && (!contractId.isEmpty() || !owner.equals(ownerOf(creature)) || count != 1)) {
+            throw new IllegalArgumentException("Invalid creature gear move");
+        }
+    }
+
+    private static String ownerOf(UUID creature) {
+        return "creature" + ":" + creature;
     }
 
     Contract.Held stack() {

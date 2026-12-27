@@ -19,12 +19,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.helixcore.domain.model.individual.Individual;
+import net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored;
 import net.ofatech.helixcore.domain.ports.IndividualStore;
 
 /** One file per creature, {@code individuals/<id>.json}, so one damaged file cannot stop the others. */
@@ -48,6 +50,12 @@ public final class JsonIndividualStore implements IndividualStore {
     private final Map<UUID, Owner> broken = new HashMap<>();
     // Ended records, which stay on disk only for the gear still in them.
     private final Set<UUID> ended = new HashSet<>();
+    // The gear of each saved record and the numbers of its gear moves that are not closed yet.
+    private final Map<UUID, Kept> kept = new HashMap<>();
+    private Predicate<UUID> gearOnItsWay = id -> false;
+
+    private record Kept(List<Stored> gear, Set<Long> moves) {}
+
     // Read without the lock, which is held while a file is written.
     private volatile Map<UUID, Owner> damaged = Map.of();
 
@@ -79,6 +87,7 @@ public final class JsonIndividualStore implements IndividualStore {
     public synchronized List<Individual> load() {
         broken.clear();
         ended.clear();
+        kept.clear();
         whole = true;
         List<Individual> read = new ArrayList<>();
         if (!Files.isDirectory(folder)) {
@@ -166,15 +175,31 @@ public final class JsonIndividualStore implements IndividualStore {
                 if (!found.id().equals(id)) {
                     return null;
                 }
-                if (JsonParser.parseString(json).getAsJsonObject().has("ended")) {
+                JsonObject saved = JsonParser.parseString(json).getAsJsonObject();
+                if (saved.has("ended")) {
                     ended.add(id);
                 }
+                Set<Long> moves = new HashSet<>();
+                if (saved.has("gearMoves")) {
+                    saved.getAsJsonArray("gearMoves").forEach(number -> moves.add(number.getAsLong()));
+                }
+                kept.put(id, new Kept(found.gear(), moves));
                 return found;
             });
         } catch (RuntimeException e) {
             errors.accept("Could not read " + file(id) + "; it is left as it is", e);
             return Optional.empty();
         }
+    }
+
+    @Override
+    public synchronized Optional<Individual> find(UUID id) {
+        return read(id);
+    }
+
+    @Override
+    public synchronized boolean ended(UUID id) {
+        return ended.contains(id);
     }
 
     // Level and memory are written as on a body, by the same code.
@@ -196,7 +221,7 @@ public final class JsonIndividualStore implements IndividualStore {
         return found.living(read.lived());
     }
 
-    private static String text(Individual individual, boolean over) {
+    private static String text(Individual individual, boolean over, Set<Long> moves) {
         // Gson cannot write an Instant by itself.
         JsonObject next = GSON.toJsonTree(individual.living(null).died(null)).getAsJsonObject();
         if (individual.gear().isEmpty()) {
@@ -204,6 +229,9 @@ public final class JsonIndividualStore implements IndividualStore {
         }
         if (over) {
             next.addProperty("ended", true);
+        }
+        if (!moves.isEmpty()) {
+            next.add("gearMoves", GSON.toJsonTree(moves));
         }
         if (individual.diedAt() != null) {
             next.addProperty("diedAt", individual.diedAt().toString());
@@ -242,12 +270,65 @@ public final class JsonIndividualStore implements IndividualStore {
 
     @Override
     public synchronized boolean save(Individual individual) {
-        return !broken.containsKey(individual.id()) && !ended.contains(individual.id()) && write(individual, false);
+        UUID id = individual.id();
+        if (broken.containsKey(id) || ended.contains(id)) {
+            return false;
+        }
+        // The caller's copy may be older than the last gear move.
+        Kept known = kept.get(id);
+        return known == null
+                ? write(individual, false, Set.of())
+                : write(individual.withGear(known.gear()), false, known.moves());
     }
 
-    private boolean write(Individual individual, boolean over) {
+    @Override
+    public synchronized boolean moveGear(UUID id, long move, Stored item, boolean in) {
+        if (broken.containsKey(id)) {
+            return false;
+        }
+        Optional<Individual> found = read(id);
+        if (found.isEmpty()) {
+            return false;
+        }
+        Set<Long> moves = new HashSet<>(kept.get(id).moves());
+        if (!moves.add(move)) {
+            return true;
+        }
+        List<Stored> gear = new ArrayList<>(found.get().gear());
+        if (in) {
+            gear.add(item);
+        } else {
+            gear.remove(item);
+        }
+        // An ended record stays ended: its gear waits in the file until it is collected.
+        return write(found.get().withGear(gear), ended.contains(id), moves);
+    }
+
+    @Override
+    public synchronized void forgetGearMove(UUID id, long move) {
+        if (broken.containsKey(id)) {
+            return;
+        }
+        read(id).ifPresent(found -> {
+            Set<Long> moves = new HashSet<>(kept.get(id).moves());
+            if (moves.remove(move)) {
+                write(found, ended.contains(id), moves);
+            }
+        });
+    }
+
+    @Override
+    public synchronized void keepWhile(Predicate<UUID> gearOnItsWay) {
+        this.gearOnItsWay = gearOnItsWay;
+    }
+
+    private boolean write(Individual individual, boolean over, Set<Long> moves) {
         UUID id = individual.id();
-        return SavedJson.write(save(id), text(individual, over), "a creature", file(id), errors);
+        if (!SavedJson.write(save(id), text(individual, over, moves), "a creature", file(id), errors)) {
+            return false;
+        }
+        kept.put(id, new Kept(individual.gear(), Set.copyOf(moves)));
+        return true;
     }
 
     @Override
@@ -260,8 +341,8 @@ public final class JsonIndividualStore implements IndividualStore {
             if (saved.isEmpty()) {
                 return false;
             }
-            if (!saved.get().gear().isEmpty()) {
-                if (!write(saved.get(), true)) {
+            if (!saved.get().gear().isEmpty() || gearOnItsWay.test(id)) {
+                if (!write(saved.get(), true, kept.get(id).moves())) {
                     return false;
                 }
                 ended.add(id);
@@ -271,6 +352,8 @@ public final class JsonIndividualStore implements IndividualStore {
         try {
             Files.deleteIfExists(file(id));
             saves.remove(id);
+            kept.remove(id);
+            ended.remove(id);
             return true;
         } catch (IOException e) {
             errors.accept("Could not delete " + file(id), e);

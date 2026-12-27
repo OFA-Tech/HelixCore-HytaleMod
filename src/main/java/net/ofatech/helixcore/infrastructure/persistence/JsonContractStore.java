@@ -24,7 +24,7 @@ import net.ofatech.helixcore.domain.ports.ContractStore;
 /** Keeps the contracts in one JSON file in the mod's data folder. */
 public final class JsonContractStore implements ContractStore {
 
-    public static final SaveFormat FORMAT = SaveFormat.version(1);
+    public static final SaveFormat FORMAT = SaveFormat.version(2).upgrade(1, old -> old);
 
     private static final Gson GSON = new Gson();
 

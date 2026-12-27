@@ -119,7 +119,7 @@ public record SavedContracts(List<Contract> contracts, List<Listed> lists, List<
     /** The same with a move begun; a stack that is collected leaves its list. */
     public SavedContracts begun(ItemMove move) {
         List<Listed> left = new ArrayList<>(lists);
-        if (move.way() == ItemMove.Way.OUT) {
+        if (move.creature() == null && move.way() == ItemMove.Way.OUT) {
             left.stream()
                     .filter(one -> one.owner().equals(move.owner()))
                     .findFirst()
@@ -145,7 +145,7 @@ public record SavedContracts(List<Contract> contracts, List<Listed> lists, List<
         left.remove(move);
         SavedContracts next = new SavedContracts(contracts, lists, left, lastMove);
         boolean in = move.way() == ItemMove.Way.IN;
-        if (in != moved) {
+        if (move.creature() != null || in != moved) {
             // It is in the bag.
             return next;
         }

@@ -282,4 +282,11 @@ public record Individual(
                 id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, next, revivals, camp,
                 kind, gear);
     }
+
+    /** The same record with this gear kept by it. */
+    public Individual withGear(List<Stored> next) {
+        return new Individual(
+                id, owner, summonId, name, body, lived, role, world, diedAt, group, heir, ties, fields, revivals, camp,
+                kind, next);
+    }
 }

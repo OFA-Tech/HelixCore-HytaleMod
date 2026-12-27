@@ -260,7 +260,8 @@ public final class ItemTransfers {
             return Result.failure(noSuchMove());
         }
         boolean in = move.get().way() == Way.IN;
-        Seen known = seen(move.get());
+        // Settling a creature's gear move here would close it without writing the record.
+        Seen known = move.get().creature() != null ? Seen.RUNNING : seen(move.get());
         switch (known) {
             case RUNNING, UNSAVED -> {
                 return Result.failure(Error.validation(

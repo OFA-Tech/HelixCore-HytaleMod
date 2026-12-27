@@ -2,6 +2,7 @@ package net.ofatech.helixcore.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.ofatech.controlcore.api.SaveFormat;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
@@ -87,6 +89,80 @@ class JsonContractStoreTest {
 
         assertThat(open().load()).isEqualTo(all);
         assertThat(problems).isEmpty();
+    }
+
+    @Test
+    void previousVersionCanNeitherReadNorOverwriteTheMoveJournal() throws IOException {
+        assertThat(open().save(new SavedContracts(List.of(fighters("one"))))).isTrue();
+        String written = Files.readString(file);
+        saves.restart();
+
+        JsonContractStore old =
+                new JsonContractStore(saves.file(file, SaveFormat.version(1)), file, (message, cause) -> {});
+        assertThat(old.load()).isEqualTo(SavedContracts.EMPTY);
+        assertThat(old.save(SavedContracts.EMPTY)).isFalse();
+        assertThat(Files.readString(file)).isEqualTo(written);
+    }
+
+    @Test
+    void aCreatureMoveNeverDepositsItsGearInAContractList() {
+        ItemMove old = new ItemMove(
+                10,
+                ItemMove.Way.IN,
+                new UUID(0, 1),
+                "",
+                Side.PAYER,
+                Part.PAYMENT,
+                "creature:00000000-0000-0000-0000-000000000002",
+                new Stored("Gold", "{}"),
+                1,
+                1);
+        JsonObject entry = new Gson().toJsonTree(old).getAsJsonObject();
+        entry.addProperty("creature", "00000000-0000-0000-0000-000000000002");
+        JsonObject journal = new JsonObject();
+        journal.add("contracts", new JsonArray());
+        JsonArray moves = new JsonArray();
+        moves.add(entry);
+        journal.add("moves", moves);
+        journal.addProperty("lastMove", 10);
+        assertThat(saves.file(file, JsonContractStore.FORMAT)
+                        .write(journal.toString())
+                        .isSuccess())
+                .isTrue();
+        saves.restart();
+
+        SavedContracts loaded = open().load();
+        assertThat(loaded.moves()).hasSize(1);
+        assertThat(loaded.finished(10, true).lists()).isEmpty();
+    }
+
+    // Written by the code of c5f7791, the last one with format 1: keep it as it is.
+    private static final String FORMAT_1 =
+            "{\"saveVersion\": 1, \"data\": {\"contracts\":[{\"id\":\"one\",\"offer\":{\"term\":\"helixcore:hired-fighters\",\"offeredBy\":\"DOER\",\"owed\":[{\"side\":\"PAYER\",\"part\":\"PAYMENT\",\"itemId\":\"Gold\",\"count\":10}],\"targetGroupId\":\"target\",\"goal\":3,\"days\":7},\"parties\":{\"PAYER\":{\"groupId\":\"a\",\"name\":\"Payers\",\"owner\":\"00000000-0000-0000-0000-000000000001\",\"signed\":true},\"DOER\":{\"groupId\":\"b\",\"name\":\"Doers\",\"owner\":\"00000000-0000-0000-0000-000000000002\",\"signed\":true}},\"state\":\"SIGNED\",\"offeredAt\":100,\"signedAt\":200,\"held\":[{\"number\":5,\"from\":\"PAYER\",\"part\":\"PAYMENT\",\"item\":{\"itemId\":\"Gold\",\"data\":\"{\\\"Wear\\\":1}\"},\"count\":10},{\"number\":10,\"from\":\"PAYER\",\"part\":\"PAYMENT\",\"item\":{\"itemId\":\"Gold\",\"data\":\"{}\"},\"count\":4}],\"progress\":2,\"counted\":{\"00000000-0000-0000-0000-000000000009\":300},\"cancelAgreed\":[\"DOER\"],\"history\":[{\"at\":100,\"text\":\"Doers offered it\"}]}],\"lists\":[{\"owner\":\"group:a\",\"stack\":{\"number\":11,\"from\":\"PAYER\",\"part\":\"PAYMENT\",\"item\":{\"itemId\":\"Iron\",\"data\":\"{}\"},\"count\":2}}],\"moves\":[{\"number\":12,\"way\":\"IN\",\"player\":\"00000000-0000-0000-0000-000000000002\",\"contractId\":\"one\",\"side\":\"DOER\",\"part\":\"PAYMENT\",\"owner\":\"group:a\",\"item\":{\"itemId\":\"Gem\",\"data\":\"{}\"},\"count\":1,\"at\":1}],\"lastMove\":12}}";
+
+    @Test
+    void aFileOfFormatOneStillLoadsWithNothingLost() throws IOException {
+        Files.writeString(file, FORMAT_1);
+
+        SavedContracts loaded = open().load();
+        assertThat(problems).isEmpty();
+        assertThat(loaded.contracts())
+                .singleElement()
+                .satisfies(contract -> assertThat(contract.held())
+                        .extracting(held -> held.count())
+                        .containsExactly(10, 4));
+        assertThat(loaded.lists())
+                .singleElement()
+                .satisfies(one -> assertThat(one.stack().count()).isEqualTo(2));
+        assertThat(loaded.moves()).singleElement().satisfies(move -> {
+            assertThat(move.number()).isEqualTo(12);
+            assertThat(move.creature()).isNull();
+        });
+        assertThat(loaded.lastMove()).isEqualTo(12);
+
+        assertThat(open().save(loaded)).isTrue();
+        saves.restart();
+        assertThat(open().load()).isEqualTo(loaded);
     }
 
     @Test

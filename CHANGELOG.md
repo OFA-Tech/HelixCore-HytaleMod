@@ -229,4 +229,6 @@
 
 - Creature records are saved in a newer format. After going back to an older HelixCore, it leaves the records this
   one saved alone, so those creatures are not there until you update again.
+- Contracts are saved in a newer format too. An older HelixCore leaves that file alone, so contracts and the items
+  waiting in them are not there until you update again.
 
