@@ -46,6 +46,17 @@ public final class HytalePlayers {
                 true);
     }
 
+    /** Whether they are dead; waits for their world. Someone offline counts as not dead. */
+    public static boolean dead(PlayerId player) {
+        return ask(
+                player,
+                (playerRef, entity, store, world) -> store.getComponent(
+                                entity,
+                                com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent.getComponentType())
+                        != null,
+                false);
+    }
+
     /** Says something to a player in chat, from any thread; nothing happens if they are offline. */
     public static void say(PlayerId player, String text) {
         PlayerRef playerRef = Universe.get().getPlayer(player.value());

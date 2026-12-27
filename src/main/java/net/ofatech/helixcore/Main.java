@@ -1024,7 +1024,37 @@ public final class Main extends JavaPlugin {
                 stays.holdsBack(player, ability).map(refusal -> Refusals.said(player, refusal.message())));
         ActionService actions = new ActionService(
                 stays.actions(actionWorld), powers, energies, forms, progress, levels, choices, summons, errors, clock);
-        AbilitiesBuiltIns.register(abilities, actions, facts);
+        var builtInPowers = AbilitiesBuiltIns.register(abilities, actions, facts);
+        var offers = new net.ofatech.helixcore.application.offer.OfferService(
+                tables,
+                new JsonStateStore<>(
+                        data,
+                        "offers",
+                        net.ofatech.helixcore.domain.model.offer.Offer.State.class,
+                        net.ofatech.helixcore.domain.model.offer.Offer.State.EMPTY),
+                abilities,
+                actions::run,
+                (player, signal) -> progress.signal(player, signal, 1),
+                HytalePlayers::dead,
+                net.ofatech.helixcore.application.offer.OfferSettings.register(controlCore.settings())::get,
+                new java.util.Random());
+        net.ofatech.helixcore.application.offer.OfferBuiltIns.register(offers, builtInPowers);
+        var offerCommands = new net.ofatech.helixcore.application.offer.OfferCommands(offers, HytalePlayers::byName);
+        register(new HxCommand(
+                        "hx-offer",
+                        "Shows your open choice, takes an option or refuses it",
+                        null,
+                        java.util.List.of(),
+                        java.util.List.of("pick", "refuse"),
+                        (player, args) -> offerCommands.run(player, args.get(0), args.get(1)))
+                .on(hubWork));
+        register(new HxCommand(
+                        "hx-offer-give",
+                        "Gives a player a choice to make",
+                        HelixCommands.ADMIN,
+                        java.util.List.of("player", "offer"),
+                        (admin, args) -> offerCommands.give(admin, args.get(0), args.get(1)))
+                .on(hubWork));
         net.ofatech.helixcore.application.ability.AbilityGroupSettings.register(controlCore.settings(), abilities);
         register(new HxCommand(
                 "hx-ability-groups",
@@ -1760,6 +1790,10 @@ public final class Main extends JavaPlugin {
                         .onHide(hud::hide));
         // Each on its own: one that fails must not stop the others that second.
         java.util.Map<String, Runnable> ticks = new java.util.LinkedHashMap<>();
+        offers.teller((player, line) -> {
+            notices.post(player, Refusals.said(player, Text.key("helixcore.offer.title", "A choice")), line);
+            HytalePlayers.say(player, line);
+        });
         ticks.put("hud", hud::tick);
         ticks.put("notices", notices::tick);
         ticks.put("constructs", constructs::tick);
@@ -1787,6 +1821,7 @@ public final class Main extends JavaPlugin {
         ticks.put("kept forms", () -> forms.askAgain(onWorld));
         ticks.put("form upkeep", () -> forms.pay(onWorld));
         ticks.put("actions", actions::tick);
+        ticks.put("offers", offers::tick);
         ticks.put("progress", progress::tick);
         ticks.put("creatures", creatures::tick);
         ticks.put(
@@ -1858,6 +1893,8 @@ public final class Main extends JavaPlugin {
             groups.load(joined.player().id());
             summons.joined(joined.player().id());
             relationNews.joined(joined.player().id());
+            // Last: what a choice may hold depends on the abilities loaded above.
+            offers.joined(joined.player().id());
         });
         // The game puts movement settings back when a player enters a world, so traits are applied again.
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
@@ -1878,6 +1915,7 @@ public final class Main extends JavaPlugin {
                             // them, and a
                             // kept form is saved first.
                             () -> forms.suspend(player),
+                            () -> offers.left(player),
                             // Before the powers are forgotten, as it takes back what partners gave.
                             () -> summons.forget(player),
                             () -> nameCommands.forget(player),

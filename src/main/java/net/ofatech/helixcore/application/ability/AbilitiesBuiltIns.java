@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.ability;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,8 +38,10 @@ public final class AbilitiesBuiltIns {
 
     private AbilitiesBuiltIns() {}
 
-    public static void register(AbilityService abilities, ActionsApi actions, PlayerFacts facts) {
+    public static List<Ability> register(AbilityService abilities, ActionsApi actions, PlayerFacts facts) {
+        List<Ability> ready = new ArrayList<>();
         ready(
+                ready,
                 abilities,
                 new ScriptedAbility(
                         actions,
@@ -51,6 +54,7 @@ public final class AbilitiesBuiltIns {
                                 .cooldown(Duration.ofSeconds(300))
                                 .onUse(List.of(new Action.Heal(Action.Target.SELF, 0, 20)))));
         ready(
+                ready,
                 abilities,
                 new ScriptedAbility(
                         actions,
@@ -63,6 +67,7 @@ public final class AbilitiesBuiltIns {
                                 .movesUser(true)
                                 .onUse(List.of(new Action.Launch(15, 8)))));
         ready(
+                ready,
                 abilities,
                 new ScriptedAbility(
                         actions,
@@ -81,6 +86,7 @@ public final class AbilitiesBuiltIns {
                         .description(Text.key("helixcore.ability.night_eyes.description", "See in the dark at night."))
                         .onUse(List.of(new Action.Bonus("helixcore:dark-vision", 1, Duration.ofSeconds(600)))));
         ready(
+                ready,
                 abilities,
                 new ScriptedAbility(
                         actions,
@@ -97,14 +103,16 @@ public final class AbilitiesBuiltIns {
                                         "Bear_Voidtaken_Charge_VFX",
                                         Duration.ofSeconds(6))))));
         // Held against this instance, so a pack that replaces the id sets its own rule.
-        ready(abilities, nightEyes);
+        ready(ready, abilities, nightEyes);
         abilities.beforeUse((player, ability) -> ability == nightEyes && !facts.night(player)
                 ? Optional.of(
                         Refusals.said(player, Text.key("helixcore.answer.only_at_night", "That only works at night.")))
                 : Optional.empty());
+        return ready;
     }
 
-    private static void ready(AbilityService abilities, Ability ability) {
+    private static void ready(List<Ability> ready, AbilityService abilities, Ability ability) {
+        ready.add(ability);
         abilities.register("helixcore", Entries.BUILT_IN, ability);
         abilities.listOnlyWhenOwned(ability);
     }

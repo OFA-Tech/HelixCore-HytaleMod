@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.IntSupplier;
@@ -17,6 +18,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.domain.model.action.Action;
@@ -34,6 +36,7 @@ public final class OfferService {
     private final IntSupplier defaultSeconds;
     private final Random random;
     private final Entries<Offer> offers;
+    private volatile BiConsumer<PlayerId, String> teller = (player, line) -> {};
     // Only the players who are here; the others are read from the store when asked.
     private final Map<PlayerId, Offer.State> states = new ConcurrentHashMap<>();
 
@@ -56,11 +59,24 @@ public final class OfferService {
         this.random = random;
     }
 
+    /** Who is told, in their words, that a choice is open. */
+    public void teller(BiConsumer<PlayerId, String> teller) {
+        this.teller = teller;
+    }
+
     public Subscription register(String modId, int priority, Offer offer) {
         return offers.put(modId, priority, Guard.notNull(offer, "offer").id(), offer);
     }
 
-    public synchronized Result<Offer.State> give(PlayerId player, String offerId) {
+    public Result<Offer.State> give(PlayerId player, String offerId) {
+        Result<Offer.State> made = draw(player, offerId);
+        if (made.isSuccess()) {
+            tell(player);
+        }
+        return made;
+    }
+
+    private synchronized Result<Offer.State> draw(PlayerId player, String offerId) {
         Offer offer = offerId == null ? null : offers.get(offerId);
         if (offer == null) {
             return Result.failure(Error.notFound(
@@ -102,6 +118,8 @@ public final class OfferService {
      * @param index which shown option, from 1
      */
     public Result<Void> pick(PlayerId player, int number, int index) {
+        // Asked before the lock: it can wait for the player's world.
+        boolean down = dead.test(player);
         Offer offer;
         Offer.Option option;
         Offer.State now;
@@ -110,7 +128,7 @@ public final class OfferService {
             if (!now.open() || now.number() != number || now.picked() != null) {
                 return gone();
             }
-            if (dead.test(player)) {
+            if (down) {
                 return Result.failure(Error.conflict(
                         "Offer.Dead",
                         Text.key("helixcore.refusal.offer_dead", "Choose after you are back on your feet.")));
@@ -132,14 +150,12 @@ public final class OfferService {
         if (option.abilityId() != null) {
             var granted = abilities.grant(player, option.abilityId());
             if (granted.isFailure()) {
-                reopen(player, now);
+                replace(player, now);
                 return Result.failure(granted.error());
             }
         }
         if (option.actions().isEmpty()) {
-            synchronized (this) {
-                save(player, of(player).closed());
-            }
+            replace(player, now.closed());
         } else {
             actions.accept(player, option.actions());
         }
@@ -147,11 +163,12 @@ public final class OfferService {
         return Result.success();
     }
 
-    // Nothing was given, so the offer is as it was. Kept in memory even if the save fails, or it would be stuck.
-    private synchronized void reopen(PlayerId player, Offer.State before) {
-        if (of(player).number() == before.number()) {
-            store.save(player, before);
-            states.computeIfPresent(player, (id, old) -> before);
+    // After a grant was tried: memory moves on even if the save fails, or the offer would be stuck.
+    // The disk copy still says picking, and joined() finishes that.
+    private synchronized void replace(PlayerId player, Offer.State next) {
+        if (of(player).number() == next.number()) {
+            store.save(player, next);
+            states.computeIfPresent(player, (id, old) -> next);
         }
     }
 
@@ -170,22 +187,22 @@ public final class OfferService {
             now = store.load(player);
             states.put(player, now);
         }
-        if (now.picked() == null) {
-            return;
+        if (now.picked() != null) {
+            finish(player, now);
         }
+        tell(player);
+    }
+
+    private void finish(PlayerId player, Offer.State now) {
         Offer offer = offers.get(now.offerId());
         Offer.Option option = option(offer, now.picked()).orElse(null);
         if (option != null
                 && option.abilityId() != null
                 && abilities.grant(player, option.abilityId()).isSuccess()) {
-            synchronized (this) {
-                save(player, of(player).closed());
-            }
+            replace(player, now.closed());
             signal.accept(player, "offer:" + offer.id());
         } else {
-            synchronized (this) {
-                save(player, of(player).picking(null));
-            }
+            replace(player, now.picking(null));
         }
     }
 
@@ -210,6 +227,46 @@ public final class OfferService {
                 store.save(player, next);
             }
         });
+    }
+
+    /** The open offer as one line for the player, or empty. */
+    public Optional<String> line(PlayerId player) {
+        Offer.State now = of(player);
+        Offer offer = now.open() ? offers.get(now.offerId()) : null;
+        if (offer == null) {
+            return Optional.empty();
+        }
+        StringJoiner names = new StringJoiner(", ");
+        for (int index = 0; index < now.options().size(); index++) {
+            int number = index + 1;
+            option(offer, now.options().get(index))
+                    .ifPresent(option -> names.add(number + ". " + Refusals.said(player, option.name())));
+        }
+        int left = now.secondsLeft();
+        Text time = left >= 60
+                ? Text.key("helixcore.offer.minutes", "{n} min").with("n", (left + 59) / 60)
+                : Text.key("helixcore.offer.seconds", "{n} s").with("n", left);
+        return Optional.of(Refusals.said(
+                player,
+                Text.key("helixcore.offer.open", "Choose one: {options} ({time}). Actions tab, Offer, Offer.")
+                        .with("options", names.toString(), "time", Refusals.said(player, time))));
+    }
+
+    /** The name of the shown option, counted from 1. */
+    public Optional<String> optionName(PlayerId player, int index) {
+        Offer.State now = of(player);
+        if (!now.open() || index < 1 || index > now.options().size()) {
+            return Optional.empty();
+        }
+        return option(offers.get(now.offerId()), now.options().get(index - 1))
+                .map(option -> Refusals.said(player, option.name()));
+    }
+
+    // Someone who is away is told when they join.
+    private void tell(PlayerId player) {
+        if (states.containsKey(player)) {
+            line(player).ifPresent(line -> teller.accept(player, line));
+        }
     }
 
     private Offer.State of(PlayerId player) {

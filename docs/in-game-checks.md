@@ -320,4 +320,7 @@ All of this is built and none of it has been seen in a game.
 - With a built-in power switched on or in a slot, run `/hx-ability-groups --off=Helixcore`: it shows locked on the wheel, pressing it says it is turned off, and nothing is spent.
 - Change the "Abilities turned off" row in ControlCore's Settings: the same happens without the command.
 - A player who is not an admin cannot run `/hx-ability-groups`.
+- `/hx-offer-give <you> helixcore:random-power` shows a notice and a chat line; `/hx-offer` lists it; `/hx-offer --pick=2` gives that power.
+- Leave with a choice open and join again: the same options and time left are told again.
+- A dead player's `--pick` is refused, and works after respawn. `/hx-offer --refuse=yes` closes the choice.
 - The wheel shows the built-in groups in a middle ring, in the player's language.

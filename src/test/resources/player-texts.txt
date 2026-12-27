@@ -1,4 +1,4 @@
-Main.java 203
+Main.java 205
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityGroupSettings.java 1
@@ -32,6 +32,7 @@ application/need/AfflictionService.java 2
 application/need/AgingService.java 6
 application/need/NeedService.java 7
 application/offer/OfferService.java 3
+application/offer/OfferSettings.java 1
 application/power/EnergyService.java 1
 application/power/FormService.java 2
 application/power/FrozenStays.java 1

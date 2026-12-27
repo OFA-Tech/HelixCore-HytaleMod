@@ -117,6 +117,12 @@ lists and text fields. Commands stay for the console.
 |---|---|
 | `/hx-train <drill>` | Opens a training drill; the Training tab of `/hx-hub` lists them |
 
+### Choices
+
+| Command | What it does |
+|---|---|
+| `/hx-offer [--pick=number] [--refuse=yes]` | Shows your open choice, takes an option or refuses it |
+
 ### Accessories
 
 | Command | Does |
@@ -250,6 +256,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | Command | Does |
 |---|---|
 | `/hx-ability-groups [--off=group] [--on=group]` | Lists the ability groups, and turns one off or on for the whole server. A group is a category (`Helixcore`) or `category/group` (`Helixcore/Movement`). Players keep the abilities and see them locked. Custom spells are not covered |
+| `/hx-offer-give <player> <offer>` | Admins only. Gives a player a choice, such as `helixcore:random-power` (three built-in powers they do not own). The `helixcore:offer-seconds` setting (120, 10 to 3600) is the time to choose, counted while online |
 | `/hx-grant <ability>` | Gives you an ability |
 | `/hx-revoke <ability>` | Takes an ability you were granted. Use it twice within 30 seconds |
 | `/hx-use <ability>` | Uses one of your abilities without a key |

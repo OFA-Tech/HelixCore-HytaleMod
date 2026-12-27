@@ -21,6 +21,8 @@ class LanguageFilesTest {
 
     private static final List<String> SAME_WORD = List.of(
             "Gene",
+            "{n} min",
+            "{n} s",
             "General",
             "Combo",
             "Trork",

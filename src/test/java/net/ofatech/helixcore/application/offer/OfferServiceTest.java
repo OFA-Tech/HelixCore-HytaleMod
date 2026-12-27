@@ -38,6 +38,7 @@ class OfferServiceTest {
     private final List<String> off = new ArrayList<>();
     private final java.util.Map<PlayerId, PlayerAbilities> granted = new java.util.HashMap<>();
     private boolean full;
+    private boolean leaveOutA;
     private Runnable duringActions = () -> {};
     private Runnable duringGrant = () -> {};
     private Runnable duringSave = () -> {};
@@ -127,6 +128,9 @@ class OfferServiceTest {
         service.register("demo", 0, offer("demo:one", 1, 60, ability("demo:a")));
         service.register(
                 "demo", 0, offer("demo:both", 1, 60, new Offer.Option("both", Text.of("Both"), "demo:a", LOOT)));
+        if (leaveOutA) {
+            registeredA.close();
+        }
         service.joined(ANA);
         return service;
     }
@@ -409,6 +413,47 @@ class OfferServiceTest {
         offers.pick(ANA, next.number(), 1);
         assertThat(offers.refuse(ANA, next.number()).isSuccess()).isTrue();
         assertThat(offers.current(ANA)).isEmpty();
+    }
+
+    @Test
+    void aGrantedPickIsClosedEvenIfTheCloseCannotBeSaved() {
+        Offer.State open = give("demo:one");
+        duringGrant = () -> full = true;
+
+        assertThat(offers.pick(ANA, open.number(), 1).isSuccess()).isTrue();
+
+        assertThat(offers.current(ANA)).isEmpty();
+        full = false;
+        duringGrant = () -> {};
+        assertThat(offers.give(ANA, "demo:loot").isSuccess()).isTrue();
+    }
+
+    @Test
+    void aPickFinishedAtJoinIsClosedEvenIfThatCannotBeSaved() {
+        Offer.State open = give("demo:one");
+        new JsonStateStore<>(saves.players(), "offers", Offer.State.class, Offer.State.EMPTY)
+                .save(ANA, open.picking("demo:a"));
+        duringGrant = () -> full = true;
+
+        offers = service();
+
+        assertThat(owned()).containsExactly("demo:a");
+        assertThat(offers.current(ANA)).isEmpty();
+    }
+
+    @Test
+    void aPickThatCannotBeFinishedAtJoinStaysOpenEvenIfThatCannotBeSaved() {
+        Offer.State open = give("demo:one");
+        new JsonStateStore<>(saves.players(), "offers", Offer.State.class, Offer.State.EMPTY)
+                .save(ANA, open.picking("demo:a"));
+        full = true;
+
+        leaveOutA = true;
+        offers = service();
+
+        assertThat(offers.current(ANA)).contains(open);
+        full = false;
+        assertThat(offers.refuse(ANA, open.number()).isSuccess()).isTrue();
     }
 
     private void seconds(int count) {
