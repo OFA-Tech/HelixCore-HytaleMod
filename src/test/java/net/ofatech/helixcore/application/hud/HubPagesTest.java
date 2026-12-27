@@ -574,7 +574,7 @@ class HubPagesTest {
                 player -> true,
                 tab,
                 player -> true,
-                (what, who) -> {},
+                (what, who) -> ran.add(what),
                 player -> false);
         java.util.function.BiFunction<String, String, Text> press = (id, pressed) -> {
             action.set(pressed);
@@ -599,6 +599,17 @@ class HubPagesTest {
                             "helixcore.refusal.press_not_kept",
                             "Your progress is not being kept, so nothing was changed. Tell an admin."));
         }
+        // Opening the wheel or the accessories saves nothing.
+        HubPage character = pages.stream()
+                .filter(one -> one.id().equals("helixcore:character"))
+                .findFirst()
+                .orElseThrow();
+        for (String own : List.of("wheel", "accessories")) {
+            character.onClick().apply(HubClick.of(ANA, "helixcore:character", own));
+        }
+        assertThat(ran).containsExactly("wheel", "accessories");
+        ran.clear();
+
         assertThat(ran).isEmpty();
 
         // What saves nothing still answers; Shop and Travel refuse for themselves, and rival admin saves no player.

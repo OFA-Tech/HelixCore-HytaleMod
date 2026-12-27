@@ -45,15 +45,15 @@ public final class HubPages {
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
         return List.of(
-                        saving(
-                                withOwnPages(
+                        withOwnPages(
+                                saving(
                                         pressing(
                                                 "helixcore:character",
                                                 Text.key("helixcore.hub.tab_character", "Character"),
                                                 player -> character,
                                                 open),
-                                        open),
-                                keeps),
+                                        keeps),
+                                open),
                         pressing(
                                 "helixcore:skills",
                                 Text.key("helixcore.hub.tab_skills", "Skills"),
