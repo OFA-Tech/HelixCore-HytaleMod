@@ -45,7 +45,10 @@ public final class TestSettings {
                 bus,
                 bus,
                 nothing(net.ofatech.controlcore.domain.ports.system.Log.class),
-                new net.ofatech.controlcore.application.settings.ModNames());
+                new net.ofatech.controlcore.application.settings.ModNames(),
+                nothing(net.ofatech.controlcore.domain.ports.game.PlayerWorlds.class),
+                nothing(net.ofatech.controlcore.domain.ports.game.Players.class),
+                nothing(net.ofatech.controlcore.domain.ports.config.SettingLayers.class));
         return (net.ofatech.controlcore.api.SettingsApi) java.lang.reflect.Proxy.newProxyInstance(
                 TestSettings.class.getClassLoader(),
                 new Class<?>[] {net.ofatech.controlcore.api.SettingsApi.class},

@@ -3,21 +3,16 @@
 ## What you need
 
 - Hytale server **0.8.0 or newer 0.8.x** (built against 0.8.3).
-- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) **0.29.0** or later (not released yet). With an
+- [ControlCore](https://github.com/OFA-Tech/ControlCore-HytaleMod) **0.29.0** or later. With an
   older one the server starts without HelixCore, and its log says that the dependency `OFATech:ControlCore` does not
   satisfy `>=0.29.0`. Nothing else breaks, and mods that need HelixCore do not load either.
 - At least one content mod or [data pack](Data-Packs). HelixCore alone adds commands and screens but no powers.
 
 ## Getting the jar
 
-There is no release yet. Build it from the repository:
-
-```
-./gradlew build
-```
-
-The jar is in `build/libs/`. The build expects ControlCore's repository checked out next to HelixCore's, at
-`../ControlCore-HytaleMod` (0.29.0 or later).
+Download it from [the releases page](https://github.com/OFA-Tech/HelixCore-HytaleMod/releases), or build it from the
+repository as the [README](https://github.com/OFA-Tech/HelixCore-HytaleMod#building) says. A built jar is in
+`build/libs/`.
 
 ## Installing it
 

@@ -4,32 +4,31 @@ on:
     push:
         branches: [main]
     pull_request:
+    workflow_dispatch:
 
 permissions:
     contents: read
+    packages: read
 
 jobs:
     build:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v6
-              with:
-                  path: HelixCore-HytaleMod
 
-            # settings.gradle.kts builds ControlCore from this sibling checkout. A fixed commit until ControlCore 0.29.0
-            # is out, then its release tag.
-            - uses: actions/checkout@v6
-              with:
-                  repository: OFA-Tech/ControlCore-HytaleMod
-                  ref: 6486cafb8b8c3212d158b1bc98774b4b499ab2d3
-                  path: ControlCore-HytaleMod
-
-            # The optional ScienceCore link compiles against this fixed commit.
+            # The optional ScienceCore link compiles against this fixed commit. ScienceCore has no release yet, so it is
+            # built here; the ControlCore checkout beside it is only for that. HelixCore itself takes the released one.
             - uses: actions/checkout@v6
               with:
                   repository: OFA-Tech/ScienceCore-HytaleMod
                   ref: 8e31070eb7a5e4fc6506d3a560ee87c290977eed
-                  path: ScienceCore-HytaleMod
+                  path: deps/ScienceCore-HytaleMod
+
+            - uses: actions/checkout@v6
+              with:
+                  repository: OFA-Tech/ControlCore-HytaleMod
+                  ref: v0.29.0
+                  path: deps/ControlCore-HytaleMod
 
             - uses: actions/setup-java@v5
               with:
@@ -38,6 +37,12 @@ jobs:
 
             - uses: gradle/actions/setup-gradle@v5
 
+            - name: Build ScienceCore
+              working-directory: deps/ScienceCore-HytaleMod
+              run: ./gradlew publishToMavenLocal
+
             - name: Build, test and check architecture
-              working-directory: HelixCore-HytaleMod
               run: ./gradlew build -Pstrict
+              env:
+                  GITHUB_ACTOR: ${{ github.actor }}
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

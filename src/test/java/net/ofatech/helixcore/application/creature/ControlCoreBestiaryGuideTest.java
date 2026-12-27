@@ -276,7 +276,10 @@ class ControlCoreBestiaryGuideTest {
                 publisher,
                 nothing(ControlCoreEvents.class),
                 log,
-                new ModNames()));
+                new ModNames(),
+                nothing(net.ofatech.controlcore.domain.ports.game.PlayerWorlds.class),
+                players,
+                nothing(net.ofatech.controlcore.domain.ports.config.SettingLayers.class)));
         GuideSearch search = new GuideSearch(
                 content, locks, settings, new Texts((language, key) -> Optional.empty(), players), players, log);
         GuideService service = new GuideService(content, locks, settings, search, saves.service(), publisher, null);

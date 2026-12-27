@@ -22,8 +22,8 @@ listOf("../ScienceCore-HytaleMod-hx", "../ScienceCore-HytaleMod").map(::file).fi
     }
 }
 
-// Builds ControlCore from the sibling checkout: GitHub Packages asks for a login even to read a public package.
-// The -api-hx folder is this mod's fixed copy, at 6486cafb (0.29.0, API 2.19.0); GitHub's build has only the normal checkout.
+// For development, builds ControlCore from a sibling checkout: GitHub Packages asks for a login even to read a public
+// package. The -api-hx folder is this mod's fixed copy, at v0.29.0. GitHub's build has no sibling (see build.gradle.kts).
 val controlCore = file("../ControlCore-HytaleMod-api-hx").takeIf { it.isDirectory } ?: file("../ControlCore-HytaleMod")
 if (controlCore.isDirectory) {
     includeBuild(controlCore) {

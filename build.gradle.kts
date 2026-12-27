@@ -42,6 +42,20 @@ hytaleTools {
 
 repositories {
     mavenCentral()
+    // Both are replaced by a sibling checkout where there is one (settings.gradle.kts). GitHub's build has none: it
+    // puts ScienceCore in the local repository itself and takes the released ControlCore, which asks for a login.
+    mavenLocal {
+        content { includeModule("net.ofatech", "sciencecore") }
+    }
+    maven {
+        name = "ControlCoreReleases"
+        url = uri("https://maven.pkg.github.com/OFA-Tech/ControlCore-HytaleMod")
+        credentials {
+            username = System.getenv("GITHUB_ACTOR")
+            password = System.getenv("GITHUB_TOKEN")
+        }
+        content { includeModule("net.ofatech", "controlcore") }
+    }
 }
 
 spotless {
