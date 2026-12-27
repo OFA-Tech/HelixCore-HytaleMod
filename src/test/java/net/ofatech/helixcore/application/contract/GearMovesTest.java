@@ -877,6 +877,57 @@ class GearMovesTest {
     }
 
     @Test
+    void aCreatureThatDiedAfterThePageWasDrawnIsNotGivenAnItemButGivesItsGearBack() {
+        UUID rex = pet(IRON);
+        world.carries(1);
+        die(rex);
+
+        refusedAsDead(gear.give(ANA, rex, GOLD).join());
+        refusedAsDead(gear.giveHeld(ANA, rex).join());
+        assertThat(gearOf(rex)).containsExactly(IRON);
+        assertThat(bag()).isEqualTo(1);
+
+        assertThat(gear.take(ANA, rex, IRON).join().isSuccess()).isTrue();
+        assertThat(bag()).isEqualTo(2);
+        assertThat(individuals.find(rex).orElseThrow().diedAt()).isNotNull();
+    }
+
+    @Test
+    void aCreatureThatDiesWhileTheHandIsReadIsNotGivenTheItem() {
+        UUID rex = pet();
+        world.carries(1);
+        world.afterReading = () -> die(rex);
+
+        refusedAsDead(gear.give(ANA, rex, GOLD).join());
+        assertThat(bag()).isEqualTo(1);
+        assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    @Test
+    void aCreatureThatDiesWhileTheMoveIsWrittenTakesNothingFromTheBag() {
+        UUID rex = pet();
+        world.carries(1);
+        store.whileSaving = () -> {
+            store.whileSaving = () -> {};
+            die(rex);
+        };
+
+        refusedAsDead(gear.give(ANA, rex, GOLD).join());
+        assertThat(gearOf(rex)).isEmpty();
+        assertThat(bag()).isEqualTo(1);
+        assertThat(contracts.saved().moves()).isEmpty();
+    }
+
+    private static void refusedAsDead(Result<Boolean> given) {
+        assertThat(given.isSuccess()).isFalse();
+        assertThat(given.error().code()).isEqualTo("Gear.Dead");
+    }
+
+    private void die(UUID creature) {
+        individuals.save(individuals.find(creature).orElseThrow().died(now));
+    }
+
+    @Test
     void theLimitCountsAnItemThatArrivedWhileTheHandWasRead() {
         UUID rex = groupPet(IRON, GEM);
         assertThat(groups.promote(ANA, BO, true).isSuccess()).isTrue();

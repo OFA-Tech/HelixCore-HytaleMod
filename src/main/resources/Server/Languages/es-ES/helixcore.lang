@@ -1447,6 +1447,7 @@ refusal.gear_not_listed = El registro de esa criatura ha terminado. Recoge su eq
 refusal.gear_not_saved = El servidor no puede guardar ahora, así que no cambió nada.
 refusal.gear_not_ended = El registro de esa criatura no ha terminado.
 refusal.gear_not_saved_yet = El servidor aún no pudo confirmar este movimiento.
+refusal.gear_dead = Esa criatura está muerta. No se le puede dar nada.
 refusal.gear_off = El equipamiento de criatura está desactivado en este servidor.
 gear.list_empty = {name} no guarda equipamiento.
 gear.list = {name} guarda: {items}.

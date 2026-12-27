@@ -355,7 +355,9 @@ Creature gear: `gear(id)` lists what a living record keeps (it asks no permissio
 to who may act on the creature). `giveGear(player, id)`, `takeGear(player, id, item)` and `collectGear(player, id)`
 check the player, wait for the player's world, and answer `false` or `0` when nothing moved. `collectableGear(player)`
 is the ended records whose items that player may collect. Giving is refused with `Gear.GearOff` while the
-`helixcore:creature-gear` setting is off; taking and collecting still work.
+`helixcore:creature-gear` setting is off; taking and collecting still work. A dead creature cannot be given an item
+(`Gear.Dead`), but its gear can be taken back without reviving it. A creature gets only an item's base power: the
+player's upgrade level never applies.
 
 ## Constructs (`api.constructs()`)
 

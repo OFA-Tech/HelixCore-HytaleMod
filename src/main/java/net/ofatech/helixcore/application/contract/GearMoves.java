@@ -268,7 +268,7 @@ public final class GearMoves {
                 return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
             }
             Individual individual = found.get();
-            Result<?> may = mayKeep(player, individual);
+            Result<?> may = way == Way.IN ? mayGive(player, individual) : mayKeep(player, individual);
             if (!may.isSuccess()) {
                 return CompletableFuture.completedFuture(Result.failure(may.error()));
             }
@@ -315,7 +315,7 @@ public final class GearMoves {
             if (current.isEmpty() || individuals.ended(creature)) {
                 return Result.failure(unknownCreature());
             }
-            Result<?> may = mayKeep(player, current.get());
+            Result<?> may = mayGive(player, current.get());
             if (!may.isSuccess()) {
                 return Result.failure(may.error());
             }
@@ -339,7 +339,7 @@ public final class GearMoves {
                 finishMove(begun.value().moveOf(playerId).orElseThrow().number());
                 return CompletableFuture.completedFuture(Result.failure(unknownCreature()));
             }
-            Result<?> may = mayKeep(player, again.get());
+            Result<?> may = mayGive(player, again.get());
             if (!may.isSuccess()) {
                 finishMove(begun.value().moveOf(playerId).orElseThrow().number());
                 return CompletableFuture.completedFuture(Result.failure(may.error()));
@@ -412,6 +412,12 @@ public final class GearMoves {
         return mayKeep(player, individual);
     }
 
+    // Giving only: a dead creature still gives its gear back.
+    private Result<?> mayGive(PlayerId player, Individual individual) {
+        Result<?> may = mayKeep(player, individual);
+        return may.isSuccess() && individual.diedAt() != null ? Result.failure(dead()) : may;
+    }
+
     private Result<?> mayKeep(PlayerId player, Individual individual) {
         UUID owner = individual.owner();
         if (owner != null) {
@@ -429,6 +435,12 @@ public final class GearMoves {
         return Error.notFound(
                 "Gear.UnknownCreature",
                 Text.key("helixcore.refusal.gear_unknown_creature", "There is no such creature."));
+    }
+
+    private static Error dead() {
+        return Error.validation(
+                "Gear.Dead",
+                Text.key("helixcore.refusal.gear_dead", "That creature is dead. It cannot be given anything."));
     }
 
     private static Error notYourCreature() {

@@ -1461,6 +1461,7 @@ refusal.gear_not_listed = That creature's record has ended. Collect its gear ins
 refusal.gear_not_saved = The server cannot save right now, so nothing changed.
 refusal.gear_not_ended = That creature's record has not ended.
 refusal.gear_not_saved_yet = The server could not confirm this move yet.
+refusal.gear_dead = That creature is dead. It cannot be given anything.
 refusal.gear_off = Creature gear is switched off on this server.
 gear.list_empty = {name} keeps no gear.
 gear.list = {name} keeps: {items}.

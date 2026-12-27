@@ -49,7 +49,7 @@
 - Creature gear can be used: `/hx-gear-list`, `/hx-gear-give`, `/hx-gear-take` and `/hx-gear-collect [--creature=name]`, buttons
   on the creature cards of the Summons and Group tabs, and `api.individuals()` calls. Items left on a released
   creature are collected by whoever may still collect them. Giving stays off by default until it has been tested
-  in Hytale.
+  in Hytale. A dead creature cannot be given an item, and a creature gets only an item's base power.
 - An admin lists and settles the item moves a crash left for a creature's gear with `/hx-item-moves` and
   `/hx-item-settle`: `moved` writes the creature's record and closes the move, `not-moved` closes it without
   changing the gear. Creature gear is off by default (`helixcore:creature-gear`); what a creature already carries
