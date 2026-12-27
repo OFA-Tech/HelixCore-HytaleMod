@@ -244,7 +244,9 @@ class WarTest {
     void aSideDeclaresOneWarAtATime() {
         groups.war(ANA, ana, bo);
 
-        assertThat(groups.war(ANA, ana, cy).error().code()).isEqualTo("Group.TooManyWars");
+        var second = groups.war(ANA, ana, cy);
+        assertThat(second.isSuccess()).as("refused at the limit").isFalse();
+        assertThat(second.error().code()).isEqualTo("Group.TooManyWars");
         assertThat(groups.war(BO, bo, cy).isSuccess())
                 .as("being declared on does not count")
                 .isTrue();
