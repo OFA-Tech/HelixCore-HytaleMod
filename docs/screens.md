@@ -131,7 +131,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-named-revive <name or start of id>` | Summons | Revive (twice) |  | built |
 | `/hx-named-order <name> <order>` | Summons | Tell |  | had |
 | `/hx-named-rename <name> <new-name>` | Summons | Rename |  | had |
-| `/hx-gear-collect [creature]` | Summons | Collect waiting gear |  | built |
+| `/hx-gear-collect [--creature=name]` | Summons | Collect waiting gear |  | built |
 | `/hx-gear-give <name>` | Summons | Give the held item |  | built |
 | `/hx-gear-list <name>` | Summons | Creature gear list |  | built |
 | `/hx-gear-take <name> <number>` | Summons | Take an item back |  | built |

@@ -58,6 +58,20 @@ class CommandGuideTest {
         assertThat(handed).isEqualTo(built).isPositive();
     }
 
+    // Hytale refuses a command typed without a required argument, so an optional one must be an option.
+    @Test
+    void theCreatureOfGearCollectIsAnOptionAndTheGuideWritesItSo() throws IOException {
+        assertThat(Files.readString(Path.of(SOURCES[0])))
+                .containsPattern("\"hx-gear-collect\",\\s*" + TEXT
+                        + ",\\s*null,\\s*java\\.util\\.List\\.of\\(\\),\\s*java\\.util\\.List\\.of\\(\"creature\"\\)");
+        for (String file : new String[] {"wiki/Commands.md", "docs/screens.md"}) {
+            assertThat(Files.readString(Path.of(file)))
+                    .as(file)
+                    .contains("`/hx-gear-collect [--creature=name]`")
+                    .doesNotContainPattern("`/hx-[a-z-]+ [^`]*\\[(?!--)");
+        }
+    }
+
     @Test
     void everyCommandHasARowNamingItsScreen() throws IOException {
         // Only register(HxCommand) may reach the registry: it also puts the command on the Actions tab.

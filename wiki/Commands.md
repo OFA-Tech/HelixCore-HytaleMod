@@ -144,7 +144,7 @@ lists and text fields. Commands stay for the console.
 | `/hx-gear-list <name>` | Lists what a creature keeps as gear |
 | `/hx-gear-give <name>` | Gives the item in your hand to a creature you may keep gear on; waits for your world |
 | `/hx-gear-take <name> <number>` | Takes one item back from a creature's gear, by its number in /hx-gear-list |
-| `/hx-gear-collect [creature]` | Lists the ended creatures whose waiting gear you may collect, or collects one of them |
+| `/hx-gear-collect [--creature=name]` | Lists the ended creatures whose waiting gear you may collect, or collects one of them |
 
 `<name>` is the name, or the first 8 characters of the id when two of yours share a name.
 

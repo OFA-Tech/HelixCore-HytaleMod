@@ -4748,12 +4748,15 @@ public final class Main extends JavaPlugin {
                 null,
                 java.util.List.of("name", "number"),
                 (player, args) -> gearCommands.take(player, args.get(0), args.get(1)));
-        slowCommand(
-                "hx-gear-collect",
-                "Lists the ended creatures whose waiting gear you may collect, or collects one of them",
-                null,
-                java.util.List.of("creature"),
-                (player, args) -> gearCommands.collect(player, args.isEmpty() ? null : args.get(0)));
+        register(new HxCommand(
+                        "hx-gear-collect",
+                        "Lists the ended creatures whose waiting gear you may collect, or collects one of them",
+                        null,
+                        java.util.List.of(),
+                        java.util.List.of("creature"),
+                        (player, args) -> gearCommands.collect(player, args.get(0)))
+                .gated((player, work) -> nameCommands.once(player, work))
+                .on(hubWork));
         slowCommand(
                 "hx-summon-name-reset",
                 "Takes a summon's name away",
