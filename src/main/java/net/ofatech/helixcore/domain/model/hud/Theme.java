@@ -21,7 +21,7 @@ public record Theme(String folder) {
     public static final Theme BLOOD_MOON = new Theme("Pages/HelixCore/BloodMoon");
 
     /** A blue status window with teal light. */
-    public static final Theme TENSURA = new Theme("Pages/HelixCore/Tensura");
+    public static final Theme AZURE = new Theme("Pages/HelixCore/Azure");
 
     public Theme {
         // A wrong folder would only show as a client error when a page opens, so its shape is checked here.

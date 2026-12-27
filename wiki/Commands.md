@@ -312,7 +312,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-rival-send <number>` | Sends the rival with that number to its player now |
 | `/hx-rival-end <number>` | Ends the rival with that number for good. Use it twice within 30 seconds |
 | `/hx-rivals-forget <player>` | Ends every rival of a player. Takes an online player's name, or a player id for someone offline. Use it twice within 30 seconds |
-| `/hx-theme <look>` | Deprecated: saves ControlCore's default look, for HelixCore's and ControlCore's pages: grimoire, bloodmoon or tensura (Azure). Needs ControlCore admin rights too. Players who chose a look keep it |
+| `/hx-theme <look>` | Deprecated: saves ControlCore's default look, for HelixCore's and ControlCore's pages: grimoire, bloodmoon or azure. Needs ControlCore admin rights too. Players who chose a look keep it |
 | `/hx-unlock <option>` | Unlocks a class, title or other option for you |
 | `/hx-summon-give <summon>` | Gives you a summon |
 | `/hx-summon-name-reset <player> <name>` | Takes a summon's name away. Use it twice within 30 seconds. The server log says who did it |

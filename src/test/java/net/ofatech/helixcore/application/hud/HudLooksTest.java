@@ -40,7 +40,7 @@ class HudLooksTest {
         themes.chosen.put(TWO, "azure");
 
         assertThat(looks.of(ONE)).isEqualTo(Theme.BLOOD_MOON);
-        assertThat(looks.of(TWO)).isEqualTo(Theme.TENSURA);
+        assertThat(looks.of(TWO)).isEqualTo(Theme.AZURE);
         themes.chosen.put(TWO, "grimoire");
         looks.fallback(ADDON);
         assertThat(looks.of(TWO)).isEqualTo(Theme.GRIMOIRE);
@@ -60,7 +60,7 @@ class HudLooksTest {
 
     @Test
     void theCommandSavesControlCoresIdForTheActingAdmin() {
-        assertThat(looks.serverDefault(ONE, "Tensura"))
+        assertThat(looks.serverDefault(ONE, "Azure"))
                 .hasValueSatisfying(set -> assertThat(set.isSuccess()).isTrue());
         looks.serverDefault(ONE, "bloodmoon");
         looks.serverDefault(ONE, "grimoire");

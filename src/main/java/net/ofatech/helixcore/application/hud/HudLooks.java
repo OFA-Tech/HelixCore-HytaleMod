@@ -33,7 +33,7 @@ public final class HudLooks {
             return switch (themes.of(player).id()) {
                 case "grimoire" -> Theme.GRIMOIRE;
                 case "blood-moon" -> Theme.BLOOD_MOON;
-                case "azure" -> Theme.TENSURA;
+                case "azure" -> Theme.AZURE;
                 default -> fallback;
             };
         } catch (RuntimeException e) {
@@ -49,13 +49,13 @@ public final class HudLooks {
     /**
      * Saves ControlCore's default look with the admin's own rights.
      *
-     * @return empty for a name that is not grimoire, bloodmoon or tensura
+     * @return empty for a name that is not grimoire, bloodmoon or azure
      */
     public Optional<Result<Void>> serverDefault(PlayerId admin, String name) {
         String id = switch (name.toLowerCase(Locale.ROOT)) {
             case "grimoire" -> "grimoire";
             case "bloodmoon" -> "blood-moon";
-            case "tensura" -> "azure";
+            case "azure" -> "azure";
             default -> null;
         };
         return Optional.ofNullable(id).map(known -> themes.actingFor(admin).setServerDefault(known));

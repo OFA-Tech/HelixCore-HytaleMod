@@ -141,7 +141,7 @@ class HubSessionTest {
     @Test
     void aThemeIsAFolderOfLayoutsAndRefusesAnythingElse() {
         assertThat(Theme.GRIMOIRE.layout("Hub.ui")).isEqualTo("Pages/HelixCore/Grimoire/Hub.ui");
-        for (Theme shipped : List.of(Theme.GRIMOIRE, Theme.BLOOD_MOON, Theme.TENSURA)) {
+        for (Theme shipped : List.of(Theme.GRIMOIRE, Theme.BLOOD_MOON, Theme.AZURE)) {
             for (String layout : List.of(
                     "Kit.ui",
                     "Hub.ui",

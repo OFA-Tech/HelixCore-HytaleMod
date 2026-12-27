@@ -18,7 +18,7 @@ The Figma file is ahead of the game in places: it is where a layout is tried bef
 |---|---|---|---|---|---|
 | Grimoire (default) | `Grimoire` | An old book: oxblood leather, parchment pages, gold trim | `#4A1717` | `#E9DDB8` | `#7A1218` |
 | Blood Moon | `BloodMoon` | Night cinema: near-black wine, ember red, moon gold | `#19060C` | `#1D0B13` | `#FFD36B` |
-| Tensura | `Tensura` | A status window: deep navy glass, cyan light | `#0D2035` | `#12293F` | `#3FD0D6` |
+| Azure | `Azure` | A status window: deep navy glass, cyan light | `#0D2035` | `#12293F` | `#3FD0D6` |
 
 ## Rules
 

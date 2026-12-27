@@ -1,11 +1,11 @@
-"""Writes HelixCore's three looks (Grimoire, Blood Moon, Tensura) from one set of layouts.
+"""Writes HelixCore's three looks (Grimoire, Blood Moon, Azure) from one set of layouts.
 
 The pixel art is the sprite kit of SupernaturalBloodlines (same owner, MIT). Each kit becomes one folder under
 Pages/HelixCore: its sprites enlarged so that one texel is 3 UI pixels, a Kit.ui with its styles and text
 colours, and the same eight layouts. A content mod makes its own look by copying a folder, repainting the
 sprites and editing Kit.ui.
 
-Usage: py tools/gen_ui.py [path to the kit folder holding grimoire/, bloodmoon/, tensura/]
+Usage: py tools/gen_ui.py [path to the kit folder holding grimoire/, bloodmoon/ and Azure's]
 Needs Pillow. Text colours are picked per sprite and checked: the script fails under 4.5:1.
 """
 import pathlib
@@ -34,7 +34,7 @@ SPRITES = [
 KITS = [
     ("Grimoire", "grimoire", "#2A1A10", "#F5ECCF", ["#7A1218", "#E3C16F"], ["#6A5236", "#D3C390"]),
     ("BloodMoon", "bloodmoon", "#07040A", "#FFF1EA", ["#FFD36B", "#8A211D"], ["#C9A7A5", "#4A1012"]),
-    ("Tensura", "tensura", "#06222A", "#E6F3FB", ["#3FD0D6", "#0F3A44"], ["#8FB2C4", "#0F3A44"]),
+    ("Azure", "azure", "#06222A", "#E6F3FB", ["#3FD0D6", "#0F3A44"], ["#8FB2C4", "#0F3A44"]),
 ]
 
 
@@ -1146,14 +1146,14 @@ Group {
 LINES = {
     "grimoire": ("#BBA874", "#7A1218"),
     "bloodmoon": ("#5E2A38", "#FFD36B"),
-    "tensura": ("#2A5370", "#3FD0D6"),
+    "azure": ("#2A5370", "#3FD0D6"),
 }
 
 # hub, inner ring, the two outer rings, their edges; then how opaque the rings are over the world
 RINGS = {
     "grimoire": ("#260A0A", "#4A1717", "#D3C390", "#B8903A", 235),
     "bloodmoon": ("#07040A", "#10060A", "#1D0B13", "#5E2A38", 225),
-    "tensura": ("#06121F", "#0F2338", "#12293F", "#2A5370", 225),
+    "azure": ("#06121F", "#0F2338", "#12293F", "#2A5370", 225),
 }
 
 
@@ -1269,9 +1269,13 @@ def main():
     for folder, kit, dark, light, accents, muteds in KITS:
         out = OUT / folder
         out.mkdir(parents=True, exist_ok=True)
+        art = source / kit
+        if not art.is_dir():
+            # SupernaturalBloodlines names its third kit differently: the one no look here is named after.
+            (art,) = (d for d in source.iterdir() if d.name not in ("grimoire", "bloodmoon", "shared"))
         images = {}
         for sprite in SPRITES:
-            image = Image.open(source / kit / f"{sprite}.png").convert("RGBA")
+            image = Image.open(art / f"{sprite}.png").convert("RGBA")
             images[sprite] = image
             big = image.resize((image.width * TEXEL * 2, image.height * TEXEL * 2), Image.NEAREST)
             big.save(out / f"{sprite}@2x.png")

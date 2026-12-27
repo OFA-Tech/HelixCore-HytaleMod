@@ -94,11 +94,11 @@ looks. A player who chose Grimoire, Blood Moon or Azure in ControlCore gets that
 (Slate, ControlCore's default, and other mods' looks) when your mod starts:
 
 ```java
-HelixCoreApi.get().theme(Theme.BLOOD_MOON); // or Theme.GRIMOIRE (the default), Theme.TENSURA
+HelixCoreApi.get().theme(Theme.BLOOD_MOON); // or Theme.GRIMOIRE (the default), Theme.AZURE
 ```
 
 To ship your own look, copy one of the folders `Common/UI/Custom/Pages/HelixCore/Grimoire`, `BloodMoon` or
-`Tensura` into your asset pack under your own name, repaint the sprites, set your text colours at the top of its
+`Azure` into your asset pack under your own name, repaint the sprites, set your text colours at the top of its
 `Kit.ui`, and name the folder:
 
 ```java

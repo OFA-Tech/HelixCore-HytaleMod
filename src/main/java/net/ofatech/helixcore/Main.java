@@ -3726,7 +3726,7 @@ public final class Main extends JavaPlugin {
                     case "group" -> groups.all(player).stream().map(Group::name).toList();
                     case "faction" ->
                         groups.factions().all().stream().map(Faction::name).toList();
-                    case "look" -> java.util.List.of("grimoire", "bloodmoon", "tensura");
+                    case "look" -> java.util.List.of("grimoire", "bloodmoon", "azure");
                     default -> java.util.List.of();
                 };
         java.util.function.Supplier<HubSession.Tab> infoTab = () -> HubTabs.info(
@@ -4041,7 +4041,7 @@ public final class Main extends JavaPlugin {
         });
         slowCommand(
                 "hx-theme",
-                "Deprecated: sets the server's default look: grimoire, bloodmoon or tensura",
+                "Deprecated: sets the server's default look: grimoire, bloodmoon or azure",
                 admin,
                 java.util.List.of("look"),
                 (player, args) -> {
@@ -4049,7 +4049,7 @@ public final class Main extends JavaPlugin {
                     if (set.isEmpty()) {
                         return Refusals.said(
                                 player,
-                                Text.key("helixcore.command.looks", "The looks are grimoire, bloodmoon and tensura."));
+                                Text.key("helixcore.command.looks", "The looks are grimoire, bloodmoon and azure."));
                     }
                     if (set.get().isFailure()) {
                         return Refusals.said(player, set.get().error());
