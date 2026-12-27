@@ -7,6 +7,7 @@
 - Townspeople are now saved creatures, counted in the server's named-creature limit. Nobody owns them: they cannot be given, released, renamed, called, ordered or given gear. Mods find them through the individuals API.
 - A townsperson who dies comes back as the same one, free and as soon as before. They remember what happened, so they may be hostile to whoever killed them.
 - A townsperson whose home is broken still remembers when they move in again, and none is left behind in an unloaded area.
+- A townsperson's name now shows over their head, unless it is longer than 32 characters or has signs a creature's name cannot, in which case the game's default stays. Mods read a townsperson's record with `api.homes().townsperson(residentId)`.
 - A townsperson whose body is merely not loaded is no longer replaced by a second one. Missing bodies now count as gone after 30 seconds of looking; a death frees the bed as before.
 - For admins: when a ride ends, the server log has one line with the creature's kind, how long it was ridden and the fastest sideways speed seen. Nothing limits or punishes speed. Rides with under 3 measured seconds write nothing.
 - Only its owner, or a member of the group that owns it, can ride an adopted creature; anyone else is told why and put down at

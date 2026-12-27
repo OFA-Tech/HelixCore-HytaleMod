@@ -1009,12 +1009,15 @@ boolean broken = api.flags().has("mypack:seal_broken");
 
 A closed room with a bed is a home, and the closed rooms joined to it by doors are the same house. `rules` says which blocks are beds and doors and what a house needs, `register` adds a townsperson who moves into an empty home, and `invite` lets a guest into a house that asks for an invitation.
 
+`townsperson` gives the saved creature of a resident, if there is one yet. It is the same record through death and moving house, and has no body while they have no home. Townspeople have no owner, so they cannot be given, released, renamed, called, ordered or given gear. A resident's name shows over their head when it fits the name rule (at most 32 letters, digits, spaces, apostrophes, hyphens or full stops); otherwise the game's default stays.
+
 ```java
 api.homes().rules(HomeRules.DEFAULT);
 api.homes().register("mypack", 0, new Resident("mypack:smith", "Smith", "Smith_Role", "beaten:Den"));
 api.homes().invite(player, guest, true);
 var homes = api.homes().of(player);
 var standing = api.homes().standing(guest);
+var smith = api.homes().townsperson("mypack:smith");
 ```
 
 ## Memory (`api.memory()`)

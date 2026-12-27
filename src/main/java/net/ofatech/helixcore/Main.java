@@ -2889,6 +2889,7 @@ public final class Main extends JavaPlugin {
                 flags::has,
                 clock);
         homes.townsfolk(summons::townsperson);
+        homes.townsfolkRecords(summons::townspersonRecord);
         homes.townspeopleLeft(summons::unhoused);
         RivalSettings rivalsOn = new RivalSettings(controlCore.settings());
         RivalService rivals = new RivalService(

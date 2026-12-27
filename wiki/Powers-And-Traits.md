@@ -186,7 +186,7 @@ api.homes().register(new Resident("mymod:wizard", "Wizard", "Wizard_Role", "floo
 
 In a pack: `"residents": [{"id", "name", "role", "flag": ""}]`. The owner is told who moved in and gets the
 signal `resident:<id>`. A resident who dies leaves their bed free and someone moves in again; one who strays is
-brought back. What a resident does (sells, heals, teaches) is the NPC role's own behaviour.
+brought back. Their name shows over their head, and they are the same one when they return: they remember, after death too, so they may be hostile to whoever killed them, and also after moving to a new home. Nobody owns them, so they cannot be renamed, equipped or given orders. What a resident does (sells, heals, teaches) is the NPC role's own behaviour.
 
 ### What powers do with homes
 

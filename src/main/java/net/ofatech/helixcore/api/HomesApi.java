@@ -1,8 +1,10 @@
 package net.ofatech.helixcore.api;
 
 import java.util.List;
+import java.util.Optional;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
@@ -54,6 +56,12 @@ public interface HomesApi {
      * @return the player's homes
      */
     List<Home> of(PlayerId player);
+
+    /**
+     * @param residentId the id a townsperson was registered with
+     * @return their saved creature, once one was made
+     */
+    Optional<Individual> townsperson(String residentId);
 
     /**
      * @return what the home a player stands in is to them

@@ -14,6 +14,7 @@ import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
@@ -26,6 +27,7 @@ import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
 import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
@@ -266,14 +268,25 @@ public final class HomeService implements HomesApi {
 
     /** Told of every townsperson of a home near a player, at each look. */
     public interface Townsfolk {
-        void lives(String resident, String role, String world, UUID body);
+        void lives(String resident, String role, String world, UUID body, String name);
     }
 
     public void townsfolk(Townsfolk next) {
         townsfolk = next;
     }
 
-    private volatile Townsfolk townsfolk = (resident, role, world, body) -> {};
+    private volatile Townsfolk townsfolk = (resident, role, world, body, name) -> {};
+
+    public void townsfolkRecords(Function<String, Optional<Individual>> next) {
+        records = next;
+    }
+
+    private volatile Function<String, Optional<Individual>> records = resident -> Optional.empty();
+
+    @Override
+    public Optional<Individual> townsperson(String residentId) {
+        return records.apply(residentId);
+    }
 
     public void townspeopleLeft(Consumer<String> next) {
         left = next;
@@ -284,7 +297,7 @@ public final class HomeService implements HomesApi {
     private void known(Home home, String resident, UUID body) {
         Resident registered = residents.get(resident);
         if (registered != null && !dead.contains(body)) {
-            townsfolk.lives(resident, registered.role(), home.world(), body);
+            townsfolk.lives(resident, registered.role(), home.world(), body, registered.name());
         }
     }
 

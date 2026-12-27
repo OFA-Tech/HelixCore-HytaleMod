@@ -2379,6 +2379,30 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void theResidentsNameShowsUnlessItIsTooLongForOne() {
+        UUID body = UUID.randomUUID();
+        UUID id = townspersonId("merchant");
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body, "Ambrose the Extraordinarily Long Winded!");
+        assertThat(summons.find(id).orElseThrow().name()).isNull();
+
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body, "Ambrose");
+        assertThat(summons.find(id).orElseThrow().name()).isEqualTo("Ambrose");
+        assertThat(files.get(id).name()).isEqualTo("Ambrose");
+
+        summons.died(body);
+        summons.townsperson("merchant", "Merchant_Role", "orbis", body, "Brose");
+        assertThat(summons.find(id).orElseThrow().diedAt())
+                .as("a new name does not wake the dead")
+                .isNotNull();
+
+        summons.townsperson("merchant", "Merchant_Role", "orbis", UUID.randomUUID(), "Brose");
+        assertThat(summons.find(id).orElseThrow().name()).isEqualTo("Brose");
+        assertThat(summons.find(id).orElseThrow().diedAt()).isNull();
+        assertThat(summons.townspersonRecord("merchant")).isEqualTo(summons.find(id));
+        assertThat(summons.townspersonRecord("wizard")).isEmpty();
+    }
+
+    @Test
     void aBrokenHomeLeavesTheRecordWaitingForTheNextOne() {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();

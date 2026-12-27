@@ -1257,20 +1257,32 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
      * is the same person: their record moves to the new body.
      */
     public void townsperson(String resident, String role, String world, UUID body) {
+        townsperson(resident, role, world, body, null);
+    }
+
+    /** A name too long for a creature's is left out: the game's default shows. */
+    public void townsperson(String resident, String role, String world, UUID body, String name) {
         if (individuals == null) {
             return;
         }
         UUID id = townspersonId(resident);
-        if (individuals.broken().containsKey(id)
-                || find(id).map(known -> body.equals(known.body())).orElse(false)) {
+        String shown = Individual.clean(name).orElse(null);
+        if (individuals.broken().containsKey(id)) {
             return;
         }
-        claimed(id, () -> lodge(id, resident, role, world, body));
+        Individual known = find(id).orElse(null);
+        if (known != null && body.equals(known.body())) {
+            if (!Objects.equals(shown, known.name())) {
+                claimed(id, () -> renamedResident(known.named(shown)));
+            }
+            return;
+        }
+        claimed(id, () -> lodge(id, resident, role, world, body, shown));
     }
 
-    private Result<Individual> lodge(UUID id, String resident, String role, String world, UUID body) {
+    private Result<Individual> lodge(UUID id, String resident, String role, String world, UUID body, String name) {
         if (find(id).isPresent()) {
-            return rehome(id, role, world, body);
+            return rehome(id, role, world, body, name);
         }
         synchronized (this) {
             if (!hold(List.of(id))) {
@@ -1281,7 +1293,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 id,
                 null,
                 null,
-                null,
+                name,
                 body,
                 null,
                 role,
@@ -1306,6 +1318,21 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return Result.success(made);
     }
 
+    private Result<Individual> renamedResident(Individual next) {
+        if (!save(next)) {
+            return notSaved();
+        }
+        if (wild != null) {
+            wild.claim(next.body(), next.id());
+        }
+        tell(new IndividualsApi.Change(IndividualsApi.Change.Kind.CHANGED, next));
+        return Result.success(next);
+    }
+
+    public Optional<Individual> townspersonRecord(String resident) {
+        return find(townspersonId(resident));
+    }
+
     /** Their home is gone: the record waits, with no body, for their next one. */
     public void unhoused(String resident) {
         find(townspersonId(resident)).filter(found -> found.body() != null).ifPresent(found -> save(found.unhoused()));
@@ -1316,13 +1343,13 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     // Not save(): that keeps the dead dead unless revived, and a townsperson who comes back still drops loot.
-    private Result<Individual> rehome(UUID id, String role, String world, UUID body) {
+    private Result<Individual> rehome(UUID id, String role, String world, UUID body, String name) {
         Individual known;
         Individual next;
         synchronized (files) {
             synchronized (this) {
                 known = records.get(id);
-                next = withoutReleased(known.housed(body, role, world));
+                next = withoutReleased(known.housed(body, role, world).named(name));
             }
             if (!individuals.save(next)) {
                 return notSaved();

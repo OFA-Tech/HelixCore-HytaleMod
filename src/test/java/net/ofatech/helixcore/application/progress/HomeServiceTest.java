@@ -15,6 +15,7 @@ import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
+import net.ofatech.helixcore.domain.model.individual.Individual;
 import net.ofatech.helixcore.domain.model.world.Home;
 import net.ofatech.helixcore.domain.model.world.HomeRules;
 import net.ofatech.helixcore.domain.model.world.Resident;
@@ -196,7 +197,8 @@ class HomeServiceTest {
         beds = 3;
         HomeService homes = service();
         List<String> heard = new ArrayList<>();
-        homes.townsfolk((resident, role, world, body) -> heard.add(resident + " " + role + " " + world + " " + body));
+        homes.townsfolk((resident, role, world, body, name) ->
+                heard.add(resident + " " + role + " " + world + " " + body + " " + name));
         String long40 = "Ambrose the Extraordinarily Long Winded!";
         homes.register(new Resident("merchant", long40, "Merchant_Role", ""));
         homes.register(new Resident("wizard", "Wizard", "Wizard_Role", ""));
@@ -212,8 +214,8 @@ class HomeServiceTest {
         watchFor(homes, 1);
         assertThat(heard)
                 .containsExactlyInAnyOrder(
-                        "merchant Merchant_Role world " + living.get("merchant"),
-                        "wizard Wizard_Role world " + living.get("wizard"));
+                        "merchant Merchant_Role world " + living.get("merchant") + " " + long40,
+                        "wizard Wizard_Role world " + living.get("wizard") + " Wizard");
         assertThat(saved).isEqualTo(before);
         assertThat(saves).isEqualTo(writes);
 
@@ -225,7 +227,7 @@ class HomeServiceTest {
         // A home read back after the mod that gave a townsperson is gone.
         heard.clear();
         HomeService later = service();
-        later.townsfolk((resident, role, world, body) -> heard.add(resident));
+        later.townsfolk((resident, role, world, body, name) -> heard.add(resident));
         watchFor(later, 1);
         assertThat(heard).isEmpty();
     }
@@ -248,6 +250,28 @@ class HomeServiceTest {
         assertThat(left).isEmpty();
         homes.unsettle(ANA, "world", 100, 64, 100);
         assertThat(left).containsExactlyInAnyOrder("merchant", "wizard");
+
+        assertThat(homes.townsperson("merchant")).isEmpty();
+        Individual record = new Individual(
+                UUID.randomUUID(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                "Merchant_Role",
+                null,
+                null,
+                null,
+                null,
+                null,
+                Map.of(Individual.TOWNSPERSON, "merchant"),
+                0,
+                null,
+                null,
+                null);
+        homes.townsfolkRecords(resident -> resident.equals("merchant") ? Optional.of(record) : Optional.empty());
+        assertThat(homes.townsperson("merchant")).contains(record);
     }
 
     @Test

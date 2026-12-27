@@ -139,6 +139,7 @@ final class ApiExamples {
         api.homes().invite(player, guest, true);
         var homes = api.homes().of(player);
         var standing = api.homes().standing(guest);
+        var smith = api.homes().townsperson("mypack:smith");
         // end
     }
 
