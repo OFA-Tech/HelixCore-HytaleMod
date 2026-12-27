@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Weapons page in ControlCore's Mod Hub, with its buttons.
 - A Spell page in ControlCore's Mod Hub, where each player picks and composes their own spell.
 - A Travel page in ControlCore's Mod Hub, with its Go buttons.
 - A Shop page in ControlCore's Mod Hub, with its Buy buttons.
