@@ -8,6 +8,7 @@ import com.hypixel.hytale.component.Component;
 import com.hypixel.hytale.component.ComponentAccessor;
 import com.hypixel.hytale.component.ComponentRegistryProxy;
 import com.hypixel.hytale.component.ComponentType;
+import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.system.StoreSystem;
@@ -23,7 +24,6 @@ import com.hypixel.hytale.server.spawning.SpawnLineage;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
-import java.util.function.ToIntBiFunction;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.helixcore.application.creature.AttitudeRules;
@@ -68,7 +68,7 @@ public final class HytaleCreatureMemory {
                     store.putComponent(
                             creature,
                             type,
-                            new Saved(read.with(read.level(), memory).text()));
+                            new Saved(read.with(read.level(), memory).text(), saved != null && saved.townsperson));
                     markDirty(store.getComponent(creature, Dirty.getComponentType()));
                 }
             } catch (RuntimeException e) {
@@ -81,15 +81,14 @@ public final class HytaleCreatureMemory {
     Individual.Lived read(UUID id, Ref<EntityStore> creature, Store<EntityStore> store) {
         Saved saved = store.getComponent(creature, type);
         CreatureSave read = saves.read(id, saved == null ? "" : saved.data);
-        return new Individual.Lived(read.level(), read.memory());
+        return read.lived();
     }
 
-    void give(UUID id, Ref<EntityStore> creature, Store<EntityStore> store, int level, CreatureMemory memory) {
+    void give(UUID id, Ref<EntityStore> creature, Store<EntityStore> store, Individual.Lived lived) {
         Saved saved = store.getComponent(creature, type);
         CreatureSave read = saves.read(id, saved == null ? "" : saved.data);
         if (read.readable()) {
-            store.putComponent(
-                    creature, type, new Saved(read.with(level, memory).text()));
+            store.putComponent(creature, type, new Saved(read.with(lived).text(), saved != null && saved.townsperson));
             markDirty(store.getComponent(creature, Dirty.getComponentType()));
         }
     }
@@ -162,22 +161,26 @@ public final class HytaleCreatureMemory {
 
     /**
      * @param id the creature's entity id
-     * @param change is given the level, 0 for none, and the memory saved on the creature, and returns the level to save
+     * @param change is given the level and memory saved on the creature and whether it was spawned for a home
      */
     void update(
             UUID id,
             Ref<EntityStore> creature,
             CommandBuffer<EntityStore> commands,
-            ToIntBiFunction<Integer, CreatureMemory> change) {
+            BiFunction<Individual.Lived, Boolean, Individual.Lived> change) {
         Saved saved = commands.getComponent(creature, type);
         String before = saved == null ? "" : saved.data;
         CreatureSave read = saves.read(id, before);
-        String after = read.with(change.applyAsInt(read.level(), read.memory()), read.memory())
-                .text();
+        boolean townsperson = saved != null && saved.townsperson;
+        String after = read.with(change.apply(read.lived(), townsperson)).text();
         if (!after.equals(before)) {
-            commands.putComponent(creature, type, new Saved(after));
+            commands.putComponent(creature, type, new Saved(after, townsperson));
             markDirty(commands.getComponent(creature, Dirty.getComponentType()));
         }
+    }
+
+    void townsperson(Holder<EntityStore> holder) {
+        holder.putComponent(type, new Saved("", true));
     }
 
     // One text, not Hytale's versioned fields: those throw on data from a newer version while the creature loads.
@@ -189,20 +192,27 @@ public final class HytaleCreatureMemory {
                         (saved, data) -> saved.data = data == null ? "" : data,
                         saved -> saved.data)
                 .add()
+                .append(
+                        new KeyedCodec<>("Townsperson", Codec.BOOLEAN),
+                        (saved, townsperson) -> saved.townsperson = townsperson,
+                        saved -> saved.townsperson)
+                .add()
                 .build();
 
         private String data = "";
+        private boolean townsperson;
 
         Saved() {}
 
-        Saved(String data) {
+        Saved(String data, boolean townsperson) {
             this.data = data;
+            this.townsperson = townsperson;
         }
 
         @Override
         @SuppressWarnings("MethodDoesntCallSuperMethod")
         public Component<EntityStore> clone() {
-            return new Saved(data);
+            return new Saved(data, townsperson);
         }
     }
 }

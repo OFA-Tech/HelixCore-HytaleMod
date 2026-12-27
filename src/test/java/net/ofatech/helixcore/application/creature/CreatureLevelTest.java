@@ -15,7 +15,10 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.domain.model.creature.Area;
 import net.ofatech.helixcore.domain.model.creature.Creature;
+import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.individual.Individual.Lived;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
+import net.ofatech.helixcore.infrastructure.persistence.CreatureSave;
 import org.junit.jupiter.api.Test;
 
 /** A creature keeps its level when it unloads and when its role changes. */
@@ -99,5 +102,50 @@ class CreatureLevelTest {
         creatures.areas(world -> world.equals("den") ? Optional.of(new Area("den", 50, 60)) : Optional.empty());
 
         assertThat(creatures.appeared(WOLF, "Wolf", 7, "den")).isEqualTo(7);
+    }
+
+    @Test
+    void anAreaLevelSurvivesSavingMemoryAndReturningAfterRemoval() {
+        creatures.register(new Creature("Wolf", 1, 10, List.of(), List.of(), List.of()));
+        creatures.areas(world -> Optional.of(new Area("den", 50, 50)));
+        var rolled = creatures.appeared(WOLF, "Wolf", new Lived(0, CreatureMemory.EMPTY), "den", true);
+        assertThat(rolled.level()).isEqualTo(50);
+        var saved = read("").with(rolled);
+        saved = read(saved.text()).with(50, CreatureMemory.EMPTY);
+        creatures.left(WOLF);
+        creatures.areas(world -> Optional.empty());
+
+        assertThat(creatures
+                        .appeared(WOLF, "Wolf", read(saved.text()).lived(), "den", true)
+                        .level())
+                .isEqualTo(50);
+    }
+
+    @Test
+    void aNonWildCreatureRollsFromItsRoleEvenInAnArea() {
+        creatures.register(new Creature("Wolf", 8, 8, List.of(), List.of(), List.of()));
+        creatures.areas(world -> Optional.of(new Area("den", 50, 50)));
+
+        assertThat(creatures
+                        .appeared(WOLF, "Wolf", new Lived(0, CreatureMemory.EMPTY), "den", false)
+                        .level())
+                .isEqualTo(8);
+    }
+
+    @Test
+    void aNonWildCreaturesLevelNotFromAnAreaStillStaysInItsRole() {
+        creatures.register(new Creature("Wolf", 8, 8, List.of(), List.of(), List.of()));
+        creatures.areas(world -> Optional.empty());
+
+        assertThat(creatures
+                        .appeared(WOLF, "Wolf", new Lived(15, CreatureMemory.EMPTY), "den", false)
+                        .level())
+                .isEqualTo(8);
+    }
+
+    private static CreatureSave read(String text) {
+        return CreatureSave.read(text, (message, cause) -> {
+            throw new AssertionError(message, cause);
+        });
     }
 }

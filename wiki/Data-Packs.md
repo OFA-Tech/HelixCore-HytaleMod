@@ -109,7 +109,7 @@ A tree's `ability` makes it that ability's upgrade tree. Of a node, only `id` an
 
 ## Area hunters
 
-An area is a whole world. For example, this pack gives `den` creatures levels 10–20 and allows a wolf to
+An area is a whole world. For example, this pack gives new wild creatures in `den` levels 10–20 and allows a wolf to
 visit strong players:
 
 ```json

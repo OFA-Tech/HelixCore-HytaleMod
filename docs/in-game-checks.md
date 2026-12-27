@@ -251,14 +251,17 @@ All of this is built and none of it has been seen in a game.
 
 | # | Do | Expect |
 |---|----|--------|
-| 1 | As admin run `/hx-area den 10 20` in the main world, then spawn a creature of a registered role there | The creature's level is between 10 and 20, even when its role allows a different range |
-| 2 | Run `/hx-area-remove den`, restart the server, then spawn the same kind of creature in the world again | The admin's range is gone; a pack's range, if there is one, applies, and otherwise the role's own range |
+| 1 | Run `/hx-area den 50 50`, then spawn a wild creature in `den` with a registered role whose levels are 1–10 | The wild creature is level 50 |
+| 2 | Run `/hx-area-remove den` with no pack area, restart the server, then check the old creature and spawn another of the same role | The old creature is still level 50; the new one uses the role's range. Repeat with a pack area: its range applies to the new creature |
 | 3 | List a registered combat role and an unknown role as `hunters` in an area capped at 20. Leave level 29 and level 30 players in the wild over several minute rolls; repeat with no list | Only the level 30 player can draw a hunter. It is a listed, registered role, at level 30. No visits without a list; ordinary spawns stay in the area's range |
 | 4 | Stand frozen, at protected spawn, in another player's claim, then in your own claim. After a hunter arrives, move through those places with it following | No arrival while frozen or on protected land. A hunter can't attack there. Your own claim doesn't exclude a visit |
 | 5 | Stand near somebody else's hunter. Let it attack them, then hit it once yourself; try again with a summoned creature | It pursues its player and can hit back only after being hit. Bystanders don't take collateral damage from its ordinary attacks |
 | 6 | With an NPC role that drops items on death and a pack that awards XP on kills, kill hunters as a strong player and as a lower-level helper; repeat with the helper's summon landing the last blow | A strong player receives normal kill rewards. A lower-level killer gets no HelixCore kill XP or standard NPC death drops; standard drops also don't appear if their summon kills it |
 | 7 | Get a visit, then wait four minutes, disconnect, die, change worlds, unload the hunter's chunk or restart the server in separate trials | The old hunter leaves or is gone on reload. A second hunter never overlaps it, and the last attempt still enforces the cooldown after restart |
 | 8 | Edit the Hunter level margin and Hunter cooldown in ControlCore's server settings. Repeat the level and timing checks | The new level threshold and interval apply; labels and descriptions translate in en-US, pt-BR and es-ES |
+| 9 | In `den` with range 50–50, call an unnamed and a new named summon, spawn a new camp member, and create a townsperson using registered roles capped below 50. Adopt or enlist a wild level-50 creature, then reload or replace its body | The new managed NPCs use their roles' ranges. The adopted or enlisted creature stays at 50 |
+| 10 | Set an area for an unloaded world, then load the world. Repeat with a loaded world in en-US, pt-BR and es-ES | The unloaded world gets the saved range and the command warns that no loaded world has that name. The loaded-world confirmation has no warning |
+| 11 | With the server stopped, put a blank world and an inverted range between two valid admin entries in `areas.json`. Start the server and change a valid area | Both valid entries load, warnings name the unreadable entries, and the original is still available in an `areas.json.broken` copy |
 
 ## Quests and offers with a condition
 

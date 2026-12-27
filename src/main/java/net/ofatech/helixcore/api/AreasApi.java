@@ -13,7 +13,8 @@ public interface AreasApi {
 
     /**
      * @param world a world's name
-     * @return the area of that world: the admin's, if one is set, otherwise the pack's, or empty
+     * @return the area of that world: the admin's, if one is set, otherwise the pack's, or empty for a missing name
+     *     or a world without an area
      */
     Optional<Area> area(String world);
 
@@ -24,8 +25,8 @@ public interface AreasApi {
      * @param world a world's name
      * @param lowest the lowest level; 1 or more
      * @param highest the highest level; not below the lowest
-     * @return {@code Areas.BadLowest} when the lowest is below 1, {@code Areas.LowestAboveHighest} when it is above
-     *     the highest, {@code Areas.NotSaved} when it could not be kept
+     * @return {@code Areas.BadWorld} for a null or blank name, {@code Areas.BadLowest} when the lowest is below 1,
+     *     {@code Areas.LowestAboveHighest} when it is above the highest, {@code Areas.NotSaved} when it could not be kept
      */
     Result<Void> setArea(String world, int lowest, int highest);
 
@@ -33,13 +34,13 @@ public interface AreasApi {
      * Removes the admin's area of a world, so a pack's one, if there is one, applies again.
      *
      * @param world a world's name
-     * @return {@code Areas.NotSaved} when it could not be kept
+     * @return {@code Areas.BadWorld} for a null or blank name, {@code Areas.NotSaved} when it could not be kept
      */
     Result<Void> removeArea(String world);
 
     /**
      * @param world a world's name
-     * @return the effective list of hunter roles, empty when the pack has not opted in
+     * @return the effective list of hunter roles, empty for a null or blank name or when the pack has not opted in
      */
     List<String> hunterRoles(String world);
 
@@ -49,7 +50,8 @@ public interface AreasApi {
      *
      * @param world a world's name
      * @param roles the pack-listed roles to allow
-     * @return {@code Areas.HunterRolesNotInPack} when the world or a role was not opted in by its pack
+     * @return {@code Areas.BadWorld} for a null or blank name, {@code Areas.HunterRolesNotInPack} when the world or a
+     *     role was not opted in by its pack, or the list or an entry in it is null
      */
     Result<Void> setHunterRoles(String world, List<String> roles);
 

@@ -429,7 +429,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     public synchronized void remembers(UUID body, CreatureMemory memory) {
         Individual found = records.get(bodyRecords.get(body));
         if (found != null && found.lived() != null) {
-            learnt(found, new Individual.Lived(found.lived().level(), memory));
+            learnt(found, found.lived().remembering(memory));
         }
     }
 
@@ -437,7 +437,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         for (Individual found : List.copyOf(records.values())) {
             if (found.lived() != null) {
                 CreatureMemory left = found.lived().memory().forgetting(Map.of(player, at));
-                learnt(found, new Individual.Lived(found.lived().level(), left));
+                learnt(found, found.lived().remembering(left));
             }
         }
     }
@@ -1621,7 +1621,8 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         }
         Individual made = Individual.settled(
                         id, camp.id(), seen.value().role(), camp.centre().world())
-                .at(body, camp.centre().world());
+                .at(body, camp.centre().world())
+                .living(seen.value().lived());
         if (!save(made, () -> unhold(id))) {
             unhold(id);
             return false;

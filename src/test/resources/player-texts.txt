@@ -9,6 +9,7 @@ application/action/RiteService.java 3
 application/contract/ContractService.java 26
 application/contract/ContractSettings.java 9
 application/contract/ItemTransfers.java 5
+application/creature/AreaService.java 2
 application/creature/BestiaryService.java 1
 application/creature/ControlCoreBestiaryGuide.java 3
 application/creature/CreatureService.java 1
@@ -109,7 +110,7 @@ domain/model/world/HomeRules.java 13
 infrastructure/platforms/hytale/HxCommand.java 1
 infrastructure/platforms/hytale/HytaleAccessories.java 4
 infrastructure/platforms/hytale/HytaleActions.java 4
-infrastructure/platforms/hytale/HytaleCreatureMemory.java 1
+infrastructure/platforms/hytale/HytaleCreatureMemory.java 2
 infrastructure/platforms/hytale/HytaleDrill.java 1
 infrastructure/platforms/hytale/HytaleEncounters.java 8
 infrastructure/platforms/hytale/HytaleHub.java 4

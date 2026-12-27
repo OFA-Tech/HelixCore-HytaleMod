@@ -258,8 +258,8 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-transmit <player> <gene>` | Passes one of your genes to another player, as a bite does. Use it twice within 30 seconds |
 | `/hx-heir <mother> <father>` | Gives you the DNA of a child of two players. Use it twice within 30 seconds |
 | `/hx-attribute-max <attribute> [--trait=<trait> --value=<number or default>]` | Admin: shows or sets what an attribute gives with every point in it |
-| `/hx-area <world> <lowest> <highest>` | Sets the level range of a world: creatures of a role HelixCore knows that spawn there are leveled inside it |
-| `/hx-area-remove <world>` | Removes the admin's level range of a world; a pack's one, if there is one, applies again |
+| `/hx-area <world> <lowest> <highest>` | Sets the starting level range of wild creatures in a world. Saves and warns if no loaded world has that name |
+| `/hx-area-remove <world>` | Removes the admin's level range. Any pack range applies again; creatures keep levels already rolled from the area |
 | `/hx-xp <amount>` | Gives you experience |
 | `/hx-points <points>` | Gives you skill points |
 | `/hx-standing <standing> <amount>` | Moves one of your standings, such as karma |

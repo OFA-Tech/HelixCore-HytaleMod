@@ -23,8 +23,10 @@ A `Creature` says what every NPC of a role is:
 Such an NPC is a holder like a player. Pass `PlayerId.of(itsEntityId)` to the powers, abilities, forms, energies
 and actions APIs, and `creatures.level(id)` reads its level.
 
-A creature keeps its level when it unloads, after a restart and when its role changes. If the new role has another
-level range, the level moves to the nearest one in it.
+A world can set the starting level range for wild creatures. A level rolled from that range survives unloading,
+restart, and removal of the area. Fresh summons, named creatures, and camp members use their role's range.
+Adoption and camp enlistment keep a creature's existing level. Outside areas, a wild creature whose saved level
+wasn't marked as coming from an area still moves to the nearest level its role allows.
 
 - An NPC's abilities cost it no energy. They should be [scripted ones](Actions-And-Kits).
 - What an NPC holds is kept in memory only, and given again each time it enters the world.

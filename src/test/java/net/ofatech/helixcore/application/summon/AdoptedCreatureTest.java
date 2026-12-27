@@ -353,6 +353,32 @@ class AdoptedCreatureTest {
 
     private final UUID friend = UUID.randomUUID();
 
+    @Test
+    void aWildCreatureThatJoinsACampKeepsItsAreaLevel() {
+        UUID body = boar();
+        var lived = new Individual.Lived(35, standing.get(body).lived().memory(), true);
+        standing.put(body, new WildCreatures.Wild(body, "Boar", "orbis", lived));
+        UUID id = UUID.randomUUID();
+
+        assertThat(summons.settle(id, CAMP, body)).isTrue();
+        assertThat(files.get(id).lived()).isEqualTo(lived);
+    }
+
+    @Test
+    void aCreatureRecordKeepsItsAreaLevelWhenItsMemoryChanges() {
+        UUID body = boar();
+        var lived = new Individual.Lived(35, standing.get(body).lived().memory(), true);
+        standing.put(body, new WildCreatures.Wild(body, "Boar", "orbis", lived));
+        assertThat(summons.adopt(body, ANA).isSuccess()).isTrue();
+
+        summons.remembers(body, CreatureMemory.EMPTY);
+        assertThat(summons.lived(body)).isEqualTo(new Individual.Lived(35, CreatureMemory.EMPTY, true));
+
+        summons.remembers(body, lived.memory());
+        summons.forgotten(friend, clock.instant().plusSeconds(1));
+        assertThat(summons.lived(body)).isEqualTo(new Individual.Lived(35, CreatureMemory.EMPTY, true));
+    }
+
     private UUID boar() {
         UUID body = UUID.randomUUID();
         var memory = new CreatureMemory(Map.of(friend, new CreatureMemory.Row(0.5, 0.2, clock.instant())));

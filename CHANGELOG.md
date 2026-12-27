@@ -149,9 +149,11 @@
 - Data packs: abilities, races and the rest written as JSON files, without Java.
 
 - A whole world can have a level range: a content pack sets it in `HelixCore/packs/*.json` under `areas`, and an admin
-  sets or removes it with `/hx-area <world> <lowest> <highest>` and `/hx-area-remove <world>`. A creature of a role
-  HelixCore knows that spawns in a world with an area is leveled inside it instead of inside its role's own range.
-  An admin's area wins over a pack's; removing it brings the pack's back. Admin areas survive a restart.
+  sets or removes it with `/hx-area <world> <lowest> <highest>` and `/hx-area-remove <world>`. Only new wild creatures
+  use the area's range. They keep that level even if the range is removed; new summons and camp members use their
+  role's range. An admin's area wins over a pack's; removing it brings the pack's back. `/hx-area` saves even for an
+  unloaded world and gives a warning. A bad entry in `areas.json` no longer hides the other areas or gets silently
+  overwritten. The areas API refuses null or blank world names with `Areas.BadWorld`.
 
 ### Fixed
 

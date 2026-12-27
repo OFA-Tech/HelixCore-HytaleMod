@@ -67,11 +67,20 @@ public record Individual(
      * record is the truth and a body is given them.
      *
      * @param level 0 for none
+     * @param areaLevel whether the level was rolled from an area's range
      */
-    public record Lived(int level, CreatureMemory memory) {
+    public record Lived(int level, CreatureMemory memory, boolean areaLevel) {
+
+        public Lived(int level, CreatureMemory memory) {
+            this(level, memory, false);
+        }
 
         public Lived {
             Guard.notNull(memory, "memory");
+        }
+
+        public Lived remembering(CreatureMemory next) {
+            return new Lived(level, next, areaLevel);
         }
     }
 

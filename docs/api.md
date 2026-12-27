@@ -180,14 +180,17 @@ every registration and is kept in `attribute-maximums.json`.
 
 ## Areas (`api.areas()`)
 
-A whole world has a lowest and highest level; a creature of a role HelixCore knows that spawns there is leveled
-inside it instead of inside its role's own range. A world with no area behaves as before.
+A world can set the first level of wild creatures of a registered role. New summons, named creatures and camp
+members use the role's range instead. Adopting a creature or bringing one into a camp keeps its existing level.
+A creature that rolled its level from an area keeps it even after the range changes or is removed. A wild creature
+with no area and no recorded area level still clamps its saved level to its role's range. Older saves do not say
+whether a level came from an area.
 
 ```java
 var areas = api.areas();
 var range = areas.area("world");
-areas.setArea("world", 1, 20);
-areas.removeArea("world");
+var saved = areas.setArea("world", 1, 20);
+var removed = areas.removeArea("world");
 var hunters = areas.hunterRoles("world");
 areas.setHunterRoles("world", List.of("Wolf"));
 var margin = areas.hunterLevelMargin().get();
@@ -197,7 +200,15 @@ areas.hunterCooldownMinutes().set(30);
 ```
 
 An admin sets or removes the range with `/hx-area` and `/hx-area-remove`. The admin's area wins over a pack's;
-removing it brings the pack's back. Admin areas are kept in `areas.json`.
+removing it brings the pack's back. `/hx-area` saves even if the world isn't loaded, and says so. Admin areas
+are kept in `areas.json`. A malformed entry is logged and skipped; the original file is copied to
+`areas.json.broken` (or a numbered copy) before any save can replace it. If it can't be copied, writes are refused.
+
+`area` and `hunterRoles` return empty for a null or blank world name. `setArea`, `removeArea` and `setHunterRoles`
+return `Areas.BadWorld` for those names. `setArea` returns `Areas.BadLowest` below level 1 or
+`Areas.LowestAboveHighest` for an inverted range. `setArea` and `removeArea` return `Areas.NotSaved` if the change
+couldn't be saved. `setHunterRoles` returns `Areas.HunterRolesNotInPack` for a world without opted-in hunters,
+a role not allowed by the pack, a null role list or a null list entry.
 
 The pack opts in with `hunters` on an `areas` entry. An admin range changes the level threshold without
 changing the hunter list. `hunterRoles` reads the effective list; `setHunterRoles` can choose a subset of

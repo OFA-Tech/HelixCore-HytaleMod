@@ -1,9 +1,12 @@
 package net.ofatech.helixcore.application.creature;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import net.ofatech.controlcore.api.Setting;
@@ -25,6 +28,7 @@ class AreaServiceTest {
     Path folder;
 
     private final TestSaves saves = new TestSaves();
+    private final List<String> warnings = new ArrayList<>();
     private AreaService area;
 
     @BeforeEach
@@ -72,6 +76,111 @@ class AreaServiceTest {
         area.setArea("den", 30, 40);
         AreaService again = open();
         assertThat(again.area("den")).hasValue(new Area("den", 30, 40));
+    }
+
+    @Test
+    void damagedEntriesDoNotHideGoodAreas() {
+        writeDamagedAreas();
+        AreaService reopened = open();
+
+        assertThat(reopened.area("den")).hasValue(new Area("den", 20, 30));
+        assertThat(reopened.area("hill")).hasValue(new Area("hill", 1, 5));
+        assertThat(reopened.area("reversed")).isEmpty();
+        assertThat(warnings).hasSize(3);
+    }
+
+    @Test
+    void savingAfterADamagedEntryKeepsAnOriginalCopy() throws Exception {
+        writeDamagedAreas();
+        Path file = folder.resolve("areas.json");
+        String original = Files.readString(file);
+        AreaService reopened = open();
+
+        assertThat(reopened.removeArea("den").isSuccess()).isTrue();
+        assertThat(folder.resolve("areas.json.broken")).hasContent(original);
+        assertThat(open().area("hill")).hasValue(new Area("hill", 1, 5));
+    }
+
+    @Test
+    void refusesToOverwriteDamagedAreasWhenTheyCannotBeCopied() throws Exception {
+        writeDamagedAreas();
+        Path file = folder.resolve("areas.json");
+        String original = Files.readString(file);
+        Files.createDirectory(folder.resolve("areas.json.broken"));
+        AreaService reopened = open();
+
+        assertThat(reopened.setArea("hill", 9, 9).isSuccess()).isFalse();
+        assertThat(file).hasContent(original);
+        assertThat(reopened.area("hill")).hasValue(new Area("hill", 1, 5));
+    }
+
+    private void writeDamagedAreas() {
+        assertThat(saves.file(folder.resolve("areas.json"), SavedJson.FORMAT)
+                        .write("""
+                [
+                  {"world":"den","lowest":20,"highest":30},
+                  {"world":" ","lowest":1,"highest":5},
+                  {"world":null,"lowest":1,"highest":5},
+                  {"world":"reversed","lowest":5,"highest":1},
+                  {"world":"hill","lowest":1,"highest":5}
+                ]
+                """)
+                        .isSuccess())
+                .isTrue();
+    }
+
+    @Test
+    void settingAnAreaWithoutAWorldReturnsBadWorld() {
+        AreasApi api = area;
+        for (String world : java.util.Arrays.asList(null, "", " \t")) {
+            assertThatCode(() ->
+                            assertThat(api.setArea(world, 1, 10).error().code()).isEqualTo("Areas.BadWorld"))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    void removingAnAreaWithoutAWorldReturnsBadWorld() {
+        AreasApi api = area;
+        for (String world : java.util.Arrays.asList(null, "", " \t")) {
+            assertThatCode(() ->
+                            assertThat(api.removeArea(world).error().code()).isEqualTo("Areas.BadWorld"))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    void hunterCallsAlsoHandleMissingWorldsAndInvalidRoleLists() {
+        AreasApi api = area;
+        area.packArea(new Area("den", 1, 20, List.of("Wolf")));
+        for (String world : java.util.Arrays.asList(null, "", " \t")) {
+            assertThat(api.hunterRoles(world)).isEmpty();
+            assertThat(api.setHunterRoles(world, List.of("Wolf")).error().code())
+                    .isEqualTo("Areas.BadWorld");
+        }
+        assertThat(api.setHunterRoles("den", null).error().code()).isEqualTo("Areas.HunterRolesNotInPack");
+        assertThat(api.setHunterRoles("den", java.util.Arrays.asList("Wolf", null))
+                        .error()
+                        .code())
+                .isEqualTo("Areas.HunterRolesNotInPack");
+    }
+
+    @Test
+    void areaCommandWarnsButSavesAnUnloadedWorld() {
+        assertThat(area.setAreaMessage("den", 20, 30, "hill"::equals).fallbackText())
+                .contains("No loaded world has that name");
+        assertThat(open().area("den")).hasValue(new Area("den", 20, 30));
+    }
+
+    @Test
+    void areaCommandDoesNotWarnAboutALoadedWorldOrOnRefusal() {
+        var loaded = area.setAreaMessage("den", 20, 30, "den"::equals);
+        assertThat(loaded.format(loaded.fallbackText())).isEqualTo("The level range of den is now 20 to 30.");
+        assertThat(area.setAreaMessage("den", 0, 30, world -> {
+                            throw new AssertionError(world);
+                        })
+                        .fallbackText())
+                .isEqualTo("The lowest level must be 1 or more.");
     }
 
     @Test
@@ -125,6 +234,9 @@ class AreaServiceTest {
                             }));
                 }));
         return new AreaService(
-                saves.file(folder.resolve("areas.json"), SavedJson.FORMAT), (message, error) -> {}, settings);
+                saves.file(folder.resolve("areas.json"), SavedJson.FORMAT),
+                folder.resolve("areas.json"),
+                (message, error) -> warnings.add(message),
+                settings);
     }
 }

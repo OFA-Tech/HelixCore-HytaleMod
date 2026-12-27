@@ -177,7 +177,7 @@ public final class JsonIndividualStore implements IndividualStore {
         if (!read.readable()) {
             throw new IllegalArgumentException("Level and memory cannot be read");
         }
-        return found.living(new Individual.Lived(read.level(), read.memory()));
+        return found.living(read.lived());
     }
 
     private static String text(Individual individual) {
@@ -191,7 +191,7 @@ public final class JsonIndividualStore implements IndividualStore {
             next.add(
                     "lived",
                     JsonParser.parseString(CreatureSave.read("", (message, error) -> {})
-                            .with(lived.level(), lived.memory())
+                            .with(lived)
                             .text()));
         }
         return next.toString();

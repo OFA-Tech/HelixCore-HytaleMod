@@ -454,8 +454,11 @@ public final class Main extends JavaPlugin {
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
         // The level range of a world: packs give one while they load, an admin sets or removes one with a command.
-        AreaService areas =
-                new AreaService(saved(saves, "areas.json", SavedJson.FORMAT), errors, controlCore.settings());
+        AreaService areas = new AreaService(
+                saved(saves, "areas.json", SavedJson.FORMAT),
+                getDataDirectory().resolve("areas.json"),
+                errors,
+                controlCore.settings());
         HunterVisits hunters = new HunterVisits(new JsonStateStore<>(data, "hunter-visit", Long.class, Long.MIN_VALUE));
         command(
                 "hx-area",
@@ -473,15 +476,19 @@ public final class Main extends JavaPlugin {
                                 player,
                                 Text.key("helixcore.command.amount_whole", "The amount must be a whole number."));
                     }
-                    var done = areas.setArea(args.get(0), lowest, highest);
-                    return done.isSuccess()
-                            ? Refusals.said(
-                                    player,
-                                    Text.key(
-                                                    "helixcore.command.area_set",
-                                                    "The level range of {world} is now {lowest} to {highest}.")
-                                            .with("world", args.get(0), "lowest", lowest, "highest", highest))
-                            : Refusals.said(player, done.error());
+                    return Refusals.said(
+                            player,
+                            areas.setAreaMessage(
+                                    args.get(0),
+                                    lowest,
+                                    highest,
+                                    world ->
+                                            com.hypixel.hytale.server.core.universe.Universe.get()
+                                                    .getWorlds()
+                                                    .values()
+                                                    .stream()
+                                                    .anyMatch(loaded ->
+                                                            loaded.getName().equals(world))));
                 });
         command(
                 "hx-area-remove",
@@ -595,7 +602,6 @@ public final class Main extends JavaPlugin {
                         UUID>
                 creatureOwner = (body, store) -> owners.get().apply(body, store);
         HytaleCreatureMemory creatureMemory = new HytaleCreatureMemory(getEntityStoreRegistry(), errors);
-        getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory));
         getEntityStoreRegistry().registerSystem(actors.fights());
         // Named summons are made further down; what their bodies learn goes to their records too.
         AtomicReference<SummonService> recordsLater = new AtomicReference<>();
@@ -904,6 +910,7 @@ public final class Main extends JavaPlugin {
         Bodies<com.hypixel.hytale.component.Ref<com.hypixel.hytale.server.core.universe.world.storage.EntityStore>>
                 summonBodies = new Bodies<>(clock::millis, com.hypixel.hytale.component.Ref::isValid);
         HytaleSummons summonWorld = new HytaleSummons(getEntityStoreRegistry(), summonBodies, errors);
+        getEntityStoreRegistry().registerSystem(actors.tracker(creatureMemory, summonWorld));
         getEntityStoreRegistry().registerSystem(summonWorld.bodies());
         SummonService summons = new SummonService(
                 tables,
@@ -1325,20 +1332,15 @@ public final class Main extends JavaPlugin {
         creatures.areas(areas::area);
         actors.bind(
                 creatures::known,
-                (id, role, level, memory) -> {
+                (id, role, saved, world, wild) -> {
                     // A record that already keeps them is the truth; otherwise it takes what its body has.
                     Individual.Lived kept = recordsLater.get().lived(id);
-                    var remembered = kept == null ? memory : kept.memory();
-                    String world = null;
-                    var entity = actors.ref(id);
-                    if (entity != null && entity.isValid()) {
-                        world = entity.getStore().getExternalData().getWorld().getName();
-                    }
-                    int given = creatures.appeared(PlayerId.of(id), role, kept == null ? level : kept.level(), world);
-                    recordsLater.get().lives(id, new Individual.Lived(given, remembered));
+                    Individual.Lived given = creatures.appeared(
+                            PlayerId.of(id), role, kept == null ? saved : kept, world, wild && kept == null);
+                    recordsLater.get().lives(id, given);
                     creatures
                             .memory(role)
-                            .ifPresent(rules -> memories.appeared(PlayerId.of(id), role, rules, remembered));
+                            .ifPresent(rules -> memories.appeared(PlayerId.of(id), role, rules, given.memory()));
                     return given;
                 },
                 id -> {
@@ -2613,6 +2615,7 @@ public final class Main extends JavaPlugin {
         HytaleTravel places = new HytaleTravel(errors);
         powers.register("helixcore", Entries.BUILT_IN, new Trait(HomeService.NEEDS_INVITATION, Trait.Stacking.MAX, 0));
         HytaleHomes rooms = new HytaleHomes(
+                creatureMemory,
                 errors,
                 (player, line) ->
                         notices.post(player, Refusals.said(player, Text.key("helixcore.command.home", "Home")), line));

@@ -46,7 +46,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.creature.ActorRules;
 import net.ofatech.helixcore.application.group.CreatureHarm;
 import net.ofatech.helixcore.application.summon.Strikes;
-import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.individual.Individual.Lived;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 import net.ofatech.helixcore.domain.ports.Nearby;
 
@@ -61,17 +61,17 @@ public final class HytaleActors implements ActorFacts, Nearby {
     @FunctionalInterface
     public interface Appeared {
         /**
-         * @param saved the level saved on it; 0 for none
-         * @param memory what it remembers about players
-         * @return the level to save on it
+         * @param saved its saved level and memory
+         * @param wild whether it is a wild creature
+         * @return the level and memory to save on it
          */
-        int appeared(UUID id, String role, int saved, CreatureMemory memory);
+        Lived appeared(UUID id, String role, Lived saved, String world, boolean wild);
     }
 
     private final Map<UUID, Ref<EntityStore>> npcs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> fought = new ConcurrentHashMap<>();
     private volatile Predicate<String> known = role -> false;
-    private volatile Appeared appeared = (id, role, saved, memory) -> saved;
+    private volatile Appeared appeared = (id, role, saved, world, wild) -> saved;
     private volatile Consumer<UUID> left = id -> {};
     private volatile Grown grown = (id, ref, commands) -> {};
 
@@ -302,8 +302,8 @@ public final class HytaleActors implements ActorFacts, Nearby {
      * @param memory where a creature's level is saved
      * @return the system that follows creatures entering and leaving the world; register it once
      */
-    public RefSystem<EntityStore> tracker(HytaleCreatureMemory memory) {
-        return new Tracker(memory);
+    public RefSystem<EntityStore> tracker(HytaleCreatureMemory memory, HytaleSummons summons) {
+        return new Tracker(memory, summons);
     }
 
     /**
@@ -404,9 +404,11 @@ public final class HytaleActors implements ActorFacts, Nearby {
     private final class Tracker extends RefSystem<EntityStore> {
 
         private final HytaleCreatureMemory memory;
+        private final HytaleSummons summons;
 
-        Tracker(HytaleCreatureMemory memory) {
+        Tracker(HytaleCreatureMemory memory, HytaleSummons summons) {
             this.memory = memory;
+            this.summons = summons;
         }
 
         @Nonnull
@@ -428,11 +430,14 @@ public final class HytaleActors implements ActorFacts, Nearby {
                 return;
             }
             npcs.put(id.getUuid(), ref);
+            HytaleSummons.Mark mark = commands.getComponent(ref, summons.mark());
+            boolean wild = mark == null || mark.adopted && mark.record == null && !mark.member;
+            String world = store.getExternalData().getWorld().getName();
             memory.update(
                     id.getUuid(),
                     ref,
                     commands,
-                    (saved, remembered) -> appeared.appeared(id.getUuid(), role, saved, remembered));
+                    (saved, townsperson) -> appeared.appeared(id.getUuid(), role, saved, world, wild && !townsperson));
             grown.grow(id.getUuid(), ref, commands);
         }
 

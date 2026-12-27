@@ -404,7 +404,7 @@ public final class HytaleAdopted implements WildCreatures {
     public void release(UUID body, Individual.Lived lived) {
         later(body, "release an adopted creature", (ref, store) -> {
             if (lived != null) {
-                memory.give(body, ref, store, lived.level(), lived.memory());
+                memory.give(body, ref, store, lived);
             }
             unmark(ref, store);
         });

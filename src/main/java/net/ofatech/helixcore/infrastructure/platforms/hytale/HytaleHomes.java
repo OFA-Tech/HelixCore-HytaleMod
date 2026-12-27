@@ -61,12 +61,15 @@ public final class HytaleHomes {
 
     private final BiConsumer<String, Throwable> errors;
     private final BiConsumer<PlayerId, String> tell;
+    private final HytaleCreatureMemory memory;
 
     /**
      * @param errors receives what went wrong
      * @param tell says a line to a player
      */
-    public HytaleHomes(BiConsumer<String, Throwable> errors, BiConsumer<PlayerId, String> tell) {
+    public HytaleHomes(
+            HytaleCreatureMemory memory, BiConsumer<String, Throwable> errors, BiConsumer<PlayerId, String> tell) {
+        this.memory = memory;
         this.errors = errors;
         this.tell = tell;
     }
@@ -76,7 +79,7 @@ public final class HytaleHomes {
         return new Houses<>(new Land(), errors);
     }
 
-    private static final class Land implements Houses.Land<World> {
+    private final class Land implements Houses.Land<World> {
 
         @Override
         public World world(String name) {
@@ -102,7 +105,19 @@ public final class HytaleHomes {
         @Override
         public Optional<UUID> spawn(World world, String role, double x, double y, double z) {
             Store<EntityStore> store = world.getEntityStore().getStore();
-            var spawned = NPCPlugin.get().spawnNPC(store, role, null, new Vector3d(x, y, z), new Rotation3f());
+            int index = NPCPlugin.get().getIndex(role);
+            if (index < 0) {
+                return Optional.empty();
+            }
+            var spawned = NPCPlugin.get()
+                    .spawnEntity(
+                            store,
+                            index,
+                            new Vector3d(x, y, z),
+                            new Rotation3f(),
+                            null,
+                            (npc, holder, into) -> memory.townsperson(holder),
+                            null);
             if (spawned == null) {
                 return Optional.empty();
             }

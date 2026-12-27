@@ -417,8 +417,8 @@ final class ApiExamples {
         // example: areas
         var areas = api.areas();
         var range = areas.area("world");
-        areas.setArea("world", 1, 20);
-        areas.removeArea("world");
+        var saved = areas.setArea("world", 1, 20);
+        var removed = areas.removeArea("world");
         var hunters = areas.hunterRoles("world");
         areas.setHunterRoles("world", List.of("Wolf"));
         var margin = areas.hunterLevelMargin().get();

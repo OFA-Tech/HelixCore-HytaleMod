@@ -23,6 +23,7 @@ import net.ofatech.helixcore.domain.model.creature.Area;
 import net.ofatech.helixcore.domain.model.creature.Creature;
 import net.ofatech.helixcore.domain.model.creature.Creature.Tactic;
 import net.ofatech.helixcore.domain.model.creature.CreatureMemory;
+import net.ofatech.helixcore.domain.model.individual.Individual.Lived;
 import net.ofatech.helixcore.domain.ports.ActorFacts;
 
 public final class CreatureService implements CreaturesApi {
@@ -85,7 +86,7 @@ public final class CreatureService implements CreaturesApi {
     }
 
     /**
-     * @param areas the level range of a world, or empty; the area a creature spawns in decides its range
+     * @param areas the level range of a world, or empty; used when a wild creature first gets its level
      */
     public void areas(Function<String, Optional<Area>> areas) {
         this.areas = Guard.notNull(areas, "areas");
@@ -120,29 +121,40 @@ public final class CreatureService implements CreaturesApi {
         return found == null ? OptionalInt.empty() : OptionalInt.of(found.level);
     }
 
+    public int appeared(PlayerId actor, String role, int saved, String world) {
+        return appeared(actor, role, new Lived(saved, CreatureMemory.EMPTY), world, true)
+                .level();
+    }
+
     /**
      * An NPC of a registered role entered the world: it gets its level and what its creature gives.
      *
-     * @param saved the level it had before; 0 for one that never had any
-     * @param world the world it spawns in; empty when it is not in one
-     * @return the level it has now, to be saved with it
+     * @param saved the level and memory it kept
+     * @param world the world it spawns in; null when it is not in one
+     * @param wild whether it is a wild creature
+     * @return what it has now, to be saved with it
      */
-    public int appeared(PlayerId actor, String role, int saved, String world) {
+    public Lived appeared(PlayerId actor, String role, Lived saved, String world, boolean wild) {
         Creature creature = creatures.get(role);
         if (creature == null) {
             return saved;
         }
-        Optional<Area> area = areas.apply(world);
+        OptionalInt own = ownLevels.apply(actor);
+        Optional<Area> area = wild && own.isEmpty() ? areas.apply(world) : Optional.empty();
         int lowest = area.map(Area::lowest).orElse(creature.minLevel());
         int highest = area.map(Area::highest).orElse(creature.maxLevel());
-        // In an area a creature that already has a level keeps it: an area never changes existing creatures.
-        int usual = saved <= 0
-                ? lowest + random.nextInt(highest - lowest + 1)
-                : area.isPresent() ? saved : Math.clamp(saved, lowest, highest);
-        int level = ownLevels.apply(actor).orElse(usual);
+        boolean fresh = saved.level() <= 0;
+        int level;
+        if (own.isPresent()) {
+            level = own.getAsInt();
+        } else if (fresh) {
+            level = lowest + random.nextInt(highest - lowest + 1);
+        } else {
+            level = saved.areaLevel() || area.isPresent() ? saved.level() : Math.clamp(saved.level(), lowest, highest);
+        }
         actors.put(actor, new Actor(creature, level));
         powers.set(actor, SOURCE, creature.at(level));
-        return level;
+        return new Lived(level, saved.memory(), fresh ? area.isPresent() : saved.areaLevel());
     }
 
     /** An NPC left the world: everything kept for it is dropped. */

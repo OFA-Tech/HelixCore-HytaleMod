@@ -70,6 +70,16 @@ class JsonIndividualStoreTest {
         return new Individual(UUID.randomUUID(), UUID.randomUUID(), "wolf", name, null);
     }
 
+    @Test
+    void anAdoptedCreaturesRecordKeepsWhereItsLevelCameFrom() {
+        var lived = new Individual.Lived(55, CreatureMemory.EMPTY, true);
+        var pet = Individual.adopted(UUID.randomUUID(), UUID.randomUUID(), "Boar", lived, null, "den");
+        assertThat(store().save(pet)).isTrue();
+
+        saves.restart();
+        assertThat(store().load()).containsExactly(pet);
+    }
+
     private Path file(Individual individual) {
         return folder.resolve(individual.id() + ".json");
     }

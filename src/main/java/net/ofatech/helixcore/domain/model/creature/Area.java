@@ -5,8 +5,8 @@ import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
 
 /**
- * The level range of a whole world: a content pack or an admin sets it, and a creature of a role HelixCore knows
- * that spawns there is leveled inside it instead of inside its role's own range.
+ * The level range of a whole world: a content pack or an admin sets it, and a wild creature of a registered role
+ * rolls its first level inside it instead of inside its role's own range.
  *
  * @param world the world's name
  * @param lowest the lowest level a creature spawns with there
