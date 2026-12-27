@@ -30,6 +30,7 @@ public final class HubPages {
             Tab quests,
             Tab shop,
             Tab training,
+            Tab travel,
             Tab bonds,
             Tab forms,
             BiConsumer<String, PlayerId> open,
@@ -62,6 +63,11 @@ public final class HubPages {
                                 "helixcore:training",
                                 Text.key("helixcore.hub.tab_training", "Training"),
                                 player -> training,
+                                open),
+                        pressing(
+                                "helixcore:travel",
+                                Text.key("helixcore.hub.tab_travel", "Travel"),
+                                player -> travel,
                                 open),
                         pressing(
                                 "helixcore:bonds", Text.key("helixcore.hub.tab_bonds", "Bonds"), player -> bonds, open),

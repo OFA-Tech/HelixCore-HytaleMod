@@ -3775,6 +3775,7 @@ public final class Main extends JavaPlugin {
                         HubTabs.quests(progress, tracker),
                         HubTabs.shop(shop, energies),
                         HubTabs.training(training),
+                        HubTabs.travel(travel),
                         HubTabs.bonds(bonds, Main::nameOf),
                         HubTabs.forms(forms, abilities, clock),
                         openPage,

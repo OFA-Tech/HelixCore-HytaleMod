@@ -80,6 +80,7 @@ class HubPagesTest {
                 tab("quests", "Quests"),
                 tab("shop", "Shop"),
                 tab("training", "Training"),
+                tab("travel", "Travel"),
                 tab("bonds", "Bonds"),
                 tab("forms", "Forms"),
                 (what, who) -> {},
@@ -96,6 +97,7 @@ class HubPagesTest {
                         "helixcore:quests",
                         "helixcore:shop",
                         "helixcore:training",
+                        "helixcore:travel",
                         "helixcore:bonds",
                         "helixcore:forms",
                         "helixcore:info");
@@ -110,6 +112,7 @@ class HubPagesTest {
                         "helixcore.hub.tab_quests",
                         "helixcore.hub.tab_shop",
                         "helixcore.hub.tab_training",
+                        "helixcore.hub.tab_travel",
                         "helixcore.hub.tab_bonds",
                         "helixcore.hub.tab_forms",
                         "helixcore.hub.tab_info");
@@ -144,6 +147,7 @@ class HubPagesTest {
                 HubTabs.quests(progress),
                 tab("shop", "Shop"),
                 tab("training", "Training"),
+                tab("travel", "Travel"),
                 HubTabs.bonds(bonds, id -> "Bo"),
                 HubTabs.forms(
                         new net.ofatech.helixcore.application.power.FormService(
@@ -299,9 +303,23 @@ class HubPagesTest {
             }
         };
         List<HubPage> pages = HubPages.all(
-                player -> tab, tab, tab, tab, tab, tab, tab, tab, tab, tab, tab, (what, who) -> {}, player -> true);
+                player -> tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                tab,
+                (what, who) -> {},
+                player -> true);
 
-        for (String id : List.of("helixcore:shop", "helixcore:character", "helixcore:quests", "helixcore:bonds")) {
+        for (String id : List.of(
+                "helixcore:travel", "helixcore:shop", "helixcore:character", "helixcore:quests", "helixcore:bonds")) {
             ran.clear();
             HubPage page = pages.stream()
                     .filter(one -> one.id().equals(id))
@@ -338,6 +356,7 @@ class HubPagesTest {
         Tab tab = tab("x", "X");
         List<HubPage> pages = HubPages.all(
                 player -> tab,
+                tab,
                 tab,
                 tab,
                 tab,
