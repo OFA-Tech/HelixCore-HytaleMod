@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.hub.HubClick;
 import net.ofatech.controlcore.domain.model.hub.HubElement;
 import net.ofatech.controlcore.domain.model.hub.HubPage;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -133,9 +134,11 @@ class HubPagesTest {
                 List<HubElement> ana = page.content().apply(ANA);
                 List<HubElement> bo = page.content().apply(BO);
                 assertThat(ana).as(page.id()).hasSizeGreaterThan(1);
+                // Info has its Look buttons.
                 assertThat(ana)
                         .as(page.id())
-                        .filteredOn(e -> e instanceof HubElement.CardGrid)
+                        .filteredOn(e ->
+                                e instanceof HubElement.CardGrid && !page.id().equals("helixcore:info"))
                         .allSatisfy(e -> assertThat(((HubElement.CardGrid) e).cards())
                                 .allMatch(c -> c.button().isEmpty()));
                 assertThat(((HubElement.Heading) bo.get(0)).text().fallbackText())
@@ -151,6 +154,30 @@ class HubPagesTest {
     private static <T> T stub(Class<T> type, Map<String, Object> answers) {
         return type.cast(java.lang.reflect.Proxy.newProxyInstance(
                 type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> answers.get(method.getName())));
+    }
+
+    @Test
+    void lookOnTheInfoPageShowsThatPlayerToTheOneWhoClickedOnly() {
+        PlayerTabs tabs = new PlayerTabs(
+                () -> HubTabs.info(() -> List.of("Bob"), who -> Optional.empty(), (who, name) -> name + ": level 3."));
+        HubPage page = HubPages.info(tabs::of);
+        var button = ((HubElement.CardGrid) page.content().apply(ANA).getLast())
+                .cards()
+                .getFirst()
+                .button();
+        assertThat(button).isPresent();
+        String look = button.get().id();
+
+        page.onClick().apply(HubClick.of(ANA, "helixcore:info", "do|end|x"));
+        assertThat(((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards())
+                .hasSize(1);
+        page.onClick().apply(HubClick.of(ANA, "helixcore:info", look));
+
+        var shown = ((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards();
+        assertThat(shown).hasSize(2);
+        assertThat(shown.getFirst().body()).isEqualTo(Text.of("Bob: level 3."));
+        assertThat(((HubElement.CardGrid) page.content().apply(BO).getLast()).cards())
+                .hasSize(1);
     }
 
     @Test

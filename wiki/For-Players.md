@@ -26,7 +26,7 @@ used now, one with a lock says why it is locked, one with a check is done. Disba
 for a second press.
 
 ControlCore's Mod Hub also has Abilities, Traits, Quests, Bonds, Forms and Info card pages. Forms lists the forms your abilities
-can put you in: what each gives, how long it lasts, and whether it is ready or why it is locked. These pages only show
+can put you in: what each gives, how long it lasts, and whether it is ready or why it is locked. Apart from Info card's Look buttons, these pages only show
 for now; you act through `/hx-hub`, your ability keys and commands.
 
 Above your slots, one bar shows each energy you have. A slot shows its ability's icon and key, and is lit while
