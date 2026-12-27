@@ -6,6 +6,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.hub.HubButton;
 import net.ofatech.controlcore.domain.model.hub.HubClick;
 import net.ofatech.controlcore.domain.model.hub.HubElement;
 import net.ofatech.controlcore.domain.model.hub.HubPage;
@@ -41,10 +42,12 @@ public final class HubPages {
             BiConsumer<String, PlayerId> open,
             Predicate<PlayerId> keeps) {
         return List.of(
-                        pressing(
-                                "helixcore:character",
-                                Text.key("helixcore.hub.tab_character", "Character"),
-                                player -> character,
+                        withOwnPages(
+                                pressing(
+                                        "helixcore:character",
+                                        Text.key("helixcore.hub.tab_character", "Character"),
+                                        player -> character,
+                                        open),
                                 open),
                         pressing(
                                 "helixcore:skills",
@@ -104,6 +107,31 @@ public final class HubPages {
     static HubPage pressing(String id, Text name, Function<PlayerId, Tab> tab, BiConsumer<String, PlayerId> open) {
         return HubPage.of(id, name, player -> HubPageView.of(tab.apply(player).page(player), player, true))
                 .onClick(click -> press(tab.apply(click.player()), click, open));
+    }
+
+    // The old hub's header buttons.
+    private static HubPage withOwnPages(HubPage page, BiConsumer<String, PlayerId> open) {
+        return new HubPage(
+                page.id(),
+                page.name(),
+                page.icon(),
+                page.order(),
+                page.visibleTo(),
+                player -> {
+                    List<HubElement> content = new ArrayList<>(page.content().apply(player));
+                    content.add(HubElement.Buttons.of(
+                            "own-pages",
+                            HubButton.of("wheel", Text.key("helixcore.hub.skill_wheel", "Skill wheel")),
+                            HubButton.of("accessories", Text.key("helixcore.hub.accessories", "Accessories"))));
+                    return content;
+                },
+                click -> {
+                    if (click.elementId().equals("wheel") || click.elementId().equals("accessories")) {
+                        open.accept(click.elementId(), click.player());
+                        return HubReply.none();
+                    }
+                    return page.onClick().apply(click);
+                });
     }
 
     // The button is looked up on the page as it is now, so a press on something gone does nothing.

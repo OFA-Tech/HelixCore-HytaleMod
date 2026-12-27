@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Character page in ControlCore's Mod Hub opens the skill wheel and the accessories.
 - A Rivals page in ControlCore's Mod Hub, shown while rivals are on.
 - A Constructs page in ControlCore's Mod Hub, with its buttons.
 - A Weapons page in ControlCore's Mod Hub, with its buttons.

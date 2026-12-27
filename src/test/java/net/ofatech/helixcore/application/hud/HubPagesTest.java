@@ -208,7 +208,10 @@ class HubPagesTest {
         PlayerTabs tabs = new PlayerTabs(
                 () -> HubTabs.info(() -> List.of("Bob"), who -> Optional.empty(), (who, name) -> name + ": level 3."));
         HubPage page = HubPages.pressing("helixcore:info", Text.of("Info"), tabs::of, (what, who) -> {});
-        var button = ((HubElement.CardGrid) page.content().apply(ANA).getLast())
+        var button = ((HubElement.CardGrid) page.content().apply(ANA).stream()
+                        .filter(e -> e instanceof HubElement.CardGrid)
+                        .findFirst()
+                        .orElseThrow())
                 .cards()
                 .getFirst()
                 .button();
@@ -216,11 +219,19 @@ class HubPagesTest {
         String look = button.get().id();
 
         page.onClick().apply(HubClick.of(ANA, "helixcore:info", "do|end|x"));
-        assertThat(((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards())
+        assertThat(((HubElement.CardGrid) page.content().apply(ANA).stream()
+                                .filter(e -> e instanceof HubElement.CardGrid)
+                                .findFirst()
+                                .orElseThrow())
+                        .cards())
                 .hasSize(1);
         page.onClick().apply(HubClick.of(ANA, "helixcore:info", look));
 
-        var shown = ((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards();
+        var shown = ((HubElement.CardGrid) page.content().apply(ANA).stream()
+                        .filter(e -> e instanceof HubElement.CardGrid)
+                        .findFirst()
+                        .orElseThrow())
+                .cards();
         assertThat(shown).hasSize(2);
         assertThat(shown.getFirst().body()).isEqualTo(Text.of("Bob: level 3."));
         assertThat(((HubElement.CardGrid) page.content().apply(BO).getLast()).cards())
@@ -268,7 +279,11 @@ class HubPagesTest {
                 Text.of("Races"),
                 player -> opens,
                 (what, who) -> opened.add(what + " " + who.value()));
-        var cards = ((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards();
+        var cards = ((HubElement.CardGrid) page.content().apply(ANA).stream()
+                        .filter(e -> e instanceof HubElement.CardGrid)
+                        .findFirst()
+                        .orElseThrow())
+                .cards();
         assertThat(cards).allMatch(card -> card.button().isPresent());
         String second = cards.get(1).button().orElseThrow().id();
 
@@ -356,7 +371,11 @@ class HubPagesTest {
                     .filter(one -> one.id().equals(id))
                     .findFirst()
                     .orElseThrow();
-            var cards = ((HubElement.CardGrid) page.content().apply(ANA).getLast()).cards();
+            var cards = ((HubElement.CardGrid) page.content().apply(ANA).stream()
+                            .filter(e -> e instanceof HubElement.CardGrid)
+                            .findFirst()
+                            .orElseThrow())
+                    .cards();
             assertThat(cards).as(id).allMatch(card -> card.button().isPresent());
             assertThat(cards.get(1).button().orElseThrow().danger()).isTrue();
 
@@ -413,6 +432,44 @@ class HubPagesTest {
                     .singleElement()
                     .satisfies(page -> assertThat(page.visibleTo().test(ANA)).isEqualTo(on));
         }
+    }
+
+    @Test
+    void theCharacterPageOpensTheWheelAndTheAccessories() {
+        Tab tab = tab("x", "X");
+        List<String> opened = new java.util.ArrayList<>();
+        HubPage character = HubPages.all(
+                        player -> tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        tab,
+                        player -> tab,
+                        tab,
+                        tab,
+                        player -> true,
+                        (what, who) -> opened.add(what),
+                        player -> true)
+                .stream()
+                .filter(page -> page.id().equals("helixcore:character"))
+                .findFirst()
+                .orElseThrow();
+
+        var buttons = character.content().apply(ANA).stream()
+                .filter(e -> e instanceof HubElement.Buttons)
+                .flatMap(e -> ((HubElement.Buttons) e).buttons().stream())
+                .toList();
+        buttons.forEach(button -> character.onClick().apply(HubClick.of(ANA, "helixcore:character", button.id())));
+
+        assertThat(opened).containsExactly("wheel", "accessories");
     }
 
     @Test
