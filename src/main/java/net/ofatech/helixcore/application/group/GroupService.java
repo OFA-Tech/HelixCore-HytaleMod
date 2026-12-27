@@ -1414,6 +1414,15 @@ public final class GroupService implements GroupsApi {
         return group != null && spares(harm(group, List.of(group), target));
     }
 
+    /** Whether a creature of this group is at war with this player: false while that cannot be told. */
+    public synchronized boolean atWarWith(String groupId, PlayerId target) {
+        Group group = groups.get(groupId);
+        return group != null
+                && !store.warsUnread()
+                && !store.heldBack(groupId)
+                && harm(group, List.of(group), target) == HarmRule.WAR;
+    }
+
     /** {@link #protectedFromGroup} between two groups' creatures, neither of them a player. */
     synchronized boolean protectedBetweenGroups(String groupId, String otherId) {
         Group one = groups.get(groupId);

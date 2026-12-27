@@ -321,6 +321,18 @@ public final class HytaleAdopted implements WildCreatures {
     }
 
     @Override
+    public void calm(UUID body, UUID target) {
+        later(body, "call a camp member off", (ref, store) -> {
+            MarkedEntitySupport marked = MarkedEntitySupport.get(ref, store);
+            Ref<EntityStore> at = marked.getMarkedEntityRef(HytaleSummons.TARGET_SLOT);
+            UUIDComponent id = at == null ? null : store.getComponent(at, UUIDComponent.getComponentType());
+            if (id != null && id.getUuid().equals(target)) {
+                marked.setMarkedEntity(HytaleSummons.TARGET_SLOT, null);
+            }
+        });
+    }
+
+    @Override
     public List<UUID> wanderers(BlockSpot centre, String role, int radius) {
         World world = Universe.get().getWorld(centre.world());
         int index = NPCPlugin.get().getIndex(role);

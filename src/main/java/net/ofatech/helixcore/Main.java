@@ -388,6 +388,8 @@ public final class Main extends JavaPlugin {
                 rules,
                 errors);
         getEntityStoreRegistry().registerSystem(HytaleCamps.struck(driver::struck, errors));
+        var campWar = new net.ofatech.helixcore.application.tribe.CampWar(
+                camps, kinds, summons, groupsAtStop::atWarWith, rules::warriorsFight, rules, mods, driver::attackers);
         getEntityStoreRegistry()
                 .registerSystem(HytaleCamps.pass(
                         (world, elapsed) -> {
@@ -407,6 +409,16 @@ public final class Main extends JavaPlugin {
                                             .isPresent(),
                                     // The design's budget for one camp in a second, and ControlCore's for one tick.
                                     16);
+                            campWar.tick(
+                                    world,
+                                    elapsed,
+                                    camp -> HytaleLand.top(
+                                                    world,
+                                                    camp.centre().x(),
+                                                    camp.centre().z())
+                                            .isPresent(),
+                                    () -> HytaleCamps.pvp(world),
+                                    () -> HytaleCamps.players(world));
                             surveyor.tick(world);
                             founding.attempt(world);
                         },

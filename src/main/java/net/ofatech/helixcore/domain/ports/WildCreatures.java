@@ -72,6 +72,8 @@ public interface WildCreatures {
     /** Has a loaded body go after the target, if the target is in its world. */
     void aim(UUID body, UUID target);
 
+    default void calm(UUID body, UUID target) {}
+
     /** Shows a new name over the body, if it is loaded. */
     void rename(UUID body, String name);
 

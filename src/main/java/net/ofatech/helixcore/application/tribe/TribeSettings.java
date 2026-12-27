@@ -29,6 +29,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
     private final Setting<Integer> banked;
     private final Setting<Integer> replaceHours;
     private final Setting<Integer> groupCamps;
+    private final Setting<Boolean> war;
 
     public TribeSettings(SettingsApi settings) {
         progress = register(
@@ -133,6 +134,15 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 1,
                 Text.key("helixcore.tribe.settings.group_camps", "Befriended camps per group"),
                 Text.key("helixcore.tribe.settings.group_camps.about", "A lower number ends no tie."));
+        war = register(
+                settings,
+                "tribes-war",
+                SettingType.bool(),
+                false,
+                Text.key("helixcore.tribe.settings.war", "Camp warriors fight in group wars"),
+                Text.key(
+                        "helixcore.tribe.settings.war.about",
+                        "Warriors of a befriended camp attack its group's war enemies who come close."));
     }
 
     private static <T> Setting<T> register(
@@ -146,6 +156,10 @@ public final class TribeSettings implements Supplier<TribeRules> {
 
     public int campsPerGroup() {
         return groupCamps.get();
+    }
+
+    public boolean warriorsFight() {
+        return war.get();
     }
 
     @Override

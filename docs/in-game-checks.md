@@ -6,6 +6,17 @@ The steps for groups are in [first-run.md](first-run.md), under "Groups: a short
 
 All of this is built and none of it has been seen in a game.
 
+## Camp warriors in group wars (tribes step 5): not known yet
+
+Switch on "Camp warriors fight in group wars" (off by default). One group befriends a camp; a second player's group is at war with it, with the fighting started and PvP on.
+
+| Assumed | How to check | If it is wrong |
+|---|---|---|
+| A warrior really attacks the player it is pointed at | The enemy walks within 16 blocks of the camp's centre | Marking the target does not start a fight: see `HytaleAdopted.aim` |
+| It lets go after peace | While attacked, both groups offer peace | The fight goes on: clearing the mark is not enough, see `HytaleAdopted.calm` |
+| It lets go after part | While attacked, the tied group parts from the camp | The same |
+| It lets go after the player leaves | While attacked, run more than 24 blocks from the centre; then again, leaving the world | The same, or the warrior chases on by itself |
+
 ## Looks (HX-839 step 1)
 
 | Assumed | How to check | If it is wrong |

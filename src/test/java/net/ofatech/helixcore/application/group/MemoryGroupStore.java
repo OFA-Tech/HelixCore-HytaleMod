@@ -64,9 +64,15 @@ public final class MemoryGroupStore implements GroupStore {
     public int damagedGroups;
     public int heldFactions;
     public boolean nameless;
+    public boolean warsUnread;
 
     public String setAside = "";
     public Runnable afterHeldWars = () -> {};
+
+    @Override
+    public boolean warsUnread() {
+        return warsUnread;
+    }
 
     @Override
     public String setAside() {

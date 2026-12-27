@@ -11,12 +11,15 @@ import com.hypixel.hytale.component.system.tick.TickingSystem;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.event.events.ecs.PlaceBlockEvent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageModule;
+import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
 import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
@@ -30,6 +33,7 @@ import java.util.function.BiConsumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.application.tribe.CampWar;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import org.joml.Vector3i;
 
@@ -63,6 +67,37 @@ public final class HytaleCamps {
                 });
             }
         };
+    }
+
+    public static boolean pvp(String world) {
+        World here = Universe.get().getWorld(world);
+        return here != null && here.getWorldConfig().isPvpEnabled();
+    }
+
+    /** Where each player in this world is; call on the world's thread. */
+    public static List<CampWar.Near> players(String world) {
+        World here = Universe.get().getWorld(world);
+        if (here == null) {
+            return List.of();
+        }
+        Store<EntityStore> store = here.getEntityStore().getStore();
+        List<CampWar.Near> near = new ArrayList<>();
+        for (PlayerRef player : here.getPlayerRefs()) {
+            Ref<EntityStore> ref = player.getReference();
+            if (ref == null || !ref.isValid() || ref.getStore() != store) {
+                continue;
+            }
+            TransformComponent at = store.getComponent(ref, TransformComponent.getComponentType());
+            if (at != null) {
+                near.add(new CampWar.Near(
+                        player.getUuid(),
+                        at.getPosition().x(),
+                        at.getPosition().y(),
+                        at.getPosition().z(),
+                        store.getComponent(ref, DeathComponent.getComponentType()) != null));
+            }
+        }
+        return near;
     }
 
     /** A hit between two entities that did damage: their ids, and whether the one hurt is a player. */

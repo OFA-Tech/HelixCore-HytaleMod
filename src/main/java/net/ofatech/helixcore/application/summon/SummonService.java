@@ -1763,6 +1763,11 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         find(member).map(Individual::body).ifPresent(body -> wild.aim(body, target));
     }
 
+    @Override
+    public void calm(UUID member, UUID target) {
+        find(member).map(Individual::body).ifPresent(body -> wild.calm(body, target));
+    }
+
     // A body that is not loaded may only be late: it is made again once asked for this long without a break.
     private static final Duration LOST_AFTER = Duration.ofSeconds(30);
 

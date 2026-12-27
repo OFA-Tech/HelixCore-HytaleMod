@@ -157,6 +157,14 @@ public final class CampDriver {
         }
     }
 
+    /** Who has hurt one of this camp's members lately. */
+    public synchronized Set<UUID> attackers(Camp camp) {
+        return attacks.keySet().stream()
+                .filter(attack -> attack.camp().equals(camp.id()) && attacking(camp, attack.creature()))
+                .map(Attack::creature)
+                .collect(Collectors.toSet());
+    }
+
     private Optional<Camp> standing(UUID id) {
         return camps.load().stream()
                 .filter(camp -> camp.id().equals(id))

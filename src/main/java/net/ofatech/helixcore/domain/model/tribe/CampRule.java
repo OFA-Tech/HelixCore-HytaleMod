@@ -26,6 +26,14 @@ public interface CampRule {
     }
 
     /**
+     * Whether a befriended camp's warriors may go for this player, who is at war with its group. Asked every second
+     * while such a player is near.
+     */
+    default boolean mayAttack(Camp camp, PlayerId player) {
+        return true;
+    }
+
+    /**
      * @param layer the hut layer about to be paid for, from 1
      */
     default boolean mayBuild(Camp camp, int layer) {

@@ -55,6 +55,9 @@ public interface Settlers {
     /** Points a member's loaded body at what it should fight. */
     void aim(UUID member, UUID target);
 
+    /** Takes a member's body off this target; one that is fighting something else is left alone. */
+    default void calm(UUID member, UUID target) {}
+
     /**
      * Deletes the records and memories and removes the bodies without death or drops, one in unloaded land when it
      * loads. False if it could not be saved. An id with no record counts as deleted: after a crash the same ids are

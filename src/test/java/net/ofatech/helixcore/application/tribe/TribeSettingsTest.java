@@ -42,6 +42,13 @@ class TribeSettingsTest {
                 .isEqualTo(new TribeRules(false, false, Set.of("other"), 11, 111, 12, 4, 13, 1, 3, 17, 14, 15));
     }
 
+    @Test
+    void warriorsFightInGroupWarsOnlyWhenSwitchedOn() {
+        assertThat(settings.warriorsFight()).isFalse();
+        values.put("helixcore:tribes-war", true);
+        assertThat(settings.warriorsFight()).isTrue();
+    }
+
     private SettingsApi api() {
         return proxy(SettingsApi.class, (method, args) -> {
             SettingDefinition<?> definition = (SettingDefinition<?>) args[0];
