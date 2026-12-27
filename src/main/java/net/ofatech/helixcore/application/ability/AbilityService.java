@@ -137,6 +137,10 @@ public final class AbilityService implements AbilitiesApi {
 
         /** When each charged ability that is charging now was started; never saved. */
         final Map<String, Instant> charging = new HashMap<>();
+        /** Slot keys down now, and releases that came before their press. */
+        final Map<Integer, Press> held = new HashMap<>();
+
+        final Map<Integer, Instant> early = new HashMap<>();
 
         Session(PlayerAbilities saved) {
             this.saved = saved;
@@ -947,6 +951,113 @@ public final class AbilityService implements AbilitiesApi {
                         Text.key("helixcore.refusal.ability_slot_empty", "Slot {slot} is empty.")
                                 .with("slot", slot)))
                 : use(player, abilityId);
+    }
+
+    /** A slot key held at least this long fires when it is let go; sooner is a tap. */
+    private static final Duration TAP = Duration.ofMillis(300);
+
+    // One press of a slot key, until the key is let go. Guarded by the session.
+    private static final class Press {
+        final Instant at;
+        // Set only if this press started a charge.
+        String ability;
+        Instant charge;
+        boolean done;
+        Instant released;
+        boolean cancelled;
+
+        Press(Instant at) {
+            this.at = at;
+        }
+    }
+
+    /** {@link #useSlot} for a key that may be held: {@link #releaseSlot} is told when it is let go. */
+    public Result<AbilityUse> pressSlot(PlayerId player, int slot) {
+        Session session = session(player);
+        Press press = new Press(clock.instant());
+        synchronized (session) {
+            // Let go before the press got here: whatever it starts is dropped at once.
+            Instant early = session.early.remove(slot);
+            if (early != null && Duration.between(early, press.at).compareTo(TAP) < 0) {
+                press.released = early;
+                press.cancelled = true;
+            }
+            session.held.put(slot, press);
+        }
+        String abilityId = of(player).slots().get(slot);
+        Result<AbilityUse> result = useSlot(player, slot);
+        boolean over;
+        synchronized (session) {
+            press.done = true;
+            if (result.isSuccess() && result.value().kind() == AbilityUse.Kind.CHARGING) {
+                press.ability = abilityId;
+                press.charge = session.charging.get(abilityId);
+            }
+            over = press.released != null && session.held.remove(slot, press);
+        }
+        return over ? letGo(player, session, press).orElse(result) : result;
+    }
+
+    /**
+     * @param cancelled whether the game broke the hold off, such as by a slot change or an opened screen
+     * @return what firing the charge did; empty if letting go fired nothing
+     */
+    public Optional<Result<AbilityUse>> releaseSlot(PlayerId player, int slot, boolean cancelled) {
+        Session session = sessions.get(player);
+        if (session == null) {
+            return Optional.empty();
+        }
+        Press press;
+        synchronized (session) {
+            press = session.held.get(slot);
+            if (press == null) {
+                session.early.put(slot, clock.instant());
+                return Optional.empty();
+            }
+            press.released = clock.instant();
+            press.cancelled = cancelled;
+            // Still being used: the press sees to it when it is back.
+            if (!press.done) {
+                return Optional.empty();
+            }
+            session.held.remove(slot);
+        }
+        return letGo(player, session, press);
+    }
+
+    private Optional<Result<AbilityUse>> letGo(PlayerId player, Session session, Press press) {
+        synchronized (session) {
+            // Only the charge this press started: one fired or dropped since is not started again.
+            if (press.charge == null || !press.charge.equals(session.charging.get(press.ability))) {
+                return Optional.empty();
+            }
+            if (press.cancelled) {
+                session.charging.remove(press.ability);
+            }
+        }
+        if (press.cancelled) {
+            changed(player);
+            return Optional.empty();
+        }
+        return Duration.between(press.at, press.released).compareTo(TAP) < 0
+                ? Optional.empty()
+                : Optional.of(use(player, press.ability));
+    }
+
+    /** Drops every charge of a player, free: nothing was spent yet. */
+    public void dropCharges(PlayerId player) {
+        Session session = sessions.get(player);
+        if (session == null) {
+            return;
+        }
+        boolean dropped;
+        synchronized (session) {
+            dropped = !session.charging.isEmpty();
+            session.charging.clear();
+        }
+        if (dropped) {
+            changed(player);
+        }
     }
 
     @Override

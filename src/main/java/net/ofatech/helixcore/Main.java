@@ -1058,6 +1058,7 @@ public final class Main extends JavaPlugin {
                     if (needs != null) {
                         needs.endExposure(PlayerId.of(dead));
                     }
+                    abilities.dropCharges(PlayerId.of(dead));
                     progress.signal(PlayerId.of(dead), "death", 1, details);
                 },
                 errors);
@@ -2012,7 +2013,7 @@ public final class Main extends JavaPlugin {
                     .register(KeyAction.of("helixcore", "slot-" + slot)
                             .displayName("Ability slot " + slot)
                             .describedAs("Uses the ability you put in slot " + slot + " with /hx-slot.")
-                            .onPress(player -> abilities.useSlot(player, slot).onFailure(error -> {
+                            .onPress(player -> abilities.pressSlot(player, slot).onFailure(error -> {
                                 // A cooldown is refused silently: telling it on every press would be noise.
                                 if (!"Ability.OnCooldown".equals(error.code())) {
                                     controlCore

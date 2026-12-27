@@ -96,6 +96,195 @@ class AbilityServiceTest {
         }
     }
 
+    // Holding a slot key: the release is the second press.
+    private void wave(double fizzleBefore, double cancelAfter) {
+        abilities.register(new Ability("demo:wave", Activation.CHARGE) {
+            @Override
+            public Optional<Cost> cost() {
+                return Optional.of(new Cost("mana", 40));
+            }
+
+            @Override
+            public Charge charge() {
+                return new Charge(
+                        List.of(new Charge.Tier(0, 0.25), new Charge.Tier(1, 1), new Charge.Tier(2, 2)),
+                        fizzleBefore,
+                        cancelAfter);
+            }
+
+            @Override
+            public void onUse(PlayerId player, AbilityUse use) {
+                log.add("wave " + use.kind() + " tier " + use.tier());
+            }
+        });
+        abilities.grant(ANA, "demo:wave");
+        abilities.setSlot(ANA, 1, "demo:wave");
+        abilities.setSlot(ANA, 2, "demo:wave");
+    }
+
+    private boolean charging() {
+        return abilities.charging(ANA, "demo:wave").isPresent();
+    }
+
+    @Test
+    void lettingGoFiresAtTheStepHeldAndTakesTheEnergyThen() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(1200);
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+
+        assertThat(abilities.releaseSlot(ANA, 1, false).orElseThrow().value().tier())
+                .isEqualTo(1);
+        assertThat(energy.amounts.get("mana")).isEqualTo(60.0);
+        assertThat(charging()).isFalse();
+    }
+
+    @Test
+    void aTapStartsTheChargeAndTheSecondPressFiresItAndIgnoresItsOwnRelease() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(299);
+        assertThat(abilities.releaseSlot(ANA, 1, false)).isEmpty();
+        assertThat(charging()).isTrue();
+
+        clock.advance(2000);
+        assertThat(abilities.pressSlot(ANA, 1).value().tier()).isEqualTo(2);
+        clock.advance(1000);
+        assertThat(abilities.releaseSlot(ANA, 1, false)).isEmpty();
+        assertThat(charging()).isFalse();
+    }
+
+    @Test
+    void holdingThreeHundredMillisecondsIsAHold() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(300);
+
+        assertThat(abilities.releaseSlot(ANA, 1, false)).isPresent();
+        assertThat(charging()).isFalse();
+    }
+
+    @Test
+    void aCancelledHoldSpendsNothing() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(1200);
+
+        assertThat(abilities.releaseSlot(ANA, 1, true)).isEmpty();
+        assertThat(charging()).isFalse();
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
+    void aDeathDropsTheChargeAndTheReleaseAfterItDoesNothing() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(1200);
+        abilities.dropCharges(ANA);
+
+        assertThat(charging()).isFalse();
+        assertThat(abilities.releaseSlot(ANA, 1, false)).isEmpty();
+        assertThat(charging()).isFalse();
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
+    void tooLittleEnergyAtReleaseLosesTheCharge() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(1200);
+        energy.amounts.put("mana", 1.0);
+
+        assertThat(abilities.releaseSlot(ANA, 1, false).orElseThrow().error().code())
+                .isEqualTo("Ability.NotEnoughEnergy");
+        assertThat(charging()).isFalse();
+        assertThat(energy.amounts.get("mana")).isEqualTo(1.0);
+    }
+
+    @Test
+    void theWindowOfAChargeHoldsForALetGoToo() {
+        wave(1, 2);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(500);
+        assertThat(abilities.releaseSlot(ANA, 1, false).orElseThrow().error().code())
+                .isEqualTo("Ability.ChargeTooShort");
+
+        abilities.pressSlot(ANA, 1);
+        clock.advance(2500);
+        assertThat(abilities.releaseSlot(ANA, 1, false).orElseThrow().error().code())
+                .isEqualTo("Ability.ChargeLost");
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
+    void anAbilityTakenAwayMidHoldIsNotUsed() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(1200);
+        abilities.revoke(ANA, "demo:wave");
+        abilities.releaseSlot(ANA, 1, false);
+
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+        assertThat(log).containsExactly("wave CHARGING tier 0");
+    }
+
+    @Test
+    void aPlayerWhoLeftMidHoldUsesNothing() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(1200);
+        abilities.forget(ANA);
+
+        assertThat(abilities.releaseSlot(ANA, 1, false)).isEmpty();
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
+    void aKeyLetGoAfterAnotherSlotFiredItsChargeStartsNoNewOne() {
+        wave(0, 0);
+        abilities.pressSlot(ANA, 1);
+        clock.advance(400);
+        abilities.pressSlot(ANA, 2);
+        clock.advance(400);
+
+        assertThat(abilities.releaseSlot(ANA, 2, false)).isEmpty();
+        assertThat(abilities.releaseSlot(ANA, 1, false)).isEmpty();
+        assertThat(charging()).isFalse();
+    }
+
+    @Test
+    void aReleaseThatArrivesBeforeItsPressLeavesNoChargeRunning() {
+        wave(0, 0);
+        abilities.releaseSlot(ANA, 1, false);
+        clock.advance(10);
+        abilities.pressSlot(ANA, 1);
+
+        assertThat(charging()).isFalse();
+        assertThat(energy.amounts.get("mana")).isEqualTo(100.0);
+    }
+
+    @Test
+    void anOldReleaseWithNoPressDoesNotCancelALaterOne() {
+        wave(0, 0);
+        abilities.releaseSlot(ANA, 1, false);
+        clock.advance(300);
+        abilities.pressSlot(ANA, 1);
+
+        assertThat(charging()).isTrue();
+    }
+
+    @Test
+    void aReleaseThatArrivesWhileThePressIsStillRunningIsNotLost() {
+        wave(0, 0);
+        abilities.beforeUse((player, ability) -> {
+            abilities.releaseSlot(ANA, 1, true);
+            return Optional.empty();
+        });
+        abilities.pressSlot(ANA, 1);
+
+        assertThat(charging()).isFalse();
+    }
+
     @Test
     void leavingWaitsForWhoeverHoldsTheSession() throws InterruptedException {
         Thread leaving = new Thread(() -> abilities.forget(ANA));
