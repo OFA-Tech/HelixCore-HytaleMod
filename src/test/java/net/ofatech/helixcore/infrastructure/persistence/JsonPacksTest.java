@@ -119,9 +119,28 @@ class JsonPacksTest {
                 .extracting(stage -> stage.name() + " " + stage.after() + " " + stage.notice())
                 .containsExactly("Young 0 ", "Old 30 Grey");
         assertThat(life.grows())
-                .containsExactly(new net.ofatech.helixcore.domain.model.need.Aging.Growth("strength", 0.1, 3));
+                .containsExactly(new net.ofatech.helixcore.domain.model.need.Aging.Growth("strength", 0.1, 0, 3));
         assertThat(only(net.ofatech.helixcore.domain.model.need.Aging.OfItem.class))
                 .isEqualTo(new net.ofatech.helixcore.domain.model.need.Aging.OfItem("Milk", "Cheese", 4));
+    }
+
+    @Test
+    void aPackWritesYearDaysAndPerYear() {
+        assertThat(packs.load("ages.json", """
+                {"aging": [{"id": "demo:life", "name": "Life", "yearDays": 365, "keeps": false,
+                  "stages": [{"name": "Young", "after": 0}],
+                  "grows": [{"trait": "strength", "perDay": 0.1, "perYear": 1, "most": 10}]}]}""")).isEmpty();
+
+        var life = only(net.ofatech.helixcore.domain.model.need.Aging.class);
+        assertThat(life.yearDays()).hasValue(Duration.ofDays(365));
+        assertThat(life.grows())
+                .containsExactly(new net.ofatech.helixcore.domain.model.need.Aging.Growth("strength", 0.1, 1, 10));
+    }
+
+    @Test
+    void aYearBelowOneDayIsRefusedWhenThePackLoads() {
+        assertThat(packs.load("bad.json", """
+                {"aging": [{"id": "demo:life", "name": "Life", "yearDays": 0, "grows": []}]}""")).singleElement().asString().contains("yearDays", "one or more");
     }
 
     @Test

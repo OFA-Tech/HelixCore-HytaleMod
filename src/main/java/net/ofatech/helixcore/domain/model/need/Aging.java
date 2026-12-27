@@ -26,11 +26,18 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
  *     which go on while the player is away
  * @param keeps whether the age is kept while the trait is gone and goes on when it returns; else it starts
  *     over
+ * @param yearDays how many of this age's own days make one year; empty when it has no years
  * @param stages what it is at each age, youngest first
- * @param grows traits that grow with each day
+ * @param grows traits that grow with each day and each whole year
  */
 public record Aging(
-        String id, String name, Optional<Duration> playedDay, boolean keeps, List<Stage> stages, List<Growth> grows) {
+        String id,
+        String name,
+        Optional<Duration> playedDay,
+        boolean keeps,
+        Optional<Duration> yearDays,
+        List<Stage> stages,
+        List<Growth> grows) {
 
     /**
      * What an age is from some day on.
@@ -59,12 +66,22 @@ public record Aging(
      *
      * @param traitId the trait
      * @param perDay what each day adds
-     * @param most the most it ever adds
+     * @param perYear what each whole year adds, signed like {@code perDay}
+     * @param most the most it ever adds, or, below zero, the most it ever takes away
      */
-    public record Growth(String traitId, double perDay, double most) {
+    public record Growth(String traitId, double perDay, double perYear, double most) {
+
+        /** A trait that grows by the day only. */
+        public Growth(String traitId, double perDay, double most) {
+            this(traitId, perDay, 0, most);
+        }
 
         public Growth {
             Guard.notBlank(traitId, "traitId");
+            if (!Double.isFinite(perDay) || !Double.isFinite(perYear) || !Double.isFinite(most)) {
+                throw new DomainException(traitId + " grows by numbers, not by " + perDay + " per day, " + perYear
+                        + " per year and " + most + " at most");
+            }
         }
     }
 
@@ -131,6 +148,17 @@ public record Aging(
         }
     }
 
+    /** An age without years. */
+    public Aging(
+            String id,
+            String name,
+            Optional<Duration> playedDay,
+            boolean keeps,
+            List<Stage> stages,
+            List<Growth> grows) {
+        this(id, name, playedDay, keeps, Optional.empty(), stages, grows);
+    }
+
     public Aging {
         Guard.notBlank(id, "id");
         Guard.notBlank(name, "name");
@@ -139,6 +167,9 @@ public record Aging(
         grows = List.copyOf(grows);
         if (playedDay.isPresent() && playedDay.get().toSeconds() < 1) {
             throw new DomainException("A played day of " + id + " lasts a second at least");
+        }
+        if (yearDays.isPresent() && yearDays.get().toDays() < 1) {
+            throw new DomainException("A year of " + id + " lasts a day at least");
         }
     }
 
@@ -178,8 +209,11 @@ public record Aging(
         if (stage >= 0) {
             all.addAll(stages.get(stage).gives());
         }
+        long daysPerYear = yearDays().map(Duration::toDays).orElse(0L);
+        long wholeYears = daysPerYear > 0 ? age / daysPerYear : 0L;
         for (Growth growth : grows) {
-            double grown = growth.perDay() * age;
+            // Whole years only: what each whole year adds, on top of what each day adds.
+            double grown = growth.perDay() * age + growth.perYear() * wholeYears;
             // A growth that takes away is capped the same way, by how far it may go.
             double capped = growth.most() >= 0 ? Math.min(growth.most(), grown) : Math.max(growth.most(), grown);
             if (capped != 0) {

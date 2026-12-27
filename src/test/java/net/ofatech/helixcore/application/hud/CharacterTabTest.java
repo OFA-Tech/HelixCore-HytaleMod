@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.hud;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
@@ -117,7 +118,10 @@ class CharacterTabTest {
                 quiet(PlayerItems.class),
                 (player, done) -> {},
                 (player, signal) -> {},
-                (player, title, body) -> {});
+                (player, title, body) -> {},
+                null,
+                Path.of("age-overrides.json"),
+                null);
         GeneticState dna = new GeneticState(
                 new Genome(Map.of("demo:night_eyes", new Genome.Pair("keen", "none"))),
                 Map.of(),

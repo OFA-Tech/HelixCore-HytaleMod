@@ -97,6 +97,11 @@
 - A named summon whose role is a registered creature keeps its level and what it remembers of players in its
   record, so a new body has them.
   They are saved in the background; a crash can lose up to 30 seconds of them, more if the disk was refusing writes.
+- An age that grows per year (`yearDays` and `perYear` in `grows`) gives `min(most, perDay * days + perYear *
+  whole years)`, whole years only, and `perDay` stays as it is. Admins set the year's length and a trait's yearly
+  gain and cap with `/hx-age-year <age> <days|default>` and `/hx-age-gain <age> <trait> <gain> <cap|default>`:
+  only ages that already grow per year can be changed, a trait cannot be added, and the pack is never written.
+  HelixCore ships no such age.
 - Adopted creatures: an admin makes a creature in the world someone's, or nobody's, with `/hx-adopt` or on the admin
   tab, after seeing what it is. It keeps its level and memory, can be named, and is made to stay out across a restart (not yet seen in game). Sending
   it away loses what its body carried, and says so first. A dead one is listed as dead; its record is kept.

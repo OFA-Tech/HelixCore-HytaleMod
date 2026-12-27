@@ -81,6 +81,10 @@ final class ApiExamples {
         api.aging().register("mypack", 0, new Aging.OfItem("mypack:young_wine", "mypack:old_wine", 7));
         api.aging().add(player, "mypack:vampire", 10);
         long days = api.aging().age(player, "mypack:vampire");
+        api.aging().setYearDays("mypack:vampire", 365);
+        api.aging().clearYearDays("mypack:vampire");
+        api.aging().setYearGain("mypack:vampire", "mypack:strength", 1, 5);
+        api.aging().clearYearGain("mypack:vampire", "mypack:strength");
         // end
     }
 

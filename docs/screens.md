@@ -22,6 +22,8 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-afflict <affliction>` | Actions > Afflict | Choose "Afflict", fill in, Run | admin right | built |
 | `/hx-age` | Actions > Age | Choose "Age", Run |  | built |
 | `/hx-age-add <age> <days>` | Actions > Age | Choose "Age add", fill in, Run | admin right | built |
+| `/hx-age-gain <age> <trait> <gain> <cap|default>` | Actions > Age | Choose "Age gain", fill in, Run | admin right | built |
+| `/hx-age-year <age> <days|default>` | Actions > Age | Choose "Age year", fill in, Run | admin right | built |
 | `/hx-attr <attribute> <points>` | Character | attribute card button |  | had |
 | `/hx-bestiary [--entry=id]` | Guide in the hub menu | The Bestiary chapter | | built |
 | `/hx-bestiary-grant <player> <entry> <state>` | Actions > Bestiary | Choose "Bestiary grant", fill in, Run | admin right | built |

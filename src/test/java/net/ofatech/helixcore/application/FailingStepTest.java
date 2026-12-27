@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -144,7 +145,10 @@ class FailingStepTest {
                         throw new IllegalStateException("broken signal");
                     }
                 },
-                (player, title, body) -> {});
+                (player, title, body) -> {},
+                null,
+                Path.of("age-overrides.json"),
+                null);
         for (String id : List.of("first", "second")) {
             ages.register(
                     "demo",
@@ -154,6 +158,7 @@ class FailingStepTest {
                             id,
                             Optional.empty(),
                             true,
+                            Optional.empty(),
                             List.of(new Aging.Stage("Young", 0, "", List.of(), XP)),
                             List.of()));
         }

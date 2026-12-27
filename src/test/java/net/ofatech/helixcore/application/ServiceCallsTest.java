@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -325,7 +326,10 @@ class ServiceCallsTest {
                 watched(PlayerItems.class),
                 (player, done) -> Locks.note(broken, "actions"),
                 this::signal,
-                notices);
+                notices,
+                null,
+                Path.of("age-overrides.json"),
+                null);
         ages.register(
                 "demo",
                 0,
@@ -334,6 +338,7 @@ class ServiceCallsTest {
                         "Age",
                         Optional.empty(),
                         true,
+                        Optional.empty(),
                         List.of(new Aging.Stage("Young", 0, "Young.", List.of(), List.of(new Action.Xp(1)))),
                         List.of()));
         ages.tick(ANA);

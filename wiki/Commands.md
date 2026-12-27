@@ -275,6 +275,8 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-discover <place>` | Marks a place as found by you |
 | `/hx-home-beds <word or none>` | Sets which blocks make a home, by a word of their id (`Bed` by default); `none` turns homes off |
 | `/hx-age-add <age> <days>` | Makes one of your ages older or younger |
+| `/hx-age-year <age> <days|default>` | Sets how long a year is in an age that grows per year |
+| `/hx-age-gain <age> <trait> <gain> <cap|default>` | Sets what a trait gains per whole year and its cap |
 | `/hx-bond-age <player> <kind> <days>` | Makes a bond older or younger |
 | `/hx-refresh` | Ends your cooldowns and daily limits |
 | `/hx-creatures-forget <player>` | Makes every creature forget a player, also those not loaded now, and ends that player's rivals. Takes an online player's name, or a player id for someone offline. Use it twice within 30 seconds |

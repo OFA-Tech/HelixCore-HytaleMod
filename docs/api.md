@@ -849,7 +849,7 @@ api.afflictions().cure(player, "mypack:venom");
 
 ## Aging (`api.aging()`)
 
-Things that grow older. An `Aging` runs for a player while their trait of the same id is above zero; reaching a stage fires `aged:<id>:<stage name>`. An `Aging.OfItem` turns one item into another after some days. `add` makes an age that has begun older or younger.
+Things that grow older. An `Aging` runs for a player while their trait of the same id is above zero; reaching a stage fires `aged:<id>:<stage name>`. An `Aging.OfItem` turns one item into another after some days. `add` makes an age that has begun older or younger. An age may say how many of its own days make a year (`yearDays`) and give growth `perYear`; the bonus is `min(most, perDay * days + perYear * whole years)`, whole years only. An admin sets the year's length and each trait's gain and cap without writing the pack: `setYearDays`, `clearYearDays`, `setYearGain` and `clearYearGain`. The cap sits on the same side of zero as the gain. Refusals: `Aging.BadAge`, `Aging.NoSuchAge`, `Aging.NotAYear`, `Aging.BadDays`, `Aging.NoSuchTrait`, `Aging.BadGain`, `Aging.BadCap`, `Aging.NotSaved`.
 
 ```java
 var elder = new Aging.Stage(
@@ -866,6 +866,10 @@ api.aging()
 api.aging().register("mypack", 0, new Aging.OfItem("mypack:young_wine", "mypack:old_wine", 7));
 api.aging().add(player, "mypack:vampire", 10);
 long days = api.aging().age(player, "mypack:vampire");
+api.aging().setYearDays("mypack:vampire", 365);
+api.aging().clearYearDays("mypack:vampire");
+api.aging().setYearGain("mypack:vampire", "mypack:strength", 1, 5);
+api.aging().clearYearGain("mypack:vampire", "mypack:strength");
 ```
 
 ## Bonds (`api.bonds()`)

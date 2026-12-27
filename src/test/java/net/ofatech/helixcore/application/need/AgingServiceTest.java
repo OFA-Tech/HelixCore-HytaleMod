@@ -3,6 +3,7 @@ package net.ofatech.helixcore.application.need;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -134,7 +135,10 @@ class AgingServiceTest {
                 items,
                 (player, actions) -> happened.add("did " + actions.size()),
                 (player, signal) -> happened.add(signal),
-                (player, title, body) -> happened.add("told " + body));
+                (player, title, body) -> happened.add("told " + body),
+                null,
+                Path.of("age-overrides.json"),
+                null);
     }
 
     private static Aging vampireAge(boolean keeps) {

@@ -1071,7 +1071,10 @@ public final class Main extends JavaPlugin {
                 new HytaleItems(errors),
                 actions::run,
                 (player, signal) -> progress.signal(player, signal, 1),
-                (player, title, body) -> noticesLater.get().post(player, title, body));
+                (player, title, body) -> noticesLater.get().post(player, title, body),
+                saved(saves, "age-overrides.json", SavedJson.FORMAT),
+                getDataDirectory().resolve("age-overrides.json"),
+                errors);
         agingLater.set(aging);
         facts.ages(aging::age);
         actions.onAge((player, age) -> aging.add(player, age.agingId(), age.days()));
@@ -1133,6 +1136,93 @@ public final class Main extends JavaPlugin {
                                 player,
                                 Text.key("helixcore.command.contract_days", "The days must be a whole number."));
                     }
+                });
+        command(
+                "hx-age-year",
+                "Sets how long a year is in an age that grows per year",
+                HelixCommands.ADMIN,
+                java.util.List.of("age", "days"),
+                (player, args) -> {
+                    if (args.get(0) == null || args.get(0).isBlank()) {
+                        return Refusals.said(player, Text.key("helixcore.refusal.age_bad_age", "Enter an age."));
+                    }
+                    if ("default".equalsIgnoreCase(args.get(1))) {
+                        var done = aging.clearYearDays(args.get(0));
+                        return done.isSuccess()
+                                ? Refusals.said(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.command.age_year_cleared",
+                                                        "The year length of {age} is back to what its pack says.")
+                                                .with("age", args.get(0)))
+                                : Refusals.said(player, done.error());
+                    }
+                    long days;
+                    try {
+                        days = Long.parseLong(args.get(1));
+                    } catch (NumberFormatException e) {
+                        return Refusals.said(
+                                player,
+                                Text.key("helixcore.refusal.age_bad_days_number", "The days must be a whole number."));
+                    }
+                    var done = aging.setYearDays(args.get(0), days);
+                    return done.isSuccess()
+                            ? Refusals.said(
+                                    player,
+                                    Text.key("helixcore.command.age_year_set", "A year of {age} is now {days} day(s).")
+                                            .with("age", args.get(0), "days", days))
+                            : Refusals.said(player, done.error());
+                });
+        command(
+                "hx-age-gain",
+                "Sets what a trait gains per whole year and its cap",
+                HelixCommands.ADMIN,
+                java.util.List.of("age", "trait", "gain", "cap"),
+                (player, args) -> {
+                    if (args.get(0) == null || args.get(0).isBlank()) {
+                        return Refusals.said(player, Text.key("helixcore.refusal.age_bad_age", "Enter an age."));
+                    }
+                    if (args.get(1) == null || args.get(1).isBlank()) {
+                        return Refusals.said(player, Text.key("helixcore.refusal.age_bad_trait", "Enter a trait."));
+                    }
+                    String capText = args.get(3);
+                    if ("default".equalsIgnoreCase(capText)) {
+                        var done = aging.clearYearGain(args.get(0), args.get(1));
+                        return done.isSuccess()
+                                ? Refusals.said(
+                                        player,
+                                        Text.key(
+                                                        "helixcore.command.age_gain_cleared",
+                                                        "The gain of {trait} for {age} is back to what its pack says.")
+                                                .with("age", args.get(0), "trait", args.get(1)))
+                                : Refusals.said(player, done.error());
+                    }
+                    double gain;
+                    try {
+                        gain = Double.parseDouble(args.get(2));
+                    } catch (NumberFormatException e) {
+                        return Refusals.said(
+                                player, Text.key("helixcore.refusal.age_bad_gain", "The gain must be a number."));
+                    }
+                    double cap;
+                    try {
+                        cap = Double.parseDouble(capText);
+                    } catch (NumberFormatException e) {
+                        return Refusals.said(
+                                player,
+                                Text.key(
+                                        "helixcore.refusal.age_bad_cap",
+                                        "The cap must be 0 or more, or 0 or less for a gain below 0."));
+                    }
+                    var done = aging.setYearGain(args.get(0), args.get(1), gain, cap);
+                    return done.isSuccess()
+                            ? Refusals.said(
+                                    player,
+                                    Text.key(
+                                                    "helixcore.command.age_gain_set",
+                                                    "{trait} for {age} now gains {gain} per year, capped at {cap}.")
+                                            .with("age", args.get(0), "trait", args.get(1), "gain", gain, "cap", cap))
+                            : Refusals.said(player, done.error());
                 });
         HytaleItems carried = new HytaleItems(errors);
         abilities.inventory(carried);

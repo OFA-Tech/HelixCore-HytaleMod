@@ -286,6 +286,21 @@ the action is skipped, the need is not met, what is given gives nothing, and the
 A race also takes `"description"`: a sentence or two shown on the last step of the race page, where the player
 is asked once more before the race becomes theirs for good.
 
+## Ages
+
+An `aging` entry can say how many of its own days make a year (`yearDays`) and give growth `perYear` to a trait
+in `grows`, on top of `perDay`. The bonus is `min(most, perDay * days + perYear * whole years)`, whole years
+only; `perDay` stays as it is.
+
+```json
+{"aging": [{"id": "mymod:vampire-age", "name": "Vampire age", "yearDays": 365,
+  "grows": [{"trait": "mymod:strength", "perDay": 0.01, "perYear": 1, "most": 10}]}]}
+```
+
+An admin can change the year's length and a trait's yearly gain and cap with `/hx-age-year` and
+`/hx-age-gain`, but only for an age that already grows per year: they cannot add a trait to an age. The cap sits on the same side of zero as the gain: a gain below 0 takes a cap of 0 or below. HelixCore
+ships no such age.
+
 ## Ready-made weaknesses and powers
 
 HelixCore ships ready-made weaknesses and powers under its own `helixcore:` ids. Nobody has any of them unless a

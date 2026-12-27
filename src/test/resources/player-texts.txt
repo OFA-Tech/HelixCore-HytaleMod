@@ -1,4 +1,4 @@
-Main.java 196
+Main.java 198
 application/BackgroundWriter.java 7
 application/Entries.java 1
 application/ability/AbilityService.java 8
@@ -28,7 +28,7 @@ application/item/EquipmentService.java 4
 application/item/WeaponService.java 2
 application/kind/KindsService.java 9
 application/need/AfflictionService.java 2
-application/need/AgingService.java 4
+application/need/AgingService.java 6
 application/need/NeedService.java 7
 application/power/EnergyService.java 1
 application/power/FormService.java 2
@@ -86,7 +86,7 @@ domain/model/item/ItemUpgrade.java 2
 domain/model/item/Weapon.java 2
 domain/model/kind/Values.java 9
 domain/model/need/Affliction.java 2
-domain/model/need/Aging.java 5
+domain/model/need/Aging.java 11
 domain/model/need/Breath.java 2
 domain/model/need/Cycle.java 4
 domain/model/need/Need.java 2

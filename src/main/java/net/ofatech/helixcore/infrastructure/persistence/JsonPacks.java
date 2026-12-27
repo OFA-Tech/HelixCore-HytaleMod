@@ -893,7 +893,19 @@ public final class JsonPacks implements PacksApi {
             List<Aging.Growth> grows = new ArrayList<>();
             for (JsonElement element : array(o, "grows")) {
                 JsonObject growth = element.getAsJsonObject();
-                grows.add(new Aging.Growth(text(growth, "trait"), number(growth, "perDay"), number(growth, "most")));
+                grows.add(new Aging.Growth(
+                        text(growth, "trait"),
+                        number(growth, "perDay"),
+                        number(growth, "perYear", 0),
+                        number(growth, "most")));
+            }
+            Optional<Duration> yearDays = Optional.empty();
+            if (o.has("yearDays")) {
+                double days = number(o, "yearDays");
+                if (!Double.isFinite(days) || days < 1) {
+                    throw new DomainException(text(o, "id") + "'s yearDays is " + days + " days, not one or more");
+                }
+                yearDays = Optional.of(Duration.ofDays((long) days));
             }
             api.aging()
                     .register(
@@ -904,6 +916,7 @@ public final class JsonPacks implements PacksApi {
                                     text(o, "name"),
                                     o.has("playedDay") ? Optional.of(seconds(o, "playedDay")) : Optional.empty(),
                                     !o.has("keeps") || o.get("keeps").getAsBoolean(),
+                                    yearDays,
                                     stages,
                                     grows));
         });
