@@ -119,6 +119,7 @@ refusal.creature_already_one = Essa já tem um registro.
 refusal.creature_dead = Ela morreu, então não pode ser chamada. Nada se perde: o registro dela é mantido.
 refusal.creature_group_owned = Ela é do grupo: só um admin pode movê-la.
 refusal.creature_camp_member = Ela vive em um acampamento de tribo.
+refusal.creature_townsperson = Essa criatura é um morador.
 refusal.creature_kind_kept = O dono não pode libertar uma criatura deste tipo.
 refusal.creature_kind_missing = O mod que adicionou esta criatura não está instalado.
 refusal.creature_kind_role = Essa criatura não pode ser deste tipo.

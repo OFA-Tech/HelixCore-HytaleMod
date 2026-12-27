@@ -593,7 +593,7 @@ public final class NameCommands {
     /** For admins: the adopted creatures that nobody owns, which are the ones they can release. */
     public String adoptedList(PlayerId admin) {
         String all = summons.all().stream()
-                .filter(one -> one.isAdopted() && one.unowned())
+                .filter(one -> one.isAdopted() && one.unowned() && !one.isTownsperson())
                 .map(one -> listed(admin, one))
                 .collect(Collectors.joining(" "));
         return all.isEmpty()

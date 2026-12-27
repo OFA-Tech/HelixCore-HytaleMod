@@ -133,6 +133,32 @@ class GearMoveRefusalTest {
                         .isPresent()));
     }
 
+    @Test
+    void aTownspersonKeepsNoGearForAnyone() {
+        UUID id = UUID.randomUUID();
+        individuals.save(new Individual(
+                id,
+                ANA.value(),
+                null,
+                null,
+                UUID.randomUUID(),
+                null,
+                "Merchant_Role",
+                "orbis",
+                null,
+                null,
+                null,
+                null,
+                java.util.Map.of(Individual.TOWNSPERSON, "merchant"),
+                0,
+                null,
+                null,
+                null));
+
+        assertThat(gear.give(ANA, id, GOLD).join().error().code()).isEqualTo("Individual.Townsperson");
+        assertThat(gear.take(ANA, id, GOLD).join().error().code()).isEqualTo("Individual.Townsperson");
+    }
+
     private void loadRecords() {
         summons.records(individuals, () -> 100, () -> 1000, Runnable::run, (message, cause) -> {});
     }

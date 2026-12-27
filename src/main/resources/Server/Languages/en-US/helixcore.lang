@@ -119,6 +119,7 @@ refusal.creature_already_one = That one already has a record.
 refusal.creature_dead = It died, so it cannot be called. Nothing is lost: its record is kept.
 refusal.creature_group_owned = It is the group's: only an admin can move it.
 refusal.creature_camp_member = It lives in a tribe camp.
+refusal.creature_townsperson = That is a townsperson.
 refusal.creature_kind_kept = Its kind cannot be released by its owner.
 refusal.creature_kind_missing = The mod that added this creature is not installed.
 refusal.creature_kind_role = That creature cannot be of this kind.

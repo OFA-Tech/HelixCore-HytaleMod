@@ -2181,6 +2181,58 @@ class AdoptedCreatureTest {
     private String clan;
 
     // Ana leads, Bo holds CREATURES, Cy is a plain member, Di is outside. The boar is the clan's.
+    // As an older jar could have left one: with an owner, and dead for the revivals.
+    private Individual townsperson(UUID owner, Instant diedAt) {
+        Individual made = new Individual(
+                UUID.randomUUID(),
+                owner,
+                null,
+                null,
+                UUID.randomUUID(),
+                null,
+                "Merchant_Role",
+                "orbis",
+                diedAt,
+                null,
+                null,
+                null,
+                Map.of(Individual.TOWNSPERSON, "merchant"),
+                0,
+                null,
+                null,
+                null);
+        files.put(made.id(), made);
+        return made;
+    }
+
+    @Test
+    void aTownspersonIsNobodysToChange() {
+        UUID living = townsperson(null, null).id();
+        UUID dead = townsperson(null, now).id();
+        UUID given = townsperson(ANA.value(), null).id();
+        Map<UUID, Individual> before = Map.copyOf(files);
+        SummonService service = withRecords(store);
+
+        String refused = "Individual.Townsperson";
+        assertThat(code(service.give(living, IndividualsApi.Recipient.player(ANA))))
+                .isEqualTo(refused);
+        assertThat(code(service.releaseUnowned(living))).isEqualTo(refused);
+        assertThat(code(service.resetName(living))).isEqualTo(refused);
+        assertThat(code(service.revive(dead))).isEqualTo(refused);
+        assertThat(code(service.revive(dead, ANA))).isEqualTo(refused);
+        assertThat(code(service.setField(living, Individual.TOWNSPERSON, null))).isEqualTo(refused);
+        assertThat(code(service.setField(living, "mymod:mood", "glad"))).isEqualTo("");
+        assertThat(code(service.rename(ANA, given, "Bob"))).isEqualTo(refused);
+        assertThat(code(service.call(ANA, given))).isEqualTo(refused);
+        assertThat(code(service.sendAway(ANA, given))).isEqualTo(refused);
+        assertThat(code(service.order(ANA, given, Summon.Stance.NONE))).isEqualTo(refused);
+        assertThat(code(service.release(ANA, given))).isEqualTo(refused);
+        assertThat(code(service.offer(ANA, given, IndividualsApi.Recipient.player(BO))))
+                .isEqualTo(refused);
+        assertThat(files.keySet()).containsExactlyInAnyOrderElementsOf(before.keySet());
+        assertThat(service.mayRide(BO, before.get(living).body())).isTrue();
+    }
+
     private Individual held() {
         var powers = (net.ofatech.helixcore.api.PowersApi) java.lang.reflect.Proxy.newProxyInstance(
                 getClass().getClassLoader(),

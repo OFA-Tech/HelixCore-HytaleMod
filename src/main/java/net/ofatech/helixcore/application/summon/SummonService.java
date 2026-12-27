@@ -787,6 +787,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
                 Text.key(
                         "helixcore.refusal.creature_field",
                         "That cannot be kept: the key is mymod:name, at most 16 of them, each at most 256 characters."));
+        if (Individual.TOWNSPERSON.equals(key) && isTownsperson(id)) {
+            return townsperson();
+        }
         if (key == null
                 || key.length() > FIELD_LENGTH
                 || !MODS_OWN.matcher(key).matches()
@@ -1701,6 +1704,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     @Override
     public Result<Individual> releaseUnowned(UUID id) {
+        if (isTownsperson(id)) {
+            return townsperson();
+        }
         return claimed(id, () -> deleteUnowned(id));
     }
 
@@ -2110,6 +2116,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
             if (found == null) {
                 return noRecord();
             }
+            if (found.isTownsperson()) {
+                return townsperson();
+            }
             if (found.camp() != null) {
                 return campMember();
             }
@@ -2272,6 +2281,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         Individual known = find(id).orElse(null);
         if (known == null) {
             return noRecord();
+        }
+        if (known.isTownsperson()) {
+            return townsperson();
         }
         Function<Turn, Result<Individual>> take = turn -> claimed(id, () -> {
             Individual found = find(id).orElse(null);
@@ -2544,6 +2556,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     @Override
     public Result<Individual> give(UUID id, IndividualsApi.Recipient to) {
         Guard.notNull(to, "to");
+        if (isTownsperson(id)) {
+            return townsperson();
+        }
         Function<Turn, Result<Individual>> move = turn -> claimed(id, () -> {
             Individual found = find(id).orElse(null);
             if (found == null) {
@@ -2562,6 +2577,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     @Override
     public Result<Individual> offer(PlayerId giver, UUID id, IndividualsApi.Recipient to) {
         Guard.notNull(to, "to");
+        if (isTownsperson(id)) {
+            return townsperson();
+        }
         Individual found = owned(giver, id);
         if (found == null) {
             return noRecord();
@@ -2867,6 +2885,16 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     // A change the player asks for to one record: theirs, or their group's.
+    // A townsperson has a record so that it is somebody, not so that anyone owns it.
+    private static <T> Result<T> townsperson() {
+        return refused(
+                "Individual.Townsperson", Text.key("helixcore.refusal.creature_townsperson", "That is a townsperson."));
+    }
+
+    private boolean isTownsperson(UUID id) {
+        return find(id).map(Individual::isTownsperson).orElse(false);
+    }
+
     private <T> Result<T> handling(PlayerId actor, UUID id, BiFunction<Turn, Individual, Result<T>> change) {
         if (actor == null) {
             return noRecord();
@@ -2874,6 +2902,9 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
         return alone(
                 actor,
                 turn -> claimed(id, () -> {
+                    if (isTownsperson(id)) {
+                        return townsperson();
+                    }
                     Individual found = owned(actor, id);
                     if (found == null) {
                         return noRecord();

@@ -2041,20 +2041,23 @@ public final class HubTabs {
                 "adopt|" + found.getKey(),
                 true,
                 found.getValue())));
-        summons.all().stream().filter(one -> one.unowned()).limit(NAMES_SHOWN).forEach(one -> {
-            String warning = names.unownedWarning(admin, one);
-            cards.add(new Card(
-                    Suit.RED,
-                    names.shown(admin, one),
-                    "",
-                    warning,
-                    Mark.PLAIN,
-                    "",
-                    names.say(admin, Text.key("helixcore.creature.button_release", "Release")),
-                    "unowned-release|" + one.id(),
-                    true,
-                    warning));
-        });
+        summons.all().stream()
+                .filter(one -> one.unowned() && !one.isTownsperson())
+                .limit(NAMES_SHOWN)
+                .forEach(one -> {
+                    String warning = names.unownedWarning(admin, one);
+                    cards.add(new Card(
+                            Suit.RED,
+                            names.shown(admin, one),
+                            "",
+                            warning,
+                            Mark.PLAIN,
+                            "",
+                            names.say(admin, Text.key("helixcore.creature.button_release", "Release")),
+                            "unowned-release|" + one.id(),
+                            true,
+                            warning));
+                });
         return cards;
     }
 

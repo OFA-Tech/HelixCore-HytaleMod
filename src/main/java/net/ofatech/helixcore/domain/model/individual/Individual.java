@@ -207,6 +207,13 @@ public record Individual(
                 kind, gear);
     }
 
+    /** The field that says which townsperson a record is; its value is the resident's id. */
+    public static final String TOWNSPERSON = "helixcore:resident";
+
+    public boolean isTownsperson() {
+        return fields.containsKey(TOWNSPERSON);
+    }
+
     public boolean isAdopted() {
         return role != null;
     }

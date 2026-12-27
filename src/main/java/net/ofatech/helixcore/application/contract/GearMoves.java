@@ -419,6 +419,11 @@ public final class GearMoves {
     }
 
     private Result<?> mayKeep(PlayerId player, Individual individual) {
+        if (individual.isTownsperson()) {
+            return Result.failure(Error.forbidden(
+                    "Individual.Townsperson",
+                    Text.key("helixcore.refusal.creature_townsperson", "That is a townsperson.")));
+        }
         UUID owner = individual.owner();
         if (owner != null) {
             return owner.equals(player.value()) ? Result.success() : Result.failure(notYourCreature());
