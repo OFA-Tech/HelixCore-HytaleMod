@@ -122,6 +122,7 @@ import net.ofatech.helixcore.application.progress.FlagService;
 import net.ofatech.helixcore.application.progress.HomeService;
 import net.ofatech.helixcore.application.progress.LevelService;
 import net.ofatech.helixcore.application.progress.ProgressService;
+import net.ofatech.helixcore.application.progress.QuestSettings;
 import net.ofatech.helixcore.application.progress.ShopService;
 import net.ofatech.helixcore.application.progress.SignalService;
 import net.ofatech.helixcore.application.progress.StandingService;
@@ -852,6 +853,8 @@ public final class Main extends JavaPlugin {
                 powers,
                 clock);
         progress.log(line -> getLogger().at(Level.WARNING).log(line));
+        progress.saveable(data::keeps);
+        progress.resetAt(new QuestSettings(controlCore.settings()));
         progress.inventory(new HytaleItems(errors));
         SignalService signals = new SignalService(listeners, System::nanoTime, errors);
         progress.teller(signals::tell);
@@ -1675,6 +1678,15 @@ public final class Main extends JavaPlugin {
         NoticeService notices = new NoticeService(noticeHud, clock);
 
         noticesLater.set(notices);
+        progress.onClaimedAtReset((player, quest) -> notices.post(
+                player,
+                Refusals.said(player, Text.key("helixcore.quest.claimed_title", "Quest reward")),
+                Refusals.said(
+                        player,
+                        Text.key(
+                                        "helixcore.quest.claimed_at_reset",
+                                        "{name} was finished when it started over, so its reward was claimed for you.")
+                                .with("name", quest.name()))));
         memories.onGrudge((player, role) -> notices.post(
                 player,
                 Refusals.said(player, Text.key("helixcore.command.grudge_title", "Grudge")),

@@ -276,6 +276,15 @@ var open = api.offers().current(player);
 every player by itself and start over each period. A player who had not finished it pays the penalty (a list of
 actions) and the signal `quest-failed:<id>` fires. Claiming any quest fires `quest:<id>`.
 
+`Routine.daily(id, penalty)` and `Routine.weekly(id, penalty)` start over at the server's reset (00:00 UTC, weeks on
+Monday, unless an admin changed it). `Routine.repeatable(id, wait)` is not given by itself: the player starts it,
+and can start it again once `wait` has passed since the claim; it has no penalty, and the wait may be zero.
+
+For every kind: a quest finished but not claimed when it starts over is claimed for the player, who is told. The
+penalty is owed only for a period the player joined, left unfinished and followed by the next one; after a whole
+period away nothing is owed. What `gives` lists stays once claimed, and skill points are paid on every claim. While
+a player's progress cannot be saved, nothing of theirs starts over.
+
 A quest can require other quests to be claimed first. Missing and circular requirements are logged for the quests
 registered by the server's start only; one registered later is not checked and stays locked. A required quest that
 repeats stops counting as claimed each time it starts over.

@@ -272,7 +272,9 @@ the action is skipped, the need is not met, what is given gives nothing, and the
   by each level. An attribute's bonus to a trait is `base + perPoint * points`: use `base` 1 for traits that
   multiply, such as move speed.
 - A choice that is not `open` must be unlocked first (an `unlock` action, for example bought in the shop).
-- A routine's `every` is its period in seconds; the quest it names must be in a `quests` list.
+- A routine takes exactly one of `"every"` (its period in seconds, counted for each player), `"reset"` (`"daily"` or
+  `"weekly"`, at the server's reset time) or `"repeatAfter"` (seconds after a claim before the player can start it
+  again; `0` is allowed, and it takes no `penalty`). The quest it names must be in a `quests` list.
 - An energy with `startsEmpty` is a currency: nobody starts with any.
 - A milestone gives from its level on; with a `choice` only while that class or title is chosen.
 - A reaction runs its actions for the player a signal fires for. HelixCore fires `kill`, `kill:<NPC role>`,

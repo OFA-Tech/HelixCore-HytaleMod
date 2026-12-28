@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.progress;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
@@ -71,6 +74,25 @@ public final class ProgressService implements ProgressApi {
             return true;
         }
     };
+
+    private volatile Predicate<PlayerId> saveable = player -> true;
+    private volatile Supplier<Routine.Reset> resetAt = () -> Routine.Reset.UTC_MIDNIGHT;
+    private volatile BiConsumer<PlayerId, Quest> claimedForYou = (player, quest) -> {};
+
+    /** @param keeps whether a player's values can be saved; while they cannot, no repeating quest starts over */
+    public void saveable(Predicate<PlayerId> keeps) {
+        saveable = keeps;
+    }
+
+    /** @param reset when the server's days and weeks start over */
+    public void resetAt(Supplier<Routine.Reset> reset) {
+        resetAt = reset;
+    }
+
+    /** @param listener told of a finished quest that was claimed for its player as it started over */
+    public void onClaimedAtReset(BiConsumer<PlayerId, Quest> listener) {
+        claimedForYou = listener;
+    }
 
     /** Hears every signal fired for a player. */
     @FunctionalInterface
@@ -196,10 +218,15 @@ public final class ProgressService implements ProgressApi {
                         && !quest.needs().isEmpty()
                         && waits(player, quest)
                         && unmetNeed(player, quest).isPresent();
-                Boolean failed = quest == null || held ? null : restart(player, routine, quest, now);
-                if (failed != null) {
+                // Asked without the lock: it opens every value of the player.
+                Turn turn =
+                        quest == null || held || !saveable.test(player) ? null : restart(player, routine, quest, now);
+                if (turn != null) {
                     syncQuests(player);
-                    if (failed) {
+                    if (turn == Turn.CLAIMED) {
+                        signal(player, "quest:" + quest.id(), 1);
+                        claimedForYou.accept(player, quest);
+                    } else if (turn == Turn.FAILED) {
                         penalties.accept(player, routine.penalty());
                         signal(player, "quest-failed:" + quest.id(), 1);
                     }
@@ -213,27 +240,79 @@ public final class ProgressService implements ProgressApi {
         return state != null && state.started().get(quest.id()) == null;
     }
 
-    // Null when nothing started over; true when it did unfinished, so the player owes the penalty.
-    private synchronized Boolean restart(PlayerId player, Routine routine, Quest quest, long now) {
+    private enum Turn {
+        NEW,
+        CLAIMED,
+        FAILED
+    }
+
+    // Null when nothing started over. A write that is refused leaves everything as it was, to be tried again, so a
+    // finished quest's reward is neither lost nor paid twice.
+    private synchronized Turn restart(PlayerId player, Routine routine, Quest quest, long now) {
         Routine.State state = routineStates.get(player);
         if (state == null) {
             return null;
         }
         Long started = state.started().get(quest.id());
+        Quest.State before = quests(player);
+        boolean claimed = before.claimed().contains(quest.id());
+        if (routine.kind() == Routine.Kind.REPEATABLE) {
+            boolean over = claimed
+                    && (started == null || now - started >= routine.period().toSeconds());
+            return over && keep(player, quest.released(before)) ? Turn.NEW : null;
+        }
         // Only the first start waits for the required quests: one that repeats would lose them again.
         if (started == null && claimFirst(player, quest).isPresent()) {
             return null;
         }
-        if (started != null && now - started < routine.period().toSeconds()) {
+        boolean every = routine.kind() == Routine.Kind.EVERY;
+        Routine.Reset reset = resetAt.get();
+        Instant at = Instant.ofEpochSecond(now);
+        if (started != null
+                && (every
+                        ? now - started < routine.period().toSeconds()
+                        : started >= reset.at(routine.kind(), at, 0))) {
             return null;
         }
-        Quest.State before = quests(player);
-        boolean failed = started != null && !before.claimed().contains(quest.id()) && !quest.done(before);
-        saveQuests(player, quest.reset(before));
+        // A whole period went by without them: they never joined it, so nothing is owed.
+        boolean away = started != null
+                && (every
+                        ? now - started >= 2 * routine.period().toSeconds()
+                        : started < reset.at(routine.kind(), at, 1));
+        boolean done = started != null && !claimed && quest.done(before);
+        SkillTree.State had = skills(player);
+        if (done && quest.skillPoints() > 0 && !keep(player, had.withPoints(quest.skillPoints()))) {
+            return null;
+        }
+        if (!keep(player, quest.reset(done ? quest.claimed(before) : before))) {
+            if (done && quest.skillPoints() > 0) {
+                saveSkills(player, had);
+            }
+            return null;
+        }
         Routine.State next = state.with(quest.id(), now);
         routineStates.put(player, next);
         routineStore.save(player, next);
-        return failed;
+        if (done) {
+            return Turn.CLAIMED;
+        }
+        return started != null && !claimed && !away ? Turn.FAILED : Turn.NEW;
+    }
+
+    private boolean keep(PlayerId player, SkillTree.State next) {
+        boolean kept = skillStore.trySave(player, next);
+        if (kept) {
+            skills.put(player, next);
+        }
+        return kept;
+    }
+
+    private boolean keep(PlayerId player, Quest.State next) {
+        boolean kept = questStore.trySave(player, next);
+        if (kept) {
+            questStates.put(player, next);
+        }
+        return kept;
     }
 
     @Override
@@ -698,6 +777,15 @@ public final class ProgressService implements ProgressApi {
             }
             saveQuests(player, quest.claimed(state));
             addSkillPoints(player, quest.skillPoints());
+            Routine routine = routines.get(quest.id());
+            if (routine != null && routine.kind() == Routine.Kind.REPEATABLE) {
+                // The wait counts from now.
+                Routine.State known = routineStates.get(player);
+                Routine.State next = (known == null ? routineStore.load(player) : known)
+                        .with(quest.id(), clock.instant().getEpochSecond());
+                routineStates.replace(player, next);
+                routineStore.save(player, next);
+            }
             return Result.success(quest);
         });
     }
@@ -782,7 +870,7 @@ public final class ProgressService implements ProgressApi {
     private void giveQuests(PlayerId player, Quest.State state) {
         List<Contribution> gives = new ArrayList<>();
         for (Quest quest : registeredQuests()) {
-            if (state.claimed().contains(quest.id())) {
+            if (state.claimed().contains(quest.id()) || state.earned().contains(quest.id())) {
                 gives.addAll(quest.gives());
             }
         }

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Repeating quests changed, **also for routines with `every` that packs already use**: a quest finished but not
+  claimed when it starts over is now claimed for you (before, the reward was lost); being away for a whole period
+  costs no penalty (before, one on return); what a quest `gives` now stays after it starts over (before, it was
+  taken back). While your progress cannot be saved, nothing starts over.
+- Quests can be daily or weekly, starting over at a server time (00:00 UTC, weeks on Monday; admins can change the
+  time zone and hour), or repeatable, started again after a wait the pack names (`"reset"`, `"repeatAfter"`).
+- For mods: `Routine.daily`, `Routine.weekly` and `Routine.repeatable`.
 - The game's own Trork villages are recorded as camps as their land loads, and listed with the other camps. The game
   keeps owning and respawning their villagers: HelixCore adds nobody and builds, fells and plants nothing there. An
   admin setting, "Native villages are camps", switches it off.

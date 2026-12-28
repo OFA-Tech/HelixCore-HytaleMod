@@ -16,7 +16,7 @@ import net.ofatech.helixcore.domain.model.power.Contribution;
  * @param name the name players see
  * @param tasks what must happen; a quest needs at least one
  * @param skillPoints skill points paid when claimed
- * @param gives what the player has for good once claimed
+ * @param gives what the player has for good once claimed, also after a repeating quest starts over
  * @param requires ids of the quests whose reward must be claimed before this one can be started
  * @param needs what the player must be to start it
  */
@@ -66,14 +66,20 @@ public record Quest(
      *
      * @param progress the count of each task of each started quest, by quest id then signal
      * @param claimed the quests whose reward was claimed
+     * @param earned the repeating quests claimed in a period that is over, whose gifts the player keeps
      */
-    public record State(Map<String, Map<String, Integer>> progress, Set<String> claimed) {
+    public record State(Map<String, Map<String, Integer>> progress, Set<String> claimed, Set<String> earned) {
 
         public static final State EMPTY = new State(Map.of(), Set.of());
+
+        public State(Map<String, Map<String, Integer>> progress, Set<String> claimed) {
+            this(progress, claimed, Set.of());
+        }
 
         public State {
             progress = progress == null ? Map.of() : Map.copyOf(progress);
             claimed = claimed == null ? Set.of() : Set.copyOf(claimed);
+            earned = earned == null ? Set.of() : Set.copyOf(earned);
         }
     }
 
@@ -104,11 +110,23 @@ public record Quest(
      * @return their quests with this one started over: its counts at zero and no longer claimed
      */
     public State reset(State state) {
+        State released = released(state);
+        return started(released);
+    }
+
+    /**
+     * @param state a player's quests
+     * @return their quests with this one as if never started; a claim they had is remembered as earned
+     */
+    public State released(State state) {
         Set<String> claimed = new HashSet<>(state.claimed());
-        claimed.remove(id);
+        Set<String> earned = new HashSet<>(state.earned());
+        if (claimed.remove(id)) {
+            earned.add(id);
+        }
         Map<String, Map<String, Integer>> progress = new HashMap<>(state.progress());
-        progress.put(id, Map.of());
-        return new State(progress, claimed);
+        progress.remove(id);
+        return new State(progress, claimed, earned);
     }
 
     /**
@@ -131,7 +149,7 @@ public record Quest(
                 nextCounts.put(signal, (int) Math.min(task.target(), (long) before + amount));
                 Map<String, Map<String, Integer>> next = new HashMap<>(state.progress());
                 next.put(id, Map.copyOf(nextCounts));
-                return new State(next, state.claimed());
+                return new State(next, state.claimed(), state.earned());
             }
         }
         return state;
@@ -143,12 +161,12 @@ public record Quest(
         }
         Map<String, Map<String, Integer>> next = new HashMap<>(state.progress());
         next.put(id, Map.of());
-        return new State(next, state.claimed());
+        return new State(next, state.claimed(), state.earned());
     }
 
     public State claimed(State state) {
         Set<String> next = new HashSet<>(state.claimed());
         next.add(id);
-        return new State(state.progress(), next);
+        return new State(state.progress(), next, state.earned());
     }
 }

@@ -122,6 +122,17 @@ progress.register(new Routine("mymod:daily", Duration.ofHours(24), penalty));
 A routine makes a registered quest come to every player by itself and start over each period. A player who had
 not finished it pays the penalty, a list of [actions](Actions-And-Kits), and `quest-failed:<id>` fires.
 
+| Kind | Starts over |
+|---|---|
+| `Routine.daily(id, penalty)` | every day at the server's reset |
+| `Routine.weekly(id, penalty)` | every Monday at the server's reset |
+| `new Routine(id, period, penalty)` | every period, counted for each player |
+| `Routine.repeatable(id, wait)` | the player starts it, and again once the wait after the claim is over |
+
+The server resets at 00:00 UTC; admins change the zone and hour with the "Quest reset" settings. Finished but
+unclaimed quests are claimed for the player when they start over. A player away for a whole period pays no penalty.
+Gifts stay once claimed, and skill points are paid every time.
+
 ## Shop
 
 An `Offer` has a price in an energy and a list of actions to run for the buyer. Buying fires `buy:<id>`.

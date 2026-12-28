@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.BestiaryApi;
@@ -544,13 +545,7 @@ public final class JsonPacks implements PacksApi {
                                     new Summon.Bond(
                                             gives(o), upkeep, number(o, "leash", 0), number(o, "sharesDamage", 0))));
         });
-        each(
-                pack,
-                "routines",
-                name,
-                problems,
-                o -> api.progress()
-                        .register(PACKS, 0, new Routine(text(o, "quest"), seconds(o, "every"), actions(o, "penalty"))));
+        each(pack, "routines", name, problems, o -> api.progress().register(PACKS, 0, routine(o)));
         each(pack, "offers", name, problems, o -> {
             JsonObject price = o.getAsJsonObject("price");
             api.shop()
@@ -1897,6 +1892,24 @@ public final class JsonPacks implements PacksApi {
 
     private static boolean flag(JsonObject o, String key) {
         return o.has(key) && o.get(key).getAsBoolean();
+    }
+
+    private static Routine routine(JsonObject o) {
+        String quest = text(o, "quest");
+        if (Stream.of("every", "reset", "repeatAfter").filter(o::has).count() != 1) {
+            throw new DomainException(quest + " needs exactly one of \"every\", \"reset\" or \"repeatAfter\"");
+        }
+        if (o.has("every")) {
+            return new Routine(quest, seconds(o, "every"), actions(o, "penalty"));
+        }
+        if (o.has("repeatAfter")) {
+            return new Routine(quest, seconds(o, "repeatAfter"), actions(o, "penalty"), Routine.Kind.REPEATABLE);
+        }
+        return switch (text(o, "reset")) {
+            case "daily" -> Routine.daily(quest, actions(o, "penalty"));
+            case "weekly" -> Routine.weekly(quest, actions(o, "penalty"));
+            default -> throw new DomainException(quest + ": \"reset\" is \"daily\" or \"weekly\"");
+        };
     }
 
     private static Duration seconds(JsonObject o, String key) {
