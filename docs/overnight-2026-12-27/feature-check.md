@@ -1,6 +1,6 @@
-# HelixCore feature check, 2026-12-27
+﻿# HelixCore feature check, 2026-12-27
 
-Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (165 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch. Public API (387 rows) was checked with Pitest: the named test fails when a return value, a condition or a call inside the implementing method is changed; Pitest does not say whether it failed on an assertion or another error. Settings, permissions, shipped files and data-pack rows: proven by breaking the value and seeing an assertion fail.
+Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (165 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch. Public API (409 rows, 49 left `none`): 22 rows were checked by breaking the method and seeing an assertion fail; the other 387 with Pitest, where the named test fails when a return value, a condition or a call inside the implementing method is changed; Pitest does not say whether it failed on an assertion or another error. Settings, permissions, shipped files and data-pack rows: proven by breaking the value and seeing an assertion fail.
 
 Taken from the code on `feat/controlcore-0.30-buttons` (everything on `feat/bestiary-guide`, plus the ControlCore 0.30.0
 work). Rows that exist only with ControlCore 0.30.0 are on that local branch. The in-game column is for the lead.
@@ -1149,55 +1149,55 @@ Test names are source matches for the interface method or an overriding implemen
 |---|---|---|---|---|---|
 | `HelixCoreApi.get` | from a mod: `HelixCoreApi.get()` | Returns the running API or throws IllegalStateException if it is unavailable. | `HelixCoreApiTest#thePublishedApiIsFoundUntilItIsCleared` | not tested |  |
 | `HelixCoreApi.find` | from a mod: `HelixCoreApi.find()` | Returns the running API as an Optional, empty if it is unavailable. | `HelixCoreApiTest#thePublishedApiIsFoundUntilItIsCleared` | not tested |  |
-| `HelixCoreApi.abilities` | from a mod: `api.abilities()` | Returns abilities and combos. | none | not tested |  |
-| `HelixCoreApi.powers` | from a mod: `api.powers()` | Returns what sources give players: abilities, traits, species tags, energies and looks. | none | not tested |  |
-| `HelixCoreApi.energies` | from a mod: `api.energies()` | Returns energies other than the game's Mana. | none | not tested |  |
-| `HelixCoreApi.genetics` | from a mod: `api.genetics()` | Returns DNA, gene expression, species and races. | none | not tested |  |
-| `HelixCoreApi.appearance` | from a mod: `api.appearance()` | Returns the true and human-like forms of players whose race has its own body. | none | not tested |  |
-| `HelixCoreApi.progress` | from a mod: `api.progress()` | Returns skill trees, skill points, quests and signals. | none | not tested |  |
-| `HelixCoreApi.movement` | from a mod: `api.movement()` | Returns ropes, powered flight, effects and who a player looks at; what the ability kits are built from. | none | not tested |  |
-| `HelixCoreApi.levels` | from a mod: `api.levels()` | Returns levels, experience, attributes and ranks. | none | not tested |  |
-| `HelixCoreApi.choices` | from a mod: `api.choices()` | Returns classes, jobs, titles: groups of options a player holds one of. | none | not tested |  |
-| `HelixCoreApi.offers` | from a mod: `api.offers()` | Returns "choose one" offers: a player is shown a few options and takes one. | none | not tested |  |
-| `HelixCoreApi.creatures` | from a mod: `api.creatures()` | Returns NPCs with powers, levels and tactics: bosses, ranked mobs. | none | not tested |  |
-| `HelixCoreApi.areas` | from a mod: `api.areas()` | Returns the level range of a whole world. | none | not tested |  |
-| `HelixCoreApi.memory` | from a mod: `api.memory()` | What creatures remember about players. | none | not tested |  |
-| `HelixCoreApi.encounters` | from a mod: `api.encounters()` | Who fought in Hytale's encounters, and what they are paid. | none | not tested |  |
-| `HelixCoreApi.rivals` | from a mod: `api.rivals()` | Creatures that killed a player and come back for them. | none | not tested |  |
-| `HelixCoreApi.tribes` | from a mod: `api.tribes()` | Camps of creatures that gather wood and build. | none | not tested |  |
-| `HelixCoreApi.groups` | from a mod: `api.groups()` | Returns parties, guilds and clans whose members share perks. | none | not tested |  |
-| `HelixCoreApi.factions` | from a mod: `api.factions()` | Groups joined into factions. | none | not tested |  |
-| `HelixCoreApi.contracts` | from a mod: `api.contracts()` | Contracts between two groups that the server judges by itself. | none | not tested |  |
-| `HelixCoreApi.summons` | from a mod: `api.summons()` | Returns creatures a player owns and calls to their side. | none | not tested |  |
-| `HelixCoreApi.individuals` | from a mod: `api.individuals()` | Returns creatures with a saved record of their own: named summons and adopted creatures. | none | not tested |  |
-| `HelixCoreApi.spells` | from a mod: `api.spells()` | Returns the spells players compose for themselves. | none | not tested |  |
-| `HelixCoreApi.shop` | from a mod: `api.shop()` | Returns a shop paid with an energy used as a currency. | none | not tested |  |
-| `HelixCoreApi.forms` | from a mod: `api.forms()` | Returns forms: shapes a player takes for a while. | none | not tested |  |
-| `HelixCoreApi.items` | from a mod: `api.items()` | Returns items as a source of powers, and accessory slots. | none | not tested |  |
-| `HelixCoreApi.actions` | from a mod: `api.actions()` | Returns running actions: what scripted abilities do. | none | not tested |  |
-| `HelixCoreApi.standings` | from a mod: `api.standings()` | Returns values a player's deeds move, such as karma. | none | not tested |  |
-| `HelixCoreApi.meters` | from a mod: `api.meters()` | Returns bars that fill from what a player does, such as rage. | none | not tested |  |
-| `HelixCoreApi.uniques` | from a mod: `api.uniques()` | Returns powers only one player on the server can hold at a time. | none | not tested |  |
-| `HelixCoreApi.flags` | from a mod: `api.flags()` | Returns flags of the whole server: the progress everyone shares. | none | not tested |  |
-| `HelixCoreApi.calendar` | from a mod: `api.calendar()` | The server's years and seasons, if a pack gives it a calendar. | none | not tested |  |
-| `HelixCoreApi.duels` | from a mod: `api.duels()` | Returns duels: fights two players agree to, which nobody dies of. | none | not tested |  |
-| `HelixCoreApi.travel` | from a mod: `api.travel()` | Returns places players find and travel between. | none | not tested |  |
-| `HelixCoreApi.homes` | from a mod: `api.homes()` | Returns homes: places that belong to players, with a list of who has been invited in. | none | not tested |  |
-| `HelixCoreApi.aging` | from a mod: `api.aging()` | Returns things that grow older: what a player is, what is bonded to them, and the items they keep. | none | not tested |  |
-| `HelixCoreApi.bonds` | from a mod: `api.bonds()` | Returns ties between two players that deepen with age. | none | not tested |  |
-| `HelixCoreApi.rites` | from a mod: `api.rites()` | Returns rites: patterns of blocks that do something when their centre is used. | none | not tested |  |
-| `HelixCoreApi.training` | from a mod: `api.training()` | Returns training minigames that pay an energy for the points scored. | none | not tested |  |
-| `HelixCoreApi.weapons` | from a mod: `api.weapons()` | Returns weapons that grow with their wielder and are released into stronger states. | none | not tested |  |
-| `HelixCoreApi.afflictions` | from a mod: `api.afflictions()` | Returns things that worsen with time until cured, such as a venom. | none | not tested |  |
-| `HelixCoreApi.needs` | from a mod: `api.needs()` | Returns what a race needs to survive: food, water, air. | none | not tested |  |
-| `HelixCoreApi.kinds` | from a mod: `api.kinds()` | Returns kinds of actions, requirements, conditions and contributions your mod invents, for packs and code. | none | not tested |  |
-| `HelixCoreApi.npcs` | from a mod: `api.npcs()` | Returns using, giving to and talking to NPCs. | none | not tested |  |
-| `HelixCoreApi.signals` | from a mod: `api.signals()` | Returns telling your code what happens to players. | none | not tested |  |
-| `HelixCoreApi.bestiary` | from a mod: `api.bestiary()` | Returns the API for bestiary entries and discoveries. | none | not tested |  |
-| `HelixCoreApi.constructs` | from a mod: `api.constructs()` | Returns the shapes players save and build. | none | not tested |  |
-| `HelixCoreApi.tracking` | from a mod: `api.tracking()` | Returns the quest or contract a player keeps on their screen. | none | not tested |  |
-| `HelixCoreApi.packs` | from a mod: `api.packs()` | Returns loading content written as JSON. | none | not tested |  |
-| `HelixCoreApi.theme` | from a mod: `api.theme(theme)` | Sets the fallback look of HelixCore's own HUD and pages: one of the three that ship with HelixCore, or a folder of a content mod's own asset pack. | none | not tested |  |
+| `HelixCoreApi.abilities` | from a mod: `api.abilities()` | Returns abilities and combos. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.powers` | from a mod: `api.powers()` | Returns what sources give players: abilities, traits, species tags, energies and looks. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.energies` | from a mod: `api.energies()` | Returns energies other than the game's Mana. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.genetics` | from a mod: `api.genetics()` | Returns DNA, gene expression, species and races. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.appearance` | from a mod: `api.appearance()` | Returns the true and human-like forms of players whose race has its own body. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.progress` | from a mod: `api.progress()` | Returns skill trees, skill points, quests and signals. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.movement` | from a mod: `api.movement()` | Returns ropes, powered flight, effects and who a player looks at; what the ability kits are built from. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.levels` | from a mod: `api.levels()` | Returns levels, experience, attributes and ranks. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.choices` | from a mod: `api.choices()` | Returns classes, jobs, titles: groups of options a player holds one of. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.offers` | from a mod: `api.offers()` | Returns "choose one" offers: a player is shown a few options and takes one. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.creatures` | from a mod: `api.creatures()` | Returns NPCs with powers, levels and tactics: bosses, ranked mobs. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.areas` | from a mod: `api.areas()` | Returns the level range of a whole world. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.memory` | from a mod: `api.memory()` | What creatures remember about players. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.encounters` | from a mod: `api.encounters()` | Who fought in Hytale's encounters, and what they are paid. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.rivals` | from a mod: `api.rivals()` | Creatures that killed a player and come back for them. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.tribes` | from a mod: `api.tribes()` | Camps of creatures that gather wood and build. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.groups` | from a mod: `api.groups()` | Returns parties, guilds and clans whose members share perks. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.factions` | from a mod: `api.factions()` | Groups joined into factions. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.contracts` | from a mod: `api.contracts()` | Contracts between two groups that the server judges by itself. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.summons` | from a mod: `api.summons()` | Returns creatures a player owns and calls to their side. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.individuals` | from a mod: `api.individuals()` | Returns creatures with a saved record of their own: named summons and adopted creatures. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.spells` | from a mod: `api.spells()` | Returns the spells players compose for themselves. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.shop` | from a mod: `api.shop()` | Returns a shop paid with an energy used as a currency. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.forms` | from a mod: `api.forms()` | Returns forms: shapes a player takes for a while. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.items` | from a mod: `api.items()` | Returns items as a source of powers, and accessory slots. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.actions` | from a mod: `api.actions()` | Returns running actions: what scripted abilities do. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.standings` | from a mod: `api.standings()` | Returns values a player's deeds move, such as karma. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.meters` | from a mod: `api.meters()` | Returns bars that fill from what a player does, such as rage. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.uniques` | from a mod: `api.uniques()` | Returns powers only one player on the server can hold at a time. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.flags` | from a mod: `api.flags()` | Returns flags of the whole server: the progress everyone shares. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.calendar` | from a mod: `api.calendar()` | The server's years and seasons, if a pack gives it a calendar. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.duels` | from a mod: `api.duels()` | Returns duels: fights two players agree to, which nobody dies of. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.travel` | from a mod: `api.travel()` | Returns places players find and travel between. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.homes` | from a mod: `api.homes()` | Returns homes: places that belong to players, with a list of who has been invited in. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.aging` | from a mod: `api.aging()` | Returns things that grow older: what a player is, what is bonded to them, and the items they keep. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.bonds` | from a mod: `api.bonds()` | Returns ties between two players that deepen with age. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.rites` | from a mod: `api.rites()` | Returns rites: patterns of blocks that do something when their centre is used. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.training` | from a mod: `api.training()` | Returns training minigames that pay an energy for the points scored. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.weapons` | from a mod: `api.weapons()` | Returns weapons that grow with their wielder and are released into stronger states. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.afflictions` | from a mod: `api.afflictions()` | Returns things that worsen with time until cured, such as a venom. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.needs` | from a mod: `api.needs()` | Returns what a race needs to survive: food, water, air. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.kinds` | from a mod: `api.kinds()` | Returns kinds of actions, requirements, conditions and contributions your mod invents, for packs and code. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.npcs` | from a mod: `api.npcs()` | Returns using, giving to and talking to NPCs. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.signals` | from a mod: `api.signals()` | Returns telling your code what happens to players. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.bestiary` | from a mod: `api.bestiary()` | Returns the API for bestiary entries and discoveries. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.constructs` | from a mod: `api.constructs()` | Returns the shapes players save and build. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.tracking` | from a mod: `api.tracking()` | Returns the quest or contract a player keeps on their screen. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.packs` | from a mod: `api.packs()` | Returns loading content written as JSON. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
+| `HelixCoreApi.theme` | from a mod: `api.theme(theme)` | Sets the fallback look of HelixCore's own HUD and pages: one of the three that ship with HelixCore, or a folder of a content mod's own asset pack. | none: the accessor is wired in `Main`, which loads Hytale classes | not tested |  |
 | `AbilitiesApi.register` | from a mod: `api.abilities().register(ability)` / `api.abilities().register(modId, priority, ability)` / `api.abilities().register(combo)` / `api.abilities().register(modId, priority, combo)` | Registers an ability or combo; explicit mod and priority control collision resolution. | `AddonClashTest#theCallWithoutAModStillReplacesWhatItRegisteredBefore` | not tested |  |
 | `AbilitiesApi.find` | from a mod: `api.abilities().find(abilityId)` | Returns the registered ability, or empty. | `AddonClashTest#theHigherPriorityWinsInEitherOrder` | not tested |  |
 | `AbilitiesApi.grant` | from a mod: `api.abilities().grant(player, abilityId)` | Lets a player use an ability. | `LockOrderTest#anAbilitysGettersAreReadWithNoLock` | not tested |  |
@@ -1223,7 +1223,7 @@ Test names are source matches for the interface method or an overriding implemen
 | `AbilitiesApi.isOff` | from a mod: `api.abilities().isOff(abilityId)` | Returns whether the ability is in a turned-off category or group; false for one that is not registered. | `AbilityGroupsOffTest#theApiListsEveryCategoryGroupAndKeptName` | not tested |  |
 | `ActionsApi.run` | from a mod: `api.actions().run(player, actions)` | Runs actions in order for a player. | `ActionServiceTest#anInstanceThatDoesNotStartCostsNothing` | not tested |  |
 | `ActionsApi.on` | from a mod: `api.actions().on(signal, actions)` | Runs actions for a player every time a signal fires for them: a quest's rewards on quest:, a penalty on death, gold on kill. | `ActionServiceTest#aReactionRunsWhenItsSignalFiresAndInstanceActionsReachTheWorld` | not tested |  |
-| `ActionsApi.react` | from a mod: `api.actions().react(reaction)` | Registers what happens when marks meet on one target. | none | not tested |  |
+| `ActionsApi.react` | from a mod: `api.actions().react(reaction)` | Registers what happens when marks meet on one target. | `ActionServiceTest#aRegisteredReactionReachesTheMarks` | not tested |  |
 | `ActionsApi.cast` | from a mod: `api.actions().cast(player, school, windUp, actions)` | Runs actions as a cast of a school of magic: after a wind-up that being hurt breaks, and with the caster's power in that school. | `CastScaleTest#aCastWaitsGrowsWithItsSchoolAndBreaksWhenTheCasterIsHurt` | not tested |  |
 | `AfflictionsApi.register` | from a mod: `api.afflictions().register(affliction)` / `api.afflictions().register(modId, priority, affliction)` | The same, saying which mod registers it. | `ServiceCallsTest#actionsAfflictionsAndAges` | not tested |  |
 | `AfflictionsApi.afflict` | from a mod: `api.afflictions().afflict(player, afflictionId)` | Gives a player an affliction, from its beginning. | `AfflictionServiceTest#anAfflictionIsStillThereAfterARestartAndIsNotAnnouncedAgain` | not tested |  |
@@ -1328,7 +1328,7 @@ Test names are source matches for the interface method or an overriding implemen
 | `FactionsApi.onChange` | from a mod: `api.factions().onChange(listener)` | Listens for faction changes after they are saved. | `FactionTest#foundingNeedsBoth` | not tested |  |
 | `FlagsApi.set` | from a mod: `api.flags().set(name, on)` | Sets or clears a flag. | `PowerServiceTest#aFlagOfTheServerIsKeptTellsWhenItIsRaisedAndMeetsARequirement` | not tested |  |
 | `FlagsApi.has` | from a mod: `api.flags().has(name)` | Reports whether the server-wide flag is set. | `PowerServiceTest#aFlagOfTheServerIsKeptTellsWhenItIsRaisedAndMeetsARequirement` | not tested |  |
-| `FlagsApi.all` | from a mod: `api.flags().all()` | Returns every flag that is set, in name order. | none | not tested |  |
+| `FlagsApi.all` | from a mod: `api.flags().all()` | Returns every flag that is set, in name order. | `GameTiesTest#everyFlagThatIsSetIsListed` | not tested |  |
 | `FormsApi.register` | from a mod: `api.forms().register(form)` / `api.forms().register(modId, priority, form)` | The same, saying which mod registers it. | `LearnedFormsTest#aRemovedFormIsNotLearned` | not tested |  |
 | `FormsApi.enter` | from a mod: `api.forms().enter(player, formId)` | Puts a player in a form, ending the one they were in. | `FormKeepTest#loggingOutAndInDoesNotSkipTheCooldownOfAKeptForm` | not tested |  |
 | `FormsApi.leave` | from a mod: `api.forms().leave(player)` | Ends the player's form and starts its cooldown; does nothing if they are in none. | `FormKeepTest#loggingOutAndInDoesNotSkipTheCooldownOfAKeptForm` | not tested |  |
@@ -1341,7 +1341,7 @@ Test names are source matches for the interface method or an overriding implemen
 | `GeneticsApi.offerReset` | from a mod: `api.genetics().offerReset(player)` | Opens a screen to confirm changing the player’s race and genes while keeping other progress. | `GeneticsServiceTest#aCharacterWithNoDnaHasNothingToResetAndLosesNothing` | not tested |  |
 | `GeneticsApi.express` | from a mod: `api.genetics().express(player, geneId, state)` | Switches a gene the character carries on or off for good, without changing their DNA. | `GeneticsServiceTest#becomingASpeciesSignalsItOnceAndNeverWhileArriving` | not tested |  |
 | `GeneticsApi.assignMixed` | from a mod: `api.genetics().assignMixed(player, raceIds, choices)` | Gives a player the DNA of a character of mixed heritage: a hybrid of two races, a tribrid of three. | `GeneticsServiceTest#aCharacterOfTwoRacesCarriesBothAndRemembersBoth` | not tested |  |
-| `GeneticsApi.mixing` | from a mod: `api.genetics().mixing(most)` | Says how many races one new character can be of on the race page: 1 for no mixing (the default), 2 for hybrids, 3 for tribrids. | none | not tested |  |
+| `GeneticsApi.mixing` | from a mod: `api.genetics().mixing(most)` | Says how many races one new character can be of on the race page: 1 for no mixing (the default), 2 for hybrids, 3 for tribrids. | `GeneChangesTest#racesOfOneCharacterAreOneOrMore` | not tested |  |
 | `GeneticsApi.expressFor` | from a mod: `api.genetics().expressFor(player, geneId, state, time)` | Switches a gene for a while, as a full moon or a potion does; afterwards it is as it was before. | `GeneticsServiceTest#aTemporaryExpressionEndsByItself` | not tested |  |
 | `GeneticsApi.reveal` | from a mod: `api.genetics().reveal(player, geneId)` | Lets the player know about a dormant gene they carry. | `GeneticsServiceTest#awakeningADormantGeneChangesTheSpeciesWithoutChangingTheDna` | not tested |  |
 | `GeneticsApi.mutate` | from a mod: `api.genetics().mutate(player, geneId, first, second)` | Rewrites one gene of a character's DNA, or gives them a gene they did not carry. | `GeneChangesTest#aGeneChangedOnPurposeAfterwardsIsNotPutBack` | not tested |  |
@@ -1405,7 +1405,7 @@ Test names are source matches for the interface method or an overriding implemen
 | `GroupsApi.may` | from a mod: `api.groups().may(player, groupId, permission)` | Returns whether a player is the group's owner or has a rank its type trusts with this. | `GroupPermissionTest#aRankCanBeTrustedWithEachPermission` | not tested |  |
 | `GroupsApi.level` | from a mod: `api.groups().level(group)` | Returns its level, from 1. | `GroupAndCreatureTest#membersShareThePerksTheirGroupQualifiesFor` | not tested |  |
 | `GroupsApi.select` | from a mod: `api.groups().select(player, groupId)` | Chooses which of the player's groups their group commands act on, as /hx-group-select does. | `HubGroupTabTest#aRefusedMainChangeSaysWhy` | not tested |  |
-| `HomesApi.rules` | from a mod: `api.homes().rules(rules)` | Says which blocks are beds and doors and what a house needs. | none | not tested |  |
+| `HomesApi.rules` | from a mod: `api.homes().rules(rules)` | Says which blocks are beds and doors and what a house needs. | `HomeServiceTest#aModsHouseRulesReplaceTheStandardOnes` | not tested |  |
 | `HomesApi.register` | from a mod: `api.homes().register(resident)` / `api.homes().register(modId, priority, resident)` | The same, saying which mod registers it. | `HomeServiceTest#breakingAHomeTellsOfEveryTownspersonWhoLeftIt` | not tested |  |
 | `HomesApi.invite` | from a mod: `api.homes().invite(owner, guest, invited)` | Invites a player into every home of the owner, or takes the invitation back. | `HomeServiceTest#theOneWhoNeedsAnInvitationIsPutBackOutsideUntilInvitedIn` | not tested |  |
 | `HomesApi.of` | from a mod: `api.homes().of(player)` | Returns the player's homes. | `HomeServiceTest#aBedMakesAClosedRoomAHomeAndRoomsBehindItsDoorsAreTheSameHouse` | not tested |  |
@@ -1414,11 +1414,11 @@ Test names are source matches for the interface method or an overriding implemen
 | `IndividualsApi.of` | from a mod: `api.individuals().of(owner)` | Lists the saved creatures belonging to the player. | `AdoptedCreatureTest#releasedAndDeletedGearRecordsAreOnlyWaitingItemsAfterRestart` | not tested |  |
 | `IndividualsApi.ofGroup` | from a mod: `api.individuals().ofGroup(groupId)` | The creatures a group owns. | `AdoptedCreatureTest#aHolderActsOnTheGroupsCreatureAndAMemberOrOutsiderDoesNot` | not tested |  |
 | `IndividualsApi.all` | from a mod: `api.individuals().all()` | Every record there is, for admins. | `AdoptedCreatureTest#releasedAndDeletedGearRecordsAreOnlyWaitingItemsAfterRestart` | not tested |  |
-| `IndividualsApi.gear` | from a mod: `api.individuals().gear(id)` | The items a creature keeps as gear, by item id; an item whose mod is gone is listed by its id and never deleted. | none | not tested |  |
-| `IndividualsApi.giveGear` | from a mod: `api.individuals().giveGear(player, creature)` | Gives the item in the player's hand to the creature's record. | none | not tested |  |
-| `IndividualsApi.takeGear` | from a mod: `api.individuals().takeGear(player, creature, item)` | Takes one item of the creature's gear back into the player's bag, by its item. | none | not tested |  |
-| `IndividualsApi.collectableGear` | from a mod: `api.individuals().collectableGear(player)` | The ended creatures whose waiting gear this player may collect, by id. | none | not tested |  |
-| `IndividualsApi.collectGear` | from a mod: `api.individuals().collectGear(player, creature)` | Collects the waiting gear of an ended creature into the player's bag, and deletes the record once its last item is collected and saved. | none | not tested |  |
+| `IndividualsApi.gear` | from a mod: `api.individuals().gear(id)` | The items a creature keeps as gear, by item id; an item whose mod is gone is listed by its id and never deleted. | `GearMoveRefusalTest#gearIsGivenReadTakenAndCollectedThroughTheApi` | not tested |  |
+| `IndividualsApi.giveGear` | from a mod: `api.individuals().giveGear(player, creature)` | Gives the item in the player's hand to the creature's record. | `GearMoveRefusalTest#gearIsGivenReadTakenAndCollectedThroughTheApi` | not tested |  |
+| `IndividualsApi.takeGear` | from a mod: `api.individuals().takeGear(player, creature, item)` | Takes one item of the creature's gear back into the player's bag, by its item. | `GearMoveRefusalTest#gearIsGivenReadTakenAndCollectedThroughTheApi` | not tested |  |
+| `IndividualsApi.collectableGear` | from a mod: `api.individuals().collectableGear(player)` | The ended creatures whose waiting gear this player may collect, by id. | `GearMoveRefusalTest#gearIsGivenReadTakenAndCollectedThroughTheApi` | not tested |  |
+| `IndividualsApi.collectGear` | from a mod: `api.individuals().collectGear(player, creature)` | Collects the waiting gear of an ended creature into the player's bag, and deletes the record once its last item is collected and saved. | `GearMoveRefusalTest#gearIsGivenReadTakenAndCollectedThroughTheApi` | not tested |  |
 | `IndividualsApi.find` | from a mod: `api.individuals().find(id)` | Returns the creature record with this ID, if known. | `AdoptedCreatureTest#aBrokenHomeLeavesTheRecordWaitingForTheNextOne` | not tested |  |
 | `IndividualsApi.findByBody` | from a mod: `api.individuals().findByBody(body)` | The record that body belongs to, if it has one. | `AdoptedCreatureTest#aModFindsARecordByItsBody` | not tested |  |
 | `IndividualsApi.whereabouts` | from a mod: `api.individuals().whereabouts(individual)` | Returns whether a creature is dead, away, unloaded, or here, with sight data when available. | `AdoptedCreatureTest#eachCreatureCardSaysHowItIsAndWhere` | not tested |  |
@@ -1538,7 +1538,7 @@ Test names are source matches for the interface method or an overriding implemen
 | `RivalsApi.refuse` | from a mod: `api.rivals().refuse(player, refused)` | Opts the player out of rivals or back in; existing rivals wait while opted out. | `RivalVisitTest#aModMakesARivalWithoutTheRollButWithinTheRules` | not tested |  |
 | `RivalsApi.onChange` | from a mod: `api.rivals().onChange(listener)` | Listens for rival changes in order on a background thread. | `RivalVisitTest#aListenerThatFailsHarmsNothing` | not tested |  |
 | `ShopApi.register` | from a mod: `api.shop().register(offer)` / `api.shop().register(modId, priority, offer)` | The same, saying which mod registers it. | `SharedConditionsTest#aBuyerWhoDoesNotMeetAnOfferPaysNothing` | not tested |  |
-| `ShopApi.offers` | from a mod: `api.shop().offers()` | Returns the offers, in id order. | none | not tested |  |
+| `ShopApi.offers` | from a mod: `api.shop().offers()` | Returns the offers, in id order. | `SystemServicesTest#theShopListsItsOffersByIdOrder` | not tested |  |
 | `ShopApi.buy` | from a mod: `api.shop().buy(player, offerId)` | Buys an offer: takes the price and runs what it gives. | `ServiceCallsTest#standingsTheShopAndConstructs` | not tested |  |
 | `SignalsApi.listen` | from a mod: `api.signals().listen(modId, signal, listener)` | Returns close it when your mod stops. | `SignalServiceTest#aClosedListenerHearsNothingMoreNotEvenWhatWaits` | not tested |  |
 | `SpellsApi.elements` | from a mod: `api.spells().elements(player)` | Returns the elements the player has learnt, by id. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested |  |
@@ -1568,29 +1568,29 @@ Test names are source matches for the interface method or an overriding implemen
 | `TravelApi.travel` | from a mod: `api.travel().travel(player, waypointId)` | Sends a player to a place they have found, for its fee. | `DuelServiceTest#aPlaceIsTravelledToOnceFoundForItsFeeAndOnlyAJourneyThatBeganIsPaidFor` | not tested |  |
 | `TravelApi.registered` | from a mod: `api.travel().registered()` | A read-only copy of everything registered. | `ScaleAndWarpTest#aPlaceThatIsSomebodysIsOnlyForThoseTheyWelcome` | not tested |  |
 | `TribesApi.register` | from a mod: `api.tribes().register(kind, ranks, trees)` / `api.tribes().register(kind, ranks, trees, race)` | As Ranks, List), for a kind whose camps are of this race. | `CampDriverTest#aModsKindWakesItsCampsAndRanksThemItsOwnWay` | not tested |  |
-| `TribesApi.replace` | from a mod: `api.tribes().replace(kind, ranks, trees)` / `api.tribes().replace(kind, ranks, trees, race)` | As Ranks, List), for a kind whose camps are of this race. | none | not tested |  |
-| `TribesApi.newLand` | from a mod: `api.tribes().newLand(kind, found)` | Whether new land raises camps of a kind of your own too. | none | not tested |  |
-| `TribesApi.registerLook` | from a mod: `api.tribes().registerLook(race, role, prefab, from)` | Gives the camps of a race their own body and hut. | none | not tested |  |
-| `TribesApi.registerHuts` | from a mod: `api.tribes().registerHuts(race, learningSpeed, huts, from)` / `api.tribes().registerHuts(race, huts, from)` | Registers larger hut designs for a camp race and how quickly camps learn them. | none | not tested |  |
-| `TribesApi.huts` | from a mod: `api.tribes().huts(race)` | The bigger huts of a race, in the order they are learnt. | none | not tested |  |
-| `TribesApi.look` | from a mod: `api.tribes().look(race)` | The look camps of this race get now. | none | not tested |  |
+| `TribesApi.replace` | from a mod: `api.tribes().replace(kind, ranks, trees)` / `api.tribes().replace(kind, ranks, trees, race)` | As Ranks, List), for a kind whose camps are of this race. | `CampDriverTest#anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi` | not tested |  |
+| `TribesApi.newLand` | from a mod: `api.tribes().newLand(kind, found)` | Whether new land raises camps of a kind of your own too. | `FoundingTest#anotherModFoundsACampAndOpensNewLandThroughTheApi` | not tested |  |
+| `TribesApi.registerLook` | from a mod: `api.tribes().registerLook(race, role, prefab, from)` | Gives the camps of a race their own body and hut. | `CampDriverTest#anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi` | not tested |  |
+| `TribesApi.registerHuts` | from a mod: `api.tribes().registerHuts(race, learningSpeed, huts, from)` / `api.tribes().registerHuts(race, huts, from)` | Registers larger hut designs for a camp race and how quickly camps learn them. | `CampDriverTest#anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi` | not tested |  |
+| `TribesApi.huts` | from a mod: `api.tribes().huts(race)` | The bigger huts of a race, in the order they are learnt. | `CampDriverTest#anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi` | not tested |  |
+| `TribesApi.look` | from a mod: `api.tribes().look(race)` | The look camps of this race get now. | `CampDriverTest#anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi` | not tested |  |
 | `TribesApi.camps` | from a mod: `api.tribes().camps()` | Also empty while the saved camps cannot be read. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.find` | from a mod: `api.tribes().find(camp)` | Returns the camp with this ID, if known. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.ranks` | from a mod: `api.tribes().ranks(kind)` | Returns the ranks of a kind, lowest first; empty if the kind is not registered. | `CampDriverTest#aModsKindWakesItsCampsAndRanksThemItsOwnWay` | not tested |  |
-| `TribesApi.found` | from a mod: `api.tribes().found(kind, world, x, z, answer)` | Asks for a camp on land of any age, with the refusals an admin's own command gets. | none | not tested |  |
+| `TribesApi.found` | from a mod: `api.tribes().found(kind, world, x, z, answer)` | Asks for a camp on land of any age, with the refusals an admin's own command gets. | `FoundingTest#anotherModFoundsACampAndOpensNewLandThroughTheApi` | not tested |  |
 | `TribesApi.stop` | from a mod: `api.tribes().stop(camp)` | Pauses a running camp; returns false for a village or if the pause cannot be saved. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.start` | from a mod: `api.tribes().start(camp)` | Starts tending the camp again, or returns a refusal. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.remove` | from a mod: `api.tribes().remove(camp)` | Its members and store go and what it owes the land is paid; the huts stay as blocks. | `CampDriverTest#aCampWhoseModIsGoneLiesDormantButCanBeRemoved` | not tested |  |
 | `TribesApi.rank` | from a mod: `api.tribes().rank(camp, member, rank)` | Setting a chief moves the old one down. | `CampDriverTest#aCampWhoseModIsGoneLiesDormantButCanBeRemoved` | not tested |  |
 | `TribesApi.befriend` | from a mod: `api.tribes().befriend(player, camp)` | The player's chosen group befriends a camp, wherever the player is, and 20 berries leave their bag for the camp's store. | `CampDriverTest#theApiBefriendsListsPartsAndUnties` | not tested |  |
 | `TribesApi.part` | from a mod: `api.tribes().part(player, camp)` | One of the player's groups parts from the camp. | `CampDriverTest#theApiBefriendsListsPartsAndUnties` | not tested |  |
-| `TribesApi.buyWood` | from a mod: `api.tribes().buyWood(player, camp)` | A member of the group that befriended a camp, with the right over creatures, buys 10 of its wood for 10 berries, wherever they are. | none | not tested |  |
-| `TribesApi.raid` | from a mod: `api.tribes().raid(player, camp)` | A player at war with the group that befriended a camp takes 10 of its wood, standing in it with none of its warriors within 16 blocks. | none | not tested |  |
+| `TribesApi.buyWood` | from a mod: `api.tribes().buyWood(player, camp)` | A member of the group that befriended a camp, with the right over creatures, buys 10 of its wood for 10 berries, wherever they are. | `CampTiesTest#anotherModBuysAndRaidsThroughTheApi` | not tested |  |
+| `TribesApi.raid` | from a mod: `api.tribes().raid(player, camp)` | A player at war with the group that befriended a camp takes 10 of its wood, standing in it with none of its warriors within 16 blocks. | `CampTiesTest#anotherModBuysAndRaidsThroughTheApi` | not tested |  |
 | `TribesApi.untie` | from a mod: `api.tribes().untie(camp)` | Ends a camp's tie, whichever group it is to, as an admin's command does. | `CampDriverTest#theApiBefriendsListsPartsAndUnties` | not tested |  |
 | `TribesApi.of` | from a mod: `api.tribes().of(group)` | The camps a group has befriended; none once the group is gone. | `CampDriverTest#theApiBefriendsListsPartsAndUnties` | not tested |  |
-| `TribesApi.neighbours` | from a mod: `api.tribes().neighbours(player, camp)` | What a camp's card tells a member of the group that befriended it: the nearest 4 camps of its world within 400 blocks. | none | not tested |  |
-| `TribesApi.onChange` | from a mod: `api.tribes().onChange(listener)` | Told after the change is saved, on a thread of its own. | none | not tested |  |
-| `TribesApi.rule` | from a mod: `api.tribes().rule(rule)` | Registers a rule that allows or refuses camp actions. | none | not tested |  |
+| `TribesApi.neighbours` | from a mod: `api.tribes().neighbours(player, camp)` | What a camp's card tells a member of the group that befriended it: the nearest 4 camps of its world within 400 blocks. | `CampTiesTest#theApiTellsAMemberOfTheNeighboursAndTakesAModsRule` | not tested |  |
+| `TribesApi.onChange` | from a mod: `api.tribes().onChange(listener)` | Told after the change is saved, on a thread of its own. | `CampDriverTest#anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi` | not tested |  |
+| `TribesApi.rule` | from a mod: `api.tribes().rule(rule)` | Registers a rule that allows or refuses camp actions. | `CampTiesTest#theApiTellsAMemberOfTheNeighboursAndTakesAModsRule` | not tested |  |
 | `UniquesApi.register` | from a mod: `api.uniques().register(unique)` / `api.uniques().register(modId, priority, unique)` | The same, saying which mod registers it. | `UniqueServiceTest#severalHoldItUpToTheLimitAndALowerLimitTakesItFromNobody` | not tested |  |
 | `UniquesApi.claim` | from a mod: `api.uniques().claim(player, uniqueId)` | Makes a player a holder. A lowered limit takes the power from nobody; only new claims are refused. | `UniqueServiceTest#onlyOneHoldsItUntilItIsTakenOrLetGoAndARestartForgetsNothing` | not tested |  |
 | `UniquesApi.release` | from a mod: `api.uniques().release(uniqueId)` / `api.uniques().release(player, uniqueId)` | Takes a power from one player; the others keep it. | `ServiceCallsTest#choicesUniquesAndLevels` | not tested |  |
